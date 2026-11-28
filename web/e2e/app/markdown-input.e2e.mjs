@@ -170,6 +170,51 @@ scenario('formatting a record saved with Windows line breaks changes only the ch
   assert.deepEqual(await notes(context, app), ['**one**\r\n**two**\r\nthree'])
 })
 
+scenario(
+  'a paste over a record saved with Windows line breaks keeps its own breaks and saves at the limit',
+  async (s) => {
+    const { page, context } = s
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await setUp(s)
+    const app = await publish(context)
+    await seed(context, app, `${'a'.repeat(497)}\r\nb`)
+    await page.goto(app.page)
+    await page.getByRole('button', { name: /aaaa/ }).click()
+    const box = page.getByRole('textbox', { name: 'Notes' })
+    await page.waitForFunction(() => document.querySelector('textarea')?.value)
+    const pasted = `${'c'.repeat(498)}\nd`
+    await page.evaluate((text) => navigator.clipboard.writeText(text), pasted)
+    await box.focus()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('ControlOrMeta+v')
+    assert.equal(await box.inputValue(), pasted)
+    assert.equal(await page.getByText('500 of 500').count(), 1)
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/actions') && r.ok()),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ])
+    assert.deepEqual(await notes(context, app), [pasted])
+  },
+)
+
+scenario('italic over lines that use both markers takes the marks off instead of nesting them', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const app = await publish(context)
+  await page.goto(app.page)
+  const box = page.getByRole('textbox', { name: 'Notes' })
+  const preview = page.getByRole('tabpanel', { name: 'Preview' })
+  await box.fill('_one_\n*two*')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+i')
+  assert.equal(await box.inputValue(), 'one\ntwo')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+i')
+  assert.equal(await box.inputValue(), '_one_\n_two_')
+  await page.getByRole('tab', { name: 'Preview' }).click()
+  assert.deepEqual(await preview.locator('em').allTextContents(), ['one', 'two'])
+})
+
 scenario('a dictation that finishes while Preview is open lands in the text', async (s) => {
   const { page, context } = s
   await page.addInitScript(() => {
@@ -222,23 +267,26 @@ scenario('a dictation that finishes while Preview is open lands in the text', as
   assert.deepEqual(await notes(context, app), ['base spoken phrase'])
 })
 
-scenario('an editor bound to a literal or to another field is refused when the app is saved', async (s) => {
-  const { context } = s
-  await setUp(s)
-  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
-  const space = spaces.find((x) => x.kind === 'private')
-  const base = `/api/workspaces/1/spaces/${space.id}/apps`
-  for (const value of ['template', { path: '/draft/other' }, { path: '/record/other' }]) {
-    const bad = structuredClone(definition)
-    bad.screens[0].components.find((c) => c.id === 'notes').value = value
-    const res = await context.request.fetch(base, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      data: JSON.stringify({ name: 'Bound wrong', definition: bad }),
-    })
-    assert.equal(res.status(), 400, `${JSON.stringify(value)}: ${await res.text()}`)
-  }
-})
+scenario(
+  'an editor bound to a literal, to another field or to a record its screen does not show is refused when the app is saved',
+  async (s) => {
+    const { context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const base = `/api/workspaces/1/spaces/${space.id}/apps`
+    for (const value of ['template', { path: '/draft/other' }, { path: '/record/other' }, { path: '/record/notes' }]) {
+      const bad = structuredClone(definition)
+      bad.screens[0].components.find((c) => c.id === 'notes').value = value
+      const res = await context.request.fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        data: JSON.stringify({ name: 'Bound wrong', definition: bad }),
+      })
+      assert.equal(res.status(), 400, `${JSON.stringify(value)}: ${await res.text()}`)
+    }
+  },
+)
 
 scenario('a failed check stays visible in Preview, beside the action it blocks', async (s) => {
   const { page, context } = s

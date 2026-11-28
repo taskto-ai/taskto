@@ -112,6 +112,17 @@ test('wrap takes either italic marker off again, and never takes one star off a 
   expect(wrap('**one**', 0, 7, '_', 'x', '*').text).toBe('_**one**_')
 })
 
+test('wrap over lines that use both italic markers takes either off, and never wraps what is already italic', () => {
+  const mixed = '_one_\n*two*'
+  expect(wrap(mixed, 0, mixed.length, '_', 'x', '*').text).toBe('one\ntwo')
+  const half = '_one_\ntwo'
+  expect(wrap(half, 0, half.length, '_', 'x', '*').text).toBe('_one_\n_two_')
+  const other = '*one*\n_two_\nthree'
+  expect(wrap(other, 0, other.length, '_', 'x', '*').text).toBe('*one*\n_two_\n_three_')
+  const bold = '**one**\n**two**'
+  expect(wrap(bold, 0, bold.length, '**', 'x').text).toBe('one\ntwo')
+})
+
 test('splice finds the one range an edit changes', () => {
   expect(splice('plan the week', 'plan the **week**')).toEqual({ at: 9, removed: 4, insert: '**week**' })
   expect(splice('a **b** c', 'a b c')).toEqual({ at: 2, removed: 5, insert: 'b' })
@@ -132,4 +143,13 @@ test('an edit across lines keeps each break inside its range as stored, and a ne
   expect(keepBreaks('one\r\n\r\ntwo', '**one**\n\n**two**')).toBe('**one**\r\n\r\n**two**')
   expect(keepBreaks('one\rtwo\r\nthree', '- one\n- two\n- three')).toBe('- one\r- two\r\n- three')
   expect(keepBreaks('one\r\ntwo', '**one**\n**two**\n**more**')).toBe('**one**\r\n**two**\n**more**')
+})
+
+test('text that replaces a range with Windows line breaks keeps the plain breaks it came with', () => {
+  expect(keepBreaks('one\r\ntwo', 'new\ntext')).toBe('new\ntext')
+  expect(keepBreaks(`${'a'.repeat(497)}\r\nb`, `${'c'.repeat(498)}\nd`)).toBe(`${'c'.repeat(498)}\nd`)
+  expect(keepBreaks('one\r\ntwo\r\nthree', 'x\ny\nz')).toBe('x\ny\nz')
+  expect(keepBreaks('one\r\ntwo\r\nthree', 'one\nnew\nthree')).toBe('one\r\nnew\r\nthree')
+  expect(keepBreaks('one\r\ntwo', '\n\n')).toBe('\n\n')
+  expect(keepBreaks('one\r\n\r\ntwo', 'a\n\nb')).toBe('a\n\nb')
 })

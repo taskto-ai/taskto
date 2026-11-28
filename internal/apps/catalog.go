@@ -241,20 +241,21 @@ const (
 
 type screenCheck struct {
 	*screenScope
+	record    bool
 	used      map[string]bool
 	ids       map[string]bool
 	pathIcons map[string]bool
 	refs      map[string][]string
 }
 
-func checkComponents(raw []json.RawMessage, root string, taken map[string]bool, scope *screenScope) ([]json.RawMessage, []string, error) {
+func checkComponents(raw []json.RawMessage, root string, taken map[string]bool, scope *screenScope, record bool) ([]json.RawMessage, []string, error) {
 	if len(raw) == 0 {
 		return nil, nil, invalidf("components: a screen needs at least its root component")
 	}
 	if len(raw) > MaxComponents {
 		return nil, nil, invalidf("components: at most %d", MaxComponents)
 	}
-	c := &screenCheck{screenScope: scope, used: map[string]bool{}, ids: map[string]bool{}, refs: map[string][]string{},
+	c := &screenCheck{screenScope: scope, record: record, used: map[string]bool{}, ids: map[string]bool{}, refs: map[string][]string{},
 		pathIcons: map[string]bool{}}
 	decoded := make([]map[string]any, len(raw))
 	for i, r := range raw {
@@ -360,7 +361,7 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 			return fmt.Errorf("%s's field %q is not a %s field of the collection", name, field, want)
 		}
 		if name == "MarkdownInput" {
-			if err := markdownBinding(field, obj["value"]); err != nil {
+			if err := markdownBinding(field, obj["value"], c.record); err != nil {
 				return fmt.Errorf("%s: value: %w", name, err)
 			}
 		}
@@ -368,10 +369,10 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 	return nil
 }
 
-func markdownBinding(field string, v any) error {
+func markdownBinding(field string, v any, record bool) error {
 	bound, _ := v.(map[string]any)
 	path, _ := bound["path"].(string)
-	if len(bound) != 1 || (path != "/draft/"+field && path != "/record/"+field) {
+	if len(bound) != 1 || (path != "/"+DraftKey+"/"+field && (!record || path != "/"+RecordKey+"/"+field)) {
 		return fmt.Errorf(`must be {"path": "/draft/%s"}, or {"path": "/record/%s"} on a screen that shows a record: the editor writes where it is bound, and the limit it counts is the field's`, field, field)
 	}
 	return nil

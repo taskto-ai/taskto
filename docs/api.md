@@ -3179,7 +3179,7 @@ saying what is wrong) unless:
   binding, drawn by the web app's own renderer, which never makes HTML: links show as text
   and are never followed, and images show as links, so an app opens nothing outside),
   `MarkdownInput` (long text written as Markdown into a string field: `{"field": a string field of the collection,
-  "label"?, "value": {"path": "/draft/<field>"} (or `/record/<field>` on a screen that shows a record; any other value,
+  "label"?, "value": {"path": "/draft/<field>"} (or `/record/<field>` on a screen that shows a record, and refused on any other; any other value,
   a literal, another field's path or a function call, is refused, because the editor writes where it is bound and counts
   against the declared field's limit), "checks"?}`, with a toolbar for bold, italic, a heading, a list, a
   checklist and a link, shortcuts for bold and italic, and a Preview tab drawn like `Markdown`; the field's `max_length`,

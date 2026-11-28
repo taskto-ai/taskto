@@ -90,7 +90,7 @@ func TestAStringFieldWithNoMarkdownInputHasNoLimitInTheModel(t *testing.T) {
 func TestAMarkdownInputWritesWhereItIsBoundToItsOwnField(t *testing.T) {
 	for value, wantOK := range map[string]bool{
 		`{"path": "/draft/notes"}`:         true,
-		`{"path": "/record/notes"}`:        true,
+		`{"path": "/record/notes"}`:        false,
 		`"template"`:                       false,
 		`{"path": "/draft/title"}`:         false,
 		`{"path": "/record/title"}`:        false,
@@ -110,6 +110,48 @@ func TestAMarkdownInputWritesWhereItIsBoundToItsOwnField(t *testing.T) {
 			t.Errorf("%s: %v", value, err)
 		case !wantOK && (err == nil || !strings.Contains(err.Error(), "value: ")):
 			t.Errorf("%s: %v", value, err)
+		}
+	}
+}
+
+func screensWithMarkdown(onMain, onDetail string) string {
+	return `{
+  "screens": [
+    {"name": "main", "root": "main_root", "components": [
+      {"id": "main_root", "component": "Column", "children": ["main_notes"]},
+      {"id": "main_notes", "component": "MarkdownInput", "field": "notes", "label": "Notes", "value": {"path": "` + onMain + `"}}
+    ]},
+    {"name": "detail", "record": true, "root": "detail_root", "components": [
+      {"id": "detail_root", "component": "Column", "children": ["detail_notes"]},
+      {"id": "detail_notes", "component": "MarkdownInput", "field": "notes", "label": "Notes", "value": {"path": "` + onDetail + `"}}
+    ]}
+  ],
+  "entry": "main",
+  "collection": {"fields": [{"name": "notes", "type": "string", "max_length": 200}]},
+  "actions": {"add": {"kind": "insert"}}
+}`
+}
+
+func TestAMarkdownInputBoundToTheRecordNeedsAScreenThatShowsOne(t *testing.T) {
+	for _, tc := range []struct {
+		name, onMain, onDetail string
+		ok                     bool
+	}{
+		{"record bound on a screen with no record", "/record/notes", "/record/notes", false},
+		{"draft on a screen with no record, record on the record screen", "/draft/notes", "/record/notes", true},
+		{"draft on both", "/draft/notes", "/draft/notes", true},
+		{"another field's record path on the record screen", "/draft/notes", "/record/title", false},
+	} {
+		var d Definition
+		if err := jsonUnmarshal(screensWithMarkdown(tc.onMain, tc.onDetail), &d); err != nil {
+			t.Fatal(err)
+		}
+		_, err := d.Check()
+		switch {
+		case tc.ok && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case !tc.ok && (err == nil || !strings.Contains(err.Error(), "value: ")):
+			t.Errorf("%s: %v", tc.name, err)
 		}
 	}
 }

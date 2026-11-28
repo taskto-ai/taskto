@@ -331,6 +331,27 @@ test('typing in text with Windows line breaks keeps the breaks it did not touch'
   expect(seen).toHaveBeenLastCalledWith('one\r\ntwo!\nx')
 })
 
+test('a paste over text with Windows line breaks keeps its own breaks and counts them as one character', () => {
+  const seen = vi.fn()
+  render(<Harness start={`${'a'.repeat(497)}\r\nb`} maxLength={500} seen={seen} />)
+  select(box(), 0, box().value.length)
+  const pasted = `${'c'.repeat(498)}\nd`
+  act(() => insertText(box(), pasted))
+  expect(seen).toHaveBeenLastCalledWith(pasted)
+  expect(screen.getByText('500 of 500')).toBeTruthy()
+})
+
+test('italic over lines that use both markers takes them off, and a second press puts one layer back', () => {
+  const seen = vi.fn()
+  render(<Harness start={'_one_\n*two*'} seen={seen} />)
+  select(box(), 0, box().value.length)
+  fireEvent.keyDown(box(), { key: 'i', ctrlKey: true })
+  expect(box().value).toBe('one\ntwo')
+  select(box(), 0, box().value.length)
+  fireEvent.keyDown(box(), { key: 'i', ctrlKey: true })
+  expect(box().value).toBe('_one_\n_two_')
+})
+
 test('the counter still counts a Windows line break as the two characters the server stores', () => {
   render(<Harness start={`${'a\r\n'.repeat(30)}`} maxLength={100} />)
   expect(screen.getByText('90 of 100')).toBeTruthy()

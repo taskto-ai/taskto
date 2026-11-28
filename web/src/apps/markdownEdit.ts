@@ -18,16 +18,19 @@ const touchesWord = (text: string, from: number, to: number) =>
 function wrapLines(text: string, from: number, to: number, marker: string, inword: string): Edit {
   const lines = text.slice(from, to).split('\n')
   const bodies = lines.map((line) => line.trim())
-  const off = [marker, inword].find((m) => bodies.every((body) => body === '' || wrapped(body, m)))
+  const markers = [...new Set([marker, inword])]
+  const marked = (body: string) => markers.find((m) => wrapped(body, m))
+  const off = bodies.every((body) => body === '' || marked(body))
   const on = touchesWord(text, from, to) ? inword : marker
   const body = lines
     .map((line, i) => {
       const inner = bodies[i]
       if (inner === '') return line
       const at = line.indexOf(inner)
+      const current = marked(inner)
       const next = off
-        ? inner.slice(off.length, inner.length - off.length)
-        : wrapped(inner, on)
+        ? inner.slice(current?.length, inner.length - (current?.length ?? 0))
+        : current
           ? inner
           : on + inner + on
       return line.slice(0, at) + next + line.slice(at + inner.length)
@@ -88,6 +91,18 @@ export function splice(before: string, after: string) {
   return { at: head, removed: before.length - head - tail, insert: after.slice(head, after.length - tail) }
 }
 
+const linesAround = (text: string, from: number, to: number) => {
+  const first = from === 0 ? 0 : text.lastIndexOf('\n', from - 1) + 1
+  const stop = text.indexOf('\n', to)
+  return text.slice(first, stop === -1 ? text.length : stop).split('\n')
+}
+
+const carried = (was: string, now: string) => {
+  const a = was.trim()
+  const b = now.trim()
+  return a === b || (a !== '' && b !== '' && (b.includes(a) || a.includes(b)))
+}
+
 export function keepBreaks(previous: string, next: string): string {
   if (!previous.includes('\r')) return next
   const was = normalizeBreaks(previous)
@@ -101,8 +116,14 @@ export function keepBreaks(previous: string, next: string): string {
   const { at, removed, insert } = splice(was, next)
   const replaced = previous.slice(starts[at], starts[at + removed])
   const separators = replaced.match(/\r\n?|\n/g) ?? []
+  const oldLines = linesAround(was, at, at + removed)
+  const newLines = linesAround(next, at, at + insert.length)
   let used = 0
-  const kept = insert.replace(/\n/g, () => separators[used++] ?? '\n')
+  const kept = insert.replace(/\n/g, () => {
+    const i = used++
+    const survives = i < separators.length && [i, i + 1].every((n) => carried(oldLines[n], newLines[n]))
+    return survives ? separators[i] : '\n'
+  })
   return previous.slice(0, starts[at]) + kept + previous.slice(starts[at + removed])
 }
 
