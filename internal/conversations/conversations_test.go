@@ -63,6 +63,7 @@ type fakeRuntime struct {
 	landing       func() error
 
 	enforceAdmitBy bool
+	noModel        map[int64]bool
 	deadlines      []time.Time
 }
 
@@ -256,6 +257,9 @@ func (f *fakeRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error
 func (f *fakeRuntime) Model(_ context.Context, conv int64) (agentrt.ModelState, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.noModel[conv] {
+		return agentrt.ModelState{}, &agentrt.StatusError{Code: http.StatusConflict, Message: "conversation has no model", Reason: "no_model"}
+	}
 	return agentrt.ModelState{ModelRef: f.models[conv], Revision: f.revs[conv]}, f.err
 }
 
@@ -277,6 +281,7 @@ func (f *fakeRuntime) SetModel(ctx context.Context, conv, revision int64, model 
 		return 0, err
 	}
 	next := f.write(conv, model)
+	delete(f.noModel, conv)
 	f.calls = append(f.calls, "set-model "+model.Provider+"/"+model.ModelID)
 	f.sets++
 	return next, nil

@@ -810,3 +810,33 @@ func TestAMentionThatFailsDoesNotPutTheModelBackOverAnotherRequest(t *testing.T)
 		t.Fatalf("the model is %+v, want the other request's %+v: the put-back overwrote it", got, continued)
 	}
 }
+
+func TestAConversationWithoutAModelAcceptsAModelChoice(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	id := c.agentIDForTest(t, e)
+	e.rt.noModel, e.rt.revs[id] = map[int64]bool{id: true}, 0
+	owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/model", c.ID)), map[string]any{"provider": "backup", "model_id": "b-1"})
+	if e.rt.models[id].Provider != "backup" || e.rt.noModel[id] {
+		t.Fatalf("the model is %+v after the choice, want backup", e.rt.models[id])
+	}
+}
+
+func TestAnUncertainContinueIsNotAnsweredBeforeItsDeadlineAndMarginEvenWhileTheServerShutsDown(t *testing.T) {
+	e := newEnv(t, false)
+	e.svc.admitLimit, e.svc.admitMargin = 200*time.Millisecond, 300*time.Millisecond
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.stallContinue = true
+	e.svc.endStreams()
+
+	started := time.Now()
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("the stalled continue answered %d, want 503", rec.Code)
+	}
+	if took := time.Since(started); took < 480*time.Millisecond {
+		t.Fatalf("the stalled continue was answered after %s, before its deadline and margin (500ms)", took)
+	}
+}

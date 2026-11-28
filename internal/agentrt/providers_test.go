@@ -242,7 +242,7 @@ func TestOpenAICompatibleProvider(t *testing.T) {
 			t.Errorf("switch to %+v: reason = %q, want unknown_model", bad, se.Reason)
 		}
 	}
-	if err := setModelNow(ctx, s.client, 999_999, large); statusCode(err) != http.StatusNotFound {
+	if _, err := s.client.SetModel(ctx, 999_999, 0, large); statusCode(err) != http.StatusNotFound {
 		t.Errorf("switch of an unknown conversation: err = %v, want a 404", err)
 	}
 	if got, err := s.client.Model(ctx, conv); err != nil || got.Provider != "script" {

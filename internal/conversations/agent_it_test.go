@@ -52,6 +52,11 @@ func (a *realAgent) release(t *testing.T) {
 
 func startRealAgent(t *testing.T) *realAgent {
 	t.Helper()
+	return startRealAgentAt(t, "before-write")
+}
+
+func startRealAgentAt(t *testing.T, stage string) *realAgent {
+	t.Helper()
 	if os.Getenv("TASKTO_AGENT_IT") != "1" {
 		t.Skip("set TASKTO_AGENT_IT=1 to run the agent sidecar integration tests")
 	}
@@ -76,6 +81,7 @@ func startRealAgent(t *testing.T) *realAgent {
 		"TASKTO_AGENT_DB="+filepath.Join(dir, "agent.db"),
 		"TASKTO_AGENT_PROVIDERS="+config,
 		"TASKTO_AGENT_TEST_CONTINUE_GATE="+a.gate,
+		"TASKTO_AGENT_TEST_CONTINUE_STAGE="+stage,
 	)
 	cmd.Stderr = a.out
 	if err := cmd.Start(); err != nil {
@@ -144,10 +150,16 @@ func (f *failedConversation) lastEntry() int64 {
 
 func newFailedConversation(t *testing.T) *failedConversation {
 	t.Helper()
-	a := startRealAgent(t)
+	return newFailedConversationAt(t, "before-write")
+}
+
+func newFailedConversationAt(t *testing.T, stage string) *failedConversation {
+	t.Helper()
+	a := startRealAgentAt(t, stage)
 	e := newEnv(t, false)
 	e.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
 	e.svc.admitLimit, e.svc.admitMargin = 600*time.Millisecond, 100*time.Millisecond
+	e.svc.reconcileEvery, e.svc.reconcileFor = 20*time.Millisecond, 10*time.Second
 	e.runnable[1].Models[0].ID = "script-1"
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
@@ -254,5 +266,66 @@ func TestRealAgentAContinueThatIsAnsweredInTimeIsAdmittedWithItsSearchAndUsageRe
 	})
 	if f.lastEntry() == f.after {
 		t.Fatal("the continue added no reply")
+	}
+}
+
+func (f *failedConversation) bookkeeping() (usage, search int) {
+	f.e.t.Helper()
+	return f.e.countRows(`SELECT COUNT(*) FROM agent_usage_daily WHERE workspace_id = ? AND source = 'agent' AND engine = 'backup'`, f.ws),
+		f.e.countRows(`SELECT COUNT(*) FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID)
+}
+
+func (f *failedConversation) mustRecordTheReplyOnce() {
+	f.e.t.Helper()
+	waitFor(f.e.t, "the reply's usage and search records", func() bool {
+		usage, search := f.bookkeeping()
+		return usage == 1 && search == 1
+	})
+	time.Sleep(500 * time.Millisecond)
+	if usage, search := f.bookkeeping(); usage != 1 || search != 1 {
+		f.e.t.Fatalf("the reply was recorded %d times for usage and %d for search, want once each", usage, search)
+	}
+	if f.lastEntry() == f.after {
+		f.e.t.Fatal("the continue added no reply")
+	}
+}
+
+func TestRealAgentAContinueThatLandsAfterItsAnswerOf503IsRecordedOnceAndArchiveLosesNothing(t *testing.T) {
+	f := newFailedConversationAt(t, "after-check")
+	f.continueTimesOut()
+	archived := decode[Conversation](t, f.owner.expect(http.StatusOK, http.MethodPatch, f.base(), map[string]any{"archived": true}))
+	if archived.ArchivedAt == nil {
+		t.Fatal("the archive did not take effect")
+	}
+	if _, err := f.e.db.Exec(`DELETE FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.agent.release(t)
+	f.mustRecordTheReplyOnce()
+}
+
+func TestRealAgentAContinueWhoseAnswerWasLostIsAnsweredAsAdmittedAndRecordedOnce(t *testing.T) {
+	f := newFailedConversationAt(t, "before-reply")
+	if _, err := f.e.db.Exec(`DELETE FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.owner.expect(http.StatusAccepted, http.MethodPost, f.base()+"/continue", f.retry)
+	if got := decode[SubmissionReply](t, rec); got.Model.Provider != "backup" || got.SubmissionID == 0 {
+		t.Fatalf("the continue whose answer was lost was answered %+v, want the admitted submission on backup", got)
+	}
+	f.agent.release(t)
+	f.mustRecordTheReplyOnce()
+}
+
+func TestRealAgentAContinueHeldInsideItsCommitPastItsDeadlineAdmitsNothing(t *testing.T) {
+	f := newFailedConversationAt(t, "in-commit")
+	before := f.transcript()
+	f.continueTimesOut()
+	if _, err := f.e.db.Exec(`DELETE FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.lateContinueMustHaveAdmittedNothing(before)
+	if usage, search := f.bookkeeping(); usage != 0 || search != 0 {
+		t.Fatalf("usage %d and search %d records for a reply that was never admitted", usage, search)
 	}
 }

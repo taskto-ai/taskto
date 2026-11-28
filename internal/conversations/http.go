@@ -533,8 +533,14 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sub, admitted, err := rt.Continue(ctx, c.agentID, current.Revision, model, req.AfterEntry)
-	if err != nil {
+	if err != nil && !definitelyRefused(err) {
 		s.settleAdmission(err, admitBy)
+		var found bool
+		if sub, admitted, found = s.reconcileContinue(r.Context(), rt, p, model, req.AfterEntry); found {
+			err = nil
+		}
+	}
+	if err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
@@ -670,7 +676,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	current, err := rt.Model(r.Context(), c.agentID)
-	if err != nil {
+	if err != nil && !hasNoModel(err) {
 		conversationError(w, r, c, err)
 		return
 	}

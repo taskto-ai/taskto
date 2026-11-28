@@ -393,7 +393,7 @@ func TestListAndRetireConversations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := setModelNow(ctx, s.client, orphan, catalog.Default); !notFound(err) {
+	if _, err := s.client.SetModel(ctx, orphan, 0, catalog.Default); !notFound(err) {
 		t.Fatalf("set model of a retired conversation: err = %v, want a 404", err)
 	}
 	if _, err := s.client.Watch(ctx, orphan); !notFound(err) {

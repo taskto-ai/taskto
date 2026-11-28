@@ -334,7 +334,6 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       let submissionId: SubmissionId | undefined
       await conv.commit(async (tx) => {
         if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
-        requireInTime(by)
         if (expected !== undefined) await requireRevision(tx, conv.id, expected)
         submissionId = await conv.submit(tx, {
           type: 'input',
@@ -351,6 +350,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           const lang = await tx.doc(Language, conv.id)
           if (lang.tag !== language) lang.tag = language
         }
+        requireInTime(by)
       }, context)
       return send(res, 202, { submissionId })
     }
@@ -369,16 +369,18 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       try {
         await conv.commit(async (tx) => {
           if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
-          requireInTime(by)
           await requireRevision(tx, conv.id, expected)
           const pin = await tx.doc(ContinuePin, conv.id)
           if (afterEntry <= pin.consumed || (await latestReplyEntryId(tx, conv.id)) !== afterEntry) {
             throw new HttpError(409, 'the conversation moved on', 'moved')
           }
+          await testHooks.duringContinueCommit?.()
           submissionId = await conv.submit(tx, { type: 'continue' })
           pin.consumed = afterEntry
           pin.submission = submissionId
           await writeModel(tx, conv.id, model)
+          requireInTime(by)
+          await testHooks.afterAdmitCheck?.()
         }, context)
       } catch (error) {
         if (error instanceof ConversationBusy) throw new HttpError(409, 'the conversation is busy', 'busy')
@@ -386,6 +388,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       } finally {
         testHooks.afterContinueWrite?.()
       }
+      await testHooks.beforeContinueReply?.()
       return send(res, 202, { submissionId, model })
     }
     if (req.method === 'POST' && action === 'note') {
@@ -446,13 +449,15 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const conv = await conversation(id)
       const state = await conv.commit(async (tx) => {
         const model = (await tx.doc(AgentDoc, conv.id)).model
+        const pin = await tx.doc(ContinuePin, conv.id)
         return {
           model: model && { provider: model.provider, modelId: model.modelId },
           revision: await modelRevision(tx, conv.id),
+          continued: pin.submission === 0 ? undefined : { afterEntry: pin.consumed, submissionId: pin.submission },
         }
       }, context)
       if (!state.model) throw new HttpError(409, 'conversation has no model', 'no_model')
-      return send(res, 200, { ...state.model, revision: state.revision })
+      return send(res, 200, { ...state.model, revision: state.revision, continued: state.continued })
     }
     if (req.method === 'PUT' && action === 'model') {
       const body = await readJson(req)

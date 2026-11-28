@@ -5850,25 +5850,39 @@ message is never submitted under the model of a continue that came between its s
 Holding the model orders the requests of one server, but correctness does not depend on it. The
 agent runtime keeps a revision for each conversation's model, which every write of the model
 raises, in the transaction of the write, even when the model written is the one already in use.
-It answers the revision with the model. Every change of the model, and every submission or continue
-the server sends, carries the revision the server read just before (a model change and a continue
+It answers the revision with the model. Every change of the model that a request makes (`PUT
+…/model`, a mention's switch and its putting back, a continue) and every submission or continue
+the server sends carries the revision the server read just before (a model change and a continue
 must: the runtime refuses one without it), and the runtime compares it in the transaction that
 applies the change or admits the turn. When the revision moved, the runtime refuses and the
 request answers `409 conversation_busy` with nothing changed: read the model and try again. A
 mention is submitted on the revision its own switch made, so it is never submitted on a model
 another request changed (one that fails after its switch puts the model back only if no one has
-written it since). The CLI account switch, which writes the model when a usage limit moves a turn
-to another account, writes it on the revision its turn started on, so a mention that changed the
-model meanwhile ends the turn instead of being overwritten by the switch.
+written it since, and the model is put back only when the submission failed and the putting back
+succeeded: after another failure following the switch, the model can stay changed). A conversation
+that has no model accepts a model choice, on revision 0.
+
+The CLI account switch, which writes the model when a usage limit moves a turn to another account,
+is not covered by the revision of the turn: it reads the conversation's revision just before it
+writes, so it never refuses the writes of its own chain, but a mention that changed the model
+between the turn's start and the switch is overwritten by it.
 
 Every submission and continue also carries the time it must be admitted by, twenty seconds after
-the server began to handle it. The runtime refuses to admit it after that time, in the same
-transaction in which it would admit it, using the clock of the host both run on. The server
-answers `503` for a request whose outcome it doesn't know (the runtime did not answer) only after
-that time and a short margin have passed, and holds the conversation's admission lock and model
-hold until then. So once a client has seen the `503`, the turn can no longer be admitted, and an
-archive that follows it cannot be overtaken by a turn that was dispatched but not yet admitted.
-Nothing is retried in the background: a request that got no answer admits nothing afterwards.
+the server began to handle it. The runtime checks that time as the last step of the transaction in
+which it admits the request, after it has read the revision and, for a continue, the reply, using
+the clock of the host both run on: a request that passes the check is committed by that
+transaction, and one that doesn't is refused and changes nothing. The server answers `503` for a
+request whose outcome it doesn't know (the runtime did not answer) only after that time and a
+short margin have passed, and holds the conversation's admission lock and model hold until then;
+it does not cut the wait short when the server is shutting down. Before it answers, a continue asks
+the runtime whether the request was admitted after all (the model read says which entry the last
+continue consumed and its submission): if it was, the answer is the `202` of the admitted request,
+with its usage and search records made once, as for any continue. If it was not, the answer is
+`503`, and the server keeps asking for a while (a runtime that was stalled between its check and
+its commit) and, should the continue land after all, records its usage and queues the conversation
+for search once, the way a continue that was answered would, whatever happened to the conversation
+meanwhile (an archive does not undo a turn that was admitted). Nothing else is retried in the
+background: a request whose answer was `503` is not sent again.
 
 Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`
 and the sender's user ID; optional `text` and `attached` fields preserve the original text and

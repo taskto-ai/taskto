@@ -87,12 +87,6 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("agentrt: %s: %s", e.Status, e.Message) }
 
-var ErrModelChanged = errors.New("the conversation's model was changed since the caller read it")
-
-func (e *StatusError) Is(target error) bool {
-	return target == ErrModelChanged && e.Code == http.StatusConflict && e.Reason == "model_changed"
-}
-
 type Event struct {
 	Type  string          `json:"type"`
 	Value json.RawMessage `json:"value,omitempty"`
@@ -168,9 +162,15 @@ func (c *Client) PurgeConversation(ctx context.Context, conversation int64) erro
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/purge", nil, nil)
 }
 
+type Continued struct {
+	AfterEntry   int64 `json:"afterEntry"`
+	SubmissionID int64 `json:"submissionId"`
+}
+
 type ModelState struct {
 	ModelRef
-	Revision int64 `json:"revision"`
+	Revision  int64      `json:"revision"`
+	Continued *Continued `json:"continued,omitempty"`
 }
 
 func (c *Client) Model(ctx context.Context, conversation int64) (ModelState, error) {

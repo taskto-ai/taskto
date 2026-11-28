@@ -421,9 +421,8 @@ func TestAnEntryThatAContinueConsumedIsNotContinuedAgainWhenTheRunAddedNoEntry(t
 }
 
 type turnRecorder struct {
-	mu      sync.Mutex
-	pinned  []bool
-	started []int64
+	mu     sync.Mutex
+	pinned []bool
 }
 
 func (r *turnRecorder) serve(t *testing.T) string {
@@ -441,13 +440,11 @@ func (r *turnRecorder) serve(t *testing.T) string {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /cli/turn", func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
-			Pinned        bool  `json:"pinned"`
-			ModelRevision int64 `json:"modelRevision"`
+			Pinned bool `json:"pinned"`
 		}
 		_ = json.NewDecoder(req.Body).Decode(&body)
 		r.mu.Lock()
 		r.pinned = append(r.pinned, body.Pinned)
-		r.started = append(r.started, body.ModelRevision)
 		r.mu.Unlock()
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		_, _ = w.Write([]byte(`{"seq":1,"type":"done","status":"ok","text":"ok"}` + "\n"))
@@ -456,12 +453,6 @@ func (r *turnRecorder) serve(t *testing.T) string {
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { srv.Close() })
 	return path
-}
-
-func (r *turnRecorder) revisions() []int64 {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]int64(nil), r.started...)
 }
 
 func (r *turnRecorder) seen() []bool {
@@ -647,59 +638,6 @@ func TestEveryModelWriteMustSendTheRevisionItExpects(t *testing.T) {
 	}
 	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel || got.Revision != read {
 		t.Fatalf("refused writes left the model %+v, %v; want script at revision %d", got, err, read)
-	}
-}
-
-func TestACLIFallbackThatReadItsRevisionBeforeAMentionIsRefused(t *testing.T) {
-	s := startSidecar(t, scriptModels(t,
-		map[string]any{"id": "mentioned", "kind": "script"},
-		map[string]any{"id": "cli-claude", "kind": "cli", "name": "Claude", "cli": "claude", "models": []any{map[string]any{"id": "default", "name": "Default"}}},
-		map[string]any{"id": "cli-codex", "kind": "cli", "name": "Codex", "cli": "codex", "models": []any{map[string]any{"id": "default", "name": "Default"}}},
-	)...)
-	ctx := ctxFor(t)
-	from := ModelRef{Provider: "cli-claude", ModelID: "default"}
-	to := ModelRef{Provider: "cli-codex", ModelID: "default"}
-	conv, err := s.client.CreateConversationOn(ctx, from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	turnStarted := revisionOf(t, s.client, conv)
-	switched, err := s.client.SetModel(ctx, conv, turnStarted, mentionedModel)
-	if err != nil {
-		t.Fatalf("the mention's switch: %v", err)
-	}
-	if _, err := s.client.SetModel(ctx, conv, turnStarted, to); conflictReason(err) != "model_changed" {
-		t.Fatalf("the fallback's write with the revision its turn started on: err = %v, want a 409 with reason model_changed", err)
-	}
-	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != mentionedModel || got.Revision != switched {
-		t.Fatalf("the model is %+v, %v after the fallback; want the mention's %+v at revision %d", got, err, mentionedModel, switched)
-	}
-}
-
-func TestACLITurnStartsOnTheRevisionOfTheModelItRunsOn(t *testing.T) {
-	rec := &turnRecorder{}
-	s := startSidecar(t, append(scriptModels(t,
-		map[string]any{"id": "script", "kind": "script"},
-		map[string]any{"id": "cli-claude", "kind": "cli", "name": "Claude", "cli": "claude", "models": []any{map[string]any{"id": "default", "name": "Default"}}},
-	), "TASKTO_AGENT_TOOLS_SOCKET="+rec.serve(t))...)
-	ctx := ctxFor(t)
-	conv, err := s.client.CreateConversationOn(ctx, ModelRef{Provider: "cli-claude", ModelID: "default"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	read := revisionOf(t, s.client, conv)
-	if _, err := s.client.SetModel(ctx, conv, read, ModelRef{Provider: "cli-claude", ModelID: "default"}); err != nil {
-		t.Fatal(err)
-	}
-	sub, err := s.client.Submit(ctx, conv, Input{Content: "hello", Capability: "cap"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if settled, err := s.client.Wait(ctx, sub); err != nil || settled.Status != "done" {
-		t.Fatalf("the CLI turn settled %+v, %v; want done", settled, err)
-	}
-	if got := rec.revisions(); len(got) != 1 || got[0] != read+1 {
-		t.Fatalf("the CLI turn said it started on revisions %v, want [%d]: the one its conversation had", got, read+1)
 	}
 }
 

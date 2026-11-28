@@ -64,15 +64,18 @@ type Service struct {
 	modelHolds map[int64]*modelHold
 	guards     map[int64]*guard
 
-	readyWait     time.Duration
-	modelWait     time.Duration
-	admitLimit    time.Duration
-	admitMargin   time.Duration
-	putBackLimit  time.Duration
-	exportTimeout time.Duration
-	heartbeat     time.Duration
-	writeTimeout  time.Duration
-	maxStreams    int
+	readyWait   time.Duration
+	modelWait   time.Duration
+	admitLimit  time.Duration
+	admitMargin time.Duration
+
+	reconcileEvery time.Duration
+	reconcileFor   time.Duration
+	putBackLimit   time.Duration
+	exportTimeout  time.Duration
+	heartbeat      time.Duration
+	writeTimeout   time.Duration
+	maxStreams     int
 
 	heartbeatTicks func() (<-chan time.Time, func())
 }
@@ -81,7 +84,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{},
-		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
+		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, reconcileEvery: reconcileEvery, reconcileFor: reconcileFor, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16,
 	}
 }
@@ -234,24 +237,28 @@ func (s *Service) touch(ctx context.Context, id, agentID int64) error {
 }
 
 const (
-	modelWait    = 3 * time.Second
-	admitLimit   = 20 * time.Second
-	admitMargin  = 2 * time.Second
-	putBackLimit = 5 * time.Second
+	modelWait   = 3 * time.Second
+	admitLimit  = 20 * time.Second
+	admitMargin = 2 * time.Second
+
+	reconcileEvery = 2 * time.Second
+	reconcileFor   = 2 * time.Minute
+	putBackLimit   = 5 * time.Second
 )
 
-func (s *Service) settleAdmission(err error, admitBy time.Time) {
+func definitelyRefused(err error) bool {
 	var refused *agentrt.StatusError
 	var dial *net.OpError
-	if errors.As(err, &refused) || (errors.As(err, &dial) && dial.Op == "dial") {
+	return errors.As(err, &refused) || (errors.As(err, &dial) && dial.Op == "dial")
+}
+
+func (s *Service) settleAdmission(err error, admitBy time.Time) {
+	if definitelyRefused(err) {
 		return
 	}
 	timer := time.NewTimer(time.Until(admitBy.Add(s.admitMargin)))
 	defer timer.Stop()
-	select {
-	case <-timer.C:
-	case <-s.closing.Done():
-	}
+	<-timer.C
 }
 
 type modelHold struct {

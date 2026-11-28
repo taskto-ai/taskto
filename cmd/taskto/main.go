@@ -289,13 +289,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			}
 			return c, nil
 		})
-		cliAccounts.SetModelSetter(func(ctx context.Context, conversation int64, cli cliworker.CLI, revision int64) (int64, error) {
-			c, err := agent.ready(ctx)
-			if err != nil {
-				return 0, err
-			}
-			return c.SetModel(ctx, conversation, revision, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
-		})
+		cliAccounts.SetModelSetter(cliModelSetter(agent.ready))
 		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -522,4 +516,19 @@ func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *
 func integrationEgress(cfg config.Config) *egress.Policy {
 	p := cfg.IntegrationEgressPolicy()
 	return &p
+}
+
+func cliModelSetter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelSetter {
+	return func(ctx context.Context, conversation int64, cli cliworker.CLI) error {
+		c, err := ready(ctx)
+		if err != nil {
+			return err
+		}
+		current, err := c.Model(ctx, conversation)
+		if err != nil {
+			return err
+		}
+		_, err = c.SetModel(ctx, conversation, current.Revision, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
+		return err
+	}
 }

@@ -8,4 +8,7 @@ export const testHooks = {
   beforeModelWrite: undefined as (() => Promise<void>) | undefined,
   beforeContinueWrite: undefined as (() => Promise<void>) | undefined,
   afterContinueWrite: undefined as (() => void) | undefined,
+  duringContinueCommit: undefined as (() => Promise<void>) | undefined,
+  afterAdmitCheck: undefined as (() => Promise<void>) | undefined,
+  beforeContinueReply: undefined as (() => Promise<void>) | undefined,
 }
