@@ -94,6 +94,13 @@ func TestAViewerKeepsOnlyTheHarnessDiagnosticOfAStoppedOrFailedCLIResult(t *test
 				if tc.kept != "" && !strings.Contains(body, tc.kept) {
 					t.Fatalf("the viewer's %s lost the harness's own note: %s", where, body)
 				}
+				if tc.kept == "" {
+					for _, note := range []string{abortedNote, "[error] something else"} {
+						if strings.Contains(body, note) {
+							t.Fatalf("the viewer's %s keeps %q, which isn't the result's last part rendered from its diagnostics: %s", where, note, body)
+						}
+					}
+				}
 			})
 		})
 	}
