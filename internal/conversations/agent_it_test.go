@@ -50,11 +50,6 @@ func (a *realAgent) release(t *testing.T) {
 	}
 }
 
-func startRealAgent(t *testing.T) *realAgent {
-	t.Helper()
-	return startRealAgentAt(t, "before-write")
-}
-
 func startRealAgentAt(t *testing.T, stage string) *realAgent {
 	t.Helper()
 	if os.Getenv("TASKTO_AGENT_IT") != "1" {
