@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -24,6 +24,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
+import { DataSourceApprovals } from './DataSourceApprovals'
 import { Loading, SettingsTab } from './parts'
 import './Approvals.css'
 
@@ -34,7 +35,29 @@ const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
 
 type Page = { items: IntegrationApproval[]; next: string | null }
 
+type Queue = 'integrations' | 'sources'
+
 export function ApprovalsTab({ workspace }: { workspace: number }) {
+  const t = useT()
+  const [queue, setQueue] = useState<Queue>('integrations')
+  const switcher = (
+    <div className="approvals-filters">
+      <SegmentedControl<Queue>
+        label={t('settings.approvals.queue')}
+        value={queue}
+        onChange={setQueue}
+        options={[
+          { value: 'integrations', label: t('settings.approvals.queues.integrations') },
+          { value: 'sources', label: t('settings.approvals.queues.sources') },
+        ]}
+      />
+    </div>
+  )
+  if (queue === 'sources') return <DataSourceApprovals workspace={workspace} switcher={switcher} />
+  return <IntegrationApprovals workspace={workspace} switcher={switcher} />
+}
+
+function IntegrationApprovals({ workspace, switcher }: { workspace: number; switcher: ReactNode }) {
   const t = useT()
   const f = useFormat()
   const [filter, setFilter] = useState<Filter>('requested')
@@ -87,6 +110,7 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
 
   return (
     <SettingsTab title={t('settings.approvals.title')} help={t('settings.approvals.intro')}>
+      {switcher}
       <div className="approvals-filters">
         <SegmentedControl<Filter>
           label={t('settings.approvals.filter')}

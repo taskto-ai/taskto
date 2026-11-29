@@ -12,6 +12,7 @@ import { EffectPreview } from './AppEffects'
 import { appsCatalog, unsupportedBy } from './catalog'
 import { fieldLabels, keepLabelsLinked } from './labels'
 import { AppFilesContext } from './PhotoInput'
+import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
 import './AppLoading.css'
@@ -118,12 +119,29 @@ export function AppView({
         }),
       { validationConfig: STRICT_VALIDATION },
     )
+    let stopPolling = () => {}
+    const startPolling = () => {
+      const sources = transportRef.current.sources
+      const slots = sourceSlots(processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY))
+      if (!live || !sources || slots.length === 0) return
+      const unavailable = Object.fromEntries(slots.map((slot) => [slot, { _unavailable: true }]))
+      stopPolling = pollSources({
+        load: () => sources(),
+        apply: (messages) => live && apply(messages),
+        refused: () =>
+          live && apply([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: unavailable } }]),
+      })
+    }
     transportRef.current
       .load()
-      .then(apply)
+      .then((messages) => {
+        apply(messages)
+        startPolling()
+      })
       .catch((e: unknown) => live && setError(errorText(e)))
     return () => {
       live = false
+      stopPolling()
     }
   }
 

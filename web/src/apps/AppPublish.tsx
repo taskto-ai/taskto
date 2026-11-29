@@ -23,6 +23,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { approved, DataSourcesSection, useDataSources } from './AppDataSources'
 import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } from './AppIntegrations'
 import { useIsAdmin } from './admin'
 import { effectLines } from './effectLines'
@@ -233,11 +234,21 @@ export function PublishPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const slots = useSlots(base, app)
+  const sources = useDataSources(base, app)
+  const reloadSlots = () => {
+    slots.reload()
+    sources.reload()
+  }
   const declares = Object.keys(app.draft?.integrations ?? {}).length > 0
+  const readsSources = Object.keys(app.draft?.data_sources ?? {}).length > 0
   const blocked = (slots.data?.slots ?? []).filter((s) => !usable(s))
+  const sourcesToApprove = (sources.data?.slots ?? []).filter((s) => !approved(s))
   const toApprove = blocked.filter(undecided)
   const broken = blocked.filter((s) => !undecided(s))
-  const gated = declares && (blocked.length > 0 || slots.data === undefined)
+  const waitingOn = [...blocked, ...sourcesToApprove].map((s) => s.slot)
+  const gated =
+    (declares && (blocked.length > 0 || slots.data === undefined)) ||
+    (readsSources && (sourcesToApprove.length > 0 || sources.data === undefined))
   const [approving, setApproving] = useState<number | null>(null)
   const [reviewed, setReviewed] = useState<number | null>(null)
   const confirming = reviewed !== null
@@ -246,7 +257,9 @@ export function PublishPanel({
   const [moved, setMoved] = useState(false)
   const [granted, setGranted] = useState<string[]>([])
   const standing = granted.filter((name) =>
-    (slots.data?.slots ?? []).some((s) => s.slot === name && s.status === 'approved'),
+    [...(slots.data?.slots ?? []), ...(sources.data?.slots ?? [])].some(
+      (s) => s.slot === name && s.status === 'approved',
+    ),
   )
   const seen = useRef(app.version)
   const current = useRef(app.version)
@@ -295,6 +308,7 @@ export function PublishPanel({
         setReviewed(null)
         setMigration(null)
       }
+      sources.reload()
       onChanged()
       return message
     } finally {
@@ -330,7 +344,7 @@ export function PublishPanel({
   else if (nothing) action = published === null && <p className="apps-note">{t('apps.builder.publish.nothing')}</p>
   else if (gated)
     action =
-      blocked.length === 0 ? null : admin && broken.length === 0 ? (
+      waitingOn.length === 0 ? null : admin && broken.length === 0 ? (
         <div className="apps-actions">
           <Button ref={actionButton} variant="primary" onClick={() => setApproving(app.version)}>
             {t('apps.integrations.approveAndPublish')}
@@ -339,7 +353,7 @@ export function PublishPanel({
       ) : (
         <p className="apps-note">
           {t(broken.length > 0 ? 'apps.integrations.publishBroken' : 'apps.integrations.publishWaits', {
-            slots: f.list(blocked.map((s) => s.slot)),
+            slots: f.list(waitingOn),
           })}
         </p>
       )
@@ -414,6 +428,22 @@ export function PublishPanel({
             </dd>
           </>
         )}
+        {readsSources && (
+          <>
+            <dt>{t('apps.dataSources.title')}</dt>
+            <dd>
+              <DataSourcesSection
+                workspace={space.workspace_id}
+                base={base}
+                slots={sources.data}
+                error={sources.error}
+                mayRequest={mayPublish && !admin}
+                admin={admin}
+                reload={sources.reload}
+              />
+            </dd>
+          </>
+        )}
       </dl>
       {published !== null && (
         <Notice tone="success">
@@ -448,6 +478,7 @@ export function PublishPanel({
           base={base}
           space={space}
           slots={toApprove}
+          sources={sourcesToApprove}
           onClose={() => {
             if (busy) return
             setApproving(null)
@@ -455,10 +486,10 @@ export function PublishPanel({
           }}
           onApproval={(slot) => {
             setGranted((g) => (g.includes(slot) ? g : [...g, slot]))
-            slots.reload()
+            reloadSlots()
           }}
           onFailed={(done) => {
-            slots.reload()
+            reloadSlots()
             setGranted(done)
           }}
           onContractChanged={(done) => {
@@ -466,19 +497,19 @@ export function PublishPanel({
             setMoved(true)
             setGranted(done)
             onChanged()
-            slots.reload()
+            reloadSlots()
             setRefocus((n) => n + 1)
           }}
           onApproved={async (done) => {
             const version = approving
-            slots.reload()
+            reloadSlots()
             if (current.current !== version) {
               setGranted(done)
               return null
             }
             setGranted(done)
             const refused = await run(version, [])
-            slots.reload()
+            reloadSlots()
             if (refused !== null) return refused
             setApproving(null)
             return null

@@ -1,0 +1,9 @@
+{
+  "storage_usage": [
+    "quota_bytes",
+    "quota_mb",
+    "used_bytes",
+    "used_mb",
+    "used_percent"
+  ]
+}

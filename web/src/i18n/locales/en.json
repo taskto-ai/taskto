@@ -637,6 +637,30 @@
       "title": "Take {name} offline?",
       "body": "Nobody can open it until someone who may publish it restores it. Its records are kept."
     },
+    "dataSources": {
+      "title": "Data this app reads",
+      "intro": "This app reads these values, and always the viewer’s own. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.",
+      "slotNamed": "Data “{slot}”",
+      "reads": "Reads {what}, and can show {values}.",
+      "unavailable": "Not available",
+      "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
+      "openQueue": "Open the approvals to decide",
+      "scope": {
+        "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s."
+      },
+      "kinds": {
+        "storage_usage": {
+          "name": "each person’s storage use and quota",
+          "outputs": {
+            "used_bytes": "the storage used, in bytes",
+            "quota_bytes": "the storage quota, in bytes (0 means no limit)",
+            "used_mb": "the storage used, in MB",
+            "quota_mb": "the storage quota, in MB",
+            "used_percent": "the share of the quota used"
+          }
+        }
+      }
+    },
     "integrations": {
       "title": "Outside services",
       "intro": "This app asks these outside services for something. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.",
@@ -2626,7 +2650,18 @@
       "revokeLive": "This is what the live release asks. It stops using the integration at once, though it stays online, and it can’t be published or rolled back to until it is approved again.",
       "revokeSpace": "If no other approval needs it, {space} also stops being allowed for the integration, unless it is kept in the integration’s spaces.",
       "allowSpaceTemporary": "Approving also allows the integration in that space, for as long as this approval lasts. It isn’t a space you manage, so it can’t be kept after the approval ends.",
-      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept."
+      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept.",
+      "queue": "Show approvals for",
+      "queues": {
+        "integrations": "Outside services",
+        "sources": "Data sources"
+      },
+      "dataSources": {
+        "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
+        "dialogDetail": "Data {slot} in {space}. Asked by {who}, {when}.",
+        "hash": "Approves exactly this contract: {hash}",
+        "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
+      }
     }
   },
   "pwa": {
