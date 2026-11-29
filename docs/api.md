@@ -3236,11 +3236,16 @@ saying what is wrong) unless:
   against the declared field's limit), "checks"?}`, with a toolbar for bold, italic, a heading, a list, a
   checklist and a link, shortcuts for bold and italic, and a Preview tab drawn like `Markdown`; the field's `max_length`,
   up to 10000, is the limit the server enforces with `app_field_too_long`, and the surface's data model tells the web
-  app the limit of such a field as `/_fields/<field>/max_length` so it can count; the stored value is always the text
-  box's own value, with every line break a plain `\n` (the browser's), so what the counter shows is what is saved: a
-  value stored with `\r\n` by another client or the API shows normally and becomes `\n` once a person edits it, and the
-  counter counts a stored `\r\n` as the two characters the server counts; a field that is not a string field
-  is refused), `Show` (draws its child while a rule holds,
+  app the limit of such a field as `/_fields/<field>/max_length` so it can count; the text box's own value has every
+  line break a plain `\n` (the browser's), and what is saved is that value with its breaks as the stored value had them:
+  a value stored with `\r\n` for every one of its line breaks (by another client or the API) is saved with `\r\n` for
+  every line break of the edited text, the ones a person typed or pasted too, and any other value (plain breaks, a mix,
+  a lone `\r`, none) is saved with `\n`; the style is read from the stored value at each edit, nothing outlives it, so
+  a field emptied of its breaks starts again with `\n`; the counter counts what is saved, a `\r\n` as the two
+  characters the server counts and a four-byte character as one, and when `\r\n` would take the text over the limit
+  while `\n` would not, the edit is saved with `\n`, so no edit that fits is refused; pasting the same visible text over
+  a `\r\n` value changes nothing in the text box and so saves nothing, and the stored breaks stay until the next edit; a
+  field that is not a string field is refused), `Show` (draws its child while a rule holds,
   [below](#fields-and-rules)), and `PhotoInput` and `Photos` (a photo input and the thumbnails of
   attachments, which upload to and draw from this server's own authenticated routes, never an
   outside address: [Photo attachments](#photo-attachments)), and `LocationInput`, `SignatureInput` and
