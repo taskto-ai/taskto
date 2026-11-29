@@ -222,7 +222,7 @@ func scrub(v any, diagnostics []any) bool {
 				}
 			}
 		}
-		if _, slot := v["callId"]; slot && v["name"] == cliTool {
+		if _, slot := v["callId"]; slot && slotIsCLI(v) {
 			if _, kept := v["output"]; kept {
 				delete(v, "output")
 				changed = true

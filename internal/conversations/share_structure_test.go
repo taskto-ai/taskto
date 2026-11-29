@@ -165,6 +165,47 @@ func TestAViewerLosesTheOutputOfASlotWithNoNameYet(t *testing.T) {
 	}
 }
 
+func TestAViewerNeverReceivesOutputThatArrivesInsideASlotWithNoName(t *testing.T) {
+	e, srv, owner, ws, conv := newStreamEnv(t)
+	reader := e.invite(owner, ws, "reader@example.com")
+	e.shareWith(owner, ws, conv.ID, reader)
+	e.svc.heartbeat = time.Hour
+	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
+
+	const private = "private CLI output"
+	nameless := map[string]any{"callId": "n1", "status": "running", "output": private}
+	emptyName := map[string]any{"callId": "n1", "name": "", "status": "running", "output": private}
+	tools := func(slot any) string {
+		return line(map[string]any{"type": "value", "value": map[string]any{"entries": []any{}, "docs": map[string]any{"pi.live": map[string]any{"tools": []any{slot}}}}})
+	}
+	set := func(slot any) string {
+		return line(map[string]any{"type": "ops", "ops": []any{[]any{"s", []any{"docs", "pi.live", "tools", 0}, slot}}})
+	}
+	splice := func(slot any) string {
+		return line(map[string]any{"type": "ops", "ops": []any{[]any{"p", []any{"docs", "pi.live", "tools"}, 0, 0, []any{slot}}}})
+	}
+	cases := []struct {
+		name  string
+		event string
+	}{
+		{"a slot with no name in the whole list", tools(nameless)},
+		{"a slot with an empty name in the whole list", tools(emptyName)},
+		{"a slot with no name set on its own", set(nameless)},
+		{"a slot with an empty name set on its own", set(emptyName)},
+		{"a slot with no name spliced in", splice(nameless)},
+	}
+	theirs := reader.openEvents(srv, ws, conv.ID)
+	watch := e.rt.watch(t, 0)
+	for _, tc := range cases {
+		watch.send(t, tools(liveSlot("pause_safe", "p1")))
+		theirs.next()
+		watch.send(t, tc.event)
+		if got := theirs.next().data; strings.Contains(got, private) {
+			t.Fatalf("%s: the viewer received the output inside a slot that has no name: %s", tc.name, got)
+		}
+	}
+}
+
 func TestAViewerStreamEndsAtItsHeartbeatWhenAnotherConversationTookItsID(t *testing.T) {
 	e, srv, admin, ws, conv := newStreamEnv(t)
 	other := e.invite(admin, ws, "other@example.com")
