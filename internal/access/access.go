@@ -82,7 +82,7 @@ var ErrNotFound = errors.New("space not found")
 var ErrDisabled = fmt.Errorf("%w: the account is disabled", ErrNotFound)
 
 func (c *Checker) Disabled(ctx context.Context, userID int64) (bool, error) {
-	return disabledIn(ctx, c.db, userID)
+	return disabledIn(ctx, c.reads, userID)
 }
 
 func disabledIn(ctx context.Context, q Querier, userID int64) (bool, error) {

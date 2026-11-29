@@ -23,6 +23,7 @@ var kindPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 type Handler func(ctx context.Context, job Job) error
 
 var (
+	ErrClaimLost      = errors.New("the job no longer holds its claim")
 	ErrAccessLost     = errors.New("the job's owner no longer has access")
 	ErrOwnerDisabled  = errors.New("the job's owner's account is disabled")
 	ErrUnknownKind    = errors.New("no handler is registered for that kind")
@@ -710,7 +711,7 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("job %d: no handler for %q", j.ID, j.Kind)
 	}
 	if !s.isServer(j.Kind) {
-		err = s.authorize(ctx, j)
+		err = s.authorize(ctx, s.access, j)
 	}
 	if err == nil {
 		err = s.call(ctx, h, j)
@@ -724,9 +725,9 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 	return true, s.succeed(ctx, j)
 }
 
-func (s *Service) authorize(ctx context.Context, j Job) error {
+func (s *Service) authorize(ctx context.Context, checker *access.Checker, j Job) error {
 	if j.SpaceID != 0 {
-		sp, err := s.access.Check(ctx, j.UserID, j.SpaceID)
+		sp, err := checker.Check(ctx, j.UserID, j.SpaceID)
 		switch {
 		case errors.Is(err, access.ErrDisabled):
 			return ErrOwnerDisabled
@@ -739,12 +740,12 @@ func (s *Service) authorize(ctx context.Context, j Job) error {
 		}
 		return nil
 	}
-	spaces, err := s.access.Readable(ctx, j.UserID, j.WorkspaceID)
+	spaces, err := checker.Readable(ctx, j.UserID, j.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	if len(spaces) == 0 {
-		if off, err := s.access.Disabled(ctx, j.UserID); err != nil {
+		if off, err := checker.Disabled(ctx, j.UserID); err != nil {
 			return err
 		} else if off {
 			return ErrOwnerDisabled
@@ -773,6 +774,19 @@ func (s *Service) call(ctx context.Context, h Handler, j Job) (err error) {
 
 func (s *Service) Holds(ctx context.Context, q DBTX, j Job) (bool, error) {
 	return s.holds(ctx, q, j, s.clock())
+}
+
+func (s *Service) Claim(ctx context.Context, tx *sql.Tx, j Job) error {
+	holds, err := s.Holds(ctx, tx, j)
+	switch {
+	case err != nil:
+		return err
+	case !holds:
+		return ErrClaimLost
+	case s.isServer(j.Kind):
+		return nil
+	}
+	return s.authorize(ctx, s.access.On(tx), j)
 }
 
 func (s *Service) holds(ctx context.Context, q DBTX, j Job, t time.Time) (holds bool, err error) {

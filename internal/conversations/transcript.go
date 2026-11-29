@@ -157,8 +157,8 @@ func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top in
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if ok, err := stillHeld(ctx, tx, held); err != nil || !ok {
-		return false, errors.Join(err, errClaimLost)
+	if err := stillHeld(ctx, tx, held); err != nil {
+		return false, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE conversations SET usage_mark = ? WHERE id = ? AND usage_mark = ?`, top, p.Conversation, mark)
 	if err != nil {

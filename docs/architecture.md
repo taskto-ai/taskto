@@ -291,14 +291,20 @@ no extra process); it has no feature of its own.
   the request's own answer runs (each state change is a conditional update in the transaction that
   does its effect, so it happens once, and a failing usage insert is logged without keeping the
   final reply from being indexed), marks one the runtime never admitted refused, and gives up on one
-  it can't settle after two hours (`lost`). Each write it makes first asks `schedule.Holds` in its
-  own transaction, so a job that lost its claim (its owner left, its lease ended) writes nothing.
+  it can't settle after two hours (`lost`). Each write it makes first asks `schedule.Claim` in its
+  own transaction (`Holds` and the owner's access, read in that transaction), so a job that lost its
+  claim (its owner left or was disabled, its lease ended) writes nothing.
   It runs as the conversation's owner, so a disabled owner's attempts wait, and it checks that the
   job's owner is the attempt's owner. It returns `nil` to be asked again at the next run, so a
   runtime that is down, or an agent that is off, costs no failed tries. A turn that outlives one run
   is waited for in slices shorter than the handler's time limit. When the attempt ends, the same
-  transaction moves the job to run an hour later (`Reschedule`, once, with no repeat); that run
-  deletes the ended row and cancels the job, so retention does not wait for another continue.
+  transaction cancels the job, which frees its place of the person's bound, and makes one job of
+  the server's kind `conversation.expire` (keyed by the attempt, due an hour later, counted in the
+  server's own bound, with no owner check, so a disabled owner's ended attempts expire too); that
+  job deletes the ended row and itself, so retention does not wait for another continue. When the
+  server's bound is full the expiry job is not made and the next continue removes the row. A member
+  who leaves the workspace takes their jobs with them, so a trigger removes their ended attempts
+  in the same transaction.
 - **Third user: an app's schedules.** A live release that declares `schedules` has one
   `app.scheduled-action` job per schedule, for the person who published it, keyed by app and
   name, with only those two in its payload. The jobs are made, moved and cancelled in the

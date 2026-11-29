@@ -6038,10 +6038,14 @@ the attempt by its id, then records it or marks it refused; a read that fails, a
 isn't ready and a server running with the agent off are asked again at the next run and use no try,
 and an attempt older than two hours is marked `lost`. Every write the job makes (the state change
 with its search record, and the usage) is made in a transaction that first asks the scheduler
-whether the job still holds its claim, so a job whose owner left, or whose lease ended, while it
-read the reply writes nothing. A disabled owner's job waits until the account is enabled. When an
-attempt ends its job is moved to run an hour later and then removes the row and itself, so ended
-attempts are removed an hour after they end without another continue; a new continue also removes
+whether the job still holds its claim and its owner still has access, so a job whose owner left,
+or whose lease ended, while it read the reply writes nothing, and one whose owner was disabled
+then writes nothing either and waits until the account is enabled, after which its bookkeeping
+completes once. When an attempt ends its job is cancelled, which frees its place in the person's
+bound, and a job of the server's own kind (`conversation.expire`, which needs no access of its
+owner) removes the row an hour later, so ended attempts are removed an hour after they end without
+another continue, also when their owner is disabled; a member who leaves the workspace has their
+ended attempts removed at once; a new continue also removes
 ended attempts older than that, and live attempts older than two hours and an hour that have no
 pending or running job, but never a live attempt whose job still waits (a disabled owner's). A
 conversation's removal removes its attempts. Nothing else is retried in the background: a request
