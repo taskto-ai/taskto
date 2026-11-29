@@ -11,6 +11,7 @@ export type NotificationKind =
   | 'app_reminder'
   | 'app_schedule_failed'
   | 'integration_event'
+  | 'conversation_shared'
   | 'changed'
 
 export type NotificationItem = {
