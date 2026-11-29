@@ -39,8 +39,17 @@ const refused = { status: 403, body: { error: 'only admins', code: 'admin_only' 
 
 const reads = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path === '/api/me')
 
-function Holder({ first, onMe }: { first: Me; onMe?: (me: Me) => void }) {
+function Holder({
+  first,
+  onMe,
+  publish,
+}: {
+  first: Me
+  onMe?: (me: Me) => void
+  publish?: { current: (me: Me) => void }
+}) {
   const [me, setMe] = useState(first)
+  if (publish) publish.current = setMe
   return (
     <Shell
       me={me}
@@ -193,6 +202,29 @@ test('a read that lands after the session ended or another account signed in cha
   await act(async () => {})
   expect(heard).not.toHaveBeenCalled()
   expect(screen.getByRole('navigation', { name: 'Sections' })).toBeTruthy()
+})
+
+test('an older answer does not overwrite a newer snapshot published while the read was in flight', async () => {
+  let release: () => void = () => undefined
+  const calls = fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'GET /api/me': async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return { body: demoted }
+    },
+  })
+  const heard = vi.fn()
+  const publish = { current: (_me: Me) => undefined }
+  render(<Holder first={asAdmin} onMe={heard} publish={publish} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce()
+  await waitFor(() => expect(reads(calls)).toHaveLength(1))
+  const created = { ...asAdmin, workspaces: [...asAdmin.workspaces, { id: 9, name: 'Side project', role: 'admin' }] }
+  act(() => publish.current(created as Me))
+  await act(async () => release())
+  await act(async () => {})
+  expect(heard).not.toHaveBeenCalled()
 })
 
 test('a read that lands after the shell went away changes nothing', async () => {

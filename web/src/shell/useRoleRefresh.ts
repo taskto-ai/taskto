@@ -17,10 +17,11 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void) {
       if (offered?.role !== 'admin' || !deliver.current || reading) return
       reading = true
       const same = sameSession()
-      const asked = current.current.user.id
+      const held = current.current
+      const asked = held.user.id
       api<Me>('/api/me')
         .then((next) => {
-          if (!alive || !same() || next.user.id !== asked) return
+          if (!alive || !same() || next.user.id !== asked || current.current !== held) return
           if (JSON.stringify(next) === JSON.stringify(current.current)) return
           deliver.current?.(next)
         })

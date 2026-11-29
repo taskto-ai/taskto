@@ -532,7 +532,8 @@ as the `taskto:workspace-refused` event, and the shell (`useRoleRefresh`, once, 
 `/api/me` again and takes the answer, so a person demoted while an admin tab is open loses its
 controls and the admin-only tabs. It reads only when the shell shows the person as an admin of that
 workspace, makes one read for refusals that arrive meanwhile, and drops an answer that lands after the
-session changed, for another user, or after the shell is gone.
+session changed, for another user, after a newer snapshot of the person reached the shell (a new
+workspace, say), or after the shell is gone.
 
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:
