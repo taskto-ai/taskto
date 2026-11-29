@@ -1,0 +1,271 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Me, Skill, Space, Workspace } from '../api'
+import { fakeFetch } from '../test/fakes'
+import { SettingsPage } from './SettingsPage'
+
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [],
+  can_create_workspace: false,
+  is_operator: false,
+}
+const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
+const member: Workspace = { id: 1, name: 'Home', role: 'member' }
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const skill = (id: number, name: string, over: Partial<Skill> = {}): Skill => ({
+  id,
+  scope: 'user',
+  name,
+  title: `Title of ${name}`,
+  description: `when to use ${name}`,
+  body: `# ${name}\n\nDo it well.`,
+  enabled: true,
+  origin: '',
+  updated_at: '2026-11-27T10:00:00.000Z',
+  ...over,
+})
+
+const space = (id: number, name: string, access: Space['access']): Space => ({
+  id,
+  workspace_id: 1,
+  kind: 'shared',
+  name,
+  archived_at: null,
+  role: access === 'write' ? 'editor' : 'viewer',
+  access,
+})
+
+const MINE = 'GET /api/me/workspaces/1/skills'
+const WIDE = 'GET /api/workspaces/1/skills'
+
+function world(extra: Parameters<typeof fakeFetch>[0] = {}) {
+  return fakeFetch({
+    [MINE]: { body: { skills: [skill(1, 'closing')] } },
+    'GET /api/workspaces/1/spaces': {
+      body: {
+        spaces: [
+          { ...space(10, 'Private', 'write'), kind: 'private' },
+          space(11, 'Team', 'write'),
+          space(12, 'Reading', 'read'),
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/11/skills': {
+      body: { skills: [skill(2, 'team-way', { scope: 'space', space_id: 11 })] },
+    },
+    'GET /api/workspaces/1/spaces/12/skills': {
+      body: { skills: [skill(3, 'reading-way', { scope: 'space', space_id: 12 })] },
+    },
+    [WIDE]: { body: { skills: [skill(4, 'house-style', { scope: 'workspace' })] } },
+    ...extra,
+  })
+}
+
+const list = (name: string) => screen.getByRole('list', { name })
+
+async function loaded() {
+  for (const title of ['closing', 'team-way', 'reading-way', 'house-style'])
+    await screen.findByText(`Title of ${title}`)
+}
+
+test('the tab lists a person’s own skills, each shared space’s they can read, and the workspace’s', async () => {
+  const calls = world()
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  expect(await screen.findByText('Title of closing')).toBeTruthy()
+  expect(await screen.findByText('Title of team-way')).toBeTruthy()
+  expect(await screen.findByText('Title of reading-way')).toBeTruthy()
+  expect(await screen.findByText('Title of house-style')).toBeTruthy()
+  expect(screen.getByText('closing · when to use closing')).toBeTruthy()
+  expect(screen.queryByText('Private')).toBeNull()
+  expect(calls.map((c) => c.path).sort()).toEqual(
+    [
+      '/api/me/workspaces/1/skills',
+      '/api/workspaces/1/skills',
+      '/api/workspaces/1/spaces',
+      '/api/workspaces/1/spaces/11/skills',
+      '/api/workspaces/1/spaces/12/skills',
+    ].sort(),
+  )
+})
+
+test('people manage what they own: a member their own and the spaces they write, an admin the workspace’s too', async () => {
+  world()
+  const { unmount } = render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  await loaded()
+  expect(within(list('Skills of My skills')).getByRole('switch', { name: 'On Title of closing' })).toBeTruthy()
+  expect(within(list('Skills of Team')).getByRole('button', { name: 'Edit Title of team-way' })).toBeTruthy()
+  expect(within(list('Skills of Reading')).queryByRole('switch')).toBeNull()
+  expect(within(list('Skills of Reading')).queryByRole('button', { name: /^Edit/ })).toBeNull()
+  expect(within(list('Skills of Reading')).getByRole('button', { name: 'View Title of reading-way' })).toBeTruthy()
+  expect(within(list('Skills of Workspace skills')).queryByRole('switch')).toBeNull()
+  expect(
+    within(list('Skills of Workspace skills')).getByRole('button', { name: 'View Title of house-style' }),
+  ).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /^New skill/ }).map((b) => b.textContent)).toEqual([
+    'New skill',
+    'New skill in Team',
+  ])
+  unmount()
+
+  world()
+  render(<SettingsPage me={me} workspace={admin} tab="skills" />)
+  await loaded()
+  expect(
+    within(list('Skills of Workspace skills')).getByRole('button', { name: 'Edit Title of house-style' }),
+  ).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /^New skill/ })).toHaveLength(3)
+})
+
+test('a skill is read, not edited, by those who may only use it', async () => {
+  world()
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View Title of reading-way' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Title of reading-way' })
+  expect(within(dialog).getByText('when to use reading-way')).toBeTruthy()
+  expect(within(dialog).getByRole('heading', { name: 'reading-way' })).toBeTruthy()
+  expect(within(dialog).queryByRole('textbox')).toBeNull()
+  fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('adding a skill posts its fields to the owner’s route and shows the list again', async () => {
+  let listed = 0
+  const calls = world({
+    [MINE]: () => {
+      listed++
+      return { body: { skills: listed > 1 ? [skill(1, 'closing'), skill(9, 'quote-writer')] : [skill(1, 'closing')] } }
+    },
+    'POST /api/me/workspaces/1/skills': { status: 201, body: skill(9, 'quote-writer') },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New skill' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'How we write a quote' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'quote-writer' } })
+  fireEvent.change(within(dialog).getByLabelText(/When to use it/), { target: { value: 'Use for quotes' } })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: '# Quotes\n\nBe brief.' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }))
+  expect(await screen.findByText('Title of quote-writer')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  const post = calls.find((c) => c.method === 'POST')
+  expect(post?.path).toBe('/api/me/workspaces/1/skills')
+  expect(post?.body).toEqual({
+    title: 'How we write a quote',
+    name: 'quote-writer',
+    description: 'Use for quotes',
+    body: '# Quotes\n\nBe brief.',
+  })
+})
+
+test('a refusal is said in the person’s language and keeps the form open', async () => {
+  world({
+    'POST /api/me/workspaces/1/skills': {
+      status: 409,
+      body: { error: 'a skill of this name exists already', code: 'skill_name_taken' },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New skill' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'T' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'closing' } })
+  fireEvent.change(within(dialog).getByLabelText(/When to use it/), { target: { value: 'D' } })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: 'B' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }))
+  expect(await within(dialog).findByText('A skill with this name exists already.')).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'New skill' })).toBeTruthy()
+})
+
+test('editing sends only what changed, and a form left as it was sends nothing', async () => {
+  const calls = world({
+    'PATCH /api/workspaces/1/spaces/11/skills/2': { body: skill(2, 'team-way', { scope: 'space', space_id: 11 }) },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Title of team-way' }))
+  let dialog = await screen.findByRole('dialog', { name: 'Edit skill' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save skill' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Title of team-way' }))
+  dialog = await screen.findByRole('dialog', { name: 'Edit skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: 'New instructions' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save skill' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  const patch = calls.find((c) => c.method === 'PATCH')
+  expect(patch?.path).toBe('/api/workspaces/1/spaces/11/skills/2')
+  expect(patch?.body).toEqual({ body: 'New instructions' })
+})
+
+test('the preview shows the instructions as they will read, without leaving the form', async () => {
+  world()
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New skill' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: '# Quotes\n\nBe **brief**.' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview' }))
+  const preview = within(dialog).getByLabelText('Preview')
+  expect(within(preview).getByRole('heading', { name: 'Quotes' })).toBeTruthy()
+  expect(within(preview).getByText('brief').tagName).toBe('STRONG')
+  expect(screen.getByRole('dialog', { name: 'New skill' })).toBeTruthy()
+})
+
+test('switching a skill off patches only that, and a switched-off skill says so', async () => {
+  let listed = 0
+  const calls = world({
+    [MINE]: () => {
+      listed++
+      return { body: { skills: [skill(1, 'closing', { enabled: listed === 1 })] } }
+    },
+    'PATCH /api/me/workspaces/1/skills/1': { body: skill(1, 'closing', { enabled: false }) },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  const toggle = await screen.findByRole('switch', { name: 'On Title of closing' })
+  expect((toggle as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(screen.getByText('Off')).toBeTruthy())
+  const patch = calls.find((c) => c.method === 'PATCH')
+  expect(patch?.path).toBe('/api/me/workspaces/1/skills/1')
+  expect(patch?.body).toEqual({ enabled: false })
+})
+
+test('removing a skill asks first, and only then deletes it', async () => {
+  let listed = 0
+  const calls = world({
+    [MINE]: () => {
+      listed++
+      return { body: { skills: listed === 1 ? [skill(1, 'closing')] : [] } }
+    },
+    'DELETE /api/me/workspaces/1/skills/1': { status: 204 },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Title of closing' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(within(dialog).getByText('Remove the skill Title of closing?')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Title of closing' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove skill' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/me/workspaces/1/skills/1')).toBe(true),
+  )
+  expect(await screen.findByText(/No skills yet/)).toBeTruthy()
+})
+
+test('a person who is in no shared space is told so', async () => {
+  world({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space(10, 'Private', 'write'), kind: 'private' }] } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  expect(await screen.findByText('You are not in a shared space.')).toBeTruthy()
+})

@@ -8,6 +8,17 @@ skills. The routes are in [the API](api.md#skills).
 > **Status:** saved skills are stored and managed here, and are not yet used in conversations or in
 > the CLI workers. The agent does not apply them in this release.
 
+## Where people manage them
+
+**Settings → Skills** lists, in three groups, the person's own skills, the skills of each shared
+space they can read, and the workspace's. It asks only the routes of [the API](api.md#skills) and
+shows what they answer: whether a group can be changed follows the space's `access` and the
+person's role in the workspace, and the server refuses anything else. The people who only use a
+skill can read it (its description and its instructions as formatted text), not change it. A
+private space has no group of its own: the person's own skills are the personal ones. Adding and
+editing happen in a dialog with a preview of the instructions; editing sends only the fields that
+changed; switching a skill off or removing it takes one control, and removing asks first.
+
 ## What a skill is
 
 | Field | What |

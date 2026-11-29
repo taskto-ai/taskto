@@ -1,0 +1,319 @@
+import { type FormEvent, useId, useState } from 'react'
+import { api, type Skill, type SkillList, type Space, ws } from '../api'
+import { useT } from '../i18n'
+import { useLoad } from '../load'
+import { Markdown } from '../markdown'
+import { Badge } from '../ui/Badge'
+import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
+import { Dialog } from '../ui/Dialog'
+import { Field } from '../ui/Field'
+import { Heading } from '../ui/Heading'
+import { Input } from '../ui/Input'
+import { Panel } from '../ui/Panel'
+import { Row, Rows } from '../ui/Rows'
+import { Switch } from '../ui/Switch'
+import { Textarea } from '../ui/Textarea'
+import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import './Skills.css'
+
+export function SkillsTab({ workspace, admin }: { workspace: number; admin: boolean }) {
+  const t = useT()
+  const spaces = useLoad(
+    () => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
+    [workspace],
+  )
+  return (
+    <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
+      <p className="settings-muted">{t('settings.skills.intro')}</p>
+      <Section title={t('settings.skills.mine.title')} help={t('settings.skills.mine.help')}>
+        <Skills
+          base={`/api/me/workspaces/${workspace}/skills`}
+          manage
+          name={t('settings.skills.mine.title')}
+          showName={false}
+        />
+      </Section>
+      <Section title={t('settings.skills.spaces.title')} help={t('settings.skills.spaces.help')}>
+        <Alert error={spaces.error} />
+        {!spaces.data && !spaces.error && <Loading />}
+        {spaces.data?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
+        {spaces.data?.map((s) => (
+          <Skills
+            key={s.id}
+            base={`${ws(workspace)}/spaces/${s.id}/skills`}
+            manage={s.access === 'write'}
+            name={s.name}
+            showName
+          />
+        ))}
+      </Section>
+      <Section title={t('settings.skills.workspace.title')} help={t('settings.skills.workspace.help')}>
+        <Skills
+          base={`${ws(workspace)}/skills`}
+          manage={admin}
+          name={t('settings.skills.workspace.title')}
+          showName={false}
+        />
+      </Section>
+    </SettingsTab>
+  )
+}
+
+function Skills({ base, manage, name, showName }: { base: string; manage: boolean; name: string; showName: boolean }) {
+  const t = useT()
+  const skills = useLoad(() => api<SkillList>(base).then((r) => r.skills), [base])
+  const [open, setOpen] = useState<Skill | 'new' | null>(null)
+  const action = useAction()
+  const [confirmDialog, confirm] = useConfirm()
+
+  const toggle = async (skill: Skill, enabled: boolean) => {
+    const ok = await action.run(() => api(`${base}/${skill.id}`, { method: 'PATCH', body: { enabled } }))
+    if (ok) skills.reload()
+  }
+  const remove = async (skill: Skill) => {
+    const yes = await confirm({
+      title: t('settings.skills.removeQuestion', { name: skill.title }),
+      confirmLabel: t('settings.skills.removeConfirm'),
+      tone: 'danger',
+    })
+    if (!yes) return
+    const ok = await action.run(() => api(`${base}/${skill.id}`, { method: 'DELETE' }))
+    if (ok) skills.reload()
+  }
+
+  const newButton = manage && (
+    <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
+      {showName ? t('settings.skills.newIn', { name }) : t('settings.skills.new')}
+    </Button>
+  )
+  const list = skills.data ?? []
+
+  return (
+    <div className="skills-group">
+      {(showName || newButton) && (
+        <div className="skills-head">
+          {showName ? (
+            <Heading level={3} size="subsection">
+              {name}
+            </Heading>
+          ) : (
+            <span />
+          )}
+          {newButton}
+        </div>
+      )}
+      <Alert error={skills.error ?? action.error} />
+      {!skills.data && !skills.error && <Loading lines={2} />}
+      {skills.data && list.length === 0 && (
+        <p className="settings-muted">{t(manage ? 'settings.skills.noneManage' : 'settings.skills.none')}</p>
+      )}
+      {list.length > 0 && (
+        <Panel>
+          <Rows label={t('settings.skills.list', { name })}>
+            {list.map((skill) => (
+              <Row
+                key={skill.id}
+                title={skill.title}
+                detail={`${skill.name} · ${skill.description}`}
+                status={!skill.enabled && <Badge tone="neutral">{t('settings.skills.off')}</Badge>}
+                actions={
+                  manage ? (
+                    <>
+                      <Switch
+                        label={t('settings.skills.on')}
+                        aria-label={t('common.labelFor', { label: t('settings.skills.on'), name: skill.title })}
+                        checked={skill.enabled}
+                        disabled={action.busy}
+                        onChange={(e) => toggle(skill, e.target.checked)}
+                      />
+                      <Button
+                        size="sm"
+                        aria-label={t('common.labelFor', { label: t('settings.skills.edit'), name: skill.title })}
+                        onClick={() => setOpen(skill)}
+                      >
+                        {t('settings.skills.edit')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t('common.labelFor', { label: t('settings.skills.remove'), name: skill.title })}
+                        disabled={action.busy}
+                        onClick={() => remove(skill)}
+                      >
+                        {t('settings.skills.remove')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      aria-label={t('common.labelFor', { label: t('settings.skills.view'), name: skill.title })}
+                      onClick={() => setOpen(skill)}
+                    >
+                      {t('settings.skills.view')}
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </Rows>
+        </Panel>
+      )}
+      {open && (
+        <SkillDialog
+          base={base}
+          skill={open === 'new' ? null : open}
+          readOnly={!manage}
+          onClose={() => setOpen(null)}
+          onSaved={() => {
+            setOpen(null)
+            skills.reload()
+          }}
+        />
+      )}
+      {confirmDialog}
+    </div>
+  )
+}
+
+function SkillDialog({
+  base,
+  skill,
+  readOnly,
+  onClose,
+  onSaved,
+}: {
+  base: string
+  skill: Skill | null
+  readOnly: boolean
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const t = useT()
+  const formId = useId()
+  const action = useAction()
+  const [title, setTitle] = useState(skill?.title ?? '')
+  const [name, setName] = useState(skill?.name ?? '')
+  const [description, setDescription] = useState(skill?.description ?? '')
+  const [body, setBody] = useState(skill?.body ?? '')
+  const [preview, setPreview] = useState(false)
+
+  const close = () => {
+    if (!action.busy) onClose()
+  }
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (action.busy) return
+    const patch = skill ? changes(skill, { title, name, description, body }) : null
+    if (skill && patch && Object.keys(patch).length === 0) {
+      onClose()
+      return
+    }
+    const ok = await action.run(() =>
+      skill
+        ? api(`${base}/${skill.id}`, { method: 'PATCH', body: patch })
+        : api(base, { method: 'POST', body: { title, name, description, body } }),
+    )
+    if (ok) onSaved()
+  }
+
+  if (readOnly && skill) {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={skill.title}
+        size="lg"
+        actions={<Button onClick={onClose}>{t('settings.skills.close')}</Button>}
+      >
+        <div className="settings-form">
+          <p className="settings-muted">{skill.description}</p>
+          <Panel padded>
+            <Markdown text={skill.body} />
+          </Panel>
+        </div>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={close}
+      title={t(skill ? 'settings.skills.editTitle' : 'settings.skills.newTitle')}
+      size="lg"
+      actions={
+        <>
+          <Button onClick={close} disabled={action.busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form={formId} variant="primary" loading={action.busy}>
+            {t(skill ? 'settings.skills.save' : 'settings.skills.create')}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="settings-form" onSubmit={submit}>
+        <Field label={t('settings.skills.fields.title')} required>
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={100}
+            placeholder={t('settings.skills.fields.titlePlaceholder')}
+            autoComplete="off"
+            data-autofocus
+          />
+        </Field>
+        <Field label={t('settings.skills.fields.name')} hint={t('settings.skills.fields.nameHelp')} required>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={40}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        </Field>
+        <Field
+          label={t('settings.skills.fields.description')}
+          hint={t('settings.skills.fields.descriptionHelp')}
+          required
+        >
+          <Textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value.replace(/\s*\n\s*/g, ' '))}
+            rows={2}
+            maxLength={300}
+          />
+        </Field>
+        <Field label={t('settings.skills.fields.body')} hint={t('settings.skills.fields.bodyHelp')} required>
+          <Textarea className="skills-body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} />
+        </Field>
+        <div>
+          <Button size="sm" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+            {t('settings.skills.preview')}
+          </Button>
+        </div>
+        {preview && (
+          <Panel padded aria-label={t('settings.skills.preview')}>
+            {body.trim() ? (
+              <Markdown text={body} />
+            ) : (
+              <p className="settings-muted">{t('settings.skills.previewEmpty')}</p>
+            )}
+          </Panel>
+        )}
+        <Alert error={action.error} />
+      </form>
+    </Dialog>
+  )
+}
+
+function changes(skill: Skill, next: Pick<Skill, 'title' | 'name' | 'description' | 'body'>) {
+  const out: Partial<Pick<Skill, 'title' | 'name' | 'description' | 'body'>> = {}
+  if (next.title !== skill.title) out.title = next.title
+  if (next.name !== skill.name) out.name = next.name
+  if (next.description !== skill.description) out.description = next.description
+  if (next.body !== skill.body) out.body = next.body
+  return out
+}
