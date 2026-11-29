@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
 )
 
@@ -27,6 +28,8 @@ type liveStack struct {
 	checker *access.Checker
 	hub     *live.Hub
 	base    string
+	sqlDB   *sql.DB
+	kb      *knowledge.Store
 
 	mu       sync.Mutex
 	rechecks []chan time.Time
@@ -37,7 +40,9 @@ type liveStack struct {
 	resume chan struct{}
 }
 
-func newLiveStack(t *testing.T) *liveStack {
+func newLiveStack(t *testing.T) *liveStack { return newLiveStackWith(t, nil) }
+
+func newLiveStackWith(t *testing.T, mod func(*liveStack, *Options)) *liveStack {
 	t.Helper()
 	l := &liveStack{paused: make(chan struct{}), resume: make(chan struct{})}
 	var release sync.Once
@@ -95,6 +100,10 @@ func newLiveStack(t *testing.T) *liveStack {
 		sqlDB = db
 		o.Live = l.hub
 		o.AccountsReady = func(a *auth.Service) { accounts = a }
+		l.sqlDB, l.kb = db, o.Search.Knowledge()
+		if mod != nil {
+			mod(l, o)
+		}
 	}, mount)
 	l.base = strings.TrimSuffix(l.mcpURL, "/mcp")
 	return l
@@ -126,8 +135,9 @@ func (l *liveStack) status(cookie, url string) int {
 }
 
 type liveStream struct {
-	t *testing.T
-	r *bufio.Reader
+	t    *testing.T
+	r    *bufio.Reader
+	body io.Closer
 }
 
 func (l *liveStack) tick(i int) {
@@ -164,18 +174,29 @@ func (l *liveStack) connectTo(cookie, url string) *liveStream {
 		body, _ := io.ReadAll(res.Body)
 		l.t.Fatalf("connect = %d %s", res.StatusCode, body)
 	}
-	s := &liveStream{t: l.t, r: bufio.NewReader(res.Body)}
+	s := &liveStream{t: l.t, r: bufio.NewReader(res.Body), body: res.Body}
 	if ev := s.next(); ev.Type != live.TypeReady {
 		l.t.Fatalf("first event = %+v", ev)
 	}
 	return s
 }
 
+const liveEventWait = 5 * time.Second
+
 func (s *liveStream) next() live.Event {
 	s.t.Helper()
+	var expired atomic.Bool
+	timer := time.AfterFunc(liveEventWait, func() {
+		expired.Store(true)
+		_ = s.body.Close()
+	})
+	defer timer.Stop()
 	for {
 		line, err := s.r.ReadString('\n')
 		if err != nil {
+			if expired.Load() {
+				s.t.Fatalf("no event on the stream in %s", liveEventWait)
+			}
 			s.t.Fatalf("reading the stream: %v", err)
 		}
 		if raw, ok := strings.CutPrefix(line, "data: "); ok {

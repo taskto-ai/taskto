@@ -20,6 +20,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
 const (
@@ -94,7 +95,7 @@ func UnversionedExtensions() []string {
 func (s *Store) LargeFileSize() int64 { return s.opts.LargeFileSize }
 
 func (s *Store) unversioned(name string, size int64) bool {
-	return !IsMarkdown(name) && (size > s.opts.LargeFileSize || AlwaysUnversioned(name))
+	return !IsMarkdown(name) && !shapes.IsPath(name) && (size > s.opts.LargeFileSize || AlwaysUnversioned(name))
 }
 
 func (r *repo) becomesUnversioned(name string, cur, next plumbing.Hash) (bool, error) {
