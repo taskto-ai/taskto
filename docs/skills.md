@@ -82,6 +82,16 @@ skills and the prompt stays small.
   brings their skills into it, and nobody gets another person's own skills or those of a space
   they cannot read. A skill that changed after the turn started is read, by `read_skill`, as it
   is then.
+- **Read at the last step.** The index is the owner's access at the moment the turn is handed over,
+  not an earlier read: an admin who disables the account, or removes the owner from the workspace
+  or from a space, in the window between the read and the start leaves that turn with no index,
+  or with none of that space's skills. A message to the built-in agent and a server-started turn
+  read the index right before `Submit`, after every other check and runtime call. A CLI turn
+  reads it once to build its prompts and reads it again as the last step before the worker
+  starts it; when the two reads differ the prompts are built again from the second, up to three
+  times, and a turn whose index never settles carries none. The hash a session is recorded as
+  told is that of the index the turn carried. What remains is the time between that last read and
+  the start itself, and `read_skill` and `list_skills` ask again on every call.
 - **Only where it can be read.** A turn that has no taskto tools (the tools socket is off, or a
   server-started turn that asked for none) is given no index: it could not read a skill.
 - **Built-in agent.** The server sends the index with each message (`agentrt.Input.Skills`); the

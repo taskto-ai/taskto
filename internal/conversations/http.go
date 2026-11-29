@@ -387,14 +387,14 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
-		if s.skillIndex != nil {
-			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
-		}
 	}
 	in.ExpectRevision = &revision
 	if err := s.ensureUsageMark(ctx, rt, c.ID, c.agentID); err != nil {
 		conversationError(w, r, c, err)
 		return
+	}
+	if s.capability != nil && s.skillIndex != nil {
+		in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
 	}
 	sub, err := rt.Submit(ctx, c.agentID, in)
 	if err != nil {

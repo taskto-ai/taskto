@@ -140,8 +140,8 @@ func TestEachCLITurnCarriesOnlyItsOwnersIndex(t *testing.T) {
 	if got := e.prompts(e.other, cliworker.Claude); len(got) != 1 || !strings.Contains(got[0], "other-only") || strings.Contains(got[0], "owner-only") {
 		t.Errorf("other's prompts = %q", got)
 	}
-	want := [][2]int64{{e.ws, e.owner.id}, {e.ws, e.other.id}}
-	if len(src.asked) != 2 || src.asked[0] != want[0] || src.asked[1] != want[1] {
+	want := [][2]int64{{e.ws, e.owner.id}, {e.ws, e.owner.id}, {e.ws, e.other.id}, {e.ws, e.other.id}}
+	if len(src.asked) != len(want) || src.asked[0] != want[0] || src.asked[1] != want[1] || src.asked[2] != want[2] || src.asked[3] != want[3] {
 		t.Errorf("the index was asked for %v, want %v", src.asked, want)
 	}
 }

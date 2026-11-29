@@ -20,7 +20,6 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/providers"
-	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -251,11 +250,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			return nil, err
 		}
 	}
-	index := ""
-	if spec.Tools != nil && s.skillIndex != nil {
-		index = s.skillIndex(ctx, p.Workspace, p.User)
-	}
-	hash := skillsHash(index)
 	if found {
 		last, err := s.lastAccount(ctx, p.Conversation)
 		if err != nil {
@@ -273,15 +267,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if err := s.useSession(ctx, p.Conversation, acct.id, spec.Session); err != nil {
 			return nil, err
 		}
-		if !spec.Resume {
-			if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
-				return nil, err
-			}
-		} else {
-			s.expectSkills(id, hash)
-		}
-	} else {
-		s.expectSkills(id, hash)
 	}
 	if len(req.History) > 0 {
 		if spec.Resume {
@@ -296,19 +281,16 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			spec.FreshPrompt = note + spec.FreshPrompt
 		}
 	}
-	if index != "" {
-		block := skills.IndexPreamble + index + "\n"
-		if spec.Resume && spec.FreshPrompt == "" {
-			spec.FreshPrompt = spec.Prompt
+	hash, err := s.carrySkills(ctx, p, &spec, told)
+	if err != nil {
+		return nil, err
+	}
+	if spec.Session != "" && !spec.Resume {
+		if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
+			return nil, err
 		}
-		if spec.FreshPrompt != "" {
-			spec.FreshPrompt = withSkills(block, spec.FreshPrompt)
-		}
-		if !spec.Resume || told != hash {
-			spec.Prompt = withSkills(block, spec.Prompt)
-		}
-	} else if spec.Resume && told != "" {
-		spec.Prompt = withSkills(skills.EmptyIndexNotice, spec.Prompt)
+	} else {
+		s.expectSkills(id, hash)
 	}
 	if len(spec.Prompt) > maxPromptBytes {
 		spec.Prompt = spec.Prompt[len(spec.Prompt)-maxPromptBytes:]

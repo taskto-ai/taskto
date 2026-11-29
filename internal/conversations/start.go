@@ -106,9 +106,6 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	}
 	if st.Tools && s.capability != nil {
 		in.Capability = s.capability(conversation.ID, conversation.agentID)
-		if s.skillIndex != nil {
-			in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User)
-		}
 	}
 	model, _ := rt.Model(ctx, conversation.agentID)
 	if err := s.startUsageMarkFor(ctx, rt, st, conversation); err != nil {
@@ -119,6 +116,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	}
 	if err := s.stillEligible(ctx, st, conversation); err != nil {
 		return Started{}, err
+	}
+	if st.Tools && s.capability != nil && s.skillIndex != nil {
+		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User)
 	}
 	submission, err := rt.Submit(ctx, conversation.agentID, in)
 	if err != nil {
