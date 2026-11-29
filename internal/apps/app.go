@@ -39,6 +39,7 @@ type Definition struct {
 	Series            map[string]Series          `json:"series,omitempty"`
 	Contributions     *Contributions             `json:"contributions,omitempty"`
 	Integrations      map[string]IntegrationSlot `json:"integrations,omitempty"`
+	DataSources       map[string]DataSourceSlot  `json:"data_sources,omitempty"`
 	Reminders         []Reminder                 `json:"reminders,omitempty"`
 	Schedules         map[string]Schedule        `json:"schedules,omitempty"`
 }
@@ -444,6 +445,17 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if usesIntegrations && d.DefinitionVersion < integrationsVersion {
 		return Definition{}, invalidf("definition_version %d can't use integrations: they are for version %d (leave definition_version out for the current one)",
 			d.DefinitionVersion, integrationsVersion)
+	}
+	usesSources, err := d.checkDataSources()
+	if err != nil {
+		return Definition{}, err
+	}
+	if usesSources {
+		if d.DefinitionVersion < dataSourcesVersion {
+			return Definition{}, invalidf("definition_version %d can't use data_sources: they are for version %d (leave definition_version out for the current one)",
+				d.DefinitionVersion, dataSourcesVersion)
+		}
+		out.Requires = withNeeds(out.Requires, []string{DataSourcesCapability})
 	}
 	if usesReminders && d.DefinitionVersion < remindersVersion {
 		return Definition{}, invalidf("definition_version %d can't use reminders: they are for version %d (leave definition_version out for the current one)",
