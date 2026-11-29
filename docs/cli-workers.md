@@ -509,7 +509,12 @@ The UI shows what the command prints.
     (`.worker/latest-boot`, written after it). So a boot the worker can't place is a server it
     never heard from, a later one, and an earlier server's census or deletion is always refused as
     stale. A copy of the latest that is gone or behind the history (a stop between the two
-    writes) is written again from the history;
+    writes) is written again from the history. A registration that wrote the history and then
+    failed on the counter or the copy is finished by the same boot's next census, and by a
+    deletion from it, before either goes on: each reads both files, writes what is behind and
+    fails, to be tried again, if it can't. So a boot whose counter is still the earlier one's never
+    counts as registered, and a later rollback of the history and the copy to the earlier boot
+    finds the counter ahead of them (authority lost);
   - the history carries its count and the sha256 of its entries, and each entry must be a boot,
     once, with numbers in increasing order; the counter must be a number in range. If the history
     is lost, damaged or not whole, the counter is damaged, the counter is ahead of the
