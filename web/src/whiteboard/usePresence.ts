@@ -38,19 +38,18 @@ export function usePresence({ liveUrl, cursorUrl, factory = defaultFactory }: Pr
       stopped = true
       clearTimeout(retry)
       clearTimeout(tick)
-      pending = null
+      tick = undefined
       source?.close()
       source = null
       setState(EMPTY_PRESENCE)
     }
-    const alive = () => !stopped && same()
 
     const connect = () => {
-      if (!alive() || me === null) return
+      if (stopped || me === null) return
       const es = factoryRef.current(liveUrl)
       source = es
       es.onmessage = (ev) => {
-        if (!alive() || es !== source) return
+        if (es !== source) return
         let event: { type?: string; data?: unknown }
         try {
           event = JSON.parse(ev.data)
@@ -84,7 +83,7 @@ export function usePresence({ liveUrl, cursorUrl, factory = defaultFactory }: Pr
       api(cursorUrl, { method: 'POST', body: { x, y } }).catch(() => undefined)
     }
     sendRef.current = (x, y) => {
-      if (!alive()) return
+      if (stopped) return
       const wait = lastSent + CURSOR_EVERY_MS - Date.now()
       if (wait <= 0 && tick === undefined) {
         post(x, y)
@@ -97,7 +96,7 @@ export function usePresence({ liveUrl, cursorUrl, factory = defaultFactory }: Pr
             tick = undefined
             const p = pending
             pending = null
-            if (p && alive()) post(p.x, p.y)
+            if (p) post(p.x, p.y)
           },
           Math.max(wait, 0),
         )
