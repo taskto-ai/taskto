@@ -332,6 +332,7 @@ const CODED = new Set([
   'reason',
   'fields',
   'mode',
+  'kind',
 ])
 
 function Event({ e }: { e: AuditEntry }) {

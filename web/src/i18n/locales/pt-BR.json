@@ -2341,6 +2341,7 @@
         "space_id": "Número do espaço"
       },
       "values": {
+        "storage_usage": "Uso do armazenamento",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",

@@ -2324,6 +2324,7 @@
         "space_id": "Space number"
       },
       "values": {
+        "storage_usage": "Storage use",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",
