@@ -48,7 +48,7 @@ scenario(
       await page.waitForFunction(() => document.activeElement?.tagName === 'MAIN', null, { timeout: 5_000 })
     }
     const main = page.getByRole('main')
-    assert.equal(await main.locator('.settings-path').isVisible(), true)
+    await main.locator('.settings-path').waitFor()
     assert.equal((await main.locator('.settings-path').textContent()).trim(), 'Settings')
     await page.setViewportSize({ width: 1440, height: 900 })
     assert.equal(await main.locator('.settings-path').isVisible(), false)
@@ -178,5 +178,65 @@ for (const dir of ['ltr', 'rtl']) {
       return !(r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right)
     })
     assert.equal(over, false, 'the tooltip is beside, above or below the switcher, not over it')
+  })
+}
+
+const SAVED_DESK = {
+  v: 1,
+  focus: 'ga',
+  root: {
+    split: 'row',
+    sizes: [0.6, 0.4],
+    children: [
+      {
+        group: 'ga',
+        active: 'ta',
+        tabs: [
+          { id: 'ta', path: '/w/1/home' },
+          { id: 'tb', path: '/w/1/knowledge' },
+        ],
+      },
+      { group: 'gb', active: 'tc', tabs: [{ id: 'tc', path: '/w/1/boards' }] },
+    ],
+  },
+}
+
+for (const [where, width] of [
+  ['phone', 320],
+  ['phone', 390],
+  ['tablet', 820],
+]) {
+  scenario(`at ${width}px (${where}) the Tabs button has a name and opens the list of every tab`, async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const desk = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    await api(context, 'PUT', '/api/workspaces/1/desks/main/layout', { version: desk.version, layout: SAVED_DESK })
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/w/1/home')
+    const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+    await button.waitFor()
+    const box = await button.boundingBox()
+    assert.ok(
+      box.x >= 0 && box.x + box.width <= width,
+      `the button is inside the ${width}px screen: ${JSON.stringify(box)}`,
+    )
+    const home = where === 'phone' ? page.getByRole('banner', { name: 'App bar' }) : page.getByRole('main')
+    assert.equal(await home.getByRole('button', { name: 'Tabs, 3 open' }).count(), 1)
+    assert.equal(await page.getByRole('tablist').count(), 0)
+
+    await button.click()
+    const list = page.getByRole('region', { name: 'Tabs' })
+    await list.waitFor()
+    assert.deepEqual(await list.getByRole('heading', { level: 3 }).allTextContents(), ['Pane 1', 'Pane 2'])
+    assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+
+    await button.click()
+    await list.getByRole('button', { name: 'Boards', exact: true }).click()
+    await list.waitFor({ state: 'detached' })
+    await page.waitForURL('**/w/1/boards')
+    await page.locator('.desk-pane[data-place="tc"]').waitFor()
   })
 }

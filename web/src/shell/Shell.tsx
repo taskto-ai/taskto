@@ -126,12 +126,13 @@ function Frame({
   const main = useRef<HTMLElement>(null)
   const t = useT()
   const wide = useMediaQuery('(min-width: 56.2501rem)')
-  const [deskMode, setDeskMode] = useState(wide)
+  const [wideDesk, setWideDesk] = useState(wide)
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
-    if (wide !== deskMode) beforeLeaving(() => setDeskMode(wideNow.current))
-  }, [wide, deskMode])
+    if (wide !== wideDesk) beforeLeaving(() => setWideDesk(wideNow.current))
+  }, [wide, wideDesk])
 
   const target = route && !special ? routePath(route) : null
   useEffect(() => {
@@ -194,13 +195,19 @@ function Frame({
   if (!route) return special ? special.page : <NoWorkspace me={me} onLogout={onLogout} onMe={onMe} />
 
   const workspace = me.workspaces.find((w) => w.id === route.workspace) ?? me.workspaces[0]
-  const desk = deskMode && !special
+  const desk = !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
       <Button className="ui-shell-skip" onClick={() => main.current?.focus()}>
         {t('shell.skipToContent')}
       </Button>
-      <PhoneBar drawer={drawer} onToggle={() => setDrawer((d) => !d)} menuButton={menuButton} t={t} />
+      <PhoneBar
+        drawer={drawer}
+        onToggle={() => setDrawer((d) => !d)}
+        menuButton={menuButton}
+        t={t}
+        trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" />}
+      />
       <Sidebar
         me={me}
         workspace={workspace}
@@ -224,7 +231,14 @@ function Frame({
           {special ? (
             special.page
           ) : desk && target ? (
-            <Desk me={me} workspace={workspace} path={target} failed={<PageFailed />} />
+            <Desk
+              me={me}
+              workspace={workspace}
+              path={target}
+              failed={<PageFailed />}
+              narrow={!wideDesk}
+              barSlot={barSlot}
+            />
           ) : (
             <SectionPage route={route} me={me} workspace={workspace} />
           )}
