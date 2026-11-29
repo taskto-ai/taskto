@@ -121,4 +121,32 @@ describe('the cli_turn tool and the model revision', () => {
     await run(socket, api)
     expect(posted.map((p) => p.model_revision)).toEqual([7, 9])
   })
+
+  it('does not adopt the current revision for a call an earlier sidecar had already started', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    const memos = new Map<string, unknown>([
+      ['attempt-1', 1],
+      ['turn-1', 'old-turn'],
+    ])
+    await run(
+      socket,
+      fakeApi(() => 12, [], memos),
+    )
+    expect(posted).toHaveLength(1)
+    expect(posted[0]?.model_revision).toBe(-1)
+  })
+
+  it('stores the revision of a round before its turn, so a crash between them is not taken for an older call', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    const calls: Call[] = []
+    await run(
+      socket,
+      fakeApi(() => 7, calls),
+    )
+    const names = calls.map((c) => c.kind)
+    expect(names.indexOf('memo:model-revision-1')).toBeLessThan(names.lastIndexOf('memo:turn-1'))
+    expect(posted[0]?.model_revision).toBe(7)
+  })
 })

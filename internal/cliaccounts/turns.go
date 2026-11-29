@@ -161,7 +161,8 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			fail(cliworker.StatusFailed, "this turn belongs to another conversation")
 			return
 		}
-		s.chain(r.Context(), out, p, req, id, t, s.revisionAfter(r.Context(), p, id, *req.ModelRevision))
+		rev, _ := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
+		s.chain(r.Context(), out, p, req, id, t, rev)
 		return
 	}
 
@@ -209,14 +210,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventInterrupted, Text: "the previous run of this turn was interrupted by a restart; resuming"})
 	}
 	if notice != "" {
-		next, err := s.switchModel(r.Context(), p, req.CLI, c.cli(), rev)
+		next, wrote, err := s.switchModel(r.Context(), p, req.CLI, c.cli(), rev)
 		if err != nil {
 			_ = s.worker.StopTurn(p.User, id)
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
 		}
 		rev = next
-		s.recordModelWrite(r.Context(), p, id, rev, req.CLI, c.cli())
+		if wrote {
+			s.recordModelWrite(r.Context(), p, id, rev)
+		}
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
 	s.chain(r.Context(), out, p, req, id, t, rev)
@@ -366,7 +369,15 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		next, found, _ := s.worker.FindTurn(p.User, nextID)
 		notice := s.switchNotice(nextID)
 		if found {
-			rev = s.revisionAfter(ctx, p, nextID, rev)
+			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
+			if !written && t.Spec().CLI != next.Spec().CLI {
+				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
+					_ = s.worker.StopTurn(p.User, nextID)
+					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err)})
+					return
+				}
+			}
+			rev = recorded
 		}
 		if !found && n < maxSwitches && !req.Pinned {
 			next, notice = s.switchAfter(ctx, out, p, req, t, res, id, nextID, tried, &rev)
@@ -526,14 +537,16 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
-	written, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
+	written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
 	if err != nil {
 		_ = s.worker.StopTurn(p.User, nextID)
 		slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
 	*rev = written
-	s.recordModelWrite(ctx, p, nextID, written, t.Spec().CLI, next.cli())
+	if wrote {
+		s.recordModelWrite(ctx, p, nextID, written)
+	}
 	if s.isStopped(id) {
 		_ = s.worker.StopTurn(p.User, nextID)
 	}
@@ -554,7 +567,7 @@ func (s *Service) switchNotice(nextID string) string {
 }
 
 func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) error {
-	if from == to || s.models.Revision == nil {
+	if s.models.Revision == nil {
 		return nil
 	}
 	now, err := s.models.Revision(ctx, p.AgentConversation)
@@ -567,25 +580,22 @@ func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal,
 	return nil
 }
 
-func (s *Service) switchModel(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) (int64, error) {
+func (s *Service) switchModel(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) (int64, bool, error) {
 	if from == to || s.models.Set == nil {
-		return rev, nil
+		return rev, false, nil
 	}
 	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, to, rev)
 	if errors.Is(err, ErrModelChanged) {
-		return rev, err
+		return rev, false, err
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "cli turn: setting the conversation's model after a switch", "conversation", p.Conversation, "err", err)
-		return rev, nil
+		return rev, false, nil
 	}
-	return next, nil
+	return next, true, nil
 }
 
-func (s *Service) recordModelWrite(ctx context.Context, p conversations.Principal, turn string, rev int64, from, to cliworker.CLI) {
-	if from == to || s.models.Set == nil {
-		return
-	}
+func (s *Service) recordModelWrite(ctx context.Context, p conversations.Principal, turn string, rev int64) {
 	_, err := s.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO cli_model_writes (conversation_id, turn_id, revision) VALUES (?, ?, ?)
 		ON CONFLICT (conversation_id, turn_id) DO UPDATE SET revision = excluded.revision`, p.Conversation, turn, rev)
 	if err != nil {
@@ -593,13 +603,13 @@ func (s *Service) recordModelWrite(ctx context.Context, p conversations.Principa
 	}
 }
 
-func (s *Service) revisionAfter(ctx context.Context, p conversations.Principal, turn string, rev int64) int64 {
+func (s *Service) revisionAfter(ctx context.Context, p conversations.Principal, turn string, rev int64) (int64, bool) {
 	var recorded int64
 	err := s.db.QueryRowContext(ctx, `SELECT revision FROM cli_model_writes WHERE conversation_id = ? AND turn_id = ?`, p.Conversation, turn).Scan(&recorded)
 	if err != nil {
-		return rev
+		return rev, false
 	}
-	return recorded
+	return recorded, true
 }
 
 func modelRefusal(err error) string {

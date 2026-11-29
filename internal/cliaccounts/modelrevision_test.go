@@ -153,6 +153,15 @@ func TestAReattachedChainRecoversTheRevisionOfItsOwnEarlierWrites(t *testing.T) 
 	}
 }
 
+func modelWriteRows(t *testing.T, e *turnEnv) int {
+	t.Helper()
+	var n int
+	if err := e.db.QueryRow(`SELECT count(*) FROM cli_model_writes`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func limitClaude(t *testing.T, e *turnEnv) {
 	t.Helper()
 	resets := time.Now().Add(2 * time.Hour)
@@ -178,6 +187,9 @@ func TestAReattachedChainDoesNotCountAReplacementWhoseModelWriteNeverCompleted(t
 	eventually(t, "the model write that failed", func() bool { return !models.failPending() })
 	cancel()
 	<-first
+	if n := modelWriteRows(t, e); n != 0 {
+		t.Fatalf("a replacement whose model write failed has %d durable model-write rows, want none", n)
+	}
 	models.mention()
 
 	d := done(e.turn(conv, body))
@@ -238,5 +250,70 @@ func TestATurnWithoutAModelRevisionIsRefused(t *testing.T) {
 	code, _, _ := e.post(conv, "/cli/turn", map[string]any{"turn": "t1", "cli": "claude", "model": "default", "prompt": "hi"})
 	if code != http.StatusBadRequest {
 		t.Fatalf("a turn with no model revision = %d, want 400", code)
+	}
+}
+
+func TestAReattachedChainRefusesAReplacementStartedBeforeAMentionsWrite(t *testing.T) {
+	e, conv, models := switchEnv(t, true)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Codex), clitest.Scenario{SleepMS: 1500})
+	models.failSet = errors.New("the runtime went away")
+	id := fmt.Sprintf("c%d-t1", conv)
+	body := turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		e.postWith(ctx, conv, "/cli/turn", body)
+	}()
+	eventually(t, "the replacement on Codex", func() bool { _, ok := e.worker.Turn(id + "-s1"); return ok })
+	eventually(t, "the model write that failed", func() bool { return !models.failPending() })
+	cancel()
+	<-first
+	if n := modelWriteRows(t, e); n != 0 {
+		t.Fatalf("%d durable model-write rows, want none for a write that did not complete", n)
+	}
+	models.mention()
+
+	d := done(e.turn(conv, body))
+	if d.Status == cliworker.StatusOK {
+		t.Fatalf("a replacement that started before a mention's model write was released: %+v", d)
+	}
+	if rev, _ := models.current(); len(models.list()) != 0 || rev != startRevision+1 {
+		t.Fatalf("model writes %v, revision %d: the mention's model must be left alone", models.list(), rev)
+	}
+	replacement, ok := e.worker.Turn(id + "-s1")
+	if !ok {
+		t.Fatal("the replacement turn is gone")
+	}
+	waitCtx, stop := context.WithTimeout(context.Background(), 15*time.Second)
+	defer stop()
+	for seen := 0; ; {
+		events, finished, err := replacement.Wait(waitCtx, seen)
+		if err != nil {
+			t.Fatal("the stale replacement was left running")
+		}
+		if finished {
+			if last := events[len(events)-1]; last.Status == cliworker.StatusOK {
+				t.Fatalf("the stale replacement ran to the end: %+v", last)
+			}
+			return
+		}
+		seen = events[len(events)-1].Seq
+	}
+}
+
+func TestAFallbackToAnotherAccountOfTheSameCLIRefusesAModelThatAMentionChanged(t *testing.T) {
+	e, conv, models := switchEnv(t, true)
+	e.owner.connectAccount("claude-2")
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "claude-2"}}})
+	models.mention()
+
+	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
+	if d.Status != cliworker.StatusFailed || !strings.Contains(d.Text, "usage limit") {
+		t.Fatalf("done = %+v", d)
+	}
+	if n := len(turnCalls(t, e.dirs(e.owner.id).ConfigOf(cliworker.Claude, "2"))); n != 0 {
+		t.Fatalf("the second Claude account started %d turns although the model had changed since the turn began", n)
 	}
 }

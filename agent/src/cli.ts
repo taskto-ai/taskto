@@ -15,6 +15,8 @@ import { ModelRevision } from './revision.js'
 import { ToolAccess } from './taskto-tools.js'
 
 export const CLI_TOOL = 'cli_turn'
+
+const UNKNOWN_MODEL_REVISION = -1
 export const CLI_NAMES = ['claude', 'codex', 'grok'] as const
 export type CliName = (typeof CLI_NAMES)[number]
 
@@ -546,10 +548,15 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       if (!prompt) return result('there is no new message for the CLI', '', true)
       const helps = new Helps()
       for (;;) {
-        const turn = await api.memo(`turn-${round}`, newTurnId(), context)
+        const started = (await api.memo<string>(`turn-${round}`, context)) !== undefined
         const modelRevision =
           (await api.memo<number>(`model-revision-${round}`, context)) ??
-          (await api.memo(`model-revision-${round}`, round === 1 ? firstRevision : await revisionNow(), context))
+          (await api.memo(
+            `model-revision-${round}`,
+            started ? UNKNOWN_MODEL_REVISION : round === 1 ? firstRevision : await revisionNow(),
+            context,
+          ))
+        const turn = await api.memo(`turn-${round}`, newTurnId(), context)
         let done: Done
         try {
           done = await runTurn(

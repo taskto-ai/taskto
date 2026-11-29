@@ -696,13 +696,22 @@ replacement starts, the model is left as the mention set it, and the turn ends w
 it did. The write itself carries the revision too, so a mention that lands between the check and
 the write refuses it, the replacement turn is stopped, and the model stays unchanged. The model is
 written after the replacement started, never before, so a replacement that fails to start leaves
-the model alone. Each accepted write returns the next revision, which the chain uses for its next switch, and
-the server keeps it (`cli_model_writes`, one row for each write that completed, removed with the
-conversation). A turn reattached after a restart takes up the revision from those rows, never from
-the existence of a replacement turn: a replacement whose model write did not complete (the server
-stopped between its start and the write, or the write failed) has no row, so a mention that
-changed the model meanwhile still makes the chain's next switch refuse, and a chain is never
-refused by its own completed writes.
+the model alone. The comparison before the start is made for a switch to another account of the same
+CLI too, although that switch writes no model. Each accepted write returns the next revision, which
+the chain uses for its next switch, and the server keeps it (`cli_model_writes`, one row for each
+write that completed, never for one that failed or was refused, removed with the conversation). A
+turn reattached after a restart takes up the revision from those rows, never from the existence of a
+replacement turn: a replacement on another CLI whose model write did not complete (the server
+stopped between its start and the write, or the write failed) has no row, so when it is found the
+server compares the revision again before it releases its result, and if a mention changed the model
+meanwhile the replacement is stopped and the turn fails, and a chain is never refused by its own
+completed writes.
+
+A call the previous sidecar had already started when the agent runtime was updated has no revision
+remembered, and the current one is not the one the turn began on, so the tool sends `-1`, which no
+model has: every switch of that call is refused until the person sends the message again. The tool
+remembers a round's revision before the round's turn, so a restart between the two is never taken
+for such a call.
 
 ## Usage limits
 
