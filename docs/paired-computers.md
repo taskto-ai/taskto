@@ -24,9 +24,10 @@ The design in short:
 - it is **paired** with a one-time code, confirmed in Settings, and gets a random credential that
   the server keeps only as a keyed hash. **The credential is held by a second OS user**: a small
   program, the **gate**, runs as a dedicated account and owns the credential and the connection,
-  while the CLI, its commands and Chrome run as the person and cannot read it, so a command the
-  model runs can never take it away. A computer where that account can't be made is not supported
-  yet;
+  while the CLI, its commands and Chrome run as the person and cannot read it. The gate has no
+  socket: a small root supervisor starts it and the node together over a socketpair, so a command
+  the model runs, which has the person's uid, can neither take the credential away nor take the
+  node's place. A computer where that can't be set up is not supported yet;
 - removing the node, or disabling or deleting the account, ends the tunnel at once; leaving one
   workspace stops that workspace's turns and tokens at once, and ends the tunnel only if it was the
   node's last workspace;
@@ -68,7 +69,8 @@ The design in short:
   rights ([The credential's boundary](#the-credentials-boundary-the-gate)). Where that can't be done
   (no administrator rights, a managed computer that forbids new accounts, a container or a Linux
   without a service manager) the node is **not supported yet**, and `taskto node run` refuses to
-  start without the gate. There is no fallback that keeps the credential in a file the person's own
+  start without the gate (also where the node can't be made undebuggable by its own uid, see
+  [The credential's boundary](#the-credentials-boundary-the-gate)). There is no fallback that keeps the credential in a file the person's own
   account can read. Windows is not designed here (see
   [Open questions](#open-questions-for-the-owner)).
 
@@ -108,54 +110,99 @@ can read every file and every environment of that user, and a model's command ru
 a credential in a file of the person's account, even mode 0600, is readable by the agent: it would
 break the rule that no server secret is ever in an agent's files
 ([agent-safety.md](agent-safety.md#2-no-secrets-in-an-agents-environment)), and it is worse than a
-turn's tools token because it outlives the turn. So the credential is never on that side. A node is
-three kinds of process under **two OS users**:
+turn's tools token because it outlives the turn. So the credential is never on that side. And a
+second account is not enough by itself: if the gate accepted any connection from the person's uid,
+a command the model runs, which has that uid, would connect in the legitimate node's place and use
+the credential's tunnel without ever reading it. So **nothing of the person's uid can attach to the
+gate at all**: the gate has no socket for it to connect to, and the only node it talks to is one
+that a supervisor started for it. A node is four kinds of process under **three OS users**:
 
 | Process | OS user | Holds |
 |---|---|---|
+| **The supervisor**, `taskto node supervise` | root, a system service (systemd, launchd) | nothing: no credential, no network, no conversation. It creates a socketpair, starts the gate and the node each with one end, and restarts either when it exits |
 | **The gate**, `taskto node gate` | a dedicated account, `taskto-node` (a hidden role account on macOS), no login shell, no groups | the credential, in the gate's own state directory (0700, owned by that account); the connection to the server |
 | **The node**, `taskto node run`: the worker API, the relay, the approval hook's socket, Chrome's manager | the person | the turns' state and logs; the per-turn tools tokens ([below](#tools-back-to-the-server)); never the credential |
 | A CLI, its commands, Chrome | the person | the CLI's own login; the relay's local token |
 
+- **The supervisor is the one part that is root, and it is small.** It does only what dropping to
+  another uid needs: it makes a Unix socketpair, forks, changes each child's user, group and
+  supplementary groups (to the gate's account for the gate, to the person's uid, recorded at
+  install, for the node), gives each child its end as an inherited descriptor, builds each child's
+  environment from nothing, and executes `taskto` from the root-owned copy. It reads no network and
+  no file of the person's, parses no protocol, holds no secret and runs no model's command; its
+  only input is the child's exit and one root-only control socket for `sudo taskto node pair`
+  ([Pairing](#pairing)). It is not an agent and no agent runs as root; this adds a root process that
+  the rule "agents never run as root" has to be read with, and the owner is asked about it
+  ([open question 15](#open-questions-for-the-owner)). A supervisor that can't start the node as the
+  person (no such uid, a managed computer that forbids it) means the node is not supported there.
 - **The gate is small and runs nothing.** It starts no CLI, no Chrome and no command, cannot read
   the person's files, and holds no conversation. It does four things: redeems a pairing code and
-  keeps the credential; opens the tunnel and **pipes its bytes to the node over a Unix socket** (it
-  does not parse the HTTP/2 inside, so the worker API is served by the person's process, which is
-  the one that needs the person's files); forwards the relay's tool calls and approval polls to the
-  server's `/node/mcp`, adding the credential; and answers `taskto node doctor`. It sends nothing
-  else to the server and never returns the credential to anyone. A test pins the paths it forwards.
-- **Who may talk to the gate.** One Unix socket in the gate's runtime directory
-  (`/run/taskto-node/` on Linux, `/var/run/taskto-node/` on macOS). Its file mode lets any account
-  connect; the gate accepts a connection only when the peer's uid, read from the kernel
-  (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS), is the person's uid that the install
-  recorded, and refuses root's too. One node is attached at a time, and the gate holds the tunnel
-  only while a node is attached: when the node stops, the tunnel closes.
+  keeps the credential; opens the tunnel and **pipes its bytes to the node over the inherited
+  socketpair** (it does not parse the HTTP/2 inside, so the worker API is served by the person's
+  process, which is the one that needs the person's files); forwards the relay's tool calls and
+  approval polls to the server's `/node/mcp`, adding the credential; and answers `taskto node
+  doctor`. It sends nothing else to the server and never returns the credential to anyone. A test
+  pins the paths it forwards.
+- **Who may talk to the gate: one node, the one the supervisor started.** The gate **listens on no
+  socket and no port**, and has no path in the filesystem that the person's uid can connect to. It
+  has exactly one peer, the other end of the socketpair, which only the supervisor held when it
+  forked, so no other process can be handed it, whatever its uid, and a connection can't be
+  forged by guessing a path, racing a socket's creation or being the same uid. When the node exits,
+  the supervisor closes that socketpair, the gate closes the tunnel and forgets the peer, and the
+  supervisor starts the next node with a new socketpair. The node is never "reattached": a new
+  one is a new process of the supervisor's own making, with an environment built from nothing.
+- **The node can't be driven by a process of its own uid.** The gate trusts what the node sends it
+  (the bytes of the tunnel, the relay's tool calls), so the node has to be one that a same-uid
+  process can't inject into, signal into misbehaving or read the descriptor out of. It starts as
+  its first act by making itself undebuggable:
+  - **Linux:** `prctl(PR_SET_DUMPABLE, 0)`, which makes `ptrace` attach, `process_vm_writev`,
+    `/proc/<pid>/mem`, `/proc/<pid>/environ` and `/proc/<pid>/fd` refused to the same uid, and
+    which does not depend on Yama's `ptrace_scope`. `PR_SET_DUMPABLE` is cleared by an `exec`, so the
+    node sets it itself, and a tracer that attached in the instants before it did is caught: the
+    node tells the supervisor it is ready only after the call, and the gate takes the node's bytes
+    only once `/proc/<pid>/status` shows `TracerPid: 0`. The binary is root-owned, the environment is
+    built from nothing (no `LD_PRELOAD`), and the node's directory of libraries is not writable by
+    the person.
+  - **macOS:** the release binary is signed with the hardened runtime and **without**
+    `com.apple.security.get-task-allow`, so `task_for_pid` and injected libraries (`DYLD_*` is
+    ignored) are refused to the same uid, and the node calls `ptrace(PT_DENY_ATTACH)` as its first
+    act. The supervisor starts a node only from a binary whose signature has the hardened runtime
+    flag, so a build from source with no signature is not a node.
+  - **A signal still kills it:** a process of the person's uid can send `SIGKILL`. That stops the
+    node and the tunnel, and the supervisor starts a fresh node. It is a denial of service and not
+    a takeover.
+  - **Where this can't hold** (a kernel without `PR_SET_DUMPABLE`, a macOS binary that can't carry
+    the hardened runtime, a sandbox that forbids a second uid) the node is **not supported yet**,
+    and `taskto node doctor` says which part.
 - **Install, once per computer: `sudo taskto node install`.** It needs a terminal and the person's
   password, and refuses to run without a terminal. It creates the account, the state directory and
-  the service (a systemd unit with `User=taskto-node`, `NoNewPrivileges=yes`, `ProtectHome=yes`; a
-  launchd daemon with `UserName`), records the person's uid, and copies the `taskto` binary into a
-  root-owned directory that the service runs from, so the person's account can't replace the gate's
-  program. It runs no model's command and is the person's own act; the gate itself never runs as
-  root. Running it again updates the gate's copy, and the gate and the node refuse each other when
-  their versions differ. `sudo taskto node uninstall` removes the account, the service and the
-  credential.
+  the supervisor's service (a systemd unit; a launchd daemon), records the person's uid, and copies
+  the `taskto` binary into a root-owned directory that the service runs from, so the person's
+  account can't replace the program of the supervisor, the gate or the node. It runs no model's
+  command and is the person's own act; the gate itself never runs as root. Running it again updates
+  the copy, and the gate and the node refuse each other when their versions differ. The gate's
+  unit or profile keeps `NoNewPrivileges=yes` (Linux) and `ProtectHome=yes`. `sudo taskto node
+  uninstall` removes the account, the service and the credential.
 - **Why this is a boundary.** The kernel keeps one account's processes out of another's: the
   person's user cannot open the credential file or the gate's state directory (0700, another
   owner), cannot read the gate's memory or environment (`ptrace` and `/proc/<pid>/mem` need the same
   uid or a privilege that the person's processes never hold; on macOS `task_for_pid` needs root),
-  and cannot signal it. The person's user is in no group of the account's. This is the idea of
-  container mode's per-user Unix users, applied to the one secret that outlives a turn instead of
-  to the CLIs.
+  and cannot signal it. The person's user is in no group of the account's. It can't connect to the
+  gate, because the gate has no socket, and can't become the node, because only the supervisor
+  starts one. This is the idea of container mode's per-user Unix users, applied to the one secret
+  that outlives a turn instead of to the CLIs.
 - **The node checks it.** At start, and in `taskto node doctor`, `taskto node run` refuses to run
-  unless the gate's process runs as another account than its own, the credential's path can't be
-  opened by it, it is not root, and it holds no group of the gate's. That checks the setup; it is
-  not a defence against root, who owns the computer anyway (see the [threat model](#threat-model)).
-- **What the gate does not stop.** A command as the person can still connect to the gate's socket
-  and ask it to forward a tool call, with the local token its CLI holds: that is the call the CLI
-  itself makes, for that turn, as the owner, and for a call that changes something the server asks
-  the owner ([Approval](#approval-of-tasktos-tools-enforced-by-the-server)). It cannot read the
-  credential, open a tunnel of its own, or keep working once the turn ends. It can also reach the
-  node's worker API, which is the same account, as in `local` mode.
+  unless it holds the inherited socketpair (a node started by hand has none and exits), the gate's
+  process runs as another account than its own, the credential's path can't be opened by it, it is
+  not root, and it holds no group of the gate's. That checks the setup; it is not a defence against
+  root, who owns the computer anyway (see the [threat model](#threat-model)).
+- **What the gate does not stop.** A command as the person can still reach the node's relay with the
+  local token its CLI holds, and ask it to forward a tool call: that is the call the CLI itself
+  makes, for that turn, as the owner, and for a call that changes something the server asks the
+  owner ([Approval](#approval-of-tasktos-tools-enforced-by-the-server)). It cannot read the
+  credential, reach the gate, open a tunnel of its own, or keep working once the turn ends. It can
+  also reach the node's worker API, which is the same account, as in `local` mode, and it can kill
+  the node (above).
 - **Not used as the boundary:** the macOS Keychain and a Linux secret service are per-user stores
   that a command of that user can query the same way, and a mode on a file is no boundary between
   processes of one uid.
@@ -177,8 +224,11 @@ Once per computer, before any of this, the person installs the gate
    and shows the code once, with the command to run. A code lasts 10 minutes, works once, and a
    person has at most three open.
 2. **Redeem it on the computer.** `taskto node pair --server <url> --code <code> [--name <name>]`.
-   The command, run as the person, asks the gate over its socket to do the rest, so the credential
-   never passes through the person's processes. The gate refuses a server URL that is not `https`
+   The command is run with `sudo`, like the install, and asks the supervisor's root-only socket to
+   hand the code to the gate, so the credential never passes through the person's processes, and
+   a command of the person's own uid can't point the gate at a server of its own choosing and
+   keep a node that the person never paired. The gate refuses to pair when it already holds a
+   credential; `sudo taskto node uninstall` clears it. The gate refuses a server URL that is not `https`
    (a loopback address is allowed, for development). It posts the code with its name, version,
    protocol number, OS and architecture to `POST /node/pair`. The route has no session, is limited
    per client address with `internal/ratelimit` before it looks anything up, caps the body, and
@@ -214,7 +264,7 @@ route under `/api` reads it.
 | `GET /api/me/nodes` | the person's session | their nodes (name, OS, version, online, last connection, workspaces, options, the versions of the CLIs found) |
 | `POST /api/me/nodes/{node}/confirm`, `PUT /api/me/nodes/{node}/workspaces`, `PATCH /api/me/nodes/{node}` | the person's session | confirm, choose workspaces (each must be one they are a member of), rename, options |
 | `DELETE /api/me/nodes/{node}` | the person's session | reject a pending node or remove one: ends the tunnel |
-| `POST /node/pair`, `POST /node/connect`, `GET /node/tunnel`, `POST /node/mcp`, `POST /node/mcp/approvals/{id}` | the node's credential, sent by the gate | pair; register a tunnel (the one state change); open the connection that registration reserved (the upgrade, which stores nothing); the CLIs' tool calls; ask the state of an approval |
+| `POST /node/pair`, `POST /node/connect`, `GET /node/tunnel`, `POST /node/mcp`, `POST /node/mcp/approvals/{id}` | the node's credential, sent by the gate | pair; register a tunnel and reserve its connection (the one state change); join the connection that registration reserved (the upgrade, a `GET` that changes nothing the server keeps); the CLIs' tool calls; ask the state of an approval |
 
 The management routes are `/api/me/…`, for the signed-in person only, like `/api/me/cli-accounts`
 and `/api/me/browser`: another person's node is a `404`. The node's own routes are **outside
@@ -247,16 +297,28 @@ A new target type `node` joins `audit.TargetUser` and the others, with its creat
 **Direction.** The node connects out in two steps, and only the first changes anything.
 
 1. `POST /node/connect` (the gate; `Authorization: Bearer <credential>`, a JSON body with the
-   protocol and release of the node attached) is the state change. The server checks the credential
-   and the protocol, applies the [one-tunnel rule](#the-tunnel), records the connection's time and
-   address, and answers with a **ticket**: 128 random bits, kept in memory as a hash, good for 30
-   seconds and for one upgrade, bound to the node.
+   protocol and release of the node attached) is the state change, all of it. The server checks the
+   credential and the protocol, applies the [one-tunnel rule](#the-tunnel), records the
+   connection's time and address, and **reserves the connection**: it puts a reservation in the
+   in-memory registry (the node, a **ticket** of 128 random bits kept as a hash, a deadline 30
+   seconds away, and the one slot that a connection will fill), and starts the reservation's own
+   goroutine, which serves the connection once the slot holds one and removes the reservation when
+   that connection ends or the deadline passes. It answers with the ticket. The ticket is spent by
+   the deadline or by the reservation's end, never by a request.
 2. `GET /node/tunnel` with `Connection: Upgrade`, `Upgrade: websocket`, the credential and
-   `X-Taskto-Tunnel-Ticket: <ticket>` only opens the connection that the POST reserved. It writes
-   nothing to the database and changes nothing a person can do: it attaches an in-memory
-   subscription for as long as the connection lasts, as the conversations' events stream and the
-   live view's WebSocket ([`auth.WatchSession`](../internal/auth/live.go)) do. A `GET` without a
-   ticket, with a used or an expired one, or with another node's, is refused.
+   `X-Taskto-Tunnel-Ticket: <ticket>` only **joins** the connection that the POST reserved. It
+   reads the reservation without changing it (the ticket's hash, the node, the deadline),
+   upgrades, and hands its connection to the slot. It writes nothing to the database and adds,
+   removes or changes no registry entry or ticket. The connection itself is a live subscription
+   that lasts as long as it does, which is what the other long-lived `GET`s on `main` are: the
+   agent browser's live-view WebSocket and the conversations' events stream
+   ([`auth.WatchSession`](../internal/auth/live.go)) hold a subscription and change no stored
+   state. A `GET` without a ticket, with an expired one, with another node's, or whose slot is
+   already filled, is refused.
+
+   The upgrade is a `GET` because a WebSocket's is (RFC 6455). A non-`GET` upgrade (extended
+   `CONNECT` over HTTP/2, RFC 8441) was considered and not used: reverse proxies and CDNs handle the
+   HTTP/1.1 upgrade, which is all that `golang.org/x/net/websocket` speaks.
 
 The credential and the ticket go in headers, never in the URL, so no proxy's access log gets them.
 The server refuses a request that carries an `Origin` header (a node is not a browser, and a
@@ -313,7 +375,7 @@ Settings (the server's log has each connection).
 `last_seen_at` on the node's row at most once a minute. A node that sees no frame for 90 seconds
 drops the connection and reconnects with backoff and jitter, capped at a minute: a new `POST`, then
 a new `GET`. A refusal that means *stop* (`node_revoked`, `node_protocol`, `nodes_disabled`,
-`node_no_workspaces`) ends the retries and the node says why on its terminal and exits non-zero. A
+`node_no_workspaces`) ends the retries and the node says why in its log and exits non-zero. A
 sleeping computer is an offline node.
 
 **Versions.** The node and the server each send a protocol number and their release. The protocol
@@ -439,9 +501,10 @@ on. The tests are named under [Testing](#testing).
 | Process | User | Rules |
 |---|---|---|
 | The server and its sidecar | as today | unchanged |
-| `taskto node install` | root, once, by the person's `sudo` with a password | needs a terminal; creates the account, directories and service; runs no model's command and no CLI |
-| `taskto node gate` | the dedicated `taskto-node` account, a system service | never root; `NoNewPrivileges`; holds the credential; starts no process; accepts only the recorded uid's connections |
-| `taskto node run` | the person's own OS user | refuses root; refuses a passwordless `sudo` or `doas` (`internal/privcheck`, the server's own start-up check, reused); refuses to run if the credential or the gate's directory is readable by its own account; no override in a release build |
+| `taskto node install`, `taskto node pair` | root, by the person's `sudo` with a password | need a terminal; install creates the account, directories and service; neither runs a model's command or a CLI |
+| `taskto node supervise` | root, the system service | holds no secret; starts the gate and the node over a socketpair, with environments built from nothing; restarts them; reads no network and none of the person's files |
+| `taskto node gate` | the dedicated `taskto-node` account, started by the supervisor | never root; `NoNewPrivileges`; holds the credential; starts no process; listens on nothing, and has one peer, the node the supervisor started |
+| `taskto node run` | the person's own OS user, started by the supervisor | refuses root; refuses to run without the inherited socketpair; makes itself undebuggable first; refuses a passwordless `sudo` or `doas` (`internal/privcheck`, the server's own start-up check, reused); refuses to run if the credential or the gate's directory is readable by its own account; no override in a release build |
 | A CLI and what it runs | the same OS user | the helper (`taskto cli-helper`) starts it with a clean environment; refuses root; sets `no_new_privs` on Linux |
 | Chrome | the same OS user | its own sandbox **on**; a dedicated profile; started by the node; `--remote-debugging-pipe`, never a debugging port |
 | The home connection's `CONNECT` handler | the node process | dials through an `internal/egress` dialer |
@@ -747,10 +810,10 @@ Settings and audited (`node_options_changed`).
 | Isolation | Every route has a cross-user test: another person cannot list, confirm, remove, rename or configure a node (`404`), cannot name it as an account's location, cannot make a turn run on it, and cannot list or answer the approvals of its turns (`404`); a removed node's credential and a pending node's are refused; a node never serves a workspace the person is not a member of. The server never trusts the node's claim of whose turn it is (the identity and user are checked on both sides) |
 | File names never meet `filepath.Join` | The node's working directories are `c<number>` under a folder it opens through an `os.Root`; the server sends no path |
 | A reply's shape is one struct | `NodePairing`, `NodeList`, `Node` and the rest are named, exported structs in `apitypes.Roots`, with `api.contract.ts` |
-| State changes are never GETs | Management routes are POST, PUT, PATCH and DELETE under the CSRF guard. The node's routes are POSTs, credential-only and outside `/api`, except the tunnel's upgrade, `GET /node/tunnel`, which changes nothing stored. The state change (the registration, the one-tunnel rule, the connection's time and address) is the `POST /node/connect` that makes its single-use ticket, and `last_seen_at` is written by the server's keepalive loop, not by a request. A test compares the database before and after a `GET` |
+| State changes are never GETs | Management routes are POST, PUT, PATCH and DELETE under the CSRF guard. The node's routes are POSTs, credential-only and outside `/api`, except the tunnel's upgrade, `GET /node/tunnel`, which a WebSocket makes a `GET` and which changes nothing the server keeps, in the database or in memory: like the agent browser's live view and the conversations' events, it holds a live subscription and nothing else. The state change (the registration, the one-tunnel rule, the connection's time and address, the reservation and its ticket) is the `POST /node/connect`, and `last_seen_at` is written by the server's keepalive loop, not by a request. A test compares the database, the registry and the tickets before and after a `GET` |
 | Security and admin actions are audited | The events above, in the same transaction, typed, with no free text, and a test that a refusal records none and `audittest` finds no secret |
 | One binary, one person or a company | Nodes are per person and work in both. The admins' switch exists for the second |
-| Agents never run as root or with sudo | `taskto node` and its helper refuse root; the node refuses a passwordless `sudo`/`doas` through `internal/privcheck`; `no_new_privs` on Linux. The install runs as root once, by the person's own `sudo` with a password, and runs no model's command; the gate runs as its own account, never root. No unsafe override in a release |
+| Agents never run as root or with sudo | `taskto node` and its helper refuse root; the node refuses a passwordless `sudo`/`doas` through `internal/privcheck`; `no_new_privs` on Linux. The install and the pairing run as root, by the person's own `sudo` with a password, and run no model's command; the supervisor is root and only starts the gate and the node (open question 15); the gate runs as its own account, never root, and no CLI, Chrome or command ever runs as root. No unsafe override in a release |
 | No secrets in an agent's environment | The CLI's environment is built from nothing. The credential, the one secret that outlives a turn, is the gate's, under another OS user: it is in no file, environment, command line or memory of the account the CLI runs as, and the node refuses to run if it could be read ([the gate](#the-credentials-boundary-the-gate)). No server secret is ever sent to a node. What a CLI does hold is the turn-scoped tools token that [agent-safety.md](agent-safety.md#2-no-secrets-in-an-agents-environment) allows, as a local one that its relay swaps |
 | Agents ask before they act | Turns run with prompts; `allow_all` is refused on the node unless the person opted in there. For taskto's own tools the question is asked and checked by the server, from the first slice that relays tools, since the node is untrusted |
 | Secrets in the database are sealed, never returned | The credential and the pairing code exist only as keyed hashes. The API says `set` or shows nothing of them |
@@ -767,7 +830,8 @@ Settings and audited (`node_options_changed`).
 | **A malicious prompt** (in a document, a message, a page, a tool result) | Make the CLI propose actions; do whatever the person's account can, after the person allows a command | Act before the first allowed command; act unprompted if `allow_all` is refused; reach another person's data; reach the credential; write through a taskto tool without the server's question | Prompts; the read-only policy confined to the working folder; `allow_all` refused locally; no root, no `sudo`; token limits; the gate. **No OS boundary to the person's files**: an allowed command is the person |
 | **A compromised server, its operator, or a stolen web session** | Start turns on the node with its own prompt; answer "allow" to questions; read what the person's conversations hold | Run a command the CLIs would not run, a path, a binary of its choosing; turn on `allow_all` without the person's flag; reach the node after it is removed or after the tunnel is dropped | A closed list of CLIs and no command line from the server; the node's local switches; the grace-period stop; the person's choice to pair at all. **Residual:** within those bounds this is remote command execution on the person's computer. The consent text says so; local confirmation of questions is an open question |
 | **Another member** of the same server | Nothing of this person's nodes | See, list, confirm, remove, rename or configure it; run a turn on it; reuse its id | `/api/me/…` scoping; ownership re-checked in `pick` and at every call; ids never given twice; cross-user tests |
-| **Another user or process on the same computer** | Reach the relay's loopback port; see processes; connect to the gate's socket | Use the relay without a live turn's token; use the gate (refused unless the peer is the person's uid); read the state directory, the approval socket or the gate's state | 0700/0600 modes; the token is the relay's only credential; the peer's uid, read from the kernel |
+| **Another user or process on the same computer** | Reach the relay's loopback port; see processes | Use the relay without a live turn's token; reach the gate (it has no socket); read the state directory, the approval socket or the gate's state | 0700/0600 modes; the token is the relay's only credential; the gate's one peer is the node the supervisor started |
+| **A process of the person's own uid** (a model's command, an injected prompt's, malware as the person) | Everything the person's account can: read their files, signal and kill the node, start any program, reach the relay with a local token | Take the node's place or attach to the gate; ptrace, inject into or read the memory or descriptors of the running node; read the credential; pair the gate to another server; keep a node it started | **The takeover sequence:** start from an allowed command (the person's uid, like the node); stop the legitimate node; connect to the gate in its place and have the gate open the credential's tunnel. It fails at the first step that needs the gate: it has no socket, its one peer is the socketpair end the supervisor gave the node it started, and the supervisor, which only the root-owned service starts, replaces a killed node with a new one of its own making. Attaching to the *running* node fails too: `PR_SET_DUMPABLE=0` and a hardened runtime without `get-task-allow`. The worst it does is kill the node, which restarts |
 | **Someone on the network** | Watch the traffic; replay | Read it; downgrade it | `https` only (loopback for development); credential in a header, never a URL; the sealed tokens |
 | **A guesser or a leaked code** | Redeem a code | Receive a conversation before the person confirms | 160 bits; 10 minutes; once; rate-limited per address; one answer for every refusal; the pending state; the person's own `pair` fails visibly if theirs was used |
 | **A person who left** (a removed or disabled member, a purged account) | Nothing | Reach the workspace through their node | Tunnel closed at once; dropped workspace; the credential refused. Their node's disk keeps what it already received |
@@ -792,10 +856,11 @@ Settings and audited (`node_options_changed`).
   answer a question the node's grace period outlasts.
 - **Updates and versions of the CLIs.** The CLIs on a node are the person's own installs, not the
   pinned set of `deploy/cli-workers.json`, so their event formats can differ from the fixtures the
-  drivers are tested against. On `main` today, in `local` mode the server only logs a warning when
-  a CLI's version differs from the manifest, and admins see the versions of the container worker's
-  CLIs ([cli-workers.md](cli-workers.md#versions-and-updates)); no Settings screen warns about a version in `local`
-  mode. **A node's is new**: the node reports its CLIs' versions in `GET /health`, Settings →
+  drivers are tested against. On `main` today nothing reports or warns about a CLI's version: the
+  worker has no `/versions` route, `local` mode logs no warning when a CLI differs from the
+  manifest, and no screen shows the container worker's CLI versions.
+  [cli-workers.md](cli-workers.md#versions-and-updates) describes all three as the worker's design,
+  as planned and not built, and this note does not rely on them. **A node's is new**: the node reports its CLIs' versions in `GET /health`, Settings →
   Computers shows them to the person with a warning for one outside the tested range (a new field
   of `GET /api/me/nodes`, in the slice that runs turns on a node), and the turn runs. The node turns
   every CLI's auto-update switch off for what it runs, so a turn never updates a CLI behind the
@@ -811,8 +876,19 @@ Settings and audited (`node_options_changed`).
 - **The boundary** (`TestGateCredentialUnreadableByThePersonsUser`, Linux, in a container with two
   accounts, as the CLI worker's isolation tests have): as the person's account, a process cannot
   open the credential, list the gate's state directory, read the gate's `/proc/<pid>/mem` or
-  `environ`, `ptrace` it or signal it; the gate refuses a socket peer of another uid and root's;
-  `taskto node run` refuses to start when the credential is made readable to it, and as root. On
+  `environ`, `ptrace` it or signal it; the gate has no listening socket (the test lists the
+  container's sockets and the gate's open descriptors); `taskto node run` refuses to start when the
+  credential is made readable to it, as root, and by hand with no inherited socketpair.
+- **The same-uid takeover** (`TestSameUIDProcessCannotTakeTheNodesPlace`, same container): as the
+  person's uid, a process (1) tries to connect to the gate by every path under the gate's runtime and
+  state directories and by scanning for abstract and loopback sockets, and is refused, there being
+  none; (2) tries to attach to the running node with `ptrace(PTRACE_ATTACH)`, `PTRACE_SEIZE` and
+  `process_vm_writev`, to read its `/proc/<pid>/mem`, `environ` and `fd/`, and is refused by each;
+  (3) kills the node, then starts its own `taskto node run`, which exits for want of an inherited
+  socketpair, and while the supervisor's new node starts it tries steps (1) and (2) again, and is
+  refused; the tunnel is only ever served by the supervisor's node, and the test asserts the server's
+  fake saw no connection with another peer. A tracer started before the node's `prctl` is caught by
+  the `TracerPid` check and the node is replaced. On
   macOS the same checks are `taskto node doctor`'s, run by the install, since CI has no second
   account there. Another test checks that nothing a CLI is given (environment, files, arguments)
   holds the credential, and that the gate forwards only the paths named above.
@@ -820,10 +896,13 @@ Settings and audited (`node_options_changed`).
   `POST /node/connect` is refused while the first tunnel answers, and taken once it does not;
   removal, a disabled account, a deletion request and the admins' switch each close it; a protocol
   mismatch is refused from both sides; a request with an `Origin` header is refused.
-- **No state change on a GET** (`TestTunnelGetChangesNothing`): the database is compared before and
-  after a `GET /node/tunnel`; a `GET` without a ticket, with a replayed one, with an expired one or
-  with another node's is refused; the registration and `last_seen_at` change only through the POST
-  and the keepalive loop.
+- **No state change on a GET** (`TestTunnelGetChangesNothing`): a snapshot of the database **and
+  of the in-memory registry and tickets** (each reservation's node, ticket hash and deadline; the
+  slot's connection is the live subscription and is not part of an entry) is taken before and after
+  a valid `GET /node/tunnel`, and after each refused one: without a ticket, with an expired one,
+  with another node's, and with a slot already filled. Every snapshot is identical. The
+  registration, the reservation and `last_seen_at` change only through the POST, the reservation's
+  own deadline or end, and the keepalive loop.
 - **Leaving a workspace with a node that serves two** (`TestLeavingAWorkspaceKeepsTheTunnelForTheOthers`,
   slice 2, `internal/nodes`): a node serves A and B and the person leaves A; A is dropped from its
   list in the same transaction as the membership, the tunnel still answers `/health`, and it
@@ -875,9 +954,10 @@ Each is one pull request. This note is the first.
    pairing and management routes, the confirm step, audit and its labels, `internal/nodes` (the
    registry, `POST /node/connect` with its ticket and `GET /node/tunnel`, the connect handler behind
    `internal/drain`, keepalive, the replace rule, closing on removal, disabling, deletion and
-   leaving a workspace, and the rule for a node that serves several), **the gate** (`taskto node
-   install`, `uninstall`, `gate` and `doctor`, the root-owned copy, the peer-uid check, the boundary
-   test), `taskto node pair` and `run` (with the privilege checks, the boundary check and the state
+   leaving a workspace, and the rule for a node that serves several), **the gate and its supervisor**
+   (`taskto node install`, `uninstall`, `supervise`, `gate` and `doctor`, the root-owned copy, the
+   socketpair attachment, the node's undebuggability on each platform, the boundary test and the
+   same-uid takeover test), `taskto node pair` and `run` (with the privilege checks, the boundary check and the state
    lock), Settings → Computers with the consent text, `docs/api.md` and `docs/install.md` (the
    reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet.
 3. **CLI turns on a node:** an account's location, the node's worker mode, the hardened remote
@@ -950,3 +1030,9 @@ until the owner answers.
     Settings through the server, which would put that browsing metadata on the server), and for how
     long? *Until answered, there is no durable record: only the in-memory counters of streams and
     bytes, in total and per port, which hold no host.*
+15. **A root supervisor.** To give the gate an attachment that the person's uid can't forge, a small
+    root service starts the gate and the node and holds nothing else. A process that drops to
+    another user needs root (or `CAP_SETUID`, which is as strong), and macOS has no lesser form.
+    Is a root supervisor that only forks, changes users and executes the root-owned program
+    acceptable under "agents never run as root"? *Until answered, the design is as written, and no
+    CLI, Chrome or model command runs as root.*
