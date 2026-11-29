@@ -261,12 +261,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
-	stopSchedule := scheduler.Start(ctx)
-	defer func() {
-		if !stopSchedule() {
-			stuck.note("the scheduler", fmt.Errorf("%w: a job's handler did not return", drain.ErrBusy))
-		}
-	}()
 	skillStore := skills.New(sqlDB, spaces)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
@@ -291,13 +285,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			}
 			return c, nil
 		})
-		cliAccounts.SetModelSetter(func(ctx context.Context, conversation int64, cli cliworker.CLI) error {
-			c, err := agent.ready(ctx)
-			if err != nil {
-				return err
-			}
-			return c.SetModel(ctx, conversation, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
-		})
+		cliAccounts.SetModelSetter(cliModelSetter(agent.ready))
 		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -317,6 +305,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetCLIQuestions(cliAccounts)
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
+	if err := convs.EnableSettling(scheduler); err != nil {
+		return err
+	}
+	stopSchedule := scheduler.Start(ctx)
+	defer func() {
+		if !stopSchedule() {
+			stuck.note("the scheduler", fmt.Errorf("%w: a job's handler did not return", drain.ErrBusy))
+		}
+	}()
 
 	if cfg.InsecureCookies {
 		slog.Warn("the session cookie is sent over plain http (insecure_cookies): use this only on localhost")
@@ -526,4 +523,19 @@ func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *
 func integrationEgress(cfg config.Config) *egress.Policy {
 	p := cfg.IntegrationEgressPolicy()
 	return &p
+}
+
+func cliModelSetter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelSetter {
+	return func(ctx context.Context, conversation int64, cli cliworker.CLI) error {
+		c, err := ready(ctx)
+		if err != nil {
+			return err
+		}
+		current, err := c.Model(ctx, conversation)
+		if err != nil {
+			return err
+		}
+		_, err = c.SetModel(ctx, conversation, current.Revision, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
+		return err
+	}
 }
