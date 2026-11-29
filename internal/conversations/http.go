@@ -523,9 +523,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	admitBy := time.Now().Add(s.admitLimit)
-	ctx, cancel := context.WithDeadline(r.Context(), admitBy)
-	defer cancel()
-	unlock, ok := s.lock(ctx, c.ID)
+	lockCtx, stopLocking := context.WithDeadline(r.Context(), admitBy)
+	defer stopLocking()
+	unlock, ok := s.lock(lockCtx, c.ID)
 	if !ok {
 		if r.Context().Err() == nil {
 			unavailable(w)
@@ -536,6 +536,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
+	ctx, cancel := context.WithDeadline(context.WithoutCancel(r.Context()), admitBy)
+	defer cancel()
+	defer context.AfterFunc(s.closing, cancel)()
 	current, err := rt.Model(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
