@@ -39,6 +39,8 @@ type Options struct {
 	After       func(d time.Duration, f func()) (stop func())
 	BeforeApply func(path string)
 	AfterRead   func(path string)
+
+	AfterSnapshotPut func(path string)
 }
 
 type Snapshot struct {
@@ -401,14 +403,34 @@ func (b *board) save(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := b.svc.db.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ? WHERE id = ?`, res.Doc.Version, b.seq, b.id); err != nil {
-		return err
+	if b.svc.opts.AfterSnapshotPut != nil {
+		b.svc.opts.AfterSnapshotPut(b.key.path)
 	}
-	if _, err := b.svc.db.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, b.seq); err != nil {
+	if err := b.finish(ctx, res.Doc.Version); err != nil {
 		return err
 	}
 	b.evict()
 	return nil
+}
+
+func (b *board) finish(ctx context.Context, version string) error {
+	tx, err := b.svc.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ? WHERE id = ? AND version = ? AND seq = ?`,
+		version, b.seq, b.id, b.version, b.seq)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, b.seq); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (b *board) evict() {

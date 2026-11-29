@@ -35,6 +35,7 @@ type wbStack struct {
 	now    time.Time
 	hold   func(path string)
 	after  func(path string)
+	saved  func(path string)
 }
 
 type wbTimer struct {
@@ -70,6 +71,15 @@ func newWBStack(t *testing.T, extra ...func(*liveStack, *Options)) *wbStack {
 				w.mu.Unlock()
 				if after != nil {
 					after(path)
+				}
+			},
+			AfterSnapshotPut: func(path string) {
+				w.mu.Lock()
+				saved := w.saved
+				w.saved = nil
+				w.mu.Unlock()
+				if saved != nil {
+					saved(path)
 				}
 			},
 			BeforeApply: func(path string) {
@@ -830,5 +840,42 @@ func TestADocumentReplacedWhileItsBoardLoadsIsNotServedFromTheOldBytes(t *testin
 	w.draw(w.bob.cookie, w.team, path, "c")
 	if _, snap := w.snapshot(w.bob.cookie, w.team, path); shapeIDs(snap) != "restored,c" {
 		t.Fatalf("the board carries on from the new document: %v", snap)
+	}
+}
+
+func TestASnapshotSaveFinishedAfterAReplacementAndANewBatchLeavesTheNewBoardAlone(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	sp, err := w.checker.Check(context.Background(), w.bob.id, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.mu.Lock()
+	w.saved = func(string) {
+		cur, err := w.kb.Read(context.Background(), sp, path, "")
+		if err != nil {
+			t.Errorf("read the snapshot: %v", err)
+			return
+		}
+		if code, body := w.put(w.bob.cookie, w.team, path, replacement, cur.Version); code != http.StatusOK {
+			t.Errorf("external write = %d %v", code, body)
+			return
+		}
+		w.draw(w.bob.cookie, w.team, path, "c")
+	}
+	w.mu.Unlock()
+	w.save()
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 1 {
+		t.Fatalf("%d ops are logged after the old save finished, want the 1 acknowledged on the new board", got)
+	}
+	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
+	snap, err := restarted.Snapshot(context.Background(), sp, path)
+	if err != nil || len(snap.Shapes) != 2 || snap.Shapes[0].ID != "restored" || snap.Shapes[1].ID != "c" || snap.Seq != 3 || snap.Discarded != 0 {
+		t.Fatalf("after a restart: %+v, %v: the batch acknowledged on the replacing document must be kept", snap, err)
+	}
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 1 || got.Shapes[0].ID != "restored" {
+		t.Fatalf("the external document did not win: %+v", got.Shapes)
 	}
 }

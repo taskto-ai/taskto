@@ -49,7 +49,10 @@ harmless: the later position stays.
 - **A snapshot** is committed through `internal/knowledge` (the only code that writes a space's
   repository) two minutes after the first unsaved batch, and on shutdown: one commit, "Whiteboard
   edited", by the last person who edited, with the document's version as its base. The log up to it
-  is then deleted and the board leaves memory.
+  is then deleted and the board leaves memory. The row and the log are only updated if the row
+  still has the document version and the `seq` the save started from, in one transaction: if
+  someone else replaced the document after the commit, the row now belongs to their version, and
+  the batches accepted on it since stay in the log.
 - **Access.** Every read checks read access to the space; a batch checks write access in the
   transaction that logs it, so a downgrade that commits first refuses it and one that commits
   after it doesn't undo it. A stream's access check is the space check plus the board still
