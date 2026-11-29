@@ -55,5 +55,6 @@ func (e apiEngine) Speak(ctx context.Context, text string, opts Options) (Audio,
 }
 
 func isWAV(b []byte) bool {
-	return len(b) > 44 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WAVE"
+	return len(b) > 44 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WAVE" &&
+		bytes.Contains(b[12:], []byte("fmt ")) && bytes.Contains(b[12:], []byte("data"))
 }

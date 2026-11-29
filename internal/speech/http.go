@@ -257,6 +257,14 @@ func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.
 func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	m, _ := auth.MembershipFrom(r.Context())
+	var req synthesisRequest
+	if !readJSON(w, r, &req, maxRequest) {
+		return
+	}
+	if !auth.ValidLocale(req.Language) || req.Index < 0 || req.Entry < 1 || req.Conversation < 1 {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "conversation, entry, index and language are invalid")
+		return
+	}
 	if !s.claim(u.ID) {
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeSpeechBusy, "a reply is already being made into speech for you: wait for it to finish")
 		return
@@ -267,14 +275,6 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		defer func() { <-s.busy }()
 	default:
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeSpeechServerBusy, "the server is making too many replies into speech at once: try again in a moment")
-		return
-	}
-	var req synthesisRequest
-	if !readJSON(w, r, &req, maxRequest) {
-		return
-	}
-	if !auth.ValidLocale(req.Language) || req.Index < 0 || req.Entry < 1 || req.Conversation < 1 {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "conversation, entry, index and language are invalid")
 		return
 	}
 	language := req.Language

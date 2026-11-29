@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -613,4 +614,27 @@ func TestAReplyOverTheLimitIsRefusedBeforeAnyEngineSeesIt(t *testing.T) {
 	if n := len([]rune(local.texts[0])); n != 4000 {
 		t.Fatalf("the engine got %d characters", n)
 	}
+}
+
+func TestAStalledRequestBodyHoldsNoSynthesisSlot(t *testing.T) {
+	local := &fakeLocal{}
+	e := newEnv(t, egress.Policy{}, func(c *Config) { c.Local = local })
+	owner, ws := e.setup()
+	e.replies.allow(1, owner.id, true)
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	stalled := httptest.NewRequest(http.MethodPost, route(ws, "synthesis"), pr)
+	stalled.Header.Set("Content-Type", "application/json")
+	stalled.Header.Set("Sec-Fetch-Site", "same-origin")
+	stalled.AddCookie(owner.cookie)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.h.ServeHTTP(httptest.NewRecorder(), stalled)
+	}()
+	for range 4 {
+		expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), ask(1)), http.StatusOK)
+	}
+	_ = pw.Close()
+	<-done
 }

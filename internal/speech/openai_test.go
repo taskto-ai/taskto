@@ -24,6 +24,10 @@ func TestTheAPIEngineAsksForWavAndRefusesOtherAnswers(t *testing.T) {
 	if _, err := engine.Speak(ctx, "hello", Options{}); err == nil || !strings.Contains(err.Error(), "not WAV") {
 		t.Fatalf("a non-WAV answer: err = %v", err)
 	}
+	f.reply = append([]byte("RIFF\x00\x00\x00\x00WAVE"), make([]byte, 40)...)
+	if _, err := engine.Speak(ctx, "hello", Options{}); err == nil || !strings.Contains(err.Error(), "not WAV") {
+		t.Fatalf("a WAV header with no chunks: err = %v", err)
+	}
 	f.reply = append(wav(10), make([]byte, maxAudioBytes)...)
 	if _, err := engine.Speak(ctx, "hello", Options{}); err == nil || !strings.Contains(err.Error(), "over") {
 		t.Fatalf("an oversized answer: err = %v", err)
