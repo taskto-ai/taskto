@@ -523,11 +523,34 @@ func TestAStartedTurnMovesItsConversationUpAndWatchesForTheEnd(t *testing.T) {
 	e := newEnv(t, false)
 	owner, workspace := e.setup()
 	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "app", Key: "app-effect:95"}}
+	held := make(chan struct{})
+	e.rt.mu.Lock()
+	e.rt.settle = held
+	e.rt.mu.Unlock()
 	started, err := e.svc.Start(context.Background(), st)
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the end of the turn to be watched", func() bool { return e.rt.waited.Load() > 0 })
+	for _, q := range []string{
+		`CREATE TABLE touches (conversation_id INTEGER NOT NULL)`,
+		`CREATE TRIGGER count_touches AFTER UPDATE OF updated_at ON conversations BEGIN INSERT INTO touches VALUES (NEW.id); END`,
+	} {
+		if _, err := e.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	touches := func() (n int) {
+		if err := e.db.QueryRow(`SELECT COUNT(*) FROM touches WHERE conversation_id = ?`, started.Conversation.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := touches(); n != 0 {
+		t.Fatalf("the conversation was marked updated %d times before its turn ended", n)
+	}
+	close(held)
+	waitFor(t, "the ended turn to mark its conversation updated", func() bool { return touches() > 0 })
 	own := owner.create(workspace, nil)
 	first := func() int64 {
 		list := decode[struct{ Conversations []Conversation }](t, owner.expect(http.StatusOK, http.MethodGet, path(workspace, ""), nil))
