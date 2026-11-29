@@ -161,7 +161,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			fail(cliworker.StatusFailed, "this turn belongs to another conversation")
 			return
 		}
-		s.chain(r.Context(), out, p, req, id, t, *req.ModelRevision)
+		s.chain(r.Context(), out, p, req, id, t, s.revisionAfter(r.Context(), p, id, *req.ModelRevision))
 		return
 	}
 
@@ -216,6 +216,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 		rev = next
+		s.recordModelWrite(r.Context(), p, id, rev, req.CLI, c.cli())
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
 	s.chain(r.Context(), out, p, req, id, t, rev)
@@ -364,8 +365,8 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		nextID := chainID(id, n+1)
 		next, found, _ := s.worker.FindTurn(p.User, nextID)
 		notice := s.switchNotice(nextID)
-		if found && next.Spec().CLI != t.Spec().CLI {
-			rev++
+		if found {
+			rev = s.revisionAfter(ctx, p, nextID, rev)
 		}
 		if !found && n < maxSwitches && !req.Pinned {
 			next, notice = s.switchAfter(ctx, out, p, req, t, res, id, nextID, tried, &rev)
@@ -532,6 +533,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		return nil, ""
 	}
 	*rev = written
+	s.recordModelWrite(ctx, p, nextID, written, t.Spec().CLI, next.cli())
 	if s.isStopped(id) {
 		_ = s.worker.StopTurn(p.User, nextID)
 	}
@@ -578,6 +580,26 @@ func (s *Service) switchModel(ctx context.Context, p conversations.Principal, fr
 		return rev, nil
 	}
 	return next, nil
+}
+
+func (s *Service) recordModelWrite(ctx context.Context, p conversations.Principal, turn string, rev int64, from, to cliworker.CLI) {
+	if from == to || s.models.Set == nil {
+		return
+	}
+	_, err := s.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO cli_model_writes (conversation_id, turn_id, revision) VALUES (?, ?, ?)
+		ON CONFLICT (conversation_id, turn_id) DO UPDATE SET revision = excluded.revision`, p.Conversation, turn, rev)
+	if err != nil {
+		slog.WarnContext(ctx, "cli turn: recording the model revision a switch reached", "conversation", p.Conversation, "err", err)
+	}
+}
+
+func (s *Service) revisionAfter(ctx context.Context, p conversations.Principal, turn string, rev int64) int64 {
+	var recorded int64
+	err := s.db.QueryRowContext(ctx, `SELECT revision FROM cli_model_writes WHERE conversation_id = ? AND turn_id = ?`, p.Conversation, turn).Scan(&recorded)
+	if err != nil {
+		return rev
+	}
+	return recorded
 }
 
 func modelRefusal(err error) string {

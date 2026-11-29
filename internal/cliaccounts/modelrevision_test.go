@@ -4,6 +4,7 @@ package cliaccounts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -157,6 +158,37 @@ func limitClaude(t *testing.T, e *turnEnv) {
 	resets := time.Now().Add(2 * time.Hour)
 	if err := e.svc.recordLimits(t.Context(), e.accountID(e.owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", Status: "rejected", ResetsAt: &resets}}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAReattachedChainDoesNotCountAReplacementWhoseModelWriteNeverCompleted(t *testing.T) {
+	e, conv, models := chainEnv(t)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Codex), clitest.Scenario{SleepMS: 1500, Fail: "You've hit your usage limit · resets 3pm"})
+	models.failSet = errors.New("the runtime went away")
+	id := fmt.Sprintf("c%d-t1", conv)
+	body := turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		e.postWith(ctx, conv, "/cli/turn", body)
+	}()
+	eventually(t, "the replacement on Codex", func() bool { _, ok := e.worker.Turn(id + "-s1"); return ok })
+	eventually(t, "the model write that failed", func() bool { return !models.failPending() })
+	cancel()
+	<-first
+	models.mention()
+
+	d := done(e.turn(conv, body))
+	if d.Status != cliworker.StatusFailed {
+		t.Fatalf("reattached: done = %+v", d)
+	}
+	if _, started := e.worker.Turn(id + "-s2"); started {
+		t.Fatal("the chain switched on to Grok on a revision that a mention had passed")
+	}
+	if rev, _ := models.current(); len(models.list()) != 0 || rev != startRevision+1 {
+		t.Fatalf("model writes %v, revision %d: the mention's model must be left alone", models.list(), rev)
 	}
 }
 

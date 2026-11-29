@@ -696,10 +696,13 @@ replacement starts, the model is left as the mention set it, and the turn ends w
 it did. The write itself carries the revision too, so a mention that lands between the check and
 the write refuses it, the replacement turn is stopped, and the model stays unchanged. The model is
 written after the replacement started, never before, so a replacement that fails to start leaves
-the model alone. Each accepted write returns the next revision, which the chain uses for its next
-switch, and a turn reattached after a restart finds its chain's own earlier writes from the turns
-that already exist (one write for each change of CLI), so a chain is never refused by its own
-writes.
+the model alone. Each accepted write returns the next revision, which the chain uses for its next switch, and
+the server keeps it (`cli_model_writes`, one row for each write that completed, removed with the
+conversation). A turn reattached after a restart takes up the revision from those rows, never from
+the existence of a replacement turn: a replacement whose model write did not complete (the server
+stopped between its start and the write, or the write failed) has no row, so a mention that
+changed the model meanwhile still makes the chain's next switch refuse, and a chain is never
+refused by its own completed writes.
 
 ## Usage limits
 

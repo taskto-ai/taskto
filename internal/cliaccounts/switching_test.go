@@ -111,6 +111,7 @@ type modelCalls struct {
 	reads    int
 
 	afterRead func()
+	failSet   error
 }
 
 func (m *modelCalls) writer() ModelWriter {
@@ -132,6 +133,10 @@ func (m *modelCalls) read(context.Context, int64) (int64, error) {
 func (m *modelCalls) set(_ context.Context, _ int64, cli cliworker.CLI, expect int64) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.failSet; err != nil {
+		m.failSet = nil
+		return 0, err
+	}
 	if expect != m.revision {
 		m.refused++
 		return 0, ErrModelChanged
@@ -139,6 +144,12 @@ func (m *modelCalls) set(_ context.Context, _ int64, cli cliworker.CLI, expect i
 	m.revision++
 	m.clis = append(m.clis, cli)
 	return m.revision, nil
+}
+
+func (m *modelCalls) failPending() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.failSet != nil
 }
 
 func (m *modelCalls) mention() {
