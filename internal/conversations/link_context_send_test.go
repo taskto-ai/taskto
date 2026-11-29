@@ -17,13 +17,13 @@ func (l linkEnv) inputsTo(conv Conversation) int {
 	return len(l.rt.inputs[conv.agentIDForTest(l.t, l.env)])
 }
 
-func (l linkEnv) post(c *client, conv Conversation, body map[string]any) *httpResult {
+func (l linkEnv) post(c *client, conv Conversation, body map[string]any) *linkResult {
 	l.t.Helper()
 	rec := c.do(http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", conv.ID)), body)
-	return &httpResult{code: rec.Code, body: rec.Body.String()}
+	return &linkResult{code: rec.Code, body: rec.Body.String()}
 }
 
-type httpResult struct {
+type linkResult struct {
 	code int
 	body string
 }

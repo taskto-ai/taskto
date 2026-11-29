@@ -272,6 +272,9 @@ func nullableID(id int64) any {
 }
 
 func (s *Service) startRuntime(ctx context.Context) (Runtime, error) {
+	if s.agent == nil {
+		return nil, ErrRuntimeDown
+	}
 	callCtx, cancel := context.WithTimeout(ctx, s.readyWait)
 	defer cancel()
 	rt, err := s.agent(callCtx)

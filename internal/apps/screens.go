@@ -101,7 +101,7 @@ func checkScreens(screens []Screen, scope *screenScope) ([]Screen, []string, err
 		if s.Root == hostID {
 			return nil, nil, invalidf("screen %q: root names the screen's root component; %q is the id of the screens' host, so use another", s.Name, hostID)
 		}
-		comps, needs, err := checkComponents(s.Components, s.Root, taken, scope)
+		comps, needs, err := checkComponents(s.Components, s.Root, taken, scope, s.Record)
 		if err != nil {
 			var ie *invalidError
 			if errors.As(err, &ie) {

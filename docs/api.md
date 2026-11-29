@@ -325,8 +325,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
-| `conversation_busy` | 409 | The conversation is working: a continue is only for an idle one. Also, a message that names an agent is still changing the conversation's model, so `PUT …/model` gave up waiting for it (a few seconds), and nothing changed. |
+| `conversation_busy` | 409 | The conversation is working: a continue is only for an idle one. Also, a message that names an agent is still changing the conversation's model, so `PUT …/model` or `POST …/continue` gave up waiting for it (a few seconds), and nothing changed. Also, the conversation was on another model than the one the request had read, because another request changed it meanwhile: the runtime made no change for that stale operation (a mention that had already switched the model keeps its switch), read the model and try again. |
 | `conversation_moved` | 409 | The conversation has entries after the one the continue was for: it was already continued, or changed meanwhile. |
+| `conversation_queued` | 409 | A message was sent while the failed reply was still being worked on, and it is waiting behind it: a continue would answer that message instead of retrying the failed one, so nothing is started and the message keeps its place. The next message placed in the conversation starts the queued messages' own turns first, each answered separately, and then gets its own reply. A conversation that is working answers `conversation_busy` instead, with or without a message queued. |
 | `model_unavailable` | 409 | The caller can't run that model now: a CLI whose account isn't connected, or that the member's account mode leaves no account for. |
 | `agent_off` | 503 | The agent runtime is off: the server runs without `-agent`. |
 | `agent_not_ready` | 503 | The agent runtime is starting or restarting; `Retry-After` says when to try again. |
@@ -1399,8 +1400,9 @@ app's button does both: it posts, then goes to the address.
 | `boards/<id>-<name>.json`, `boards/<id>-<name>.md` | Each board of the private space, archived ones too (the personal board): the board and its cards (all columns, archived cards too, in the order of their IDs), each with its thread of comments. The JSON is `{"board": {…}, "cards": [{…card as the API gives it…, "comments": […]}]}`, exactly what `GET …/cards/{card}` answers. The Markdown is the same, for reading: a heading per card, with its column, details, body and comments. The two files are read one after the other, so a card edited between them can differ in them. |
 | `conversations/<id>-<title>.json` | Each conversation the caller owns **in this workspace**, archived ones too: `{"conversation": {…as the conversations API gives it…}, "entries": […], "transcript": "complete"}`. The entries are the agent runtime's, oldest first, in the shape the web app draws, as `GET …/conversations/{conversation}/entries` pages them, as the history was when its export began. If the agent runtime is off, no longer has the conversation or stops answering (each read waits at most 30 seconds), `transcript` is `"unavailable"` (`entries` empty) or `"incomplete"` (the entries read before it stopped), and the manifest says so. |
 | `apps/<id>-<name>.json` | Each app of the private space, offline ones too: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "records": […]}`. The records are the live ones (not deleted), as the agent's `list_app_rows` tool gives them (each field by name, with `id` and `revision`). An attachment field holds each photo's metadata, not its bytes; the app's definition isn't included (copy the app, or see [templates](templates.md)). |
+| `desks/<id>-main.json` | Each [desk](#desks) the caller has in **this workspace** (today the main desk, once it has been saved): `{"id", "name", "layout", "version", "updated_at"}`, exactly what `GET …/desks/{desk}` answers. A layout holds only route paths and ids; the pages it names are exported (or not) by their own sections. Nobody else's desk, and none of the caller's in another workspace. |
 | `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
-| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, apps, records, skills}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
+| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, skills}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
 
 **The scope is where a thing is now, and who owns a conversation.** The documents, boards and
 apps are those in the caller's private space at the moment each is read, so an app or a document
@@ -2255,7 +2257,9 @@ Both routes also take an access token.
 ### `GET /api/workspaces/{workspace}/search/palette`
 
 Any workspace member with a session. Access tokens are not accepted. Query: required `q`
-(up to 500 bytes) and optional `limit` (5 by default, at most 10). Returns matching spaces,
+(up to 500 bytes) and optional `limit` (5 when it is left out; when it is given it must be a whole number
+from 1 to 10, and an empty, malformed or out-of-range one is refused with `400 bad_request`
+and the message `limit must be a number from 1 to 10`). Returns matching spaces,
 apps, boards, documents, cards, records and the caller's own conversations in one reply.
 Name matches ignore case and accents, rank names that start with the query first, then
 shorter names. Private space labels are supplied by the web app and are not searched here.
@@ -2278,7 +2282,11 @@ still catching up.
 }
 ```
 
-Each kind is limited independently by `limit`; document, card, record and conversation
+Each kind is limited independently by `limit`. A place is counted only if the caller still
+reads it when the places are read again: the spaces and app roles are read again in one
+snapshot before the cut, so a page is full whenever enough readable places match. The
+palette's later searches (documents, cards, records and conversations) run after that
+read and make their own checks; a place is not checked again when the reply is written. Document, card, record and conversation
 results use the same access checks as their individual search routes.
 
 ### Searching conversations
@@ -3178,7 +3186,17 @@ saying what is wrong) unless:
   address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Markdown` (formatted text from a literal or a
   binding, drawn by the web app's own renderer, which never makes HTML: links show as text
   and are never followed, and images show as links, so an app opens nothing outside),
-  `Show` (draws its child while a rule holds,
+  `MarkdownInput` (long text written as Markdown into a string field: `{"field": a string field of the collection,
+  "label"?, "value": {"path": "/draft/<field>"} (or `/record/<field>` on a screen that shows a record, and refused on any other; any other value,
+  a literal, another field's path or a function call, is refused, because the editor writes where it is bound and counts
+  against the declared field's limit), "checks"?}`, with a toolbar for bold, italic, a heading, a list, a
+  checklist and a link, shortcuts for bold and italic, and a Preview tab drawn like `Markdown`; the field's `max_length`,
+  up to 10000, is the limit the server enforces with `app_field_too_long`, and the surface's data model tells the web
+  app the limit of such a field as `/_fields/<field>/max_length` so it can count; the stored value is always the text
+  box's own value, with every line break a plain `\n` (the browser's), so what the counter shows is what is saved: a
+  value stored with `\r\n` by another client or the API shows normally and becomes `\n` once a person edits it, and the
+  counter counts a stored `\r\n` as the two characters the server counts; a field that is not a string field
+  is refused), `Show` (draws its child while a rule holds,
   [below](#fields-and-rules)), and `PhotoInput` and `Photos` (a photo input and the thumbnails of
   attachments, which upload to and draw from this server's own authenticated routes, never an
   outside address: [Photo attachments](#photo-attachments)), and `LocationInput`, `SignatureInput` and
@@ -4551,7 +4569,15 @@ folder (`3%3Afolder%2Fnotes.md`) is allowed: after the `<space>:` prefix every f
 in the decoded path must be non-empty and neither `.` nor `..`, so a leading, trailing or doubled
 slash and `..` are refused. Unknown fields, other workspace paths, malformed layouts, and layouts
 larger than 32 KiB, as sent or as stored, are refused; invalid layouts return `400` with code
-`desk_invalid` and a closed `reason` code.
+`desk_invalid` and a closed `reason` code: `active`, `focus`, `invalid_group`, `invalid_id`,
+`invalid_json`, `invalid_node`, `invalid_path`, `invalid_sizes`, `invalid_split`, `too_deep`,
+`too_large`, `too_many_groups`, `too_many_tabs` or `version`. The web app shows each in the
+person's language.
+
+The 32 KiB is the layout's own size: a layout of exactly 32 KiB is accepted, one byte more is
+`desk_invalid` with `too_large`. The request's body, which wraps the layout in `version` and
+`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`. A save by id
+answers with the desk its own write stored.
 
 ## Integrations
 
@@ -5837,9 +5863,87 @@ nobody else can send to one and so nobody else can switch its model this way.
 
 While such a message is being sent it holds the conversation's model. `PUT …/model` waits for
 that hold for a few seconds only, then answers `409 conversation_busy` and changes nothing; the
-owner may try again. The send itself runs under a deadline (twenty seconds) covering the read
-and switch of the model and the submission, so a runtime that stops answering ends the send
-with `503`, the model put back, and the hold released.
+owner may try again. A continue takes the same hold: while a
+message that names an agent is between its switch and its submission, `POST …/continue` waits for
+the hold a few seconds, then answers `409 conversation_busy` and starts nothing, and a message
+that names an agent waits for a continue that is being admitted. The two never interleave, so a
+message is never submitted under the model of a continue that came between its switch and its send.
+
+Holding the model orders the requests of one server, but correctness does not depend on it. The
+agent runtime keeps a revision for each conversation's model, which every write of the model
+raises, in the transaction of the write, even when the model written is the one already in use.
+It answers the revision with the model. Every change of the model that a request makes (`PUT
+…/model`, a mention's switch and its putting back, a continue) and every submission or continue
+the server sends carries the revision the server read just before (a model change and a continue
+must: the runtime refuses one without it), and the runtime compares it in the transaction that
+applies the change or admits the turn. When the revision moved, the runtime refuses and the
+request answers `409 conversation_busy` and the stale operation changes nothing (a mention that already switched the model keeps its switch): read the model and try again. A
+mention is submitted on the revision its own switch made, so it is never submitted on a model
+another request changed (one that fails after its switch puts the model back only if no one has
+written it since, and the model is put back only when the submission failed and the putting back
+succeeded: after another failure following the switch, the model can stay changed). A conversation
+that has no model accepts a model choice, on revision 0.
+
+The CLI account switch, which writes the model when a usage limit moves a turn to another account,
+is not covered by the revision of the turn: it reads the conversation's revision just before it
+writes, so it never refuses the writes of its own chain, but a mention that changed the model
+between the turn's start and the switch is overwritten by it.
+
+Every submission and continue also carries the time it must be admitted by, twenty seconds after
+the server began to send it (after its own preparation and the model hold, which waits a few
+seconds at most). The runtime checks that time as the last step of the transaction in
+which it admits the request, after it has read the revision and, for a continue, the reply, using
+the clock of the host both run on: a request that passes the check is committed by that
+transaction, and one that doesn't is refused and changes nothing. The server answers `503` for a
+request whose outcome it doesn't know (the runtime did not answer) only after that time and a
+short margin have passed, and holds the conversation's admission lock and model hold until then;
+when the server is shutting down it answers `503` at once instead, so a graceful shutdown never
+waits out the admission time.
+
+A continue is also an attempt with an identity of its own. Before the server sends it, it writes a
+row in `continue_attempts` (migration `0073`) with a random id, the conversation, the entry it
+continues, the model revision it expects, the admit-by time and the state `pending`, in the same
+transaction that schedules the job below. The id goes to the runtime with the request, and the
+runtime stores it with the submission in the transaction that admits the turn, kept for a day.
+`GET /conversations/{id}/attempts/{attempt}` on the runtime answers the submission and entry, or
+`404` with the reason `unknown_attempt`. Because the admit-by time is checked as the last step of
+the admitting transaction, an unknown attempt once the admit-by time and margin have passed was
+never admitted, and that answer is final. A retry is a new attempt with a new id, so it is never
+taken for an earlier one, and nothing compares the conversation's current model.
+
+A refusal the runtime made on purpose is final and is answered at once without reading the attempt:
+a typed `4xx`, and `503` with the reason `too_late` (the admit-by time passed inside the admitting
+transaction, which then changed nothing); a connection that could not even be opened counts too.
+Every other outcome is not known: any other `5xx`, including a `500` the runtime may have sent after
+it committed the turn, a transport error and a timeout. Then the server waits for the admit-by time
+and margin, reads the attempt by its id and answers from that: the `202` of an admitted request, or
+`503` when it was not admitted (the attempt is then `refused`), whatever status the runtime had
+answered. When the read fails, or the server is shutting down, it answers `503` and leaves the
+attempt `pending`. One step records an admitted attempt, keyed by the attempt and run by the answer,
+by the uncertain path and by the job alike: the attempt moves from `pending` to `admitted` in the
+transaction that marks the conversation updated, and from `admitted` to `settled` when the reply
+ends, in the transaction that marks it updated again, so the search record is made once however many
+callers run it. The reply's usage is recorded just before, by the usage mark's own conditional claim,
+so it is once too; when recording it fails, the failure is logged and the final reply is still
+marked updated (the mark stays where it was, so the usage is recorded with the next recording for
+the conversation). A refused attempt records nothing.
+
+A job of the general scheduler (`conversation.continue`, one per attempt, owned by the person who
+continued, repeating every minute) settles attempts that are still live after their admit-by time
+and margin: after a restart as well as while the server runs, whatever happened to the
+conversation meanwhile (an archive or a model change does not undo an admitted turn). It reads
+the attempt by its id, then records it or marks it refused; a read that fails, a runtime that
+isn't ready and a server running with the agent off are asked again at the next run and use no try,
+and an attempt older than two hours is marked `lost`. Every write the job makes (the state change
+with its search record, and the usage) is made in a transaction that first asks the scheduler
+whether the job still holds its claim, so a job whose owner left, or whose lease ended, while it
+read the reply writes nothing. A disabled owner's job waits until the account is enabled. When an
+attempt ends its job is moved to run an hour later and then removes the row and itself, so ended
+attempts are removed an hour after they end without another continue; a new continue also removes
+ended attempts older than that, and live attempts older than two hours and an hour that have no
+pending or running job, but never a live attempt whose job still waits (a disabled owner's). A
+conversation's removal removes its attempts. Nothing else is retried in the background: a request
+whose answer was `503` is not sent again.
 
 Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`
 and the sender's user ID; optional `text` and `attached` fields preserve the original text and
@@ -5946,7 +6050,7 @@ that is not a private note, as the caller saw it: the failed reply the caller is
 answer arrives through the events stream. The run keeps that model until it ends: a `PUT …/model` meanwhile is refused with `409 conversation_busy`, a CLI turn of the run is refused when its account choice no longer runs that model, and it is not moved to another account by a usage limit. Only the conversation's owner, and only while the
 conversation is idle: `409 conversation_busy` while it works (a continue never queues, and a
 refused one leaves the running work's model alone), `409 conversation_moved` when the conversation
-has entries other than notes after `after_entry`, or an earlier continue already took that entry, even one that added nothing, such as one that was stopped (nothing is started), `409 model_unavailable` for a model that `continue-models` doesn't
+has entries other than notes after `after_entry`, or an earlier continue already took that entry, even one that added nothing, such as one that was stopped (nothing is started), `409 conversation_queued` while the conversation is idle and a message sent during the failed reply is still queued behind it (a continue would answer that message and not retry the failed one; it stays queued and nothing is started, and the next message placed answers the queued ones first, each in its own turn, then gets its own reply; a working conversation is `conversation_busy` first), `409 model_unavailable` for a model that `continue-models` doesn't
 offer now, `400` for a missing or malformed body or a model the caller may not use, `409
 conversation_archived` for an archived one, `404` for one the caller doesn't own or that doesn't
 exist. The archive is checked again, under a lock an archiving request takes too (a request that is cancelled stops waiting for it), immediately before the request goes to the agent runtime, so no archive finishes between the check and the run's start. The web app offers it, with the models of `continue-models`, on a failed last
