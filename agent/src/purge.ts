@@ -67,11 +67,15 @@ export type TruncateHooks = {
   round?: (backlog: number, ms: number) => void
   truncating?: (backlog: number) => void
   truncated?: (ms: number) => void
+  now?: () => number
+  pause?: (ms: number) => void
 }
 
 export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: TruncateHooks): void {
   db.exec('PRAGMA busy_timeout = 0')
-  const deadline = performance.now() + timeoutMs
+  const now = hooks?.now ?? (() => performance.now())
+  const pause = hooks?.pause ?? sleep
+  const deadline = now() + timeoutMs
   const measure = hooks?.measure ?? timed
   let last: unknown
   let held = false
@@ -99,7 +103,7 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
         last = error
       }
     }
-    if (performance.now() + PAUSE_MS > deadline) {
+    if (now() + PAUSE_MS > deadline) {
       if (last instanceof WalBusyError) throw last
       throw new WalBusyError(
         held
@@ -107,7 +111,7 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
           : 'the write-ahead log checkpoint did not finish within the allowed time',
       )
     }
-    sleep(PAUSE_MS)
+    pause(PAUSE_MS)
   }
 }
 

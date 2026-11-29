@@ -1074,8 +1074,18 @@ describe('runPurge', () => {
     const db = new DatabaseSync(path, { timeout: 1000 })
     try {
       let call = 0
+      let clock = 0
       try {
-        truncateWalWithin(db, 150, { measure: (run) => script(++call, run) })
+        truncateWalWithin(db, 150, {
+          measure: (run) => {
+            if (++call > 100) throw new Error('the cleanup never gave up')
+            return script(call, run)
+          },
+          now: () => clock,
+          pause: (ms) => {
+            clock += ms
+          },
+        })
       } catch (error) {
         expect(error).toBeInstanceOf(WalBusyError)
         return (error as Error).message
