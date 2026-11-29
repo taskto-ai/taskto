@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -175,9 +176,23 @@ func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top in
 	return true, tx.Commit()
 }
 
+type usageMessage struct {
+	Role     string `json:"role"`
+	Provider string `json:"provider"`
+	Usage    *struct {
+		Input  int64 `json:"input"`
+		Output int64 `json:"output"`
+	} `json:"usage"`
+}
+
+type usageEntry struct {
+	ID    int64          `json:"id"`
+	Model []usageMessage `json:"model"`
+}
+
 func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int64, engine string, mark int64) (map[string]usageTotals, int64, error) {
-	totalsByEngine := map[string]usageTotals{}
-	top, before, users, last := int64(0), int64(0), int64(0), ""
+	var fresh []usageEntry
+	top, before := int64(0), int64(0)
 	for {
 		raw, err := rt.Entries(ctx, agentID, before, maxPageEntries)
 		if err != nil {
@@ -189,17 +204,7 @@ func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int
 		}
 		oldest := int64(0)
 		for _, rawEntry := range page.Entries {
-			var entry struct {
-				ID    int64 `json:"id"`
-				Model []struct {
-					Role     string `json:"role"`
-					Provider string `json:"provider"`
-					Usage    *struct {
-						Input  int64 `json:"input"`
-						Output int64 `json:"output"`
-					} `json:"usage"`
-				} `json:"model"`
-			}
+			var entry usageEntry
 			if err := json.Unmarshal(rawEntry, &entry); err != nil {
 				return nil, 0, err
 			}
@@ -212,28 +217,7 @@ func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int
 			if entry.ID > top {
 				top = entry.ID
 			}
-			for _, message := range entry.Model {
-				if message.Role == "user" {
-					users++
-				}
-				if message.Role != "assistant" || message.Usage == nil {
-					continue
-				}
-				name := message.Provider
-				if name == "" {
-					name = engine
-				}
-				if name == "" || len(name) > 64 || message.Usage.Input < 0 || message.Usage.Output < 0 {
-					continue
-				}
-				if last == "" {
-					last = name
-				}
-				current := totalsByEngine[name]
-				current.input += message.Usage.Input
-				current.output += message.Usage.Output
-				totalsByEngine[name] = current
-			}
+			fresh = append(fresh, entry)
 		}
 		if oldest == 0 || oldest <= mark || page.Before == nil || *page.Before <= 0 {
 			break
@@ -243,9 +227,40 @@ func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int
 		}
 		before = oldest
 	}
-	if current, ok := totalsByEngine[last]; ok {
-		current.turns = users
-		totalsByEngine[last] = current
+	return totalsPerProvider(fresh, engine), top, nil
+}
+
+func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTotals {
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	totals := map[string]usageTotals{}
+	waiting := int64(0)
+	for _, entry := range entries {
+		for _, message := range entry.Model {
+			if message.Role == "user" {
+				waiting++
+			}
+			if message.Role != "assistant" || message.Usage == nil {
+				continue
+			}
+			name := message.Provider
+			if name == "" {
+				name = engine
+			}
+			if name == "" || len(name) > 64 || message.Usage.Input < 0 || message.Usage.Output < 0 {
+				continue
+			}
+			current := totals[name]
+			current.input += message.Usage.Input
+			current.output += message.Usage.Output
+			current.turns += waiting
+			waiting = 0
+			totals[name] = current
+		}
 	}
-	return totalsByEngine, top, nil
+	if waiting > 0 && engine != "" && len(engine) <= 64 {
+		current := totals[engine]
+		current.turns += waiting
+		totals[engine] = current
+	}
+	return totals
 }

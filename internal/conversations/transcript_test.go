@@ -343,3 +343,99 @@ func TestAFailedWaitMarksNothing(t *testing.T) {
 		t.Fatalf("a failed wait marked the conversation: revision %d, want the send's %d", got, sent)
 	}
 }
+
+func sendEntries(first int64, provider string, input, output int64) []json.RawMessage {
+	return []json.RawMessage{
+		json.RawMessage(fmt.Sprintf(`{"id":%d,"kind":"pi.user","model":[{"role":"user","content":"hi"}]}`, first)),
+		json.RawMessage(fmt.Sprintf(`{"id":%d,"kind":"pi.assistant","model":[{"role":"assistant","provider":%q,"usage":{"input":%d,"output":%d}}]}`, first+1, provider, input, output)),
+	}
+}
+
+func usageByProvider(t *testing.T, e *env, user int64) map[string][3]int64 {
+	t.Helper()
+	rows, err := e.db.Query(`SELECT engine, sum(input_tokens), sum(output_tokens), sum(turns) FROM agent_usage_daily WHERE user_id = ? AND source = 'agent' GROUP BY engine`, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := map[string][3]int64{}
+	for rows.Next() {
+		var engine string
+		var v [3]int64
+		if err := rows.Scan(&engine, &v[0], &v[1], &v[2]); err != nil {
+			t.Fatal(err)
+		}
+		got[engine] = v
+	}
+	return got
+}
+
+func TestEachSendIsCreditedToTheProviderOfItsOwnReply(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	var entries []json.RawMessage
+	entries = append(entries, sendEntries(1, "provider-a", 3, 2)...)
+	entries = append(entries, sendEntries(3, "provider-b", 10, 5)...)
+	entries = append(entries, sendEntries(5, "provider-b", 1, 1)...)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: entries}
+	clearUsageMark(t, e, c.ID)
+	if err := e.svc.startUsageMark(context.Background(), c.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	got := usageByProvider(t, e, owner.id)
+	if got["provider-a"] != [3]int64{3, 2, 1} || got["provider-b"] != [3]int64{11, 6, 2} || len(got) != 2 {
+		t.Fatalf("usage per provider = %v, want provider-a 3/2/1 and provider-b 11/6/2", got)
+	}
+}
+
+func TestASendThatWasNeverAnsweredIsCreditedToTheEngineOfTheSend(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	entries := append(sendEntries(1, "provider-a", 3, 2), json.RawMessage(`{"id":3,"kind":"pi.user","model":[{"role":"user","content":"again"}]}`))
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: entries}
+	clearUsageMark(t, e, c.ID)
+	if err := e.svc.startUsageMark(context.Background(), c.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	got := usageByProvider(t, e, owner.id)
+	if got["provider-a"] != [3]int64{3, 2, 1} || got["script"] != [3]int64{0, 0, 1} || len(got) != 2 {
+		t.Fatalf("usage per provider = %v", got)
+	}
+}
+
+func TestATurnLeftUnrecordedByARestartIsCountedOnceWithTheNextRecording(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: sendEntries(1, "provider-a", 3, 2)}
+	clearUsageMark(t, e, c.ID)
+	if err := e.svc.startUsageMark(context.Background(), c.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if input, output, turns := agentUsage(t, e, owner.id); input != 0 || output != 0 || turns != 0 {
+		t.Fatalf("usage %d/%d/%d before any recording", input, output, turns)
+	}
+	e.rt.rawEntries[agent] = append(e.rt.rawEntries[agent], sendEntries(3, "provider-a", 10, 5)...)
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	for range 2 {
+		if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if input, output, turns := agentUsage(t, e, owner.id); input != 13 || output != 7 || turns != 2 {
+		t.Fatalf("usage = %d input, %d output, %d turns, want both turns once", input, output, turns)
+	}
+}

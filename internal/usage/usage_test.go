@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -147,5 +148,75 @@ func TestRecordCountsATurnOnce(t *testing.T) {
 	var input, turns int64
 	if err := d.QueryRow(`SELECT input_tokens, turns FROM agent_usage_daily WHERE user_id = ?`, one).Scan(&input, &turns); err != nil || input != 10 || turns != 2 {
 		t.Fatalf("usage = %d input, %d turns, %v", input, turns, err)
+	}
+}
+
+func TestATurnReplayedAfterTheOldClaimWindowIsStillCountedOnce(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	res, err := d.Exec(`INSERT INTO workspaces (name) VALUES ('Home')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, _ := res.LastInsertId()
+	one := user(t, d, "one@example.test")
+	start := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	entry := Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 500, Turns: 1, At: start, Turn: "c1-t1"}
+	if err := recordAt(ctx, d, entry, start); err != nil {
+		t.Fatal(err)
+	}
+	for i, days := range []int{8, 30, 399} {
+		later := start.AddDate(0, 0, days)
+		other := Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 1, Turns: 1, At: later, Turn: fmt.Sprintf("other-%d", i)}
+		if err := recordAt(ctx, d, other, later); err != nil {
+			t.Fatal(err)
+		}
+		replay := entry
+		replay.At = later
+		if err := recordAt(ctx, d, replay, later); err != nil {
+			t.Fatal(err)
+		}
+		var input, turns int64
+		if err := d.QueryRow(`SELECT sum(input_tokens), sum(turns) FROM agent_usage_daily WHERE user_id = ?`, one).Scan(&input, &turns); err != nil {
+			t.Fatal(err)
+		}
+		if want := int64(500 + i + 1); input != want || turns != int64(i+2) {
+			t.Fatalf("after a replay %d days later: %d input and %d turns, want %d and %d", days, input, turns, want, i+2)
+		}
+	}
+}
+
+func TestAClaimIsKeptAsLongAsItsDayAndThenPrunedWithIt(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	res, err := d.Exec(`INSERT INTO workspaces (name) VALUES ('Home')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, _ := res.LastInsertId()
+	one := user(t, d, "one@example.test")
+	start := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	if err := recordAt(ctx, d, Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 5, Turns: 1, At: start, Turn: "c1-t1"}, start); err != nil {
+		t.Fatal(err)
+	}
+	claims := func() (n int) {
+		t.Helper()
+		if err := d.QueryRow(`SELECT count(*) FROM agent_usage_turns WHERE user_id = ?`, one).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for days, want := range map[int]int{400: 1, 401: 0} {
+		now := start.AddDate(0, 0, days)
+		if err := recordAt(ctx, d, Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 1, Turns: 1, At: now}, now); err != nil {
+			t.Fatal(err)
+		}
+		if got := claims(); got != want {
+			t.Fatalf("claims %d days later = %d, want %d", days, got, want)
+		}
+	}
+	var days int
+	if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily WHERE user_id = ? AND day = '2026-03-01'`, one).Scan(&days); err != nil || days != 0 {
+		t.Fatalf("the day's row outlived its claim: %d, %v", days, err)
 	}
 }
