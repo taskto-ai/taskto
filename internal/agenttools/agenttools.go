@@ -26,6 +26,7 @@ import (
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
 )
 
 const AgentName = "taskto.ai agent"
@@ -44,6 +45,7 @@ type Options struct {
 	Knowledge    *knowledge.Store
 	Search       *search.Index
 	Integrations *integrations.Store
+	Skills       *skills.Store
 	Browser      BrowserTools
 }
 
@@ -85,6 +87,8 @@ func New(o Options) *Service {
 	s.tools = map[string]tool{
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
+		"list_skills":          s.listSkills,
+		"read_skill":           s.readSkill,
 		"search_docs":          s.searchDocs,
 		"search_cards":         s.searchCards,
 		"search_records":       s.searchRecords,

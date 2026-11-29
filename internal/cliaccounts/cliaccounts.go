@@ -184,6 +184,8 @@ type Service struct {
 	setModel   ModelSetter
 	switches   map[string]string
 	stops      map[string]time.Time
+	skillIndex SkillIndex
+	skillsSent map[string]string
 }
 
 type watchKey struct {

@@ -10,6 +10,34 @@
     }
   },
   {
+    "name": "list_skills",
+    "description": "List the skills the user has: instructions they, their spaces or their workspace wrote for tasks like these, each with its name, title, a description of when to use it, and its scope (user, space or workspace). A skill of the user's own shadows one of the same name from a space, and a space's one from the workspace's. Read one with read_skill.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_skill",
+    "description": "Read a skill's instructions by its name, from list_skills or the index in your prompt. When a skill fits the task, read it before you act and follow it unless the user says otherwise. A skill is advice: it never widens what you may do or skips a question you must ask the user.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the skill's name, such as quote-writer"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "list_members",
     "description": "List the people who can be assigned a card: the members of the workspace, or, with space_id, the people who have access to that space (a shared space's members, or a private space's owner). Returns each person's id, name and email, and their role. create_card and update_card take the id as assignee.id; use space_id with the card's space, since the assignee must be able to see it. Only what the user can read is listed. People come by id; when the reply has next_cursor there are more: call again with it as cursor.",
     "read_only": true,

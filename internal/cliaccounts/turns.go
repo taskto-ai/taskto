@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -244,6 +245,17 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
+	told := ""
+	if found {
+		if told, err = s.skillsTold(ctx, p.Conversation, acct.id); err != nil {
+			return nil, err
+		}
+	}
+	index := ""
+	if spec.Tools != nil && s.skillIndex != nil {
+		index = s.skillIndex(ctx, p.Workspace, p.User)
+	}
+	hash := skillsHash(index)
 	if found {
 		last, err := s.lastAccount(ctx, p.Conversation)
 		if err != nil {
@@ -261,6 +273,13 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if err := s.useSession(ctx, p.Conversation, acct.id, spec.Session); err != nil {
 			return nil, err
 		}
+		if !spec.Resume {
+			if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		s.expectSkills(id, hash)
 	}
 	if len(req.History) > 0 {
 		if spec.Resume {
@@ -275,6 +294,18 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			spec.FreshPrompt = note + spec.FreshPrompt
 		}
 	}
+	if index != "" {
+		block := skills.IndexPreamble + index + "\n"
+		if spec.Resume && spec.FreshPrompt == "" {
+			spec.FreshPrompt = spec.Prompt
+		}
+		if spec.FreshPrompt != "" {
+			spec.FreshPrompt = withSkills(block, spec.FreshPrompt)
+		}
+		if !spec.Resume || told != hash {
+			spec.Prompt = withSkills(block, spec.Prompt)
+		}
+	}
 	if len(spec.Prompt) > maxPromptBytes {
 		spec.Prompt = spec.Prompt[len(spec.Prompt)-maxPromptBytes:]
 	}
@@ -285,6 +316,11 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		s.endTurn(id)
 		return nil, err
+	}
+	if spec.Resume {
+		if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
+			slog.ErrorContext(ctx, "cli turn: recording the skills a resumed session was told", "conversation", p.Conversation, "err", err)
+		}
 	}
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil
@@ -377,7 +413,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(spec, e)
-			s.recordEvent(record, p, accountID, e)
+			s.recordEvent(record, p, accountID, spec.ID, e)
 			switch e.Type {
 			case cliworker.EventUsage:
 				if e.Tokens != nil {
@@ -652,7 +688,7 @@ func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Eve
 	return sharedView(e)
 }
 
-func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, e cliworker.Event) {
+func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, turn string, e cliworker.Event) {
 	if accountID == 0 {
 		return
 	}
@@ -660,6 +696,10 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, ac
 	case e.Type == cliworker.EventSession:
 		if err := s.useSession(ctx, p.Conversation, accountID, e.Session); err != nil {
 			slog.Error("cli turn: recording a session", "conversation", p.Conversation, "err", err)
+		} else if hash, ok := s.expectedSkills(turn); ok {
+			if err := s.recordSkills(ctx, p.Conversation, accountID, hash); err != nil {
+				slog.Error("cli turn: recording the skills a session was told", "conversation", p.Conversation, "err", err)
+			}
 		}
 	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
 		if err := s.recordLimits(ctx, accountID, e.Limits); err != nil {
@@ -699,7 +739,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
-			s.recordEvent(ctx, p, accountID, e)
+			s.recordEvent(ctx, p, accountID, t.Spec().ID, e)
 			if e.Type == cliworker.EventUsage && e.Tokens != nil {
 				input += e.Tokens.Input
 				output += e.Tokens.Output

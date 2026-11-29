@@ -35,6 +35,7 @@ type Input struct {
 	RequestID  string      `json:"requestId,omitempty"`
 	Capability string      `json:"capability,omitempty"`
 	Language   string      `json:"language"`
+	Skills     string      `json:"skills"`
 	Entry      *InputEntry `json:"entry,omitempty"`
 }
 

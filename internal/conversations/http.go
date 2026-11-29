@@ -383,6 +383,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
+		if s.skillIndex != nil {
+			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+		}
 	}
 	model, _ := rt.Model(ctx, c.agentID)
 	if err := s.ensureUsageMark(ctx, rt, c.ID, c.agentID); err != nil {
@@ -421,6 +424,10 @@ type ContinueModels struct {
 type Models func(ctx context.Context, p Principal) ([]providers.Choice, error)
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
+
+func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user int64) string) {
+	s.skillIndex = index
+}
 
 func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.Choice, error) {
 	if s.models == nil {
