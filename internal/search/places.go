@@ -92,12 +92,26 @@ func (paletteLimitError) Is(target error) bool { return target == ErrInvalid }
 
 var errPaletteLimit error = paletteLimitError{}
 
+type placeCandidates struct {
+	places PlaceResults
+	needle string
+	limit  int
+}
+
 func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userID, workspaceID int64, spaces []access.Space, text string, limit int) (PlaceResults, error) {
+	held, err := x.holdPlaces(ctx, checker, userID, workspaceID, spaces, text, limit)
+	if err != nil {
+		return PlaceResults{}, err
+	}
+	return x.releasePlaces(ctx, checker, userID, workspaceID, spaces, held)
+}
+
+func (x *Index) holdPlaces(ctx context.Context, checker *access.Checker, userID, workspaceID int64, spaces []access.Space, text string, limit int) (placeCandidates, error) {
 	if limit < 1 || limit > PaletteMaxLimit {
-		return PlaceResults{}, errPaletteLimit
+		return placeCandidates{}, errPaletteLimit
 	}
 	if _, err := checkQuery(&Query{Text: text, Limit: limit}); err != nil {
-		return PlaceResults{}, err
+		return placeCandidates{}, err
 	}
 	needle := folded(strings.TrimSpace(text))
 	res := PlaceResults{Spaces: []PlaceSpace{}, Apps: []PlaceApp{}, Boards: []PlaceBoard{}}
@@ -112,7 +126,7 @@ func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userI
 		}
 		apps, err := checker.AppsIn(ctx, userID, sp)
 		if err != nil {
-			return PlaceResults{}, err
+			return placeCandidates{}, err
 		}
 		ids := make([]int64, 0, len(apps))
 		for id, appAccess := range apps {
@@ -124,18 +138,18 @@ func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userI
 		if len(ids) > 0 {
 			encoded, err := json.Marshal(ids)
 			if err != nil {
-				return PlaceResults{}, err
+				return placeCandidates{}, err
 			}
 			rows, err := x.db.QueryContext(ctx, `SELECT id, name FROM apps WHERE id IN (SELECT value FROM json_each(?)) AND space_id = ? AND archived_at IS NULL`, string(encoded), sp.ID)
 			if err != nil {
-				return PlaceResults{}, err
+				return placeCandidates{}, err
 			}
 			for rows.Next() {
 				var id int64
 				var name string
 				if err := rows.Scan(&id, &name); err != nil {
 					_ = rows.Close()
-					return PlaceResults{}, err
+					return placeCandidates{}, err
 				}
 				if placeMatches(name, needle) {
 					res.Apps = append(res.Apps, PlaceApp{SpaceID: sp.ID, SpaceName: sp.Name, AppID: id, Name: name})
@@ -143,10 +157,10 @@ func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userI
 			}
 			if err := rows.Err(); err != nil {
 				_ = rows.Close()
-				return PlaceResults{}, err
+				return placeCandidates{}, err
 			}
 			if err := rows.Close(); err != nil {
-				return PlaceResults{}, err
+				return placeCandidates{}, err
 			}
 		}
 	}
@@ -157,18 +171,18 @@ func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userI
 	if len(ids) > 0 {
 		encoded, err := json.Marshal(ids)
 		if err != nil {
-			return PlaceResults{}, err
+			return placeCandidates{}, err
 		}
 		rows, err := x.db.QueryContext(ctx, `SELECT id, space_id, name, kind FROM boards WHERE space_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL`, string(encoded))
 		if err != nil {
-			return PlaceResults{}, err
+			return placeCandidates{}, err
 		}
 		for rows.Next() {
 			var id, spaceID int64
 			var name, kind string
 			if err := rows.Scan(&id, &spaceID, &name, &kind); err != nil {
 				_ = rows.Close()
-				return PlaceResults{}, err
+				return placeCandidates{}, err
 			}
 			if placeMatches(name, needle) {
 				sp := spaceByID[spaceID]
@@ -177,12 +191,16 @@ func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userI
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
-			return PlaceResults{}, err
+			return placeCandidates{}, err
 		}
 		if err := rows.Close(); err != nil {
-			return PlaceResults{}, err
+			return placeCandidates{}, err
 		}
 	}
+	return placeCandidates{places: res, needle: needle, limit: limit}, nil
+}
+
+func (x *Index) releasePlaces(ctx context.Context, checker *access.Checker, userID, workspaceID int64, spaces []access.Space, held placeCandidates) (PlaceResults, error) {
 	if x.afterPlacesRead != nil {
 		x.afterPlacesRead()
 	}
@@ -190,12 +208,14 @@ func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userI
 	if err != nil {
 		return PlaceResults{}, err
 	}
-	res.Spaces = slices.DeleteFunc(res.Spaces, func(p PlaceSpace) bool { return !readable.spaces[p.ID] })
-	res.Apps = slices.DeleteFunc(res.Apps, func(p PlaceApp) bool { return !readable.spaces[p.SpaceID] || !readable.apps[p.AppID] })
-	res.Boards = slices.DeleteFunc(res.Boards, func(p PlaceBoard) bool { return !readable.spaces[p.SpaceID] })
-	res.Spaces = sortPlaces(res.Spaces, func(p PlaceSpace) string { return p.Name }, needle, limit)
-	res.Apps = sortPlaces(res.Apps, func(p PlaceApp) string { return p.Name }, needle, limit)
-	res.Boards = sortPlaces(res.Boards, func(p PlaceBoard) string { return p.Name }, needle, limit)
+	res := PlaceResults{
+		Spaces: slices.DeleteFunc(slices.Clone(held.places.Spaces), func(p PlaceSpace) bool { return !readable.spaces[p.ID] }),
+		Apps:   slices.DeleteFunc(slices.Clone(held.places.Apps), func(p PlaceApp) bool { return !readable.spaces[p.SpaceID] || !readable.apps[p.AppID] }),
+		Boards: slices.DeleteFunc(slices.Clone(held.places.Boards), func(p PlaceBoard) bool { return !readable.spaces[p.SpaceID] }),
+	}
+	res.Spaces = sortPlaces(res.Spaces, func(p PlaceSpace) string { return p.Name }, held.needle, held.limit)
+	res.Apps = sortPlaces(res.Apps, func(p PlaceApp) string { return p.Name }, held.needle, held.limit)
+	res.Boards = sortPlaces(res.Boards, func(p PlaceBoard) string { return p.Name }, held.needle, held.limit)
 	return res, nil
 }
 
