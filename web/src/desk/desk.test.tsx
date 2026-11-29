@@ -742,6 +742,40 @@ test('a keepalive save that reaches the server before the one in flight keeps th
   expect(screen.getAllByRole('tab')).toHaveLength(4)
 })
 
+test('the refusal of an older save is not taken for another writer while the keepalive save that won is still unanswered', async () => {
+  const guard = vi.fn((go: () => void) => go())
+  guards.ask = guard
+  const late = gate()
+  const answer = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.arrives = late.wait
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.pointerDown(within(document.querySelector<HTMLElement>('.desk-pane') as HTMLElement).getByTestId('page'))
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  remote.state.replies = answer.wait
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait(0)
+  expect(puts(calls)).toHaveLength(2)
+  expect(remote.state.version).toBe(4)
+  const before = asked(guard).length
+  late.open()
+  await wait(0)
+  await wait(0)
+  expect(asked(guard)).toHaveLength(before)
+  answer.open()
+  await wait(0)
+  await wait(SAVE_DELAY_MS * 2)
+  expect(asked(guard)).toHaveLength(before)
+  expect(tabsOfFirstPane(remote.state.layout)).toBe(3)
+  expect(screen.getAllByRole('tab')).toHaveLength(4)
+})
+
 test('a pagehide save does not overwrite a concurrent writer whose version it guessed', async () => {
   const late = gate()
   const remote = server(two)

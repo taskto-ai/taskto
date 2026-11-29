@@ -305,6 +305,62 @@ scenario('the newest layout is saved when the page is hidden while an older save
   assert.fail('the third tab never reached the server')
 })
 
+scenario(
+  'the refusal of an older save asks nothing while the save made when the page was hidden is still unanswered',
+  async (s) => {
+    const { page, context } = s
+    await seed(
+      s,
+      alone(
+        group('ga', 'ta', [
+          ['ta', 'knowledge'],
+          ['tb', 'home'],
+          ['tc', 'boards'],
+        ]),
+      ),
+    )
+    await page.goto(at('knowledge'))
+    await place(page, 'ta').waitFor()
+    const seen = pause()
+    const accepted = pause()
+    const refused = pause()
+    let requests = 0
+    await page.route(`**${desk}/layout`, async (route) => {
+      requests += 1
+      if (requests === 1) {
+        seen.release()
+        await accepted.wait
+        const response = await route.fetch()
+        assert.equal(response.status(), 409)
+        await route.fulfill({ response })
+        refused.release()
+        return
+      }
+      if (requests === 2) {
+        const response = await route.fetch()
+        assert.equal(response.status(), 200)
+        accepted.release()
+        await refused.wait
+        await route.fulfill({ response })
+        return
+      }
+      await route.continue()
+    })
+    await page.getByRole('button', { name: 'Close Home' }).click()
+    await seen.wait
+    await draft(page)
+    await page.getByRole('button', { name: 'Close Boards' }).click()
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+    await refused.wait
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    assert.equal(await asking(page).count(), 0)
+    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+    await savedTabs(context, 1)
+    assert.equal(await asking(page).count(), 0)
+    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+  },
+)
+
 scenario('a reply of an older save that arrives after a newer one does not make the next save fail', async (s) => {
   const { page, context } = s
   await seed(s, alone(group('ga', 'ta', [['ta', 'home']])))
