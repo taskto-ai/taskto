@@ -162,6 +162,7 @@ var agentRefusals = map[string]apierr.Code{
 	"busy":          apierr.CodeConversationBusy,
 	"moved":         apierr.CodeConversationMoved,
 	"model_changed": apierr.CodeConversationBusy,
+	"queued":        apierr.CodeConversationQueued,
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
