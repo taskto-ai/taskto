@@ -1,5 +1,6 @@
 {
   "capabilities": [
+    "app.reminders",
     "app.schedules",
     "component.BarcodeInput",
     "component.Button",
