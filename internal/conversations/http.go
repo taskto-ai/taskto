@@ -146,6 +146,8 @@ func agentError(w http.ResponseWriter, r *http.Request, err error) {
 			code = apierr.CodeBadRequest
 		}
 		writeError(w, se.Code, code, se.Message)
+	case errors.As(err, &se) && se.Code == http.StatusServiceUnavailable:
+		unavailable(w)
 	case errors.As(err, &se):
 		serverError(w, r, err)
 	default:
@@ -159,6 +161,7 @@ var agentRefusals = map[string]apierr.Code{
 	"no_model":      apierr.CodeConversationNoModel,
 	"busy":          apierr.CodeConversationBusy,
 	"moved":         apierr.CodeConversationMoved,
+	"model_changed": apierr.CodeConversationBusy,
 	"queued":        apierr.CodeConversationQueued,
 }
 
@@ -342,40 +345,42 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
-	user, _ := caller(r)
-	var before agentrt.ModelRef
-	ctx := r.Context()
+	user, workspace := caller(r)
+	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		return
+	}
+	if !s.stillWritable(w, r) {
+		return
+	}
+	reply.Skipped = skipped
 	if switchTo != nil {
-		done, err := s.holdModel(ctx, c.ID)
+		done, err := s.holdModel(r.Context(), c.ID)
 		if err != nil {
 			return
 		}
 		defer done()
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.holdLimit)
-		defer cancel()
-		was, err := rt.Model(ctx, c.agentID)
-		if err != nil {
-			conversationError(w, r, c, err)
-			return
-		}
-		before = was
-		if err := rt.SetModel(ctx, c.agentID, *switchTo); err != nil {
+	}
+	admitBy := time.Now().Add(s.admitLimit)
+	ctx, cancel := context.WithDeadline(r.Context(), admitBy)
+	defer cancel()
+	state, err := rt.Model(ctx, c.agentID)
+	if err != nil {
+		conversationError(w, r, c, err)
+		return
+	}
+	before, model, revision := state.ModelRef, state.ModelRef, state.Revision
+	if switchTo != nil {
+		model = *switchTo
+		if revision, err = rt.SetModel(ctx, c.agentID, revision, model); err != nil {
 			conversationError(w, r, c, err)
 			return
 		}
 		slog.InfoContext(r.Context(), "conversation model changed by a mention", "conversation", c.ID, "provider", switchTo.Provider, "by", user)
 	}
-	data, err := json.Marshal(struct {
-		V      int   `json:"v"`
-		Author int64 `json:"author"`
-	}{V: 1, Author: user})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
-		return
-	}
 	in := agentrt.Input{
-		Content: req.Content, WhenBusy: busy, RequestID: req.RequestID,
+		Content: content, WhenBusy: busy, RequestID: req.RequestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
 	if s.language != nil {
@@ -384,17 +389,21 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
 	}
-	model, _ := rt.Model(ctx, c.agentID)
+	in.ExpectRevision = &revision
 	if err := s.ensureUsageMark(ctx, rt, c.ID, c.agentID); err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
+	if s.capability != nil && s.skillIndex != nil {
+		in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+	}
 	sub, err := rt.Submit(ctx, c.agentID, in)
 	if err != nil {
+		s.settleAdmission(err, admitBy)
 		if switchTo != nil {
 			backCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), s.putBackLimit)
 			defer stop()
-			if back := rt.SetModel(backCtx, c.agentID, before); back != nil {
+			if _, back := rt.SetModel(backCtx, c.agentID, revision, before); back != nil {
 				slog.WarnContext(r.Context(), "conversations: putting back the model after a mention's send failed", "conversation", c.ID, "err", back)
 			}
 		}
@@ -421,6 +430,10 @@ type ContinueModels struct {
 type Models func(ctx context.Context, p Principal) ([]providers.Choice, error)
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
+
+func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user int64) string) {
+	s.skillIndex = index
+}
 
 func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.Choice, error) {
 	if s.models == nil {
@@ -499,23 +512,49 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	if !s.runnable(w, r, p, model) {
 		return
 	}
-	unlock, ok := s.lock(r.Context(), c.ID)
+	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)
+	done, err := s.holdModel(waitCtx, c.ID)
+	stopWaiting()
+	if err != nil {
+		if r.Context().Err() == nil {
+			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
+		}
+		return
+	}
+	defer done()
+	admitBy := time.Now().Add(s.admitLimit)
+	ctx, cancel := context.WithDeadline(r.Context(), admitBy)
+	defer cancel()
+	unlock, ok := s.lock(ctx, c.ID)
 	if !ok {
+		if r.Context().Err() == nil {
+			unavailable(w)
+		}
 		return
 	}
 	defer unlock()
 	if !s.stillWritable(w, r) {
 		return
 	}
-	sub, admitted, err := rt.Continue(r.Context(), c.agentID, model, req.AfterEntry)
+	current, err := rt.Model(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
+	if err != nil {
+		serverError(w, r, err)
+		return
 	}
-	s.markWhenSettled(rt, p, admitted.Provider, sub)
+	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry)
+	if err != nil {
+		if sub, err = s.continueOutcome(r.Context(), rt, a, err); err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
+		admitted = model
+	}
+	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
 	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID}})
 }
@@ -643,7 +682,12 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
-	if err := rt.SetModel(r.Context(), c.agentID, model); err != nil {
+	current, err := rt.Model(r.Context(), c.agentID)
+	if err != nil && !hasNoModel(err) {
+		conversationError(w, r, c, err)
+		return
+	}
+	if _, err := rt.SetModel(r.Context(), c.agentID, current.Revision, model); err != nil {
 		conversationError(w, r, c, err)
 		return
 	}

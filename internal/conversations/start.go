@@ -117,6 +117,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if err := s.stillEligible(ctx, st, conversation); err != nil {
 		return Started{}, err
 	}
+	if st.Tools && s.capability != nil && s.skillIndex != nil {
+		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User)
+	}
 	submission, err := rt.Submit(ctx, conversation.agentID, in)
 	if err != nil {
 		return Started{}, runtimeError(ctx, err)
@@ -272,6 +275,9 @@ func nullableID(id int64) any {
 }
 
 func (s *Service) startRuntime(ctx context.Context) (Runtime, error) {
+	if s.agent == nil {
+		return nil, ErrRuntimeDown
+	}
 	callCtx, cancel := context.WithTimeout(ctx, s.readyWait)
 	defer cancel()
 	rt, err := s.agent(callCtx)

@@ -201,7 +201,9 @@ export type Conversation = {
 
 export type ModelRef = { provider: string; model_id: string }
 
-export type SendReply = { submission_id: number; model?: ModelRef }
+export type LinkSkip = { conversation: number; reason: string }
+
+export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[] }
 
 export type CliQuestion = { id: string; turn: string; cli: string; tool: string; input?: string; asked_at: string }
 
@@ -621,6 +623,21 @@ export type Token = {
   expires_at: string | null
   last_used_at: string | null
 }
+
+export type SkillScope = 'user' | 'space' | 'workspace'
+export type Skill = {
+  id: number
+  scope: SkillScope
+  space_id?: number
+  name: string
+  title: string
+  description: string
+  body: string
+  enabled: boolean
+  origin: string
+  updated_at: string
+}
+export type SkillList = { skills: Skill[] }
 
 export type Session = {
   id: string

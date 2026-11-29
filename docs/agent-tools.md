@@ -92,6 +92,8 @@ results, `error: <message>`.
 | Tool | Arguments | Does |
 |---|---|---|
 | `list_spaces` | | The spaces the user can read in the conversation's workspace: `id`, `name`, `kind`, `access` (`read`/`write`), `archived`. |
+| `list_skills` | | The skills the user has ([skills.md](skills.md)): each one's `name`, `title`, `description` (when to use it) and `scope` (`user`, `space` with its `space_id`, or `workspace`), most specific first, a skill of the same name shadowed by the more specific one, at most 100 with `omitted` counting the rest. No body. |
+| `read_skill` | `name` | A skill's `body`, with its `name`, `title`, `description` and `scope`, if the user has it now; `404` (`skill_not_found`) when they don't, whether it doesn't exist, is another person's own, is of a space they can't read or is disabled. The access is read again at each call. It is advice: it never widens what the agent may do ([skills.md](skills.md#what-a-skill-is-not)). |
 | `list_members` | `space_id`?, `cursor`? | The people who can be assigned a card, with the `id` that `create_card` and `update_card` take as `assignee.id`: `id`, `name`, `email` and `role`. Without `space_id`, the workspace's members (`admin`/`member`), whom every member sees; with it, one space the user can read: a shared space's members (`editor`/`viewer`) or a private space's owner alone. A space the user can't read, of another workspace or that doesn't exist is `404 not found` alike, so a workspace admin who isn't in a shared space doesn't see its members either. Assign in a card's space with that space's `space_id`: the assignee must be able to see it. `space_id` must be a whole number of 1 or more when given (`null` is refused, not read as the whole workspace). People come by `id`, at most 500 and 64 KiB a page; when there are more, `next_cursor` is the `cursor` of the next page. The check of who may ask and the list are of one database snapshot. |
 | `search_docs` | `query`, `space_id`?, `limit`? (1–20, default 10), `offset`? | Search one space, or every space the user can read ([api.md](api.md#search)); semantic search only where its space consented. |
 | `search_cards` | `query` (at most 500 bytes of UTF-8), `space_id`?, `limit`? (1–20, default 10), `offset`? | Search the cards on boards, in their title, body and comments, in one space or every space the user can read ([api.md](api.md#searching-cards)); full text only. Each result has its `space_id`, `board_id` and `card_id` for `show_card`, its `title`, `column` and the passage that matched. Best first; `incomplete: true` if cards that changed a moment ago were left out (and then no `next_offset`: search again). Only a card's newest comments, up to 256 KiB, are searched, so a word only in an older comment is not found and no result is not proof of absence. Never a card of a board the user can't read. A `space_id` or `limit` that is `null` or 0 is refused (leave it out), for `search_docs` too. |
@@ -164,9 +166,11 @@ A tool call is bounded at 60 s, so the tool doesn't wait for the user itself.
 
 ## Bounds
 
-Every result is at most 64 KiB of JSON (`agenttools.MaxResult`), and the sidecar reads at
-most 128 KiB of a reply:
+Every result is at most 64 KiB of JSON (`agenttools.MaxResult`), written without HTML escaping
+(`&`, `<` and `>` are one byte, not six), and the sidecar reads at most 128 KiB of a reply:
 
+- `list_skills` stops before its encoded list passes the limit, in the same order, and `omitted`
+  counts the skills it left out;
 - `read_doc` returns 32 KiB pieces, cut at a character boundary;
 - `list_cards` cuts each card's body to 500 bytes, `show_card` the body to 16 KiB and each
   comment to 2 KiB (a cut text ends in ` […cut]`); a list that still doesn't fit is

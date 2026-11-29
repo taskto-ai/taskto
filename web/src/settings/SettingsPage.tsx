@@ -17,6 +17,7 @@ import { PasswordTab } from './PasswordTab'
 import { ProvidersTab } from './ProvidersTab'
 import { SearchTab } from './SearchTab'
 import { SessionsTab } from './SessionsTab'
+import { SkillsTab } from './SkillsTab'
 import { SpacesTab } from './SpacesTab'
 import { StorageTab } from './StorageTab'
 import { TokensTab } from './TokensTab'
@@ -32,6 +33,7 @@ type Tab =
   | 'integration-approvals'
   | 'integration-events'
   | 'cli-accounts'
+  | 'skills'
   | 'search'
   | 'dictation'
   | 'notifications'
@@ -54,6 +56,7 @@ const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
   { tab: 'integration-approvals', label: 'settings.tabs.integrationApprovals', admin: true, group: 'workspace' },
   { tab: 'integration-events', label: 'settings.tabs.integrationEvents', admin: true, group: 'workspace' },
   { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', admin: false, group: 'workspace' },
+  { tab: 'skills', label: 'settings.tabs.skills', admin: false, group: 'workspace' },
   { tab: 'search', label: 'settings.tabs.search', admin: false, group: 'workspace' },
   { tab: 'dictation', label: 'settings.tabs.dictation', admin: false, group: 'workspace' },
   { tab: 'storage', label: 'settings.tabs.storage', admin: false, group: 'workspace' },
@@ -158,6 +161,8 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <IntegrationEventsTab workspace={workspace.id} />
     case 'cli-accounts':
       return <CliAccountsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+    case 'skills':
+      return <SkillsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'search':
       return <SearchTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'dictation':
