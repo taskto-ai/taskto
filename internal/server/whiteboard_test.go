@@ -34,6 +34,7 @@ type wbStack struct {
 	timers []*wbTimer
 	now    time.Time
 	hold   func(path string)
+	after  func(path string)
 }
 
 type wbTimer struct {
@@ -61,6 +62,15 @@ func newWBStack(t *testing.T, extra ...func(*liveStack, *Options)) *wbStack {
 				w.mu.Lock()
 				defer w.mu.Unlock()
 				return w.now
+			},
+			AfterRead: func(path string) {
+				w.mu.Lock()
+				after := w.after
+				w.after = nil
+				w.mu.Unlock()
+				if after != nil {
+					after(path)
+				}
 			},
 			BeforeApply: func(path string) {
 				w.mu.Lock()
@@ -790,5 +800,25 @@ func TestABatchThatWouldGrowPastTheHubsLimitWhenEncodedIsRefusedWhole(t *testing
 	w.draw(w.bob.cookie, w.team, path, "next")
 	if _, data := stream.nextOps(); data["seq"] != float64(1) {
 		t.Fatalf("the stream's first batch is %v: an acknowledged batch must reach it", data)
+	}
+}
+
+func TestADocumentReplacedWhileItsBoardLoadsIsNotServedFromTheOldBytes(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	base := w.create(w.bob.cookie, w.team, path)
+	w.mu.Lock()
+	w.after = func(string) {
+		if code, body := w.put(w.bob.cookie, w.team, path, replacement, base); code != http.StatusOK {
+			t.Errorf("replace = %d %v", code, body)
+		}
+	}
+	w.mu.Unlock()
+	if code, snap := w.snapshot(w.bob.cookie, w.team, path); code != http.StatusOK || shapeIDs(snap) != "restored" {
+		t.Fatalf("a board that loaded the old bytes was served: %d %v", code, snap)
+	}
+	w.draw(w.bob.cookie, w.team, path, "c")
+	if _, snap := w.snapshot(w.bob.cookie, w.team, path); shapeIDs(snap) != "restored,c" {
+		t.Fatalf("the board carries on from the new document: %v", snap)
 	}
 }

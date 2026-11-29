@@ -48,13 +48,31 @@ harmless: the later position stays.
 - **A snapshot** is committed through `internal/knowledge` (the only code that writes a space's
   repository) two minutes after the first unsaved batch, and on shutdown: one commit, "Whiteboard
   edited", by the last person who edited, with the document's version as its base. The log up to it
-  is then deleted and the board leaves memory. A commit the server didn't make while the board
-  waited (a restore of an older version, an upload, a rename, a deletion) wins: at the next
-  snapshot, or at the next start, the unsaved batches are dropped, never laid over the other
-  document, and the board's streams end so their clients open them again and read the board as it
-  now is.
-- **Access.** Every read checks read access to the space, every batch write access, again when it
-  is applied. A stream's access check is the space check plus the board still existing.
-- **Not yet:** a snapshot when the last person leaves (only the timer and shutdown), a prompt end of
-  streams when the document is replaced while no batch is waiting (they end at the next snapshot or
-  load), a canvas, search text, cursors and presence.
+  is then deleted and the board leaves memory.
+- **Access.** Every read checks read access to the space; a batch checks write access in the
+  transaction that logs it, so a downgrade that commits first refuses it and one that commits
+  after it doesn't undo it. A stream's access check is the space check plus the board still
+  existing with a document.
+- **Not yet:** a snapshot when the last person leaves (only the timer and shutdown), a canvas,
+  search text, cursors and presence.
+
+## When someone else changes the document
+
+Others' edits win. Any commit the whiteboard didn't make to the document's path (an upload, a
+restore of an older version, a rename, a deletion, a new file of the same name, even with the same
+bytes) resets the board in the same call that commits it, before anyone else can write: the log of
+unsaved batches is dropped, never laid over the other document, and the board is the document as
+it now is. Batches that had been acknowledged and were not yet saved are lost by this rule, and
+the server says so rather than closing a stream and leaving the editor to guess:
+
+- the stream gets a `replaced` event with the new `seq` and `discarded`, the number of batches
+  that were dropped, and carries on from there;
+- the board's `seq` moves on and a snapshot read afterwards says `discarded` (until the next
+  accepted batch), so a client that was offline when it happened can tell too;
+- a deleted document ends its streams and reads as not found; the count waits in the board and
+  is reported if a document of that name is created again, which starts empty, never with the
+  old board's edits.
+
+A document that is replaced while a board is loading is detected by reading it again once the
+board is in memory. A crash between the other commit and the reset is closed at the next load,
+which finds the log made on another version and drops it the same way.

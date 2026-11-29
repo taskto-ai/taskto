@@ -2042,23 +2042,33 @@ path after `/whiteboards/`, are session only, and a space the caller can't read 
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}`
 
-Read access. `{"version":1,"shapes":[…],"seq":N}`: the board as it is now, including changes not
-yet saved to the document, and the number of the last batch of operations in it.
+Read access. `{"version":1,"shapes":[…],"seq":N,"discarded":M}`: the board as it is now, including
+changes not yet saved to the document, and the number of the last batch of operations in it.
+`discarded` is the number of acknowledged batches that were not kept when someone else changed or
+removed the document (the rule is in [whiteboard.md](whiteboard.md#when-someone-else-changes-the-document));
+it is `0` until that happens and again after the next accepted batch. `seq` moves on at such a
+replacement, so a client that was at a lower `seq` and reads `discarded` above `0` knows its
+unsaved changes are gone.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/ops`
 
 Write access (`403` for a viewer). `{"ops":[…]}`, 1 to 100 operations in at most 48 KiB; replies
 `{"seq":N}`. The batch is all or nothing: if any operation is refused (`400 whiteboard_invalid`,
-`413 whiteboard_limit`) nothing is applied, kept or announced. Write access is checked again when
-the batch is applied, so a person removed while their request waited writes nothing.
+`413 whiteboard_limit`) nothing is applied, kept or announced; a batch whose announcement would
+be over the live hub's 64 KiB once encoded (text full of characters JSON escapes) is refused whole
+with `413 request_too_large`. Write access is checked inside the transaction that logs the
+batch, so a person downgraded or removed while their request waited writes nothing.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/live`
 
 Read access. A [live stream](architecture.md#live-updates) of the board: an `ops` event
 `{"seq":N,"ops":[…]}` for each accepted batch, in `seq` order. Open it first, and when `ready`
-arrives read the snapshot; apply the events whose `seq` is above the snapshot's. When the stream
-ends (access lost, the document replaced or removed, a shutdown), open it again and read the
-snapshot again.
+arrives read the snapshot; apply the events whose `seq` is above the snapshot's. A `replaced`
+event `{"seq":N,"discarded":M}` says that someone else changed the document: the board is
+now the document as they left it, read the snapshot again, and the `M` batches that had not been
+saved are not in it. The stream carries on from `seq` `N`. When the document is removed, or access
+is lost, or the server shuts down, the stream ends: open it again and read the snapshot again
+(a removed document is then `404`).
 
 ## Search
 
