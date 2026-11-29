@@ -430,6 +430,8 @@ const (
 	CodeWhiteboardLimit       Code = "whiteboard_limit"
 	CodeWhiteboardRateLimited Code = "whiteboard_rate_limited"
 
+	CodeWhiteboardCursorRateLimited Code = "whiteboard_cursor_rate_limited"
+
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"
 	CodeSkillNameTaken         Code = "skill_name_taken"

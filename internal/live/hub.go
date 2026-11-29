@@ -80,6 +80,8 @@ type subscriber struct {
 	detached bool
 	released bool
 	onRevoke func()
+	who      json.RawMessage
+	present  bool
 }
 
 func New(cfg Config) *Hub {
@@ -112,7 +114,7 @@ func (h *Hub) UseSessions(watch func(r *http.Request, every time.Duration) (cont
 func (h *Hub) MaxStreams() int { return h.cfg.MaxStreams }
 
 func (h *Hub) Subscribe(ctx context.Context, topic Topic, user int64) (<-chan Event, <-chan struct{}, func(), error) {
-	s, err := h.subscribe(topic, user, nil)
+	s, err := h.subscribe(topic, user, nil, nil)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -120,7 +122,7 @@ func (h *Hub) Subscribe(ctx context.Context, topic Topic, user int64) (<-chan Ev
 	return s.ch, s.revoked, func() { stop(); h.unsubscribe(s) }, nil
 }
 
-func (h *Hub) subscribe(topic Topic, user int64, onRevoke func()) (*subscriber, error) {
+func (h *Hub) subscribe(topic Topic, user int64, who json.RawMessage, onRevoke func()) (*subscriber, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closing.Err() != nil {
@@ -134,7 +136,7 @@ func (h *Hub) subscribe(topic Topic, user int64, onRevoke func()) (*subscriber, 
 		ts = &topicState{subs: map[*subscriber]struct{}{}}
 		h.topics[topic] = ts
 	}
-	s := &subscriber{user: user, topic: topic, ch: make(chan Event, h.cfg.Buffer), revoked: make(chan struct{}), onRevoke: onRevoke}
+	s := &subscriber{user: user, topic: topic, ch: make(chan Event, h.cfg.Buffer), revoked: make(chan struct{}), onRevoke: onRevoke, who: who}
 	ts.subs[s] = struct{}{}
 	h.all[s] = struct{}{}
 	h.perUser[user]++
@@ -149,27 +151,43 @@ func (h *Hub) unsubscribe(s *subscriber) {
 }
 
 func (h *Hub) Publish(topic Topic, typ string, data json.RawMessage) (int64, error) {
+	return h.PublishExcept(topic, typ, data, 0)
+}
+
+func (h *Hub) PublishExcept(topic Topic, typ string, data json.RawMessage, except int64) (int64, error) {
 	if typ == "" || len(typ) > MaxTypeLen || typ == TypeReady || typ == TypeResync ||
 		len(data) > MaxEventBytes || (len(data) > 0 && !json.Valid(data)) {
 		return 0, ErrBadEvent
 	}
-	data = bytes.Clone(data)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ts := h.topics[topic]
 	if ts == nil {
 		return 0, nil
 	}
+	return h.fanOut(ts, typ, bytes.Clone(data), except), nil
+}
+
+func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except int64) int64 {
 	ts.seq++
 	ev := Event{Seq: ts.seq, Type: typ, Data: data}
+	var behind []*subscriber
 	for s := range ts.subs {
+		if except != 0 && s.user == except {
+			continue
+		}
 		select {
 		case s.ch <- ev:
 		default:
+			behind = append(behind, s)
+		}
+	}
+	for _, s := range behind {
+		if !s.detached {
 			h.overflow(s, ev.Seq)
 		}
 	}
-	return ev.Seq, nil
+	return ev.Seq
 }
 
 func (h *Hub) Revoke(match func(topic Topic, user int64) bool) {
@@ -244,12 +262,15 @@ func (h *Hub) detach(s *subscriber) {
 	}
 	s.detached = true
 	close(s.ch)
-	if ts := h.topics[s.topic]; ts != nil {
-		delete(ts.subs, s)
-		if len(ts.subs) == 0 {
-			delete(h.topics, s.topic)
-		}
+	ts := h.topics[s.topic]
+	if ts == nil {
+		return
 	}
+	delete(ts.subs, s)
+	if len(ts.subs) == 0 {
+		delete(h.topics, s.topic)
+	}
+	h.leave(ts, s)
 }
 
 func (h *Hub) release(s *subscriber) {

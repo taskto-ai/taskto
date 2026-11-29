@@ -3,7 +3,7 @@
 People in a space draw together on a whiteboard (sticky notes, rectangles, ellipses, arrows, text,
 freehand) and see each other's changes live. A whiteboard is a document of the space, so it has the
 space's access, history, export and backups like any other. This page is the server's side; the
-canvas in the web app, search over a board's text and cursors come after it.
+canvas in the web app and search over a board's text come after it.
 
 ## The document
 
@@ -57,8 +57,8 @@ harmless: the later position stays.
   transaction that logs it, so a downgrade that commits first refuses it and one that commits
   after it doesn't undo it. A stream's access check is the space check plus the board still
   existing with a document.
-- **Not yet:** a snapshot when the last person leaves (only the timer and shutdown), a canvas,
-  search text, cursors and presence.
+- **Not yet:** a snapshot when the last person leaves (only the timer and shutdown), a canvas
+  and search text.
 
 ## When someone else changes the document
 
@@ -80,3 +80,34 @@ the server says so rather than closing a stream and leaving the editor to guess:
 A document that is replaced while a board is loading is detected by reading it again once the
 board is in memory. A crash between the other commit and the reset is closed at the next load,
 which finds the log made on another version and drops it the same way.
+
+## Who is here, and their pointers
+
+Presence and pointers are kept in the server's memory and nowhere else: no table, no log, no file,
+no commit, and nothing survives a restart. They travel on the board's live stream, so they reach
+exactly the people who can read the space at the moment each event is written (the stream checks
+access again before it writes any event that carries data, and ends when access ends).
+
+- **Presence.** A stream is announced to the others only after its access check on connect has
+  passed. The newcomer first gets a `presence` event with everyone here,
+  `{"members":[{"user":1,"name":"Ana","color":"blue"}]}`, and the others get `join` with that
+  person. A person with several streams (two tabs) is one person: `join` comes with their first
+  stream, and `leave` (`{"user":1}`) when their last one ends, whatever ended it: the person closing
+  the board, the session ending, access being lost, a connection that closed, or a stream that
+  fell too far behind and was cut. `color` is one of the label colour roles, the same for a
+  person on every board (a stable hash of their id); `name` is their display name, up to 60
+  characters, and is the only free text presence or pointers carry.
+- **Pointers.** `POST …/whiteboards/{path}/cursor` with `{"x":…,"y":…}` in board coordinates
+  (within the same one million as shapes) is a `cursor` event `{"user":1,"x":…,"y":…}` for everyone
+  here except the sender, on all of the sender's streams. It is not stored, not numbered into the
+  board's `seq`, and not saved in a snapshot. A reader may send them (a viewer is on the board
+  too). A pointer from a person with no open, announced stream is answered `204` and sent to no
+  one, so a pointer that was in flight when someone left does not bring them back.
+- **Limit.** 20 pointer positions per person per second (`429 whiteboard_cursor_rate_limited`
+  beyond it); one person's flood limits nobody else. The web app sends at most 10 a second, only
+  while the pointer moves, and an idle pointer fades after 5 seconds.
+- **Cost.** With five people moving at once, the server takes at most 50 requests a second for a
+  board and checks each receiver's access once for each of the 4 events it writes, 200 cheap
+  indexed reads a second at the very most. That is measured against the limit, not on a busy
+  server; if it is ever too much for a board, this one path can move to a WebSocket like the
+  agent browser's, with the same access rules.

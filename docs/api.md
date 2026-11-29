@@ -339,6 +339,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown shape type or colour, a property that can't be changed, a malformed shape). |
 | `whiteboard_limit` | 413 | A whiteboard would go over its limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. |
 | `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
+| `whiteboard_cursor_rate_limited` | 429 | One person sent more than 20 pointer positions in one second. |
 | `live_closed` | 503 | A live stream was asked for while the server is shutting down. |
 | `cli_permission_not_found` | 404 | The CLI's question isn't waiting: answered already, timed out, or its turn is over. |
 | `browser_off` | 409 | The agent browser is off: the server runs without `-browser`. |
@@ -2072,6 +2073,21 @@ now the document as they left it, read the snapshot again, and the `M` batches t
 saved are not in it. The stream carries on from `seq` `N`. When the document is removed, or access
 is lost, or the server shuts down, the stream ends: open it again and read the snapshot again
 (a removed document is then `404`).
+
+The same stream says who is here: after `ready`, a `presence` event `{"members":[…]}` (each
+`{"user","name","color"}`), then `join` with one such member and `leave` with `{"user"}` as people
+come and go, and `cursor` events `{"user","x","y"}` with the pointers of the others, never your own.
+None of it is stored; [whiteboard.md](whiteboard.md#who-is-here-and-their-pointers) has the rules.
+These events carry no `seq` of the board and are not part of its order.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/cursor`
+
+Read access (a viewer may send it). `{"x":N,"y":N}`, both numbers within one million either way and
+nothing else (`400 invalid_json` for any other field or a missing one, `400 whiteboard_invalid` for
+a position outside the board), in at most 128 bytes. Replies `204`. The position goes as a `cursor`
+event to the other people on the board's live stream and is stored nowhere. If the sender has no
+open live stream on the board, nothing is sent and the reply is still `204`. More than 20 a second
+from one person is `429 whiteboard_cursor_rate_limited`.
 
 ## Search
 
