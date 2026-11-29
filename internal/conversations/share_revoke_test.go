@@ -47,7 +47,7 @@ func TestAViewerStreamReceivesNothingAfterAccessEnds(t *testing.T) {
 			s := reader.openEvents(srv, ws, conv.ID)
 			w := e.rt.watch(t, 0)
 			remove(admin, owner, reader, ws, conv.ID)
-			w.send(t, live)
+			w.offer(t, live)
 			s.expectEnd(interruptedLine)
 			waitFor(t, "the watch to close", w.isClosed)
 		})

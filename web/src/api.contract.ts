@@ -27,6 +27,7 @@ export type Contract = [
   Is<Check<Gen.ConversationMember, Api.ConversationMember>>,
   Is<Check<Gen.ConversationMembers, Api.ConversationMembers>>,
   Is<Check<Gen.ConversationsModelRef, Api.ModelRef>>,
+  Is<Check<Gen.ConversationsLinkSkip, Api.LinkSkip>>,
   Is<Check<Gen.SendReply, Api.SendReply>>,
   Is<Check<Gen.SubmissionReply, Api.SubmissionReply>>,
   Is<Check<Gen.ContinueModels, Api.ContinueModels>>,

@@ -2286,10 +2286,11 @@ still catching up.
 ```
 
 Each kind is limited independently by `limit`. A place is counted only if the caller still
-reads it when the places are read again: the spaces and app roles are read again in one
-snapshot before the cut, so a page is full whenever enough readable places match. The
-palette's later searches (documents, cards, records and conversations) run after that
-read and make their own checks; a place is not checked again when the reply is written. Document, card, record and conversation
+reads it when its places are read again: the palette runs its other searches (documents, cards,
+records and conversations) first, then reads the spaces and app roles again in one snapshot right
+before it writes the reply, and only then cuts each kind to `limit`, so a place whose access was
+lost while those searches ran is not in the reply and a page is full whenever enough readable
+places match. The other kinds make their own checks while their search runs. Document, card, record and conversation
 results use the same access checks as their individual search routes.
 
 ### Searching conversations
@@ -3155,7 +3156,7 @@ The server checks every definition when it is saved, strictly, and refuses it (`
 saying what is wrong) unless:
 
 - **definition_version** is the version of the definition's own format, taskto.ai's,
-  independent of the A2UI protocol's version: `3` today (left out, it is the server's
+  independent of the A2UI protocol's version: `4` today (left out, it is the server's
   current). A higher one is refused (`app_definition_version`), and a client that finds a
   release in a version it doesn't read asks to be updated instead of drawing it. **Version 1**
   (one screen; `string`, `number`, `boolean` and `date` fields; `insert`, `update` and
@@ -3164,7 +3165,8 @@ saying what is wrong) unless:
   [time and choice fields](#fields-and-rules), [rules](#fields-and-rules), series, and
   contributions. **Version 3** adds
   [integrations](#integrations-of-an-app): a definition that says `1` or `2` can't declare them or use
-  the `create_payment_link` effect (`400`).
+  the `create_payment_link` effect (`400`). **Version 4** adds
+  [schedules](#schedules-of-an-app): a definition that says `1`, `2` or `3` can't declare them (`400`).
 - **series** declares up to 10 count, sum or average aggregates grouped by a choice, boolean, text or
   date field. A date group needs a `day`, `week` or `month` bucket; it keeps the latest 12 buckets by
   default, or 1–90 when `last` is set. A series can filter rows with `where` and split into one line
@@ -3525,6 +3527,64 @@ Callers who may design the app. `{"version", "space_id", "board_id"}`: gives eve
 draft that has no board chosen the board, which the caller must be able to write (`400
 app_effect_target`; `400` if no effect waits for one). `200` with the app, as a change of the
 draft is (`409 app_changed` with the current app if it moved).
+
+### Schedules of an app
+
+An app may run one of its `insert` actions on a calendar, with the values it declares, while
+nobody has the app open. A release declares up to 5 schedules in the top-level `schedules` block
+of its definition (version 4, strictly checked when saved; the release then `requires`
+`app.schedules`):
+
+```json
+"schedules": {"daily_checkin": {"action": "add_checkin",
+  "calendar": {"days": ["mon", "tue", "wed", "thu", "fri"], "at": "09:00", "time_zone": "Europe/Lisbon"},
+  "values": {"status": "open"}, "today_fields": ["date"]}}
+```
+
+- The `action` is an `insert` action. `values` name fields of the collection with a value of the
+  field's type, `today_fields` name `date` fields that get the day of the run in the calendar's
+  zone (`YYYY-MM-DD`); an attachment, a signature or a location can't be set, because only a
+  person can capture one. The record the schedule would insert must pass the collection's checks
+  (required fields and rules) when the definition is saved, with the day of its next run in the
+  calendar's zone in the `today_fields`, so a rule that depends on the date is checked as the run
+  will meet it. A `today_fields` entry is named once and is not also in `values`. Publishing and
+  rolling back check the record for the run the job will actually do, and only that run, not
+  the day after today: the day of a missed run that is kept, or of the next one on the calendar,
+  and a release whose rules that record breaks is refused with `400`. The `calendar` is the scheduler's
+  ([architecture.md](architecture.md#scheduled-work)), a time or an interval of at least an hour,
+  with a time zone that is always named.
+- **It runs as one person, with their rights at the time of every run.** The runner is the person
+  who published the release that declares the schedule, or who rolled back to it. A run is the
+  runner's own `insert` action: the record is theirs in the history, and nobody else, the agent
+  and the server included, becomes the actor. Each run checks again that the runner can still
+  read the space, is not disabled (a disabled person's runs wait until they are enabled, at any
+  moment, even after the scheduler checked them), and can submit to the app, which needs write
+  access to the space, in the same transaction that inserts, and before the run's receipt is
+  honoured: a person who can no longer submit never has an occurrence counted as done. The same
+  transaction also checks that the run still holds its claim: a run
+  whose claim was cancelled (the schedule was dropped, the app archived or moved, the person
+  left) writes nothing. A person who lost the space, the workspace, write access or the right to
+  submit stops the schedule: the run inserts nothing, the job ends, the schedule's `last_error` is
+  `access` and, if they are still in the workspace, they get an `app_schedule_failed`
+  notification. Publishing again, or a rollback, plans it again for whoever does it. A job whose
+  app was archived, unpublished or moved since it was planned, or whose schedule is gone or
+  belongs to someone else, is stale, not a loss of access: it ends normally, writes nothing and
+  tells no one. A run that can't insert because the collection is full or the record no longer
+  fits notes `full` or `invalid` the same way, and the next occurrence still runs.
+- **Once per occurrence.** A run's operation key comes from the job's occurrence, so a retry, a
+  restart or a lease taken again inserts one record, even if the release was published again
+  in between. Only a receipt the scheduler wrote for that occurrence counts: an ordinary action
+  that used the same operation key is a different request, and the run is noted as `invalid`
+  with the next occurrence still planned; the record and the next occurrence are written in one transaction, which checks the
+  job's lease still holds. A server that was off runs the missed
+  occurrence once and then the next one on the calendar.
+- **The jobs follow the app.** Publishing and rolling back plan the jobs of the release now live
+  and cancel those it no longer declares; archiving cancels them and restoring plans them again for
+  the same runner, whether or not they are disabled just then (a disabled runner's job waits); moving the app plans them in its new space, or cancels them when the runner
+  isn't a member of it, a disabled runner included. Removing the app removes its jobs. A person added back to a space doesn't revive
+  a schedule that ended: publishing again does. The job's payload holds the app's ID and the
+  schedule's name only; the values stay in the release.
+- Schedules use only their runner's rights, so they record no audit event of their own.
 
 ### Integrations of an app
 
@@ -5896,7 +5956,12 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the
-  same conversation doesn't send the message again, and answers the first submission.
+  same conversation doesn't send the message again, and answers the first submission. A retry is a
+  send like any other: it needs the agent runtime, is checked again as the caller's access and the
+  conversation's archive state are, and its `skipped` list (below) is worked out as it is answered,
+  from the message and what the caller can read then. If a linked conversation became unreadable
+  between the send and its retry, the retry reports it as `unavailable` although the first answer
+  didn't; what the agent got is what the first send had, and a retry never sends it again.
 - `browser_locale`: optional, the browser's language, a tag of the same form as
   `PATCH /api/me`'s `locale`. The agent replies by default in the user's own pick of
   language, else this one, else the workspace's default ([i18n.md](i18n.md#the-agent-and-dictation));
@@ -6005,6 +6070,47 @@ Each person-sent message is stored as a `taskto.input` entry. Its `data` include
 and the sender's user ID; optional `text` and `attached` fields preserve the original text and
 conversation links separately from the content sent to the model. Exported conversations keep
 these entries and their data unchanged. Older `pi.user` entries remain readable.
+
+#### Linked conversations as context
+
+A link to another of the caller's conversations in the message, `/w/<workspace>/conversations/<id>`
+(relative, or absolute on the server's public URL: another host, scheme, port or a login in front
+of the host doesn't count, and neither does a link that is only in another site's address, such as
+its query; an absolute link is the whole word, after at most an opening bracket, quote or
+Markdown link's `](`, so one inside another scheme's address does not count either; with no public
+URL only relative links do), gives the agent that
+conversation's text with the message, so it can continue from there.
+
+- Only links to the same workspace count, at most three different conversations (the first three
+  in the text), never the conversation being sent to.
+- Only a conversation the caller owns, as a member who is not disabled, is attached. Anything else
+  (someone else's, missing, in another workspace the link doesn't name) is skipped with the same
+  reason, `unavailable`, so a link can't tell whether a conversation exists. The check is made
+  when the message is sent, after the agent runtime was waited for, and again after the linked
+  text was read, so a conversation that stopped being the caller's during the read is left out.
+  After all the text was read, and before anything reaches the agent runtime, the receiving
+  conversation is checked again as for any message: archived is `409 conversation_archived`, and a
+  sender who is no longer a member or was disabled gets `404`, with nothing sent.
+  A conversation shared with other people later must also be checked against everyone who can
+  read the conversation it is attached to.
+- What the agent gets is the typed text, then for each conversation a separator, `Context from the
+  conversation "<title>" (<id>), as the person attached it:` and the last whole lines of its user
+  and assistant text: at most 24 KiB of each and 48 KiB in all. When even the last line alone
+  doesn't fit, its start is cut at a character and ends with `… [line cut]`, so a part of a line is
+  never given as a whole one. A conversation with no text, or one
+  the agent runtime can't read within ten seconds, is skipped as `unavailable` and the message is
+  still sent. One that no longer fits in the total (less than 1 KiB left) is skipped as `too_large`.
+- The entry's `data` keeps `text` (what was typed) and `attached` (`[{"conversation": 12,
+  "title": "…"}]`), never the transcript, so the web app shows the typed text and a chip for each
+  attachment. If `data` with them would pass 4096 bytes, nothing is attached (`too_large`) and the
+  message goes as typed.
+- The reply lists what was left out: `202 {"submission_id": 12, "skipped": [{"conversation": 13,
+  "reason": "unavailable"}]}` (`skipped` is absent when nothing was).
+
+`GET …/messages` of the receiving conversation returns the attached text, as the model saw it, to
+whoever may read that conversation, and the search index holds it as part of that conversation's
+text. Both are the owner's own text today. No agent tool or MCP tool sends a message or reads
+a conversation's text by ID, so this route is the only way a link is followed.
 
 Sending and switching the model check access and the archive again just before passing the
 request to the agent runtime, after any wait for it to be ready. An archive, or a removal from

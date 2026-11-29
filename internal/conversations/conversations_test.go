@@ -55,6 +55,8 @@ type fakeRuntime struct {
 	onEntries     func()
 	onContinue    func()
 	onRead        func(op string)
+	onMessages    func(conv int64)
+	messagesErr   error
 	onSetModel    func()
 	stallContinue bool
 	continueErr   error
@@ -269,9 +271,18 @@ func (f *fakeRuntime) read(op string) {
 func (f *fakeRuntime) Messages(_ context.Context, conv int64) ([]agentrt.Message, error) {
 	f.read("messages")
 	f.mu.Lock()
+	hook := f.onMessages
+	f.mu.Unlock()
+	if hook != nil {
+		hook(conv)
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.messagesErr != nil {
+		return nil, f.messagesErr
 	}
 	var out []agentrt.Message
 	for _, in := range f.inputs[conv] {
@@ -476,6 +487,16 @@ func (w *fakeWatch) send(t *testing.T, line string) {
 	case w.lines <- line:
 	case <-time.After(5 * time.Second):
 		t.Fatalf("the handler didn't read %s", line)
+	}
+}
+
+func (w *fakeWatch) offer(t *testing.T, line string) {
+	t.Helper()
+	select {
+	case w.lines <- line:
+	case <-w.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the handler neither read %s nor closed its watch", line)
 	}
 }
 

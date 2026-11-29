@@ -156,7 +156,7 @@ func (x *Index) handlePalette(c *access.Checker) http.HandlerFunc {
 			serverError(w, r, err)
 			return
 		}
-		places, err := x.SearchPlaces(r.Context(), c, u.ID, m.WorkspaceID, spaces, q.Text, q.Limit)
+		held, err := x.holdPlaces(r.Context(), c, u.ID, m.WorkspaceID, spaces, q.Text, q.Limit)
 		if searchFailed(w, r, err) {
 			return
 		}
@@ -174,6 +174,10 @@ func (x *Index) handlePalette(c *access.Checker) http.HandlerFunc {
 			return
 		}
 		conversations, err := x.SearchConversations(r.Context(), u.ID, m.WorkspaceID, q)
+		if searchFailed(w, r, err) {
+			return
+		}
+		places, err := x.releasePlaces(r.Context(), c, u.ID, m.WorkspaceID, spaces, held)
 		if searchFailed(w, r, err) {
 			return
 		}

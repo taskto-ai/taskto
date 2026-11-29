@@ -28,16 +28,27 @@ const during = vi.hoisted(() => ({
   claimed: null as (() => void) | null,
   activate: null as (() => void) | null,
 }))
+const inflight = vi.hoisted(() => ({
+  steps: [] as Promise<unknown>[],
+  track<T>(step: Promise<T>): Promise<T> {
+    inflight.steps.push(step.then(undefined, () => undefined))
+    return step
+  },
+}))
 vi.mock('./runtime', async (original) => {
   const real = await original<typeof import('./runtime')>()
   return {
     ...real,
-    activate: async (...args: Parameters<typeof real.activate>) => {
-      const hook = during.activate
-      during.activate = null
-      hook?.()
-      return real.activate(...args)
-    },
+    activate: (...args: Parameters<typeof real.activate>) =>
+      inflight.track(
+        (async () => {
+          const hook = during.activate
+          during.activate = null
+          hook?.()
+          return real.activate(...args)
+        })(),
+      ),
+    deactivate: (...args: Parameters<typeof real.deactivate>) => inflight.track(real.deactivate(...args)),
   }
 })
 const deadline = vi.hoisted(() => ({ logout: 60_000 }))
@@ -48,16 +59,21 @@ vi.mock('../signOut', async (original) => {
     get SIGN_OUT_WAIT_MS() {
       return deadline.logout
     },
-    finishUnfinishedSignOuts: async (...args: Parameters<typeof real.finishUnfinishedSignOuts>) => {
-      const hook = during.claim
-      during.claim = null
-      hook?.()
-      const out = await real.finishUnfinishedSignOuts(...args)
-      const after = during.claimed
-      during.claimed = null
-      after?.()
-      return out
-    },
+    finishUnfinishedSignOuts: (...args: Parameters<typeof real.finishUnfinishedSignOuts>) =>
+      inflight.track(
+        (async () => {
+          const hook = during.claim
+          during.claim = null
+          hook?.()
+          const out = await real.finishUnfinishedSignOuts(...args)
+          const after = during.claimed
+          during.claimed = null
+          after?.()
+          return out
+        })(),
+      ),
+    cleanUpAfterSignOut: (...args: Parameters<typeof real.cleanUpAfterSignOut>) =>
+      inflight.track(real.cleanUpAfterSignOut(...args)),
   }
 })
 
@@ -66,13 +82,16 @@ vi.mock('../i18n', async (original) => {
   const real = await original<typeof import('../i18n')>()
   return {
     ...real,
-    setPreferences: async (...args: Parameters<typeof real.setPreferences>) => {
-      if (hold.preferences) {
-        hold.reached = true
-        await hold.preferences
-      }
-      return real.setPreferences(...args)
-    },
+    setPreferences: (...args: Parameters<typeof real.setPreferences>) =>
+      inflight.track(
+        (async () => {
+          if (hold.preferences) {
+            hold.reached = true
+            await hold.preferences
+          }
+          return real.setPreferences(...args)
+        })(),
+      ),
   }
 })
 
@@ -158,6 +177,15 @@ function watchRequests() {
   }
 }
 
+async function idle() {
+  for (let seen = -1; seen !== inflight.steps.length; ) {
+    seen = inflight.steps.length
+    await act(async () => {
+      await Promise.all(inflight.steps)
+    })
+  }
+}
+
 function fakeLocks() {
   const names: string[] = []
   const tails = new Map<string, Promise<unknown>>()
@@ -194,6 +222,7 @@ function fakeLocks() {
 }
 
 beforeEach(() => {
+  inflight.steps.length = 0
   deadline.logout = 60_000
   globalThis.indexedDB = new IDBFactory()
   window.history.replaceState(null, '', '/')
@@ -209,6 +238,7 @@ const times = { ...lockTimes }
 afterEach(async () => {
   Object.assign(lockTimes, times)
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   Reflect.deleteProperty(navigator, 'locks')
@@ -378,7 +408,7 @@ test('Back stops before starting the app again when another tab finished the sig
   window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: null }))
   await screen.findByRole('heading', { name: 'Log in' })
   await act(async () => release())
-  await new Promise((r) => setTimeout(r, 50))
+  await idle()
   expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
   expect(lastUser()).toBeNull()
@@ -393,7 +423,8 @@ test('Back stops before starting the app again when another person signed in mea
   window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: marker }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
   await act(async () => release())
-  await new Promise((r) => setTimeout(r, 50))
+  await idle()
+  expect(pendingSignOutOf(7)).toMatchObject({ session: 's1', phase: 'requested' })
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(lastUser()).toEqual({ id: 8, name: 'Sam' })
@@ -499,9 +530,10 @@ test('a start whose answer comes late never takes a newer login of the account b
         answer = () => done({ body: me })
       }),
   })
+  vi.useFakeTimers({ toFake: ['Date'] })
   render(<App />)
   await waitFor(() => expect(answer).toBeDefined())
-  await new Promise((r) => setTimeout(r, 20))
+  vi.setSystemTime(Date.now() + 1000)
   await finishUnfinishedSignOuts({ ...me, session: 's2' })
   await activate(7, 'Pat')
   recordSignOut(7, 's2', false, new Map())
@@ -525,9 +557,10 @@ test('a start answered 401 leaves a sign-out another tab recorded after it asked
   })
   await activate(7, 'Pat')
   runtimeState().runtime?.engine.pause('manual')
+  vi.useFakeTimers({ toFake: ['Date'] })
   render(<App />)
   await waitFor(() => expect(answer).toBeDefined())
-  await new Promise((r) => setTimeout(r, 20))
+  vi.setSystemTime(Date.now() + 1000)
   recordSignOut(7, 's2', false, new Map())
   await act(async () => answer?.())
   await screen.findByRole('heading', { name: 'Log in' })
@@ -645,7 +678,7 @@ test("Back's claim stops when another person signs in while it finishes earlier 
   }
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 50))
+  await idle()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(lastUser()).toEqual({ id: 8, name: 'Sam' })
@@ -710,7 +743,7 @@ test("a stale tab's sign-out never takes away a newer login's decision", async (
   backFromSignOut(7, 's2')
   logOut()
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(pendingSignOuts().find((p) => p.session === 's2')).toMatchObject({
     phase: 'backed',
     approved: [['item-1', { version: 1, operation: 'op-race-item-1' }]],
@@ -735,7 +768,7 @@ test("a start answered late for an account that isn't the browser's any more cla
   localStorage.setItem(LAST, JSON.stringify({ id: 8, name: 'Sam' }))
   await act(async () => answer?.())
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(browserLogin()).toMatchObject({ user: 8, session: 't1' })
@@ -758,7 +791,7 @@ test('a start answered late for a login that has signed out since opens nothing 
   expect(await cleanUpAfterSignOut(7, 's1', { keep: false, approved: new Map() })).toBe(true)
   await act(async () => answer?.())
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(lastUser()).toBeNull()
   expect(localStorage.getItem('taskto:drafts-of')).toBeNull()
 })
@@ -775,7 +808,7 @@ test('a start whose earlier sign-outs take a while claims nothing when another p
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   render(<App />)
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(browserLogin()).toMatchObject({ user: 8, session: 't1' })
@@ -1765,7 +1798,7 @@ test("a discard whose check of a database another tab already deleted outlasts t
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay and never deletes once the lock is gone", async () => {
+test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay and closes what it opened", async () => {
   fakeLocks()
   const overs: (() => void)[] = []
   lockTimes.holdOver = (_ms, over) => {
@@ -1789,8 +1822,32 @@ test("a start whose upgrade committed before the account's lock ran out, with th
     })
     return request
   })
+  const closed = vi.spyOn(IDBDatabase.prototype, 'close')
   const settled = watchRequests()
   await expect(OfflineStore.open(7)).rejects.toThrow(StorageUnavailable)
   await settled()
+  expect(closed).toHaveBeenCalledTimes(1)
+  expect(await databases()).toContain('taskto-offline-7')
+})
+
+test("a start that a newer login supersedes just as the account's lock runs out never deletes the database its upgrade made", async () => {
+  fakeLocks()
+  const overs: (() => void)[] = []
+  lockTimes.holdOver = (_ms, over) => {
+    overs.push(over)
+    return () => {}
+  }
+  let asked = 0
+  const still = () => {
+    asked += 1
+    if (asked === 1) return true
+    for (const over of overs.splice(0)) over()
+    return false
+  }
+  const settled = watchRequests()
+  const deletions = vi.spyOn(indexedDB, 'deleteDatabase')
+  await expect(OfflineStore.open(7, { still })).rejects.toThrow(StorageUnavailable)
+  await settled()
+  expect(deletions).not.toHaveBeenCalled()
   expect(await databases()).toContain('taskto-offline-7')
 })
