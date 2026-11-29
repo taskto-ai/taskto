@@ -497,6 +497,15 @@ The UI shows what the command prints.
     never heard from, a later one, and an earlier server's census or deletion is always refused as
     stale. A copy of the latest that is gone or behind the history (a stop between the two
     writes) is written again from the history;
+  - a census that reached the worker before a later boot's registration committed, and was not
+    registered itself (its write failed, or it still waited for the census lock), can never
+    become the latest boot, also after the worker restarts: the history entry that registers the
+    later boot, in the same whole write, names those boots as `barred`, the worker refuses them
+    as stale and the deletion fence never admits them. The list is covered by the history's sum
+    (a history that never barred a boot is written as before), each name must be a boot, once,
+    and not a registered one, it keeps the latest 64, and an operator's handover to a barred
+    boot lifts its bar. A failed census with no later boot registered since is not barred and
+    can be retried, also after a restart, since what would record it is the write that failed;
   - the history carries its count and the sha256 of its entries, and each entry must be a boot,
     once, with numbers in increasing order; the counter must be a number in range. If the history
     is lost, damaged or not whole, the counter is damaged, the counter is ahead of the
