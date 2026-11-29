@@ -389,7 +389,7 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 		if d.Entry != "" {
 			return Definition{}, invalidf("entry names the screen an app opens on, and this app has no screens")
 		}
-		out.Components, requires, err = checkComponents(d.Components, "root", map[string]bool{}, scope)
+		out.Components, requires, err = checkComponents(d.Components, "root", map[string]bool{}, scope, false)
 		if err != nil {
 			return Definition{}, err
 		}

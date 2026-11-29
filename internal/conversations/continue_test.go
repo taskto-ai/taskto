@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -411,5 +413,442 @@ func TestACancelledRequestStopsWaitingForTheAdmissionLock(t *testing.T) {
 	e.svc.mu.Unlock()
 	if left != 0 {
 		t.Fatalf("%d conversation locks are left after every waiter went", left)
+	}
+}
+
+func (e *env) holdsOnModel(id int64, users int) bool {
+	e.svc.mu.Lock()
+	defer e.svc.mu.Unlock()
+	h := e.svc.modelHolds[id]
+	return h != nil && h.users == users
+}
+
+func TestAContinueCannotPassAMentionBetweenItsSwitchAndItsSend(t *testing.T) {
+	e := newEnv(t, false)
+	e.svc.modelWait = 50 * time.Millisecond
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	mentioned := agentrt.ModelRef{Provider: "cli-codex", ModelID: "default"}
+
+	submitting, release := make(chan struct{}), make(chan struct{})
+	e.rt.mu.Lock()
+	e.rt.onSubmit = func() {
+		close(submitting)
+		<-release
+	}
+	e.rt.mu.Unlock()
+
+	sent := make(chan int, 1)
+	go func() {
+		sent <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention(mentioned.Provider, mentioned.ModelID, "hello")).Code
+	}()
+	select {
+	case <-submitting:
+	case code := <-sent:
+		t.Fatalf("the mention answered %d before it reached the runtime", code)
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("the mention never reached the runtime")
+	}
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
+		close(release)
+		t.Fatalf("a continue during a mention's switch and send answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
+	}
+	e.rt.mu.Lock()
+	reached := e.rt.continueCalls
+	e.rt.mu.Unlock()
+	if got := e.continues(); len(got) != 0 || reached != 0 {
+		close(release)
+		t.Fatalf("the runtime was asked to continue between a mention's switch and send: %+v, %d calls", got, reached)
+	}
+	close(release)
+	if code := <-sent; code != http.StatusAccepted {
+		t.Fatalf("the mention answered %d, want 202", code)
+	}
+	e.rt.mu.Lock()
+	got := e.rt.models[agent]
+	e.rt.mu.Unlock()
+	if got != mentioned {
+		t.Fatalf("the model is %+v after the mention, want the one it named, %+v", got, mentioned)
+	}
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+}
+
+func TestAMentionWaitsForAContinueBeingAdmitted(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+
+	admitting, release := make(chan struct{}), make(chan struct{})
+	e.rt.onContinue = func() {
+		close(admitting)
+		<-release
+	}
+	continued := make(chan int, 1)
+	go func() {
+		continued <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7)).Code
+	}()
+	select {
+	case <-admitting:
+	case code := <-continued:
+		t.Fatalf("the continue answered %d before it reached the runtime", code)
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("the continue never reached the runtime")
+	}
+
+	sent := make(chan int, 1)
+	go func() {
+		sent <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention("cli-codex", "default", "hello")).Code
+	}()
+	for waiting := false; !waiting; {
+		select {
+		case code := <-sent:
+			close(release)
+			t.Fatalf("a mention answered %d while a continue was being admitted", code)
+		default:
+			waiting = e.holdsOnModel(c.ID, 2)
+			runtime.Gosched()
+		}
+	}
+	e.rt.mu.Lock()
+	switched := e.rt.sets
+	e.rt.mu.Unlock()
+	if switched != 0 {
+		close(release)
+		t.Fatalf("a mention switched the model %d times while a continue was being admitted", switched)
+	}
+	close(release)
+	if code := <-continued; code != http.StatusAccepted {
+		t.Fatalf("the continue answered %d, want 202", code)
+	}
+	if code := <-sent; code != http.StatusAccepted {
+		t.Fatalf("the mention answered %d, want 202", code)
+	}
+}
+
+func TestAStalledContinueEndsAtItsDeadlineAndFreesTheHold(t *testing.T) {
+	e := newEnv(t, false)
+	e.svc.admitLimit, e.svc.admitMargin = 50*time.Millisecond, time.Millisecond
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.stallContinue = true
+
+	done := make(chan int, 1)
+	go func() {
+		done <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7)).Code
+	}()
+	select {
+	case code := <-done:
+		if code != http.StatusServiceUnavailable {
+			t.Fatalf("the stalled continue answered %d, want 503", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stalled continue never ended")
+	}
+	for end := time.Now().Add(2 * time.Second); e.holdsOnModel(c.ID, 1) && time.Now().Before(end); {
+		runtime.Gosched()
+	}
+	e.svc.mu.Lock()
+	holds := len(e.svc.modelHolds)
+	e.svc.mu.Unlock()
+	if holds != 0 {
+		t.Fatalf("%d model holds are left after the stalled continue ended", holds)
+	}
+	owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/model", c.ID)), map[string]any{"provider": "backup", "model_id": "b-1"})
+}
+
+func (e *env) modelOf(c Conversation) agentrt.ModelRef {
+	e.t.Helper()
+	agent := c.agentIDForTest(e.t, e)
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	return e.rt.models[agent]
+}
+
+func (e *env) otherWriterSetsModel(c Conversation, model agentrt.ModelRef) func() {
+	agent := c.agentIDForTest(e.t, e)
+	return func() {
+		e.rt.mu.Lock()
+		defer e.rt.mu.Unlock()
+		e.rt.write(agent, model)
+	}
+}
+
+func TestAContinueThatLandsAfterAMentionCannotChangeTheModel(t *testing.T) {
+	for name, mentioned := range map[string]agentrt.ModelRef{
+		"another model":          {Provider: "cli-codex", ModelID: "default"},
+		"the model already used": defaultModel,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, false)
+			owner, ws := e.setup()
+			c := owner.create(ws, nil)
+			e.rt.mu.Lock()
+			e.rt.lateContinue = true
+			e.rt.mu.Unlock()
+
+			rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("the stalled continue answered %d, want 503", rec.Code)
+			}
+			rec = owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention(mentioned.Provider, mentioned.ModelID, "hello"))
+			if rec.Code != http.StatusAccepted {
+				t.Fatalf("the mention answered %d, want 202", rec.Code)
+			}
+			err := e.rt.landLate()
+			var refused *agentrt.StatusError
+			if !errors.As(err, &refused) || refused.Reason != "model_changed" {
+				t.Fatalf("the continue that stalled landed with %v, want a refusal because the model changed", err)
+			}
+			if got := e.modelOf(c); got != mentioned {
+				t.Fatalf("the model is %+v after the late continue, want the mention's %+v", got, mentioned)
+			}
+			if got := e.continues(); len(got) != 0 {
+				t.Fatalf("a continue that stalled was admitted after a mention: %+v", got)
+			}
+		})
+	}
+}
+
+func TestAnAnswerOf503MeansNothingIsAdmittedAfterItNotEvenAfterAnArchive(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.mu.Lock()
+	e.rt.lateContinue = true
+	e.rt.enforceAdmitBy = true
+	e.rt.mu.Unlock()
+
+	started := time.Now()
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("the stalled continue answered %d, want 503", rec.Code)
+	}
+	if took, least := time.Since(started), e.svc.admitLimit+e.svc.admitMargin; took < least {
+		t.Fatalf("the 503 came after %v, before the admit-by time and its margin (%v) had passed: the runtime could still admit the turn", took, least)
+	}
+	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"archived": true})
+	err := e.rt.landLate()
+	var refused *agentrt.StatusError
+	if !errors.As(err, &refused) || refused.Reason != "too_late" {
+		t.Fatalf("the continue that stalled landed with %v after the 503 and an archive, want a refusal because its time had passed", err)
+	}
+	if got := e.continues(); len(got) != 0 {
+		t.Fatalf("a continue was admitted after the 503 and the archive: %+v", got)
+	}
+}
+
+func TestEverySubmissionAndContinueCarriesTheTimeItMustBeAdmittedBy(t *testing.T) {
+	e := newEnv(t, false)
+	e.svc.admitLimit = time.Minute
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	before := time.Now()
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hello"})
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention("cli-codex", "default", "hi"))
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	if len(e.rt.deadlines) != 3 {
+		t.Fatalf("the runtime saw %d requests that admit a turn, want 3", len(e.rt.deadlines))
+	}
+	for i, by := range e.rt.deadlines {
+		if by.Before(before.Add(time.Minute)) || by.After(time.Now().Add(time.Minute)) {
+			t.Errorf("request %d carried the admit-by time %v, want a minute from when it was handled", i, by)
+		}
+	}
+}
+
+func TestASendWhoseOutcomeIsUnknownIsAnsweredOnlyAfterItsAdmitByTimeAndMargin(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.mu.Lock()
+	e.rt.submitErr = errors.New("connection reset")
+	e.rt.mu.Unlock()
+
+	started := time.Now()
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hello"})
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a send that got no answer was answered %d, want 503", rec.Code)
+	}
+	if took, least := time.Since(started), e.svc.admitLimit+e.svc.admitMargin; took < least {
+		t.Fatalf("the 503 came after %v, before the admit-by time and its margin (%v) had passed", took, least)
+	}
+}
+
+func TestASendTheRuntimeRefusedIsAnsweredAtOnce(t *testing.T) {
+	e := newEnv(t, false)
+	e.svc.admitLimit = time.Minute
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.mu.Lock()
+	e.rt.onSubmit = e.otherWriterSetsModel(c, agentrt.ModelRef{Provider: "backup", ModelID: "b-1"})
+	e.rt.mu.Unlock()
+	started := time.Now()
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hello"})
+	if rec.Code != http.StatusConflict || time.Since(started) > 10*time.Second {
+		t.Fatalf("a send the runtime refused answered %d after %v, want 409 at once", rec.Code, time.Since(started))
+	}
+}
+
+func TestAMentionIsRefusedWhenAContinueChangedTheModelBeforeItsSend(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	continued := agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}
+	e.rt.mu.Lock()
+	e.rt.onSubmit = e.otherWriterSetsModel(c, continued)
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention("cli-codex", "default", "hello"))
+	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
+		t.Fatalf("a mention whose model was changed by another request answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
+	}
+	if got := e.modelOf(c); got != continued {
+		t.Fatalf("the model is %+v, want the other request's %+v left alone", got, continued)
+	}
+	e.rt.mu.Lock()
+	inputs := len(e.rt.inputs)
+	e.rt.mu.Unlock()
+	if inputs != 0 {
+		t.Fatalf("a mention was admitted on a model it did not switch to: %d inputs", inputs)
+	}
+}
+
+func TestAMessageIsRefusedWhenTheModelChangedAfterItWasRead(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.mu.Lock()
+	e.rt.onSubmit = e.otherWriterSetsModel(c, agentrt.ModelRef{Provider: "backup", ModelID: "b-1"})
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hello"})
+	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
+		t.Fatalf("a message whose model changed answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAContinueIsRefusedWhenTheModelChangedAfterItWasRead(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	other := agentrt.ModelRef{Provider: "cli-codex", ModelID: "default"}
+	e.rt.mu.Lock()
+	e.rt.onContinue = e.otherWriterSetsModel(c, other)
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
+		t.Fatalf("a continue whose model changed answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
+	}
+	if got := e.modelOf(c); got != other {
+		t.Fatalf("the model is %+v, want the other request's %+v left alone", got, other)
+	}
+}
+
+func TestAModelChangeIsRefusedWhenTheModelChangedAfterItWasRead(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	other := agentrt.ModelRef{Provider: "cli-codex", ModelID: "default"}
+	e.rt.mu.Lock()
+	e.rt.onSetModel = e.otherWriterSetsModel(c, other)
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPut, path(ws, fmt.Sprintf("/%d/model", c.ID)), map[string]any{"provider": "backup", "model_id": "b-1"})
+	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
+		t.Fatalf("a model change whose model changed answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
+	}
+	if got := e.modelOf(c); got != other {
+		t.Fatalf("the model is %+v, want the other request's %+v left alone", got, other)
+	}
+}
+
+func TestAContinueThatCouldNotReachTheRuntimeIsNotRetriedAfterAnArchive(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	e.rt.mu.Lock()
+	e.rt.continueErr = errors.New("connection reset")
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a continue that could not reach the runtime answered %d, want 503", rec.Code)
+	}
+	e.svc.mu.Lock()
+	holds := len(e.svc.modelHolds)
+	e.svc.mu.Unlock()
+	if holds != 0 {
+		t.Fatalf("%d model holds are left once the continue answered: something is still working for it", holds)
+	}
+	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"archived": true})
+	e.rt.mu.Lock()
+	e.rt.continueErr = nil
+	calls := e.rt.continueCalls
+	e.rt.mu.Unlock()
+	if calls != 1 || len(e.continues()) != 0 {
+		t.Fatalf("the runtime saw %d continue calls and admitted %+v: nothing may be admitted for a continue that was answered, least of all after an archive", calls, e.continues())
+	}
+}
+
+func TestAMentionIsRefusedWhenAContinueChangedTheModelBeforeItsSwitch(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	continued := agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}
+	e.rt.mu.Lock()
+	e.rt.onSetModel = e.otherWriterSetsModel(c, continued)
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention("cli-codex", "default", "hello"))
+	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
+		t.Fatalf("a mention whose switch found another model answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
+	}
+	if got := e.modelOf(c); got != continued {
+		t.Fatalf("the model is %+v, want the other request's %+v left alone", got, continued)
+	}
+	e.rt.mu.Lock()
+	inputs := len(e.rt.inputs)
+	e.rt.mu.Unlock()
+	if inputs != 0 {
+		t.Fatalf("a mention was admitted after its switch was refused: %d inputs", inputs)
+	}
+}
+
+func TestAMentionThatFailsDoesNotPutTheModelBackOverAnotherRequest(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	continued := agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}
+	e.rt.mu.Lock()
+	e.rt.onSubmit = e.otherWriterSetsModel(c, continued)
+	e.rt.submitErr = errors.New("connection reset")
+	e.rt.mu.Unlock()
+
+	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention("cli-codex", "default", "hello"))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a mention that could not be sent answered %d, want 503", rec.Code)
+	}
+	if got := e.modelOf(c); got != continued {
+		t.Fatalf("the model is %+v, want the other request's %+v: the put-back overwrote it", got, continued)
+	}
+}
+
+func TestAConversationWithoutAModelAcceptsAModelChoice(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	id := c.agentIDForTest(t, e)
+	e.rt.noModel, e.rt.revs[id] = map[int64]bool{id: true}, 0
+	owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/model", c.ID)), map[string]any{"provider": "backup", "model_id": "b-1"})
+	if e.rt.models[id].Provider != "backup" || e.rt.noModel[id] {
+		t.Fatalf("the model is %+v after the choice, want backup", e.rt.models[id])
 	}
 }

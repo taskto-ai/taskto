@@ -281,7 +281,23 @@ no extra process); it has no feature of its own.
   in the handler's transaction after confirming the job is still current, as
   `notifications.digestNext` does. The database job remains a single due time, so retries retain
   the same occurrence and idempotency key.
-- **Second user: an app's schedules.** A live release that declares `schedules` has one
+- **Second user: continued replies.** A continue's attempt (`continue_attempts`) has one job of kind
+  `conversation.continue`, keyed by the attempt's random id, made in the transaction that writes
+  the attempt and due once the attempt's admit-by time and margin have passed; it repeats every
+  minute until the attempt ends. The handler is idempotent: it reads the agent runtime's record of
+  the attempt by its id, then records an admitted attempt's search and usage through the same step
+  the request's own answer runs (each state change is a conditional update in the transaction that
+  does its effect, so it happens once, and a failing usage insert is logged without keeping the
+  final reply from being indexed), marks one the runtime never admitted refused, and gives up on one
+  it can't settle after two hours (`lost`). Each write it makes first asks `schedule.Holds` in its
+  own transaction, so a job that lost its claim (its owner left, its lease ended) writes nothing.
+  It runs as the conversation's owner, so a disabled owner's attempts wait, and it checks that the
+  job's owner is the attempt's owner. It returns `nil` to be asked again at the next run, so a
+  runtime that is down, or an agent that is off, costs no failed tries. A turn that outlives one run
+  is waited for in slices shorter than the handler's time limit. When the attempt ends, the same
+  transaction moves the job to run an hour later (`Reschedule`, once, with no repeat); that run
+  deletes the ended row and cancels the job, so retention does not wait for another continue.
+- **Third user: an app's schedules.** A live release that declares `schedules` has one
   `app.scheduled-action` job per schedule, for the person who published it, keyed by app and
   name, with only those two in its payload. The jobs are made, moved and cancelled in the
   transactions of publish, rollback, archive and move, and removed by a trigger when a schedule or its
