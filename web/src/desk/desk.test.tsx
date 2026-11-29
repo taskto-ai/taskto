@@ -540,7 +540,7 @@ test('closing a tab leaves the focus on the tab that is shown next, or on the fo
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Knowledge base' })))
 })
 
-test('leaving the page while a save is in flight sends the newer layout at once, kept alive, one version ahead', async () => {
+test('leaving the page while a save is in flight sends the newer layout at once, kept alive, at the confirmed version', async () => {
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => {
     release = resolve
@@ -568,7 +568,7 @@ test('leaving the page while a save is in flight sends the newer layout at once,
   expect(puts(calls)).toHaveLength(2)
   const inits = vi.mocked(fetch).mock.calls.filter(([, i]) => i?.method === 'PUT')
   expect(inits[1][1]?.keepalive).toBe(true)
-  expect((puts(calls)[1].body as { version: number }).version).toBe(4)
+  expect((puts(calls)[1].body as { version: number }).version).toBe(3)
   release()
   await wait(0)
 })
@@ -719,7 +719,7 @@ test('a change queued behind a held-back conflict is not saved over the winner w
   expect(remote.state.layout).toEqual(other)
 })
 
-test('a keepalive save that reaches the server before the one in flight is sent again, and the newest layout is kept', async () => {
+test('a keepalive save that reaches the server before the one in flight keeps the newest layout there', async () => {
   const late = gate()
   const remote = server(two)
   const calls = await mount(two, '/w/1/conversations', remote.routes)
@@ -737,9 +737,34 @@ test('a keepalive save that reaches the server before the one in flight is sent 
   late.open()
   await wait(0)
   await wait(SAVE_DELAY_MS * 2)
-  expect(remote.state.version).toBe(5)
+  expect(remote.state.version).toBe(4)
   expect(tabsOfFirstPane(remote.state.layout)).toBe(3)
   expect(screen.getAllByRole('tab')).toHaveLength(4)
+})
+
+test('a pagehide save does not overwrite a concurrent writer whose version it guessed', async () => {
+  const late = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.arrives = late.wait
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  remote.state.layout = other
+  remote.state.version = 4
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait(0)
+  expect(puts(calls).map((c) => (c.body as { version: number }).version)).toEqual([3, 3])
+  expect(remote.state.version).toBe(4)
+  expect(remote.state.layout).toEqual(other)
+  late.open()
+  await wait(0)
+  expect(remote.state.version).toBe(4)
+  expect(remote.state.layout).toEqual(other)
 })
 
 test('an older save’s reply that arrives after a newer one does not move the version back', async () => {
@@ -750,6 +775,7 @@ test('an older save’s reply that arrives after a newer one does not move the v
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
   await wait(SAVE_DELAY_MS)
+  remote.state.version = 5
   fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
   act(() => {
     window.dispatchEvent(new Event('pagehide'))

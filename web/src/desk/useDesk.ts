@@ -43,7 +43,7 @@ export function useDesk(workspace: number, path: string): DeskState {
     (keepalive: boolean) => {
       clearTimeout(timer.current)
       if (!dirty.current || held.current || (inflight.current > 0 && !keepalive) || !same()) return
-      const body = { version: version.current + inflight.current, layout: storable(latest.current) }
+      const body = { version: version.current, layout: storable(latest.current) }
       inflight.current += 1
       dirty.current = false
       let retry = true

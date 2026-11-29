@@ -293,9 +293,9 @@ scenario('the newest layout is saved when the page is hidden while an older save
   await page.getByRole('button', { name: 'New tab' }).click()
   await seen.wait
   await page.getByRole('button', { name: 'New tab' }).click()
-  const refused = answered(page, 409)
+  const saved = answered(page, 200)
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
-  await refused
+  await saved
   deliver.release()
   for (let i = 0; i < 40; i++) {
     const saved = await api(context, 'GET', desk)
@@ -325,9 +325,11 @@ scenario('a reply of an older save that arrives after a newer one does not make 
   await page.getByRole('button', { name: 'New tab' }).click()
   await seen.wait
   await page.getByRole('button', { name: 'New tab' }).click()
-  const newer = answered(page, 200)
+  const current = await api(context, 'GET', desk)
+  const second = await api(context, 'PUT', `${desk}/layout`, { version: current.version, layout: current.layout })
+  const refused = answered(page, 409)
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
-  const second = await (await newer).json()
+  await refused
   const older = answered(page, 200)
   deliver.release()
   const first = await (await older).json()
