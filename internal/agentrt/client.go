@@ -36,6 +36,9 @@ type Input struct {
 	Capability string      `json:"capability,omitempty"`
 	Language   string      `json:"language"`
 	Entry      *InputEntry `json:"entry,omitempty"`
+
+	ExpectRevision *int64 `json:"expectRevision,omitempty"`
+	AdmitBy        int64  `json:"admitBy,omitempty"`
 }
 
 type InputEntry struct {
@@ -159,33 +162,72 @@ func (c *Client) PurgeConversation(ctx context.Context, conversation int64) erro
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/purge", nil, nil)
 }
 
-func (c *Client) Model(ctx context.Context, conversation int64) (ModelRef, error) {
-	var out ModelRef
+type ModelState struct {
+	ModelRef
+	Revision int64 `json:"revision"`
+}
+
+type Admission struct {
+	AfterEntry   int64 `json:"afterEntry"`
+	SubmissionID int64 `json:"submissionId"`
+}
+
+func (c *Client) Attempt(ctx context.Context, conversation int64, attempt string) (Admission, bool, error) {
+	var out Admission
+	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/attempts/"+attempt, nil, &out)
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusNotFound && se.Reason == "unknown_attempt" {
+		return Admission{}, false, nil
+	}
+	return out, err == nil, err
+}
+
+func (c *Client) Model(ctx context.Context, conversation int64) (ModelState, error) {
+	var out ModelState
 	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/model", nil, &out)
 	return out, err
 }
 
-func (c *Client) SetModel(ctx context.Context, conversation int64, model ModelRef) error {
-	return c.do(ctx, http.MethodPut, "/conversations/"+itoa(conversation)+"/model", model, nil)
+func admitBy(ctx context.Context) int64 {
+	if at, ok := ctx.Deadline(); ok {
+		return at.UnixMilli()
+	}
+	return 0
+}
+
+func (c *Client) SetModel(ctx context.Context, conversation, revision int64, model ModelRef) (int64, error) {
+	in := struct {
+		ModelRef
+		ExpectRevision int64 `json:"expectRevision"`
+	}{model, revision}
+	var out struct {
+		Revision int64 `json:"revision"`
+	}
+	err := c.do(ctx, http.MethodPut, "/conversations/"+itoa(conversation)+"/model", in, &out)
+	return out.Revision, err
 }
 
 func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int64, error) {
 	var out struct {
 		SubmissionID int64 `json:"submissionId"`
 	}
+	in.AdmitBy = admitBy(ctx)
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/submit", in, &out)
 	return out.SubmissionID, err
 }
 
-func (c *Client) Continue(ctx context.Context, conversation int64, model ModelRef, afterEntry int64) (int64, ModelRef, error) {
+func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64) (int64, ModelRef, error) {
 	var out struct {
 		SubmissionID int64    `json:"submissionId"`
 		Model        ModelRef `json:"model"`
 	}
 	in := struct {
-		Model      ModelRef `json:"model"`
-		AfterEntry int64    `json:"afterEntry"`
-	}{model, afterEntry}
+		Model          ModelRef `json:"model"`
+		AfterEntry     int64    `json:"afterEntry"`
+		ExpectRevision int64    `json:"expectRevision"`
+		AdmitBy        int64    `json:"admitBy,omitempty"`
+		AttemptID      string   `json:"attemptId"`
+	}{model, afterEntry, revision, admitBy(ctx), attempt}
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/continue", in, &out)
 	return out.SubmissionID, out.Model, err
 }

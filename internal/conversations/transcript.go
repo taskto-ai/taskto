@@ -124,6 +124,10 @@ func (s *Service) startUsageMark(ctx context.Context, conversation, cursor int64
 }
 
 func (s *Service) recordAgentUsage(ctx context.Context, rt Runtime, p Principal, engine string) error {
+	return s.recordAgentUsageHeld(ctx, rt, p, engine, nil)
+}
+
+func (s *Service) recordAgentUsageHeld(ctx context.Context, rt Runtime, p Principal, engine string, held claim) error {
 	for attempt := 0; attempt < 5; attempt++ {
 		var mark sql.NullInt64
 		if err := s.db.QueryRowContext(ctx, `SELECT usage_mark FROM conversations WHERE id = ?`, p.Conversation).Scan(&mark); err != nil {
@@ -139,7 +143,7 @@ func (s *Service) recordAgentUsage(ctx context.Context, rt Runtime, p Principal,
 		if top <= mark.Int64 {
 			return nil
 		}
-		claimed, err := s.claimAgentUsage(ctx, p, mark.Int64, top, totals)
+		claimed, err := s.claimAgentUsage(ctx, p, mark.Int64, top, totals, held)
 		if err != nil || claimed {
 			return err
 		}
@@ -147,12 +151,15 @@ func (s *Service) recordAgentUsage(ctx context.Context, rt Runtime, p Principal,
 	return nil
 }
 
-func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top int64, totals map[string]usageTotals) (bool, error) {
+func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top int64, totals map[string]usageTotals, held claim) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if ok, err := stillHeld(ctx, tx, held); err != nil || !ok {
+		return false, errors.Join(err, errClaimLost)
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE conversations SET usage_mark = ? WHERE id = ? AND usage_mark = ?`, top, p.Conversation, mark)
 	if err != nil {
 		return false, err
