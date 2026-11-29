@@ -100,6 +100,10 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `app_integration_approved` | an admin approves a contract and binds an integration | the workspace | app integration approval | `kind`, `app_id`, `integration_id`, `provider`, `space_allowed` (whether approving also allowed the space) |
 | `app_integration_rejected` | an admin turns a request down | the workspace | app integration approval | `kind`, `app_id` |
 | `app_integration_revoked` | an admin withdraws an approval | the workspace | app integration approval | `kind`, `app_id`, `integration_id` |
+| `app_data_source_requested` | someone who may publish an app asks for a data source's contract to be approved (asking again for one that waits or is approved records nothing) | the workspace | app data source approval | `kind`, `app_id` (never the slot's name or what it reads) |
+| `app_data_source_approved` | an admin approves a contract | the workspace | app data source approval | `kind`, `app_id` |
+| `app_data_source_rejected` | an admin turns a request down | the workspace | app data source approval | `kind`, `app_id` |
+| `app_data_source_revoked` | an admin withdraws an approval | the workspace | app data source approval | `kind`, `app_id` |
 | `skill_created`, `skill_updated`, `skill_removed` | a skill of a shared space or of the workspace is made, changed or removed ([skills](skills.md)): they change what the agent is told for other people. A person's own skills, which change nobody else's access, record nothing | the skill's | skill | `scope` (`space` or `workspace`), `space_id` (a space's), `name`; `fields` on an update (`name`, `title`, `description`, `body`, `enabled`: which changed, never the text) |
 
 The names a person gives things (a token's, a space's, a shared account's label, an integration's name, a model's) are
