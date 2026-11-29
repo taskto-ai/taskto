@@ -106,7 +106,7 @@ var schemas = map[string]map[string]kind{
 	SSOIdentityLinked: {"provider": tag, "created_account": boolean},
 
 	WorkspaceCreated:  {"allowed_by": oneOf("admins", "anyone")},
-	WorkspaceUpdated:  {"fields": someOf("locale"), "locale": tag},
+	WorkspaceUpdated:  {"fields": someOf("locale", "public_links"), "locale": tag, "enabled": boolean},
 	InviteCreated:     {"email": email, "role": roles},
 	InviteRevoked:     {"email": email, "role": roles},
 	InviteEmailed:     {},
@@ -186,4 +186,14 @@ var schemas = map[string]map[string]kind{
 	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
+
+	PublicationCreated: publicationDetails,
+	PublicationUpdated: publicationDetails,
+	PublicationRevoked: publicationDetails,
+}
+
+var publicationDetails = map[string]kind{
+	"kind":     oneOf("document", "app_form"),
+	"access":   oneOf("public", "password", "team"),
+	"space_id": number,
 }

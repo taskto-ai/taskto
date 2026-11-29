@@ -1008,6 +1008,13 @@
     "skill_description_length": "A descrição de uma habilidade tem de 1 a {max} caracteres em uma linha.",
     "skill_body_length": "As instruções de uma habilidade são um texto de até {max_kib} KiB, e não vazio.",
     "too_many_skills": "Cabem no máximo {max} habilidades aqui: remova uma primeiro.",
+    "publication_not_found": "Este link não existe ou foi retirado.",
+    "publication_invalid": "Só é possível publicar um documento Markdown, e o título tem de 1 a {max} caracteres em uma linha.",
+    "publication_public_off": "Um administrador desativou os links públicos neste espaço de trabalho.",
+    "publication_no_public_url": "Este servidor não tem endereço público, então não é possível criar um link.",
+    "publication_too_large": "Este documento é grande demais para publicar: o limite é de {max} bytes.",
+    "publication_exists": "Este documento já está publicado.",
+    "publication_rate_limited": "Muitas requisições. Tente de novo em instantes.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
     "space_archived": "Este espaço está arquivado: é somente leitura.",
@@ -2273,6 +2280,9 @@
         "skill_created": "Habilidade adicionada",
         "skill_updated": "Habilidade alterada",
         "skill_removed": "Habilidade removida",
+        "publication_created": "Documento publicado em um link",
+        "publication_updated": "Documento publicado atualizado",
+        "publication_revoked": "Link publicado revogado",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
         "server_update_requested": "Atualização pedida",
@@ -2294,7 +2304,8 @@
         "shared_cli_account": "Conta de CLI compartilhada",
         "integration": "Integração",
         "app_integration_approval": "Aprovação de integração de app",
-        "skill": "Habilidade"
+        "skill": "Habilidade",
+        "publication": "Link publicado"
       },
       "details": {
         "account": "Conta",
@@ -2354,7 +2365,8 @@
         "event_id": "Número do evento",
         "space_allowed": "Espaço também permitido",
         "name": "Nome",
-        "space_id": "Número do espaço"
+        "space_id": "Número do espaço",
+        "access": "Quem pode abrir"
       },
       "values": {
         "admin": "Administrador",

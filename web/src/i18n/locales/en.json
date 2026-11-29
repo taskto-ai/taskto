@@ -1001,6 +1001,13 @@
     "skill_description_length": "A skill's description is 1 to {max} characters on one line.",
     "skill_body_length": "A skill's instructions are text of up to {max_kib} KiB, and not empty.",
     "too_many_skills": "At most {max} skills fit here: remove one first.",
+    "publication_not_found": "This link doesn't exist or has been withdrawn.",
+    "publication_invalid": "Only a Markdown document can be published, and its title is 1 to {max} characters on one line.",
+    "publication_public_off": "An admin has turned public links off for this workspace.",
+    "publication_no_public_url": "This server has no public address, so a link can't be made.",
+    "publication_too_large": "This document is too large to publish: the limit is {max} bytes.",
+    "publication_exists": "This document is already published.",
+    "publication_rate_limited": "Too many requests. Try again in a moment.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
     "space_archived": "This space is archived: it is read-only.",
@@ -2256,6 +2263,9 @@
         "skill_created": "Skill added",
         "skill_updated": "Skill changed",
         "skill_removed": "Skill removed",
+        "publication_created": "Document published to a link",
+        "publication_updated": "Published document updated",
+        "publication_revoked": "Published link revoked",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
@@ -2277,7 +2287,8 @@
         "shared_cli_account": "Shared CLI account",
         "integration": "Integration",
         "app_integration_approval": "App integration approval",
-        "skill": "Skill"
+        "skill": "Skill",
+        "publication": "Published link"
       },
       "details": {
         "account": "Account",
@@ -2337,7 +2348,8 @@
         "event_id": "Event number",
         "space_allowed": "Space allowed too",
         "name": "Name",
-        "space_id": "Space number"
+        "space_id": "Space number",
+        "access": "Who can open it"
       },
       "values": {
         "admin": "Admin",

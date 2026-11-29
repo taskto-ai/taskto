@@ -81,6 +81,10 @@ const (
 	SkillCreated = "skill_created"
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
+
+	PublicationCreated = "publication_created"
+	PublicationUpdated = "publication_updated"
+	PublicationRevoked = "publication_revoked"
 )
 
 const (
@@ -94,4 +98,5 @@ const (
 	TargetIntegration    = "integration"
 	TargetAppIntegration = "app_integration_approval"
 	TargetSkill          = "skill"
+	TargetPublication    = "publication"
 )

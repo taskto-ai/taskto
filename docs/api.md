@@ -454,6 +454,13 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
+| `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
+| `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
+| `publication_no_public_url` | 409 | The server has no public address (`-public-url`), so no link can be made. |
+| `publication_too_large` | 413 | The document is over `max` bytes. |
+| `publication_exists` | 409 | The document has a live publication already. |
+| `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute (`Retry-After`). |
 
 ### Sessions
 
@@ -845,6 +852,11 @@ Admins. `{"locale": "pt-BR"}` → the workspace as in `GET /api/me`
 (`{"id", "name", "role", "locale"}`). Sets the workspace's default language, which members
 get when their browser asks for none the web app has; `""` is English. Same tags as
 `PATCH /api/me`.
+
+`{"public_links": "on"}` (or `"off"`, the default of a workspace) lets members who can write a
+space publish its documents to a link anyone can open, and turns every existing link off at once
+when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request`. Both fields may
+be sent together. The change is a `workspace_updated` audit event.
 
 ## Passwords
 
@@ -1650,6 +1662,83 @@ one in another workspace or space, is `404 skill_not_found`.
 
 A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
 `skill_removed` on the audit log; a person's own skills record nothing.
+
+## Publishing
+
+A person who can write a space publishes one of its Markdown documents to a link that anyone can
+open, as a snapshot they can update or withdraw ([docs/publishing.md](publishing.md): what is
+public, who may publish, what every read checks). These routes take a session only (`403
+token_refused` with an access token), and the title, the document's name and the link are never
+in the [audit log](audit.md).
+
+A publication, as the routes below answer it:
+
+```json
+{"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
+ "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_at": "2026-11-29T10:00:00.000Z",
+ "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
+```
+
+`subject` is the document's path, `token_hint` the last four characters of the token. A reply never
+carries the token except where it says so.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
+
+Anyone who can read the space. `{"enabled", "publications": [...]}`: the space's live publications
+by id, with no link. `enabled` is `true` when the server has a public address and an admin turned
+public links on, which is when publishing is possible.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
+
+Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
+(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left
+out; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
+"https://…/p/<token>"}`. This reply and the detail below are the only places the link is. Refusals:
+`404 space_not_found` (a space the caller can't read, or one of another workspace), `403
+space_read_only` or `403 space_archived`, `403 publication_public_off` (an admin has not turned
+public links on), `409 publication_no_public_url` (the server has none), `400 publication_invalid`
+(a kind other than `document`, a title that doesn't fit, a document that isn't Markdown), `404
+doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 publication_exists`
+(the document has a live link already). The write access, the switch and the space's generation
+are checked again in the transaction that makes the publication.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
+
+Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
+the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/publications/{id}/update`
+
+Write access. Copies the document's current text into the snapshot under the same link and
+answers `204`; `403 publication_public_off`, `404 doc_not_found` (the document was removed or
+renamed: the old snapshot stays until the link is withdrawn), `404 publication_not_found` (also when
+the link was withdrawn while the document was read: no snapshot is written).
+
+### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
+
+Write access. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+It works while public links are off.
+
+### `GET /api/workspaces/{workspace}/publications`
+
+Admins. `{"public_links": "on" | "off", "publications": [...]}`: every live publication of the
+workspace's **shared** spaces, with no link. The links of someone's private space are not listed.
+
+### `DELETE /api/workspaces/{workspace}/publications/{id}`
+
+Admins. Withdraws any live publication of a shared space of the workspace: `204`; `404
+publication_not_found` for another workspace's, a private space's or a withdrawn one. The role is
+checked again in the transaction.
+
+### `GET /api/public/p/{token}`
+
+No session, no CSRF (a read): the one route a person with no account calls. `{"kind": "document",
+"title", "content", "updated_at"}`, with `Cache-Control: no-store`, `X-Robots-Tag: noindex,
+nofollow` and `Referrer-Policy: no-referrer`, and never a cookie. Every case in which the link
+doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
+publisher gone) is the same `404 publication_not_found`. `429 publication_rate_limited` (120 reads
+a minute per client address, unknown tokens included) carries `Retry-After`. The page the web app
+serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ## Audit log
 

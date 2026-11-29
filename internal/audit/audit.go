@@ -78,6 +78,7 @@ var targetTables = map[string]string{
 
 	TargetAppIntegration: "app_integration_approvals",
 	TargetSkill:          "skills",
+	TargetPublication:    "publications",
 }
 
 func Record(ctx context.Context, x Execer, e Event) error {
