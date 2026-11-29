@@ -45,6 +45,7 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
             manage={s.access === 'write'}
             name={s.name}
             showName
+            onRefused={spaces.reload}
           />
         ))}
       </Section>
@@ -60,16 +61,32 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
   )
 }
 
-function Skills({ base, manage, name, showName }: { base: string; manage: boolean; name: string; showName: boolean }) {
+function Skills({
+  base,
+  manage,
+  name,
+  showName,
+  onRefused,
+}: {
+  base: string
+  manage: boolean
+  name: string
+  showName: boolean
+  onRefused?: () => void
+}) {
   const t = useT()
   const skills = useLoad(() => api<SkillList>(base).then((r) => r.skills), [base])
   const [open, setOpen] = useState<Skill | 'new' | null>(null)
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
 
-  const write = async (change: () => Promise<unknown>) => {
-    await action.run(change)
+  const refused = () => {
     skills.reload()
+    onRefused?.()
+  }
+  const write = async (change: () => Promise<unknown>) => {
+    if (await action.run(change)) skills.reload()
+    else refused()
   }
   const toggle = (skill: Skill, enabled: boolean) =>
     write(() => api(`${base}/${skill.id}`, { method: 'PATCH', body: { enabled } }))
@@ -179,7 +196,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
             setOpen(null)
             skills.reload()
           }}
-          onRefused={skills.reload}
+          onRefused={refused}
         />
       )}
       {confirmDialog}
@@ -190,7 +207,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
 function SkillDialog({
   base,
   skill,
-  readOnly,
+  readOnly: openedReadOnly,
   onClose,
   onSaved,
   onRefused,
@@ -205,6 +222,7 @@ function SkillDialog({
   const t = useT()
   const formId = useId()
   const action = useAction()
+  const [readOnly] = useState(openedReadOnly)
   const [title, setTitle] = useState(skill?.title ?? '')
   const [name, setName] = useState(skill?.name ?? '')
   const [description, setDescription] = useState(skill?.description ?? '')

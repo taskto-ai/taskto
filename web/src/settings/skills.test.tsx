@@ -381,3 +381,26 @@ test('a save refused because the skill is gone keeps the form open and reads the
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Title of closing' })).toBeNull())
 })
+
+test('a change refused because the space can no longer be written reads the spaces again, and its skills turn read-only', async () => {
+  let spacesRead = 0
+  const calls = world({
+    'GET /api/workspaces/1/spaces': () => {
+      spacesRead++
+      return { body: { spaces: [space(11, 'Team', spacesRead === 1 ? 'write' : 'read')] } }
+    },
+    'PATCH /api/workspaces/1/spaces/11/skills/2': { status: 403, body: { error: 'no', code: 'forbidden' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Title of team-way' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: 'Changed' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save skill' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/workspaces/1/spaces')).toHaveLength(2),
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(await screen.findByRole('button', { name: 'View Title of team-way' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit Title of team-way' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'On Title of team-way' })).toBeNull()
+})
