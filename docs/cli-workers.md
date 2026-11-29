@@ -685,6 +685,16 @@ API, all under `/api/me/cli-accounts`, for the signed-in user only, like `/api/m
 
 Every route has a test that another user can't see, start, answer or cancel it.
 
+When a usage limit, or a switch at the start of a turn, moves a conversation to another CLI, the
+server writes the conversation's model (`cli-<name>`). That write carries the model revision the
+agent runtime reports at that moment, read just before it, because the runtime requires one on
+every model write ([api.md](api.md#conversations)). So the writes of one chain never refuse
+each other, a reattached turn after a restart needs no revision remembered, and the order in which
+the replacement CLI starts and the model is written is the same as before. The cost is that the
+switch is not guarded against a mention that changed the model after the turn began: the switch
+overwrites it. That narrower guarantee is a known follow-up, not part of the model revision's
+rules.
+
 ## Usage limits
 
 Shown per account in Settings and in the conversation header, "as of" the time they were read:

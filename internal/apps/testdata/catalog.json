@@ -4,6 +4,7 @@
     "component.BarcodeInput",
     "component.Button",
     "component.Card",
+    "component.Chart",
     "component.CheckBox",
     "component.ChoicePicker",
     "component.Column",
@@ -13,6 +14,7 @@
     "component.List",
     "component.LocationInput",
     "component.Markdown",
+    "component.MarkdownInput",
     "component.Modal",
     "component.PhotoInput",
     "component.Photos",
@@ -71,6 +73,15 @@
     "Card": [
       "accessibility",
       "child",
+      "weight"
+    ],
+    "Chart": [
+      "accessibility",
+      "data",
+      "label",
+      "stacked",
+      "unit",
+      "variant",
       "weight"
     ],
     "CheckBox": [
@@ -135,6 +146,14 @@
     "Markdown": [
       "accessibility",
       "text",
+      "weight"
+    ],
+    "MarkdownInput": [
+      "accessibility",
+      "checks",
+      "field",
+      "label",
+      "value",
       "weight"
     ],
     "Modal": [

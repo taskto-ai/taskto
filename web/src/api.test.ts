@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, test, vi } from 'vitest'
-import { ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST } from './api'
+import { ACCESS_LOST, ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST } from './api'
 import { setPreferences } from './i18n'
 import { fakeFetch } from './test/fakes'
 
@@ -27,6 +27,20 @@ test("an API error shows in the user's language by its code, with its params", a
   expect(errorText(name)).toBe('Um nome precisa ter de 1 a 100 caracteres.')
 })
 
+test("an invalid desk layout says its reason in the user's language, and an unknown reason as it came", async () => {
+  const refused = (reason: string) =>
+    new ApiError(400, 'invalid desk layout', { error: 'invalid desk layout', code: 'desk_invalid', params: { reason } })
+  expect(errorText(refused('too_many_tabs'))).toBe(
+    'This desk layout can’t be saved: it has more than 20 tabs in a group or 60 in all.',
+  )
+  expect(errorText(refused('invalid_path'))).toBe(
+    'This desk layout can’t be saved: a tab’s address isn’t a page of this workspace.',
+  )
+  expect(errorText(refused('from_a_newer_server'))).toBe('This desk layout can’t be saved: from_a_newer_server.')
+  await setPreferences({ user: 'pt-BR' })
+  expect(errorText(refused('too_large'))).toBe('Não foi possível salvar este layout da mesa: é maior que 32 KiB.')
+})
+
 test("a code the web app doesn't know shows the server's words; no words, its status", () => {
   const newer = new ApiError(409, 'something newer', { error: 'something newer', code: 'from_a_newer_server' })
   expect(errorText(newer)).toBe('something newer')
@@ -43,6 +57,28 @@ test('a refused request made for an account says whose session ended; one made f
   await expect(api('/api/x', { method: 'POST', body: {} })).rejects.toBeInstanceOf(ApiError)
   window.removeEventListener(SESSION_LOST, listen)
   expect(heard).toEqual([{ user: 5 }, undefined])
+})
+
+test('only a 404 that says the space or the workspace is gone tells the open pages that access was lost', async () => {
+  const heard: Event[] = []
+  const listen = (e: Event) => heard.push(e)
+  window.addEventListener(ACCESS_LOST, listen)
+  try {
+    const refuse = async (status: number, code: string) => {
+      fakeFetch({ 'GET /api/x': { status, body: { error: 'no', code } } })
+      await expect(api('/api/x')).rejects.toBeInstanceOf(ApiError)
+    }
+    await refuse(404, 'space_not_found')
+    expect(heard).toHaveLength(1)
+    await refuse(404, 'workspace_not_found')
+    expect(heard).toHaveLength(2)
+    await refuse(404, 'app_not_found')
+    await refuse(403, 'space_not_found')
+    await refuse(500, 'workspace_not_found')
+    expect(heard).toHaveLength(2)
+  } finally {
+    window.removeEventListener(ACCESS_LOST, listen)
+  }
 })
 
 test('a download of bytes returns them, and a refusal is an ApiError that ends the session like any other', async () => {

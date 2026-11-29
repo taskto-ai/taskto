@@ -5,23 +5,26 @@ import { format } from 'node:util'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import {
+  AgentDoc,
   ConversationBusy,
   type ConversationId,
   type Cursor,
-  configure,
   createRegistry,
   type EntryId,
   Harness,
+  InboxDoc,
   LiveDoc,
   type SubmissionId,
+  type Tx,
 } from '@earendil-works/pi-durable'
 import { cliTools } from './cli.js'
-import { ContinuePin, latestReplyEntryId, pinHolds } from './continue.js'
+import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
 import { Language, LanguageSection, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
+import { modelRevision, pastDeadline, writeModel } from './revision.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, tasktoTools, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
@@ -72,7 +75,7 @@ if (toolsSocket) {
   registry.install(
     cliTools(toolsSocket, async (id) => {
       const conv = await harness.conversation(id as ConversationId, context)
-      return conv ? (await conv.context(context)).messages : []
+      return conv ? await conv.context(context) : { messages: [], entries: [], contributions: [] }
     }),
   )
 }
@@ -103,7 +106,15 @@ class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly reason?: 'unknown_model' | 'no_model' | 'busy' | 'moved',
+    readonly reason?:
+      | 'unknown_model'
+      | 'no_model'
+      | 'busy'
+      | 'moved'
+      | 'queued'
+      | 'model_changed'
+      | 'too_late'
+      | 'unknown_attempt',
   ) {
     super(message)
   }
@@ -148,6 +159,31 @@ function modelRef(value: unknown): ModelRef {
   const model = { provider: ref.provider, modelId: ref.modelId }
   if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
   return model
+}
+
+function expectedRevision(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new HttpError(400, 'expectRevision must be the model revision the caller read')
+  }
+  return value
+}
+
+function admitBy(value: unknown): number | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+    throw new HttpError(400, 'admitBy must be a time in milliseconds')
+  }
+  return value
+}
+
+async function requireRevision(tx: Tx, conversationId: ConversationId, expected: number) {
+  if ((await modelRevision(tx, conversationId)) !== expected) {
+    throw new HttpError(409, 'the conversation is on another model', 'model_changed')
+  }
+}
+
+function requireInTime(by: number | undefined) {
+  if (pastDeadline(by)) throw new HttpError(503, 'the time to admit this request has passed', 'too_late')
 }
 
 function parseId(segment: string): number {
@@ -300,11 +336,14 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (!validInputEntry(body.entry)) throw new HttpError(400, 'entry must be a bounded taskto.input entry')
         entry = body.entry
       }
+      const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
+      const by = admitBy(body.admitBy)
       const conv = await conversation(id)
       const { capability, language } = body as { capability?: string; language?: string }
       let submissionId: SubmissionId | undefined
       await conv.commit(async (tx) => {
         if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+        if (expected !== undefined) await requireRevision(tx, conv.id, expected)
         submissionId = await conv.submit(tx, {
           type: 'input',
           content,
@@ -320,6 +359,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           const lang = await tx.doc(Language, conv.id)
           if (lang.tag !== language) lang.tag = language
         }
+        requireInTime(by)
       }, context)
       return send(res, 202, { submissionId })
     }
@@ -330,25 +370,49 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (typeof afterEntry !== 'number' || !Number.isSafeInteger(afterEntry) || afterEntry < 1) {
         throw new HttpError(400, 'afterEntry must be the id of the last entry')
       }
+      const expected = expectedRevision(body.expectRevision)
+      const by = admitBy(body.admitBy)
+      const attemptId = body.attemptId
+      if (!validAttemptId(attemptId)) throw new HttpError(400, 'attemptId must be 32 lowercase hexadecimal characters')
       const conv = await conversation(id)
       let submissionId: SubmissionId | undefined
       await testHooks.beforeContinueWrite?.()
       try {
         await conv.commit(async (tx) => {
           if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+          await requireRevision(tx, conv.id, expected)
           const pin = await tx.doc(ContinuePin, conv.id)
           if (afterEntry <= pin.consumed || (await latestReplyEntryId(tx, conv.id)) !== afterEntry) {
             throw new HttpError(409, 'the conversation moved on', 'moved')
           }
+          if ((await tx.doc(LiveDoc, conv.id)).run !== undefined) {
+            throw new HttpError(409, 'the conversation is busy', 'busy')
+          }
+          if ((await tx.doc(InboxDoc, conv.id)).items.length > 0) {
+            throw new HttpError(409, 'messages are queued behind the failed reply', 'queued')
+          }
+          await testHooks.duringContinueCommit?.()
           submissionId = await conv.submit(tx, { type: 'continue' })
           pin.consumed = afterEntry
           pin.submission = submissionId
-          await configure(tx, conv.id, { model })
+          const attempts = await tx.doc(ContinueAttempts, conv.id)
+          attempts.list = withAttempt(attempts.list, {
+            id: attemptId,
+            submission: submissionId,
+            afterEntry,
+            at: Date.now(),
+          })
+          await writeModel(tx, conv.id, model)
+          requireInTime(by)
+          await testHooks.afterAdmitCheck?.()
         }, context)
       } catch (error) {
         if (error instanceof ConversationBusy) throw new HttpError(409, 'the conversation is busy', 'busy')
         throw error
+      } finally {
+        testHooks.afterContinueWrite?.()
       }
+      await testHooks.beforeContinueReply?.()
       return send(res, 202, { submissionId, model })
     }
     if (req.method === 'POST' && action === 'note') {
@@ -406,22 +470,32 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.method === 'GET' && action === 'entries') return send(res, 200, await entries(id, url.searchParams))
     if (req.method === 'GET' && action === 'watch') return watch(id, req, res)
     if (req.method === 'GET' && action === 'model') {
-      const agent = await (await conversation(id)).agent(context)
-      if (!agent.model) throw new HttpError(409, 'conversation has no model', 'no_model')
-      return send(res, 200, { provider: agent.model.provider, modelId: agent.model.modelId })
+      const conv = await conversation(id)
+      const state = await conv.commit(async (tx) => {
+        const model = (await tx.doc(AgentDoc, conv.id)).model
+        return {
+          model: model && { provider: model.provider, modelId: model.modelId },
+          revision: await modelRevision(tx, conv.id),
+        }
+      }, context)
+      if (!state.model) throw new HttpError(409, 'conversation has no model', 'no_model')
+      return send(res, 200, { ...state.model, revision: state.revision })
     }
     if (req.method === 'PUT' && action === 'model') {
-      const model = modelRef(await readJson(req))
+      const body = await readJson(req)
+      const model = modelRef(body)
+      const expected = expectedRevision(body.expectRevision)
       const conv = await conversation(id)
       await testHooks.beforeModelWrite?.()
-      await conv.commit(async (tx) => {
+      const revision = await conv.commit(async (tx) => {
         if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+        await requireRevision(tx, conv.id, expected)
         if (pinHolds(await tx.doc(ContinuePin, conv.id), await tx.doc(LiveDoc, conv.id))) {
           throw new HttpError(409, 'a continued reply keeps its model until it ends', 'busy')
         }
-        await configure(tx, conv.id, { model })
+        return writeModel(tx, conv.id, model)
       }, context)
-      return send(res, 200, model)
+      return send(res, 200, { ...model, revision })
     }
     if (req.method === 'GET' && action === 'messages') {
       const view = await (await conversation(id)).context(context)
@@ -437,6 +511,18 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         })),
       )
     }
+  }
+
+  if (req.method === 'GET' && resource === 'conversations' && action === 'attempts' && parts.length === 4) {
+    if (!validAttemptId(parts[3])) throw new HttpError(400, 'invalid attempt id')
+    const conv = await conversation(id)
+    const found = await conv.commit(async (tx) => {
+      if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+      const kept = (await tx.doc(ContinueAttempts, conv.id)).list.find((entry) => entry.id === parts[3])
+      return kept && { submissionId: Number(kept.submission), afterEntry: Number(kept.afterEntry) }
+    }, context)
+    if (!found) throw new HttpError(404, 'no continue was admitted under this attempt', 'unknown_attempt')
+    return send(res, 200, found)
   }
 
   if (req.method === 'POST' && resource === 'submissions' && action === 'wait' && parts.length === 3) {

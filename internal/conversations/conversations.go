@@ -10,17 +10,19 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/schedule"
 )
 
 type Runtime interface {
 	CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error)
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
-	Continue(ctx context.Context, conversation int64, model agentrt.ModelRef, afterEntry int64) (int64, agentrt.ModelRef, error)
+	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64) (int64, agentrt.ModelRef, error)
+	Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error)
 	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (int64, error)
 	Wait(ctx context.Context, submission int64) (agentrt.Settled, error)
 	Messages(ctx context.Context, conversation int64) ([]agentrt.Message, error)
-	Model(ctx context.Context, conversation int64) (agentrt.ModelRef, error)
-	SetModel(ctx context.Context, conversation int64, model agentrt.ModelRef) error
+	Model(ctx context.Context, conversation int64) (agentrt.ModelState, error)
+	SetModel(ctx context.Context, conversation, revision int64, model agentrt.ModelRef) (int64, error)
 	Abort(ctx context.Context, conversation int64) error
 	Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error)
 	Watch(ctx context.Context, conversation int64) (Watch, error)
@@ -52,6 +54,7 @@ type Service struct {
 	questions    CLIQuestions
 	models       Models
 	language     func(r *http.Request, browser string) string
+	userLanguage func(ctx context.Context, user int64) string
 	watchSession func(r *http.Request, every time.Duration) (context.Context, context.CancelFunc)
 
 	closing    context.Context
@@ -62,14 +65,18 @@ type Service struct {
 	modelHolds map[int64]*modelHold
 	guards     map[int64]*guard
 
-	readyWait     time.Duration
-	modelWait     time.Duration
-	holdLimit     time.Duration
+	readyWait   time.Duration
+	modelWait   time.Duration
+	admitLimit  time.Duration
+	admitMargin time.Duration
+
 	putBackLimit  time.Duration
 	exportTimeout time.Duration
 	heartbeat     time.Duration
 	writeTimeout  time.Duration
 	maxStreams    int
+
+	sched *schedule.Service
 
 	heartbeatTicks func() (<-chan time.Time, func())
 }
@@ -78,7 +85,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{},
-		readyWait: 5 * time.Second, modelWait: modelWait, holdLimit: holdLimit, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
+		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16,
 	}
 }
@@ -135,24 +142,41 @@ func (s *Service) lock(ctx context.Context, id int64) (func(), bool) {
 func (s *Service) EndStreams() { s.endStreams() }
 
 type Conversation struct {
-	ID             int64   `json:"id"`
-	WorkspaceID    int64   `json:"workspace_id"`
-	Title          string  `json:"title"`
-	ArchivedAt     *string `json:"archived_at"`
-	CreatedAt      string  `json:"created_at"`
-	UpdatedAt      string  `json:"updated_at"`
-	CLIPermissions string  `json:"cli_permissions"`
+	ID             int64               `json:"id"`
+	WorkspaceID    int64               `json:"workspace_id"`
+	Title          string              `json:"title"`
+	ArchivedAt     *string             `json:"archived_at"`
+	CreatedAt      string              `json:"created_at"`
+	UpdatedAt      string              `json:"updated_at"`
+	CLIPermissions string              `json:"cli_permissions"`
+	Origin         *ConversationOrigin `json:"origin"`
 
 	agentID int64
 }
 
+type ConversationOrigin struct {
+	Kind      string `json:"kind"`
+	SpaceID   int64  `json:"space_id,omitempty"`
+	AppID     int64  `json:"app_id,omitempty"`
+	RoutineID int64  `json:"routine_id,omitempty"`
+}
+
 var errNotFound = errors.New("conversation not found")
 
-const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions`
+const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions,
+	CASE WHEN origin IS NULL THEN NULL ELSE json_object('kind', origin_kind, 'space_id', origin_space_id, 'app_id', origin_app_id, 'routine_id', origin_routine_id) END`
 
 func scan(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
-	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions)
+	var origin sql.NullString
+	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &origin)
+	if err == nil && origin.Valid {
+		var value ConversationOrigin
+		err = json.Unmarshal([]byte(origin.String), &value)
+		if err == nil {
+			c.Origin = &value
+		}
+	}
 	return c, err
 }
 
@@ -214,10 +238,18 @@ func (s *Service) touch(ctx context.Context, id, agentID int64) error {
 }
 
 const (
-	modelWait    = 3 * time.Second
-	holdLimit    = 20 * time.Second
+	modelWait   = 3 * time.Second
+	admitLimit  = 20 * time.Second
+	admitMargin = 2 * time.Second
+
 	putBackLimit = 5 * time.Second
 )
+
+func (s *Service) settleAdmission(err error, admitBy time.Time) {
+	if !definitelyRefused(err) {
+		s.waitOutAdmission(admitBy)
+	}
+}
 
 type modelHold struct {
 	turn  chan struct{}
