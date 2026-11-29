@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -245,5 +246,38 @@ func TestAContinueThatEndsWhenTheExpiryPoolIsFullStillEndsAndIsSweptByTheNextCon
 	a.sweep()
 	if n := a.countRows(`SELECT COUNT(*) FROM continue_attempts WHERE state = 'settled'`); n != 0 {
 		t.Fatal("the next continue left an ended attempt past its retention")
+	}
+}
+
+func (a *attemptEnv) endedAttemptOf(conv int64, id string) {
+	a.t.Helper()
+	a.exec(`INSERT INTO continue_attempts (id, conversation_id, after_entry, expect_revision, provider, model_id, admit_by, state, created_at, ended_at)
+		VALUES (?, ?, 0, 0, 'p', 'm', 0, 'refused', 0, 0)`, id, conv)
+}
+
+func (a *attemptEnv) attemptOf(id string) int {
+	a.t.Helper()
+	return a.countRows(`SELECT COUNT(*) FROM continue_attempts WHERE id = ?`, id)
+}
+
+func TestAnOwnerWhoLeavesTakesOnlyTheirOwnEndedAttemptsOfThatWorkspace(t *testing.T) {
+	a := newAttemptEnv(t)
+	other := a.invite(a.owner, a.ws, "other@example.com")
+	elsewhere := a.workspace(a.owner)
+	others := other.create(a.ws, nil)
+	ownElsewhere := a.owner.create(elsewhere, nil)
+	own := a.owner.create(a.ws, nil)
+	a.endedAttemptOf(others.ID, strings.Repeat("b", 32))
+	a.endedAttemptOf(ownElsewhere.ID, strings.Repeat("c", 32))
+	a.endedAttemptOf(own.ID, strings.Repeat("d", 32))
+	a.ownerLeaves()
+	if a.attemptOf(strings.Repeat("d", 32)) != 0 {
+		t.Fatal("the leaving owner's ended attempt in the workspace they left was kept")
+	}
+	if a.attemptOf(strings.Repeat("b", 32)) != 1 {
+		t.Fatal("another member's ended attempt was removed when the owner left")
+	}
+	if a.attemptOf(strings.Repeat("c", 32)) != 1 {
+		t.Fatal("the owner's ended attempt in another workspace was removed when they left this one")
 	}
 }
