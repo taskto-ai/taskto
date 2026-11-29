@@ -1,8 +1,12 @@
 package agenttools
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -139,4 +143,69 @@ func TestSkillToolsRefuseWhatTheyDoNotTake(t *testing.T) {
 	w.status(http.StatusBadRequest, w.aliceConv, "list_skills", map[string]any{"scope": "user"})
 	w.status(http.StatusBadRequest, w.aliceConv, "read_skill", map[string]any{"name": "a", "user_id": w.bob})
 	w.status(http.StatusBadRequest, w.aliceConv, "read_skill", map[string]any{})
+}
+
+func (w *world) rawSkill(name, title, description, body string) {
+	w.t.Helper()
+	w.exec(`INSERT INTO skills (workspace_id, scope, user_id, name, title, description, body, created_by) VALUES (?, 'user', ?, ?, ?, ?, ?, ?)`,
+		w.one, w.alice, name, title, description, body, w.alice)
+}
+
+func TestListSkillsStopsBeforeTheEncodedListPassesTheResultLimit(t *testing.T) {
+	w := newWorld(t)
+	for i := range skills.MaxListed {
+		w.rawSkill(fmt.Sprintf("skill-%03d", i), strings.Repeat(`"`, skills.MaxTitle), strings.Repeat(`"`, skills.MaxDescription), "b")
+	}
+	code, raw := w.raw(w.aliceConv, "list_skills", map[string]any{})
+	if code != http.StatusOK || len(raw) > MaxResult {
+		t.Fatalf("list_skills = %d, %d bytes", code, len(raw))
+	}
+	var out struct {
+		Skills  []struct{ Name string } `json:"skills"`
+		Omitted int                     `json:"omitted"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Skills) == 0 || out.Omitted == 0 || len(out.Skills)+out.Omitted != skills.MaxListed {
+		t.Fatalf("%d listed, omitted %d", len(out.Skills), out.Omitted)
+	}
+	for i, s := range out.Skills {
+		if s.Name != fmt.Sprintf("skill-%03d", i) {
+			t.Fatalf("entry %d is %q: the order changed", i, s.Name)
+		}
+	}
+}
+
+func TestListSkillsKeepsEveryEntryWhenAmpersandsFit(t *testing.T) {
+	w := newWorld(t)
+	for i := range skills.MaxListed {
+		w.rawSkill(fmt.Sprintf("skill-%03d", i), "t", strings.Repeat("&", skills.MaxDescription), "b")
+	}
+	out := w.ok(w.aliceConv, "list_skills", map[string]any{})
+	if n := len(skillNames(out)); n != skills.MaxListed || out["omitted"] != float64(0) {
+		t.Fatalf("%d listed, omitted %v", n, out["omitted"])
+	}
+}
+
+func TestReadSkillGivesABodyOfAmpersandsWithinTheLimit(t *testing.T) {
+	w := newWorld(t)
+	body := strings.Repeat("&<>", 4000)
+	w.rawSkill("markup", "Markup", "when markup", body)
+	if got := w.ok(w.aliceConv, "read_skill", map[string]any{"name": "markup"}); got["body"] != body {
+		t.Fatalf("the body came back as %d bytes, want %d", len(fmt.Sprint(got["body"])), len(body))
+	}
+}
+
+func (w *world) raw(conv int64, tool string, args any) (int, []byte) {
+	w.t.Helper()
+	body, err := json.Marshal(args)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/tools/"+tool, bytes.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+w.capability(conv))
+	rec := httptest.NewRecorder()
+	w.tools.ServeHTTP(rec, r)
+	return rec.Code, rec.Body.Bytes()
 }

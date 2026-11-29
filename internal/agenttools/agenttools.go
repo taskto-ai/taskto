@@ -1,6 +1,7 @@
 package agenttools
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"database/sql"
@@ -264,7 +265,7 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 	if err != nil {
 		return nil, s.refusal(ctx, name, err)
 	}
-	out, err := json.Marshal(res)
+	out, err := encode(res)
 	if err != nil {
 		return nil, s.refusal(ctx, name, err)
 	}
@@ -272,6 +273,16 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 		return nil, &Refusal{Status: http.StatusRequestEntityTooLarge, Message: fmt.Sprintf("the result is over %d KiB: ask for less", MaxResult>>10)}
 	}
 	return out, nil
+}
+
+func encode(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
 type Refusal struct {

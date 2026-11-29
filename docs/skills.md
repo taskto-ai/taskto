@@ -24,8 +24,10 @@ skills. The routes are in [the API](api.md#skills).
 A skill is **text only**: no scripts, no files, no tools and no permissions. It cannot widen
 what the agent may do. It is advice in the prompt, under the same permission prompts and the same
 checks of who may read or write what as anything a person types to the agent. A skill that says
-"delete every document" makes the agent ask to delete a document, and the person says no. Where a
-skill and a person disagree, the person's own words win, as with any instruction.
+"delete every document" makes a CLI turn ask to delete a document, as it asks for any deletion, and
+the person says no. The built-in agent asks no one before `delete_doc`, so a skill that says it
+changes nothing about that: the permission is the same as without the skill. Where a skill and a
+person disagree, the person's own words win, as with any instruction.
 
 A skill's text is user content, like a document: it is never written to the server's log, and
 never to the [audit log](audit.md).
@@ -67,8 +69,9 @@ skills and the prompt stays small.
   then the spaces' (by space, then name), then the workspace's. A name is listed once: a skill of
   yours shadows one of a space or of the workspace with the same name, and a space's shadows the
   workspace's. At most 50 skills and 8 KiB; a skill that does not fit is left out whole, and is
-  still found by `list_skills` (at most 100) and by `read_skill`. The same skills give the same
-  text, so the model's prompt cache holds.
+  still found by `list_skills` (at most 100, and as many as fit the tools' 64 KiB reply once
+  encoded, in the same order, `omitted` counting the rest) and by `read_skill`. The same skills
+  give the same text, so the model's prompt cache holds.
 - **`list_skills` and `read_skill`** are tools of the agent, of MCP and of the CLI turns
   ([agent-tools.md](agent-tools.md#the-tools)). `read_skill` gives the body of the skill the index
   names, or `skill_not_found` for anything the person does not have at that moment. Both are
@@ -88,9 +91,12 @@ skills and the prompt stays small.
   The sidecar refuses an index over 8192 bytes or with control characters.
 - **CLI workers.** A fresh session starts its first prompt with the same text. A resumed session
   is told again only when the index changed: the server keeps a hash of what each session of each
-  account was told (`cli_sessions.skills_hash`). For a resumed session it is written once the worker has accepted
-  the turn, so a refused turn leaves the session to be told on the next one. A session that had to start over because the CLI lost it
-  is told again. Nothing is written to a CLI's config directory (`CLAUDE_CONFIG_DIR`,
+  account was told (`cli_sessions.skills_hash`). For a resumed session it is written only when the
+  session reports itself in the turn's events, so a turn the worker refused, or one whose CLI never
+  started, leaves the session to be told on the next one. When the person had skills and now has
+  none (all removed or turned off), the resumed session is told that, in one line, instead of
+  keeping the old index; a session never told of any skills and still with none is told nothing.
+  A session that had to start over because the CLI lost it is told again. Nothing is written to a CLI's config directory (`CLAUDE_CONFIG_DIR`,
   `CODEX_HOME`): those belong to the account and are shared by all its conversations, and each CLI
   has its own format for skills. The index is in the prompt and in no argument, environment
   variable or file.

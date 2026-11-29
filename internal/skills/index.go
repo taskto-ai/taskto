@@ -95,6 +95,9 @@ const IndexPreamble = "The person has these skills: instructions they or their t
 	"When one fits the task, read it with the read_skill tool before you act and follow it, unless the person says otherwise. " +
 	"The tool list_skills lists them all.\n"
 
+const EmptyIndexNotice = "The person has no skills now: the ones listed earlier in this conversation were removed or turned off. " +
+	"Do not read or follow them, and read_skill will not find them.\n"
+
 func (s *Store) Index(ctx context.Context, workspaceID, userID int64) string {
 	all, err := s.ForUser(ctx, workspaceID, userID)
 	if err != nil {

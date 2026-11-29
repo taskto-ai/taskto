@@ -277,6 +277,8 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
 				return nil, err
 			}
+		} else {
+			s.expectSkills(id, hash)
 		}
 	} else {
 		s.expectSkills(id, hash)
@@ -305,6 +307,8 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if !spec.Resume || told != hash {
 			spec.Prompt = withSkills(block, spec.Prompt)
 		}
+	} else if spec.Resume && told != "" {
+		spec.Prompt = withSkills(skills.EmptyIndexNotice, spec.Prompt)
 	}
 	if len(spec.Prompt) > maxPromptBytes {
 		spec.Prompt = spec.Prompt[len(spec.Prompt)-maxPromptBytes:]
@@ -316,11 +320,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		s.endTurn(id)
 		return nil, err
-	}
-	if spec.Resume {
-		if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
-			slog.ErrorContext(ctx, "cli turn: recording the skills a resumed session was told", "conversation", p.Conversation, "err", err)
-		}
 	}
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil

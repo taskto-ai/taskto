@@ -25,20 +25,33 @@ func (s *Service) listSkills(ctx context.Context, c *call, args json.RawMessage)
 		return nil, err
 	}
 	visible := skills.Visible(all)
-	omitted := 0
-	if len(visible) > skills.MaxListed {
-		omitted = len(visible) - skills.MaxListed
-		visible = visible[:skills.MaxListed]
-	}
-	out := struct {
-		Skills  []skillEntry `json:"skills"`
-		Omitted int          `json:"omitted"`
-	}{Skills: make([]skillEntry, 0, len(visible)), Omitted: omitted}
+	out := skillList{Skills: make([]skillEntry, 0, min(len(visible), skills.MaxListed))}
+	size := skillListFrame
 	for _, sk := range visible {
-		out.Skills = append(out.Skills, skillEntry{Name: sk.Name, Title: sk.Title, Description: sk.Description, Scope: sk.Scope, SpaceID: sk.SpaceID})
+		if len(out.Skills) == skills.MaxListed {
+			break
+		}
+		entry := skillEntry{Name: sk.Name, Title: sk.Title, Description: sk.Description, Scope: sk.Scope, SpaceID: sk.SpaceID}
+		raw, err := encode(entry)
+		if err != nil {
+			return nil, err
+		}
+		if size+len(raw)+1 > MaxResult {
+			break
+		}
+		size += len(raw) + 1
+		out.Skills = append(out.Skills, entry)
 	}
+	out.Omitted = len(visible) - len(out.Skills)
 	return out, nil
 }
+
+type skillList struct {
+	Skills  []skillEntry `json:"skills"`
+	Omitted int          `json:"omitted"`
+}
+
+const skillListFrame = len(`{"skills":[],"omitted":000000}`)
 
 func (s *Service) readSkill(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {

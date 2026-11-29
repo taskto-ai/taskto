@@ -166,9 +166,11 @@ A tool call is bounded at 60 s, so the tool doesn't wait for the user itself.
 
 ## Bounds
 
-Every result is at most 64 KiB of JSON (`agenttools.MaxResult`), and the sidecar reads at
-most 128 KiB of a reply:
+Every result is at most 64 KiB of JSON (`agenttools.MaxResult`), written without HTML escaping
+(`&`, `<` and `>` are one byte, not six), and the sidecar reads at most 128 KiB of a reply:
 
+- `list_skills` stops before its encoded list passes the limit, in the same order, and `omitted`
+  counts the skills it left out;
 - `read_doc` returns 32 KiB pieces, cut at a character boundary;
 - `list_cards` cuts each card's body to 500 bytes, `show_card` the body to 16 KiB and each
   comment to 2 KiB (a cut text ends in ` […cut]`); a list that still doesn't fit is

@@ -100,6 +100,7 @@ func TestAResumedSessionIsToldAgainOnlyWhenTheIndexChanged(t *testing.T) {
 			turn("t4", "fourth")
 			src.set(e.owner.id, "")
 			turn("t5", "fifth")
+			turn("t5b", "fifth again")
 			src.set(e.owner.id, indexTwo)
 			turn("t6", "sixth")
 
@@ -109,7 +110,8 @@ func TestAResumedSessionIsToldAgainOnlyWhenTheIndexChanged(t *testing.T) {
 				"second",
 				skills.IndexPreamble + indexTwo + "\nthird",
 				"fourth",
-				"fifth",
+				skills.EmptyIndexNotice + "fifth",
+				"fifth again",
 				skills.IndexPreamble + indexTwo + "\nsixth",
 			}
 			if len(prompts) != len(want) {
@@ -231,5 +233,40 @@ func TestAVeryLongPromptStillStartsWithTheIndex(t *testing.T) {
 	prompt := spy.specs[0].Prompt
 	if len(prompt) > maxPromptBytes || !strings.HasPrefix(prompt, skills.IndexPreamble+indexTwo) || !strings.HasSuffix(prompt, "the end") {
 		t.Fatalf("a prompt of %d bytes, starting %q", len(prompt), prompt[:40])
+	}
+}
+
+type mute struct{ Worker }
+
+func (m mute) StartTurn(spec cliworker.TurnSpec) (Turn, bool, error) {
+	return &mutedTurn{spec: spec}, false, nil
+}
+
+type mutedTurn struct{ spec cliworker.TurnSpec }
+
+func (m *mutedTurn) Spec() cliworker.TurnSpec { return m.spec }
+func (m *mutedTurn) Over() bool               { return true }
+func (m *mutedTurn) Wait(_ context.Context, after int) ([]cliworker.Event, bool, error) {
+	if after >= 1 {
+		return nil, true, nil
+	}
+	return []cliworker.Event{{Seq: 1, Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: "the CLI did not start"}}, true, nil
+}
+
+func TestAResumedSessionIsToldAgainWhenItNeverReportedItself(t *testing.T) {
+	e := newToolsEnv(t)
+	e.owner.connect(cliworker.Claude)
+	e.withSkills(map[int64]string{e.owner.id: indexOne})
+	conv := e.conversation(e.owner)
+	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
+	e.svc.skillIndex = func(context.Context, int64, int64) string { return indexTwo }
+	sw := e.swappable()
+	sw.use(mute{LocalWorker(e.worker)})
+	e.post(conv, "/cli/turn", turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "second"})
+	sw.use(LocalWorker(e.worker))
+	e.turn(conv, turnBody{Turn: "t3", CLI: "claude", Model: "default", Prompt: "third"})
+	prompts := e.prompts(e.owner, cliworker.Claude)
+	if len(prompts) != 2 || prompts[1] != skills.IndexPreamble+indexTwo+"\nthird" {
+		t.Fatalf("prompts = %q", prompts)
 	}
 }
