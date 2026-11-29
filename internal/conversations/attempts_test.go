@@ -217,6 +217,23 @@ func TestAContinueAdmittedAfterTheWatchWouldHaveEndedIsSettledByTheJobAfterARest
 	a.recordedOnce()
 }
 
+func TestAContinueAnsweredWith500AfterItWasAdmittedIsAnsweredFromItsAttempt(t *testing.T) {
+	a := newAttemptEnv(t)
+	a.rt.lostAnswer = true
+	a.rt.lostWith = &agentrt.StatusError{Code: http.StatusInternalServerError, Message: "internal error"}
+	a.replyLands()
+	started := time.Now()
+	rec := a.continueOnBackup()
+	if rec.code != http.StatusAccepted {
+		t.Fatalf("a continue answered 500 after it was admitted answered %d %s, want 202", rec.code, rec.body)
+	}
+	if took, least := time.Since(started), a.svc.admitLimit+a.svc.admitMargin; took < least {
+		t.Fatalf("answered after %v, before the admit-by time and its margin (%v)", took, least)
+	}
+	waitFor(t, "the continue to settle", func() bool { return slices.Equal(a.states(), []string{attemptSettled}) })
+	a.recordedOnce()
+}
+
 func TestAModelChangedAfterTheCommitDoesNotHideAnAdmittedContinue(t *testing.T) {
 	a := newAttemptEnv(t)
 	a.rt.lostAnswer = true

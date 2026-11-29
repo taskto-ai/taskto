@@ -68,6 +68,7 @@ type fakeRuntime struct {
 
 	attempts    map[string]int64
 	lostAnswer  bool
+	lostWith    error
 	attemptErr  error
 	onAttempt   func()
 	attemptReqs []string
@@ -198,6 +199,9 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, 
 	}
 	sub, admitted, err := f.admitContinue(conv, attempt, revision, by, model, after)
 	if err == nil && f.lostAnswer {
+		if f.lostWith != nil {
+			return 0, agentrt.ModelRef{}, f.lostWith
+		}
 		return 0, agentrt.ModelRef{}, errors.New("connection reset")
 	}
 	return sub, admitted, err

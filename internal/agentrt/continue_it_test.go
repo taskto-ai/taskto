@@ -542,7 +542,8 @@ func entriesJSON(t *testing.T, c *Client, conv int64) string {
 func TestAContinueThatCommitsLateCannotChangeTheModelAMentionSwitched(t *testing.T) {
 	for name, mentioned := range map[string]ModelRef{"another model": mentionedModel, "the model already in use": scriptModel} {
 		t.Run(name, func(t *testing.T) {
-			s := startSidecar(t, append(threeScriptModels(t), "TASKTO_AGENT_TEST_CONTINUE_PAUSE_MS=1500")...)
+			gate := filepath.Join(t.TempDir(), "gate")
+			s := startSidecar(t, append(threeScriptModels(t), "TASKTO_AGENT_TEST_CONTINUE_GATE="+gate)...)
 			ctx := ctxFor(t)
 			conv := failedConversation(t, s)
 			after := lastEntryID(t, s.client, conv)
@@ -557,6 +558,9 @@ func TestAContinueThatCommitsLateCannotChangeTheModelAMentionSwitched(t *testing
 			switched, err := s.client.SetModel(ctx, conv, read, mentioned)
 			if err != nil {
 				t.Fatalf("the mention's switch: %v", err)
+			}
+			if err := os.WriteFile(gate, nil, 0o600); err != nil {
+				t.Fatal(err)
 			}
 			if err := <-late; conflictReason(err) != "model_changed" {
 				t.Fatalf("the continue that committed after the mention's switch: err = %v, want a 409 with reason model_changed", err)
@@ -687,10 +691,14 @@ func TestARequestPastItsAdmitByTimeAdmitsNothing(t *testing.T) {
 	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel || got.Revision != read {
 		t.Fatalf("the model is %+v, %v; want script at revision %d", got, err, read)
 	}
-	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, backupModel, after)
-	if err != nil {
+	var admitted struct {
+		SubmissionID int64 `json:"submissionId"`
+	}
+	body := map[string]any{"model": backupModel, "afterEntry": after, "expectRevision": read, "attemptId": freshAttempt()}
+	if err := s.client.do(ctx, http.MethodPost, path+"/continue", body, &admitted); err != nil {
 		t.Fatalf("a continue with no admit-by time: %v", err)
 	}
+	sub := admitted.SubmissionID
 	if settled, err := s.client.Wait(ctx, sub); err != nil || settled.Status != "done" {
 		t.Fatalf("the continue settled %+v, %v", settled, err)
 	}
