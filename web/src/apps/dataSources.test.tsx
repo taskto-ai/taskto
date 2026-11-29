@@ -121,6 +121,25 @@ test('a publisher asks for the approval of the contract hash they read, and publ
   expect(screen.queryByRole('button', { name: 'Ask an admin to approve' })).toBeNull()
 })
 
+test('a second click on the request while the first is out sends no second request', async () => {
+  let answer: () => void = () => {}
+  const calls = fakeFetch({
+    'GET /api/x/data-sources': status(slot()),
+    'POST /api/x/data-sources/usage/request': () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ body: { id: 4, contract_hash: hash } })
+      }),
+  })
+  panel(appOf())
+  const ask = await screen.findByRole('button', { name: 'Ask an admin to approve' })
+  fireEvent.click(ask)
+  fireEvent.click(ask)
+  fireEvent.click(ask)
+  answer()
+  await waitFor(() => expect(reads(calls)).toBeGreaterThan(1))
+  expect(sent(calls, 'POST', '/api/x/data-sources/usage/request')).toHaveLength(1)
+})
+
 test('an approved slot gives the usual publish back', async () => {
   fakeFetch({ 'GET /api/x/data-sources': status(slot({ status: 'approved', approval_id: 4 })) })
   panel(appOf())
