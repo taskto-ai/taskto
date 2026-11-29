@@ -35,6 +35,7 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 )
@@ -54,6 +55,7 @@ type Options struct {
 	Tools            *agenttools.Service
 	CLIAccounts      *cliaccounts.Service
 	Dictation        *dictation.Service
+	Speech           *speech.Service
 	Integrations     *integrations.Service
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
@@ -181,6 +183,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Dictation != nil {
 		opts.Dictation.Routes(mux, accounts, spaces)
+	}
+	if opts.Speech != nil {
+		opts.Speech.Routes(mux, accounts)
 	}
 	if opts.Integrations != nil {
 		opts.Integrations.Routes(mux, accounts, spaces)

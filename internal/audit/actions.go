@@ -64,6 +64,7 @@ const (
 	SearchEmbeddingsChanged  = "search_embeddings_changed"
 	SearchConsentChanged     = "search_consent_changed"
 	DictationSettingsChanged = "dictation_settings_changed"
+	SpeechSettingsChanged    = "speech_settings_changed"
 
 	IntegrationCreated        = "integration_created"
 	IntegrationUpdated        = "integration_updated"

@@ -5329,6 +5329,58 @@ workspace has no engine or the local model isn't downloaded yet (call `warm`); `
 the engine fails (the server log has the details, never the reply); `504` when it takes
 over 5 minutes.
 
+## Spoken replies
+
+Text to speech for the agent's replies ([speech.md](speech.md)). The workspace's **engine** is
+`local` (the default, the server's own voice, not available yet: it answers `speech_local_off`),
+`api` (a hosted OpenAI-compatible `POST {base_url}/audio/speech`, used only when an admin picks
+it) or `off`.
+
+### `GET /api/workspaces/{workspace}/speech`
+
+Any member. The engine in use now (`""` when there is none, with `reason`, `reason_code` and
+), and the settings:
+
+```json
+{
+  "engine": "api",
+  "settings": {
+    "engine": "api",
+    "api": {"base_url": "https://api.openai.com/v1", "model": "tts-1", "voice": "alloy", "api_key": "set"},
+    "updated_at": "…"
+  }
+}
+```
+
+The key is `"set"` or `"not set"`, never the key.
+
+### `PATCH /api/workspaces/{workspace}/speech`
+
+Admins only; audited as `speech_settings_changed`. Every field is optional: `engine` (`local`,
+`api`, `off`; `local` is refused while the server has no local voice, unless it is already the
+engine), and `api` with `base_url`, `model`, `voice` and `api_key` (`null` removes it). The base
+URL is checked like a provider account's and against the egress policy; changing its host
+needs `api_key` sent again (`400` `speech_key_required`). A model or voice that is empty or over
+100 printable characters is `400` `speech_name_invalid`. Answers like
+the `GET`.
+
+### `POST /api/workspaces/{workspace}/speech/synthesis`
+
+Any member who can read the conversation. The body names a reply and never carries text:
+
+```json
+{"conversation": 12, "entry": 34, "index": 0, "language": "pt-BR"}
+```
+
+`entry` is the conversation entry's ID and `index` the message's place in it (the two halves
+of a message's key in the web app, `34.0`); `language` is optional and defaults to the person's
+own. The answer is `200 audio/wav`. Errors: `404` `conversation_not_found` (not
+yours to read, or in another workspace), `404` `speech_reply_not_found` (not an agent reply
+with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
+reply changed while the voice was made), `429` `speech_busy` (one per person) or
+`speech_server_busy` (4 at once), `503` `speech_off`, `speech_local_off` or `agent_off`,
+`502` `speech_failed` or `egress_refused`, `504` `speech_timeout`.
+
 ## Outgoing email
 
 The server's outgoing email ([install.md](install.md#email)) is one SMTP server for the whole
