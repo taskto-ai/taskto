@@ -327,6 +327,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
 | `conversation_busy` | 409 | The conversation is working: a continue is only for an idle one. Also, a message that names an agent is still changing the conversation's model, so `PUT …/model` gave up waiting for it (a few seconds), and nothing changed. |
 | `conversation_moved` | 409 | The conversation has entries after the one the continue was for: it was already continued, or changed meanwhile. |
+| `conversation_queued` | 409 | A message was sent while the failed reply was still being worked on, and it is waiting behind it: a continue would answer that message instead of retrying the failed one, so nothing is started and the message keeps its place. The next message placed in the conversation starts the queued messages' own turns first, each answered separately, and then gets its own reply. A conversation that is working answers `conversation_busy` instead, with or without a message queued. |
 | `model_unavailable` | 409 | The caller can't run that model now: a CLI whose account isn't connected, or that the member's account mode leaves no account for. |
 | `agent_off` | 503 | The agent runtime is off: the server runs without `-agent`. |
 | `agent_not_ready` | 503 | The agent runtime is starting or restarting; `Retry-After` says when to try again. |
@@ -446,6 +447,13 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `notification_email_verification_invalid` | 400 | The link that confirms the caller's email address is unknown, used, expired, replaced by a newer one, or for an address the caller no longer has. |
 | `notification_email_verification_too_soon` | 429 | A confirmation link was sent to the caller a moment ago (`Retry-After`; `seconds` says how long to wait). |
 | `notification_email_verification_unavailable` | 502 | The confirmation email couldn't be sent; another may be asked for at once. |
+| `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
+| `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
+| `skill_name_taken` | 409 | The owner has a skill of that name already. |
+| `skill_title_length` | 400 | A skill's `title` isn't 1 to `max` characters on one line. |
+| `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
+| `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
+| `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
 
 ### Sessions
 
@@ -1395,7 +1403,9 @@ app's button does both: it posts, then goes to the address.
 | `boards/<id>-<name>.json`, `boards/<id>-<name>.md` | Each board of the private space, archived ones too (the personal board): the board and its cards (all columns, archived cards too, in the order of their IDs), each with its thread of comments. The JSON is `{"board": {…}, "cards": [{…card as the API gives it…, "comments": […]}]}`, exactly what `GET …/cards/{card}` answers. The Markdown is the same, for reading: a heading per card, with its column, details, body and comments. The two files are read one after the other, so a card edited between them can differ in them. |
 | `conversations/<id>-<title>.json` | Each conversation the caller owns **in this workspace**, archived ones too: `{"conversation": {…as the conversations API gives it…}, "entries": […], "transcript": "complete"}`. The entries are the agent runtime's, oldest first, in the shape the web app draws, as `GET …/conversations/{conversation}/entries` pages them, as the history was when its export began. If the agent runtime is off, no longer has the conversation or stops answering (each read waits at most 30 seconds), `transcript` is `"unavailable"` (`entries` empty) or `"incomplete"` (the entries read before it stopped), and the manifest says so. |
 | `apps/<id>-<name>.json` | Each app of the private space, offline ones too: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "records": […]}`. The records are the live ones (not deleted), as the agent's `list_app_rows` tool gives them (each field by name, with `id` and `revision`). An attachment field holds each photo's metadata, not its bytes; the app's definition isn't included (copy the app, or see [templates](templates.md)). |
-| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, apps, records}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
+| `desks/<id>-main.json` | Each [desk](#desks) the caller has in **this workspace** (today the main desk, once it has been saved): `{"id", "name", "layout", "version", "updated_at"}`, exactly what `GET …/desks/{desk}` answers. A layout holds only route paths and ids; the pages it names are exported (or not) by their own sections. Nobody else's desk, and none of the caller's in another workspace. |
+| `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
+| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, skills}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
 
 **The scope is where a thing is now, and who owns a conversation.** The documents, boards and
 apps are those in the caller's private space at the moment each is read, so an app or a document
@@ -1589,6 +1599,58 @@ Admin only. `{"role": "viewer"}`. `204`; `404` if the user isn't a member of the
 Admin only. Removes the member from the space; their access ends with their next request.
 `204`; `404` if the user isn't a member of the space.
 
+## Skills
+
+A **skill** is a named, described set of instructions that people teach the agent once and reuse
+([docs/skills.md](skills.md): what a skill is and is not, who may manage which). It is text only,
+advice in the agent's prompt that adds no permission. These routes store and manage skills; they
+take a session only (`403 token_refused` with an access token), and a skill's text is never in a
+log or in the [audit log](audit.md).
+
+A skill, as every route below answers it:
+
+```json
+{"id": 7, "scope": "space", "space_id": 3, "name": "quote-writer", "title": "How we write a quote",
+ "description": "Use when someone asks for a quote or an estimate.", "body": "# Quotes\n…",
+ "enabled": true, "origin": "", "updated_at": "2026-11-27T10:00:00.000Z"}
+```
+
+`scope` is `user`, `space` or `workspace`; `space_id` is there for a space's skills only. `name`
+is a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens, and unique per
+owner (a person, a space, the workspace); `title` is 1 to 100 characters and `description` 1 to 300,
+each on one line (no line break of any kind, such as a line or paragraph separator, anywhere in the field, at its start or end included; only spaces and tabs are trimmed from the ends); `body` is Markdown of 1 byte to 32 KiB. A request
+body is read up to the size a valid skill takes when every character is written as a JSON escape (about 200 KiB); a bigger one is `400 invalid_json`. `origin` is `""` for a skill written
+here. An owner holds at most 200 skills. A list is `{"skills": [...]}`, by `name`.
+
+The same four routes exist for each owner:
+
+| Owner | Routes | Who |
+|---|---|---|
+| a person | `/api/me/workspaces/{workspace}/skills` | any member, for their own: another person's skill is `404 skill_not_found`, an admin's included |
+| a shared space | `/api/workspaces/{workspace}/spaces/{space}/skills` | anyone who can read the space lists them; creating, changing and deleting need write access (`403 space_read_only`, `403 space_archived`); `404 space_not_found` for a space the caller can't read, a private space, or one of another workspace |
+| the workspace | `/api/workspaces/{workspace}/skills` | any member lists them; creating, changing and deleting are an admin's (`403 admin_only`) |
+
+- `GET …/skills` lists the owner's skills. Those who only use a space's or the workspace's skills
+  get the enabled ones; those who manage them get all. Who the caller is, whether they are still a
+  member (`404 workspace_not_found` otherwise) and whether they may read or manage the owner are
+  read again when the request is served, in the same transaction as the list or the change, so a
+  removal, a disabling or a demotion that commits after the request was admitted is honoured. A
+  list is read from one database snapshot taken when that check is made: a change committed after
+  it is not in the answer, and one committed before it is.
+- `POST …/skills` with `{"name", "title", "description", "body", "enabled"}` (`enabled` is
+  optional and defaults to `true`; other fields are `400 invalid_json`) answers `201` with the
+  skill; `409 skill_name_taken` or `409 too_many_skills`.
+- `PATCH …/skills/{skill}` with any of `name`, `title`, `description`, `body` and `enabled`
+  answers `200` with the skill; an empty object is `400 bad_request`. A skill never changes
+  owner.
+- `DELETE …/skills/{skill}` answers `204`.
+
+A skill is found by its id **and** its owner in the path: the id of another owner's skill, or of
+one in another workspace or space, is `404 skill_not_found`.
+
+A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
+`skill_removed` on the audit log; a person's own skills record nothing.
+
 ## Audit log
 
 ### `GET /api/workspaces/{workspace}/audit`
@@ -1606,7 +1668,7 @@ Query, all optional:
 |---|---|
 | `action` | one action code, such as `member_removed` ([the list](audit.md#what-is-recorded)) |
 | `actor` | the id of the user who did it |
-| `target_type` | `user`, `workspace`, `invite`, `space`, `access_token`, `provider_account` or `shared_cli_account` |
+| `target_type` | `user`, `workspace`, `invite`, `space`, `access_token`, `provider_account`, `shared_cli_account`, `integration`, `app_integration_approval` or `skill` |
 | `from`, `to` | RFC 3339 times in the years 1000 to 9999; `from` is included, `to` is not |
 | `limit` | the page size, 1 to 200; 50 if omitted |
 | `cursor` | the `next` of the previous page |
@@ -1631,8 +1693,8 @@ An unknown action or target type, or a malformed value, is `400 bad_request`; a 
 are added. The names are read when the log is, not when the event was recorded, and only for
 what belongs to the workspace: `actor` and `target_user` are the user while they are a member
 of it (otherwise `null`, and `actor_id` and `target_id` still say who), and `target_name` is the
-name of the workspace, a shared space, a provider account or a shared CLI account the event is
-about, if it still exists (matched by its id **and** creation time, since ids are reused;
+name of the workspace, a shared space, a provider account, a shared CLI account or an integration the event is
+about, or if it still exists (matched by its id **and** creation time, since ids are reused;
 `null` otherwise). An access token's or an invite's name is never resolved. `details` are the
 facts the action declares, never free text.
 
@@ -2227,7 +2289,9 @@ Both routes also take an access token.
 ### `GET /api/workspaces/{workspace}/search/palette`
 
 Any workspace member with a session. Access tokens are not accepted. Query: required `q`
-(up to 500 bytes) and optional `limit` (5 by default, at most 10). Returns matching spaces,
+(up to 500 bytes) and optional `limit` (5 when it is left out; when it is given it must be a whole number
+from 1 to 10, and an empty, malformed or out-of-range one is refused with `400 bad_request`
+and the message `limit must be a number from 1 to 10`). Returns matching spaces,
 apps, boards, documents, cards, records and the caller's own conversations in one reply.
 Name matches ignore case and accents, rank names that start with the query first, then
 shorter names. Private space labels are supplied by the web app and are not searched here.
@@ -2250,7 +2314,11 @@ still catching up.
 }
 ```
 
-Each kind is limited independently by `limit`; document, card, record and conversation
+Each kind is limited independently by `limit`. A place is counted only if the caller still
+reads it when the places are read again: the spaces and app roles are read again in one
+snapshot before the cut, so a page is full whenever enough readable places match. The
+palette's later searches (documents, cards, records and conversations) run after that
+read and make their own checks; a place is not checked again when the reply is written. Document, card, record and conversation
 results use the same access checks as their individual search routes.
 
 ### Searching conversations
@@ -3147,7 +3215,7 @@ saying what is wrong) unless:
   (`internal/apps/catalog.go`): A2UI's basic catalog without `Image`, `Video`,
   `AudioPlayer` and the `openUrl` function (an app is shared, and a picture from
   elsewhere would tell that server who opens it, and could carry the app's data in its
-  address), plus `Stat` (a labelled value), `Table` (a sortable table of the records, below), `Markdown` (formatted text from a literal or a
+  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Markdown` (formatted text from a literal or a
   binding, drawn by the web app's own renderer, which never makes HTML: links show as text
   and are never followed, and images show as links, so an app opens nothing outside),
   `Show` (draws its child while a rule holds,
@@ -3177,6 +3245,20 @@ saying what is wrong) unless:
   that the server sends to a client carries its field's `type`, added to the surface only, never
   stored in the definition. `app_catalog` describes `Table` and the two kinds of prop it
   introduces: a field's name of given types and an action's name of given kinds.
+- **Chart** draws one value of the data model as a line, bar or area chart: `{"id", "component": "Chart", "data": {"path": "/<series name>"}, "label", "variant"?, "stacked"?, "unit"?}`.
+  `data` is the binding of a declared series (`series`, above; or any value of its shape: `{"x": [{"key", "label"}], "series": [{"key", "label", "values"}]}`); `label` is the chart's name, shown as its
+  caption and read by screen readers; `variant` is `line` (the default), `bar` or `area`; `stacked`
+  puts each series of a bar or area chart on top of the one before it (a running total, a missing
+  value adding nothing); `unit` is text that follows the numbers. The chart is plain SVG drawn by the
+  web app and has no prop for a colour, a link or a picture: it loads and runs nothing, and what it
+  shows from the data (labels, keys, the unit) is text only. Only the first six series are
+  drawn, in the label colours of the theme, with a legend; a missing, malformed or empty value draws
+  "No data yet". Every number is also in a table that only screen readers reach, with every series
+  (up to 24) and up to 120 points; a value that is not a number, or is beyond 10^15, is a gap in the
+  drawing and a dash in the table. The server's own keys are translated or formatted for the
+  viewer: `true` and `false` as yes and no, `other` as "Other", and day, week and month keys as
+  dates. The plot reads left to right in every language. `app_catalog` describes `Chart` and how
+  to feed it.
 - **Icons**: an `Icon`'s `name` is `{"svgPath": "<path data>"}`, A2UI's own form, and a path is
   the way to give an icon: one SVG path, drawn on a fixed 24 by 24 view box (`0 0 24 24`) and
   filled in the text's colour (nonzero fill). It is written by a model or by whoever edits the app
@@ -4509,7 +4591,15 @@ folder (`3%3Afolder%2Fnotes.md`) is allowed: after the `<space>:` prefix every f
 in the decoded path must be non-empty and neither `.` nor `..`, so a leading, trailing or doubled
 slash and `..` are refused. Unknown fields, other workspace paths, malformed layouts, and layouts
 larger than 32 KiB, as sent or as stored, are refused; invalid layouts return `400` with code
-`desk_invalid` and a closed `reason` code.
+`desk_invalid` and a closed `reason` code: `active`, `focus`, `invalid_group`, `invalid_id`,
+`invalid_json`, `invalid_node`, `invalid_path`, `invalid_sizes`, `invalid_split`, `too_deep`,
+`too_large`, `too_many_groups`, `too_many_tabs` or `version`. The web app shows each in the
+person's language.
+
+The 32 KiB is the layout's own size: a layout of exactly 32 KiB is accepted, one byte more is
+`desk_invalid` with `too_large`. The request's body, which wraps the layout in `version` and
+`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`. A save by id
+answers with the desk its own write stored.
 
 ## Integrations
 
@@ -5676,13 +5766,16 @@ conversation's content`) on those routes. The server logs it, and an operator ca
 A conversation as the API shows it:
 
 ```json
-{"id": 7, "workspace_id": 1, "title": "Plans", "archived_at": null, "created_at": "…", "updated_at": "…", "cli_permissions": "ask"}
+{"id": 7, "workspace_id": 1, "title": "Plans", "archived_at": null, "created_at": "…", "updated_at": "…", "cli_permissions": "ask", "origin": null}
 ```
 
 - `title`: up to 200 printable characters, trimmed; may be empty.
 - `archived_at`: when the owner archived it, or `null`. An archived conversation can be read
   and streamed, but not sent to or switched to another model (`409`) until it is unarchived.
 - `updated_at`: the last rename, archive or message.
+- `origin`: `null` for a conversation someone started themselves; for one the server
+  started, it identifies whether an app or routine started it and the relevant space, app or
+  routine IDs. The deduplication key stays private.
 - `cli_permissions`: on a CLI worker, `ask` (the default: the CLI asks the owner before it
   runs a command, edits a file or fetches a page) or `allow_all` (nothing asks). See
   [Permission questions](#permission-questions) and [agent-safety.md](agent-safety.md).
@@ -5855,7 +5948,7 @@ that is not a private note, as the caller saw it: the failed reply the caller is
 answer arrives through the events stream. The run keeps that model until it ends: a `PUT …/model` meanwhile is refused with `409 conversation_busy`, a CLI turn of the run is refused when its account choice no longer runs that model, and it is not moved to another account by a usage limit. Only the conversation's owner, and only while the
 conversation is idle: `409 conversation_busy` while it works (a continue never queues, and a
 refused one leaves the running work's model alone), `409 conversation_moved` when the conversation
-has entries other than notes after `after_entry`, or an earlier continue already took that entry, even one that added nothing, such as one that was stopped (nothing is started), `409 model_unavailable` for a model that `continue-models` doesn't
+has entries other than notes after `after_entry`, or an earlier continue already took that entry, even one that added nothing, such as one that was stopped (nothing is started), `409 conversation_queued` while the conversation is idle and a message sent during the failed reply is still queued behind it (a continue would answer that message and not retry the failed one; it stays queued and nothing is started, and the next message placed answers the queued ones first, each in its own turn, then gets its own reply; a working conversation is `conversation_busy` first), `409 model_unavailable` for a model that `continue-models` doesn't
 offer now, `400` for a missing or malformed body or a model the caller may not use, `409
 conversation_archived` for an archived one, `404` for one the caller doesn't own or that doesn't
 exist. The archive is checked again, under a lock an archiving request takes too (a request that is cancelled stops waiting for it), immediately before the request goes to the agent runtime, so no archive finishes between the check and the run's start. The web app offers it, with the models of `continue-models`, on a failed last
