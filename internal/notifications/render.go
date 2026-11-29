@@ -126,7 +126,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		return map[string]string{"app": text.App, "title": text.Title},
 			Target{Section: "apps", Item: strconv.FormatInt(n.ref.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
-	case KindAppEffectFailed:
+	case KindAppEffectFailed, KindAppScheduleFailed:
 		sp, acc, name, err := r.access.AppNamed(ctx, r.userID, n.ref.Space, n.ref.App)
 		if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrAppNotFound) {
 			return nil, Target{}, false, nil

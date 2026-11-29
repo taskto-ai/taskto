@@ -2864,6 +2864,12 @@
     "agentWorking": "The agent is working.",
     "agentReplied": "The agent replied.",
     "mentionAgent": "Hand this conversation to an agent",
+    "attached": "Attached: {title}",
+    "attachedLabel": "Conversations attached to this message",
+    "linkSkipped": {
+      "unavailable": "The agent didn’t get the linked conversation {ids}: it can’t be read, or it has no text.",
+      "too_large": "The agent didn’t get the linked conversation {ids}: the message or the linked conversations are too long."
+    },
     "agentChip": "This conversation was handed to {agent}",
     "agentWorkingLive": "The agent is working…",
     "loadEarlier": "Load earlier messages",
@@ -3347,6 +3353,7 @@
       "card_mention": "You were mentioned in a comment on a card: {title}",
       "app_effect_failed": "An action in {app} didn't finish and needs you to retry it",
       "app_reminder": "Reminder from {app}: {title}",
+      "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "changed": "Something changed. Open it to see what you can still see."
     },
@@ -3358,6 +3365,7 @@
       "card_mention": "You were mentioned in a comment",
       "app_effect_failed": "An app action needs your attention",
       "app_reminder": "A reminder from one of your apps",
+      "app_schedule_failed": "A scheduled app action needs your attention",
       "integration_event": "A payment needs an admin",
       "changed": "Something changed"
     },
@@ -3393,7 +3401,8 @@
         "card_due": "A card of yours is due",
         "card_overdue": "A card of yours is overdue",
         "app_effect_failed": "An app action needs your attention",
-        "app_reminder": "A reminder from one of your apps"
+        "app_reminder": "A reminder from one of your apps",
+        "app_schedule_failed": "A scheduled app action needs your attention"
       },
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",

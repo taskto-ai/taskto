@@ -20,7 +20,7 @@ const ProtocolVersion = "v0.9"
 
 const CatalogID = "https://taskto.ai/catalogs/apps/v1.json"
 
-const DefinitionVersion = 3
+const DefinitionVersion = 4
 
 const firstVersion = 1
 
@@ -40,6 +40,7 @@ type Definition struct {
 	Contributions     *Contributions             `json:"contributions,omitempty"`
 	Integrations      map[string]IntegrationSlot `json:"integrations,omitempty"`
 	Reminders         []Reminder                 `json:"reminders,omitempty"`
+	Schedules         map[string]Schedule        `json:"schedules,omitempty"`
 }
 
 type Collection struct {
@@ -154,7 +155,9 @@ func invalidAs(code apierr.Code, params apierr.Params, format string, args ...an
 	return &invalidError{msg: fmt.Sprintf(format, args...), code: code, params: params}
 }
 
-func (d Definition) Check() (Definition, error) {
+func (d Definition) Check() (Definition, error) { return d.check(true) }
+
+func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if d.DefinitionVersion == 0 {
 		d.DefinitionVersion = DefinitionVersion
 	}
@@ -446,6 +449,16 @@ func (d Definition) Check() (Definition, error) {
 		return Definition{}, invalidf("definition_version %d can't use reminders: they are for version %d (leave definition_version out for the current one)",
 			d.DefinitionVersion, remindersVersion)
 	}
+	if out.Schedules, err = d.checkSchedules(out, dateOfNextRun); err != nil {
+		return Definition{}, err
+	}
+	if len(out.Schedules) > 0 {
+		if d.DefinitionVersion < schedulesVersion {
+			return Definition{}, invalidf("definition_version %d can't use schedules: they are for version %d (leave definition_version out for the current one)",
+				d.DefinitionVersion, schedulesVersion)
+		}
+		out.Requires = mergeSorted(out.Requires, []string{SchedulesCapability})
+	}
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return Definition{}, err
@@ -520,6 +533,7 @@ type ClientAction struct {
 	ExpectedRevision  *int64         `json:"expectedRevision,omitempty"`
 	Operation         string         `json:"operation,omitempty"`
 	Exact             bool           `json:"-"`
+	occurrence        string
 }
 
 type Message map[string]any

@@ -246,6 +246,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := appSvc.EnableReminders(scheduler); err != nil {
 		return err
 	}
+	if err := appSvc.EnableSchedules(scheduler); err != nil {
+		return err
+	}
 	stopEffects := appSvc.StartOutbox(ctx)
 	defer stopEffects()
 	notifier, err := notifications.New(ctx, sqlDB, spaces, notifications.Options{Key: key, Contact: cfg.PushContact, Mail: mailer, PublicURL: cfg.PublicURL})
@@ -296,6 +299,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
 	if cfg.Agent {

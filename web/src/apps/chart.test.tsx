@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
-import { INTER_ADVANCE_EM, INTER_STRING_PX } from '../test/interWidths'
+import { INTER_ADVANCE_EM, INTER_LATIN_EM, INTER_STRING_PX } from '../test/interWidths'
 import { AppView } from './AppView'
 import { ChartApi } from './Chart'
 import { APPS_CATALOG_ID, DEFINITION_VERSION } from './catalog'
@@ -12,6 +12,7 @@ import {
   axisPicks,
   type ChartLine,
   chartScale,
+  fitName,
   labelWidth,
   MAX_POINTS,
   MAX_SERIES_LISTED,
@@ -582,6 +583,27 @@ describe('the numbers behind the picture', () => {
     expect(labelWidth('日')).toBeGreaterThanOrEqual(TICK_SIZE)
   })
 
+  test('a letter is never drawn narrower than Inter draws it, accents and all', () => {
+    for (const [chars, em] of INTER_LATIN_EM) {
+      for (const ch of chars)
+        expect(labelWidth(ch), `${ch} U+${ch.codePointAt(0)?.toString(16)}`).toBeGreaterThanOrEqual(em * TICK_SIZE)
+    }
+    expect(labelWidth('\u0174')).toBeGreaterThanOrEqual(0.985 * TICK_SIZE)
+    expect(labelWidth('W\u0302')).toBeGreaterThanOrEqual(0.985 * TICK_SIZE)
+    expect(labelWidth('\u01F1')).toBeGreaterThanOrEqual(1.35 * TICK_SIZE)
+  })
+
+  test('a name is cut to the room it has, and says so', () => {
+    expect(fitName('Marketing', 200)).toBe('Marketing')
+    const cut = fitName('WWWWWWWWWWWWWW', 60)
+    expect(cut.endsWith('…')).toBe(true)
+    expect(labelWidth(cut)).toBeLessThanOrEqual(60)
+    expect(labelWidth(fitName('WWWWWWWWWWWWWW', 61))).toBeLessThanOrEqual(61)
+    expect(fitName('Quarterly review…', labelWidth('Quarterly…'))).toBe('Quarterly…')
+    expect(fitName('WWWW', labelWidth('…') - 1)).toBe('')
+    expect(fitName('', 0)).toBe('')
+  })
+
   test('reading takes only own properties and keeps the series in step with the points', () => {
     const inherited = Object.create({ x: stages.x, series: stages.series })
     expect(readChart(inherited)).toBeNull()
@@ -609,8 +631,17 @@ describe('the numbers behind the picture', () => {
 const AXIS_NAME_Y = '174'
 const CAPTION_SIZE = 12
 
+const MEASURED_EM = new Map<string, number>([
+  ...Object.entries(INTER_ADVANCE_EM),
+  ...INTER_LATIN_EM.flatMap(([chars, em]) => Array.from(chars, (c): [string, number] => [c, em])),
+])
+
 function inter(text: string): number {
-  return Array.from(text).reduce((sum, ch) => sum + INTER_ADVANCE_EM[ch] * CAPTION_SIZE, 0)
+  return Array.from(text).reduce((sum, ch) => {
+    const em = MEASURED_EM.get(ch)
+    if (em === undefined) throw new Error(`no measured width for ${ch}`)
+    return sum + em * CAPTION_SIZE
+  }, 0)
 }
 
 function reach(text: Element): [number, number] {
@@ -701,6 +732,67 @@ describe('what is drawn stays apart and inside, as Inter sets it', () => {
     for (const r of rects) {
       expect(r.from).toBeGreaterThanOrEqual(left)
       expect(r.to).toBeLessThanOrEqual(312)
+    }
+  })
+
+  test('an axis name stays inside the picture when the tick margin grows', async () => {
+    const huge = [1e15, -1e15]
+    for (const variant of ['bar', 'line', 'area']) {
+      for (const labels of [
+        ['WWWWWWWWWWWWWW', 'Z'],
+        ['Z', 'WWWWWWWWWWWWWW'],
+        ['WWWWWWWWWWWWWW', 'WWWWWWWWWWWWWW', 'WWWWWWWWWWWWWW'],
+      ]) {
+        const values = labels.map((_, i) => huge[i % 2])
+        await drawn({ variant }, { by_stage: { x: points(labels).x, series: [{ key: '', label: '', values }] } })
+        const where = `${variant} ${labels.join('|')}`
+        const names = axisNames()
+        expect(names.length, where).toBeGreaterThan(0)
+        for (const name of names) {
+          const [from, to] = reach(name)
+          expect(from, where).toBeGreaterThanOrEqual(0)
+          expect(to, where).toBeLessThanOrEqual(320)
+        }
+        cleanup()
+      }
+    }
+  })
+
+  test('a name that has to be cut keeps its start and ends in an ellipsis', async () => {
+    await drawn(
+      { variant: 'bar' },
+      { by_stage: { x: points(['WWWWWWWWWWWWWW', 'Z']).x, series: [{ key: '', label: '', values: [1e15, -1e15] }] } },
+    )
+    const [first] = axisNames()
+    expect(first.textContent?.startsWith('W')).toBe(true)
+    expect(first.textContent?.endsWith('…')).toBe(true)
+    expect(screen.getByRole('table', { hidden: true }).textContent).toContain('WWWWWWWWWWWWWW')
+  })
+
+  test('accented capitals clear one another and stay inside, as Inter sets them', async () => {
+    const kinds = [
+      (i: number) => '\u0174'.repeat(3 + (i % 8)),
+      (i: number) => ['\u0174\u0174\u0174\u0174', 'Z', '\u0152\u0152\u0152', 'i'][i % 4],
+      (i: number) => `\u01F1\u01F1${'\u00C6'.repeat(i % 5)}`,
+    ]
+    for (const variant of ['line', 'bar']) {
+      for (const total of [2, 3, 4, 6, 9]) {
+        for (const kind of kinds) {
+          const labels = Array.from({ length: total }, (_, i) => kind(i))
+          await drawn({ variant }, { by_stage: points(labels) })
+          const boxes = axisNames()
+            .map(reach)
+            .sort((a, b) => a[0] - b[0])
+          const where = `${variant} ${total} ${labels.join('|')}`
+          expect(boxes.length, where).toBeGreaterThan(0)
+          for (let k = 1; k < boxes.length; k++) expect(boxes[k][0] - boxes[k - 1][1], where).toBeGreaterThan(0)
+          for (const [from, to] of boxes) {
+            expect(from, where).toBeGreaterThanOrEqual(0)
+            expect(to, where).toBeLessThanOrEqual(320)
+          }
+          cleanup()
+        }
+      }
     }
   })
 })

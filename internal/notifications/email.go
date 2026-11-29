@@ -38,7 +38,7 @@ const (
 )
 
 func EmailKinds() []string {
-	return []string{KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppReminder}
+	return []string{KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder}
 }
 
 func emailKind(kind string) bool {

@@ -289,7 +289,7 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 		if cur.Version != req.Version {
 			return ErrStale
 		}
-		checked, err := cur.draftDef.Check()
+		checked, err := cur.draftDef.check(s.sched == nil)
 		if err != nil {
 			return err
 		}
@@ -341,6 +341,9 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 			return err
 		}
 		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
+			return err
+		}
+		if err := s.syncSchedules(ctx, tx, appID, a.UserID, true); err != nil {
 			return err
 		}
 		published, err = app(ctx, tx, sp.ID, appID)
@@ -417,6 +420,9 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 			return err
 		}
 		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
+			return err
+		}
+		if err := s.syncSchedules(ctx, tx, appID, a.UserID, true); err != nil {
 			return err
 		}
 		rolled, err = app(ctx, tx, sp.ID, appID)

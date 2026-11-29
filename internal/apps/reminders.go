@@ -165,11 +165,6 @@ func reminderKey(appID, rowID int64, name string) string {
 	return fmt.Sprintf("app:%d:row:%d:%s", appID, rowID, name)
 }
 
-func (s *Service) WithScheduler(sch *schedule.Service) *Service {
-	s.sched = sch
-	return s
-}
-
 func (s *Service) EnableReminders(sch *schedule.Service) error {
 	if err := sch.Register(KindRecordReminder, s.remindRecord); err != nil {
 		return err
