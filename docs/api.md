@@ -5835,7 +5835,12 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the
-  same conversation doesn't send the message again, and answers the first submission.
+  same conversation doesn't send the message again, and answers the first submission. A retry is a
+  send like any other: it needs the agent runtime, is checked again as the caller's access and the
+  conversation's archive state are, and its `skipped` list (below) is worked out as it is answered,
+  from the message and what the caller can read then. If a linked conversation became unreadable
+  between the send and its retry, the retry reports it as `unavailable` although the first answer
+  didn't; what the agent got is what the first send had, and a retry never sends it again.
 - `browser_locale`: optional, the browser's language, a tag of the same form as
   `PATCH /api/me`'s `locale`. The agent replies by default in the user's own pick of
   language, else this one, else the workspace's default ([i18n.md](i18n.md#the-agent-and-dictation));
@@ -5944,6 +5949,47 @@ Each person-sent message is stored as a `taskto.input` entry. Its `data` include
 and the sender's user ID; optional `text` and `attached` fields preserve the original text and
 conversation links separately from the content sent to the model. Exported conversations keep
 these entries and their data unchanged. Older `pi.user` entries remain readable.
+
+#### Linked conversations as context
+
+A link to another of the caller's conversations in the message, `/w/<workspace>/conversations/<id>`
+(relative, or absolute on the server's public URL: another host, scheme, port or a login in front
+of the host doesn't count, and neither does a link that is only in another site's address, such as
+its query; an absolute link is the whole word, after at most an opening bracket, quote or
+Markdown link's `](`, so one inside another scheme's address does not count either; with no public
+URL only relative links do), gives the agent that
+conversation's text with the message, so it can continue from there.
+
+- Only links to the same workspace count, at most three different conversations (the first three
+  in the text), never the conversation being sent to.
+- Only a conversation the caller owns, as a member who is not disabled, is attached. Anything else
+  (someone else's, missing, in another workspace the link doesn't name) is skipped with the same
+  reason, `unavailable`, so a link can't tell whether a conversation exists. The check is made
+  when the message is sent, after the agent runtime was waited for, and again after the linked
+  text was read, so a conversation that stopped being the caller's during the read is left out.
+  After all the text was read, and before anything reaches the agent runtime, the receiving
+  conversation is checked again as for any message: archived is `409 conversation_archived`, and a
+  sender who is no longer a member or was disabled gets `404`, with nothing sent.
+  A conversation shared with other people later must also be checked against everyone who can
+  read the conversation it is attached to.
+- What the agent gets is the typed text, then for each conversation a separator, `Context from the
+  conversation "<title>" (<id>), as the person attached it:` and the last whole lines of its user
+  and assistant text: at most 24 KiB of each and 48 KiB in all. When even the last line alone
+  doesn't fit, its start is cut at a character and ends with `… [line cut]`, so a part of a line is
+  never given as a whole one. A conversation with no text, or one
+  the agent runtime can't read within ten seconds, is skipped as `unavailable` and the message is
+  still sent. One that no longer fits in the total (less than 1 KiB left) is skipped as `too_large`.
+- The entry's `data` keeps `text` (what was typed) and `attached` (`[{"conversation": 12,
+  "title": "…"}]`), never the transcript, so the web app shows the typed text and a chip for each
+  attachment. If `data` with them would pass 4096 bytes, nothing is attached (`too_large`) and the
+  message goes as typed.
+- The reply lists what was left out: `202 {"submission_id": 12, "skipped": [{"conversation": 13,
+  "reason": "unavailable"}]}` (`skipped` is absent when nothing was).
+
+`GET …/messages` of the receiving conversation returns the attached text, as the model saw it, to
+whoever may read that conversation, and the search index holds it as part of that conversation's
+text. Both are the owner's own text today. No agent tool or MCP tool sends a message or reads
+a conversation's text by ID, so this route is the only way a link is followed.
 
 Sending and switching the model check access and the archive again just before passing the
 request to the agent runtime, after any wait for it to be ready. An archive, or a removal from
