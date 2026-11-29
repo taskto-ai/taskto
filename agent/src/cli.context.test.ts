@@ -411,6 +411,15 @@ describe('splitTurn bounds the prompt without dropping work in silence', () => {
     },
   )
 
+  it('never cuts a shortened result through a four-byte character', () => {
+    const text = '\u{1F600}'.repeat(30_000)
+    const { prompt } = splitTurn([user('go'), toolCall('ttt'), result('ttt', text), cliCall, missing])
+    const [call] = finished(prompt)
+    expect(call?.omitted_bytes).toBeGreaterThan(0)
+    expect(call?.result).toMatch(/^(\u{1F600})+$/u)
+    expect(bytes(call?.result ?? '') + (call?.omitted_bytes ?? 0)).toBe(bytes(text))
+  })
+
   it('does not shorten what fits', () => {
     const { prompt } = splitTurn([user('go'), toolCall('a'), result('a', 'x'.repeat(1500)), cliCall, missing])
     expect(finished(prompt)).toEqual([{ tool: 'a', result: 'x'.repeat(1500) }])
