@@ -83,12 +83,24 @@ type turnBody struct {
 	History []historyEntry `json:"history,omitempty"`
 	Replay  bool           `json:"replay,omitempty"`
 	Pinned  bool           `json:"pinned,omitempty"`
+
+	ModelRevision *int64 `json:"model_revision,omitempty"`
 }
 
 func (e *turnEnv) post(conversation int64, path string, body any) (int, []cliworker.Event, string) {
 	e.t.Helper()
+	return e.postWith(context.Background(), conversation, path, body)
+}
+
+func (e *turnEnv) postWith(ctx context.Context, conversation int64, path string, body any) (int, []cliworker.Event, string) {
+	e.t.Helper()
+	if b, ok := body.(turnBody); ok && b.ModelRevision == nil {
+		rev := int64(startRevision)
+		b.ModelRevision = &rev
+		body = b
+	}
 	raw, _ := json.Marshal(body)
-	r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, path, bytes.NewReader(raw))
 	r.Header.Set("Authorization", fmt.Sprintf("Bearer conv-%d", conversation))
 	rec := httptest.NewRecorder()
 	e.tools.ServeHTTP(rec, r)
@@ -463,7 +475,8 @@ func TestTurnRecordedAfterTheClientLeft(t *testing.T) {
 	e.owner.connect(cliworker.Codex)
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Codex), clitest.Scenario{SleepMS: 800, RateLimits: true})
 	conv := e.conversation(e.owner)
-	raw, _ := json.Marshal(turnBody{Turn: "gone", CLI: "codex", Model: "default", Prompt: "hi"})
+	rev := int64(startRevision)
+	raw, _ := json.Marshal(turnBody{Turn: "gone", CLI: "codex", Model: "default", Prompt: "hi", ModelRevision: &rev})
 	ctx, cancel := context.WithCancel(context.Background())
 	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/cli/turn", bytes.NewReader(raw))
 	r.Header.Set("Authorization", fmt.Sprintf("Bearer conv-%d", conv))

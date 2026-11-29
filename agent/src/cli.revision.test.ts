@@ -1,0 +1,124 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cliTools } from './cli.js'
+import { ModelRevision } from './revision.js'
+import { ToolAccess } from './taskto-tools.js'
+
+type Posted = { model_revision?: unknown; turn?: string }
+
+const dirs: string[] = []
+const servers: Server[] = []
+
+afterEach(() => {
+  for (const s of servers.splice(0)) s.close()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+async function serve(answers: string[], posted: Posted[]): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), 'tt-clirev-'))
+  dirs.push(dir)
+  const socket = join(dir, 's.sock')
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => {
+      body += c
+    })
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
+      if (req.url === '/cli/wait') {
+        res.end(`${JSON.stringify({ state: 'connected' })}\n`)
+        return
+      }
+      posted.push(JSON.parse(body) as Posted)
+      res.end(`${JSON.stringify({ type: 'done', status: answers.shift() ?? 'ok', text: 'x' })}\n`)
+    })
+  })
+  servers.push(server)
+  await new Promise<void>((resolve) => server.listen(socket, resolve))
+  return socket
+}
+
+type Call = { kind: string; token?: unknown }
+
+const nameOf = (token: unknown) =>
+  token === ModelRevision ? 'model-revision' : token === ToolAccess ? 'access' : 'other'
+
+function fakeApi(revision: () => number, calls: Call[], memos = new Map<string, unknown>()) {
+  const snapshot = async (token: unknown) => {
+    calls.push({ kind: 'snapshot', token: nameOf(token) })
+    if (token === ModelRevision) return { n: revision() }
+    if (token === ToolAccess) return { capability: 'cap' }
+    return undefined
+  }
+  const memo = async (name: string, a?: unknown, b?: unknown) => {
+    const candidate = b === undefined ? undefined : a
+    if (!memos.has(name) && candidate !== undefined) memos.set(name, candidate)
+    calls.push({ kind: `memo:${name}` })
+    return memos.get(name)
+  }
+  return { conversationId: 1, snapshot, memo, output: () => {} }
+}
+
+async function run(socket: string, api: ReturnType<typeof fakeApi>) {
+  const ext = cliTools(socket, async () => ({
+    messages: [{ role: 'user', content: 'hi' }],
+    entries: [],
+    contributions: [],
+  })) as unknown as { tools: { execute: (a: unknown, api: unknown, ctx: unknown) => Promise<unknown> }[] }
+  return ext.tools[0]?.execute({ cli: 'claude', model: 'default' }, api, {})
+}
+
+describe('the cli_turn tool and the model revision', () => {
+  it('reads the model revision before any other await and sends it with the turn', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    const calls: Call[] = []
+    let revision = 7
+    const api = fakeApi(() => revision, calls)
+    const first = api.snapshot
+    api.snapshot = async (token) => {
+      const r = await first(token)
+      revision = 99
+      return r
+    }
+    await run(socket, api)
+    expect(calls[0]).toEqual({ kind: 'snapshot', token: 'model-revision' })
+    expect(posted).toHaveLength(1)
+    expect(posted[0]?.model_revision).toBe(7)
+  })
+
+  it('keeps the revision it first read when the tool runs again', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    const memos = new Map<string, unknown>()
+    let revision = 7
+    await run(
+      socket,
+      fakeApi(() => revision, [], memos),
+    )
+    revision = 12
+    await run(
+      socket,
+      fakeApi(() => revision, [], memos),
+    )
+    expect(posted.map((p) => p.model_revision)).toEqual([7, 7])
+  })
+
+  it('reads the revision again for the turn that goes on after a sign-in, which the one before it may have raised', async () => {
+    const posted: Posted[] = []
+    const socket = await serve(['login_required', 'ok'], posted)
+    let revision = 7
+    const api = fakeApi(() => revision, [])
+    const first = api.snapshot
+    api.snapshot = async (token) => {
+      const r = await first(token)
+      if (token === ModelRevision) revision = 9
+      return r
+    }
+    await run(socket, api)
+    expect(posted.map((p) => p.model_revision)).toEqual([7, 9])
+  })
+})

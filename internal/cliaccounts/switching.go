@@ -16,9 +16,14 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 )
 
-type ModelSetter func(ctx context.Context, agentConversation int64, cli cliworker.CLI) error
+var ErrModelChanged = errors.New("the conversation's model changed")
 
-func (s *Service) SetModelSetter(f ModelSetter) { s.setModel = f }
+type ModelWriter struct {
+	Revision func(ctx context.Context, agentConversation int64) (int64, error)
+	Set      func(ctx context.Context, agentConversation int64, cli cliworker.CLI, expect int64) (int64, error)
+}
+
+func (s *Service) SetModelWriter(w ModelWriter) { s.models = w }
 
 const maxSwitches = 8
 

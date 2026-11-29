@@ -11,6 +11,7 @@ import {
 import { defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import { obj, str } from '@earendil-works/pi-schema'
 import { ContinuePin, pinHolds } from './continue.js'
+import { ModelRevision } from './revision.js'
 import { ToolAccess } from './taskto-tools.js'
 
 export const CLI_TOOL = 'cli_turn'
@@ -518,6 +519,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
       const api = rec.api
+      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context))?.n ?? 0
+      const firstRevision = await revisionNow()
       if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return result(`unknown CLI ${args.cli}`, '', true)
       const cli = args.cli as CliName
       const access = await api.snapshot(ToolAccess, api.conversationId, context)
@@ -544,12 +547,15 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const helps = new Helps()
       for (;;) {
         const turn = await api.memo(`turn-${round}`, newTurnId(), context)
+        const modelRevision =
+          (await api.memo<number>(`model-revision-${round}`, context)) ??
+          (await api.memo(`model-revision-${round}`, round === 1 ? firstRevision : await revisionNow(), context))
         let done: Done
         try {
           done = await runTurn(
             api,
             access.capability,
-            { turn, cli, model: args.model, prompt, history, replay, pinned },
+            { turn, cli, model: args.model, prompt, history, replay, pinned, model_revision: modelRevision },
             cli,
             helps,
             signal,

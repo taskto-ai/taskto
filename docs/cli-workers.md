@@ -686,14 +686,20 @@ API, all under `/api/me/cli-accounts`, for the signed-in user only, like `/api/m
 Every route has a test that another user can't see, start, answer or cancel it.
 
 When a usage limit, or a switch at the start of a turn, moves a conversation to another CLI, the
-server writes the conversation's model (`cli-<name>`). That write carries the model revision the
-agent runtime reports at that moment, read just before it, because the runtime requires one on
-every model write ([api.md](api.md#conversations)). So the writes of one chain never refuse
-each other, a reattached turn after a restart needs no revision remembered, and the order in which
-the replacement CLI starts and the model is written is the same as before. The cost is that the
-switch is not guarded against a mention that changed the model after the turn began: the switch
-overwrites it. That narrower guarantee is a known follow-up, not part of the model revision's
-rules.
+server writes the conversation's model (`cli-<name>`). The write is guarded by the model revision
+([api.md](api.md#conversations)) that the `cli_turn` tool read at the start of the turn, before any
+other step, and sends as `model_revision` (a request without it is `400`; a tool that runs again
+keeps the value it first read, and the turn that goes on after a sign-in reads it again). Before
+the replacement CLI starts, the server compares that revision with the runtime's, and a mention
+that changed the model meanwhile (the same model or another) makes the switch refuse: no
+replacement starts, the model is left as the mention set it, and the turn ends with the limit as
+it did. The write itself carries the revision too, so a mention that lands between the check and
+the write refuses it, the replacement turn is stopped, and the model stays unchanged. The model is
+written after the replacement started, never before, so a replacement that fails to start leaves
+the model alone. Each accepted write returns the next revision, which the chain uses for its next
+switch, and a turn reattached after a restart finds its chain's own earlier writes from the turns
+that already exist (one write for each change of CLI), so a chain is never refused by its own
+writes.
 
 ## Usage limits
 
