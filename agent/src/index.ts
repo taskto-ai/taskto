@@ -17,7 +17,7 @@ import {
   type Tx,
 } from '@earendil-works/pi-durable'
 import { cliTools } from './cli.js'
-import { ContinuePin, latestReplyEntryId, pinHolds } from './continue.js'
+import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
 import { Language, LanguageSection, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
@@ -105,7 +105,14 @@ class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly reason?: 'unknown_model' | 'no_model' | 'busy' | 'moved' | 'model_changed' | 'too_late',
+    readonly reason?:
+      | 'unknown_model'
+      | 'no_model'
+      | 'busy'
+      | 'moved'
+      | 'model_changed'
+      | 'too_late'
+      | 'unknown_attempt',
   ) {
     super(message)
   }
@@ -363,6 +370,8 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       }
       const expected = expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
+      const attemptId = body.attemptId
+      if (!validAttemptId(attemptId)) throw new HttpError(400, 'attemptId must be 32 lowercase hexadecimal characters')
       const conv = await conversation(id)
       let submissionId: SubmissionId | undefined
       await testHooks.beforeContinueWrite?.()
@@ -378,6 +387,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           submissionId = await conv.submit(tx, { type: 'continue' })
           pin.consumed = afterEntry
           pin.submission = submissionId
+          const attempts = await tx.doc(ContinueAttempts, conv.id)
+          attempts.list = withAttempt(attempts.list, {
+            id: attemptId,
+            submission: submissionId,
+            afterEntry,
+            at: Date.now(),
+          })
           await writeModel(tx, conv.id, model)
           requireInTime(by)
           await testHooks.afterAdmitCheck?.()
@@ -449,15 +465,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const conv = await conversation(id)
       const state = await conv.commit(async (tx) => {
         const model = (await tx.doc(AgentDoc, conv.id)).model
-        const pin = await tx.doc(ContinuePin, conv.id)
         return {
           model: model && { provider: model.provider, modelId: model.modelId },
           revision: await modelRevision(tx, conv.id),
-          continued: pin.submission === 0 ? undefined : { afterEntry: pin.consumed, submissionId: pin.submission },
         }
       }, context)
       if (!state.model) throw new HttpError(409, 'conversation has no model', 'no_model')
-      return send(res, 200, { ...state.model, revision: state.revision, continued: state.continued })
+      return send(res, 200, { ...state.model, revision: state.revision })
     }
     if (req.method === 'PUT' && action === 'model') {
       const body = await readJson(req)
@@ -489,6 +503,18 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         })),
       )
     }
+  }
+
+  if (req.method === 'GET' && resource === 'conversations' && action === 'attempts' && parts.length === 4) {
+    if (!validAttemptId(parts[3])) throw new HttpError(400, 'invalid attempt id')
+    const conv = await conversation(id)
+    const found = await conv.commit(async (tx) => {
+      if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
+      const kept = (await tx.doc(ContinueAttempts, conv.id)).list.find((entry) => entry.id === parts[3])
+      return kept && { submissionId: Number(kept.submission), afterEntry: Number(kept.afterEntry) }
+    }, context)
+    if (!found) throw new HttpError(404, 'no continue was admitted under this attempt', 'unknown_attempt')
+    return send(res, 200, found)
   }
 
   if (req.method === 'POST' && resource === 'submissions' && action === 'wait' && parts.length === 3) {

@@ -281,6 +281,18 @@ no extra process); it has no feature of its own.
   in the handler's transaction after confirming the job is still current, as
   `notifications.digestNext` does. The database job remains a single due time, so retries retain
   the same occurrence and idempotency key.
+- **Second user: continued replies.** A continue's attempt (`continue_attempts`) has one job of kind
+  `conversation.continue`, keyed by the attempt's random id, made in the transaction that writes
+  the attempt and due once the attempt's admit-by time and margin have passed; it repeats every
+  minute until the attempt ends, and its handler removes it then. The handler is idempotent: it
+  reads the agent runtime's record of the attempt by its id, then records an admitted attempt's
+  search and usage through the same step the request's own answer runs (each state change is a
+  conditional update in the transaction that does its effect, so it happens once), marks one the
+  runtime never admitted refused, and gives up on one it can't settle after two hours (`lost`). It
+  runs as the conversation's owner, so a disabled owner's attempts wait, and it checks that the job's
+  owner is the attempt's owner. It returns `nil` to be asked again at the next run, so a runtime that
+  is down costs no failed tries. A turn that outlives one run is waited for in slices shorter than
+  the handler's time limit.
 - **First user: due-date reminders.** A card with a due date and a person as its assignee has two
   jobs for that person, `card.due-reminder` and `card.overdue`, keyed by the card. They are made,
   moved and cancelled in the transaction of the card change that needs them, and their handlers

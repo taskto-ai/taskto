@@ -2,6 +2,8 @@ package agentrt
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -12,6 +14,12 @@ import (
 	"testing"
 	"time"
 )
+
+func freshAttempt() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
 
 func twoScriptModels(t *testing.T) []string {
 	t.Helper()
@@ -143,7 +151,7 @@ func TestContinueAfterAFailedReplyAnswersOnTheModelItWasGiven(t *testing.T) {
 	s := startSidecar(t, twoScriptModels(t)...)
 	ctx := ctxFor(t)
 	conv := failedConversation(t, s)
-	sub, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv))
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +175,7 @@ func TestAContinueIsRefusedWhenAnotherTabChoseAModelBeforeItsCommit(t *testing.T
 	done := make(chan error, 1)
 	read := revisionOf(t, s.client, conv)
 	go func() {
-		_, _, err := s.client.Continue(ctx, conv, read, backupModel, after)
+		_, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, backupModel, after)
 		done <- err
 	}()
 	waitForOutput(t, s, "test: the continue is waiting before its commit")
@@ -201,7 +209,7 @@ func TestContinueOfAFailureThatMovedOnIsRefusedAndStartsNothing(t *testing.T) {
 	if before == stale {
 		t.Fatal("the next request wrote no entry")
 	}
-	if _, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), scriptModel, stale); conflictReason(err) != "moved" {
+	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), scriptModel, stale); conflictReason(err) != "moved" {
 		t.Fatalf("a continue of a failure the conversation moved past: err = %v, want a 409 with reason moved", err)
 	}
 	if after := lastEntryID(t, s.client, conv); after != before {
@@ -229,10 +237,10 @@ func TestAPrivateNoteDoesNotMoveTheFailureAContinueAnswers(t *testing.T) {
 	if note == failure {
 		t.Fatal("the note wrote no entry")
 	}
-	if _, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, note); conflictReason(err) != "moved" {
+	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, note); conflictReason(err) != "moved" {
 		t.Fatalf("a continue after the note's entry: err = %v, want a 409 with reason moved: the note is not the failed reply", err)
 	}
-	sub, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, failure)
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, failure)
 	if err != nil {
 		t.Fatalf("a continue of the failed reply with a note after it: %v", err)
 	}
@@ -256,7 +264,7 @@ func TestAPrivateNoteDoesNotReopenAFailureAContinueConsumed(t *testing.T) {
 		t.Fatalf("the request settled %+v, %v; want done", settled, err)
 	}
 	reply := lastEntryID(t, s.client, conv)
-	first, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, reply)
+	first, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, reply)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +273,7 @@ func TestAPrivateNoteDoesNotReopenAFailureAContinueConsumed(t *testing.T) {
 	}
 	note := addNote(t, s, conv)
 	for _, entry := range []int64{note, reply} {
-		if _, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, entry); conflictReason(err) != "moved" {
+		if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, entry); conflictReason(err) != "moved" {
 			t.Fatalf("a continue of entry %d after a continue consumed the reply %d and a note came: err = %v, want a 409 with reason moved", entry, reply, err)
 		}
 	}
@@ -307,7 +315,7 @@ func TestContinueOfABusyConversationIsRefusedAndStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForOps(t, w, "waited 200ms")
-	if _, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv)); conflictReason(err) != "busy" {
+	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv)); conflictReason(err) != "busy" {
 		t.Fatalf("continue while a run is going: err = %v, want a 409 with reason busy", err)
 	}
 	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel {
@@ -333,10 +341,10 @@ func TestContinueOfARetiredOrUnknownConversationIsNotFound(t *testing.T) {
 	if err := s.client.RetireConversation(ctx, conv); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.client.Continue(ctx, conv, 0, scriptModel, 1); !notFound(err) {
+	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), 0, scriptModel, 1); !notFound(err) {
 		t.Fatalf("continue of a retired conversation: err = %v, want a 404", err)
 	}
-	if _, _, err := s.client.Continue(ctx, conv+1000, 0, scriptModel, 1); !notFound(err) {
+	if _, _, err := s.client.Continue(ctx, conv+1000, freshAttempt(), 0, scriptModel, 1); !notFound(err) {
 		t.Fatalf("continue of an unknown conversation: err = %v, want a 404", err)
 	}
 }
@@ -350,7 +358,7 @@ func TestContinueOvertakenByARetireStartsNoRun(t *testing.T) {
 	}
 	resumed := make(chan error, 1)
 	go func() {
-		_, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), scriptModel, 1)
+		_, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), scriptModel, 1)
 		resumed <- err
 	}()
 	waitForOutput(t, s, "test: the continue is waiting before its commit")
@@ -371,7 +379,7 @@ func TestAContinuedRunKeepsItsModelWhileItIsRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	sub, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv))
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +413,7 @@ func TestAnEntryThatAContinueConsumedIsNotContinuedAgainWhenTheRunAddedNoEntry(t
 		t.Fatalf("the request settled %+v, %v; want done", settled, err)
 	}
 	after := lastEntryID(t, s.client, conv)
-	first, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, after)
+	first, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, after)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +423,7 @@ func TestAnEntryThatAContinueConsumedIsNotContinuedAgainWhenTheRunAddedNoEntry(t
 	if now := lastEntryID(t, s.client, conv); now != after {
 		t.Fatalf("the continue added entry %d: this test needs a run that adds none", now)
 	}
-	if _, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), backupModel, after); conflictReason(err) != "moved" {
+	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, after); conflictReason(err) != "moved" {
 		t.Fatalf("a second continue of the entry the first one consumed: err = %v, want a 409 with reason moved", err)
 	}
 }
@@ -485,7 +493,7 @@ func TestACLITurnOfAContinuedRunSaysItIsPinnedAndALaterOneDoesNot(t *testing.T) 
 	if settled, err := s.client.Wait(ctx, failed); err != nil || settled.Reason != "model_error" {
 		t.Fatalf("the failing request settled %+v, %v", settled, err)
 	}
-	sub, _, err := s.client.Continue(ctx, conv, revisionOf(t, s.client, conv), ModelRef{Provider: "cli-claude", ModelID: "default"}, lastEntryID(t, s.client, conv))
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), ModelRef{Provider: "cli-claude", ModelID: "default"}, lastEntryID(t, s.client, conv))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +539,7 @@ func TestAContinueThatCommitsLateCannotChangeTheModelAMentionSwitched(t *testing
 			read := revisionOf(t, s.client, conv)
 			late := make(chan error, 1)
 			go func() {
-				_, _, err := s.client.Continue(ctx, conv, read, backupModel, after)
+				_, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, backupModel, after)
 				late <- err
 			}()
 			waitForOutput(t, s, "test: the continue is waiting before its commit")
@@ -569,7 +577,7 @@ func TestAMentionIsRefusedWhenAContinueLandedBetweenItsSwitchAndItsSend(t *testi
 		t.Fatal(err)
 	}
 	before := lastEntryID(t, s.client, conv)
-	sub, _, err := s.client.Continue(ctx, conv, switched, backupModel, before)
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), switched, backupModel, before)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,13 +631,13 @@ func TestEveryModelWriteMustSendTheRevisionItExpects(t *testing.T) {
 			return s.client.do(ctx, http.MethodPut, path+"/model", map[string]any{"provider": "backup", "modelId": "script-1"}, nil)
 		},
 		"continue": func() error {
-			return s.client.do(ctx, http.MethodPost, path+"/continue", map[string]any{"model": backupModel, "afterEntry": after}, nil)
+			return s.client.do(ctx, http.MethodPost, path+"/continue", map[string]any{"model": backupModel, "afterEntry": after, "attemptId": freshAttempt()}, nil)
 		},
 		"model with a revision that is no number": func() error {
 			return s.client.do(ctx, http.MethodPut, path+"/model", map[string]any{"provider": "backup", "modelId": "script-1", "expectRevision": "1"}, nil)
 		},
 		"continue with a negative revision": func() error {
-			return s.client.do(ctx, http.MethodPost, path+"/continue", map[string]any{"model": backupModel, "afterEntry": after, "expectRevision": -1}, nil)
+			return s.client.do(ctx, http.MethodPost, path+"/continue", map[string]any{"model": backupModel, "afterEntry": after, "expectRevision": -1, "attemptId": freshAttempt()}, nil)
 		},
 	} {
 		if err := call(); statusCode(err) != http.StatusBadRequest {
@@ -655,7 +663,7 @@ func TestARequestPastItsAdmitByTimeAdmitsNothing(t *testing.T) {
 			return s.client.do(ctx, http.MethodPost, path+"/submit", map[string]any{"content": "hello", "admitBy": late, "expectRevision": read}, nil)
 		},
 		"continue": func() error {
-			return s.client.do(ctx, http.MethodPost, path+"/continue", map[string]any{"model": backupModel, "afterEntry": after, "expectRevision": read, "admitBy": late}, nil)
+			return s.client.do(ctx, http.MethodPost, path+"/continue", map[string]any{"model": backupModel, "afterEntry": after, "expectRevision": read, "admitBy": late, "attemptId": freshAttempt()}, nil)
 		},
 	} {
 		err := call()
@@ -669,7 +677,7 @@ func TestARequestPastItsAdmitByTimeAdmitsNothing(t *testing.T) {
 	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel || got.Revision != read {
 		t.Fatalf("the model is %+v, %v; want script at revision %d", got, err, read)
 	}
-	sub, _, err := s.client.Continue(ctx, conv, read, backupModel, after)
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, backupModel, after)
 	if err != nil {
 		t.Fatalf("a continue with no admit-by time: %v", err)
 	}
@@ -689,7 +697,8 @@ func TestAContinueThatCommitsAfterItsAdmitByTimeIsRefused(t *testing.T) {
 
 	deadline, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
-	if _, _, err := s.client.Continue(deadline, conv, read, backupModel, after); err == nil {
+	lateAttempt := freshAttempt()
+	if _, _, err := s.client.Continue(deadline, conv, lateAttempt, read, backupModel, after); err == nil {
 		t.Fatal("a continue paused in the sidecar answered before its deadline")
 	}
 	waitForOutput(t, s, "test: the continue is waiting before its commit")
@@ -700,7 +709,59 @@ func TestAContinueThatCommitsAfterItsAdmitByTimeIsRefused(t *testing.T) {
 	if got := entriesJSON(t, s.client, conv); got != before {
 		t.Fatalf("a continue that committed after its admit-by time changed the transcript:\n%s\n%s", before, got)
 	}
+	if _, found, err := s.client.Attempt(ctx, conv, lateAttempt); err != nil || found {
+		t.Fatalf("a continue refused for its admit-by time reads found = %v, %v; want not found", found, err)
+	}
 	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel || got.Revision != read {
 		t.Fatalf("the model is %+v, %v after the late continue; want script at revision %d", got, err, read)
+	}
+}
+
+func TestAnAdmittedContinueIsReadByItsAttemptIdAndNoOtherId(t *testing.T) {
+	s := startSidecar(t, twoScriptModels(t)...)
+	ctx := ctxFor(t)
+	conv := failedConversation(t, s)
+	after := lastEntryID(t, s.client, conv)
+	attempt, other := freshAttempt(), freshAttempt()
+	sub, _, err := s.client.Continue(ctx, conv, attempt, revisionOf(t, s.client, conv), backupModel, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := s.client.Attempt(ctx, conv, attempt)
+	if err != nil || !found || got.SubmissionID != sub || got.AfterEntry != after {
+		t.Fatalf("the attempt reads %+v, found %v, %v; want submission %d after entry %d", got, found, err, sub, after)
+	}
+	if _, found, err := s.client.Attempt(ctx, conv, other); err != nil || found {
+		t.Fatalf("an id the runtime never saw reads found = %v, %v; want not found", found, err)
+	}
+	if _, found, err := s.client.Attempt(ctx, conv+1000, attempt); err == nil || found || !notFound(err) {
+		t.Fatalf("the attempt of an unknown conversation reads found = %v, %v; want the conversation's own 404", found, err)
+	}
+}
+
+func TestARefusedContinueLeavesNoAttemptToRead(t *testing.T) {
+	s := startSidecar(t, twoScriptModels(t)...)
+	ctx := ctxFor(t)
+	conv := failedConversation(t, s)
+	stale := lastEntryID(t, s.client, conv) - 1
+	attempt := freshAttempt()
+	if _, _, err := s.client.Continue(ctx, conv, attempt, revisionOf(t, s.client, conv), backupModel, stale); conflictReason(err) != "moved" {
+		t.Fatalf("a continue of an entry that is not the last: err = %v, want moved", err)
+	}
+	if _, found, err := s.client.Attempt(ctx, conv, attempt); err != nil || found {
+		t.Fatalf("a refused continue reads found = %v, %v; want not found", found, err)
+	}
+}
+
+func TestAContinueNeedsAnAttemptId(t *testing.T) {
+	s := startSidecar(t, twoScriptModels(t)...)
+	ctx := ctxFor(t)
+	conv := failedConversation(t, s)
+	for _, id := range []string{"", "short", "ZZZZ456789abcdef0123456789abcdef"} {
+		_, _, err := s.client.Continue(ctx, conv, id, revisionOf(t, s.client, conv), backupModel, lastEntryID(t, s.client, conv))
+		var se *StatusError
+		if !errors.As(err, &se) || se.Code != http.StatusBadRequest {
+			t.Fatalf("a continue with the attempt id %q: err = %v, want 400", id, err)
+		}
 	}
 }

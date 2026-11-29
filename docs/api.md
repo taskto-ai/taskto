@@ -5874,15 +5874,39 @@ the clock of the host both run on: a request that passes the check is committed 
 transaction, and one that doesn't is refused and changes nothing. The server answers `503` for a
 request whose outcome it doesn't know (the runtime did not answer) only after that time and a
 short margin have passed, and holds the conversation's admission lock and model hold until then;
-it does not cut the wait short when the server is shutting down. Before it answers, a continue asks
-the runtime whether the request was admitted after all (the model read says which entry the last
-continue consumed and its submission): if it was, the answer is the `202` of the admitted request,
-with its usage and search records made once, as for any continue. If it was not, the answer is
-`503`, and the server keeps asking for a while (a runtime that was stalled between its check and
-its commit) and, should the continue land after all, records its usage and queues the conversation
-for search once, the way a continue that was answered would, whatever happened to the conversation
-meanwhile (an archive does not undo a turn that was admitted). Nothing else is retried in the
-background: a request whose answer was `503` is not sent again.
+when the server is shutting down it answers `503` at once instead, so a graceful shutdown never
+waits out the admission time.
+
+A continue is also an attempt with an identity of its own. Before the server sends it, it writes a
+row in `continue_attempts` (migration `0073`) with a random id, the conversation, the entry it
+continues, the model revision it expects, the admit-by time and the state `pending`, in the same
+transaction that schedules the job below. The id goes to the runtime with the request, and the
+runtime stores it with the submission in the transaction that admits the turn, kept for a day.
+`GET /conversations/{id}/attempts/{attempt}` on the runtime answers the submission and entry, or
+`404` with the reason `unknown_attempt`. Because the admit-by time is checked as the last step of
+the admitting transaction, an unknown attempt once the admit-by time and margin have passed was
+never admitted, and that answer is final. A retry is a new attempt with a new id, so it is never
+taken for an earlier one, and nothing compares the conversation's current model.
+
+When the outcome of a continue is not known, the server waits for the admit-by time and margin,
+reads the attempt by its id and answers from that: the `202` of an admitted request, or `503`
+when it was not admitted (the attempt is then `refused`). When the read fails, or the server is
+shutting down, it answers `503` and leaves the attempt `pending`. One step records an admitted
+attempt, keyed by the attempt and run by the answer, by the uncertain path and by the job alike:
+the attempt moves from `pending` to `admitted` in the transaction that marks the conversation
+updated, and from `admitted` to `settled` when the reply ends, after its usage is recorded, in the
+transaction that marks it updated again, so usage and search records are made once however many
+callers run it. A refused attempt records nothing.
+
+A job of the general scheduler (`conversation.continue`, one per attempt, owned by the person who
+continued, repeating every minute) settles attempts that are still live after their admit-by time
+and margin: after a restart as well as while the server runs, whatever happened to the
+conversation meanwhile (an archive or a model change does not undo an admitted turn). It reads
+the attempt by its id, then records it or marks it refused; a read that fails, or a runtime that
+isn't ready, is asked again at the next run, and an attempt older than two hours is marked `lost`
+and its job removed. A disabled owner's job waits until the account is enabled. Settled, refused
+and lost attempts are removed an hour after they end, and with their conversation. Nothing else is
+retried in the background: a request whose answer was `503` is not sent again.
 
 Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`
 and the sender's user ID; optional `text` and `attached` fields preserve the original text and

@@ -260,12 +260,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
-	stopSchedule := scheduler.Start(ctx)
-	defer func() {
-		if !stopSchedule() {
-			stuck.note("the scheduler", fmt.Errorf("%w: a job's handler did not return", drain.ErrBusy))
-		}
-	}()
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
@@ -307,6 +301,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetCLIQuestions(cliAccounts)
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
+	if err := convs.EnableSettling(scheduler); err != nil {
+		return err
+	}
+	stopSchedule := scheduler.Start(ctx)
+	defer func() {
+		if !stopSchedule() {
+			stuck.note("the scheduler", fmt.Errorf("%w: a job's handler did not return", drain.ErrBusy))
+		}
+	}()
 
 	if cfg.InsecureCookies {
 		slog.Warn("the session cookie is sent over plain http (insecure_cookies): use this only on localhost")

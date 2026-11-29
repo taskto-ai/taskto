@@ -65,6 +65,12 @@ type fakeRuntime struct {
 	enforceAdmitBy bool
 	noModel        map[int64]bool
 	deadlines      []time.Time
+
+	attempts    map[string]int64
+	lostAnswer  bool
+	attemptErr  error
+	onAttempt   func()
+	attemptReqs []string
 }
 
 var errModelChanged = &agentrt.StatusError{Code: http.StatusConflict, Message: "the conversation is on another model", Reason: "model_changed"}
@@ -160,7 +166,7 @@ type continueCall struct {
 	after int64
 }
 
-func (f *fakeRuntime) Continue(ctx context.Context, conv, revision int64, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
+func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
 	if f.onContinue != nil {
 		f.onContinue()
 	}
@@ -176,7 +182,7 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv, revision int64, model 
 		f.landing = func() error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			_, _, err := f.admitContinue(conv, revision, by, model, after)
+			_, _, err := f.admitContinue(conv, attempt, revision, by, model, after)
 			return err
 		}
 		f.mu.Unlock()
@@ -190,10 +196,14 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv, revision int64, model 
 	if f.err != nil {
 		return 0, agentrt.ModelRef{}, f.err
 	}
-	return f.admitContinue(conv, revision, by, model, after)
+	sub, admitted, err := f.admitContinue(conv, attempt, revision, by, model, after)
+	if err == nil && f.lostAnswer {
+		return 0, agentrt.ModelRef{}, errors.New("connection reset")
+	}
+	return sub, admitted, err
 }
 
-func (f *fakeRuntime) admitContinue(conv, revision int64, by time.Time, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
+func (f *fakeRuntime) admitContinue(conv int64, attempt string, revision int64, by time.Time, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
 	if err := f.admitted(by); err != nil {
 		return 0, agentrt.ModelRef{}, err
 	}
@@ -203,7 +213,29 @@ func (f *fakeRuntime) admitContinue(conv, revision int64, by time.Time, model ag
 	f.write(conv, model)
 	f.resumed = append(f.resumed, continueCall{model, after})
 	f.resumes[conv]++
-	return int64(3000 + f.resumes[conv]), model, nil
+	sub := int64(3000 + f.resumes[conv])
+	if f.attempts == nil {
+		f.attempts = map[string]int64{}
+	}
+	f.attempts[attempt] = sub
+	return sub, model, nil
+}
+
+func (f *fakeRuntime) Attempt(_ context.Context, _ int64, attempt string) (agentrt.Admission, bool, error) {
+	f.mu.Lock()
+	hook := f.onAttempt
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attemptReqs = append(f.attemptReqs, attempt)
+	if f.attemptErr != nil {
+		return agentrt.Admission{}, false, f.attemptErr
+	}
+	sub, ok := f.attempts[attempt]
+	return agentrt.Admission{SubmissionID: sub}, ok, nil
 }
 
 func (f *fakeRuntime) landLate() error {

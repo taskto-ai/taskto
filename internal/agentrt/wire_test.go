@@ -59,8 +59,11 @@ func TestAModelWriteAlwaysSendsTheRevisionItExpectsEvenWhenItIsZero(t *testing.T
 	if got, ok := w.last()["expectRevision"]; !ok || got != float64(0) {
 		t.Fatalf("the model write sent %v, want expectRevision 0", w.last())
 	}
-	if _, _, err := c.Continue(context.Background(), 1, 0, ModelRef{Provider: "p", ModelID: "m"}, 3); err != nil {
+	if _, _, err := c.Continue(context.Background(), 1, "0123456789abcdef0123456789abcdef", 0, ModelRef{Provider: "p", ModelID: "m"}, 3); err != nil {
 		t.Fatal(err)
+	}
+	if got := w.last()["attemptId"]; got != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("the continue sent attemptId %v, want the id it was given", got)
 	}
 	if got, ok := w.last()["expectRevision"]; !ok || got != float64(0) {
 		t.Fatalf("the continue sent %v, want expectRevision 0", w.last())
@@ -82,7 +85,7 @@ func TestEverySubmissionAndContinueCarriesTheDeadlineOfItsContextAsTheAdmitByTim
 	if w.last()["expectRevision"] != float64(2) {
 		t.Fatalf("the submission sent %v, want expectRevision 2", w.last())
 	}
-	if _, _, err := c.Continue(ctx, 1, 2, ModelRef{Provider: "p", ModelID: "m"}, 3); err != nil {
+	if _, _, err := c.Continue(ctx, 1, freshAttempt(), 2, ModelRef{Provider: "p", ModelID: "m"}, 3); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.last()["admitBy"]; got != float64(by.UnixMilli()) {

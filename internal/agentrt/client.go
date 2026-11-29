@@ -162,15 +162,24 @@ func (c *Client) PurgeConversation(ctx context.Context, conversation int64) erro
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/purge", nil, nil)
 }
 
-type Continued struct {
+type ModelState struct {
+	ModelRef
+	Revision int64 `json:"revision"`
+}
+
+type Admission struct {
 	AfterEntry   int64 `json:"afterEntry"`
 	SubmissionID int64 `json:"submissionId"`
 }
 
-type ModelState struct {
-	ModelRef
-	Revision  int64      `json:"revision"`
-	Continued *Continued `json:"continued,omitempty"`
+func (c *Client) Attempt(ctx context.Context, conversation int64, attempt string) (Admission, bool, error) {
+	var out Admission
+	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/attempts/"+attempt, nil, &out)
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusNotFound && se.Reason == "unknown_attempt" {
+		return Admission{}, false, nil
+	}
+	return out, err == nil, err
 }
 
 func (c *Client) Model(ctx context.Context, conversation int64) (ModelState, error) {
@@ -207,7 +216,7 @@ func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int6
 	return out.SubmissionID, err
 }
 
-func (c *Client) Continue(ctx context.Context, conversation, revision int64, model ModelRef, afterEntry int64) (int64, ModelRef, error) {
+func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64) (int64, ModelRef, error) {
 	var out struct {
 		SubmissionID int64    `json:"submissionId"`
 		Model        ModelRef `json:"model"`
@@ -217,7 +226,8 @@ func (c *Client) Continue(ctx context.Context, conversation, revision int64, mod
 		AfterEntry     int64    `json:"afterEntry"`
 		ExpectRevision int64    `json:"expectRevision"`
 		AdmitBy        int64    `json:"admitBy,omitempty"`
-	}{model, afterEntry, revision, admitBy(ctx)}
+		AttemptID      string   `json:"attemptId"`
+	}{model, afterEntry, revision, admitBy(ctx), attempt}
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/continue", in, &out)
 	return out.SubmissionID, out.Model, err
 }

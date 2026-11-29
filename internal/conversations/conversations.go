@@ -5,18 +5,19 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/schedule"
 )
 
 type Runtime interface {
 	CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error)
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
-	Continue(ctx context.Context, conversation, revision int64, model agentrt.ModelRef, afterEntry int64) (int64, agentrt.ModelRef, error)
+	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64) (int64, agentrt.ModelRef, error)
+	Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error)
 	Note(ctx context.Context, conversation int64, n agentrt.NoteInput) (int64, error)
 	Wait(ctx context.Context, submission int64) (agentrt.Settled, error)
 	Messages(ctx context.Context, conversation int64) ([]agentrt.Message, error)
@@ -69,13 +70,13 @@ type Service struct {
 	admitLimit  time.Duration
 	admitMargin time.Duration
 
-	reconcileEvery time.Duration
-	reconcileFor   time.Duration
-	putBackLimit   time.Duration
-	exportTimeout  time.Duration
-	heartbeat      time.Duration
-	writeTimeout   time.Duration
-	maxStreams     int
+	putBackLimit  time.Duration
+	exportTimeout time.Duration
+	heartbeat     time.Duration
+	writeTimeout  time.Duration
+	maxStreams    int
+
+	sched *schedule.Service
 
 	heartbeatTicks func() (<-chan time.Time, func())
 }
@@ -84,7 +85,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{},
-		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, reconcileEvery: reconcileEvery, reconcileFor: reconcileFor, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
+		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16,
 	}
 }
@@ -241,24 +242,13 @@ const (
 	admitLimit  = 20 * time.Second
 	admitMargin = 2 * time.Second
 
-	reconcileEvery = 2 * time.Second
-	reconcileFor   = 2 * time.Minute
-	putBackLimit   = 5 * time.Second
+	putBackLimit = 5 * time.Second
 )
 
-func definitelyRefused(err error) bool {
-	var refused *agentrt.StatusError
-	var dial *net.OpError
-	return errors.As(err, &refused) || (errors.As(err, &dial) && dial.Op == "dial")
-}
-
 func (s *Service) settleAdmission(err error, admitBy time.Time) {
-	if definitelyRefused(err) {
-		return
+	if !definitelyRefused(err) {
+		s.waitOutAdmission(admitBy)
 	}
-	timer := time.NewTimer(time.Until(admitBy.Add(s.admitMargin)))
-	defer timer.Stop()
-	<-timer.C
 }
 
 type modelHold struct {

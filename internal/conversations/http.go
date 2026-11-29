@@ -532,22 +532,20 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	sub, admitted, err := rt.Continue(ctx, c.agentID, current.Revision, model, req.AfterEntry)
-	if err != nil && !definitelyRefused(err) {
-		s.settleAdmission(err, admitBy)
-		var found bool
-		if sub, admitted, found = s.reconcileContinue(r.Context(), rt, p, model, req.AfterEntry); found {
-			err = nil
-		}
-	}
+	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
 	if err != nil {
-		conversationError(w, r, c, err)
+		serverError(w, r, err)
 		return
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry)
+	if err != nil {
+		if sub, err = s.continueOutcome(r.Context(), rt, a, err); err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
+		admitted = model
 	}
-	s.markWhenSettled(rt, p, admitted.Provider, sub)
+	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
 	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID}})
 }
