@@ -207,6 +207,11 @@ func TestDefinitionChecksSchedules(t *testing.T) {
 			d.Schedules[lunch] = sc
 		},
 		"a field set twice": func(d *Definition) { d.Schedules[lunch].Values["day"] = "2026-01-01" },
+		"a today field named twice": func(d *Definition) {
+			sc := d.Schedules[lunch]
+			sc.TodayFields = []string{"day", "day"}
+			d.Schedules[lunch] = sc
+		},
 		"a record that does not fit": func(d *Definition) {
 			delete(d.Schedules[lunch].Values, "description")
 		},
@@ -828,4 +833,142 @@ func TestRemovingAnAppRemovesItsJobs(t *testing.T) {
 	s.onlyJob(a)
 	s.exec(`DELETE FROM apps WHERE id = ?`, a.ID)
 	s.noJob(a, s.alice.id)
+}
+
+var (
+	future        = time.Date(2040, 11, 30, 10, 0, 0, 0, time.UTC)
+	futureMonday  = time.Date(2040, 12, 3, 9, 0, 0, 0, time.UTC)
+	futureTuesday = time.Date(2040, 12, 4, 10, 0, 0, 0, time.UTC)
+)
+
+func (s *sched) withNoteFrom(day string) Definition {
+	d := s.definition()
+	f := Field{Name: "note", Type: TypeString}
+	if day != "" {
+		f.RequiredWhen = &Rule{Field: "day", Op: "gte", Value: day}
+	}
+	d.Collection.Fields = append(d.Collection.Fields, f)
+	return d
+}
+
+func (s *sched) publishDraft(u *user, a App, d Definition) *httptest.ResponseRecorder {
+	s.e.t.Helper()
+	rec := u.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(u, s.shared, a).Version, "definition": d})
+	expect(s.e.t, rec, http.StatusOK)
+	return u.do(http.MethodPost, appPath(s.shared, a.ID, "/publish"), map[string]any{"version": decode[App](s.e.t, rec).Version, "acknowledge": []SchemaChange{}})
+}
+
+func (s *sched) rollbackTo(u *user, a App, release int64) *httptest.ResponseRecorder {
+	s.e.t.Helper()
+	return u.do(http.MethodPost, appPath(s.shared, a.ID, "/rollback"), map[string]any{"version": s.current(u, s.shared, a).Version, "release": release})
+}
+
+func TestARollbackChecksTheDateOfTheRunItKeeps(t *testing.T) {
+	for name, c := range map[string]struct {
+		from   string
+		status int
+	}{
+		"a note required from the day of the kept run":  {"2040-12-04", http.StatusBadRequest},
+		"a note required from a day after the kept run": {"2040-12-05", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			s.at(future)
+			a := s.create(s.alice, s.shared, s.withNoteFrom(c.from))
+			expect(t, s.publishDraft(s.alice, a, s.withNoteFrom("")), http.StatusOK)
+			s.at(futureMonday.Add(time.Minute))
+			s.runDue()
+			kept := s.onlyJob(a)
+			if !kept.RunAt.Equal(futureTuesday.Add(-time.Hour)) {
+				t.Fatalf("the next run is due %s, want the Tuesday", kept.RunAt)
+			}
+			expect(t, s.rollbackTo(s.alice, a, 1), c.status)
+			after := s.onlyJob(a)
+			if after.ID != kept.ID || !after.RunAt.Equal(kept.RunAt) {
+				t.Fatalf("job = %+v, want the run kept", after)
+			}
+			if live := s.current(s.alice, s.shared, a).Live.Number; (c.status == http.StatusOK) != (live == 1) {
+				t.Fatalf("live release %d after a rollback answered %d", live, c.status)
+			}
+		})
+	}
+}
+
+func TestARollbackChecksTheDateOfTheRunItPlans(t *testing.T) {
+	for name, c := range map[string]struct {
+		from   string
+		status int
+	}{
+		"a note required from the day of the planned run":  {"2040-12-05", http.StatusBadRequest},
+		"a note required from a day after the planned run": {"2040-12-06", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			s.at(future)
+			a := s.create(s.alice, s.shared, s.withNoteFrom(c.from))
+			expect(t, s.publishDraft(s.alice, a, example(t)), http.StatusOK)
+			s.noJob(a, s.alice.id)
+			s.at(futureTuesday)
+			expect(t, s.rollbackTo(s.alice, a, 1), c.status)
+			if c.status == http.StatusOK {
+				if job := s.onlyJob(a); !job.RunAt.Equal(futureTuesday.Add(23 * time.Hour)) {
+					t.Fatalf("job = %+v, want the Wednesday", job)
+				}
+				return
+			}
+			s.noJob(a, s.alice.id)
+		})
+	}
+}
+
+func TestAPublishChecksTheDateOfTheRunItPlans(t *testing.T) {
+	for name, c := range map[string]struct {
+		from   string
+		status int
+	}{
+		"a note required from the day of the planned run":  {"2040-12-05", http.StatusBadRequest},
+		"a note required from a day after the planned run": {"2040-12-06", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			s.at(future)
+			a := s.create(s.alice, s.shared, example(t))
+			s.at(futureTuesday)
+			expect(t, s.publishDraft(s.alice, a, s.withNoteFrom(c.from)), c.status)
+			if c.status == http.StatusBadRequest {
+				s.noJob(a, s.alice.id)
+			}
+		})
+	}
+}
+
+func TestAPublishChecksTheKeptRunWithItsOwnDayNotTheNextCalendarDay(t *testing.T) {
+	s := newSched(t)
+	s.at(time.Date(2020, 11, 27, 10, 0, 0, 0, time.UTC))
+	a := s.create(s.alice, s.shared, s.definition())
+	kept := s.onlyJob(a)
+	rec := s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "definition": s.withNoteFrom("2099-01-01")})
+	expect(t, rec, http.StatusOK)
+	s.exec(`UPDATE apps SET definition = replace(definition, '2099-01-01', '2020-12-02') WHERE id = ?`, a.ID)
+	s.at(time.Date(2020, 12, 2, 10, 0, 0, 0, time.UTC))
+	expect(t, s.alice.do(http.MethodPost, appPath(s.shared, a.ID, "/publish"), map[string]any{"version": decode[App](t, rec).Version, "acknowledge": []SchemaChange{}}), http.StatusOK)
+	if after := s.onlyJob(a); after.ID != kept.ID || !after.RunAt.Equal(kept.RunAt) {
+		t.Fatalf("job = %+v, want the missed run kept", after)
+	}
+}
+
+func TestAReceiptOfTheOccurrenceSettlesItWithoutPlanningTheRecordAgain(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	s.receiptOf(a, s.onlyJob(a))
+	s.dropTrigger("app_releases_immutable")
+	s.exec(`UPDATE app_releases SET definition = json_remove(definition, '$.schedules.weekday_lunch.values.description') WHERE app_id = ?`, a.ID)
+	s.claimAt(monday.Add(time.Minute), nil)
+	s.handledOnce(nil)
+	if s.lunches(a) != 1 || s.lastError(a) != "" || s.notices(s.alice.id) != 0 {
+		t.Fatalf("lunches %d, last_error %q, notices %d, want the inserted run settled with nothing reported", s.lunches(a), s.lastError(a), s.notices(s.alice.id))
+	}
+	if next := s.onlyJob(a); next.State != schedule.StatePending || !next.RunAt.Equal(monday.Add(24*time.Hour)) {
+		t.Fatalf("job = %+v, want the next day planned", next)
+	}
 }

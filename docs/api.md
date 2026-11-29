@@ -3530,9 +3530,10 @@ of its definition (version 4, strictly checked when saved; the release then `req
   person can capture one. The record the schedule would insert must pass the collection's checks
   (required fields and rules) when the definition is saved, with the day of its next run in the
   calendar's zone in the `today_fields`, so a rule that depends on the date is checked as the run
-  will meet it. Publishing and rolling back check it again for the run the job will actually do:
-  the day of a missed run that is kept, or of the next one on the calendar, and a release whose
-  rules that record breaks is refused with `400`. The `calendar` is the scheduler's
+  will meet it. A `today_fields` entry is named once and is not also in `values`. Publishing and
+  rolling back check the record for the run the job will actually do, and only that run, not
+  the day after today: the day of a missed run that is kept, or of the next one on the calendar,
+  and a release whose rules that record breaks is refused with `400`. The `calendar` is the scheduler's
   ([architecture.md](architecture.md#scheduled-work)), a time or an interval of at least an hour,
   with a time zone that is always named.
 - **It runs as one person, with their rights at the time of every run.** The runner is the person

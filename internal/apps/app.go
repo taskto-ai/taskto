@@ -154,7 +154,9 @@ func invalidAs(code apierr.Code, params apierr.Params, format string, args ...an
 	return &invalidError{msg: fmt.Sprintf(format, args...), code: code, params: params}
 }
 
-func (d Definition) Check() (Definition, error) {
+func (d Definition) Check() (Definition, error) { return d.check(true) }
+
+func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if d.DefinitionVersion == 0 {
 		d.DefinitionVersion = DefinitionVersion
 	}
@@ -435,7 +437,7 @@ func (d Definition) Check() (Definition, error) {
 		return Definition{}, invalidf("definition_version %d can't use integrations: they are for version %d (leave definition_version out for the current one)",
 			d.DefinitionVersion, integrationsVersion)
 	}
-	if out.Schedules, err = d.checkSchedules(out); err != nil {
+	if out.Schedules, err = d.checkSchedules(out, dateOfNextRun); err != nil {
 		return Definition{}, err
 	}
 	if len(out.Schedules) > 0 {

@@ -44,7 +44,7 @@ type schedulePayload struct {
 	Name string `json:"name"`
 }
 
-func (d Definition) checkSchedules(out Definition) (map[string]Schedule, error) {
+func (d Definition) checkSchedules(out Definition, dateOfNextRun bool) (map[string]Schedule, error) {
 	if len(d.Schedules) == 0 {
 		return nil, nil
 	}
@@ -77,17 +77,22 @@ func (d Definition) checkSchedules(out Definition) (map[string]Schedule, error) 
 				return nil, invalidf("schedules: %q: %q is a %s: only a person can capture one", name, field, f.Type)
 			}
 		}
+		seen := make(map[string]bool, len(sch.TodayFields))
 		for _, field := range sch.TodayFields {
 			f, ok := out.Collection.field(field)
 			if !ok || f.Type != TypeDate {
 				return nil, invalidf("schedules: %q: today_fields name date fields, and %q is not one", name, field)
 			}
-			if _, twice := sch.Values[field]; twice {
+			_, inValues := sch.Values[field]
+			if inValues || seen[field] {
 				return nil, invalidf("schedules: %q: %q is set twice", name, field)
 			}
+			seen[field] = true
 		}
-		if err := planScheduled(out, sch, next); err != nil {
-			return nil, invalidf("schedules: %q: the record it inserts isn't valid: %v", name, err)
+		if dateOfNextRun {
+			if err := planScheduled(out, sch, next); err != nil {
+				return nil, invalidf("schedules: %q: the record it inserts isn't valid: %v", name, err)
+			}
 		}
 		checked[name] = sch
 	}

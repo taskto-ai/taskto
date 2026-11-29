@@ -289,7 +289,7 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 		if cur.Version != req.Version {
 			return ErrStale
 		}
-		checked, err := cur.draftDef.Check()
+		checked, err := cur.draftDef.check(s.sched == nil)
 		if err != nil {
 			return err
 		}
