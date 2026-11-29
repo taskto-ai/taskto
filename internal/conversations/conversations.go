@@ -61,7 +61,7 @@ type Service struct {
 	mu         sync.Mutex
 	streams    map[int64]int
 	modelHolds map[int64]*modelHold
-	guards     map[int64]*guard
+	guards     map[any]*guard
 
 	readyWait     time.Duration
 	modelWait     time.Duration
@@ -80,7 +80,7 @@ type Service struct {
 func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
-		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{},
+		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[any]*guard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, holdLimit: holdLimit, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16,
 	}
@@ -107,7 +107,7 @@ type guard struct {
 	users int
 }
 
-func (s *Service) lock(ctx context.Context, id int64) (func(), bool) {
+func (s *Service) lock(ctx context.Context, id any) (func(), bool) {
 	s.mu.Lock()
 	g := s.guards[id]
 	if g == nil {

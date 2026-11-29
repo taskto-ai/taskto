@@ -342,9 +342,29 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, workspace := caller(r)
+	if req.RequestID != "" {
+		unlock, ok := s.lock(r.Context(), sendKey{c.ID, req.RequestID})
+		if !ok {
+			return
+		}
+		defer unlock()
+		submission, skipped, sent, err := s.sentBefore(r.Context(), c.ID, req.RequestID)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if sent {
+			reply.SubmissionID, reply.Skipped = submission, skipped
+			writeJSON(w, http.StatusAccepted, reply)
+			return
+		}
+	}
 	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		return
+	}
+	if !s.stillWritable(w, r) {
 		return
 	}
 	reply.Skipped = skipped
@@ -397,6 +417,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 		conversationError(w, r, c, err)
 		return
+	}
+	if req.RequestID != "" && len(s.linkedIn(req.Content, workspace, c.ID)) > 0 {
+		if err := s.rememberSend(context.WithoutCancel(r.Context()), c.ID, req.RequestID, sub, skipped); err != nil {
+			slog.WarnContext(r.Context(), "conversations: keeping a send's answer for its retries", "conversation", c.ID, "err", err)
+		}
 	}
 	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
 		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)

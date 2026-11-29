@@ -17,6 +17,8 @@ const (
 	maxLinkedTotalBytes = 48 << 10
 	minLinkedBytes      = 1 << 10
 	maxEntryData        = 4096
+
+	lineCutMarker = "… [line cut]"
 )
 
 type LinkSkip struct {
@@ -50,10 +52,20 @@ func tail(text string, limit int) string {
 	if i := strings.IndexByte(kept, '\n'); i >= 0 && i+1 < len(kept) {
 		return kept[i+1:]
 	}
-	for len(kept) > 0 && !utf8.RuneStart(kept[0]) {
-		kept = kept[1:]
+	return cutLine(text, limit)
+}
+
+func cutLine(text string, limit int) string {
+	line := strings.TrimRight(text, "\n")
+	line = line[strings.LastIndexByte(line, '\n')+1:]
+	room := max(0, limit-len(lineCutMarker))
+	if room >= len(line) {
+		return line
 	}
-	return kept
+	for room > 0 && !utf8.RuneStart(line[room]) {
+		room--
+	}
+	return line[:room] + lineCutMarker
 }
 
 func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (attachedConversation, bool) {

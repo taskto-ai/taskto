@@ -3,7 +3,9 @@ package conversations
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestLinkedConversationsInAMessage(t *testing.T) {
@@ -27,6 +29,13 @@ func TestLinkedConversationsInAMessage(t *testing.T) {
 		{"the public host as a prefix of another", "https://taskto.example.evil.example/w/1/conversations/42", nil},
 		{"another port", "https://taskto.example:8443/w/1/conversations/42", nil},
 		{"another scheme", "http://taskto.example/w/1/conversations/42", nil},
+		{"another host with the path in its query", "https://other.example/x?u=/w/1/conversations/42", nil},
+		{"another host with the path in parentheses in its query", "https://other.example/?next=(/w/1/conversations/42)", nil},
+		{"another host with the path in its anchor", "https://other.example/#/w/1/conversations/42", nil},
+		{"the public host with the path only in its query", "https://taskto.example/a?u=/w/1/conversations/42", nil},
+		{"a relative link in parentheses", "(/w/1/conversations/42)", []int64{42}},
+		{"a relative Markdown link", "[that](/w/1/conversations/42)", []int64{42}},
+		{"a relative link after a foreign URL", "https://other.example/x /w/1/conversations/42", []int64{42}},
 		{"another workspace", "/w/2/conversations/42", nil},
 		{"the conversation itself", "/w/1/conversations/7", nil},
 		{"duplicates collapse", "/w/1/conversations/42 and /w/1/conversations/042 and /w/1/conversations/42", []int64{42}},
@@ -70,8 +79,26 @@ func TestATailKeepsWholeLines(t *testing.T) {
 			t.Errorf("tail(limit %d) = %q, want %q", c.limit, got, c.want)
 		}
 	}
-	long := "é" + fmt.Sprintf("%0100d", 0)
-	if got := tail(long, 101); got != fmt.Sprintf("%0100d", 0) {
-		t.Fatalf("a cut through a character kept %q", got)
+}
+
+func TestATailNeverKeepsPartOfALineAsWhole(t *testing.T) {
+	digits := fmt.Sprintf("%0100d", 0)
+	cases := []struct {
+		name  string
+		text  string
+		limit int
+	}{
+		{"one long line", "é" + digits, 101},
+		{"a long final line after a short one", "short\n" + digits + "\n", 60},
+		{"a final line that is cut inside a character", "short\n" + strings.Repeat("é", 50) + "\n", 40},
+	}
+	for _, c := range cases {
+		got := tail(c.text, c.limit)
+		if len(got) > c.limit || !utf8.ValidString(got) || !strings.HasSuffix(got, lineCutMarker) {
+			t.Errorf("%s: tail = %q (%d bytes, limit %d), want valid text of at most the limit ending in the marker", c.name, got, len(got), c.limit)
+		}
+		if strings.Contains(got, "short") {
+			t.Errorf("%s: kept an earlier line beside the cut one: %q", c.name, got)
+		}
 	}
 }

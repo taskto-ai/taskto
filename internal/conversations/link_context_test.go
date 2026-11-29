@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -331,13 +332,10 @@ func TestAccessIsCheckedAgainAfterTheTranscriptWasRead(t *testing.T) {
 	}
 	l.rt.mu.Unlock()
 
-	reply := l.send(owner, current, "from "+l.link(earlier.ID))
+	attached, skipped := l.svc.attach(context.Background(), l.ws, owner.id, current.ID, "from "+l.link(earlier.ID))
 
-	if fmt.Sprint(reply.Skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "unavailable"}}) {
-		t.Fatalf("skipped = %+v, want unavailable", reply.Skipped)
-	}
-	if in := l.lastInput(current); strings.Contains(in.Content, "must not leak") || len(entryOf(t, in).Attached) != 0 {
-		t.Fatalf("a conversation whose owner lost access while it was read reached the agent: %q", in.Content)
+	if fmt.Sprint(skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "unavailable"}}) || len(attached) != 0 {
+		t.Fatalf("attached %+v, skipped %+v: a conversation whose owner lost access while it was read must be left out as unavailable", attached, skipped)
 	}
 }
 

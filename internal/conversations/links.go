@@ -10,7 +10,11 @@ import (
 
 const maxLinked = 3
 
-var conversationLink = regexp.MustCompile(`(?:^|[\s(<\["'])((?i:https?)://[^\s/()<>\["']+)?/w/(\d+)/conversations/(\d+)\b`)
+var (
+	relativeLink = regexp.MustCompile(`(?:^|[(<\["'])/w/(\d+)/conversations/(\d+)\b`)
+	linkPath     = regexp.MustCompile(`^/w/(\d+)/conversations/(\d+)\b`)
+	schemeStart  = regexp.MustCompile(`(?i)https?://`)
+)
 
 func originOf(raw string) string {
 	u, err := url.Parse(raw)
@@ -22,17 +26,38 @@ func originOf(raw string) string {
 
 func (s *Service) SetPublicURL(raw string) { s.origin = originOf(raw) }
 
-func (s *Service) linkedIn(content string, workspace, current int64) []int64 {
-	var ids []int64
-	for _, m := range conversationLink.FindAllStringSubmatch(content, -1) {
-		if m[1] != "" && (s.origin == "" || strings.ToLower(m[1]) != s.origin) {
+func (s *Service) candidates(content string) [][2]string {
+	var found [][2]string
+	for _, word := range strings.Fields(content) {
+		if at := schemeStart.FindStringIndex(word); at != nil {
+			if m := s.absoluteLink(word[at[0]:]); m != nil {
+				found = append(found, [2]string{m[1], m[2]})
+			}
 			continue
 		}
-		ws, err := strconv.ParseInt(m[2], 10, 64)
+		for _, m := range relativeLink.FindAllStringSubmatch(word, -1) {
+			found = append(found, [2]string{m[1], m[2]})
+		}
+	}
+	return found
+}
+
+func (s *Service) absoluteLink(raw string) []string {
+	u, err := url.Parse(raw)
+	if err != nil || s.origin == "" || originOf(raw) != s.origin {
+		return nil
+	}
+	return linkPath.FindStringSubmatch(u.Path)
+}
+
+func (s *Service) linkedIn(content string, workspace, current int64) []int64 {
+	var ids []int64
+	for _, m := range s.candidates(content) {
+		ws, err := strconv.ParseInt(m[0], 10, 64)
 		if err != nil || ws != workspace {
 			continue
 		}
-		id, err := strconv.ParseInt(m[3], 10, 64)
+		id, err := strconv.ParseInt(m[1], 10, 64)
 		if err != nil || id == current || slices.Contains(ids, id) {
 			continue
 		}

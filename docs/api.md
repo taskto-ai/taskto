@@ -5809,7 +5809,9 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the
-  same conversation doesn't send the message again, and answers the first submission.
+  same conversation doesn't send the message again, and answers the first submission, with the
+  same `skipped` list the first answer had (it is kept with the request ID for a message that has
+  conversation links, and not worked out again).
 - `browser_locale`: optional, the browser's language, a tag of the same form as
   `PATCH /api/me`'s `locale`. The agent replies by default in the user's own pick of
   language, else this one, else the workspace's default ([i18n.md](i18n.md#the-agent-and-dictation));
@@ -5845,7 +5847,8 @@ these entries and their data unchanged. Older `pi.user` entries remain readable.
 
 A link to another of the caller's conversations in the message, `/w/<workspace>/conversations/<id>`
 (relative, or absolute on the server's public URL: another host, scheme, port or a login in front
-of the host doesn't count; with no public URL only relative links do), gives the agent that
+of the host doesn't count, and neither does a link that is only in another site's address, such as
+its query; with no public URL only relative links do), gives the agent that
 conversation's text with the message, so it can continue from there.
 
 - Only links to the same workspace count, at most three different conversations (the first three
@@ -5855,11 +5858,16 @@ conversation's text with the message, so it can continue from there.
   reason, `unavailable`, so a link can't tell whether a conversation exists. The check is made
   when the message is sent, after the agent runtime was waited for, and again after the linked
   text was read, so a conversation that stopped being the caller's during the read is left out.
+  After all the text was read, and before anything reaches the agent runtime, the receiving
+  conversation is checked again as for any message: archived is `409 conversation_archived`, and a
+  sender who is no longer a member or was disabled gets `404`, with nothing sent.
   A conversation shared with other people later must also be checked against everyone who can
   read the conversation it is attached to.
 - What the agent gets is the typed text, then for each conversation a separator, `Context from the
   conversation "<title>" (<id>), as the person attached it:` and the last whole lines of its user
-  and assistant text: at most 24 KiB of each and 48 KiB in all. A conversation with no text, or one
+  and assistant text: at most 24 KiB of each and 48 KiB in all. When even the last line alone
+  doesn't fit, its start is cut at a character and ends with `… [line cut]`, so a part of a line is
+  never given as a whole one. A conversation with no text, or one
   the agent runtime can't read within ten seconds, is skipped as `unavailable` and the message is
   still sent. One that no longer fits in the total (less than 1 KiB left) is skipped as `too_large`.
 - The entry's `data` keeps `text` (what was typed) and `attached` (`[{"conversation": 12,
