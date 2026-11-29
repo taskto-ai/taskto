@@ -318,3 +318,66 @@ test('a person who is in no shared space is told so', async () => {
   render(<SettingsPage me={me} workspace={member} tab="skills" />)
   expect(await screen.findByText('You are not in a shared space.')).toBeTruthy()
 })
+
+test('while the list could not be read again after a change, New and Edit stay blocked too', async () => {
+  let listed = 0
+  world({
+    [MINE]: () => {
+      listed++
+      if (listed === 2) return { status: 500, body: { error: 'down', code: 'internal' } }
+      return { body: { skills: [skill(1, 'closing', { enabled: listed === 1 })] } }
+    },
+    'PATCH /api/me/workspaces/1/skills/1': { body: skill(1, 'closing', { enabled: false }) },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  const toggle = (await screen.findByRole('switch', { name: 'On Title of closing' })) as HTMLInputElement
+  fireEvent.click(toggle)
+  const again = await screen.findByRole('button', { name: 'Try again' })
+  const edit = screen.getByRole('button', { name: 'Edit Title of closing' }) as HTMLButtonElement
+  const add = screen.getAllByRole('button', { name: 'New skill' })[0] as HTMLButtonElement
+  expect(edit.disabled).toBe(true)
+  expect(add.disabled).toBe(true)
+  fireEvent.click(again)
+  await waitFor(() => expect(edit.disabled).toBe(false))
+  expect(add.disabled).toBe(false)
+})
+
+test('a removal refused because the skill is gone reads the list again, so the row goes and says why', async () => {
+  let listed = 0
+  const calls = world({
+    [MINE]: () => {
+      listed++
+      return { body: { skills: listed === 1 ? [skill(1, 'closing')] : [] } }
+    },
+    'DELETE /api/me/workspaces/1/skills/1': { status: 404, body: { error: 'gone', code: 'skill_not_found' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Title of closing' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove skill' }))
+  expect(await screen.findByText('Skill not found.')).toBeTruthy()
+  await waitFor(() => expect(screen.queryByText('Title of closing')).toBeNull())
+  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me/workspaces/1/skills')).toHaveLength(2)
+})
+
+test('a save refused because the skill is gone keeps the form open and reads the list again', async () => {
+  let listed = 0
+  const calls = world({
+    [MINE]: () => {
+      listed++
+      return { body: { skills: listed === 1 ? [skill(1, 'closing')] : [] } }
+    },
+    'PATCH /api/me/workspaces/1/skills/1': { status: 404, body: { error: 'gone', code: 'skill_not_found' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Title of closing' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit skill' })
+  fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: 'Changed' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save skill' }))
+  expect(await within(dialog).findByText('Skill not found.')).toBeTruthy()
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me/workspaces/1/skills')).toHaveLength(2),
+  )
+  expect(screen.getByRole('dialog', { name: 'Edit skill' })).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Title of closing' })).toBeNull())
+})

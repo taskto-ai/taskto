@@ -67,12 +67,12 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
 
-  const toggle = async (skill: Skill, enabled: boolean) => {
-    await action.run(async () => {
-      await api(`${base}/${skill.id}`, { method: 'PATCH', body: { enabled } })
-      skills.reload()
-    })
+  const write = async (change: () => Promise<unknown>) => {
+    await action.run(change)
+    skills.reload()
   }
+  const toggle = (skill: Skill, enabled: boolean) =>
+    write(() => api(`${base}/${skill.id}`, { method: 'PATCH', body: { enabled } }))
   const remove = async (skill: Skill) => {
     const yes = await confirm({
       title: t('settings.skills.removeQuestion', { name: skill.title }),
@@ -80,19 +80,16 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
       tone: 'danger',
     })
     if (!yes) return
-    await action.run(async () => {
-      await api(`${base}/${skill.id}`, { method: 'DELETE' })
-      skills.reload()
-    })
+    await write(() => api(`${base}/${skill.id}`, { method: 'DELETE' }))
   }
 
+  const settling = action.busy || !!skills.loading || !!skills.error
   const newButton = manage && (
-    <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
+    <Button size="sm" icon="plus" disabled={settling} onClick={() => setOpen('new')}>
       {showName ? t('settings.skills.newIn', { name }) : t('settings.skills.new')}
     </Button>
   )
   const list = skills.data ?? []
-  const settling = action.busy || !!skills.loading || !!skills.error
 
   return (
     <div className="skills-group">
@@ -142,6 +139,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
                       <Button
                         size="sm"
                         aria-label={t('common.labelFor', { label: t('settings.skills.edit'), name: skill.title })}
+                        disabled={settling}
                         onClick={() => setOpen(skill)}
                       >
                         {t('settings.skills.edit')}
@@ -181,6 +179,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
             setOpen(null)
             skills.reload()
           }}
+          onRefused={skills.reload}
         />
       )}
       {confirmDialog}
@@ -194,12 +193,14 @@ function SkillDialog({
   readOnly,
   onClose,
   onSaved,
+  onRefused,
 }: {
   base: string
   skill: Skill | null
   readOnly: boolean
   onClose: () => void
   onSaved: () => void
+  onRefused: () => void
 }) {
   const t = useT()
   const formId = useId()
@@ -227,6 +228,7 @@ function SkillDialog({
         : api(base, { method: 'POST', body: { title, name, description, body } }),
     )
     if (ok) onSaved()
+    else onRefused()
   }
 
   if (readOnly && skill) {
