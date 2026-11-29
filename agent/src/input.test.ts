@@ -51,3 +51,28 @@ test('refuses malformed and oversized entry data', () => {
   expect(validInputEntry({ kind: 'taskto.input', data: 'text' })).toBe(false)
   expect(validInputEntry({ kind: 'taskto.input', data: { text: 'x'.repeat(4097) } })).toBe(false)
 })
+
+describe('the entry data bound is in bytes of its JSON', () => {
+  const frame = JSON.stringify({ text: '' }).length
+  const bytes = (data: Record<string, unknown>) => new TextEncoder().encode(JSON.stringify(data)).byteLength
+  const entry = (text: string) => ({ kind: 'taskto.input', data: { text } })
+
+  test('exactly 4096 bytes is accepted and 4097 is refused', () => {
+    expect(bytes(entry('x'.repeat(4096 - frame)).data)).toBe(4096)
+    expect(validInputEntry(entry('x'.repeat(4096 - frame)))).toBe(true)
+    expect(validInputEntry(entry('x'.repeat(4097 - frame)))).toBe(false)
+  })
+
+  test('multi-byte text is counted in bytes, not characters', () => {
+    const room = 4096 - frame
+    for (const unit of ['é', '😀']) {
+      const size = new TextEncoder().encode(unit).byteLength
+      const text = unit.repeat(Math.floor(room / size)) + 'x'.repeat(room % size)
+      expect(bytes(entry(text).data)).toBe(4096)
+      expect([...text].length).toBeLessThan(4096 - frame)
+      expect(validInputEntry(entry(text))).toBe(true)
+      expect(validInputEntry(entry(`${text}x`))).toBe(false)
+      expect(validInputEntry(entry(unit + text))).toBe(false)
+    }
+  })
+})

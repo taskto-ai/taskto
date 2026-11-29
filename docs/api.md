@@ -6005,10 +6005,17 @@ pending or running job, but never a live attempt whose job still waits (a disabl
 conversation's removal removes its attempts. Nothing else is retried in the background: a request
 whose answer was `503` is not sent again.
 
-Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`
-and the sender's user ID; optional `text` and `attached` fields preserve the original text and
-conversation links separately from the content sent to the model. Exported conversations keep
-these entries and their data unchanged. Older `pi.user` entries remain readable.
+Each person-sent message is stored as a `taskto.input` entry. Its `data` is `{"v": 1, "author":
+<user ID>}`, and the author is always the caller who sent the message, never the conversation's
+owner as such. `text` and `attached` are written only when the message attached the text of
+linked conversations (see below), and then keep what was typed and a chip for each attachment
+apart from the content the model got; a message with no attachment has neither. No other field is
+written. The entry's `data` is at most 4096 bytes of JSON, counted in bytes and not characters (a
+multi-byte character counts all of its bytes, and a character JSON escapes counts the escape):
+the agent runtime refuses a larger entry, and the server attaches nothing that would make it
+larger. A retry of a send with the same `request_id` returns the first send's `submission_id` and
+stores one entry and one message. Exported conversations keep these entries and their data
+unchanged. Older `pi.user` entries remain readable.
 
 #### Linked conversations as context
 
