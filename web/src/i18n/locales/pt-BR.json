@@ -43,6 +43,14 @@
       "more": "Mostrando {shown} de {total}",
       "open": "Abrir {title}"
     },
+    "chart": {
+      "empty": "Ainda sem dados",
+      "table": "Dados de {label}",
+      "group": "Grupo",
+      "value": "Valor",
+      "other": "Outros",
+      "week": "Semana {week}, {year}"
+    },
     "invalidScreen": "O app enviou uma tela que não pode ser mostrada: {error}",
     "noDataChanges": "Seu papel neste app permite ver, mas não alterar os dados.",
     "ownRecords": "Você vê apenas os registros que adicionou.",
@@ -975,6 +983,13 @@
     "session_current": "Esta é a sessão que você está usando: saia da conta.",
     "token_expiry_invalid": "A expiração precisa ser um momento no futuro.",
     "too_many_tokens": "Você pode ter no máximo {max} tokens de acesso em um espaço de trabalho: revogue um primeiro.",
+    "skill_not_found": "Habilidade não encontrada.",
+    "skill_name_invalid": "O nome de uma habilidade começa com uma letra minúscula e tem de 2 a 40 letras minúsculas, dígitos e hífens.",
+    "skill_name_taken": "Já existe uma habilidade com este nome.",
+    "skill_title_length": "O título de uma habilidade tem de 1 a {max} caracteres em uma linha.",
+    "skill_description_length": "A descrição de uma habilidade tem de 1 a {max} caracteres em uma linha.",
+    "skill_body_length": "As instruções de uma habilidade são um texto de até {max_kib} KiB, e não vazio.",
+    "too_many_skills": "Cabem no máximo {max} habilidades aqui: remova uma primeiro.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
     "space_archived": "Este espaço está arquivado: é somente leitura.",
@@ -1077,6 +1092,7 @@
     "conversation_lost": "O agente não tem mais o conteúdo desta conversa. Um operador pode ver o motivo no log do servidor.",
     "conversation_no_model": "Esta conversa não tem modelo: escolha um.",
     "conversation_busy": "Esta conversa está trabalhando: tente de novo quando ela terminar.",
+    "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
     "model_unavailable": "Esse modelo não pode ser usado agora: conecte a conta dele ou escolha outro.",
     "agent_off": "O agente está desligado neste servidor.",
@@ -1286,7 +1302,23 @@
     "home_order_invalid": "Essa ordem não é feita de itens seus.",
     "home_defaults_shared": "Padrões existem só para os apps de espaços compartilhados.",
     "desk_changed": "Alguém alterou esta mesa enquanto isso: recarregue e tente de novo.",
-    "desk_invalid": "O layout desta mesa é inválido ({reason}).",
+    "desk_invalid": "Não foi possível salvar este layout da mesa: {reason}.",
+    "desk_invalid_reason": {
+      "active": "a aba ativa de um grupo não é uma das suas abas",
+      "focus": "o grupo em foco não existe",
+      "invalid_group": "um grupo está malformado",
+      "invalid_id": "o id de um grupo ou aba está vazio, repetido ou não é permitido",
+      "invalid_json": "não é um layout no formato esperado",
+      "invalid_node": "um painel não é nem um grupo nem uma divisão",
+      "invalid_path": "o endereço de uma aba não é uma página deste espaço de trabalho",
+      "invalid_sizes": "os tamanhos de uma divisão estão fora do limite ou não somam 1",
+      "invalid_split": "uma divisão precisa de 2 a 4 painéis, cada um com um tamanho",
+      "too_deep": "os painéis estão aninhados fundo demais",
+      "too_large": "é maior que 32 KiB",
+      "too_many_groups": "tem mais de 6 grupos",
+      "too_many_tabs": "tem mais de 20 abas em um grupo ou 60 no total",
+      "version": "a versão não é compatível"
+    },
     "app_query_cursor": "Essa página não pode mais ser encontrada. Comece de novo pela primeira página.",
     "app_query_field": "O app não tem o campo “{field}” que possa ser usado aqui.",
     "app_query_condition": "O filtro em “{field}” não combina com o campo.",
@@ -2222,6 +2254,9 @@
         "app_data_source_approved": "Uso de uma fonte de dados por um app aprovado",
         "app_data_source_rejected": "Uso de uma fonte de dados por um app recusado",
         "app_data_source_revoked": "Uso de uma fonte de dados por um app revogado",
+        "skill_created": "Habilidade adicionada",
+        "skill_updated": "Habilidade alterada",
+        "skill_removed": "Habilidade removida",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
         "server_update_requested": "Atualização pedida",
@@ -2243,7 +2278,8 @@
         "shared_cli_account": "Conta de CLI compartilhada",
         "integration": "Integração",
         "app_integration_approval": "Aprovação de integração de app",
-        "app_data_source_approval": "Aprovação de fonte de dados de app"
+        "app_data_source_approval": "Aprovação de fonte de dados de app",
+        "skill": "Habilidade"
       },
       "details": {
         "account": "Conta",
@@ -2300,7 +2336,9 @@
         "app_id": "Número do app",
         "integration_id": "Número da integração",
         "effect_id": "Número do pagamento",
-        "space_allowed": "Espaço também permitido"
+        "space_allowed": "Espaço também permitido",
+        "name": "Nome",
+        "space_id": "Número do espaço"
       },
       "values": {
         "admin": "Administrador",
@@ -2336,7 +2374,12 @@
         "currencies": "Moedas",
         "webhook_secret": "Segredo do webhook",
         "test": "Teste",
-        "live": "Real"
+        "live": "Real",
+        "space": "Espaço compartilhado",
+        "title": "Título",
+        "description": "Descrição",
+        "body": "Instruções",
+        "enabled": "Ativada ou desativada"
       },
       "event": "Evento",
       "when": "Quando"
@@ -2811,6 +2854,10 @@
     "archived": "Arquivadas",
     "showArchivedTitle": "Mostrar as conversas arquivadas",
     "new": "Nova",
+    "origin": {
+      "app": "App",
+      "routine": "Rotina"
+    },
     "nothingArchived": "Nenhuma conversa arquivada.",
     "none": "Nenhuma conversa ainda.",
     "noneHelp": "Comece uma em Nova, ou peça ao agente para criar um app.",

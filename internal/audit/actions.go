@@ -80,6 +80,10 @@ const (
 	AppDataSourceApproved   = "app_data_source_approved"
 	AppDataSourceRejected   = "app_data_source_rejected"
 	AppDataSourceRevoked    = "app_data_source_revoked"
+
+	SkillCreated = "skill_created"
+	SkillUpdated = "skill_updated"
+	SkillRemoved = "skill_removed"
 )
 
 const (
@@ -93,4 +97,5 @@ const (
 	TargetIntegration    = "integration"
 	TargetAppIntegration = "app_integration_approval"
 	TargetAppDataSource  = "app_data_source_approval"
+	TargetSkill          = "skill"
 )

@@ -73,6 +73,9 @@ export const AUDIT_ACTIONS = [
   'app_data_source_approved',
   'app_data_source_rejected',
   'app_data_source_revoked',
+  'skill_created',
+  'skill_updated',
+  'skill_removed',
   'data_export_started',
   'workspace_export_started',
   'server_update_requested',
@@ -93,6 +96,7 @@ export const AUDIT_TARGETS = [
   'integration',
   'app_integration_approval',
   'app_data_source_approval',
+  'skill',
 ] as const
 
 export const AUDIT_DETAILS = [
@@ -134,6 +138,7 @@ export const AUDIT_DETAILS = [
   'mentions_anonymized',
   'method',
   'mode',
+  'name',
   'notice_confirmed',
   'offline_downloads',
   'private_spaces',
@@ -145,6 +150,7 @@ export const AUDIT_DETAILS = [
   'role',
   'scope',
   'space_allowed',
+  'space_id',
   'spaces',
   'to',
   'uploads_removed',

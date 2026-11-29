@@ -238,6 +238,7 @@ const (
 	CodeConversationNoModel      Code = "conversation_no_model"
 	CodeConversationBusy         Code = "conversation_busy"
 	CodeConversationMoved        Code = "conversation_moved"
+	CodeConversationQueued       Code = "conversation_queued"
 	CodeModelUnavailable         Code = "model_unavailable"
 	CodeAgentOff                 Code = "agent_off"
 	CodeAgentNotReady            Code = "agent_not_ready"
@@ -424,4 +425,12 @@ const (
 	CodeIntegrationLinkNotConfirmable       Code = "integration_link_not_confirmable"
 	CodeIntegrationConditionChanged         Code = "integration_condition_changed"
 	CodeIntegrationConditionChangedLinkKept Code = "integration_condition_changed_link_kept"
+
+	CodeSkillNotFound          Code = "skill_not_found"
+	CodeSkillNameInvalid       Code = "skill_name_invalid"
+	CodeSkillNameTaken         Code = "skill_name_taken"
+	CodeSkillTitleLength       Code = "skill_title_length"
+	CodeSkillDescriptionLength Code = "skill_description_length"
+	CodeSkillBodyLength        Code = "skill_body_length"
+	CodeTooManySkills          Code = "too_many_skills"
 )
