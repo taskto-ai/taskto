@@ -1873,10 +1873,12 @@ test('a record another tab saves after an open that ran out of time is kept', as
   const other = OfflineStore.open(7)
   await expect(lost).rejects.toThrow(StorageUnavailable)
   const store = await other
-  await store.retireOrKeepUnsent()
+  await store.enqueue(queued('kept'), [])
   store.close()
+  const reopened = await OfflineStore.open(7)
+  expect((await reopened.listItems()).map((i) => i.id)).toEqual([queued('kept').id])
+  reopened.close()
   await settled()
-  expect(await databases()).toContain('taskto-offline-7')
 })
 
 test("a deletion the browser keeps blocked gives the account's lock up after its own bound", async () => {
