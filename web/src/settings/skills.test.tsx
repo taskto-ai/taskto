@@ -237,6 +237,33 @@ test('switching a skill off patches only that, and a switched-off skill says so'
   expect(patch?.body).toEqual({ enabled: false })
 })
 
+test('the switch stays blocked until the list says what the skill now is, so a second click cannot repeat the change', async () => {
+  let listed = 0
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = world({
+    [MINE]: async () => {
+      listed++
+      if (listed === 2) await held
+      return { body: { skills: [skill(1, 'closing', { enabled: listed === 1 })] } }
+    },
+    'PATCH /api/me/workspaces/1/skills/1': { body: skill(1, 'closing', { enabled: false }) },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  const toggle = (await screen.findByRole('switch', { name: 'On Title of closing' })) as HTMLInputElement
+  fireEvent.click(toggle)
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me/workspaces/1/skills').length).toBe(2),
+  )
+  await waitFor(() => expect(toggle.disabled).toBe(true))
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
+  release()
+  await waitFor(() => expect(screen.getByText('Off')).toBeTruthy())
+  await waitFor(() => expect(toggle.disabled).toBe(false))
+})
+
 test('removing a skill asks first, and only then deletes it', async () => {
   let listed = 0
   const calls = world({

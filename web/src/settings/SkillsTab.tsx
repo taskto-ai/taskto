@@ -68,8 +68,10 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
   const [confirmDialog, confirm] = useConfirm()
 
   const toggle = async (skill: Skill, enabled: boolean) => {
-    const ok = await action.run(() => api(`${base}/${skill.id}`, { method: 'PATCH', body: { enabled } }))
-    if (ok) skills.reload()
+    await action.run(async () => {
+      await api(`${base}/${skill.id}`, { method: 'PATCH', body: { enabled } })
+      skills.reload()
+    })
   }
   const remove = async (skill: Skill) => {
     const yes = await confirm({
@@ -78,8 +80,10 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
       tone: 'danger',
     })
     if (!yes) return
-    const ok = await action.run(() => api(`${base}/${skill.id}`, { method: 'DELETE' }))
-    if (ok) skills.reload()
+    await action.run(async () => {
+      await api(`${base}/${skill.id}`, { method: 'DELETE' })
+      skills.reload()
+    })
   }
 
   const newButton = manage && (
@@ -88,6 +92,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
     </Button>
   )
   const list = skills.data ?? []
+  const settling = action.busy || !!skills.loading
 
   return (
     <div className="skills-group">
@@ -124,7 +129,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
                         label={t('settings.skills.on')}
                         aria-label={t('common.labelFor', { label: t('settings.skills.on'), name: skill.title })}
                         checked={skill.enabled}
-                        disabled={action.busy}
+                        disabled={settling}
                         onChange={(e) => toggle(skill, e.target.checked)}
                       />
                       <Button
@@ -138,7 +143,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
                         variant="ghost"
                         size="sm"
                         aria-label={t('common.labelFor', { label: t('settings.skills.remove'), name: skill.title })}
-                        disabled={action.busy}
+                        disabled={settling}
                         onClick={() => remove(skill)}
                       >
                         {t('settings.skills.remove')}
