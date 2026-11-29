@@ -323,6 +323,9 @@ func (s *Service) parse(raw []byte) (parsed, error) {
 	if !s.now().Before(expires) {
 		return parsed{}, fail(CodeExpired, nil, "the catalog expired")
 	}
+	if c.Apps == nil {
+		return invalid("apps is required")
+	}
 	if len(c.Apps) > MaxApps {
 		return invalid("more than %d apps", MaxApps)
 	}
@@ -355,6 +358,8 @@ func (e entry) check() error {
 		return errors.New("sha256 is 64 lowercase hex digits")
 	case e.Size < 1 || e.Size > MaxAppBytes:
 		return errors.New("size is out of range")
+	case e.Categories == nil:
+		return errors.New("categories is required")
 	case len(e.Categories) > MaxCategories:
 		return errors.New("too many categories")
 	}
@@ -403,11 +408,7 @@ func (e entry) verify(raw []byte) (App, error) {
 	if t.ID != e.ID || t.Version != e.Version || t.Name != e.Name || t.Description != e.Description || t.RecommendedSpace != e.RecommendedSpace {
 		return bad(nil, "the app %q differs from what the catalog says of it", e.ID)
 	}
-	categories := e.Categories
-	if categories == nil {
-		categories = []string{}
-	}
-	return App{ID: e.ID, Version: e.Version, Name: t.Name, Description: t.Description, RecommendedSpace: t.RecommendedSpace, Categories: categories, Template: raw, SHA256: e.SHA256}, nil
+	return App{ID: e.ID, Version: e.Version, Name: t.Name, Description: t.Description, RecommendedSpace: t.RecommendedSpace, Categories: e.Categories, Template: raw, SHA256: e.SHA256}, nil
 }
 
 type queryer interface {
@@ -445,6 +446,9 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		return State{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if !s.now().Before(c.expiresAt) {
+		return State{}, fail(CodeExpired, nil, "the catalog expired while its apps were downloaded")
+	}
 	if _, err := s.compare(ctx, tx, c.Sequence, hash); err != nil {
 		return State{}, err
 	}

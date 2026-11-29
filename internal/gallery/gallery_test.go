@@ -198,7 +198,7 @@ func changedTemplate(t *testing.T, id string, change func(doc map[string]any)) [
 
 func (f *fixture) build(sequence int64, ids ...string) catalog {
 	f.t.Helper()
-	c := catalog{Format: CatalogFormat, Sequence: sequence, PublishedAt: f.now.Add(-time.Hour).Format(timeLayout), ExpiresAt: f.now.Add(48 * time.Hour).Format(timeLayout)}
+	c := catalog{Format: CatalogFormat, Sequence: sequence, PublishedAt: f.now.Add(-time.Hour).Format(timeLayout), ExpiresAt: f.now.Add(48 * time.Hour).Format(timeLayout), Apps: []entry{}}
 	for _, id := range ids {
 		raw := templateBytes(f.t, id, 1)
 		sum := sha256.Sum256(raw)
@@ -436,6 +436,8 @@ func TestACatalogThatIsNotWellFormedIsRefused(t *testing.T) {
 		"a bad category":     func(c *catalog) { c.Apps[0].Categories = []string{"Not OK"} },
 		"expiry before date": func(c *catalog) { c.ExpiresAt = c.PublishedAt },
 		"no min version":     func(c *catalog) { c.Apps[0].MinTemplateVersion = 0 },
+		"no categories":      func(c *catalog) { c.Apps[0].Categories = nil },
+		"no apps array":      func(c *catalog) { c.Apps = nil },
 	}
 	for name, tamper := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -471,6 +473,28 @@ func TestACatalogThatIsNotWellFormedIsRefused(t *testing.T) {
 	})
 }
 
+func TestACatalogWithNoAppsListReplacesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	f.signRaw([]byte(`{"format":1,"sequence":2,"published_at":"2026-12-01T00:00:00Z","expires_at":"2027-12-01T00:00:00Z"}`), f.priv)
+	f.wantRefused(CodeCatalogInvalid)
+	f.wantStored(1, "crm")
+	f.publish(2)
+	f.mustRefresh()
+	f.wantStored(2)
+}
+
+func TestACatalogThatExpiresWhileItsAppsAreDownloadedIsNotStored(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	f.publish(2, "crm", "stock")
+	f.svc.beforeStore = func() { f.now = f.now.Add(72 * time.Hour) }
+	f.wantRefused(CodeExpired)
+	f.wantStored(1, "crm")
+}
+
 func TestAnAppThatNeedsANewerTemplateVersionIsLeftOutNotDownloaded(t *testing.T) {
 	f := newFixture(t)
 	c := f.build(1, "crm", "stock")
@@ -499,7 +523,7 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 func TestThePublicEgressPolicyRefusesALoopbackGallery(t *testing.T) {
 	f := newFixture(t)
 	f.publish(1, "crm")
-	svc, err := New(f.db, Options{URL: f.srv.URL, Keys: []ed25519.PublicKey{f.pub}, Client: f.client(egress.MustParse("public")), Now: func() time.Time { return f.now }})
+	svc, err := New(f.db, Options{URL: f.srv.URL + "/gallery/", Keys: []ed25519.PublicKey{f.pub}, Client: f.client(egress.MustParse("public")), Now: func() time.Time { return f.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,22 +588,54 @@ func TestAFailingStoreKeepsTheOldCatalog(t *testing.T) {
 	f.wantStored(2, "crm", "stock")
 }
 
-func TestTheRefresherFetchesAtStartAgainOnItsIntervalAndStopWaitsForARunningFetch(t *testing.T) {
+func (f *fixture) awaitRequests(name string, n int) {
+	f.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for f.requests(name) < n {
+		if time.Now().After(deadline) {
+			f.t.Fatalf("%s was requested %d times, want %d", name, f.requests(name), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestTheRefresherFetchesAtStartWithoutWaitingForItsInterval(t *testing.T) {
 	f := newFixture(t)
 	f.publish(1, "crm")
-	f.svc.interval = time.Millisecond
+	f.svc.interval = time.Hour
 	stop := f.svc.Start(context.Background())
-	for f.requests(catalogFile) < 3 {
+	t.Cleanup(stop)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, ok, err := f.svc.State(context.Background()); err == nil && ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("nothing was stored at start")
+		}
 		time.Sleep(time.Millisecond)
 	}
 	stop()
 	f.wantStored(1, "crm")
+}
+
+func TestTheRefresherFetchesAgainOnItsIntervalAndNotAfterStop(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.svc.interval = time.Millisecond
+	stop := f.svc.Start(context.Background())
+	t.Cleanup(stop)
+	f.awaitRequests(catalogFile, 3)
+	stop()
 	after := f.requests(catalogFile)
 	time.Sleep(10 * time.Millisecond)
 	if f.requests(catalogFile) != after {
 		t.Fatal("the refresher ran after stop")
 	}
+}
 
+func TestStopCancelsAFetchThatIsRunning(t *testing.T) {
+	f := newFixture(t)
 	blocked := make(chan struct{}, 1)
 	held := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		blocked <- struct{}{}
@@ -590,11 +646,16 @@ func TestTheRefresherFetchesAtStartAgainOnItsIntervalAndStopWaitsForARunningFetc
 	if err != nil {
 		t.Fatal(err)
 	}
+	stop := svc.Start(context.Background())
+	select {
+	case <-blocked:
+	case <-time.After(10 * time.Second):
+		stop()
+		t.Fatal("the refresher did not fetch")
+	}
 	stopped := make(chan struct{})
 	go func() {
-		stopHeld := svc.Start(context.Background())
-		<-blocked
-		stopHeld()
+		stop()
 		close(stopped)
 	}()
 	select {
@@ -608,13 +669,23 @@ func TestStopWaitsForARefreshThatIsRunning(t *testing.T) {
 	f := newFixture(t)
 	f.publish(1, "crm")
 	inHook, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	letGo := func() { releaseOnce.Do(func() { close(release) }) }
 	f.svc.beforeStore = func() {
 		f.svc.beforeStore = nil
 		close(inHook)
 		<-release
 	}
 	stop := f.svc.Start(context.Background())
-	<-inHook
+	t.Cleanup(func() {
+		letGo()
+		stop()
+	})
+	select {
+	case <-inHook:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refresher did not reach the store")
+	}
 	stopped := make(chan struct{})
 	go func() {
 		stop()
@@ -625,7 +696,7 @@ func TestStopWaitsForARefreshThatIsRunning(t *testing.T) {
 		t.Fatal("stop returned while a refresh was still running")
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(release)
+	letGo()
 	select {
 	case <-stopped:
 	case <-time.After(10 * time.Second):
