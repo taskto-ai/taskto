@@ -82,7 +82,15 @@ func operationKey(action ClientAction, hasEffects bool) (string, error) {
 	return "srv-" + hex.EncodeToString(b[:]), nil
 }
 
+func occurrenceHash(occurrence string) string {
+	sum := sha256.Sum256([]byte("occurrence\x00" + occurrence))
+	return hex.EncodeToString(sum[:])
+}
+
 func requestHash(release int64, action ClientAction) string {
+	if action.occurrence != "" {
+		return occurrenceHash(action.occurrence)
+	}
 	ctx, _ := json.Marshal(action.Context)
 	h := sha256.New()
 	fmt.Fprintf(h, "release:%d\x00", release)
