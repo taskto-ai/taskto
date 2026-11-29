@@ -73,6 +73,10 @@ type Config struct {
 
 	IntegrationEgress string
 
+	AppGalleryURL    string
+	AppGalleryKey    string
+	AppGalleryEgress string
+
 	AuditRetentionDays int
 
 	AppDeletedRetentionDays int
@@ -277,6 +281,24 @@ var settings = []setting{
 		usage: "where calls to integrations' providers may go: public, any, or a comma-separated list of public, hosts and CIDR prefixes (default public)",
 		get:   func(c Config) string { return c.IntegrationEgress },
 		set:   setIntegrationEgress(func(c *Config) *string { return &c.IntegrationEgress }),
+	},
+	{
+		flag: "app-gallery-url", env: "TASKTO_APP_GALLERY_URL", key: "app_gallery_url",
+		usage: "the https address of a signed app gallery's catalog (empty means no gallery); needs -app-gallery-key",
+		get:   func(c Config) string { return c.AppGalleryURL },
+		set:   setAppGalleryURL,
+	},
+	{
+		flag: "app-gallery-key", env: "TASKTO_APP_GALLERY_KEY", key: "app_gallery_key",
+		usage: "the base64 Ed25519 public key the gallery's catalog is signed with; two, comma-separated, while the gallery changes its key",
+		get:   func(c Config) string { return c.AppGalleryKey },
+		set:   setAppGalleryKey,
+	},
+	{
+		flag: "app-gallery-egress", env: "TASKTO_APP_GALLERY_EGRESS", key: "app_gallery_egress",
+		usage: "where the gallery fetch may go: public, any, or a comma-separated list of public, hosts and CIDR prefixes (default public)",
+		get:   func(c Config) string { return c.AppGalleryEgress },
+		set:   setAppGalleryEgress,
 	},
 	{
 		flag: "agent", env: "TASKTO_AGENT", key: "agent", isBool: true,
@@ -812,6 +834,9 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 		return Config{}, errors.New("config: -disable-password-login needs -sso-providers: nobody could log in")
 	}
 	if err := validateSMTP(cfg); err != nil {
+		return Config{}, err
+	}
+	if err := validateAppGallery(cfg); err != nil {
 		return Config{}, err
 	}
 	if cfg.Agent && cfg.AgentNode == "" {

@@ -363,6 +363,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
+	stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	if err != nil {
+		return err
+	}
+	defer stopGallery()
 	var accounts *auth.Service
 	var whiteboards *whiteboard.Service
 	handler, err := server.New(version, sqlDB, server.Options{

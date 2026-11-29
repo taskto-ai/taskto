@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -77,13 +78,8 @@ func loadTemplates() ([]Template, error) {
 		if err != nil {
 			return nil, err
 		}
-		var t Template
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&t); err != nil {
-			return nil, fmt.Errorf("template %s: %w", e.Name(), err)
-		}
-		if err := t.check(); err != nil {
+		t, err := ParseTemplate(raw)
+		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", e.Name(), err)
 		}
 		if seen[t.ID] {
@@ -94,6 +90,22 @@ func loadTemplates() ([]Template, error) {
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
 	return all, nil
+}
+
+func ParseTemplate(raw []byte) (Template, error) {
+	var t Template
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&t); err != nil {
+		return Template{}, err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return Template{}, errors.New("the template has more than one JSON value")
+	}
+	if err := t.check(); err != nil {
+		return Template{}, err
+	}
+	return t, nil
 }
 
 func (t *Template) check() error {
