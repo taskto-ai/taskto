@@ -2649,7 +2649,8 @@
   },
   "desk": {
     "tabs": "Tabs",
-    "tabsButton": "Tabs, {count} open",
+    "tabsButton_one": "Tabs, {count} open",
+    "tabsButton_other": "Tabs, {count} open",
     "paneNumber": "Pane {n}",
     "closeTab": "Close {title}",
     "newTab": "New tab",

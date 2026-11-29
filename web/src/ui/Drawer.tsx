@@ -13,7 +13,10 @@ export interface DrawerProps {
   headerActions?: ReactNode
   footer?: ReactNode
   className?: string
+  modal?: boolean
 }
+
+const MODAL = { role: 'dialog', 'aria-modal': true } as const
 
 const TEXT_INPUT = /^(text|search|email|url|tel|password|number|date|datetime-local|month|time|week)$/
 function isField(target: EventTarget | null): boolean {
@@ -28,7 +31,7 @@ export function Drawer(props: DrawerProps) {
   return createPortal(<OpenDrawer {...props} />, document.body)
 }
 
-function OpenDrawer({ onClose, title, children, headerActions, footer, className }: DrawerProps) {
+function OpenDrawer({ onClose, title, children, headerActions, footer, className, modal = false }: DrawerProps) {
   const t = useT()
   const ref = useRef<HTMLElement>(null)
   const id = useId()
@@ -36,6 +39,15 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
   useLayoutEffect(() => {
     close.current = onClose
   })
+
+  useLayoutEffect(() => {
+    if (!modal) return
+    const covered = [...document.body.children].filter((el) => el !== ref.current && !el.hasAttribute('inert'))
+    for (const el of covered) el.setAttribute('inert', '')
+    return () => {
+      for (const el of covered) el.removeAttribute('inert')
+    }
+  }, [modal])
 
   useLayoutEffect(() => {
     const before = document.activeElement
@@ -61,6 +73,7 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
     <section
       ref={ref}
       className={['ui-drawer', className].filter(Boolean).join(' ')}
+      {...(modal ? MODAL : undefined)}
       aria-labelledby={`${id}-title`}
       tabIndex={-1}
     >

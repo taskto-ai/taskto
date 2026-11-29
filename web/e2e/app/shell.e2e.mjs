@@ -225,7 +225,7 @@ for (const [where, width] of [
     assert.equal(await page.getByRole('tablist').count(), 0)
 
     await button.click()
-    const list = page.getByRole('region', { name: 'Tabs' })
+    const list = page.getByRole('dialog', { name: 'Tabs' })
     await list.waitFor()
     assert.deepEqual(await list.getByRole('heading', { level: 3 }).allTextContents(), ['Pane 1', 'Pane 2'])
     assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)
@@ -240,3 +240,86 @@ for (const [where, width] of [
     await page.locator('.desk-pane[data-place="tc"]').waitFor()
   })
 }
+
+async function saveDesk(context) {
+  const desk = await api(context, 'GET', '/api/workspaces/1/desks/main')
+  await api(context, 'PUT', '/api/workspaces/1/desks/main/layout', { version: desk.version, layout: SAVED_DESK })
+}
+
+scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching the covered bar', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/w/1/home')
+  const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const list = page.getByRole('dialog', { name: 'Tabs' })
+  await list.waitFor()
+  const inside = () =>
+    page.evaluate(() => {
+      const active = document.activeElement
+      return active === document.body || Boolean(active?.closest('[role="dialog"]'))
+    })
+  for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    assert.equal(await inside(), true, `after ${key} the focus is in the list, not behind it`)
+  }
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+})
+
+scenario('the desk is one pane at and below 56.25rem and the wide desk one pixel above', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  const shown = async () => ({
+    tablists: await page.getByRole('tablist').count(),
+    tabs: await page.getByRole('button', { name: 'Tabs, 3 open' }).count(),
+  })
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.goto('/w/1/home')
+  await page.getByRole('button', { name: 'Tabs, 3 open' }).waitFor()
+  assert.deepEqual(await shown(), { tablists: 0, tabs: 1 }, 'at 900px')
+  await page.setViewportSize({ width: 901, height: 900 })
+  await page.getByRole('tablist').first().waitFor()
+  assert.deepEqual(await shown(), { tablists: 2, tabs: 0 }, 'at 901px')
+  await page.setViewportSize({ width: 899, height: 900 })
+  await page.getByRole('button', { name: 'Tabs, 3 open' }).waitFor()
+  assert.deepEqual(await shown(), { tablists: 0, tabs: 1 }, 'at 899px')
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.waitForTimeout(300)
+  assert.deepEqual(await shown(), { tablists: 0, tabs: 1 }, 'back at 900px')
+})
+
+scenario(
+  'at 390px a pane’s only tab cannot be closed, and closing another tab leaves the saved split and sizes',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await saveDesk(context)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/home')
+    await page.getByRole('button', { name: 'Tabs, 3 open' }).click()
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    assert.equal(await list.getByRole('button', { name: 'Close Boards' }).count(), 0)
+    await list.getByRole('button', { name: 'Close Knowledge base' }).click()
+    assert.equal(await list.getByRole('button', { name: /^Close / }).count(), 0)
+    let saved
+    for (let i = 0; i < 40; i++) {
+      saved = (await api(context, 'GET', '/api/workspaces/1/desks/main')).layout
+      if (saved.root.children?.[0].tabs.length === 1) break
+      await page.waitForTimeout(250)
+    }
+    assert.equal(saved.root.split, 'row')
+    assert.deepEqual(saved.root.sizes, [0.6, 0.4])
+    assert.deepEqual(
+      saved.root.children.map((c) => c.tabs.length),
+      [1, 1],
+    )
+  },
+)

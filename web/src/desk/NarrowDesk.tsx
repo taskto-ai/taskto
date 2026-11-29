@@ -117,7 +117,7 @@ export function NarrowDesk({
           </PlaceContext.Provider>
         </div>
       </section>
-      <Drawer open={open} onClose={() => setOpen(false)} title={t('desk.tabs')}>
+      <Drawer modal open={open} onClose={() => setOpen(false)} title={t('desk.tabs')}>
         <div ref={list} className="desk-narrow-list">
           {groups.map((g, i) => (
             <div key={g.group} className="desk-narrow-group">
@@ -134,7 +134,7 @@ export function NarrowDesk({
                       current={tab.id === active.id}
                       onOpen={() => choose(tab.id)}
                       actions={
-                        count > 1 && (
+                        g.tabs.length > 1 && (
                           <IconButton
                             icon="close"
                             size="sm"

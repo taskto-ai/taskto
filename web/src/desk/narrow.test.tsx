@@ -3,6 +3,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
+import { translatorFor } from '../i18n'
+import ptBR from '../i18n/locales/pt-BR.json'
+import { WIDE } from '../media'
 import { type BeforeLeave, setFocusedPlace } from '../router'
 import { beginSession } from '../session'
 import { Shell } from '../shell/Shell'
@@ -73,7 +76,7 @@ function stubScreen(initial: Partial<Screen> = {}) {
   const listeners = new Set<() => void>()
   vi.stubGlobal('matchMedia', (q: string) => ({
     get matches() {
-      if (q.includes('56.2501rem')) return state.wide
+      if (q === WIDE) return state.wide
       if (q === '(max-width: 48rem)') return state.phone
       return false
     },
@@ -105,7 +108,7 @@ const tabsButton = (name: string | RegExp = /^Tabs, \d+ open$/) => screen.getByR
 
 function openTabs() {
   fireEvent.click(tabsButton())
-  return screen.getByRole('region', { name: 'Tabs' })
+  return screen.getByRole('dialog', { name: 'Tabs' })
 }
 
 async function wait(ms: number) {
@@ -180,7 +183,7 @@ test('choosing a tab of another pane shows it and saves focus and active, leavin
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   fireEvent.click(within(openTabs()).getByRole('button', { name: 'Boards' }))
   expect(pages()).toEqual(['boards'])
-  expect(screen.queryByRole('region', { name: 'Tabs' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
   await wait(SAVE_DELAY_MS)
   expect(puts(calls)).toHaveLength(1)
   const sent = puts(calls)[0].body as { layout: { focus: string } }
@@ -232,20 +235,40 @@ test('the switcher is shut and the page usable while a guard asks, so its questi
   guards.ask = vi.fn<BeforeLeave>(() => undefined)
   await mount(two)
   fireEvent.click(within(openTabs()).getByRole('button', { name: 'Close Conversations' }))
-  expect(screen.queryByRole('region', { name: 'Tabs' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
   expect(screen.getByRole('region', { name: 'Conversations' }).hasAttribute('inert')).toBe(false)
 })
 
-test('closing a tab that is not shown needs no guard and keeps the switcher open', async () => {
+test('closing a tab that is not shown needs no guard, keeps the switcher open and the saved split as it was', async () => {
   stubScreen()
   const ask = vi.fn<BeforeLeave>(() => undefined)
   guards.ask = ask
-  await mount(two)
+  const calls = await mount(two)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const drawer = openTabs()
-  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Boards' }))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Knowledge base' }))
   expect(ask).not.toHaveBeenCalled()
-  expect(within(drawer).getAllByRole('heading', { level: 3 })).toHaveLength(1)
+  expect(within(drawer).getAllByRole('heading', { level: 3 })).toHaveLength(2)
   expect(pages()).toEqual(['conversations'])
+  await wait(SAVE_DELAY_MS)
+  const saved = savedRoot(puts(calls)[0]) as { split: string; sizes: number[]; children: { tabs: unknown[] }[] }
+  expect(saved.split).toBe('row')
+  expect(saved.sizes).toEqual([0.7, 0.3])
+  expect(saved.children.map((c) => c.tabs.length)).toEqual([1, 1])
+})
+
+test('the only tab of a pane has no close button while another pane exists, so the narrow desk never drops a pane or its sizes', async () => {
+  stubScreen()
+  const calls = await mount(two)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const drawer = openTabs()
+  expect(within(drawer).queryByRole('button', { name: 'Close Boards' })).toBeNull()
+  expect(within(drawer).getByRole('button', { name: 'Close Knowledge base' })).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close Knowledge base' }))
+  expect(within(drawer).queryByRole('button', { name: /^Close / })).toBeNull()
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  expect((savedRoot(puts(calls)[0]) as { sizes: number[] }).sizes).toEqual([0.7, 0.3])
 })
 
 test('the desk’s only tab has no close button', async () => {
@@ -264,7 +287,7 @@ test('the page is inert while the switcher is open, and Escape gives the focus b
   fireEvent.click(button)
   expect(page().hasAttribute('inert')).toBe(true)
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-  expect(screen.queryByRole('region', { name: 'Tabs' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
   expect(page().hasAttribute('inert')).toBe(false)
   expect(document.activeElement).toBe(button)
 })
@@ -274,6 +297,69 @@ test('choosing a tab gives the focus to the Tabs button, even where a click does
   await mount(two)
   fireEvent.click(within(openTabs()).getByRole('button', { name: 'Boards' }))
   expect(document.activeElement).toBe(tabsButton())
+})
+
+test('the switcher is a modal dialog: the opener says so and the rest of the app, the bar included, is inert while it is open', async () => {
+  stubScreen({ phone: true })
+  await mount(two)
+  const button = await waitFor(() => tabsButton())
+  const bar = screen.getByRole('banner', { name: 'App bar' })
+  expect(button.getAttribute('aria-haspopup')).toBe('dialog')
+  expect(bar.closest('[inert]')).toBeNull()
+  button.focus()
+  fireEvent.click(button)
+  const drawer = screen.getByRole('dialog', { name: 'Tabs' })
+  expect(drawer.getAttribute('aria-modal')).toBe('true')
+  expect(drawer.closest('[inert]')).toBeNull()
+  expect(bar.closest('[inert]')).not.toBeNull()
+  expect(button.closest('[inert]')).not.toBeNull()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(bar.closest('[inert]')).toBeNull()
+  expect(document.activeElement).toBe(button)
+})
+
+function stubWidth(initial: number) {
+  const listeners = new Set<() => void>()
+  let width = initial
+  const px = (rem: string) => Math.floor(Number.parseFloat(rem) * 16 * 64) / 64
+  const holds = (q: string) => {
+    const m = /^\((max-width: |min-width: |width > )([\d.]+)rem\)$/.exec(q)
+    if (!m) return false
+    const limit = px(m[2])
+    return m[1] === 'max-width: ' ? width <= limit : m[1] === 'min-width: ' ? width >= limit : width > limit
+  }
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    get matches() {
+      return holds(q)
+    },
+    media: q,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  return (next: number) =>
+    act(() => {
+      width = next
+      for (const f of listeners) f()
+    })
+}
+
+test('at exactly 56.25rem the desk is the narrow one, and one pixel wider it is the wide one', async () => {
+  const resize = stubWidth(900)
+  await mount(two)
+  expect(screen.queryByRole('tablist')).toBeNull()
+  expect(tabsButton('Tabs, 3 open')).toBeTruthy()
+  resize(901)
+  await waitFor(() => expect(screen.getAllByRole('tablist')).toHaveLength(2))
+  resize(900)
+  await waitFor(() => expect(screen.queryByRole('tablist')).toBeNull())
+  expect(tabsButton('Tabs, 3 open')).toBeTruthy()
+})
+
+test('the Tabs button’s name has a singular form in Portuguese', () => {
+  const pt = translatorFor('pt-BR', ptBR)
+  expect(pt('desk.tabsButton', { count: 1 })).toBe('Abas, 1 aberta')
+  expect(pt('desk.tabsButton', { count: 3 })).toBe('Abas, 3 abertas')
 })
 
 test('crossing the breakpoint keeps the desk, and a wide screen finds the panes and sizes it had', async () => {

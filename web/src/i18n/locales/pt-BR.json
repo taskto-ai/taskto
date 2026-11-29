@@ -2667,7 +2667,9 @@
   },
   "desk": {
     "tabs": "Abas",
-    "tabsButton": "Abas, {count} abertas",
+    "tabsButton_one": "Abas, {count} aberta",
+    "tabsButton_many": "Abas, {count} abertas",
+    "tabsButton_other": "Abas, {count} abertas",
     "paneNumber": "Painel {n}",
     "closeTab": "Fechar {title}",
     "newTab": "Nova aba",

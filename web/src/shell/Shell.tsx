@@ -3,7 +3,7 @@ import type { Me, Workspace } from '../api'
 import { parseRunPath } from '../apps/route'
 import { Desk } from '../desk/Desk'
 import { setPreferences, useT } from '../i18n'
-import { useMediaQuery } from '../media'
+import { useMediaQuery, WIDE } from '../media'
 import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
@@ -125,7 +125,7 @@ function Frame({
   const sidebar = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const t = useT()
-  const wide = useMediaQuery('(min-width: 56.2501rem)')
+  const wide = useMediaQuery(WIDE)
   const [wideDesk, setWideDesk] = useState(wide)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const wideNow = useRef(wide)
