@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sort"
+	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
@@ -18,10 +19,20 @@ func (s *Service) appSpace(ctx context.Context, c *call, spaceID int64) error {
 }
 
 func (s *Service) appCatalog(_ context.Context, _ *call, args json.RawMessage) (any, error) {
-	if err := decode(args, &struct{}{}); err != nil {
+	var a struct {
+		Topic string `json:"topic"`
+	}
+	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	return apps.Reference()
+	if a.Topic == "" {
+		return apps.Reference()
+	}
+	topic, ok := apps.ReferenceTopic(a.Topic)
+	if !ok {
+		return nil, invalidf("topic must be one of %s", strings.Join(apps.TopicNames(), ", "))
+	}
+	return topic, nil
 }
 
 func (s *Service) listApps(ctx context.Context, c *call, args json.RawMessage) (any, error) {

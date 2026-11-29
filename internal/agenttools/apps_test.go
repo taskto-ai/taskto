@@ -205,8 +205,77 @@ func TestAppCatalogFits(t *testing.T) {
 		t.Fatalf("app_catalog = %d %v", code, out)
 	}
 	raw, _ := json.Marshal(out)
-	if len(raw) > MaxResult/2 {
-		t.Fatalf("app_catalog is %d bytes: keep it well under the result bound", len(raw))
+	const headroom = 4 << 10
+	if len(raw) > MaxResult/2-headroom {
+		t.Fatalf("app_catalog is %d bytes: keep at least %d bytes under half the result bound, and move a feature's rules into a topic", len(raw), headroom)
+	}
+}
+
+func TestAppCatalogTopicsAreToolsThatFitAndAreDefined(t *testing.T) {
+	w := newWorld(t)
+	var schema struct {
+		Properties struct {
+			Topic struct {
+				Enum []string `json:"enum"`
+			} `json:"topic"`
+		} `json:"properties"`
+	}
+	for _, d := range Definitions() {
+		if d.Name == "app_catalog" {
+			if err := json.Unmarshal(d.InputSchema, &schema); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	names := apps.TopicNames()
+	if strings.Join(schema.Properties.Topic.Enum, ",") != strings.Join(names, ",") {
+		t.Fatalf("tools.json offers topics %v, the server has %v", schema.Properties.Topic.Enum, names)
+	}
+	for _, name := range names {
+		out := w.ok(w.aliceConv, "app_catalog", map[string]any{"topic": name})
+		rules, _ := out["rules"].([]any)
+		if out["topic"] != name || len(rules) == 0 {
+			t.Fatalf("app_catalog topic %s = %v", name, out)
+		}
+		raw, _ := json.Marshal(out)
+		if len(raw) > MaxResult/4 {
+			t.Errorf("app_catalog topic %s is %d bytes", name, len(raw))
+		}
+	}
+	out := w.status(http.StatusBadRequest, w.aliceConv, "app_catalog", map[string]any{"topic": "nothing"})
+	if !strings.Contains(out["error"].(string), strings.Join(names, ", ")) {
+		t.Fatalf("an unknown topic's refusal = %v", out)
+	}
+}
+
+func TestAppCatalogKeepsWhatTheTopicsMoved(t *testing.T) {
+	w := newWorld(t)
+	ref := w.ok(w.aliceConv, "app_catalog", map[string]any{})
+	core, _ := json.Marshal(ref["rules"])
+	topics := ref["topics"].(map[string]any)
+	if len(topics) != len(apps.TopicNames()) {
+		t.Fatalf("the catalog lists topics %v", topics)
+	}
+	for marker, topic := range map[string]string{
+		`split_by`:            "series",
+		`create_card`:         "effects",
+		`reminders (optional`: "effects",
+		`widgets`:             "contributions",
+		`svgPath`:             "icons",
+		`PhotoInput`:          "capture",
+		`LocationInput`:       "capture",
+		`SignatureInput`:      "capture",
+		`BarcodeInput`:        "capture",
+		`max_files`:           "capture",
+	} {
+		if strings.Contains(string(core), marker) {
+			t.Errorf("the core rules still carry %s, which topic %s holds", marker, topic)
+		}
+		out := w.ok(w.aliceConv, "app_catalog", map[string]any{"topic": topic})
+		raw, _ := json.Marshal(out["rules"])
+		if !strings.Contains(string(raw), marker) {
+			t.Errorf("app_catalog topic %s lost %s", topic, marker)
+		}
 	}
 }
 
