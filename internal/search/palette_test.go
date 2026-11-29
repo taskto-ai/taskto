@@ -2,6 +2,7 @@ package search
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -109,11 +110,12 @@ func TestPaletteQueryValidation(t *testing.T) {
 	w := newWorld(t)
 	base := fmt.Sprintf("/api/workspaces/%d/search/palette", w.ws)
 	expectCode(t, w.alice.do(http.MethodGet, base, nil), http.StatusBadRequest, "search_query_required", nil)
-	for _, limit := range []string{"0", "11", "-1", "many"} {
-		rec := w.alice.do(http.MethodGet, base+"?q=orchard&limit="+limit, nil)
+	for _, query := range []string{"limit=0", "limit=11", "limit=-1", "limit=many", "limit=", "limit", "limit=%zz", "limit=%31%30%30"} {
+		rec := w.alice.do(http.MethodGet, base+"?q=orchard&"+query, nil)
 		expectCode(t, rec, http.StatusBadRequest, "bad_request", nil)
-		if !strings.Contains(rec.Body.String(), "limit must be a number from 1 to 10") {
-			t.Fatalf("limit %s: %s", limit, rec.Body)
+		var body struct{ Error string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error != "limit must be a number from 1 to 10" {
+			t.Fatalf("%s: %s", query, rec.Body)
 		}
 	}
 	expect(t, w.alice.do(http.MethodGet, base+"?q=orchard&limit=1", nil), http.StatusOK)
@@ -496,7 +498,7 @@ func TestSearchPlacesRefusesALimitOutsideOneToTen(t *testing.T) {
 	spaces := w.readableSpaces(w.alice)
 	for _, limit := range []int{0, -1, 11, 1000} {
 		if _, err := w.e.idx.SearchPlaces(ctx, w.e.spaces, w.alice.id, w.ws, spaces, "cafe", limit); !errors.Is(err, ErrInvalid) ||
-			!strings.Contains(err.Error(), "limit must be a number from 1 to 10") {
+			err.Error() != "limit must be a number from 1 to 10" {
 			t.Errorf("limit %d: err = %v", limit, err)
 		}
 	}

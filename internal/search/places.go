@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -85,7 +84,13 @@ const (
 
 const paletteLimitMessage = "limit must be a number from 1 to 10"
 
-var errPaletteLimit = fmt.Errorf("%w: %s", ErrInvalid, paletteLimitMessage)
+type paletteLimitError struct{}
+
+func (paletteLimitError) Error() string { return paletteLimitMessage }
+
+func (paletteLimitError) Is(target error) bool { return target == ErrInvalid }
+
+var errPaletteLimit error = paletteLimitError{}
 
 func (x *Index) SearchPlaces(ctx context.Context, checker *access.Checker, userID, workspaceID int64, spaces []access.Space, text string, limit int) (PlaceResults, error) {
 	if limit < 1 || limit > PaletteMaxLimit {
