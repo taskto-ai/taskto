@@ -764,7 +764,9 @@ the failed event (Settings → Integration events, **Retry**, or
 object has ended or been expired at the provider: the retry gives the event five tries again, and the one that
 finds every object ended notes the kept link and releases the money. If one is still open, the event fails
 again the same way. A failed event is purged 90 days after it arrived, and a retry doesn't move that
-time, so the other object has to be ended or expired at the provider before then. A completed
+time, so both have to happen before then: the other object ended or expired at the provider, and an admin's
+**Retry** of the failed event. Once the event is purged, a retry answers `integration_event_not_found` and the
+money stays locked. A completed
 object's own payment is not this rule's business: when its event comes it is a second payment on a paid reference and the admins are told as
 below (`integration_event_second_payment`); if it never comes, nothing tells them, and the payment shows
 only at Stripe. What a field holds is compared as well as the money read from it, so a field
