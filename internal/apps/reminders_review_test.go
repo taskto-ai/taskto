@@ -232,3 +232,49 @@ func TestARetryAfterTheNoticeCommittedButBeforeTheJobSettledTellsOnce(t *testing
 		t.Fatalf("%d notices after the second try, want the same occurrence told once", n)
 	}
 }
+
+func TestARuleChangeFreesTheSlotsOfRemindersThatStopQualifyingBeforePlacingTheNewOnes(t *testing.T) {
+	rule := func(status string) Reminder {
+		return Reminder{Name: "due", Date: "due", Title: "{{title}}", Where: &Rule{Field: "status", Op: OpEq, Value: status}}
+	}
+	f := newRemindFX(t, rule("open"))
+	first := f.insert(f.alice, map[string]any{"title": "a", "due": "2030-01-05", "status": "done"})
+	second := f.insert(f.alice, map[string]any{"title": "b", "due": "2030-01-06", "status": "open"})
+	f.wantNoJob(f.alice, first, "due")
+	f.wantJob(f.alice, second, "due", utc(2030, time.January, 6, 9, 0))
+	f.fill(f.alice, schedule.MaxPerUser-1)
+
+	f.republish(remindDefinition(rule("done")))
+	f.wantJob(f.alice, first, "due", utc(2030, time.January, 5, 9, 0))
+	f.wantNoJob(f.alice, second, "due")
+}
+
+func TestTheTextOfAReminderIsReadInTheSpaceTheAppIsInNow(t *testing.T) {
+	f := newRemindFX(t, Reminder{Name: "due", Date: "due", Title: "{{title}}"})
+	other := f.e.createShared(f.owner, f.ws, "Elsewhere")
+	f.e.addMember(f.owner, other, f.alice, access.RoleEditor)
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.run(utc(2030, time.January, 5, 9, 0))
+	f.moveTo(f.alice, other)
+	if got, ok := f.text(f.alice, id, "due"); !ok || got.Title != "rent" {
+		t.Fatalf("text after the app moved to a space the creator reads = %+v, %v", got, ok)
+	}
+
+	f.sql(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, other.ID, f.alice.id)
+	if _, ok := f.text(f.alice, id, "due"); ok {
+		t.Fatal("the text is shown after the app moved to a space the creator can't read")
+	}
+}
+
+func TestTheTextOfAReminderIsNotShownOnceItsDateIsCleared(t *testing.T) {
+	f := newRemindFX(t, Reminder{Name: "due", Date: "due", Title: "{{title}}"})
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.run(utc(2030, time.January, 5, 9, 0))
+	if _, ok := f.text(f.alice, id, "due"); !ok {
+		t.Fatal("the text of a delivered reminder with a past date is hidden")
+	}
+	f.sql(`UPDATE app_rows SET data = json_remove(data, '$.due') WHERE id = ?`, id)
+	if _, ok := f.text(f.alice, id, "due"); ok {
+		t.Fatal("the text is shown after the date was cleared")
+	}
+}

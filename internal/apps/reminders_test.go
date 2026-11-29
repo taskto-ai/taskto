@@ -169,6 +169,9 @@ func (f *remindFX) notices(u *user) []string {
 		}
 		refs = append(refs, ref)
 	}
+	if err := rows.Err(); err != nil {
+		f.e.t.Fatal(err)
+	}
 	return refs
 }
 
@@ -631,8 +634,23 @@ func TestRemindersAreCheckedWithTheDefinition(t *testing.T) {
 
 func TestAHandlerGivenAMalformedPayloadFailsForGood(t *testing.T) {
 	f := newRemindFX(t, dueReminder())
-	err := f.e.s.remindRecord(context.Background(), schedule.Job{Payload: json.RawMessage(`{`)})
-	if err == nil {
+	if err := f.e.s.remindRecord(context.Background(), schedule.Job{Payload: json.RawMessage(`{`)}); err == nil {
 		t.Fatal("a payload that isn't JSON was accepted")
+	}
+	_, err := f.sch.Schedule(context.Background(), f.e.db, schedule.Job{
+		Kind: KindRecordReminder, UserID: f.alice.id, WorkspaceID: f.ws, SpaceID: f.shared.ID,
+		DedupeKey: "malformed", Payload: json.RawMessage(`{"app":"x"}`), RunAt: utc(2030, time.January, 3, 9, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.run(utc(2030, time.January, 3, 9, 0))
+	j, err := f.sch.Find(context.Background(), f.e.db, f.alice.id, KindRecordReminder, "malformed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.State != schedule.StateFailed || j.Attempts != 1 {
+		t.Fatalf("job = state %s after %d attempts, want it failed on the first", j.State, j.Attempts)
 	}
 }

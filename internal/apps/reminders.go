@@ -182,12 +182,12 @@ type reminderScope struct {
 	appID, spaceID, workspaceID int64
 	def                         Definition
 	dormant                     bool
-	locations                   map[int64]*time.Location
 	readers                     map[int64]bool
+	skipped                     []int64
 }
 
 func (s *Service) reminderScopeOf(ctx context.Context, tx *sql.Tx, appID int64) (*reminderScope, bool, error) {
-	sc := &reminderScope{appID: appID, locations: map[int64]*time.Location{}, readers: map[int64]bool{}}
+	sc := &reminderScope{appID: appID, readers: map[int64]bool{}}
 	var spaceArchived sql.NullString
 	err := tx.QueryRowContext(ctx, `
 		SELECT a.space_id, sp.workspace_id, sp.archived_at FROM apps a JOIN spaces sp ON sp.id = a.space_id WHERE a.id = ?`, appID).
@@ -211,18 +211,6 @@ func (s *Service) reminderScopeOf(ctx context.Context, tx *sql.Tx, appID int64) 
 	sc.def = *a.liveDef
 	sc.dormant = a.ArchivedAt != nil || spaceArchived.Valid
 	return sc, true, nil
-}
-
-func (sc *reminderScope) location(ctx context.Context, tx *sql.Tx, userID int64) (*time.Location, error) {
-	if loc, ok := sc.locations[userID]; ok {
-		return loc, nil
-	}
-	loc, err := auth.UserLocation(ctx, tx, userID)
-	if err != nil {
-		return nil, err
-	}
-	sc.locations[userID] = loc
-	return loc, nil
 }
 
 func (s *Service) mayBeReminded(ctx context.Context, tx *sql.Tx, sc *reminderScope, userID int64) (bool, error) {
@@ -279,28 +267,22 @@ func (s *Service) syncAppReminders(ctx context.Context, tx *sql.Tx, appID, forUs
 			return err
 		}
 	}
-	return nil
-}
-
-func (s *Service) syncSpaceReminders(ctx context.Context, tx *sql.Tx, spaceID, forUser int64) error {
-	ids, err := scanIDs(ctx, tx, `SELECT id FROM apps WHERE space_id = ? ORDER BY id`, spaceID)
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if err := s.syncAppReminders(ctx, tx, id, forUser); err != nil {
+	for _, id := range sc.skipped {
+		if err := s.syncRowReminders(ctx, tx, sc, id); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+const spaceApps = `SELECT id FROM apps WHERE space_id = ? ORDER BY id`
+
 func (s *Service) SyncSpaceReminders(ctx context.Context, tx *sql.Tx, spaceID int64) error {
-	return s.syncSpaceReminders(ctx, tx, spaceID, 0)
+	return s.syncUserApps(ctx, tx, spaceApps, 0, spaceID)
 }
 
 func (s *Service) SyncSpaceMemberReminders(ctx context.Context, tx *sql.Tx, spaceID, userID int64) error {
-	return s.syncSpaceReminders(ctx, tx, spaceID, userID)
+	return s.syncUserApps(ctx, tx, spaceApps, userID, spaceID)
 }
 
 func (s *Service) SyncWorkspaceMemberReminders(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
@@ -381,16 +363,13 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 		due := false
 		if live && r.applies(sc.def.Collection, data) {
 			if loc == nil {
-				if loc, err = sc.location(ctx, tx, owner); err != nil {
+				if loc, err = auth.UserLocation(ctx, tx, owner); err != nil {
 					return err
 				}
 			}
 			at, due = r.runAt(sc.def.Collection, data, loc)
 		}
-		payload, err := json.Marshal(reminderPayload{App: sc.appID, Row: rowID, Name: r.Name})
-		if err != nil {
-			return err
-		}
+		payload := []byte(fmt.Sprintf(`{"app":%d,"row":%d,"name":%q}`, sc.appID, rowID, r.Name))
 		job := schedule.Job{
 			Kind: KindRecordReminder, UserID: owner, WorkspaceID: sc.workspaceID, SpaceID: sc.spaceID,
 			DedupeKey: key, Payload: payload, RunAt: at,
@@ -415,6 +394,7 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 		if _, err := s.sched.Reschedule(ctx, tx, job); err != nil {
 			if errors.Is(err, schedule.ErrTooMany) || errors.Is(err, schedule.ErrInvalid) {
 				slog.Warn("apps: a reminder was not scheduled", "app", sc.appID, "user", owner, "err", err)
+				sc.skipped = append(sc.skipped, rowID)
 				continue
 			}
 			return err
@@ -527,7 +507,13 @@ func (s *Service) ReminderText(ctx context.Context, c *access.Checker, userID, w
 	var out notifications.ReminderText
 	shown := false
 	err := c.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
-		sp, err := snap.Check(ctx, userID, ref.Space)
+		var spaceID int64
+		if err := tx.QueryRowContext(ctx, `SELECT space_id FROM apps WHERE id = ?`, ref.App).Scan(&spaceID); errors.Is(err, sql.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		sp, err := snap.Check(ctx, userID, spaceID)
 		if errors.Is(err, access.ErrNotFound) || err == nil && (sp.WorkspaceID != workspaceID || sp.ArchivedAt != nil) {
 			return nil
 		}
@@ -572,7 +558,7 @@ func (s *Service) ReminderText(ctx context.Context, c *access.Checker, userID, w
 		if err := json.Unmarshal([]byte(raw), &data); err != nil {
 			return fmt.Errorf("app %d row %d: %w", ref.App, ref.Record, err)
 		}
-		if !r.applies(a.liveDef.Collection, data) {
+		if _, due := r.runAt(a.liveDef.Collection, data, time.UTC); !due || !r.applies(a.liveDef.Collection, data) {
 			return nil
 		}
 		title := render(r.Title, a.liveDef.Collection, data, ref.Record, modeLine)

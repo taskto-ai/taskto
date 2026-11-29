@@ -730,7 +730,7 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("job %d: no handler for %q", j.ID, j.Kind)
 	}
 	if !s.isServer(j.Kind) {
-		err = s.authorize(ctx, j)
+		j, err = s.authorize(ctx, j)
 	}
 	if err == nil {
 		err = s.call(ctx, h, j)
@@ -744,7 +744,18 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 	return true, s.succeed(ctx, j)
 }
 
-func (s *Service) authorize(ctx context.Context, j Job) error {
+func (s *Service) authorize(ctx context.Context, j Job) (Job, error) {
+	err := s.authorizeIn(ctx, j)
+	var now int64
+	if !errors.Is(err, ErrAccessLost) || j.SpaceID == 0 || s.db.QueryRowContext(ctx,
+		`SELECT space_id FROM scheduled_jobs WHERE id = ? AND lease = ? AND space_id IS NOT NULL AND space_id != ?`, j.ID, j.lease, j.SpaceID).Scan(&now) != nil {
+		return j, err
+	}
+	j.SpaceID = now
+	return s.authorize(ctx, j)
+}
+
+func (s *Service) authorizeIn(ctx context.Context, j Job) error {
 	if j.SpaceID != 0 {
 		sp, err := s.access.Check(ctx, j.UserID, j.SpaceID)
 		switch {
