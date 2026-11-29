@@ -145,6 +145,8 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
         const label = typeof code === 'string' ? fieldLabels?.get(code) : undefined
         if (label) params[name] = label
       }
+      const reasonKey = `${key}_reason.${String(params.reason)}`
+      if (e.code === 'desk_invalid' && has(reasonKey)) params.reason = t(reasonKey as Key)
       return t(key as Key, params)
     }
     const said = (e.body as { error?: unknown } | undefined)?.error
@@ -194,6 +196,7 @@ export type Conversation = {
   created_at: string
   updated_at: string
   cli_permissions?: 'ask' | 'allow_all'
+  origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
 }
 
 export type ModelRef = { provider: string; model_id: string }
