@@ -59,6 +59,59 @@ func TestLinkedConversationsInAMessage(t *testing.T) {
 	}
 }
 
+func TestLinkedConversationsOnAnIPv6PublicURL(t *testing.T) {
+	s := New(nil, nil)
+	s.SetPublicURL("https://[2001:db8::1]:8443")
+	cases := []struct {
+		name    string
+		content string
+		want    []int64
+	}{
+		{"absolute on the public URL", "see https://[2001:db8::1]:8443/w/1/conversations/42", []int64{42}},
+		{"in a Markdown link", "[that](https://[2001:db8::1]:8443/w/1/conversations/42) one", []int64{42}},
+		{"in parentheses", "(https://[2001:db8::1]:8443/w/1/conversations/42)", []int64{42}},
+		{"in angle brackets", "<https://[2001:db8::1]:8443/w/1/conversations/42>", []int64{42}},
+		{"with a query and an anchor", "https://[2001:db8::1]:8443/w/1/conversations/42?x=1#top", []int64{42}},
+		{"in different case", "HTTPS://[2001:DB8::1]:8443/w/1/conversations/42", []int64{42}},
+		{"relative", "/w/1/conversations/42", []int64{42}},
+		{"another port", "https://[2001:db8::1]:9443/w/1/conversations/42", nil},
+		{"no port", "https://[2001:db8::1]/w/1/conversations/42", nil},
+		{"another address", "https://[2001:db8::2]:8443/w/1/conversations/42", nil},
+		{"the loopback address", "https://[::1]:8443/w/1/conversations/42", nil},
+		{"another scheme", "http://[2001:db8::1]:8443/w/1/conversations/42", nil},
+		{"a login in front of the address", "https://user@[2001:db8::1]:8443/w/1/conversations/42", nil},
+		{"the path only in the query", "https://[2001:db8::1]:8443/a?u=/w/1/conversations/42", nil},
+		{"a foreign origin carrying the public URL in its query", "https://other.example/?next=https://[2001:db8::1]:8443/w/1/conversations/42", nil},
+		{"the same address as a name", "https://2001:db8::1:8443/w/1/conversations/42", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := s.linkedIn(c.content, 1, 7); !slices.Equal(got, c.want) {
+				t.Fatalf("linkedIn(%q) = %v, want %v", c.content, got, c.want)
+			}
+		})
+	}
+}
+
+func TestAnIPv6PublicURLWithoutAPortOnlyMatchesItself(t *testing.T) {
+	s := New(nil, nil)
+	s.SetPublicURL("http://[::1]")
+	cases := []struct {
+		content string
+		want    []int64
+	}{
+		{"http://[::1]/w/1/conversations/42", []int64{42}},
+		{"http://[::1]:80/w/1/conversations/42", nil},
+		{"http://[::1]:8080/w/1/conversations/42", nil},
+		{"http://[::2]/w/1/conversations/42", nil},
+	}
+	for _, c := range cases {
+		if got := s.linkedIn(c.content, 1, 7); !slices.Equal(got, c.want) {
+			t.Errorf("linkedIn(%q) = %v, want %v", c.content, got, c.want)
+		}
+	}
+}
+
 func TestWithNoPublicURLOnlyRelativeLinksCount(t *testing.T) {
 	s := New(nil, nil)
 	for _, origin := range []string{"", "not a url", "ftp://taskto.example", "https://user@taskto.example"} {
