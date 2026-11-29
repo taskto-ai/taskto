@@ -13,6 +13,10 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/search"
+	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/whiteboard"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
@@ -37,10 +41,10 @@ type wbTimer struct {
 	stopped bool
 }
 
-func newWBStack(t *testing.T, extra ...func(*Options)) *wbStack {
+func newWBStack(t *testing.T, extra ...func(*liveStack, *Options)) *wbStack {
 	t.Helper()
 	w := &wbStack{now: time.Unix(1_800_000_000, 0)}
-	w.liveStack = newLiveStackWith(t, func(_ *liveStack, o *Options) {
+	w.liveStack = newLiveStackWith(t, func(l *liveStack, o *Options) {
 		o.Whiteboard = whiteboard.Options{
 			After: func(_ time.Duration, f func()) func() {
 				timer := &wbTimer{f: f}
@@ -69,7 +73,7 @@ func newWBStack(t *testing.T, extra ...func(*Options)) *wbStack {
 		}
 		o.WhiteboardsReady = func(s *whiteboard.Service) { w.svc = s }
 		for _, f := range extra {
-			f(o)
+			f(l, o)
 		}
 	})
 	return w
@@ -712,7 +716,14 @@ func (w *wbStack) raw(cookie, path, content string) (int, string) {
 
 func TestAWhiteboardIsCheckedAndKeptVersionedOnBothSidesOfTheStorageCutoff(t *testing.T) {
 	for name, cutoff := range map[string]int64{"a cutoff below the board": 100, "the default cutoff": 0} {
-		w := newWBStack(t, func(o *Options) { o.Knowledge.LargeFileSize = cutoff })
+		w := newWBStack(t, func(l *liveStack, o *Options) {
+			key, err := serverkey.Load(o.BackupDataDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.kb = knowledge.New(o.BackupDataDir, knowledge.Options{LargeFileSize: cutoff})
+			o.Search = search.New(l.sqlDB, l.kb, providers.NewStore(l.sqlDB, key), search.Options{})
+		})
 		board := `{"version":1,"shapes":[{"id":"a","type":"text","color":"blue","text":"` + strings.Repeat("t", 300) + `"}]}`
 		if code, body := w.put(w.bob.cookie, w.team, "put.whiteboard.json", board, ""); code != http.StatusCreated || body["doc"].(map[string]any)["versioned"] != true {
 			t.Errorf("%s: a valid board through the documents route = %d %v", name, code, body)

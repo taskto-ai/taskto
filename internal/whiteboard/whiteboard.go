@@ -281,9 +281,6 @@ func (s *Service) Apply(ctx context.Context, user int64, sp access.Space, path s
 	if ok, _ := s.limit.Take(fmt.Sprint(user)); !ok {
 		return 0, apierr.New(http.StatusTooManyRequests, apierr.CodeWhiteboardRateLimited, "too many changes at once: slow down")
 	}
-	if s.opts.BeforeApply != nil {
-		s.opts.BeforeApply(path)
-	}
 	for {
 		b, err := s.board(ctx, sp, path)
 		if err != nil {
