@@ -264,6 +264,28 @@ test('the switch stays blocked until the list says what the skill now is, so a s
   await waitFor(() => expect(toggle.disabled).toBe(false))
 })
 
+test('after a change whose list could not be read again the controls stay blocked until it is read', async () => {
+  let listed = 0
+  const calls = world({
+    [MINE]: () => {
+      listed++
+      if (listed === 2) return { status: 500, body: { error: 'down', code: 'internal' } }
+      return { body: { skills: [skill(1, 'closing', { enabled: listed === 1 })] } }
+    },
+    'PATCH /api/me/workspaces/1/skills/1': { body: skill(1, 'closing', { enabled: false }) },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="skills" />)
+  const toggle = (await screen.findByRole('switch', { name: 'On Title of closing' })) as HTMLInputElement
+  fireEvent.click(toggle)
+  const again = await screen.findByRole('button', { name: 'Try again' })
+  expect(toggle.disabled).toBe(true)
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
+  fireEvent.click(again)
+  await waitFor(() => expect(screen.getByText('Off')).toBeTruthy())
+  await waitFor(() => expect(toggle.disabled).toBe(false))
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+})
+
 test('removing a skill asks first, and only then deletes it', async () => {
   let listed = 0
   const calls = world({

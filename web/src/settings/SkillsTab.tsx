@@ -92,7 +92,7 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
     </Button>
   )
   const list = skills.data ?? []
-  const settling = action.busy || !!skills.loading
+  const settling = action.busy || !!skills.loading || !!skills.error
 
   return (
     <div className="skills-group">
@@ -109,6 +109,13 @@ function Skills({ base, manage, name, showName }: { base: string; manage: boolea
         </div>
       )}
       <Alert error={skills.error ?? action.error} />
+      {skills.error && (
+        <div>
+          <Button size="sm" onClick={skills.reload}>
+            {t('app.tryAgain')}
+          </Button>
+        </div>
+      )}
       {!skills.data && !skills.error && <Loading lines={2} />}
       {skills.data && list.length === 0 && (
         <p className="settings-muted">{t(manage ? 'settings.skills.noneManage' : 'settings.skills.none')}</p>
