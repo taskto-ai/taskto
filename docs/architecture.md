@@ -337,7 +337,9 @@ no extra process); it has no feature of its own.
   is resolved with `schedule.LocalTime`, hour and minute together. The handler
   (`apps.Service.remindRecord`) trusts none of it: it asks `Holds`, the creator's access to the
   space the job is in now and the app, the live release, the record and its condition and the time
-  again, and makes an `app_reminder` notification keyed by `Job.Occurrence()`. The notification's text is read
+  again, and makes an `app_reminder` notification keyed by `Job.Occurrence()`; the scheduler
+  authorizes a claimed job in the space the job is in when the check runs, so a job that `Relocate`
+  moved after its claim is not ended as access lost by its old space. The notification's text is read
   from the record when the inbox is (`notifications.ReminderSource`, which `apps.Service`
   implements, because `internal/notifications` can't import `internal/apps`).
 

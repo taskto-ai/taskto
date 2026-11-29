@@ -3561,6 +3561,14 @@ longer read records is not told, and the job ends), the live release (a reminder
 does nothing), the record and its `where`, and the time (a job that is early for a changed time
 moves itself). A reminder is made once for each time, however often the job is tried.
 
+A person has at most 1,000 jobs waiting or running. A sync of a whole app first cancels the jobs of
+records that stopped qualifying and places new ones as it goes, and it tries again at the end the
+records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
+starts to. A reminder that still finds the person at the limit is not scheduled until a later change
+of the record, the app, the person's time zone or their access syncs it again. When a person reads a
+reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
+only if the record still has a valid date and the creator may still read the app there.
+
 Only the creator is reminded, never someone else the record is about, and a push, an email and the
 inbox never carry the record's text beyond what the inbox shows its own recipient when they read
 it. A reminder doesn't repeat.
