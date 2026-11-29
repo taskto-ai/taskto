@@ -544,7 +544,7 @@ function IntegrationForm({
             ) : (
               <Input
                 value={settings[spec.name] ?? ''}
-                maxLength={128}
+                maxLength={spec.name === 'client_id' ? 128 : 64}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setSettings((x) => ({ ...x, [spec.name]: e.target.value }))}

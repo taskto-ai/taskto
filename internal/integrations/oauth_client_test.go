@@ -266,8 +266,8 @@ func TestAnOAuthClientsSettingsAndSecretsAreChecked(t *testing.T) {
 		b["settings"] = map[string]string{SettingClientID: "a-b_c.d.E-1"}
 	}), http.StatusCreated)
 	for _, value := range []string{"a/b", "a:b", "a b", "a@b", "", strings.Repeat("a", 129)} {
-		if settingRe.MatchString(value) {
-			t.Errorf("a setting value %q is accepted: a URL or host could be smuggled in", value)
+		if clientIDRe.MatchString(value) {
+			t.Errorf("a client id %q is accepted: a URL or host could be smuggled in", value)
 		}
 	}
 }
@@ -494,7 +494,7 @@ func TestAnOAuthProvidersEndpointsStayOnItsOwnHosts(t *testing.T) {
 		filesTestProvider{id: "files_drift", authURL: "https://login.elsewhere.test/authorize"},
 		filesTestProvider{id: "files_http", authURL: "http://login.eu.files.test/authorize"},
 		filesTestProvider{id: "files_port", authURL: "https://login.eu.files.test:8443/authorize"},
-		filesTestProvider{id: "files_user", authURL: "https://login.eu.files.test@evil.test/authorize"},
+		filesTestProvider{id: "files_user", authURL: "https://user@login.eu.files.test/authorize"},
 	)
 	e := newEnv(t, "")
 	owner, ws := e.setup()

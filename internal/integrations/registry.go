@@ -58,7 +58,19 @@ type OAuthProvider interface {
 	TokenURL() string
 }
 
-var settingRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+const MaxClientIDLen = 128
+
+var (
+	settingRe  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	clientIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+)
+
+func settingPattern(name string) *regexp.Regexp {
+	if name == SettingClientID {
+		return clientIDRe
+	}
+	return settingRe
+}
 
 var registry = []Provider{stripe{}, square{}}
 
@@ -127,7 +139,7 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 		case !given:
 		case len(spec.Options) > 0 && !slices.Contains(spec.Options, v):
 			return bad(name)
-		case len(spec.Options) == 0 && !settingRe.MatchString(v):
+		case len(spec.Options) == 0 && !settingPattern(name).MatchString(v):
 			return bad(name)
 		}
 	}
