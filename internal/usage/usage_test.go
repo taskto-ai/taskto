@@ -206,7 +206,8 @@ func TestAClaimIsKeptAsLongAsItsDayAndThenPrunedWithIt(t *testing.T) {
 		}
 		return n
 	}
-	for days, want := range map[int]int{400: 1, 401: 0} {
+	for _, step := range []struct{ days, want int }{{400, 1}, {401, 0}} {
+		days, want := step.days, step.want
 		now := start.AddDate(0, 0, days)
 		if err := recordAt(ctx, d, Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 1, Turns: 1, At: now}, now); err != nil {
 			t.Fatal(err)
