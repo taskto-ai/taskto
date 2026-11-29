@@ -188,7 +188,8 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
   names `container` mode.
   `-cli-workers=local-unsafe` lifts that check, for development and tests only, and the server
   logs a warning at start.
-- A person's own computer can also run their CLIs for the server, as a **paired computer**: it
+- A person's own computer could also run their CLIs for the server, as a **paired computer**
+  (proposed, not built yet): it
   dials out to the server, runs the CLIs as its own OS user (so with `local` mode's lack of an OS
   boundary, and the permission prompts carrying more weight), and is trusted less than the
   container worker ([paired-computers.md](paired-computers.md)).

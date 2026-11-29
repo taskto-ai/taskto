@@ -1,5 +1,9 @@
 # Paired computers: a person's own machine as a worker
 
+> **Status: proposed.** Nothing here is built yet. This note is the design that the first
+> implementation slices follow ([Slices](#slices)); the open questions are the owner's to answer
+> before the parts they touch are built.
+
 A person can pair their own computer with their account. A small program, the same `taskto`
 binary run as `taskto node`, runs on that computer and keeps one outgoing connection to the
 server. Over it the server can run the person's CLI turns on their machine (with their files and
@@ -182,7 +186,8 @@ streamed reply, a `CONNECT`).
 **The node's calls to the server.** In this shape the node cannot start a request on the tunnel,
 and the CLI's tool calls go from the node to the server. They do not ride the tunnel: the node
 relays them as ordinary HTTPS `POST /node/mcp` requests, carrying both the node's credential
-(`Authorization`) and the turn's token (the CLI's own bearer, forwarded in `X-Taskto-Tools-Token`).
+(`Authorization`) and the turn's token, which the node's relay holds (the CLI holds only a
+node-local one: [below](#tools-back-to-the-server)) and sends in `X-Taskto-Tools-Token`.
 The route is `/cli-mcp`'s handler ([cli-tools.md](cli-tools.md#the-endpoint)) behind a gate that
 asks for both. A second, reversed tunnel was considered and not chosen: a second long-lived
 connection per node, with its own keepalive and reconnection, to carry bounded one-shot JSON-RPC
@@ -218,6 +223,7 @@ like the worker's `decodeBody`):
 |---|---|
 | `GET /health` | answers: version, protocol, OS, which CLIs and Chrome it found, their versions |
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
+| `POST /turns/{id}/tools-token` | a new server turn token for the relay, after the server re-attached the turn |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker |
 | `/browser/users/{user}/{start,stop,do,forget}` and `GET /browser/users/{user}` | the browser's routes, without `live` |
@@ -251,7 +257,7 @@ turn, as the owner, checked by `access.Checker` on every call.
 | Run `claude`, `codex` and `grok`, as found on its own `PATH` or configured on the node, for the person's own conversations in the workspaces they chose | Run any program the server names. There is no "run this command" request, no path and no argument from the server |
 | Keep the CLIs' config and sessions in a directory of its own and a working directory per conversation under the folder the person chose | Read the person's everyday CLI config (`~/.claude` and the like). The worker rewrites hooks and settings before every run, which would clobber it |
 | Run a Chrome with a dedicated profile as the agent's browser | Use the person's everyday Chrome profile (an open question) |
-| Relay the CLI's tool calls to `POST /node/mcp`, with the credential and the turn's token | Call any `/api` route, `/mcp`, or a tool without a live turn's token |
+| Relay the CLI's tool calls to `POST /node/mcp`, with the credential and the turn's token, which the relay holds | Call any `/api` route, `/mcp`, or a tool without a live turn's token |
 | Answer the permission questions' state, and keep a bounded log of a turn's events so a lost caller can read on | Decide a turn is still alive after the server's deadline, or keep a token alive past the turn |
 | Serve a `CONNECT` for the home connection, if the person turned it on | Reach a private, loopback, link-local or metadata address through it by default |
 | Listen on loopback for its own relay and on a Unix socket in its state directory for the approval hook | Listen on any other interface, or open a port at home |
@@ -390,8 +396,13 @@ can see or answer a question. The 20-minute limit and the fail-closed hook are t
 ### Tools back to the server
 
 The CLI's MCP settings point at a relay on the node: `127.0.0.1:<random port>`, forwarding each
-call to `POST /node/mcp`. Because a token that leaves the server can be read by whatever runs on a
-node, it is bound to the node:
+call to `POST /node/mcp`. **The relay holds the server's turn token, not the CLI.** The node makes
+a random token for the turn and puts that one in `TASKTO_TOOLS_TOKEN`; the relay accepts only it,
+swaps in the server's token and the node's credential, and forwards. So the token can be replaced
+while the CLI runs, which a variable fixed at the CLI's start could not be, and the server's token
+is never in the CLI's environment or its files. The relay's token is worth nothing off the node
+and nothing once the relay stops with the turn. A token that leaves the server can still be read by
+whatever runs on the node, so it is bound to the node:
 
 - a turn's tools token on a node carries the node's id as a claim, sealed like the others
   (`toolsClaims` in [`internal/cliaccounts/tools.go`](../internal/cliaccounts/tools.go) gains it).
@@ -406,8 +417,14 @@ node, it is bound to the node:
   deadline) and accepts a token only while its entry is open and before its deadline, the same
   `-cli-turn-timeout` the worker applies (a node applies it too; the server enforces it
   regardless). The table is in memory. After a server restart it is empty and every node token is
-  refused, which fails closed: the sidecar's replay of `cli_turn` re-attaches the turn by its id,
-  re-registers it and mints a new token (the replay rule of [cli-tools.md](cli-tools.md#the-token));
+  refused, which fails closed. **A server restart does not stop a node's CLIs**: the tunnel drops
+  and the node keeps the turn, as it does for any lost tunnel, for the grace period. When the node
+  reconnects, the sidecar's replay of `cli_turn` re-attaches the turn by its id, re-registers it
+  and mints a new token (the replay rule of [cli-tools.md](cli-tools.md#the-token)), and the server
+  hands the new token to the node over the tunnel (`POST /turns/{id}/tools-token`), which swaps it
+  into the relay. The CLI never notices. Until then its tool calls through the relay fail with an
+  error the CLI can read, and the turn goes on; if the server is not back within the grace period,
+  the node stops the turn;
 - the call then acts as the conversation's owner in the conversation's workspace, with each space
   checked by `access.Checker`, exactly as the other endpoint does.
 
@@ -482,9 +499,16 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   (a limit, listed below).
 - **A filter in front of Chrome.** Chrome is started with `--proxy-server` pointing at a loopback
   listener in the node process (with the bypass list changed so loopback does not skip it). The
-  listener is a `CONNECT` handler that dials through `internal/egress`: a policy that allows public
-  addresses only, checked on the resolved address at connect time (`Dialer`'s `control` runs on the
-  socket's real peer), so a name that resolves to a private address or a DNS rebinding is refused.
+  listener is a forward proxy with two cases, **both dialled through the same `internal/egress`
+  policy**: `CONNECT host:port` for `https`, and, since Chrome sends a plain `http://` URL to an
+  HTTP proxy as an ordinary request in absolute form rather than as a `CONNECT`, that request too.
+  For the second the handler takes only the `http` scheme, refuses any other, sends the request
+  through a transport whose dialer is the egress one, never follows a redirect (the browser does,
+  and each hop comes back through the proxy and is checked again), and strips the hop-by-hop
+  headers. The policy allows public addresses only, checked on the resolved address at connect time
+  (`Dialer`'s `control` runs on the socket's real peer), so a name that resolves to a private
+  address or a DNS rebinding is refused, for a plain request as for a tunnel. A test sends both
+  forms at a private, a loopback and a rebinding name.
   The refused ranges are `egress.Special`'s ([`internal/egress/special.go`](../internal/egress/special.go)):
   loopback, private, link-local, CGNAT, the cloud metadata addresses, multicast and the IPv6
   equivalents, with NAT64 and 6to4 unwrapped. Without it, a page the agent opens could be steered at
@@ -502,8 +526,10 @@ traffic out through their node. It is for conversations that still run on the se
 browser on a node is already at home. It is **off by default**, per person, per node, set in
 Settings and audited (`node_options_changed`).
 
-- **On the node:** the same `CONNECT` handler and the same `egress` policy as the Chrome filter:
-  public addresses only, with `--allow-lan` as the node-local override. Only ports 80 and 443 by
+- **On the node:** the same forward proxy (`CONNECT` and plain `http://` requests) and the same
+  `egress` policy as the Chrome filter: public addresses only, with `--allow-lan` as the node-local
+  override. Over the tunnel the server sends a plain request as an ordinary HTTP/2 request in
+  absolute form beside its `CONNECT`s. Only ports 80 and 443 by
   default, since a proxy for a browser needs no others and a proxy for anything else is an abuse
   vector (a person's address sending mail or scanning); a node's `--allow-ports` widens it. At most
   32 concurrent streams and an idle timeout. The node counts and logs what it carried, locally.
@@ -565,7 +591,9 @@ Settings and audited (`node_options_changed`).
   time, a wall-clock limit (`-cli-turn-timeout`) enforced by the node and by the server's own
   record, and at most three turns running on a person's node.
 - **The server restarts** with a turn running: its table is empty and the node's tokens are refused
-  until the sidecar re-attaches the turn, as above. The node keeps the turn's events.
+  until the sidecar re-attaches the turn, as above. The CLI keeps running, the node keeps the
+  turn's events, and the relay gets a new token without the CLI's help. Past the grace period the
+  node stops the turn.
 - **The node restarts:** it stops what an earlier run left. The server resumes the CLI session by
   id with the same "interrupted by a restart" marker the worker adds
   ([cli-workers.md](cli-workers.md#stopping-and-resuming)).
@@ -598,7 +626,8 @@ Settings and audited (`node_options_changed`).
   deadline are each refused or dropped.
 - **Tools:** a node-bound token is refused at `/cli-mcp`, an unbound one at `/node/mcp`, a token of
   another node's turn is refused, the credential alone is refused, and both together act as the
-  owner only.
+  owner only. After a server restart a running fake CLI's next tool call succeeds once the turn is
+  re-attached, with the same environment it started with.
 - **Cross-user:** another person cannot list, confirm, remove, configure or name a node, cannot run
   a turn on it, and cannot use its relay (home connection) as another Unix user.
 - **The filter:** a page cannot reach loopback, a private address, a name that resolves to one, or
@@ -619,8 +648,8 @@ Each is one pull request. This note is the first.
    `docs/api.md` and `docs/install.md` (the reverse proxy's WebSocket line). Nothing is routed to a
    node yet.
 3. **CLI turns on a node:** an account's location, the node's worker mode, the hardened remote
-   client, `cli_node_offline`, node-bound tokens and `/node/mcp`, the server's turn table and
-   deadlines, the untrusted-reply rules, the node's local switches, the workspaces and the admins'
+   client, `cli_node_offline`, node-bound tokens, `/node/mcp` and the relay that holds the token
+   (with its replacement after a server restart), the server's turn table and deadlines, the untrusted-reply rules, the node's local switches, the workspaces and the admins'
    switch, Settings → CLI accounts, and the cross-user tests.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
