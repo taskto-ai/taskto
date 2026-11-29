@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,18 +26,48 @@ var (
 
 type sched struct {
 	*world
-	clock time.Time
-	jobs  *schedule.Service
+	clock   time.Time
+	jobs    *schedule.Service
+	after   func(schedule.Job)
+	handled []error
 }
 
 func newSched(t *testing.T) *sched {
 	t.Helper()
 	s := &sched{world: newWorld(t), clock: friday}
 	s.jobs = schedule.New(s.e.db, s.e.s.access, schedule.Options{Clock: func() time.Time { return s.clock }})
-	if err := s.e.s.EnableSchedules(s.jobs); err != nil {
+	err := s.jobs.Register(KindScheduledAction, func(ctx context.Context, j schedule.Job) error {
+		if s.after != nil {
+			s.after(j)
+		}
+		err := s.e.s.runScheduled(ctx, j)
+		s.handled = append(s.handled, err)
+		return err
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
+	s.e.s.WithScheduler(s.jobs)
 	return s
+}
+
+func (s *sched) claimAt(t time.Time, after func(schedule.Job)) {
+	s.at(t)
+	s.after = after
+	s.runDue()
+	s.after = nil
+}
+
+func (s *sched) handledOnce(want error) {
+	s.e.t.Helper()
+	if len(s.handled) != 1 || !errors.Is(s.handled[0], want) {
+		s.e.t.Fatalf("handler results = %v, want one: %v", s.handled, want)
+	}
+}
+
+func (s *sched) patchArchived(u *user, a App, sp access.Space, archived bool) {
+	s.e.t.Helper()
+	expect(s.e.t, u.do(http.MethodPatch, appPath(sp, a.ID, ""), map[string]any{"version": s.current(u, sp, a).Version, "archived": archived}), http.StatusOK)
 }
 
 func (s *sched) definition() Definition {
@@ -133,9 +164,12 @@ func (s *sched) runDue() { s.jobs.RunDue(context.Background()) }
 func (s *sched) lastError(a App) string {
 	s.e.t.Helper()
 	var code *string
-	s.one(&code, `SELECT last_error FROM app_schedules WHERE app_id = ? AND name = ?`, a.ID, lunch)
-	if code == nil {
+	err := s.e.db.QueryRow(`SELECT last_error FROM app_schedules WHERE app_id = ? AND name = ?`, a.ID, lunch).Scan(&code)
+	if errors.Is(err, sql.ErrNoRows) || code == nil {
 		return ""
+	}
+	if err != nil {
+		s.e.t.Fatal(err)
 	}
 	return *code
 }
@@ -197,14 +231,18 @@ func TestDefinitionChecksSchedules(t *testing.T) {
 			}
 		})
 	}
-	for name, field := range map[string]Field{
-		"an attachment field": {Name: "photo", Type: TypeAttachment},
-		"a location field":    {Name: "photo", Type: TypeLocation},
+	for name, c := range map[string]struct {
+		field Field
+		value any
+	}{
+		"an attachment field": {Field{Name: "photo", Type: TypeAttachment}, strings.Repeat("ab", 16)},
+		"a location field": {Field{Name: "photo", Type: TypeLocation},
+			map[string]any{"lat": 38.7, "lon": -9.1, "source": "manual", "captured_at": "2026-01-01T00:00:00Z"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := s.definition()
-			d.Collection.Fields = append(d.Collection.Fields, field)
-			d.Schedules[lunch].Values["photo"] = map[string]any{"lat": 38.7, "lon": -9.1, "source": "manual", "captured_at": "2026-01-01T00:00:00Z"}
+			d.Collection.Fields = append(d.Collection.Fields, c.field)
+			d.Schedules[lunch].Values["photo"] = c.value
 			if _, err := d.Check(); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("Check = %v, want it refused", err)
 			}
@@ -331,7 +369,6 @@ func TestArchivingCancelsTheJobAndRestoringPlansItAgainForTheSameRunner(t *testi
 func TestMovingTheAppMovesTheJobOnlyWhereTheRunnerCanRead(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
-	stale := s.mustJob(a, s.alice.id)
 	move := func(u *user, to access.Space) {
 		expect(t, u.do(http.MethodPost, appPath(s.shared, a.ID, "/move"), map[string]any{"version": s.current(u, s.shared, a).Version, "space_id": to.ID}), http.StatusOK)
 	}
@@ -343,13 +380,6 @@ func TestMovingTheAppMovesTheJobOnlyWhereTheRunnerCanRead(t *testing.T) {
 	ops := s.e.createShared(s.owner, s.ws, "Ops")
 	expect(t, s.owner.do(http.MethodPost, appPath(s.shared, a.ID, "/move"), map[string]any{"version": s.current(s.owner, s.shared, a).Version, "space_id": ops.ID}), http.StatusOK)
 	s.noJob(a, s.alice.id)
-	before := len(s.records(a))
-	if err := s.e.s.runScheduled(context.Background(), stale); err != nil {
-		t.Fatal(err)
-	}
-	if len(s.records(a)) != before {
-		t.Fatal("a job of the old space inserted into the moved app")
-	}
 }
 
 func TestADueJobInsertsOneRecordInTheCalendarsZoneAndPlansTheNext(t *testing.T) {
@@ -369,6 +399,11 @@ func TestADueJobInsertsOneRecordInTheCalendarsZoneAndPlansTheNext(t *testing.T) 
 	}
 	if job := s.mustJob(a, s.alice.id); !job.RunAt.Equal(monday.Add(24 * time.Hour)) {
 		t.Fatalf("next = %s", job.RunAt)
+	}
+	var receipts int
+	s.one(&receipts, `SELECT count(*) FROM app_operations WHERE app_id = ? AND user_id = ? AND operation LIKE 'sched-%'`, a.ID, s.alice.id)
+	if receipts != 1 {
+		t.Fatalf("%d receipts keyed by the occurrence, want 1", receipts)
 	}
 	s.at(monday.Add(24*time.Hour + time.Minute))
 	s.runDue()
@@ -393,147 +428,6 @@ func TestTheDateIsTheCalendarsDayNotUTCs(t *testing.T) {
 	}
 }
 
-func TestARunThatIsTriedAgainInsertsOnce(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	job := s.mustJob(a, s.alice.id)
-	s.at(monday.Add(time.Minute))
-	for i := 0; i < 2; i++ {
-		if err := s.e.s.runScheduled(context.Background(), job); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s.runDue()
-	if s.lunches(a) != 1 {
-		t.Fatalf("%d records after three tries of one occurrence, want 1", s.lunches(a))
-	}
-}
-
-func TestTheNextOccurrenceIsPlannedOnlyByTheTryThatHoldsTheLease(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	job := s.mustJob(a, s.alice.id)
-	s.at(monday.Add(time.Minute))
-	if err := s.e.s.runScheduled(context.Background(), job); err != nil {
-		t.Fatal(err)
-	}
-	if after := s.mustJob(a, s.alice.id); !after.RunAt.Equal(job.RunAt) || after.Revision != job.Revision {
-		t.Fatalf("a try with no lease moved the job: %+v", after)
-	}
-}
-
-func TestARunAfterTheRunnerLostTheSpaceInsertsNothing(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	job := s.mustJob(a, s.alice.id)
-	s.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, s.shared.ID, s.alice.id)
-	s.noJob(a, s.alice.id)
-	s.at(monday.Add(time.Minute))
-	s.runDue()
-	if err := s.e.s.runScheduled(context.Background(), job); !errors.Is(err, schedule.ErrAccessLost) {
-		t.Fatalf("handler = %v, want access lost", err)
-	}
-	if s.lunches(a) != 0 {
-		t.Fatal("a person who left the space still inserted a record")
-	}
-}
-
-func TestARunAfterTheRunnerLeftTheWorkspaceInsertsNothingAndTellsNoOne(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	job := s.mustJob(a, s.alice.id)
-	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.ws, s.alice.id)
-	s.noJob(a, s.alice.id)
-	s.at(monday.Add(time.Minute))
-	s.runDue()
-	if err := s.e.s.runScheduled(context.Background(), job); !errors.Is(err, schedule.ErrAccessLost) {
-		t.Fatalf("handler = %v, want access lost", err)
-	}
-	if s.lunches(a) != 0 || s.notices(s.alice.id) != 0 {
-		t.Fatalf("records %d, notices %d", s.lunches(a), s.notices(s.alice.id))
-	}
-}
-
-func TestADisabledRunnerIsHeldAndInsertsNothing(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	s.exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, friday.Format(time.RFC3339), s.alice.id)
-	s.at(monday.Add(time.Minute))
-	s.runDue()
-	if s.lunches(a) != 0 {
-		t.Fatal("a disabled person's schedule ran")
-	}
-	if job := s.mustJob(a, s.alice.id); job.State != schedule.StatePending {
-		t.Fatalf("job = %+v, want it held for when they come back", job)
-	}
-}
-
-func TestARunnerWhoseRoleWasLoweredInsertsNothingAndEndsTheJob(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	s.exec(`UPDATE space_members SET role = 'viewer' WHERE space_id = ? AND user_id = ?`, s.shared.ID, s.alice.id)
-	s.at(monday.Add(time.Minute))
-	s.runDue()
-	if s.lunches(a) != 0 {
-		t.Fatal("a viewer's schedule inserted a record")
-	}
-	if job := s.mustJob(a, s.alice.id); job.State != schedule.StateFailed {
-		t.Fatalf("job = %+v, want it ended", job)
-	}
-	if s.lastError(a) != scheduleErrAccess || s.notices(s.alice.id) != 1 {
-		t.Fatalf("last_error %q, notices %d", s.lastError(a), s.notices(s.alice.id))
-	}
-}
-
-func TestARunOfAnUnpublishedOrArchivedAppInsertsNothing(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	job := s.mustJob(a, s.alice.id)
-	expect(t, s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "archived": true}), http.StatusOK)
-	if err := s.e.s.runScheduled(context.Background(), job); err != nil {
-		t.Fatal(err)
-	}
-	s.exec(`UPDATE apps SET archived_at = NULL, live_release = NULL WHERE id = ?`, a.ID)
-	if err := s.e.s.runScheduled(context.Background(), job); err != nil {
-		t.Fatal(err)
-	}
-	if s.lunches(a) != 0 {
-		t.Fatal("an app that wasn't live took a record")
-	}
-}
-
-func TestAnotherMemberNeverBecomesTheActor(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	job := s.mustJob(a, s.alice.id)
-	forged := job
-	forged.UserID = s.owner.id
-	s.at(monday.Add(time.Minute))
-	if err := s.e.s.runScheduled(context.Background(), forged); err != nil {
-		t.Fatal(err)
-	}
-	if s.lunches(a) != 0 {
-		t.Fatal("a job of someone who didn't publish the release inserted a record")
-	}
-}
-
-func TestAScheduleWithoutARunnerIsNotPlanned(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	s.exec(`UPDATE app_schedules SET runner_id = NULL WHERE app_id = ?`, a.ID)
-	s.exec(`DELETE FROM scheduled_jobs`)
-	patch := func(archived bool) {
-		expect(t, s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "archived": archived}), http.StatusOK)
-	}
-	patch(true)
-	patch(false)
-	var n int
-	s.one(&n, `SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindScheduledAction))
-	if n != 0 {
-		t.Fatalf("%d jobs planned with no runner", n)
-	}
-}
-
 func TestARecordTheCollectionCannotTakeIsNotedAndTheNextRunStillPlanned(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
@@ -549,24 +443,275 @@ func TestARecordTheCollectionCannotTakeIsNotedAndTheNextRunStillPlanned(t *testi
 	}
 }
 
+func (s *sched) dropTrigger(name string) { s.exec(`DROP TRIGGER ` + name) }
+
+func (s *sched) onlyJob(a App) schedule.Job {
+	s.e.t.Helper()
+	return s.mustJob(a, s.alice.id)
+}
+
+func TestACancelledClaimInsertsNothing(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	s.claimAt(monday.Add(time.Minute), func(schedule.Job) {
+		s.patchArchived(s.alice, a, s.shared, true)
+		s.patchArchived(s.alice, a, s.shared, false)
+	})
+	s.handledOnce(nil)
+	if s.lunches(a) != 0 {
+		t.Fatalf("a claim that was cancelled inserted %d records", s.lunches(a))
+	}
+	if job := s.onlyJob(a); job.State != schedule.StatePending || !job.RunAt.Equal(monday.Add(24*time.Hour)) {
+		t.Fatalf("job = %+v, want the restored schedule's, due the next day", job)
+	}
+}
+
+func TestAnUnleasedTryWritesNoBookkeeping(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	job := s.onlyJob(a)
+	p := schedulePayload{App: a.ID, Name: lunch}
+	ctx := context.Background()
+	if err := s.e.s.failSchedule(ctx, job, p, scheduleErrAccess); !errors.Is(err, schedule.ErrAccessLost) {
+		t.Fatalf("failSchedule = %v", err)
+	}
+	if err := s.e.s.settleSchedule(ctx, job, p, s.definition().Schedules[lunch], scheduleErrFull); err != nil {
+		t.Fatal(err)
+	}
+	if s.lastError(a) != "" || s.notices(s.alice.id) != 0 {
+		t.Fatalf("last_error %q, notices %d", s.lastError(a), s.notices(s.alice.id))
+	}
+	if after := s.onlyJob(a); !after.RunAt.Equal(job.RunAt) || after.Revision != job.Revision {
+		t.Fatalf("a try with no lease moved the job: %+v", after)
+	}
+}
+
+func TestADisabledRunnerIsHeldAndInsertsNothing(t *testing.T) {
+	for name, disableAt := range map[string]func(s *sched){
+		"before the claim": func(s *sched) {
+			s.exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, friday.Format(time.RFC3339), s.alice.id)
+		},
+		"after the scheduler authorized the claim": func(s *sched) {
+			s.after = func(schedule.Job) {
+				s.exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, friday.Format(time.RFC3339), s.alice.id)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			a := s.create(s.alice, s.shared, s.definition())
+			disableAt(s)
+			s.at(monday.Add(time.Minute))
+			s.runDue()
+			s.after = nil
+			if s.lunches(a) != 0 {
+				t.Fatal("a disabled person's schedule ran")
+			}
+			if job := s.onlyJob(a); job.State != schedule.StatePending {
+				t.Fatalf("job = %+v, want it held for when they come back", job)
+			}
+			if s.lastError(a) != "" || s.notices(s.alice.id) != 0 {
+				t.Fatalf("last_error %q, notices %d: nothing is lost by waiting", s.lastError(a), s.notices(s.alice.id))
+			}
+			s.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, s.alice.id)
+			s.at(monday.Add(10 * time.Minute))
+			s.runDue()
+			if s.lunches(a) != 1 {
+				t.Fatalf("%d records after they came back, want the held run", s.lunches(a))
+			}
+		})
+	}
+}
+
+func TestRestoringTheAppOfADisabledRunnerKeepsItsJob(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	s.exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, friday.Format(time.RFC3339), s.alice.id)
+	s.patchArchived(s.owner, a, s.shared, true)
+	s.patchArchived(s.owner, a, s.shared, false)
+	s.onlyJob(a)
+}
+
+func TestARunAfterTheRunnerLostAccessInsertsNothing(t *testing.T) {
+	cases := map[string]struct {
+		lose  func(s *sched, a App)
+		space func(s *sched) access.Space
+		told  int
+	}{
+		"the space": {
+			lose: func(s *sched, a App) {
+				s.dropTrigger("space_members_drop_jobs")
+				s.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, s.shared.ID, s.alice.id)
+			},
+			space: func(s *sched) access.Space { return s.shared },
+			told:  1,
+		},
+		"the workspace, in a private space": {
+			lose: func(s *sched, a App) {
+				s.dropTrigger("memberships_drop_jobs")
+				s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.ws, s.alice.id)
+			},
+			space: func(s *sched) access.Space { return s.alicePrivate },
+		},
+		"the workspace, in a shared space": {
+			lose: func(s *sched, a App) {
+				s.dropTrigger("memberships_drop_jobs")
+				s.dropTrigger("space_members_drop_jobs")
+				s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.ws, s.alice.id)
+			},
+			space: func(s *sched) access.Space { return s.shared },
+		},
+		"write access to the space": {
+			lose: func(s *sched, a App) {
+				s.exec(`UPDATE space_members SET role = 'viewer' WHERE space_id = ? AND user_id = ?`, s.shared.ID, s.alice.id)
+			},
+			space: func(s *sched) access.Space { return s.shared },
+			told:  1,
+		},
+		"the right to submit to the app, with the space's write access kept": {
+			lose:  func(s *sched, a App) { s.grantIn(a, s.alice.id, string(access.AppReader)) },
+			space: func(s *sched) access.Space { return s.shared },
+			told:  1,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			a := s.create(s.alice, c.space(s), s.definition())
+			s.claimAt(monday.Add(time.Minute), func(schedule.Job) { c.lose(s, a) })
+			s.handledOnce(schedule.ErrAccessLost)
+			if s.lunches(a) != 0 {
+				t.Fatal("a person who lost access inserted a record")
+			}
+			if s.notices(s.alice.id) != c.told {
+				t.Fatalf("notices = %d, want %d", s.notices(s.alice.id), c.told)
+			}
+			if c.told == 1 {
+				if job := s.onlyJob(a); job.State != schedule.StateFailed || s.lastError(a) != scheduleErrAccess {
+					t.Fatalf("job = %+v, last_error %q, want it ended with access", job, s.lastError(a))
+				}
+			}
+		})
+	}
+}
+
+func TestAClaimedRunOfAStaleJobEndsNormallyWithNothingWritten(t *testing.T) {
+	cases := map[string]func(s *sched, a App){
+		"an archived app": func(s *sched, a App) {
+			s.exec(`UPDATE apps SET archived_at = ? WHERE id = ?`, friday.Format(time.RFC3339), a.ID)
+		},
+		"an unpublished app": func(s *sched, a App) { s.exec(`UPDATE apps SET live_release = NULL WHERE id = ?`, a.ID) },
+		"an app that moved": func(s *sched, a App) {
+			s.exec(`UPDATE apps SET space_id = ? WHERE id = ?`, s.e.createShared(s.owner, s.ws, "Ops").ID, a.ID)
+		},
+		"a schedule that is gone": func(s *sched, a App) {
+			s.dropTrigger("app_schedules_drop_job")
+			s.exec(`DELETE FROM app_schedules WHERE app_id = ?`, a.ID)
+		},
+		"a schedule of another runner": func(s *sched, a App) {
+			s.exec(`UPDATE app_schedules SET runner_id = ? WHERE app_id = ?`, s.owner.id, a.ID)
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			a := s.create(s.alice, s.shared, s.definition())
+			s.claimAt(monday.Add(time.Minute), func(schedule.Job) { change(s, a) })
+			s.handledOnce(nil)
+			if s.lunches(a) != 0 {
+				t.Fatal("a stale job inserted a record")
+			}
+			if job, err := s.job(a, s.alice.id); err != nil || job.State != schedule.StateDone {
+				t.Fatalf("job = %+v, %v, want it done: nothing is lost, planning it again is a publish or a restore", job, err)
+			}
+			if s.lastError(a) != "" || s.notices(s.alice.id) != 0 {
+				t.Fatalf("last_error %q, notices %d", s.lastError(a), s.notices(s.alice.id))
+			}
+		})
+	}
+}
+
+func TestARepublishAfterAnOccurrenceWasInsertedStillPlansTheNext(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	job := s.onlyJob(a)
+	s.at(monday.Add(time.Minute))
+	planned, err := scheduledContext(s.definition().Schedules[lunch], job.RunAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.e.s.RunAction(context.Background(), Actor{UserID: s.alice.id}, s.shared.ID, a.ID, ActionRun{
+		Action: "add_expense", Context: planned, ExpectedRelease: a.Live.Number, Operation: scheduledOperation(job),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.definition()
+	d.Collection.Fields = append(d.Collection.Fields, Field{Name: "note", Type: TypeString})
+	rec := s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "definition": d})
+	expect(t, rec, http.StatusOK)
+	s.publish(s.alice, s.shared, decode[App](t, rec))
+	if kept := s.onlyJob(a); kept.ID != job.ID || !kept.RunAt.Equal(job.RunAt) {
+		t.Fatalf("job = %+v, want the occurrence kept", kept)
+	}
+	s.runDue()
+	if s.lunches(a) != 1 {
+		t.Fatalf("%d records, want the one inserted before the republish", s.lunches(a))
+	}
+	if next := s.onlyJob(a); next.State != schedule.StatePending || !next.RunAt.Equal(monday.Add(24*time.Hour)) || s.lastError(a) != "" {
+		t.Fatalf("job = %+v, last_error %q, want the next day planned", next, s.lastError(a))
+	}
+}
+
+func TestADateRuleIsCheckedWithTheDayTheRunWillWrite(t *testing.T) {
+	s := newSched(t)
+	for name, c := range map[string]struct {
+		op      string
+		refused bool
+	}{
+		"a rule that asks for a note from the year 2001 on": {"gte", true},
+		"a rule that asks for a note before the year 2001":  {"lt", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := s.definition()
+			d.Collection.Fields = append(d.Collection.Fields, Field{Name: "note", Type: TypeString,
+				RequiredWhen: &Rule{Field: "day", Op: c.op, Value: "2001-01-01"}})
+			_, err := d.Check()
+			if c.refused != errors.Is(err, ErrInvalid) || err != nil && !c.refused {
+				t.Fatalf("Check = %v, want refused: %v", err, c.refused)
+			}
+		})
+	}
+}
+
+func TestAnotherPersonIsNeverTheActorOfAJob(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	s.exec(`UPDATE app_schedules SET runner_id = ? WHERE app_id = ?`, s.owner.id, a.ID)
+	s.claimAt(monday.Add(time.Minute), nil)
+	if s.lunches(a) != 0 {
+		t.Fatal("a job of someone who didn't publish the release inserted a record")
+	}
+}
+
+func TestAScheduleWithoutARunnerIsNotPlanned(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	s.exec(`UPDATE app_schedules SET runner_id = NULL WHERE app_id = ?`, a.ID)
+	s.exec(`DELETE FROM scheduled_jobs`)
+	s.patchArchived(s.alice, a, s.shared, true)
+	s.patchArchived(s.alice, a, s.shared, false)
+	var n int
+	s.one(&n, `SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindScheduledAction))
+	if n != 0 {
+		t.Fatalf("%d jobs planned with no runner", n)
+	}
+}
+
 func TestRemovingAnAppRemovesItsJobs(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
-	s.mustJob(a, s.alice.id)
+	s.onlyJob(a)
 	s.exec(`DELETE FROM apps WHERE id = ?`, a.ID)
 	s.noJob(a, s.alice.id)
-}
-
-func TestAJobWhoseScheduleIsGoneInsertsNothing(t *testing.T) {
-	s := newSched(t)
-	a := s.create(s.alice, s.shared, s.definition())
-	stale := s.mustJob(a, s.alice.id)
-	s.exec(`DELETE FROM app_schedules WHERE app_id = ?`, a.ID)
-	s.at(monday.Add(time.Minute))
-	if err := s.e.s.runScheduled(context.Background(), stale); err != nil {
-		t.Fatal(err)
-	}
-	if s.lunches(a) != 0 {
-		t.Fatal("a job outlived its schedule and inserted a record")
-	}
 }

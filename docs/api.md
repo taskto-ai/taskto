@@ -3528,27 +3528,35 @@ of its definition (version 4, strictly checked when saved; the release then `req
   field's type, `today_fields` name `date` fields that get the day of the run in the calendar's
   zone (`YYYY-MM-DD`); an attachment, a signature or a location can't be set, because only a
   person can capture one. The record the schedule would insert must pass the collection's checks
-  (required fields and rules) when the definition is saved. The `calendar` is the scheduler's
+  (required fields and rules) when the definition is saved, with the day of its next run in the
+  calendar's zone in the `today_fields`, so a rule that depends on the date is checked as the run
+  will meet it. The `calendar` is the scheduler's
   ([architecture.md](architecture.md#scheduled-work)), a time or an interval of at least an hour,
   with a time zone that is always named.
 - **It runs as one person, with their rights at the time of every run.** The runner is the person
   who published the release that declares the schedule, or who rolled back to it. A run is the
   runner's own `insert` action: the record is theirs in the history, and nobody else, the agent
   and the server included, becomes the actor. Each run checks again that the runner can still
-  read the space, is not disabled (a disabled person's runs wait until they are enabled), can
-  submit to the app, that the app is live, not archived and still in the space the job was
-  planned for. A person who lost any of these stops the schedule: the run inserts nothing, the
-  job ends, the schedule's `last_error` is `access` and, if they are still in the workspace, they
-  get an `app_schedule_failed` notification. Publishing again, or a rollback, plans it again for
-  whoever does it. A run that can't insert because the collection is full or the record no longer
+  read the space, is not disabled (a disabled person's runs wait until they are enabled, at any
+  moment, even after the scheduler checked them), can submit to the app and write in the space, in
+  the same transaction that inserts, which also checks that the run still holds its claim: a run
+  whose claim was cancelled (the schedule was dropped, the app archived or moved, the person
+  left) writes nothing. A person who lost the space, the workspace, write access or the right to
+  submit stops the schedule: the run inserts nothing, the job ends, the schedule's `last_error` is
+  `access` and, if they are still in the workspace, they get an `app_schedule_failed`
+  notification. Publishing again, or a rollback, plans it again for whoever does it. A job whose
+  app was archived, unpublished or moved since it was planned, or whose schedule is gone or
+  belongs to someone else, is stale, not a loss of access: it ends normally, writes nothing and
+  tells no one. A run that can't insert because the collection is full or the record no longer
   fits notes `full` or `invalid` the same way, and the next occurrence still runs.
 - **Once per occurrence.** A run's operation key comes from the job's occurrence, so a retry, a
-  restart or a lease taken again inserts one record; the next occurrence is planned in the
-  transaction that checks the job's lease still holds. A server that was off runs the missed
+  restart or a lease taken again inserts one record, even if the release was published again
+  in between; the record and the next occurrence are written in one transaction, which checks the
+  job's lease still holds. A server that was off runs the missed
   occurrence once and then the next one on the calendar.
 - **The jobs follow the app.** Publishing and rolling back plan the jobs of the release now live
   and cancel those it no longer declares; archiving cancels them and restoring plans them again for
-  the same runner; moving the app plans them in its new space, or cancels them when the runner
+  the same runner, whether or not they are disabled just then (a disabled runner's job waits); moving the app plans them in its new space, or cancels them when the runner
   can't read it. Removing the app removes its jobs. A person added back to a space doesn't revive
   a schedule that ended: publishing again does. The job's payload holds the app's ID and the
   schedule's name only; the values stay in the release.
