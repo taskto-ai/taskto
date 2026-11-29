@@ -91,40 +91,57 @@ export function splice(before: string, after: string) {
   return { at: head, removed: before.length - head - tail, insert: after.slice(head, after.length - tail) }
 }
 
-const linesAround = (text: string, from: number, to: number) => {
-  const first = from === 0 ? 0 : text.lastIndexOf('\n', from - 1) + 1
-  const stop = text.indexOf('\n', to)
-  return text.slice(first, stop === -1 ? text.length : stop).split('\n')
+export interface Range {
+  start: number
+  end: number
 }
 
-const carried = (was: string, now: string) => {
-  const a = was.trim()
-  const b = now.trim()
-  return a === b || (a !== '' && b !== '' && (b.includes(a) || a.includes(b)))
+export interface ToolbarEdit {
+  before: string
+  after: string
 }
 
-export function keepBreaks(previous: string, next: string): string {
-  if (!previous.includes('\r')) return next
-  const was = normalizeBreaks(previous)
-  if (was === next) return previous
+const separatorStarts = (stored: string) => {
   const starts: number[] = []
-  for (let i = 0; i < previous.length; i++) {
+  for (let i = 0; i < stored.length; i++) {
     starts.push(i)
-    if (previous[i] === '\r' && previous[i + 1] === '\n') i++
+    if (stored[i] === '\r' && stored[i + 1] === '\n') i++
   }
-  starts.push(previous.length)
-  const { at, removed, insert } = splice(was, next)
-  const replaced = previous.slice(starts[at], starts[at + removed])
-  const separators = replaced.match(/\r\n?|\n/g) ?? []
-  const oldLines = linesAround(was, at, at + removed)
-  const newLines = linesAround(next, at, at + insert.length)
+  starts.push(stored.length)
+  return starts
+}
+
+const fitted = (was: string, next: string, range: Range | null) => {
+  if (!range || range.start > range.end || range.end > was.length) return null
+  const tail = was.length - range.end
+  const stop = next.length - tail
+  if (stop < range.start) return null
+  if (!next.startsWith(was.slice(0, range.start)) || !next.endsWith(was.slice(range.end))) return null
+  return { at: range.start, removed: range.end - range.start, insert: next.slice(range.start, stop) }
+}
+
+export function replaceRange(stored: string, next: string, range: Range | null): string {
+  if (!stored.includes('\r')) return next
+  const was = normalizeBreaks(stored)
+  const { at, removed, insert } = fitted(was, next, range) ?? splice(was, next)
+  const starts = separatorStarts(stored)
+  return stored.slice(0, starts[at]) + insert + stored.slice(starts[at + removed])
+}
+
+export function withBreaks(stored: string, text: string): string {
+  const separators = stored.match(/\r\n?|\n/g) ?? []
+  if ((text.match(/\n/g)?.length ?? 0) !== separators.length) return text
   let used = 0
-  const kept = insert.replace(/\n/g, () => {
-    const i = used++
-    const survives = i < separators.length && [i, i + 1].every((n) => carried(oldLines[n], newLines[n]))
-    return survives ? separators[i] : '\n'
-  })
-  return previous.slice(0, starts[at]) + kept + previous.slice(starts[at + removed])
+  return text.replace(/\n/g, () => separators[used++])
+}
+
+export function replayHistory(stored: string, next: string, edits: readonly ToolbarEdit[], undo: boolean) {
+  for (let i = edits.length - 1; i >= 0; i--) {
+    const from = undo ? edits[i].after : edits[i].before
+    const to = undo ? edits[i].before : edits[i].after
+    if (stored === from && normalizeBreaks(to) === next) return to
+  }
+  return null
 }
 
 export const HEADING_PREFIX = '### '

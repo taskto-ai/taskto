@@ -49,6 +49,35 @@ function select(el: HTMLTextAreaElement, from: number, to: number) {
   el.setSelectionRange(from, to)
 }
 
+function browserEdit(
+  el: HTMLTextAreaElement,
+  inputType: string,
+  text: string,
+  from = el.selectionStart,
+  to = el.selectionEnd,
+) {
+  el.focus()
+  el.setSelectionRange(from, to)
+  el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType, data: text }))
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+  set?.call(el, el.value.slice(0, from) + text + el.value.slice(to))
+  el.setSelectionRange(from + text.length, from + text.length)
+  act(() => {
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: text }))
+  })
+}
+
+function browserHistory(el: HTMLTextAreaElement, inputType: 'historyUndo' | 'historyRedo', text: string) {
+  el.focus()
+  el.setSelectionRange(0, el.value.length)
+  el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType }))
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+  set?.call(el, text)
+  act(() => {
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }))
+  })
+}
+
 test('typing sends the whole text to the bound value', () => {
   const seen = vi.fn()
   render(<Harness seen={seen} />)
@@ -331,14 +360,77 @@ test('typing in text with Windows line breaks keeps the breaks it did not touch'
   expect(seen).toHaveBeenLastCalledWith('one\r\ntwo!\nx')
 })
 
-test('a paste over text with Windows line breaks keeps its own breaks and counts them as one character', () => {
+test.each([
+  ['insertFromPaste', 'oneX\ntwoY'],
+  ['insertFromPaste', 'new\ntext'],
+  ['insertFromPaste', 'one\ntwo\nmore'],
+  ['insertFromDrop', 'oneX\ntwoY'],
+  ['insertText', 'one\ntwo!'],
+  ['insertReplacementText', 'x\ny'],
+])('%s of %j over all of a text with Windows line breaks stores exactly what came in', (inputType, pasted) => {
   const seen = vi.fn()
-  render(<Harness start={`${'a'.repeat(497)}\r\nb`} maxLength={500} seen={seen} />)
-  select(box(), 0, box().value.length)
-  const pasted = `${'c'.repeat(498)}\nd`
-  act(() => insertText(box(), pasted))
+  render(<Harness start={'one\r\ntwo'} seen={seen} />)
+  browserEdit(box(), inputType, pasted, 0, box().value.length)
+  expect(seen).toHaveBeenLastCalledWith(pasted)
+})
+
+test('a paste whose lines look like the old ones still counts as the characters that came in', () => {
+  const seen = vi.fn()
+  render(<Harness start={`${'a'.repeat(496)}\r\nb`} maxLength={500} seen={seen} />)
+  const pasted = `${'a'.repeat(496)}\nbbb`
+  browserEdit(box(), 'insertFromPaste', pasted, 0, box().value.length)
   expect(seen).toHaveBeenLastCalledWith(pasted)
   expect(screen.getByText('500 of 500')).toBeTruthy()
+})
+
+test('a paste over part of a text keeps the breaks outside what it replaced', () => {
+  const seen = vi.fn()
+  render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
+  browserEdit(box(), 'insertFromPaste', 'x\ny', 4, 7)
+  expect(seen).toHaveBeenLastCalledWith('one\r\nx\ny\r\nthree')
+  browserEdit(box(), 'insertLineBreak', '\n', 0, 0)
+  expect(seen).toHaveBeenLastCalledWith('\none\r\nx\ny\r\nthree')
+})
+
+test.each([
+  ['Bulleted list', '- [ ] one\r\n- [ ] two', '- one\r\n- two'],
+  ['Checklist', '- one\r\n- two', '- [ ] one\r\n- [ ] two'],
+  ['Checklist', '- [x] one\r\n- [ ] two', 'one\r\ntwo'],
+  ['Heading', '- one\r\n- two', '### - one\r\n### - two'],
+  ['Heading', '### one\r\n### two', 'one\r\ntwo'],
+  ['Bulleted list', '- one\r\n- two', 'one\r\ntwo'],
+  ['Heading', 'one\r\n\r\ntwo', '### one\r\n\r\n### two'],
+])('%s over %j changes only the prefixes and keeps each stored break', (name, start, stored) => {
+  const seen = vi.fn()
+  render(<Harness start={start} seen={seen} />)
+  select(box(), 0, box().value.length)
+  fireEvent.click(screen.getByRole('button', { name }))
+  expect(seen).toHaveBeenLastCalledWith(stored)
+})
+
+test('undo and redo of a toolbar edit over several lines bring back the stored breaks', () => {
+  const seen = vi.fn()
+  render(<Harness start={'one\r\ntwo'} seen={seen} />)
+  select(box(), 0, box().value.length)
+  fireEvent.click(screen.getByRole('button', { name: 'Bold' }))
+  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
+  browserHistory(box(), 'historyUndo', 'one\ntwo')
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo')
+  browserHistory(box(), 'historyRedo', '**one**\n**two**')
+  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
+})
+
+test('an undo that is not one of the toolbar edits changes only the range the browser gave back', () => {
+  const seen = vi.fn()
+  render(<Harness start={'one\r\ntwo'} seen={seen} />)
+  browserEdit(box(), 'insertText', 'x', 3, 3)
+  expect(seen).toHaveBeenLastCalledWith('onex\r\ntwo')
+  browserHistory(box(), 'historyUndo', 'one\ntwo')
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo')
+  browserEdit(box(), 'insertText', 'a\nb', 0, box().value.length)
+  expect(seen).toHaveBeenLastCalledWith('a\nb')
+  browserHistory(box(), 'historyUndo', 'one\ntwo')
+  expect(seen).toHaveBeenLastCalledWith('one\ntwo')
 })
 
 test('italic over lines that use both markers takes them off, and a second press puts one layer back', () => {

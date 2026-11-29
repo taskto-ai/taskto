@@ -2,12 +2,14 @@ import { expect, test } from 'vitest'
 import {
   CHECKLIST_PREFIX,
   HEADING_PREFIX,
-  keepBreaks,
   LIST_PREFIX,
   link,
   normalizeBreaks,
   prefixLines,
+  replaceRange,
+  replayHistory,
   splice,
+  withBreaks,
   wrap,
 } from './markdownEdit'
 
@@ -131,25 +133,69 @@ test('splice finds the one range an edit changes', () => {
 
 test('Windows line breaks are one break, and an edit leaves the others as they were', () => {
   expect(normalizeBreaks('a\r\nb\rc\nd')).toBe('a\nb\nc\nd')
-  expect(keepBreaks('one\r\ntwo\r\nthree', 'one\n**two**\nthree')).toBe('one\r\n**two**\r\nthree')
-  expect(keepBreaks('one\r\ntwo', 'one\ntwo')).toBe('one\r\ntwo')
-  expect(keepBreaks('one\r\ntwo', 'onetwo')).toBe('onetwo')
-  expect(keepBreaks('one\r\ntwo', 'one\ntwo\nmore')).toBe('one\r\ntwo\nmore')
-  expect(keepBreaks('one\ntwo', 'one\ntwo!')).toBe('one\ntwo!')
+  expect(replaceRange('one\r\ntwo', 'one\ntwo', null)).toBe('one\r\ntwo')
+  expect(replaceRange('one\r\ntwo', 'one\ntwo!', null)).toBe('one\r\ntwo!')
+  expect(replaceRange('one\r\ntwo', 'one\ntwo!\nx', null)).toBe('one\r\ntwo!\nx')
+  expect(replaceRange('one\r\ntwo', 'onetwo', null)).toBe('onetwo')
+  expect(replaceRange('one\ntwo', 'one\ntwo!', null)).toBe('one\ntwo!')
 })
 
-test('an edit across lines keeps each break inside its range as stored, and a new break stays a plain one', () => {
-  expect(keepBreaks('one\r\ntwo\r\nthree', '**one**\n**two**\nthree')).toBe('**one**\r\n**two**\r\nthree')
-  expect(keepBreaks('one\r\n\r\ntwo', '**one**\n\n**two**')).toBe('**one**\r\n\r\n**two**')
-  expect(keepBreaks('one\rtwo\r\nthree', '- one\n- two\n- three')).toBe('- one\r- two\r\n- three')
-  expect(keepBreaks('one\r\ntwo', '**one**\n**two**\n**more**')).toBe('**one**\r\n**two**\n**more**')
+test('a range the browser replaced is replaced by exactly what came in, whatever the old text looked like', () => {
+  const all = (text: string) => ({ start: 0, end: normalizeBreaks(text).length })
+  const cases: [string, string][] = [
+    ['one\r\ntwo', 'new\ntext'],
+    ['one\r\ntwo', 'one\ntwo\nmore'],
+    ['one\r\ntwo', 'oneX\ntwoY'],
+    ['one\r\ntwo', 'one\ntwo'],
+    ['one\r\ntwo\r\nthree', 'x\ny\nz'],
+    ['one\r\n\r\ntwo', 'a\n\nb'],
+    ['- [ ] one\r\n- [ ] two', '- one\n- two'],
+    ['one\r\ntwo', '\n\n'],
+  ]
+  for (const [stored, pasted] of cases) expect(replaceRange(stored, pasted, all(stored))).toBe(pasted)
+  const old = `${'a'.repeat(496)}\r\nb`
+  const pasted = `${'a'.repeat(496)}\nbbb`
+  expect(Array.from(replaceRange(old, pasted, all(old)))).toHaveLength(500)
+  expect(replaceRange('one\r\ntwo\r\nthree', 'one\nnew\nthree', { start: 4, end: 7 })).toBe('one\r\nnew\r\nthree')
+  expect(replaceRange('one\r\ntwo\r\nthree', 'one\nx\ny\nthree', { start: 4, end: 7 })).toBe('one\r\nx\ny\r\nthree')
 })
 
-test('text that replaces a range with Windows line breaks keeps the plain breaks it came with', () => {
-  expect(keepBreaks('one\r\ntwo', 'new\ntext')).toBe('new\ntext')
-  expect(keepBreaks(`${'a'.repeat(497)}\r\nb`, `${'c'.repeat(498)}\nd`)).toBe(`${'c'.repeat(498)}\nd`)
-  expect(keepBreaks('one\r\ntwo\r\nthree', 'x\ny\nz')).toBe('x\ny\nz')
-  expect(keepBreaks('one\r\ntwo\r\nthree', 'one\nnew\nthree')).toBe('one\r\nnew\r\nthree')
-  expect(keepBreaks('one\r\ntwo', '\n\n')).toBe('\n\n')
-  expect(keepBreaks('one\r\n\r\ntwo', 'a\n\nb')).toBe('a\n\nb')
+test('a range that does not fit the text is not trusted', () => {
+  expect(replaceRange('one\r\ntwo', 'one\ntwo!', { start: 0, end: 3 })).toBe('one\r\ntwo!')
+  expect(replaceRange('one\r\ntwo', 'one\ntwo!', { start: 5, end: 99 })).toBe('one\r\ntwo!')
+  expect(replaceRange('one\r\ntwo', 'one\ntwo!', { start: 6, end: 5 })).toBe('one\r\ntwo!')
+})
+
+test('a toolbar edit keeps every stored separator, because no format adds or removes a line break', () => {
+  const stored = 'one\r\ntwo\rthree\n\r\nfour'
+  const text = normalizeBreaks(stored)
+  const edits = [
+    wrap(text, 0, text.length, '**', 'x'),
+    wrap(text, 0, text.length, '_', 'x', '*'),
+    prefixLines(text, 0, text.length, HEADING_PREFIX),
+    prefixLines(text, 0, text.length, LIST_PREFIX),
+    prefixLines(text, 0, text.length, CHECKLIST_PREFIX),
+    prefixLines(prefixLines(text, 0, text.length, CHECKLIST_PREFIX).text, 0, text.length + 24, LIST_PREFIX),
+    prefixLines(prefixLines(text, 0, text.length, LIST_PREFIX).text, 0, text.length + 8, CHECKLIST_PREFIX),
+    prefixLines(prefixLines(text, 0, text.length, LIST_PREFIX).text, 0, text.length + 8, HEADING_PREFIX),
+    link(text, 0, text.length, 'x', 'https://'),
+  ]
+  for (const edit of edits) {
+    expect(edit.text.match(/\n/g)).toHaveLength(text.match(/\n/g)?.length ?? 0)
+    expect(normalizeBreaks(withBreaks(stored, edit.text))).toBe(edit.text)
+    expect(withBreaks(stored, edit.text).match(/\r\n?|\n/g)).toEqual(stored.match(/\r\n?|\n/g))
+  }
+  expect(withBreaks('- [ ] one\r\n- [ ] two', '- one\n- two')).toBe('- one\r\n- two')
+  expect(withBreaks('one\r\ntwo', 'one\ntwo\nthree')).toBe('one\ntwo\nthree')
+})
+
+test('an undo or redo of a toolbar edit brings back the stored text it was made from', () => {
+  const before = 'one\r\ntwo'
+  const after = '**one**\r\n**two**'
+  const edits = [{ before, after }]
+  expect(replayHistory(after, 'one\ntwo', edits, true)).toBe(before)
+  expect(replayHistory(before, '**one**\n**two**', edits, false)).toBe(after)
+  expect(replayHistory(after, 'one\nthree', edits, true)).toBeNull()
+  expect(replayHistory('other', 'one\ntwo', edits, true)).toBeNull()
+  expect(replayHistory(after, 'one\ntwo', [], true)).toBeNull()
 })

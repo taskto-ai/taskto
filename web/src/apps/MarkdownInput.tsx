@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useRef, useState } from 'react'
+import { type ChangeEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { useFormat, useT } from '../i18n'
 import { Markdown } from '../markdown'
 import { Button } from '../ui/Button'
@@ -10,17 +10,23 @@ import {
   CHECKLIST_PREFIX,
   type Edit,
   HEADING_PREFIX,
-  keepBreaks,
   LIST_PREFIX,
   link,
+  normalizeBreaks,
   prefixLines,
+  type Range,
+  replaceRange,
+  replayHistory,
   splice,
+  type ToolbarEdit,
+  withBreaks,
   wrap,
 } from './markdownEdit'
 import './MarkdownInput.css'
 
 export const COUNTER_SHARE = 0.8
 const ADDRESS = 'https://'
+const REMEMBERED_EDITS = 100
 
 type Tool = 'bold' | 'italic' | 'heading' | 'list' | 'checklist' | 'link'
 
@@ -73,12 +79,46 @@ export function MarkdownField({
   const [tab, setTab] = useState<'write' | 'preview'>('write')
   const [active, setActive] = useState<Tool>('bold')
   const toolbar = useRef<HTMLDivElement>(null)
+  const picked = useRef<Range | null>(null)
+  const asked = useRef<string | null>(null)
+  const edits = useRef<ToolbarEdit[]>([])
+
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const note = () => {
+      picked.current = { start: el.selectionStart, end: el.selectionEnd }
+    }
+    el.addEventListener('beforeinput', note)
+    return () => el.removeEventListener('beforeinput', note)
+  }, [])
+
+  const received = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    const next = e.target.value
+    const type = (e.nativeEvent as Partial<InputEvent>).inputType ?? ''
+    const range = picked.current
+    picked.current = null
+    const wanted = asked.current
+    if (wanted !== null && normalizeBreaks(wanted) === next) return onChange(wanted)
+    if (type === 'historyUndo' || type === 'historyRedo') {
+      const replayed = replayHistory(value, next, edits.current, type === 'historyUndo')
+      return onChange(replayed ?? replaceRange(value, next, null))
+    }
+    onChange(replaceRange(value, next, range))
+  }
 
   const run = (tool: Tool) => {
     const el = box.current
     if (!el) return
     const { selectionStart: from, selectionEnd: to, value: text } = el
-    const apply = (edit: Edit) => typeInto(el, edit)
+    const apply = (edit: Edit) => {
+      const after = withBreaks(value, edit.text)
+      asked.current = after
+      typeInto(el, edit)
+      asked.current = null
+      picked.current = null
+      if (after !== value) edits.current = [...edits.current.slice(1 - REMEMBERED_EDITS), { before: value, after }]
+    }
     if (tool === 'bold') apply(wrap(text, from, to, '**', t('apps.markdownInput.boldSample')))
     else if (tool === 'italic') apply(wrap(text, from, to, '_', t('apps.markdownInput.italicSample'), '*'))
     else if (tool === 'heading') apply(prefixLines(text, from, to, HEADING_PREFIX))
@@ -157,7 +197,7 @@ export function MarkdownField({
             rows={8}
             className="ui-app-markdown-textarea"
             value={value}
-            onChange={(e) => onChange(keepBreaks(value, e.target.value))}
+            onChange={received}
             onKeyDown={shortcut}
           />
         </Field>
