@@ -69,6 +69,28 @@ func TestARecordActionAnswersNothingToAMemberRemovedDuringItsSourceRead(t *testi
 	}
 }
 
+func TestAnOperationKeyedActionWhoseMemberWasRemovedDuringTheSourceReadGetsOnlyItsReceipt(t *testing.T) {
+	x := newSourceWorld(t)
+	x.approved(x.app)
+	expect(t, x.publishTry(x.alice, x.shared, x.app), http.StatusOK)
+	live := x.view(x.alice, x.shared, x.app).Live.Number
+	x.onRead = func() {
+		if _, err := x.e.db.Exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, x.shared.ID, x.alice.id); err != nil {
+			t.Error(err)
+		}
+	}
+	act := action(x.app, "add_expense", map[string]any{"description": "Lunch", "amount": "12.25"})
+	act.Operation = "op-source-recheck-0001"
+	act.Release = &live
+	rec := x.alice.do(http.MethodPost, appPath(x.shared, x.app.ID, "/actions"), act)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("a committed operation whose member was removed during the source read: status %d: %s, want its empty receipt", rec.Code, rec.Body)
+	}
+	if n := x.count(`SELECT COUNT(*) FROM app_operations WHERE operation = ?`, act.Operation); n != 1 {
+		t.Fatalf("the operation's receipt was written %d times", n)
+	}
+}
+
 func TestTheApprovalQueueAsksTheCallersRoleInItsSnapshot(t *testing.T) {
 	x := newSourceWorld(t)
 	x.mustRequest(x.alice, x.shared, x.app)
