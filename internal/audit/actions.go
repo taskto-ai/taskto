@@ -69,6 +69,7 @@ const (
 	IntegrationSpacesChanged  = "integration_spaces_changed"
 	IntegrationSpacesKept     = "integration_spaces_kept"
 	IntegrationNewLinkAllowed = "integration_new_link_allowed"
+	IntegrationEventRetried   = "integration_event_retried"
 
 	ServerUpdateRequested = "server_update_requested"
 
