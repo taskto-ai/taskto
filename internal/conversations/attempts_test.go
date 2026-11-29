@@ -122,7 +122,7 @@ func (a *attemptEnv) touches() int {
 
 func (a *attemptEnv) jobs() int {
 	a.t.Helper()
-	return a.countRows(`SELECT COUNT(*) FROM scheduled_jobs WHERE kind = ?`, string(KindSettleContinue))
+	return a.countRows(`SELECT COUNT(*) FROM scheduled_jobs j JOIN continue_attempts c ON c.id = j.dedupe_key WHERE j.kind = ? AND c.ended_at IS NULL`, string(KindSettleContinue))
 }
 
 func (a *attemptEnv) recordedOnce() {
@@ -263,8 +263,9 @@ func TestARetryAfterARefusedAttemptIsNotTakenForTheFirst(t *testing.T) {
 	if rec := a.continueOnBackup(); rec.code != http.StatusAccepted {
 		t.Fatalf("the retry answered %d %s, want 202", rec.code, rec.body)
 	}
-	if err := a.rt.landLate(); err == nil {
-		t.Fatal("the first continue landed after its admit-by time")
+	var late *agentrt.StatusError
+	if err := a.rt.landLate(); !errors.As(err, &late) || late.Reason != "too_late" {
+		t.Fatalf("the first continue landing after its admit-by time = %v, want it refused as too_late and not as a stale revision", err)
 	}
 	waitFor(t, "the retry to settle", func() bool { return slices.Equal(a.states(), []string{attemptRefused, attemptSettled}) })
 	a.recordedOnce()
@@ -487,6 +488,7 @@ func TestAGracefulShutdownDrainsAnUncertainContinueWithoutAnError(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = srv.Close() })
 	go func() { _ = srv.Serve(ln) }()
 	body, err := json.Marshal(a.continueBody("backup", "b-1", 1))
 	if err != nil {

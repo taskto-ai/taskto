@@ -23,3 +23,4 @@ CREATE TABLE continue_attempts (
 
 CREATE INDEX continue_attempts_by_conversation ON continue_attempts (conversation_id);
 CREATE INDEX continue_attempts_by_age ON continue_attempts (created_at);
+CREATE INDEX continue_attempts_by_end ON continue_attempts (ended_at);

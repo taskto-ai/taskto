@@ -40,6 +40,18 @@ type attempt struct {
 	createdAt  time.Time
 	state      string
 	submission int64
+	held       claim
+}
+
+type claim func(ctx context.Context, tx *sql.Tx) (bool, error)
+
+var errClaimLost = errors.New("the job's claim on the attempt ended")
+
+func stillHeld(ctx context.Context, tx *sql.Tx, held claim) (bool, error) {
+	if held == nil {
+		return true, nil
+	}
+	return held(ctx, tx)
 }
 
 func newAttemptID() string {
@@ -72,8 +84,13 @@ func (s *Service) beginAttempt(ctx context.Context, p Principal, model agentrt.M
 		return attempt{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM continue_attempts WHERE ended_at < ? OR created_at < ?`,
-		a.createdAt.Add(-attemptRetention).UnixMilli(), a.createdAt.Add(-attemptMaxAge-attemptRetention).UnixMilli()); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM continue_attempts WHERE ended_at < ?`, a.createdAt.Add(-attemptRetention).UnixMilli()); err != nil {
+		return attempt{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM continue_attempts WHERE ended_at IS NULL AND created_at < ? AND NOT EXISTS (
+			SELECT 1 FROM scheduled_jobs WHERE kind = ? AND dedupe_key = continue_attempts.id AND state IN ('pending', 'running'))`,
+		a.createdAt.Add(-attemptMaxAge-attemptRetention).UnixMilli(), string(KindSettleContinue)); err != nil {
 		return attempt{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -117,13 +134,17 @@ func (s *Service) transition(ctx context.Context, a attempt, from, to string, su
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var ended any
+	if ok, err := stillHeld(ctx, tx, a.held); err != nil || !ok {
+		return false, err
+	}
+	ended := s.now()
+	var endedAt any
 	if terminal(to) {
-		ended = s.now().UnixMilli()
+		endedAt = ended.UnixMilli()
 	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE continue_attempts SET state = ?, submission_id = COALESCE(NULLIF(?, 0), submission_id), ended_at = ? WHERE id = ? AND state = ?`,
-		to, submission, ended, a.id, from)
+		to, submission, endedAt, a.id, from)
 	if err != nil {
 		return false, err
 	}
@@ -137,12 +158,27 @@ func (s *Service) transition(ctx context.Context, a attempt, from, to string, su
 			return false, err
 		}
 	}
-	if terminal(to) && s.sched != nil {
-		if _, err := s.sched.Cancel(ctx, tx, a.principal.User, KindSettleContinue, a.id); err != nil {
+	if moved > 0 && terminal(to) {
+		if err := s.retireJob(ctx, tx, a, ended); err != nil {
 			return false, err
 		}
 	}
 	return moved > 0, tx.Commit()
+}
+
+func (s *Service) retireJob(ctx context.Context, tx *sql.Tx, a attempt, ended time.Time) error {
+	if s.sched == nil {
+		return nil
+	}
+	_, err := s.sched.Find(ctx, tx, a.principal.User, KindSettleContinue, a.id)
+	if err == nil {
+		job := schedule.Job{Kind: KindSettleContinue, UserID: a.principal.User, WorkspaceID: a.principal.Workspace, DedupeKey: a.id, RunAt: ended.Add(attemptRetention)}
+		_, err = s.sched.Reschedule(ctx, tx, job)
+	}
+	if errors.Is(err, schedule.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 func (s *Service) lose(ctx context.Context, a attempt) error {
@@ -159,8 +195,11 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 	if _, err := rt.Wait(ctx, a.submission); err != nil {
 		return err
 	}
-	if err := s.recordAgentUsage(ctx, rt, a.principal, a.model.Provider); err != nil {
-		return err
+	if err := s.recordAgentUsageHeld(ctx, rt, a.principal, a.model.Provider, a.held); err != nil {
+		if errors.Is(err, errClaimLost) {
+			return nil
+		}
+		slog.Warn("conversations: recording the usage of a continued reply", "conversation", a.principal.Conversation, "err", err)
 	}
 	_, err := s.transition(ctx, a, attemptAdmitted, attemptSettled, 0, true)
 	return err
@@ -197,16 +236,17 @@ func (s *Service) continueOutcome(ctx context.Context, rt Runtime, a attempt, ca
 		s.refuse(ctx, a)
 		return 0, cause
 	}
+	unclear := errors.New("the outcome of the continue is unknown: " + cause.Error())
 	if !s.waitOutAdmission(a.admitBy) {
-		return 0, cause
+		return 0, unclear
 	}
 	submission, found, err := s.admittedAs(ctx, rt, a)
 	switch {
 	case err != nil:
-		return 0, cause
+		return 0, unclear
 	case !found:
 		s.refuse(ctx, a)
-		return 0, cause
+		return 0, unclear
 	}
 	return submission, nil
 }
@@ -222,10 +262,18 @@ func (s *Service) settleJob(ctx context.Context, job schedule.Job) error {
 	if err != nil {
 		return err
 	}
-	if !found || a.principal.User != job.UserID || terminal(a.state) {
+	if !found || a.principal.User != job.UserID {
 		_, err := s.sched.Cancel(ctx, s.db, job.UserID, job.Kind, job.DedupeKey)
 		return err
 	}
+	if terminal(a.state) {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM continue_attempts WHERE id = ? AND ended_at <= ?`, a.id, s.now().Add(-attemptRetention).UnixMilli()); err != nil {
+			return err
+		}
+		_, err := s.sched.Cancel(ctx, s.db, job.UserID, job.Kind, job.DedupeKey)
+		return err
+	}
+	a.held = func(ctx context.Context, tx *sql.Tx) (bool, error) { return s.sched.Holds(ctx, tx, job) }
 	now := s.sched.Now()
 	if now.Sub(a.createdAt) > attemptMaxAge {
 		return s.lose(ctx, a)
@@ -262,8 +310,11 @@ func (s *Service) settleJob(ctx context.Context, job schedule.Job) error {
 
 func definitelyRefused(err error) bool {
 	var refused *agentrt.StatusError
+	if errors.As(err, &refused) {
+		return (refused.Code >= 400 && refused.Code < 500) || refused.Reason == "too_late"
+	}
 	var dial *net.OpError
-	return errors.As(err, &refused) || (errors.As(err, &dial) && dial.Op == "dial")
+	return errors.As(err, &dial) && dial.Op == "dial"
 }
 
 func (s *Service) waitOutAdmission(admitBy time.Time) bool {

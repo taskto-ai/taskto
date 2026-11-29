@@ -443,16 +443,26 @@ func TestAContinueCannotPassAMentionBetweenItsSwitchAndItsSend(t *testing.T) {
 	go func() {
 		sent <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), mention(mentioned.Provider, mentioned.ModelID, "hello")).Code
 	}()
-	<-submitting
+	select {
+	case <-submitting:
+	case code := <-sent:
+		t.Fatalf("the mention answered %d before it reached the runtime", code)
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("the mention never reached the runtime")
+	}
 
 	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
 	if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != string(apierr.CodeConversationBusy) {
 		close(release)
 		t.Fatalf("a continue during a mention's switch and send answered %d %s, want 409 conversation_busy", rec.Code, rec.Body.String())
 	}
-	if got := e.continues(); len(got) != 0 {
+	e.rt.mu.Lock()
+	reached := e.rt.continueCalls
+	e.rt.mu.Unlock()
+	if got := e.continues(); len(got) != 0 || reached != 0 {
 		close(release)
-		t.Fatalf("the runtime was asked to continue between a mention's switch and send: %+v", got)
+		t.Fatalf("the runtime was asked to continue between a mention's switch and send: %+v, %d calls", got, reached)
 	}
 	close(release)
 	if code := <-sent; code != http.StatusAccepted {
@@ -481,7 +491,14 @@ func TestAMentionWaitsForAContinueBeingAdmitted(t *testing.T) {
 	go func() {
 		continued <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7)).Code
 	}()
-	<-admitting
+	select {
+	case <-admitting:
+	case code := <-continued:
+		t.Fatalf("the continue answered %d before it reached the runtime", code)
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("the continue never reached the runtime")
+	}
 
 	sent := make(chan int, 1)
 	go func() {

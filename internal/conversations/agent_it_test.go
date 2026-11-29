@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -323,7 +325,7 @@ func TestRealAgentAContinueThatIsAnsweredInTimeIsAdmittedWithItsSearchAndUsageRe
 		t.Fatalf("the continue ran on %+v, want backup", got.Model)
 	}
 	waitFor(t, "the continued reply's usage", func() bool {
-		return f.e.countRows(`SELECT COUNT(*) FROM agent_usage_daily WHERE workspace_id = ? AND source = 'agent' AND engine = 'backup'`, f.ws) == 1
+		return f.usageTokens() == oneReplyUsage
 	})
 	waitFor(t, "the continued reply to be queued for indexing", func() bool {
 		return f.e.countRows(`SELECT COUNT(*) FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID) == 1
@@ -335,19 +337,25 @@ func TestRealAgentAContinueThatIsAnsweredInTimeIsAdmittedWithItsSearchAndUsageRe
 
 func (f *failedConversation) bookkeeping() (usage, search int) {
 	f.e.t.Helper()
-	return f.e.countRows(`SELECT COUNT(*) FROM agent_usage_daily WHERE workspace_id = ? AND source = 'agent' AND engine = 'backup'`, f.ws),
-		f.e.countRows(`SELECT COUNT(*) FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID)
+	return f.usageTokens(), f.e.countRows(`SELECT COUNT(*) FROM search_conversation_queue WHERE conversation_id = ?`, f.c.ID)
+}
+
+const oneReplyUsage = 5
+
+func (f *failedConversation) usageTokens() int {
+	f.e.t.Helper()
+	return f.e.countRows(`SELECT COALESCE(SUM(input_tokens + output_tokens + turns), 0) FROM agent_usage_daily WHERE workspace_id = ? AND source = 'agent' AND engine = 'backup'`, f.ws)
 }
 
 func (f *failedConversation) mustRecordTheReplyOnce() {
 	f.e.t.Helper()
 	waitFor(f.e.t, "the reply's usage and search records", func() bool {
 		usage, search := f.bookkeeping()
-		return usage == 1 && search == 1
+		return usage == oneReplyUsage && search == 1
 	})
 	time.Sleep(500 * time.Millisecond)
-	if usage, search := f.bookkeeping(); usage != 1 || search != 1 {
-		f.e.t.Fatalf("the reply was recorded %d times for usage and %d for search, want once each", usage, search)
+	if usage, search := f.bookkeeping(); usage != oneReplyUsage || search != 1 {
+		f.e.t.Fatalf("the reply's usage is %d and its search records %d, want %d and 1: one reply, once", usage, search, oneReplyUsage)
 	}
 	if f.lastEntry() == f.after {
 		f.e.t.Fatal("the continue added no reply")
@@ -461,4 +469,39 @@ func TestRealAgentAContinueAdmittedAfterItsAnswerOf503IsSettledAfterARestartAndA
 	f.clock.advance(time.Hour)
 	sch.RunDue(t.Context())
 	f.mustRecordTheReplyOnce()
+}
+
+type lookupGate struct {
+	Runtime
+	down atomic.Bool
+}
+
+func (l *lookupGate) Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error) {
+	if l.down.Load() {
+		return agentrt.Admission{}, false, errors.New("the lookup is down")
+	}
+	return l.Runtime.Attempt(ctx, conversation, attempt)
+}
+
+func TestRealAgentAPendingAttemptTheRuntimeNeverAdmittedIsNotSettledWithTheSubmissionOfALaterRetry(t *testing.T) {
+	f := newFailedConversation(t)
+	gate := &lookupGate{Runtime: Client(f.agent.client)}
+	f.e.svc.agent = func(context.Context) (Runtime, error) { return gate, nil }
+	gate.down.Store(true)
+	f.continueTimesOut()
+	f.mustBe(attemptPending)
+	f.agent.release(t)
+	waitFor(t, "the held continue to end", func() bool { return f.agent.out.has("test: the continue ended") })
+	rec := f.owner.expect(http.StatusAccepted, http.MethodPost, f.base()+"/continue", f.retry)
+	if got := decode[SubmissionReply](t, rec); got.SubmissionID == 0 {
+		t.Fatalf("the retry was answered %+v", got)
+	}
+	f.mustRecordTheReplyOnce()
+	gate.down.Store(false)
+	f.runJobs()
+	f.mustBe(attemptRefused, attemptSettled)
+	f.mustRecordTheReplyOnce()
+	if n := f.touches(); n != 2 {
+		t.Fatalf("the conversation was marked updated %d times for one reply, want 2: the first attempt must be read by its own id", n)
+	}
 }
