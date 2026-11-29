@@ -523,11 +523,26 @@ func TestAStartedTurnMovesItsConversationUpAndWatchesForTheEnd(t *testing.T) {
 	e := newEnv(t, false)
 	owner, workspace := e.setup()
 	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "app", Key: "app-effect:95"}}
+	held := make(chan struct{})
+	e.rt.mu.Lock()
+	e.rt.settle = held
+	e.rt.mu.Unlock()
 	started, err := e.svc.Start(context.Background(), st)
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the end of the turn to be watched", func() bool { return e.rt.waited.Load() > 0 })
+	updatedAt := func() string {
+		var at string
+		if err := e.db.QueryRow(`SELECT updated_at FROM conversations WHERE id = ?`, started.Conversation.ID).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := updatedAt()
+	time.Sleep(3 * time.Millisecond)
+	close(held)
+	waitFor(t, "the ended turn to mark its conversation updated", func() bool { return updatedAt() != before })
 	own := owner.create(workspace, nil)
 	first := func() int64 {
 		list := decode[struct{ Conversations []Conversation }](t, owner.expect(http.StatusOK, http.MethodGet, path(workspace, ""), nil))
