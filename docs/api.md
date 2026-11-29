@@ -4804,7 +4804,8 @@ workspace's integration; `403` for a member.
 
 Admin only, no body. Puts a **failed** event of this integration back to wait for the worker, with
 its tries counted anew, for once what was wrong is fixed (an approval, a switched-off integration, an
-app that was offline). Applying it again is safe whatever happened before. `200` with the event;
+app that was offline). Applying it again is safe whatever happened before. Recorded in the audit
+log (`integration_event_retried`), in the same transaction as the reset. `200` with the event;
 `404 integration_event_not_found` for an event that isn't this integration's (and
 `integration_not_found` for another workspace's integration); `409 integration_event_not_retriable`
 for one that didn't fail.

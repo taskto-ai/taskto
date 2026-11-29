@@ -2,10 +2,12 @@ package integrations
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 )
 
 type EventView struct {
@@ -121,32 +123,39 @@ func (s *Service) handleRetryEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := s.store.getSnapshot(ctx, workspaceOf(r), id); err != nil {
-		fail(w, r, err)
-		return
-	}
 	at := s.store.stamp(s.now())
-	res, err := s.store.db.ExecContext(ctx, `UPDATE integration_events
-		SET state = 'pending', attempts = 0, lease_until = NULL, next_attempt_at = ?, error_code = NULL, error_params = NULL, processed_at = NULL
-		WHERE id = ? AND integration_id = ? AND state = 'failed'`, at, event, id)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		serverError(w, r, err)
-		return
-	} else if n == 0 {
-		var state string
-		err := s.store.db.QueryRowContext(ctx, `SELECT state FROM integration_events WHERE id = ? AND integration_id = ?`, event, id).Scan(&state)
-		switch {
-		case err == sql.ErrNoRows:
-			writeError(w, http.StatusNotFound, apierr.CodeIntegrationEventNotFound, "not found")
-		case err != nil:
-			serverError(w, r, err)
-		default:
-			writeError(w, http.StatusConflict, apierr.CodeIntegrationEventNotRetriable, "only a failed event is retried")
+	err = s.store.write(ctx, func(tx *sql.Tx) error {
+		rec, err := s.store.get(ctx, tx, workspaceOf(r), id)
+		if err != nil {
+			return err
 		}
+		res, err := tx.ExecContext(ctx, `UPDATE integration_events
+			SET state = 'pending', attempts = 0, lease_until = NULL, next_attempt_at = ?, error_code = NULL, error_params = NULL, processed_at = NULL
+			WHERE id = ? AND integration_id = ? AND state = 'failed'`, at, event, id)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			var state string
+			err := tx.QueryRowContext(ctx, `SELECT state FROM integration_events WHERE id = ? AND integration_id = ?`, event, id).Scan(&state)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				return apierr.New(http.StatusNotFound, apierr.CodeIntegrationEventNotFound, "not found")
+			case err != nil:
+				return err
+			}
+			return apierr.New(http.StatusConflict, apierr.CodeIntegrationEventNotRetriable, "only a failed event is retried")
+		}
+		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceOf(r), Actor: actorOf(r), Action: audit.IntegrationEventRetried,
+			TargetType: audit.TargetIntegration, Target: id,
+			Details: audit.Details{"provider": rec.Provider, "event_id": event}})
+	})
+	if err != nil {
+		fail(w, r, err)
 		return
 	}
 	s.poke()

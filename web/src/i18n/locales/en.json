@@ -2244,6 +2244,7 @@
         "integration_spaces_changed": "Integration's spaces changed",
         "integration_spaces_kept": "Integration's spaces kept after an approval",
         "integration_new_link_allowed": "New payment link allowed after an unknown outcome",
+        "integration_event_retried": "Failed integration event retried",
         "app_integration_requested": "App's use of an integration requested",
         "app_integration_approved": "App's use of an integration approved",
         "app_integration_rejected": "App's use of an integration turned down",
