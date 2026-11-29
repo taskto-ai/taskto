@@ -165,8 +165,8 @@ describe('usePresence', () => {
     expect(source.closed).toBe(true)
     act(() => vi.advanceTimersByTime(1000))
     expect(calls.length).toBe(before)
-    send('cursor', { user: 2, x: 9, y: 9 })
-    expect(view.result.current.cursors).toEqual([])
+    send('presence', { members: [ana, ben] })
+    expect(view.result.current.members).toEqual([])
     expect(streams.sources).toHaveLength(1)
   })
 
