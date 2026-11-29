@@ -32,11 +32,24 @@ function measured(line: string): void {
   process.stderr.write(`${line}\n`)
 }
 
-function overloaded(before: number): string | undefined {
-  const load = Math.max(before, loadavg()[0])
-  const cores = availableParallelism()
-  if (process.env.CI || load <= cores) return undefined
-  return `skipped: the load average is ${load.toFixed(1)} on ${cores} cores, so this machine can't tell a stall of the purge's from its own; the bound is asserted when the load is at most the cores, and always in CI`
+type Machine = { load: number; cores: number; ci: boolean }
+
+function machine(): Machine {
+  return { load: loadavg()[0], cores: availableParallelism(), ci: Boolean(process.env.CI) }
+}
+
+function overloaded(before: number, at: Machine = machine()): string | undefined {
+  const load = Math.max(before, at.load)
+  if (at.ci || load <= at.cores) return undefined
+  return `skipped: the load average is ${load.toFixed(1)} on ${at.cores} cores, so this machine can't tell a stall of the purge's from its own; the bound is asserted when the load is at most the cores, and always in CI`
+}
+
+type Quiet = { readonly load: number }
+
+function quiet(ctx: { skip: (condition: boolean, note?: string) => void }, at: Machine = machine()): Quiet {
+  const skip = overloaded(0, at)
+  ctx.skip(skip !== undefined, skip)
+  return { load: at.load }
 }
 
 const LOG_FRAMES = 3 * SLICE_PAGES
@@ -57,6 +70,30 @@ async function ticksDuring(fn: () => unknown): Promise<{ ticks: number; ms: numb
   clearInterval(timer)
   return { ticks, ms, error }
 }
+
+describe('the load gate of the timing tests', () => {
+  const busy: Machine = { load: 9, cores: 4, ci: false }
+  const skipped = new Error('skipped')
+  const ctx = {
+    skip: (condition: boolean) => {
+      if (condition) throw skipped
+    },
+  }
+
+  it('skips before the fixture is built when the machine is loaded', () => {
+    let built = false
+    const build = (_gate: Quiet) => {
+      built = true
+    }
+    expect(() => build(quiet(ctx, busy))).toThrow(skipped)
+    expect(built).toBe(false)
+  })
+
+  it('lets a machine at or under its cores, and every CI run, build the fixture', () => {
+    expect(quiet(ctx, { load: 4, cores: 4, ci: false }).load).toBe(4)
+    expect(quiet(ctx, { ...busy, ci: true }).load).toBe(9)
+  })
+})
 
 describe('runPurge', () => {
   let dir: string
@@ -124,6 +161,37 @@ describe('runPurge', () => {
     writer.exec('PRAGMA fullfsync = ON')
     writer.exec('PRAGMA checkpoint_fullfsync = ON')
     writer.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  }
+
+  const longHistory = (_gate: Quiet) => {
+    const { writer, reader } = fixture()
+    reader.exec('COMMIT')
+    const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
+    const task = writer.prepare('INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, ?)')
+    const big = 'r'.repeat(4000)
+    writer.exec('BEGIN')
+    for (let id = 1_000_000; id < 1_060_000; id++) {
+      task.run(id, big)
+      record.run(id)
+    }
+    writer.exec('COMMIT')
+    settle(writer)
+    return { writer, reader }
+  }
+
+  const largeAccount = (_gate: Quiet) => {
+    const { writer, reader } = fixture()
+    reader.exec('COMMIT')
+    const task = writer.prepare("INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, '{}')")
+    const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
+    writer.exec('BEGIN')
+    for (let id = 1_000_000; id < 1_150_000; id++) {
+      task.run(id)
+      record.run(id)
+    }
+    writer.exec('COMMIT')
+    settle(writer)
+    return { writer, reader }
   }
 
   const harnessLike = (db: DatabaseSync) => {
@@ -452,20 +520,9 @@ describe('runPurge', () => {
   }, 120_000)
 
   it('leaves the write lock to other writes while it deletes a long task history', async (ctx) => {
-    const { writer, reader } = fixture()
-    reader.exec('COMMIT')
-    const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
-    const task = writer.prepare('INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, ?)')
-    const big = 'r'.repeat(4000)
-    writer.exec('BEGIN')
-    for (let id = 1_000_000; id < 1_060_000; id++) {
-      task.run(id, big)
-      record.run(id)
-    }
-    writer.exec('COMMIT')
-    settle(writer)
+    const gate = quiet(ctx)
+    const { writer, reader } = longHistory(gate)
     try {
-      const load = loadavg()[0]
       const probe = await writesDuring(runPurge({ path, root: 1, timeoutMs: 10_000, report: true }), {
         lockProbe: true,
       })
@@ -475,7 +532,7 @@ describe('runPurge', () => {
       measured(
         `long task history: longest write ${probe.longest.toFixed(1)} ms, timer gap ${probe.gap.toFixed(1)} ms; ${probe.report}`,
       )
-      const skip = overloaded(load)
+      const skip = overloaded(gate.load)
       ctx.skip(skip !== undefined, skip && `${skip} (${probe.longest.toFixed(1)} ms measured)`)
       expect(probe.longest, probe.report).toBeLessThan(250)
       expect(probe.gap, probe.report).toBeLessThan(250)
@@ -1011,6 +1068,46 @@ describe('runPurge', () => {
     }
   })
 
+  const busyMessage = (script: (call: number, run: () => number) => { left: number; ms: number }): string => {
+    const { writer, reader } = fixture()
+    reader.exec('COMMIT')
+    const db = new DatabaseSync(path, { timeout: 1000 })
+    try {
+      let call = 0
+      try {
+        truncateWalWithin(db, 150, { measure: (run) => script(++call, run) })
+      } catch (error) {
+        expect(error).toBeInstanceOf(WalBusyError)
+        return (error as Error).message
+      }
+      throw new Error('the cleanup did not give up')
+    } finally {
+      db.close()
+      reader.close()
+      writer.close()
+    }
+  }
+
+  it('says the checkpoint was slow when a reader held the log in an earlier round only', () => {
+    const message = busyMessage((call, run) =>
+      call === 1 ? { left: Number.POSITIVE_INFINITY, ms: 100 } : { left: run(), ms: 100 },
+    )
+    expect(message).toMatch(/did not finish within the allowed time/)
+    expect(message).not.toMatch(/reader/)
+  })
+
+  it('says a reader holds the log when the last round found one, after rounds that were slow', () => {
+    const message = busyMessage((call, run) =>
+      call === 1 ? { left: run(), ms: 100 } : { left: Number.POSITIVE_INFINITY, ms: 100 },
+    )
+    expect(message).toMatch(/a reader holds the write-ahead log/)
+  })
+
+  it('says a reader holds the log when only the confirming measure of the last round found one', () => {
+    const message = busyMessage((call) => ({ left: call % 2 === 1 ? 0 : Number.POSITIVE_INFINITY, ms: 0 }))
+    expect(message).toMatch(/a reader holds the write-ahead log/)
+  })
+
   it('does not truncate while another checkpoint is copying the log', async () => {
     const { writer, reader } = fixture()
     reader.exec('COMMIT')
@@ -1059,18 +1156,8 @@ describe('runPurge', () => {
   }, 60_000)
 
   it('keeps every transaction short on a very large account, and carries on after a stop', async (ctx) => {
-    const load = loadavg()[0]
-    const { writer, reader } = fixture()
-    reader.exec('COMMIT')
-    const task = writer.prepare("INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, '{}')")
-    const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
-    writer.exec('BEGIN')
-    for (let id = 1_000_000; id < 1_150_000; id++) {
-      task.run(id)
-      record.run(id)
-    }
-    writer.exec('COMMIT')
-    settle(writer)
+    const gate = quiet(ctx)
+    const { writer, reader } = largeAccount(gate)
     const stop = new Error('stopped')
     const slices: number[] = []
     let started = performance.now()
@@ -1099,7 +1186,7 @@ describe('runPurge', () => {
       measured(
         `very large account, retried: first transaction after ${firstSlice.toFixed(1)} ms, longest ${longest.toFixed(1)} ms, all in ${took.toFixed(0)} ms`,
       )
-      const skip = overloaded(load)
+      const skip = overloaded(gate.load)
       ctx.skip(skip !== undefined, skip)
       expect(firstSlice).toBeLessThan(200)
       expect(longest).toBeLessThan(100)
@@ -1111,19 +1198,9 @@ describe('runPurge', () => {
   }, 120_000)
 
   it('leaves the write lock to other writes on a very large account', async (ctx) => {
-    const { writer, reader } = fixture()
-    reader.exec('COMMIT')
-    const task = writer.prepare("INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, '{}')")
-    const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
-    writer.exec('BEGIN')
-    for (let id = 1_000_000; id < 1_150_000; id++) {
-      task.run(id)
-      record.run(id)
-    }
-    writer.exec('COMMIT')
-    settle(writer)
+    const gate = quiet(ctx)
+    const { writer, reader } = largeAccount(gate)
     try {
-      const load = loadavg()[0]
       const probe = await writesDuring(runPurge({ path, root: 1, timeoutMs: 10_000, report: true }), {
         lockProbe: true,
       })
@@ -1131,7 +1208,7 @@ describe('runPurge', () => {
       measured(
         `very large account: longest write ${probe.longest.toFixed(1)} ms, timer gap ${probe.gap.toFixed(1)} ms; ${probe.report}`,
       )
-      const skip = overloaded(load)
+      const skip = overloaded(gate.load)
       ctx.skip(skip !== undefined, skip && `${skip} (${probe.longest.toFixed(1)} ms measured)`)
       expect(probe.longest, probe.report).toBeLessThan(250)
       expect(probe.gap, probe.report).toBeLessThan(250)

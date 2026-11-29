@@ -75,12 +75,16 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
   const measure = hooks?.measure ?? timed
   let last: unknown
   let held = false
+  const observe = (): Measured => {
+    const seen = measure(() => backlog(db))
+    held = seen.left === Number.POSITIVE_INFINITY
+    return seen
+  }
   for (;;) {
-    const { left, ms: took } = measure(() => backlog(db))
-    if (left === Number.POSITIVE_INFINITY) held = true
+    const { left, ms: took } = observe()
     hooks?.round?.(left, took)
     const quickAgain = () => {
-      const second = measure(() => backlog(db))
+      const second = observe()
       return second.left <= DRAINED_FRAMES && second.ms <= QUICK_MS
     }
     if (left <= DRAINED_FRAMES && took <= QUICK_MS && quickAgain()) {
