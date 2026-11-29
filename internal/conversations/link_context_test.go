@@ -391,3 +391,23 @@ func TestTheTypedTextMustFitBesideTheAttachments(t *testing.T) {
 		t.Fatalf("want the message as typed and an entry that fits, got %d bytes of entry", len(in.Entry.Data))
 	}
 }
+
+func TestTheProviderOfASendNeverPushesItsEntryPastTheLimit(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	earlier := l.withTranscript(owner, "Earlier", "some line")
+	current := owner.create(l.ws, nil)
+	provider := strings.Repeat("p", maxProviderName)
+	for n := 3400; n <= maxEntryData; n++ {
+		typed := strings.Repeat("a", n) + " " + l.link(earlier.ID)
+		_, data, _, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data, err = withProvider(data, provider); err != nil {
+			t.Fatal(err)
+		}
+		if len(data) > maxEntryData {
+			t.Fatalf("with %d typed bytes the entry is %d bytes, over %d", n, len(data), maxEntryData)
+		}
+	}
+}

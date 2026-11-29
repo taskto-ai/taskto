@@ -6163,8 +6163,9 @@ pending or running job, but never a live attempt whose job still waits (a disabl
 conversation's removal removes its attempts. Nothing else is retried in the background: a request
 whose answer was `503` is not sent again.
 
-Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`
-and the sender's user ID; optional `text` and `attached` fields preserve the original text and
+Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`,
+the sender's user ID and the provider the message was sent on (`provider`, which credits the usage
+of a send that got no reply); optional `text` and `attached` fields preserve the original text and
 conversation links separately from the content sent to the model. Exported conversations keep
 these entries and their data unchanged. Older `pi.user` entries remain readable.
 
