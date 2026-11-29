@@ -2937,6 +2937,8 @@
     "tryAgain": "Try again",
     "continueOn": "Continue on…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "The other models couldn't be loaded: {reason}",
+    "continueModelsRetry": "Load the models again",
     "replyFailed": "The reply failed.",
     "changes": {
       "title": "Changed in this turn ({count})",

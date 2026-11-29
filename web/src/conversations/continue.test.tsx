@@ -324,6 +324,62 @@ test('a picker response that arrives after a later continue does not replace the
   expect(picker.value).toBe(JSON.stringify(['cli-claude', 'default']))
 })
 
+test('a list of models that failed to load says so and can be loaded again', async () => {
+  let down = true
+  const calls = await show([asked, failed], {
+    [`GET ${BASE}/continue-models`]: () => (down ? { status: 500, body: { error: 'down' } } : { body: continuable }),
+  })
+  const listings = () => calls.filter((c) => c.path === `${BASE}/continue-models`).length
+  await waitFor(() => expect(note()).toContain("The other models couldn't be loaded"))
+  const select = screen.getByLabelText('Continue on…') as HTMLSelectElement
+  expect(select.options).toHaveLength(1)
+  down = false
+  fireEvent.click(screen.getByRole('button', { name: 'Load the models again' }))
+  await waitFor(() => expect(select.options).toHaveLength(3))
+  expect(note()).toBeUndefined()
+  expect(screen.queryByRole('button', { name: 'Load the models again' })).toBeNull()
+  expect(listings()).toBe(2)
+})
+
+test('a model chosen in the picker stays when a later continue fails', async () => {
+  const calls = await show([asked, failed], {
+    [`PUT ${BASE}/model`]: (call) => ({ body: call.body }),
+    [`POST ${BASE}/continue`]: { status: 409, body: { error: 'no', code: 'model_unavailable' } },
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  fireEvent.change(picker, { target: { value: JSON.stringify(['script', 't']) } })
+  await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
+  await waitFor(() => expect(picker.disabled).toBe(false))
+  choose('Claude Code: Default')
+  await waitFor(() => expect(note()).toBe("That model can't be used right now: connect its account or choose another."))
+  expect(picker.value).toBe(JSON.stringify(['script', 't']))
+})
+
+test('a picker change that lands while a continue is failing stays shown', async () => {
+  let releasePut: () => void = () => {}
+  let failContinue: () => void = () => {}
+  const calls = await show([asked, failed], {
+    [`PUT ${BASE}/model`]: (call) =>
+      new Promise((done) => {
+        releasePut = () => done({ body: call.body })
+      }),
+    [`POST ${BASE}/continue`]: () =>
+      new Promise((done) => {
+        failContinue = () => done({ status: 409, body: { error: 'no', code: 'model_unavailable' } })
+      }),
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  fireEvent.change(picker, { target: { value: JSON.stringify(['script', 't']) } })
+  await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
+  choose('Claude Code: Default')
+  await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`, `POST ${BASE}/continue`]))
+  await act(async () => failContinue())
+  await waitFor(() => expect(note()).toBeTruthy())
+  await act(async () => releasePut())
+  await waitFor(() => expect(picker.disabled).toBe(false))
+  expect(picker.value).toBe(JSON.stringify(['script', 't']))
+})
+
 const mentionOfT = '@[Scripted](agent:script/t) hello'
 const mentioned = { provider: 'script', model_id: 't' }
 const send = async (text: string) => {
