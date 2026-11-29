@@ -59,6 +59,10 @@ the server.
   knowledge-base, board and app tools already work, and how the sidecar's provider calls
   go through the egress policy. No tool returns a secret's value, and no secret goes into
   an agent's environment, a file in its home, or its command line.
+- A skill ([skills.md](skills.md)) is text people wrote, in the prompt: it is never a permission.
+  The index tells the agent so, the tools that read skills are read-only and act for the
+  conversation's owner, and nothing in a skill changes `cli_permissions`, an approval or what a
+  tool allows.
 - Today no agent tool needs a workspace secret. A future feature that does (a vault, a git
   token, an integration) follows this rule.
 
