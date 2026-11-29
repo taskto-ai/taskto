@@ -417,7 +417,15 @@ The UI shows what the command prints.
     directory, before anything of the account's is made: a crash in between skips a number,
     never gives one twice. A record whose directory sync failed may already be visible, and the
     worker doesn't use it until a sync of that directory succeeds: every use of the account
-    retries the sync first and fails with its error while it still fails.
+    retries the sync first and fails with its error while it still fails. A restart forgets
+    what was in memory, so the first record a new process reads from disk waits for a successful
+    sync of the accounts directory too (a directory that doesn't exist has no records to wait
+    for); the worker doesn't start, and a request fails, while that sync fails.
+  - What a start sweeps up (the directories a removal detached, the homes an earlier worker was
+    making, the records of CLIs it left running) it finds by reading the worker's own
+    directories by their literal paths, never by a pattern made from the configured root: a root
+    with `[`, `*` or `?` in its name is swept like any other. A directory that can't be read
+    stops the start with its error; one that doesn't exist is empty.
   - The home is `h<home>` under the layout's root; with isolation its Unix user is `-uid-base`
     plus the home number. So everything an account leaves behind (files, temporary files,
     sockets, processes) belongs to a home and a uid no other account is ever given, and a request
