@@ -422,6 +422,8 @@ func TestValidation(t *testing.T) {
 		"bad choice":    {"environment": "moon", "location_id": "L1"},
 		"a url":         {"environment": "sandbox", "location_id": "https://evil.example/x"},
 		"a host":        {"environment": "sandbox", "location_id": "evil.example:8080"},
+		"a dotted name": {"environment": "sandbox", "location_id": "host.example"},
+		"too long":      {"environment": "sandbox", "location_id": strings.Repeat("L", 65)},
 		"unknown field": {"environment": "sandbox", "location_id": "L1", "base_url": "x"},
 	} {
 		t.Run("square "+name, func(t *testing.T) {
