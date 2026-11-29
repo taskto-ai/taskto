@@ -19,9 +19,10 @@ A file whose name ends `.whiteboard.json` (any case), in any folder of a space:
   a literal, so every theme applies.
 - Shapes are listed back to front. `id` is 1 to 64 letters, digits, `-` or `_`; coordinates and sizes
   stay within one million in either direction; a size is never negative.
-- Limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. A file that breaks them, or has a field
-  this version doesn't know, is not a whiteboard: `internal/knowledge` refuses to write it
-  (`whiteboard_invalid`), and opening a file that became one some other way (a rename) says so.
+- Limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. A file that breaks them is refused with
+  `413 whiteboard_limit`, and one that has a field this version doesn't know, or is not a board, with
+  `400 whiteboard_invalid`: `internal/knowledge` refuses to write either, and opening a file that became
+  one some other way (a rename) says so.
 
 ## Operations
 
@@ -29,7 +30,7 @@ A batch is 1 to 100 operations that are applied in order and either all take eff
 
 | Operation | Effect |
 |---|---|
-| `{"op":"add","shape":{…}}` | Appends a shape. An id that exists is left as it is, so a resent batch does nothing twice. |
+| `{"op":"add","shape":{…}}` | Appends a shape. An id that exists is left as it is, so a resent `add` does nothing twice; a batch as a whole is not idempotent (resending an `update` or an `order` applies it again, over what others did meanwhile, and takes a `seq` of its own). |
 | `{"op":"update","id":"…","set":{…}}` | Sets `x`, `y`, `w`, `h`, `rotation`, `text`, `color` or `points`; `id` and `type` never change. |
 | `{"op":"delete","id":"…"}` | Removes the shape. |
 | `{"op":"order","id":"…","to":"front"\|"back"}` | Moves the shape to the end or the start of the list. |

@@ -2,10 +2,13 @@ package shapes
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/apierr"
 )
 
 func shape(id string) Shape { return Shape{ID: id, Type: "rect", Color: "blue", W: 10, H: 10} }
@@ -138,19 +141,37 @@ func TestLimits(t *testing.T) {
 	if _, err := Apply(text, ops(t, `[{"op":"add","shape":{"id":"tip","type":"text","color":"blue","text":"x"}}]`)); err == nil {
 		t.Error("text beyond 64 KiB in total was accepted")
 	}
-	heavy := Board{Version: Version}
 	pts := make([][2]float64, 2000)
 	for i := range pts {
 		pts[i] = [2]float64{123456.789012, 654321.987654}
 	}
-	for i := range 40 {
-		heavy.Shapes = append(heavy.Shapes, Shape{ID: fmt.Sprint("d", i), Type: "draw", Color: "blue", Points: pts})
+	drawing := func(i int) Shape {
+		return Shape{ID: fmt.Sprint("d", i), Type: "draw", Color: "blue", Points: pts}
 	}
-	if _, err := Encode(heavy); err == nil {
-		t.Error("a board over 1 MiB encoded")
+	heavy := Board{Version: Version}
+	for len(heavy.Shapes) < 100 {
+		next := Board{Version: Version, Shapes: append(append([]Shape{}, heavy.Shapes...), drawing(len(heavy.Shapes)))}
+		if _, err := Encode(next); err != nil {
+			break
+		}
+		heavy = next
 	}
-	if _, err := Apply(Board{Version: Version, Shapes: heavy.Shapes[:30]}, ops(t, `[{"op":"add","shape":{"id":"x","type":"rect","color":"blue"}}]`)); err == nil {
-		t.Error("an op that takes the file over 1 MiB was accepted")
+	if len(heavy.Shapes) == 0 || len(heavy.Shapes) == 100 {
+		t.Fatalf("%d drawings fit in a file: the test needs a board that is nearly full", len(heavy.Shapes))
+	}
+	if _, err := Encode(heavy); err != nil {
+		t.Fatalf("a board that fits was refused: %v", err)
+	}
+	over, err := json.Marshal([]map[string]any{{"op": "add", "shape": drawing(len(heavy.Shapes))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Apply(heavy, ops(t, string(over)))
+	if err == nil {
+		t.Fatal("an op that takes the file over 1 MiB was accepted")
+	}
+	if refusal := (*apierr.Error)(nil); !errors.As(err, &refusal) || refusal.Code != apierr.CodeWhiteboardLimit {
+		t.Errorf("the refusal is %v, want %s", err, apierr.CodeWhiteboardLimit)
 	}
 }
 

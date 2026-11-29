@@ -592,6 +592,9 @@ func TestAWriterRemovedWhileItsRequestWaitsWritesNothing(t *testing.T) {
 		}},
 	} {
 		reached, release := make(chan struct{}), make(chan struct{})
+		var releaseOnce sync.Once
+		let := func() { releaseOnce.Do(func() { close(release) }) }
+		t.Cleanup(let)
 		w.mu.Lock()
 		w.hold = func(string) {
 			w.mu.Lock()
@@ -606,9 +609,16 @@ func TestAWriterRemovedWhileItsRequestWaitsWritesNothing(t *testing.T) {
 			code, _ := w.ops(w.bob.cookie, w.team, path, addOp("late-"+strings.ReplaceAll(name, " ", "-")))
 			result <- code
 		}()
-		<-reached
-		lose.change()
-		close(release)
+		var early int
+		select {
+		case <-reached:
+			lose.change()
+			let()
+		case early = <-result:
+			t.Fatalf("%s: the write answered %d before it reached its transaction", name, early)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the write never reached its transaction", name)
+		}
 		if code := <-result; code != lose.want {
 			t.Errorf("%s: the waiting write = %d, want %d", name, code, lose.want)
 		}
