@@ -219,6 +219,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_integration_kind_mismatch` | 422 | The integration's provider doesn't do the kind `kind`. |
 | `app_integration_disabled` | 409 | The integration is switched off. |
 | `app_integration_space_not_allowed` | 409 | The integration isn't allowed in the app's space (approve with `allow_space`, or allow it first). |
+| `app_data_source_unapproved` | 409 | The release has no approved contract for the data source `slot`. |
+| `app_data_source_slot_unknown` | 404 | The draft declares no data source `slot`. |
+| `app_data_source_contract_changed` | 409 | The draft's data source contract is no longer the one the request named: read it again. |
 | `integration_unavailable` | — | A failed `create_payment_link` entry: the live release's approved contract no longer covers it, the integration is switched off or not allowed in the app's space, or its key can't be read. |
 | `integration_amount_refused` | — | A failed `create_payment_link` entry: the amount is zero or less, not a number, or has more decimals than the currency. |
 | `integration_amount_above_max` | — | A failed `create_payment_link` entry: the amount is above the admin's ceiling (params: `max`, `currency`). |
@@ -319,12 +322,15 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `search_query_required` | 400 | A search needs something to search for. |
 | `search_query_too_long` | 400 | A search is at most `max` bytes of text. |
 | `search_query_no_words` | 400 | The search has no words to search for. |
-| `conversation_not_found` | 404 | No such conversation of the caller's in the workspace. |
+| `conversation_not_found` | 404 | No such conversation of the caller's, or shared with them, in the workspace. |
 | `conversation_archived` | 409 | The conversation is archived: unarchive it first. |
 | `conversation_note_invalid` | 400 | A note must have 1 to `max` characters. |
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
+| `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner can send to it, add a note, continue it or list its continue models, stop it, rename or archive it, change its model, answer its permission questions or share it, and a reader can only remove themself. |
+| `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
+| `conversation_member_not_found` | 404 | That person doesn't have the conversation shared with them. |
 | `conversation_busy` | 409 | The conversation is working: a continue is only for an idle one. Also, a message that names an agent is still changing the conversation's model, so `PUT …/model` or `POST …/continue` gave up waiting for it (a few seconds), and nothing changed. Also, the conversation was on another model than the one the request had read, because another request changed it meanwhile: the runtime made no change for that stale operation (a mention that had already switched the model keeps its switch), read the model and try again. |
 | `conversation_moved` | 409 | The conversation has entries after the one the continue was for: it was already continued, or changed meanwhile. |
 | `conversation_queued` | 409 | A message was sent while the failed reply was still being worked on, and it is waiting behind it: a continue would answer that message instead of retrying the failed one, so nothing is started and the message keeps its place. The next message placed in the conversation starts the queued messages' own turns first, each answered separately, and then gets its own reply. A conversation that is working answers `conversation_busy` instead, with or without a message queued. |
@@ -2694,6 +2700,9 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `card_mention`: someone else mentioned you in a comment on a card ([mentions](#mentions);
   `params.title`; target: the card). One per comment: a person who is both the assignee and
   mentioned in a comment is told of the mention only. No notification holds the comment's text;
+- `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
+  `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
+  read it any more. It can't be mailed;
 - `app_effect_failed`: an effect of an app you acted in failed for good and waits for you to retry
   it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one;
 - `app_reminder`: a record you created has a [reminder](#reminders-of-records) that is due
@@ -3242,11 +3251,16 @@ saying what is wrong) unless:
   against the declared field's limit), "checks"?}`, with a toolbar for bold, italic, a heading, a list, a
   checklist and a link, shortcuts for bold and italic, and a Preview tab drawn like `Markdown`; the field's `max_length`,
   up to 10000, is the limit the server enforces with `app_field_too_long`, and the surface's data model tells the web
-  app the limit of such a field as `/_fields/<field>/max_length` so it can count; the stored value is always the text
-  box's own value, with every line break a plain `\n` (the browser's), so what the counter shows is what is saved: a
-  value stored with `\r\n` by another client or the API shows normally and becomes `\n` once a person edits it, and the
-  counter counts a stored `\r\n` as the two characters the server counts; a field that is not a string field
-  is refused), `Show` (draws its child while a rule holds,
+  app the limit of such a field as `/_fields/<field>/max_length` so it can count; the text box's own value has every
+  line break a plain `\n` (the browser's), and what is saved is that value with its breaks as the stored value had them:
+  a value stored with `\r\n` for every one of its line breaks (by another client or the API) is saved with `\r\n` for
+  every line break of the edited text, the ones a person typed or pasted too, and any other value (plain breaks, a mix,
+  a lone `\r`, none) is saved with `\n`; the style is read from the stored value at each edit, nothing outlives it, so
+  a field emptied of its breaks starts again with `\n`; the counter counts what is saved, a `\r\n` as the two
+  characters the server counts and a four-byte character as one, and when `\r\n` would take the text over the limit
+  while `\n` would not, the edit is saved with `\n`, so no edit that fits is refused; pasting the same visible text over
+  a `\r\n` value changes nothing in the text box and so saves nothing, and the stored breaks stay until the next edit; a
+  field that is not a string field is refused), `Show` (draws its child while a rule holds,
   [below](#fields-and-rules)), and `PhotoInput` and `Photos` (a photo input and the thumbnails of
   attachments, which upload to and draw from this server's own authenticated routes, never an
   outside address: [Photo attachments](#photo-attachments)), and `LocationInput`, `SignatureInput` and
@@ -3828,6 +3842,48 @@ installed template carry the slots and no approval, so they can't be published u
 contract is approved. Moving an app to another space deletes its approvals. All changes are in
 the [audit log](audit.md): `app_integration_requested`, `_approved`, `_rejected` and `_revoked`, which
 name the app and the integration, never the slot's name or any record.
+
+### Data sources of an app
+
+An app may show data that is not its own records, starting with the viewer's own storage use. It
+declares a **slot** of a **kind** in the top-level `data_sources` block of its definition (version 3,
+strictly checked when saved, at most 4 slots) and which of the kind's values it reads:
+
+```json
+"data_sources": {"usage": {"kind": "storage_usage", "read": ["used_mb", "quota_mb", "used_percent"]}}
+```
+
+`kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `read` is 1 to 16
+of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
+
+- `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their
+  contract (`kind`, `scope`, the sorted `read` list), its `contract_hash`, and the `status` of that
+  hash: `none`, `requested`, `approved`, `rejected` or `revoked`, with the `approval_id`.
+- `POST …/apps/{app}/data-sources/{slot}/request` with `{"contract_hash"}` asks for the draft's
+  contract to be approved (publishers only; `409 app_data_source_contract_changed` if the draft
+  changed, `404 app_data_source_slot_unknown`). Asking again for a contract that waits or is
+  approved returns the same request.
+- `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
+  default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
+  `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
+  for anyone but a workspace admin, `404` for a request of another workspace, `409
+  app_integration_not_pending` or `app_integration_not_approved` when it isn't in the state the
+  decision needs.
+- `GET …/apps/{app}/data-sources/values` (readers of the app; `?release=` as for the surface) gives
+  one `updateDataModel` message for `/_sources`: `{"<slot>": {"<value>": …}}`. A slot whose contract
+  isn't approved, or that can't be read, is `{"_unavailable": true}`. The app's surface carries the
+  same `_sources` in its data model, so a component binds `/_sources/<slot>/<value>`.
+
+**The gate.** Publishing and rolling back are refused (`409 app_data_source_unapproved`, `slot`)
+unless every slot of the release that would become live has an approved request for its contract's
+hash. A changed `read` list is another hash and needs a new approval. Values are given only while the
+contract of the release being shown is approved, checked on every read: a revocation stops them at
+once, and the draft of an unapproved contract shows none. A duplicate carries the slots and no
+approval, and moving an app deletes its approvals. The [audit log](audit.md) records
+`app_data_source_requested`, `_approved`, `_rejected` and `_revoked`, with the kind and the app,
+never the slot's name or what it reads. The offline copy has no `/_sources`.
 
 ### `GET …/apps/{app}/surface`
 
@@ -5885,11 +5941,12 @@ its display over RFB (VNC) both ways, for noVNC in the page.
 ## Conversations
 
 A conversation with the agent belongs to one user in one workspace and is **private to
-them**: nobody else sees it, admins included. Every route below answers `404` unless the
-caller owns the conversation and is a member of its workspace now, the same as for one that
-doesn't exist; a member who leaves the workspace loses access to their conversations there,
-and gets them back on rejoining. (Conversations aren't in spaces yet; sharing one is a later
-step.)
+them** until they share it: nobody else sees it, admins included. Every route below answers
+`404` unless the caller owns the conversation, or its owner has [shared it](#sharing-a-conversation)
+with them, and the caller is a member of its workspace now, the same as for one that doesn't
+exist; a member who leaves the workspace loses access to their conversations there, and gets
+them back on rejoining. (Conversations aren't in spaces.) The same goes for a conversation
+shared with the caller while its owner has left the workspace or is disabled.
 
 The agent runtime (`-agent`) keeps the conversations' content; the server keeps who owns
 which. Routes that reach the agent runtime answer `503` while it is off (`the agent runtime
@@ -5905,8 +5962,12 @@ conversation's content`) on those routes. The server logs it, and an operator ca
 A conversation as the API shows it:
 
 ```json
-{"id": 7, "workspace_id": 1, "title": "Plans", "archived_at": null, "created_at": "…", "updated_at": "…", "cli_permissions": "ask", "origin": null}
+{"id": 7, "workspace_id": 1, "title": "Plans", "archived_at": null, "created_at": "…", "updated_at": "…", "cli_permissions": "ask", "origin": null,
+ "role": "owner", "owner": {"id": 3, "name": "Ana"}}
 ```
+
+- `role`: the caller's: `owner`, or `viewer` for one shared with them to read. `owner` is the
+  person whose conversation it is.
 
 - `title`: up to 200 printable characters, trimmed; may be empty.
 - `archived_at`: when the owner archived it, or `null`. An archived conversation can be read
@@ -5944,6 +6005,9 @@ questions](#permission-questions)).
 
 The caller's conversations in the workspace, most recently updated first:
 `{"conversations": [ … ]}`. Archived ones are left out; `?archived=true` lists only those.
+`?shared=true` lists instead the conversations other people have [shared](#sharing-a-conversation)
+with the caller (their `role` is `viewer`; archived ones are left out the same way), leaving out
+those whose owner has left the workspace or is disabled.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 
@@ -5962,6 +6026,53 @@ Renames, archives or unarchives: `{"title": "New title"}`, `{"archived": true}`,
 without asking in this conversation, from its next turn, and `"ask"` turns the questions
 back on. Archiving an archived conversation keeps its first `archived_at`. `200` with the
 conversation; `400` for an empty body, a bad title or a bad `cli_permissions`.
+
+### Sharing a conversation
+
+An owner can let chosen members of the workspace **read** a conversation, live: a viewer sees its
+messages and the agent's work as they stream, on the same routes as the owner (`GET` the
+conversation, `…/entries`, `…/events`, `…/messages` and `…/model`), and can change nothing. Every
+other route is the owner's: for a viewer `PATCH`, `POST …/messages`, `POST …/notes`, `PUT …/model`,
+`POST …/stop`, `GET` and `POST …/cli-permissions…` and the writes below answer `403 conversation_read_only`
+(a person who can't read the conversation at all gets `404 conversation_not_found` from all of
+them, so the answer never says whether it exists). The agent's tools still act for the owner only,
+and the owner's export holds only the owner's own conversations. What a CLI turn showed the owner
+alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
+owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
+viewer's `…/entries`, of the snapshot and of every change the stream carries; the turn's answer and
+the apps it saved stay.
+
+A share counts only while the viewer is a member of the workspace and not disabled **and** the
+owner still is: a viewer who leaves the workspace loses every share there for good (rejoining
+doesn't bring them back). A viewer's stream asks again before each event it carries and ends with
+`interrupted` instead of writing one once the caller can no longer read the conversation (the owner's
+stream, at its next heartbeat), and a read that was waiting for the agent runtime when the access
+ended answers `404 conversation_not_found` instead of its page. Sharing and unsharing ask again,
+inside their transaction, that the person acting still reaches the conversation (the owner enabled
+and in the workspace, or the viewer removing themself), and record nothing when they don't. A viewer's streams count against their own limit
+(`too_many_streams`). Sharing, changing and ending a share are in the [audit log](audit.md) as
+`conversation_shared`, `conversation_share_changed` and `conversation_unshared`.
+
+A conversation is shared with at most 50 people.
+
+#### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
+
+For the owner and any viewer: `{"members": [{"user": {"id": 5, "name": "Bo"}, "role": "viewer", "added_at": "…"}]}`,
+oldest first. The owner isn't listed (it is the conversation's `owner`).
+
+#### `PUT /api/workspaces/{workspace}/conversations/{conversation}/members/{user}`
+
+The owner shares the conversation with a member of the workspace: `{"role": "viewer"}`. `200` with
+the member; sharing again with the same role changes and records nothing. A `user` who isn't a
+member of the workspace (or isn't a number) is `404 member_not_found`; the owner can't be added
+(`400`); any role but `viewer` is `400` for now; a 51st person is `409 conversation_members_limit`.
+The person is told by a `conversation_shared` [notification](#notifications) (`params.title`,
+`params.owner`; target: the conversation), shown only while they can still read it.
+
+#### `DELETE /api/workspaces/{workspace}/conversations/{conversation}/members/{user}`
+
+The owner stops sharing with `user`, or a viewer removes themself (`user` is their own ID): `204`.
+A person it isn't shared with is `404 conversation_member_not_found`.
 
 ### Permission questions
 
@@ -6106,8 +6217,9 @@ pending or running job, but never a live attempt whose job still waits (a disabl
 conversation's removal removes its attempts. Nothing else is retried in the background: a request
 whose answer was `503` is not sent again.
 
-Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`
-and the sender's user ID; optional `text` and `attached` fields preserve the original text and
+Each person-sent message is stored as a `taskto.input` entry. Its `data` includes version `1`,
+the sender's user ID and the provider the message was sent on (`provider`, which credits the usage
+of a send that got no reply); optional `text` and `attached` fields preserve the original text and
 conversation links separately from the content sent to the model. Exported conversations keep
 these entries and their data unchanged. Older `pi.user` entries remain readable.
 
@@ -6214,7 +6326,7 @@ refused one leaves the running work's model alone), `409 conversation_moved` whe
 has entries other than notes after `after_entry`, or an earlier continue already took that entry, even one that added nothing, such as one that was stopped (nothing is started), `409 conversation_queued` while the conversation is idle and a message sent during the failed reply is still queued behind it (a continue would answer that message and not retry the failed one; it stays queued and nothing is started, and the next message placed answers the queued ones first, each in its own turn, then gets its own reply; a working conversation is `conversation_busy` first), `409 model_unavailable` for a model that `continue-models` doesn't
 offer now, `400` for a missing or malformed body or a model the caller may not use, `409
 conversation_archived` for an archived one, `404` for one the caller doesn't own or that doesn't
-exist. The archive is checked again, under a lock an archiving request takes too (a request that is cancelled stops waiting for it), immediately before the request goes to the agent runtime, so no archive finishes between the check and the run's start. The web app offers it, with the models of `continue-models`, on a failed last
+exist. The archive is checked again, under a lock an archiving request takes too (a request that is cancelled stops waiting for it), immediately before the request goes to the agent runtime, so no archive finishes between the check and the run's start. Once the request holds the lock, its call to the agent runtime no longer depends on the browser: the browser leaving does not cancel it, and the lock is kept until the runtime has answered or the request's admission time has passed (a server shutdown still ends it), so an archive never finishes while the runtime can still admit the run. The web app offers it, with the models of `continue-models`, on a failed last
 reply, and keeps its buttons disabled once the request is accepted, until the stream shows the
 new run.
 

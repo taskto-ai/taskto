@@ -188,6 +188,11 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
   names `container` mode.
   `-cli-workers=local-unsafe` lifts that check, for development and tests only, and the server
   logs a warning at start.
+- A person's own computer could also run their CLIs for the server, as a **paired computer**
+  (proposed, not built yet): it
+  dials out to the server, runs the CLIs as its own OS user (so with `local` mode's lack of an OS
+  boundary, and the permission prompts carrying more weight), and is trusted less than the
+  container worker ([paired-computers.md](paired-computers.md)).
 - macOS has no per-user Unix users for us to create, so local mode is what runs there. Claude
   Code keeps its login in the macOS Keychain rather than in `CLAUDE_CONFIG_DIR`, so on macOS
   the login is the Keychain item of the server's user (see [Open questions](#open-questions)).
@@ -504,7 +509,12 @@ The UI shows what the command prints.
     (`.worker/latest-boot`, written after it). So a boot the worker can't place is a server it
     never heard from, a later one, and an earlier server's census or deletion is always refused as
     stale. A copy of the latest that is gone or behind the history (a stop between the two
-    writes) is written again from the history;
+    writes) is written again from the history. A registration that wrote the history and then
+    failed on the counter or the copy is finished by the same boot's next census, and by a
+    deletion from it, before either goes on: each reads both files, writes what is behind and
+    fails, to be tried again, if it can't. So a boot whose counter is still the earlier one's never
+    counts as registered, and a later rollback of the history and the copy to the earlier boot
+    finds the counter ahead of them (authority lost);
   - the history carries its count and the sha256 of its entries, and each entry must be a boot,
     once, with numbers in increasing order; the counter must be a number in range. If the history
     is lost, damaged or not whole, the counter is damaged, the counter is ahead of the

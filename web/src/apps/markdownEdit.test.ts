@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest'
-import { CHECKLIST_PREFIX, HEADING_PREFIX, LIST_PREFIX, link, prefixLines, splice, wrap } from './markdownEdit'
+import {
+  CHECKLIST_PREFIX,
+  HEADING_PREFIX,
+  keepBreaks,
+  LIST_PREFIX,
+  link,
+  prefixLines,
+  splice,
+  wrap,
+} from './markdownEdit'
 
 test('wrap surrounds the selection and keeps it selected', () => {
   expect(wrap('make it loud', 8, 12, '**', 'x')).toEqual({ text: 'make it **loud**', start: 10, end: 14 })
@@ -117,4 +126,30 @@ test('splice finds the one range an edit changes', () => {
   expect(splice('plan the week', 'plan the **week**')).toEqual({ at: 9, removed: 4, insert: '**week**' })
   expect(splice('a **b** c', 'a b c')).toEqual({ at: 2, removed: 5, insert: 'b' })
   expect(splice('same', 'same')).toEqual({ at: 4, removed: 0, insert: '' })
+})
+
+test('keepBreaks gives every line break back as a Windows one when the stored text had only those', () => {
+  expect(keepBreaks('one\r\ntwo', 'one\ntwo!')).toBe('one\r\ntwo!')
+  expect(keepBreaks('one\r\ntwo', 'one\n\ntwo')).toBe('one\r\n\r\ntwo')
+  expect(keepBreaks('one\r\ntwo\r\n', 'one\ntwo\n!')).toBe('one\r\ntwo\r\n!')
+  expect(keepBreaks('one\r\n', 'one\n')).toBe('one\r\n')
+})
+
+test('keepBreaks leaves the text alone when the stored text has no Windows break, or any other kind too', () => {
+  expect(keepBreaks('one\ntwo', 'one\ntwo!')).toBe('one\ntwo!')
+  expect(keepBreaks('one two', 'one\ntwo')).toBe('one\ntwo')
+  expect(keepBreaks('one\r\ntwo\nthree', 'one\ntwo\nthree!')).toBe('one\ntwo\nthree!')
+  expect(keepBreaks('one\r\ntwo\rthree', 'one\ntwo\nthree!')).toBe('one\ntwo\nthree!')
+  expect(keepBreaks('one\r\n\ntwo', 'one\n\ntwo!')).toBe('one\n\ntwo!')
+})
+
+test('keepBreaks lets go of the Windows breaks only when they would take the text over the limit', () => {
+  expect(keepBreaks('a\r\nb', 'a\nbc', 5)).toBe('a\r\nbc')
+  expect(keepBreaks('a\r\nb', 'a\nbcd', 5)).toBe('a\nbcd')
+  expect(keepBreaks('a\r\nb', 'a\nbcdef', 5)).toBe('a\r\nbcdef')
+})
+
+test('keepBreaks counts four-byte characters as one, as the counter and the server do', () => {
+  expect(keepBreaks('a\r\nb', 'x\n\u{1F600}', 4)).toBe('x\r\n\u{1F600}')
+  expect(keepBreaks('a\r\nb', 'x\n\u{1F600}\u{1F600}', 4)).toBe('x\n\u{1F600}\u{1F600}')
 })

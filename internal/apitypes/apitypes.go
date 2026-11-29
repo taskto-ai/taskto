@@ -53,6 +53,8 @@ func Roots() []Root {
 		root[boards.Thread]("CardThread"),
 
 		root[conversations.Conversation]("Conversation"),
+		root[conversations.Members]("ConversationMembers"),
+		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
 		root[conversations.SubmissionReply]("SubmissionReply"),
@@ -72,6 +74,9 @@ func Roots() []Root {
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
 		root[apps.ApprovalList]("AppIntegrationApprovalList"),
+		root[apps.DataSourceStatus]("AppDataSourceStatus"),
+		root[apps.DataSourceApproval]("AppDataSourceApproval"),
+		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
 		root[apps.TemplateInfo]("AppTemplate"),
 		root[apps.Widget]("Widget"),
 		root[apps.Pin]("Pin"),

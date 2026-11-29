@@ -1744,12 +1744,14 @@ test("a start whose open outlasts the account's lock during the upgrade's later 
     }
   }
   const settled = watchRequests()
+  const deletions = vi.spyOn(indexedDB, 'deleteDatabase')
   try {
     await expect(OfflineStore.open(7)).rejects.toThrow()
     await settled()
   } finally {
     MIGRATIONS[2] = original as NonNullable<typeof original>
   }
+  expect(deletions).not.toHaveBeenCalled()
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
@@ -1798,16 +1800,30 @@ test("a discard whose check of a database another tab already deleted outlasts t
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay and closes what it opened", async () => {
-  fakeLocks()
-  const overs: (() => void)[] = []
-  lockTimes.holdOver = (_ms, over) => {
-    overs.push(over)
+function queueSuccessBehindExpiry() {
+  const holds: (() => void)[] = []
+  const cleanups: (() => void)[] = []
+  const events: string[] = []
+  lockTimes.holdOver = (ms, over) => {
+    ;(ms === lockTimes.cleanup ? cleanups : holds).push(over)
     return () => {}
   }
   const open = indexedDB.open.bind(indexedDB)
+  const current = indexedDB.deleteDatabase.bind(indexedDB)
+  let opens = 0
+  vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation((name: string) => {
+    events.push('delete asked')
+    const request = current(name)
+    request.addEventListener('success', () => events.push('delete done'))
+    return request
+  })
   vi.spyOn(indexedDB, 'open').mockImplementation((name: string, version?: number) => {
+    opens += 1
     const request = open(name, version)
+    if (opens > 1) {
+      events.push('another open')
+      return request
+    }
     let success: IDBOpenDBRequest['onsuccess'] = null
     Object.defineProperty(request, 'onsuccess', {
       configurable: true,
@@ -1815,26 +1831,90 @@ test("a start whose upgrade committed before the account's lock ran out, with th
       set: (fn: IDBOpenDBRequest['onsuccess']) => {
         success = fn
         request.addEventListener('success', (event) => {
-          for (const over of overs.splice(0)) over()
+          for (const over of holds.splice(0)) over()
           fn?.call(request, event)
         })
       },
     })
     return request
   })
+  return { holds, cleanups, events }
+}
+
+test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay, closes what it opened and removes the database it made", async () => {
+  fakeLocks()
+  queueSuccessBehindExpiry()
   const closed = vi.spyOn(IDBDatabase.prototype, 'close')
   const settled = watchRequests()
   await expect(OfflineStore.open(7)).rejects.toThrow(StorageUnavailable)
   await settled()
-  expect(closed).toHaveBeenCalledTimes(1)
+  expect(closed).toHaveBeenCalled()
+  expect(await databases()).not.toContain('taskto-offline-7')
+})
+
+test("a database made by an open that ran out of time is deleted before another tab's open of the account can begin", async () => {
+  fakeLocks()
+  const { events } = queueSuccessBehindExpiry()
+  const settled = watchRequests()
+  const lost = OfflineStore.open(7)
+  const other = OfflineStore.open(7)
+  await expect(lost).rejects.toThrow(StorageUnavailable)
+  const store = await other
+  await settled()
+  expect(events.slice(0, 3)).toEqual(['delete asked', 'delete done', 'another open'])
+  store.close()
+})
+
+test('a record another tab saves after an open that ran out of time is kept', async () => {
+  fakeLocks()
+  queueSuccessBehindExpiry()
+  const settled = watchRequests()
+  const lost = OfflineStore.open(7)
+  const other = OfflineStore.open(7)
+  await expect(lost).rejects.toThrow(StorageUnavailable)
+  const store = await other
+  await store.enqueue(queued('kept'), [])
+  store.close()
+  const reopened = await OfflineStore.open(7)
+  expect((await reopened.listItems()).map((i) => i.id)).toEqual([queued('kept').id])
+  reopened.close()
+  await settled()
+})
+
+test("a deletion the browser keeps blocked gives the account's lock up after its own bound", async () => {
+  fakeLocks()
+  const timers = queueSuccessBehindExpiry()
+  vi.mocked(indexedDB.deleteDatabase).mockImplementation(() => ({}) as IDBOpenDBRequest)
+  const lost = OfflineStore.open(7)
+  const outcome = vi.fn()
+  lost.catch(outcome)
+  await vi.waitFor(() => expect(timers.cleanups).toHaveLength(1))
+  expect(outcome).not.toHaveBeenCalled()
+  const other = OfflineStore.open(7)
+  for (const over of timers.cleanups.splice(0)) over()
+  await expect(lost).rejects.toThrow(StorageUnavailable)
+  vi.mocked(indexedDB.deleteDatabase).mockRestore()
+  ;(await other).close()
+})
+
+test('an open that ran out of time while upgrading a database the account already had never deletes it', async () => {
+  const store = await OfflineStore.open(7)
+  await store.retireOrKeepUnsent()
+  store.close()
+  fakeLocks()
+  const { events } = queueSuccessBehindExpiry()
+  const settled = watchRequests()
+  await expect(OfflineStore.open(7)).rejects.toThrow(StorageUnavailable)
+  await settled()
+  expect(events).not.toContain('delete asked')
   expect(await databases()).toContain('taskto-offline-7')
 })
 
-test("a start that a newer login supersedes just as the account's lock runs out never deletes the database its upgrade made", async () => {
+test("a start that a newer login supersedes just as the account's lock runs out deletes the database its upgrade made while it still holds the lock", async () => {
   fakeLocks()
   const overs: (() => void)[] = []
-  lockTimes.holdOver = (_ms, over) => {
-    overs.push(over)
+  lockTimes.holdOver = (ms, over) => {
+    if (ms !== lockTimes.cleanup) overs.push(over)
     return () => {}
   }
   let asked = 0
@@ -1848,6 +1928,6 @@ test("a start that a newer login supersedes just as the account's lock runs out 
   const deletions = vi.spyOn(indexedDB, 'deleteDatabase')
   await expect(OfflineStore.open(7, { still })).rejects.toThrow(StorageUnavailable)
   await settled()
-  expect(deletions).not.toHaveBeenCalled()
-  expect(await databases()).toContain('taskto-offline-7')
+  expect(deletions).toHaveBeenCalledTimes(1)
+  expect(await databases()).not.toContain('taskto-offline-7')
 })

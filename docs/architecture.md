@@ -59,8 +59,17 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   read from the assistant message usage stored in Pi Durable. Each turn and each durable entry is
   counted once: a CLI turn's ID is claimed in the same transaction as its totals, so a replayed or
   overlapping request adds nothing, and a conversation keeps the last entry counted
-  (`usage_mark`), advanced in the transaction that records the entries after it. Rows contain no
-  conversation text or cost and are kept for 400 days.
+  (`usage_mark`), advanced in the transaction that records the entries after it. A sidecar send's
+  tokens and its turn are credited to the provider of that send's own reply, so sends of different
+  providers recorded together are split between them; a send with no reply yet is credited to the
+  provider it was sent on, which its `taskto.input` entry records (the engine of the recording for
+  an entry that has none). Days are UTC days: a turn is filed under the UTC date it was
+  recorded, whatever the person's time zone. The server records a sidecar turn when it settles, so
+  a restart in the middle of one skips that recording: the entries stay after the mark and are
+  counted, once, by the conversation's next recording; a conversation that is never used again
+  leaves that last turn uncounted. A CLI turn's claim is kept as long as its day's rows (400
+  days), so a replay of an old turn is never counted again. Rows contain no conversation text or
+  cost and are kept for 400 days.
 - **Spaces and access:** a workspace contains spaces: a private one per member, and shared
   ones with editors and viewers. Everything people store lives in a space, and one
   package, `internal/access`, decides who may read and write each, for the API and for
@@ -156,6 +165,11 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   holds. The user watches it, or takes over for a login, in a live view in the page (VNC
   through the Go server). A clean, profile-less headless browser is for testing apps
   ([agent-browser.md](agent-browser.md)).
+- **Paired computers (proposed, not built yet):** a person can pair their own computer, which runs `taskto node` and keeps
+  one outgoing connection to the server, so their CLI turns, a real Chrome and optionally their
+  home connection serve their own conversations. The server is the HTTP/2 client over that
+  tunnel; a node is less trusted than the CLI worker and gets no secret and no other person's
+  data ([paired-computers.md](paired-computers.md)).
 - **Install:** `docker compose up` (Go binary + agent sidecar + optional Ollama); see [install.md](install.md).
 
 ## Previews of uploaded files

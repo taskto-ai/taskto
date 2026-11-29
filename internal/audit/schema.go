@@ -75,10 +75,12 @@ var (
 
 	roles                = oneOf("admin", "member")
 	spaceRoles           = oneOf("editor", "viewer")
+	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files")
+	dataSourceKinds      = oneOf("storage_usage")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
 	skillScopes          = oneOf("space", "workspace")
@@ -136,6 +138,10 @@ var schemas = map[string]map[string]kind{
 	SpaceMemberRoleChanged: {"user_id": number, "from": spaceRoles, "to": spaceRoles},
 	SpaceMemberRemoved:     {"user_id": number, "role": spaceRoles, "cascade": cascadeFlag},
 
+	ConversationShared:       {"user_id": number, "role": conversationRoles},
+	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
+	ConversationUnshared:     {"user_id": number},
+
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 
 	DataExportStarted:      {},
@@ -184,6 +190,11 @@ var schemas = map[string]map[string]kind{
 	},
 	AppIntegrationRejected: {"kind": integrationKinds, "app_id": number},
 	AppIntegrationRevoked:  {"kind": integrationKinds, "app_id": number, "integration_id": number},
+
+	AppDataSourceRequested: {"kind": dataSourceKinds, "app_id": number},
+	AppDataSourceApproved:  {"kind": dataSourceKinds, "app_id": number},
+	AppDataSourceRejected:  {"kind": dataSourceKinds, "app_id": number},
+	AppDataSourceRevoked:   {"kind": dataSourceKinds, "app_id": number},
 
 	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},

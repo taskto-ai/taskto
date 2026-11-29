@@ -500,7 +500,7 @@ func notPending() error {
 	return apierr.New(http.StatusConflict, apierr.CodeAppIntegrationNotPending, "this request was already decided")
 }
 
-func ensureDecider(ctx context.Context, tx *sql.Tx, workspace, admin int64) error {
+func ensureDecider(ctx context.Context, tx queryer, workspace, admin int64) error {
 	if err := auth.EnsureActorEnabled(ctx, tx); err != nil {
 		return err
 	}

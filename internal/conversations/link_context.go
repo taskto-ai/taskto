@@ -17,6 +17,8 @@ const (
 	maxLinkedTotalBytes = 48 << 10
 	minLinkedBytes      = 1 << 10
 	maxEntryData        = 4096
+	maxProviderName     = 64
+	providerRoom        = 512
 
 	lineCutMarker = "… [line cut]"
 )
@@ -36,6 +38,7 @@ type attachedConversation struct {
 type inputData struct {
 	V        int                    `json:"v"`
 	Author   int64                  `json:"author"`
+	Provider string                 `json:"provider,omitempty"`
 	Text     string                 `json:"text,omitempty"`
 	Attached []attachedConversation `json:"attached,omitempty"`
 }
@@ -69,8 +72,8 @@ func cutLine(text string, limit int) string {
 }
 
 func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (attachedConversation, bool) {
-	c, err := s.find(ctx, workspace, user, id)
-	if err != nil {
+	c, err := s.reach(ctx, workspace, user, id)
+	if err != nil || c.Role != RoleOwner {
 		return attachedConversation{}, false
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, s.linkWait)
@@ -82,8 +85,8 @@ func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (at
 	if strings.TrimSpace(text) == "" {
 		return attachedConversation{}, false
 	}
-	again, err := s.find(ctx, workspace, user, id)
-	if err != nil || again.agentID != c.agentID {
+	again, err := s.reach(ctx, workspace, user, id)
+	if err != nil || again.Role != RoleOwner || again.agentID != c.agentID {
 		return attachedConversation{}, false
 	}
 	return attachedConversation{Conversation: id, Title: again.Title, text: text}, true
@@ -130,11 +133,23 @@ func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current
 	if err != nil {
 		return "", nil, nil, err
 	}
-	if len(withText) > maxEntryData {
+	if len(withText) > maxEntryData-providerRoom {
 		for _, a := range attached {
 			skipped = append(skipped, LinkSkip{Conversation: a.Conversation, Reason: skipTooLarge})
 		}
 		return typed, data, skipped, nil
 	}
 	return withContext(typed, attached), withText, skipped, nil
+}
+
+func withProvider(data json.RawMessage, provider string) (json.RawMessage, error) {
+	if provider == "" || len(provider) > maxProviderName {
+		return data, nil
+	}
+	var in inputData
+	if err := json.Unmarshal(data, &in); err != nil {
+		return nil, err
+	}
+	in.Provider = provider
+	return json.Marshal(in)
 }

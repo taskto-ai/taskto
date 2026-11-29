@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
@@ -243,7 +244,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
 	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
-	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
+	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc, Sources: datasource.ForQuota(quotas)}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
 		return err
@@ -260,8 +261,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := notifier.AttachScheduler(scheduler); err != nil {
 		return err
 	}
-	stopPush := notifier.Start(ctx)
-	defer stopPush()
 	deletions := accountdeletion.New(accountdeletion.Options{
 		DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Knowledge: kb, CLI: cliAccounts, Browsers: purgeBrowsers,
 	})
@@ -311,6 +310,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		index.SetConversations(convs)
 	}
 	convs.SetCLIQuestions(cliAccounts)
+	notifier.SetConversations(convs)
+	stopPush := notifier.Start(ctx)
+	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
 	if err := convs.EnableSettling(scheduler); err != nil {

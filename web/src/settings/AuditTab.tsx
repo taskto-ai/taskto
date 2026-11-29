@@ -47,6 +47,9 @@ export const AUDIT_ACTIONS = [
   'space_member_added',
   'space_member_role_changed',
   'space_member_removed',
+  'conversation_shared',
+  'conversation_share_changed',
+  'conversation_unshared',
   'provider_account_created',
   'provider_account_updated',
   'provider_account_removed',
@@ -70,6 +73,10 @@ export const AUDIT_ACTIONS = [
   'app_integration_approved',
   'app_integration_rejected',
   'app_integration_revoked',
+  'app_data_source_requested',
+  'app_data_source_approved',
+  'app_data_source_rejected',
+  'app_data_source_revoked',
   'skill_created',
   'skill_updated',
   'skill_removed',
@@ -87,11 +94,13 @@ export const AUDIT_TARGETS = [
   'workspace',
   'invite',
   'space',
+  'conversation',
   'access_token',
   'provider_account',
   'shared_cli_account',
   'integration',
   'app_integration_approval',
+  'app_data_source_approval',
   'skill',
 ] as const
 
@@ -331,6 +340,7 @@ const CODED = new Set([
   'reason',
   'fields',
   'mode',
+  'kind',
 ])
 
 function Event({ e }: { e: AuditEntry }) {

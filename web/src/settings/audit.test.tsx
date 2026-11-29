@@ -227,6 +227,49 @@ test("every action, target type and detail of the server's log has a label in bo
   }
 })
 
+test("every kind of a data source in the server's log has a label in both languages", () => {
+  const schema = readFileSync(resolve(__dirname, '../../../internal/audit/schema.go'), 'utf8')
+  const kinds = [...(schema.match(/dataSourceKinds\s*=\s*oneOf\(([^)]*)\)/)?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map(
+    (m) => m[1],
+  )
+  expect(kinds.length).toBeGreaterThan(0)
+  for (const [tag, catalog] of [
+    ['en', en],
+    ['pt-BR', ptBR],
+  ] as const) {
+    const values = catalog.settings.audit.values as Record<string, string>
+    for (const k of kinds) expect(values[k], `${tag}: value ${k}`).toBeTruthy()
+  }
+})
+
+test('a data source approval shows the kind in the admin language, never the stored code', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/members': { body: members },
+    'GET /api/workspaces/1/audit?limit=50': {
+      body: {
+        next: '',
+        events: [
+          entry({
+            id: 7,
+            action: 'app_data_source_approved',
+            target_type: 'app_data_source_approval',
+            target_id: 3,
+            target_name: null,
+            target_user: null,
+            details: { kind: 'storage_usage', app_id: 4 },
+          }),
+        ],
+      },
+    },
+  })
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  render(<SettingsPage me={me} workspace={admin} tab="audit" />)
+  await screen.findByRole('table', { name: 'Registro de auditoria' })
+  expect(screen.getByText('Uso do armazenamento')).toBeTruthy()
+  expect(screen.queryByText('storage_usage')).toBeNull()
+  await act(() => setPreferences({ user: null }))
+})
+
 test('an event of a deleted account says so, and its target is not a stray number', async () => {
   fakeFetch({
     'GET /api/workspaces/1/members': { body: members },
