@@ -867,7 +867,7 @@ func (s *Service) actOnce(ctx context.Context, sp access.Space, actor Actor, app
 		return nil, err
 	}
 	shown := shownBy(done.live, done.def)
-	return s.keepSources(ctx, sp, actor, appID, shown, answer(appID, shown, rows, done.change)), nil
+	return s.keepSources(ctx, sp, actor, appID, shown, answer(appID, shown, rows, done.change))
 }
 
 type changeDone struct {

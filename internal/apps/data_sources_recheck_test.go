@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -50,6 +51,21 @@ func TestAMemberRemovedDuringTheReadGetsNoValues(t *testing.T) {
 				t.Fatalf("after the member was removed during the read: status %d: %s", rec.Code, rec.Body)
 			}
 		})
+	}
+}
+
+func TestARecordActionAnswersNothingToAMemberRemovedDuringItsSourceRead(t *testing.T) {
+	x := newSourceWorld(t)
+	x.approved(x.app)
+	expect(t, x.publishTry(x.alice, x.shared, x.app), http.StatusOK)
+	x.onRead = func() {
+		if _, err := x.e.db.Exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, x.shared.ID, x.alice.id); err != nil {
+			t.Error(err)
+		}
+	}
+	rec := x.alice.do(http.MethodPost, appPath(x.shared, x.app.ID, "/actions"), action(x.app, "add_expense", map[string]any{"description": "Lunch", "amount": "12.25"}))
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Lunch") {
+		t.Fatalf("an action whose member was removed during the source read: status %d: %s", rec.Code, rec.Body)
 	}
 }
 

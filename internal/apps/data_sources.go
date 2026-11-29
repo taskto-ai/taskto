@@ -190,12 +190,15 @@ func (s *Service) sourceValues(ctx context.Context, sp access.Space, actor Actor
 	return out, nil
 }
 
-func (s *Service) keepSources(ctx context.Context, sp access.Space, actor Actor, appID int64, def Definition, msgs []Message) []Message {
+func (s *Service) keepSources(ctx context.Context, sp access.Space, actor Actor, appID int64, def Definition, msgs []Message) ([]Message, error) {
 	if def.hasScreens() {
-		return msgs
+		return msgs, nil
 	}
-	values, _ := s.sourceValues(ctx, sp, actor, appID, def)
-	return withSources(msgs, values)
+	values, err := s.sourceValues(ctx, sp, actor, appID, def)
+	if err != nil {
+		return nil, err
+	}
+	return withSources(msgs, values), nil
 }
 
 func withSources(msgs []Message, values map[string]any) []Message {
