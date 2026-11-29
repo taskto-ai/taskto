@@ -404,3 +404,32 @@ test('a change refused because the space can no longer be written reads the spac
   expect(screen.queryByRole('button', { name: 'Edit Title of team-way' })).toBeNull()
   expect(screen.queryByRole('switch', { name: 'On Title of team-way' })).toBeNull()
 })
+
+test('a switch or removal refused because the space can no longer be written reads the spaces again, and its skills turn read-only', async () => {
+  for (const refused of ['switch', 'remove'] as const) {
+    cleanup()
+    let spacesRead = 0
+    const calls = world({
+      'GET /api/workspaces/1/spaces': () => {
+        spacesRead++
+        return { body: { spaces: [space(11, 'Team', spacesRead === 1 ? 'write' : 'read')] } }
+      },
+      'PATCH /api/workspaces/1/spaces/11/skills/2': { status: 403, body: { error: 'no', code: 'forbidden' } },
+      'DELETE /api/workspaces/1/spaces/11/skills/2': { status: 403, body: { error: 'no', code: 'forbidden' } },
+    })
+    render(<SettingsPage me={me} workspace={member} tab="skills" />)
+    if (refused === 'switch') {
+      fireEvent.click(await screen.findByRole('switch', { name: 'On Title of team-way' }))
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Title of team-way' }))
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove skill' }))
+    }
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/workspaces/1/spaces')).toHaveLength(2),
+    )
+    expect(await screen.findByRole('button', { name: 'View Title of team-way' })).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'On Title of team-way' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove Title of team-way' })).toBeNull()
+    vi.unstubAllGlobals()
+  }
+})
