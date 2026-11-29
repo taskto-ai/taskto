@@ -5809,9 +5809,12 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the
-  same conversation doesn't send the message again, and answers the first submission, with the
-  same `skipped` list the first answer had (it is kept with the request ID for a message that has
-  conversation links, and not worked out again).
+  same conversation doesn't send the message again, and answers the first submission. A retry is a
+  send like any other: it needs the agent runtime, is checked again as the caller's access and the
+  conversation's archive state are, and its `skipped` list (below) is worked out as it is answered,
+  from the message and what the caller can read then. If a linked conversation became unreadable
+  between the send and its retry, the retry reports it as `unavailable` although the first answer
+  didn't; what the agent got is what the first send had, and a retry never sends it again.
 - `browser_locale`: optional, the browser's language, a tag of the same form as
   `PATCH /api/me`'s `locale`. The agent replies by default in the user's own pick of
   language, else this one, else the workspace's default ([i18n.md](i18n.md#the-agent-and-dictation));
@@ -5848,7 +5851,9 @@ these entries and their data unchanged. Older `pi.user` entries remain readable.
 A link to another of the caller's conversations in the message, `/w/<workspace>/conversations/<id>`
 (relative, or absolute on the server's public URL: another host, scheme, port or a login in front
 of the host doesn't count, and neither does a link that is only in another site's address, such as
-its query; with no public URL only relative links do), gives the agent that
+its query; an absolute link is the whole word, after at most an opening bracket, quote or
+Markdown link's `](`, so one inside another scheme's address does not count either; with no public
+URL only relative links do), gives the agent that
 conversation's text with the message, so it can continue from there.
 
 - Only links to the same workspace count, at most three different conversations (the first three

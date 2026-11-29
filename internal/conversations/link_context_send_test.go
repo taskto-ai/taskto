@@ -1,13 +1,12 @@
 package conversations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
@@ -93,6 +92,7 @@ func TestAForeignURLCarryingAConversationPathAttachesNothing(t *testing.T) {
 			for _, typed := range []string{
 				fmt.Sprintf("see https://other.example/?next=(%s)", l.link(earlier.ID)),
 				fmt.Sprintf("see https://other.example/x?u=%s", l.link(earlier.ID)),
+				fmt.Sprintf("see ftp://other.example/?next=https://taskto.example%s", l.link(earlier.ID)),
 			} {
 				reply := l.send(owner, current, typed)
 				if in := l.lastInput(current); strings.Contains(in.Content, "must not attach") || len(entryOf(t, in).Attached) != 0 || len(reply.Skipped) != 0 {
@@ -125,90 +125,105 @@ func TestAnOversizedFinalLineIsCutAtACharacterAndMarkedNeverKeptAsWhole(t *testi
 	}
 }
 
-func TestARetriedSubmissionReportsTheSkipsOfTheFirstOne(t *testing.T) {
+func TestARetryReportsTheSkipsThatAreTrueWhenItIsAnswered(t *testing.T) {
 	l, owner := newLinkEnv(t)
 	earlier := l.withTranscript(owner, "Earlier", "a line of the earlier one")
 	current := owner.create(l.ws, nil)
 	body := map[string]any{"content": "from " + l.link(earlier.ID), "request_id": "send-1"}
+	url := path(l.ws, fmt.Sprintf("/%d/messages", current.ID))
+
+	first := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, url, body))
 	l.rt.mu.Lock()
 	l.rt.messagesErr = errors.New("the runtime is down")
 	l.rt.mu.Unlock()
+	again := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, url, body))
 
-	first := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", current.ID)), body))
-	l.rt.mu.Lock()
-	l.rt.messagesErr = nil
-	l.rt.mu.Unlock()
-	again := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", current.ID)), body))
-
-	if fmt.Sprint(first.Skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "unavailable"}}) {
-		t.Fatalf("the first reply skipped %+v, want unavailable", first.Skipped)
+	if len(first.Skipped) != 0 {
+		t.Fatalf("the first reply skipped %+v, want nothing", first.Skipped)
 	}
-	if again.SubmissionID != first.SubmissionID || fmt.Sprint(again.Skipped) != fmt.Sprint(first.Skipped) {
-		t.Fatalf("the retry answered %+v, want the first answer %+v", again, first)
+	if again.SubmissionID != first.SubmissionID || fmt.Sprint(again.Skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "unavailable"}}) {
+		t.Fatalf("the retry answered %+v, want the first submission and the skips true now (unavailable)", again)
 	}
 	if n := l.inputsTo(current); n != 1 {
 		t.Fatalf("the agent runtime got %d messages, want 1", n)
 	}
 }
 
-func TestARetryUnderAnotherRequestIDOrConversationIsNotTheFirstAnswer(t *testing.T) {
+func TestARetryNeedsTheAgentRuntimeLikeAnySend(t *testing.T) {
 	l, owner := newLinkEnv(t)
 	earlier := l.withTranscript(owner, "Earlier", "a line of the earlier one")
 	current := owner.create(l.ws, nil)
-	other := owner.create(l.ws, nil)
-	content := "from " + l.link(earlier.ID)
-	l.rt.mu.Lock()
-	l.rt.messagesErr = errors.New("the runtime is down")
-	l.rt.mu.Unlock()
-	owner.expect(http.StatusAccepted, http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", current.ID)), map[string]any{"content": content, "request_id": "send-1"})
-	l.rt.mu.Lock()
-	l.rt.messagesErr = nil
-	l.rt.mu.Unlock()
+	body := map[string]any{"content": "from " + l.link(earlier.ID), "request_id": "send-1"}
+	url := path(l.ws, fmt.Sprintf("/%d/messages", current.ID))
+	first := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, url, body))
 
-	for name, c := range map[string]struct {
-		conv Conversation
-		id   string
-	}{"another request": {current, "send-2"}, "another conversation": {other, "send-1"}} {
-		reply := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", c.conv.ID)), map[string]any{"content": content, "request_id": c.id}))
-		if len(reply.Skipped) != 0 {
-			t.Fatalf("%s answered %+v, want a fresh answer with nothing skipped", name, reply)
-		}
+	l.svc.agent = func(context.Context) (Runtime, error) { return nil, errors.New("not ready") }
+	down := owner.do(http.MethodPost, url, body)
+	l.svc.agent = func(context.Context) (Runtime, error) { return l.rt, nil }
+	up := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, url, body))
+
+	if down.Code != http.StatusServiceUnavailable || !strings.Contains(down.Body.String(), "agent_not_ready") {
+		t.Fatalf("a retry while the runtime was down = %d %s, want 503 agent_not_ready as for any send", down.Code, down.Body.String())
+	}
+	if up.SubmissionID != first.SubmissionID {
+		t.Fatalf("the retry after it came back answered %+v, want the first submission %d", up, first.SubmissionID)
 	}
 }
 
-func TestTwoSendsWithTheSameRequestIDAreAnsweredOneAfterTheOther(t *testing.T) {
+func TestARetryIsRefusedWhenTheConversationIsArchivedWhileItsLinksAreRead(t *testing.T) {
 	l, owner := newLinkEnv(t)
 	earlier := l.withTranscript(owner, "Earlier", "a line of the earlier one")
 	current := owner.create(l.ws, nil)
-	source := earlier.agentIDForTest(t, l.env)
 	body := map[string]any{"content": "from " + l.link(earlier.ID), "request_id": "send-1"}
-	var reads atomic.Int32
-	started, release := make(chan struct{}), make(chan struct{})
+	owner.expect(http.StatusAccepted, http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", current.ID)), body)
+	source := earlier.agentIDForTest(t, l.env)
 	l.rt.mu.Lock()
 	l.rt.onMessages = func(conv int64) {
-		if conv == source && reads.Add(1) == 1 {
-			close(started)
-			<-release
+		if conv != source {
+			return
+		}
+		if rec := owner.do(http.MethodPatch, path(l.ws, fmt.Sprintf("/%d", current.ID)), map[string]any{"archived": true}); rec.Code != http.StatusOK {
+			t.Errorf("archiving = %d %s", rec.Code, rec.Body.String())
 		}
 	}
 	l.rt.mu.Unlock()
-	retrying := *owner
 
-	firstDone, secondDone := make(chan *httpResult, 1), make(chan *httpResult, 1)
-	go func() { firstDone <- l.post(owner, current, body) }()
-	<-started
-	go func() { secondDone <- l.post(&retrying, current, body) }()
-	time.Sleep(200 * time.Millisecond)
-	close(release)
-	first, second := <-firstDone, <-secondDone
+	res := l.post(owner, current, body)
 
-	if first.code != http.StatusAccepted || *first != *second {
-		t.Fatalf("the sends answered %+v and %+v, want the same 202 twice", first, second)
+	if res.code != http.StatusConflict || !strings.Contains(res.body, "conversation_archived") {
+		t.Fatalf("the retry = %d %s, want 409 conversation_archived", res.code, res.body)
 	}
-	if n := reads.Load(); n != 1 {
-		t.Fatalf("the linked conversation was read %d times, want once: the retry must wait for the first send and take its answer", n)
+}
+
+func TestAStaleSendCannotAnswerARequestInAReplacementConversation(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	member := l.invite(owner, l.ws, "member@example.com")
+	earlier := l.withTranscript(owner, "Earlier", "a line of the earlier one")
+	leaving := member.create(l.ws, nil)
+	body := map[string]any{"content": "from " + l.link(earlier.ID), "request_id": "send-1"}
+	var replacement Conversation
+	l.rt.mu.Lock()
+	l.rt.onSubmit = func() {
+		l.rt.mu.Lock()
+		l.rt.onSubmit = nil
+		l.rt.mu.Unlock()
+		if _, err := DeleteOwned(context.Background(), l.db, member.id); err != nil {
+			t.Error(err)
+		}
+		replacement = owner.create(l.ws, nil)
 	}
-	if n := l.inputsTo(current); n != 1 {
-		t.Fatalf("the agent runtime got %d messages, want 1", n)
+	l.rt.mu.Unlock()
+
+	l.post(member, leaving, body)
+	if replacement.ID != leaving.ID {
+		t.Fatalf("the replacement conversation got ID %d, want the reused %d", replacement.ID, leaving.ID)
+	}
+	reply := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, path(l.ws, fmt.Sprintf("/%d/messages", replacement.ID)), map[string]any{"content": "a plain message", "request_id": "send-1"}))
+
+	if len(reply.Skipped) != 0 {
+		t.Fatalf("the replacement's send answered %+v: it got the skips of another person's send", reply)
+	}
+	if n := l.inputsTo(replacement); n != 1 {
+		t.Fatalf("the replacement's runtime got %d messages, want 1: its send was taken for a retry", n)
 	}
 }

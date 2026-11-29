@@ -13,7 +13,7 @@ const maxLinked = 3
 var (
 	relativeLink = regexp.MustCompile(`(?:^|[(<\["'])/w/(\d+)/conversations/(\d+)\b`)
 	linkPath     = regexp.MustCompile(`^/w/(\d+)/conversations/(\d+)\b`)
-	schemeStart  = regexp.MustCompile(`(?i)https?://`)
+	absoluteLink = regexp.MustCompile(`(?i)^(?:\[[^\]]*\]\(|[(<\["']*)(https?://.*)$`)
 )
 
 func originOf(raw string) string {
@@ -29,8 +29,8 @@ func (s *Service) SetPublicURL(raw string) { s.origin = originOf(raw) }
 func (s *Service) candidates(content string) [][2]string {
 	var found [][2]string
 	for _, word := range strings.Fields(content) {
-		if at := schemeStart.FindStringIndex(word); at != nil {
-			if m := s.absoluteLink(word[at[0]:]); m != nil {
+		if strings.Contains(word, "://") {
+			if m := s.absoluteIn(word); m != nil {
 				found = append(found, [2]string{m[1], m[2]})
 			}
 			continue
@@ -42,9 +42,14 @@ func (s *Service) candidates(content string) [][2]string {
 	return found
 }
 
-func (s *Service) absoluteLink(raw string) []string {
+func (s *Service) absoluteIn(word string) []string {
+	start := absoluteLink.FindStringSubmatch(word)
+	if start == nil || s.origin == "" {
+		return nil
+	}
+	raw := start[1]
 	u, err := url.Parse(raw)
-	if err != nil || s.origin == "" || originOf(raw) != s.origin {
+	if err != nil || originOf(raw) != s.origin {
 		return nil
 	}
 	return linkPath.FindStringSubmatch(u.Path)
