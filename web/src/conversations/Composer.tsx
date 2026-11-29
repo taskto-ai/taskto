@@ -114,7 +114,7 @@ export function Composer({
     const draft = text
     const sentAs = mode
     pendingId.current ??= requestId()
-    const readBack = leadingAgent(content) ? onSwitching?.() : undefined
+    const readBack = !noting && leadingAgent(content) ? onSwitching?.() : undefined
     setBusy(true)
     setError(null)
     try {
@@ -134,6 +134,7 @@ export function Composer({
       setDrafts((all) => (all[sentAs] === draft ? { ...all, [sentAs]: '' } : all))
       onSent()
     } catch (err) {
+      readBack?.()
       setError(errorText(err))
     } finally {
       setBusy(false)
