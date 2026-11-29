@@ -38,6 +38,7 @@ type Options struct {
 	Now         func() time.Time
 	After       func(d time.Duration, f func()) (stop func())
 	BeforeApply func(path string)
+	AfterRead   func(path string)
 }
 
 type Snapshot struct {
@@ -132,6 +133,9 @@ func (s *Service) load(ctx context.Context, sp access.Space, k key) (*board, err
 	doc, err := s.kb.Read(ctx, sp, k.path, "")
 	if err != nil {
 		return nil, err
+	}
+	if s.opts.AfterRead != nil {
+		s.opts.AfterRead(k.path)
 	}
 	state, err := shapes.Parse(doc.Content)
 	if err != nil {
