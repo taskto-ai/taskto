@@ -299,7 +299,7 @@ func TestAnAccountRecordWhoseSyncFailedIsNotUsedUntilASyncSucceeds(t *testing.T)
 	w := newLegacyWorker(t)
 	a := AccountForTest(1)
 	broken := errors.New("input/output error")
-	failOn(t, "sync", w.accountsDir(), broken)
+	failSyncOfRecordsOnceWritten(t, w, a.Identity, broken)
 	if _, err := w.resolve(a, true); !errors.Is(err, broken) {
 		t.Fatalf("fixture: the first resolve = %v, want the sync's error", err)
 	}
