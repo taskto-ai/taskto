@@ -147,7 +147,7 @@ scenario('bold and italic leave marks the preview reads', async (s) => {
   assert.equal(await preview.locator('em').textContent(), 'din')
 })
 
-scenario('formatting a record saved with Windows line breaks stores the text box value', async (s) => {
+scenario('formatting a record saved with Windows line breaks keeps them', async (s) => {
   const { page, context } = s
   await setUp(s)
   const app = await publish(context)
@@ -167,7 +167,7 @@ scenario('formatting a record saved with Windows line breaks stores the text box
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/actions') && r.ok()),
     page.getByRole('button', { name: 'Save changes' }).click(),
   ])
-  assert.deepEqual(await notes(context, app), ['**one**\n**two**\nthree'])
+  assert.deepEqual(await notes(context, app), ['**one**\r\n**two**\r\nthree'])
 })
 
 scenario(
@@ -214,7 +214,7 @@ const saveChanges = (page) =>
     page.getByRole('button', { name: 'Save changes' }).click(),
   ])
 
-scenario('changing a checklist to bullets changes the prefixes and stores the text box value', async (s) => {
+scenario('changing a checklist to bullets over Windows line breaks changes the prefixes and keeps them', async (s) => {
   const { page, context } = s
   const { app, box } = await openRecord(s, '- [ ] one\r\n- [ ] two', /one/)
   await box.focus()
@@ -222,13 +222,13 @@ scenario('changing a checklist to bullets changes the prefixes and stores the te
   await page.getByRole('button', { name: 'Bulleted list' }).click()
   assert.equal(await box.inputValue(), '- one\n- two')
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['- one\n- two'])
+  assert.deepEqual(await notes(context, app), ['- one\r\n- two'])
   await page.getByRole('button', { name: 'Checklist' }).click()
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['- [ ] one\n- [ ] two'])
+  assert.deepEqual(await notes(context, app), ['- [ ] one\r\n- [ ] two'])
 })
 
-scenario('undo and redo of a toolbar edit over Windows line breaks store the text box value', async (s) => {
+scenario('undo and redo of a toolbar edit over Windows line breaks bring back the stored text', async (s) => {
   const { page, context } = s
   const { app, box } = await openRecord(s, 'one\r\ntwo', /one/)
   await box.focus()
@@ -239,12 +239,87 @@ scenario('undo and redo of a toolbar edit over Windows line breaks store the tex
   await page.keyboard.press('ControlOrMeta+z')
   assert.equal(await box.inputValue(), 'one\ntwo')
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['one\ntwo'])
+  assert.deepEqual(await notes(context, app), ['one\r\ntwo'])
   await page.keyboard.press('ControlOrMeta+Shift+z')
   assert.equal(await box.inputValue(), '**one**\n**two**')
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['**one**\n**two**'])
+  assert.deepEqual(await notes(context, app), ['**one**\r\n**two**'])
 })
+
+scenario(
+  'typing in the middle of a record saved with Windows line breaks keeps the caret and the breaks',
+  async (s) => {
+    const { page, context } = s
+    const { app, box } = await openRecord(s, 'one\r\ntwo', /one/)
+    await box.focus()
+    await box.evaluate((el) => el.setSelectionRange(1, 1))
+    await page.keyboard.type('XYZ')
+    assert.equal(await box.inputValue(), 'oXYZne\ntwo')
+    assert.equal(await box.evaluate((el) => el.selectionStart), 4)
+    await box.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('x')
+    await page.keyboard.press('Backspace')
+    assert.equal(await box.inputValue(), 'oXYZne\ntwo\n')
+    await page.keyboard.type('!')
+    await saveChanges(page)
+    assert.deepEqual(await notes(context, app), ['oXYZne\r\ntwo\r\n!'])
+  },
+)
+
+scenario('four-byte characters around a new line keep the Windows breaks', async (s) => {
+  const { page, context } = s
+  const { app, box } = await openRecord(s, '\u{1F600}\r\n\u{1F600}', /\u{1F600}/u)
+  await box.focus()
+  await box.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
+  await page.keyboard.type('end')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('\u{1F680}')
+  assert.equal(await box.inputValue(), '\u{1F600}\n\u{1F600}end\n\u{1F680}')
+  await saveChanges(page)
+  assert.deepEqual(await notes(context, app), ['\u{1F600}\r\n\u{1F600}end\r\n\u{1F680}'])
+})
+
+scenario('undo of a paste, then undo of Bold, ends on the stored text with its Windows breaks', async (s) => {
+  const { page, context } = s
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const { app, box } = await openRecord(s, 'one\r\ntwo', /one/)
+  await box.focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.getByRole('button', { name: 'Bold' }).click()
+  await page.evaluate((text) => navigator.clipboard.writeText(text), 'x\ny')
+  await box.focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+v')
+  assert.equal(await box.inputValue(), 'x\ny')
+  await page.keyboard.press('ControlOrMeta+z')
+  assert.equal(await box.inputValue(), '**one**\n**two**')
+  await page.keyboard.press('ControlOrMeta+z')
+  assert.equal(await box.inputValue(), 'one\ntwo')
+  await saveChanges(page)
+  assert.deepEqual(await notes(context, app), ['one\r\ntwo'])
+})
+
+scenario(
+  'a paste of the same visible text, then a dictation, keeps the Windows breaks around the dictation',
+  async (s) => {
+    const { page, context } = s
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    const { app, box } = await openRecord(s, 'one\r\ntwo\r\nthree', /one/)
+    await page.evaluate((text) => navigator.clipboard.writeText(text), 'one\ntwo\nthree')
+    await box.focus()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('ControlOrMeta+v')
+    assert.equal(await box.inputValue(), 'one\ntwo\nthree')
+    await box.evaluate((el) => {
+      el.setSelectionRange(3, 3)
+      document.execCommand('insertText', false, ' spoken')
+    })
+    assert.equal(await box.inputValue(), 'one spoken\ntwo\nthree')
+    await saveChanges(page)
+    assert.deepEqual(await notes(context, app), ['one spoken\r\ntwo\r\nthree'])
+  },
+)
 
 scenario('italic over lines that use both markers takes the marks off instead of nesting them', async (s) => {
   const { page, context } = s

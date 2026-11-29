@@ -10,6 +10,7 @@ import {
   CHECKLIST_PREFIX,
   type Edit,
   HEADING_PREFIX,
+  keepBreaks,
   LIST_PREFIX,
   link,
   prefixLines,
@@ -156,7 +157,7 @@ export function MarkdownField({
             rows={8}
             className="ui-app-markdown-textarea"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => onChange(keepBreaks(value, e.target.value, maxLength))}
             onKeyDown={shortcut}
           />
         </Field>

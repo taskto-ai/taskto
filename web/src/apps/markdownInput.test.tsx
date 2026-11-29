@@ -324,95 +324,172 @@ test('the scan for dictation hosts finds the input in a page that has no app aro
   root.remove()
 })
 
-test('a value stored with Windows line breaks shows as the text box shows it and is stored as the text box has it once edited', () => {
+test('a value stored with Windows line breaks shows as the text box shows it and keeps them once edited', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
   expect(box().value).toBe('one\ntwo\nthree')
   select(box(), 4, 7)
   fireEvent.click(screen.getByRole('button', { name: 'Bold' }))
-  expect(seen).toHaveBeenLastCalledWith('one\n**two**\nthree')
+  expect(seen).toHaveBeenLastCalledWith('one\r\n**two**\r\nthree')
+  expect(box().value).toBe('one\n**two**\nthree')
   expect(box().value.slice(box().selectionStart, box().selectionEnd)).toBe('two')
 })
 
 test.each([
-  ['Bold', '**one**\n**two**\nthree'],
-  ['Italic', '_one_\n_two_\nthree'],
-  ['Heading', '### one\n### two\nthree'],
-  ['Bulleted list', '- one\n- two\nthree'],
-  ['Checklist', '- [ ] one\n- [ ] two\nthree'],
-])('%s over several lines stores exactly the text box value', (name, stored) => {
+  ['Bold', '**one**\r\n**two**\r\nthree'],
+  ['Italic', '_one_\r\n_two_\r\nthree'],
+  ['Heading', '### one\r\n### two\r\nthree'],
+  ['Bulleted list', '- one\r\n- two\r\nthree'],
+  ['Checklist', '- [ ] one\r\n- [ ] two\r\nthree'],
+])('%s over several lines of a Windows-break value stores every break as one', (name, stored) => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
   select(box(), 0, 7)
   fireEvent.click(screen.getByRole('button', { name }))
   expect(seen).toHaveBeenLastCalledWith(stored)
-  expect(seen).toHaveBeenLastCalledWith(box().value)
+  expect(box().value).toBe(stored.replaceAll('\r\n', '\n'))
 })
 
-test('typing stores exactly the text box value', () => {
+test('typing, a new line and a value that ends in a line break keep the Windows breaks', () => {
   const seen = vi.fn()
-  render(<Harness start={'one\r\ntwo'} seen={seen} />)
-  fireEvent.change(box(), { target: { value: 'one\ntwo!' } })
-  expect(seen).toHaveBeenLastCalledWith('one\ntwo!')
+  render(<Harness start={'one\r\ntwo\r\n'} seen={seen} />)
+  expect(box().value).toBe('one\ntwo\n')
+  fireEvent.change(box(), { target: { value: 'one\ntwo\n!' } })
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo\r\n!')
+  fireEvent.change(box(), { target: { value: 'one\ntwo\n!\n' } })
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo\r\n!\r\n')
+  fireEvent.change(box(), { target: { value: 'one\ntwo\n' } })
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo\r\n')
+})
+
+test.each([
+  ['a value with Windows and plain breaks', 'one\r\ntwo\nthree'],
+  ['a value with a lone carriage return', 'one\r\ntwo\rthree'],
+  ['a value with plain breaks', 'one\ntwo\nthree'],
+  ['a value with no break', 'one two three'],
+])('%s is stored as the text box has it once edited', (_name, start) => {
+  const seen = vi.fn()
+  render(<Harness start={start} seen={seen} />)
+  const shown = box().value
+  fireEvent.change(box(), { target: { value: `${shown}!` } })
+  expect(seen).toHaveBeenLastCalledWith(`${shown}!`)
   expect(seen).toHaveBeenLastCalledWith(box().value)
 })
 
 test.each([
-  ['insertFromPaste', 'oneX\ntwoY'],
-  ['insertFromPaste', 'new\ntext'],
-  ['insertFromPaste', 'one\ntwo\nmore'],
-  ['insertFromDrop', 'oneX\ntwoY'],
-  ['insertText', 'one\ntwo!'],
-  ['insertReplacementText', 'x\ny'],
-])(
-  '%s of %j over all of a text stored with Windows line breaks stores exactly the text box value',
-  (inputType, pasted) => {
-    const seen = vi.fn()
-    render(<Harness start={'one\r\ntwo'} seen={seen} />)
-    browserEdit(box(), inputType, pasted, 0, box().value.length)
-    expect(seen).toHaveBeenLastCalledWith(pasted)
-    expect(seen).toHaveBeenLastCalledWith(box().value)
-  },
-)
+  ['insertFromPaste', 'new\ntext', 'new\r\ntext'],
+  ['insertFromDrop', 'oneX\ntwoY', 'oneX\r\ntwoY'],
+  ['insertText', 'one\ntwo!', 'one\r\ntwo!'],
+  ['insertReplacementText', 'x\ny', 'x\r\ny'],
+])('%s of %j over a Windows-break value stores its breaks as Windows ones too', (inputType, pasted, stored) => {
+  const seen = vi.fn()
+  render(<Harness start={'one\r\ntwo'} seen={seen} />)
+  browserEdit(box(), inputType, pasted, 0, box().value.length)
+  expect(seen).toHaveBeenLastCalledWith(stored)
+  expect(box().value).toBe(pasted)
+})
 
-test('a paste over part of a text stores exactly the text box value', () => {
+test('a paste over part of a Windows-break value keeps the breaks it did not touch', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
   browserEdit(box(), 'insertFromPaste', 'x\ny', 4, 7)
-  expect(seen).toHaveBeenLastCalledWith('one\nx\ny\nthree')
-  expect(seen).toHaveBeenLastCalledWith(box().value)
+  expect(seen).toHaveBeenLastCalledWith('one\r\nx\r\ny\r\nthree')
 })
 
-test('a paste of 500 characters counts 500 and is saved whole', async () => {
+function withDraft(notes: string, maxLength: number) {
   const acted = vi.fn(async () => [])
-  const pasted = `${'a'.repeat(496)}\nbbb`
-  render(
+  const loaded = structuredClone(messages({}, maxLength)) as { updateDataModel?: { value: { draft: unknown } } }[]
+  const model = loaded.find((m) => m.updateDataModel)
+  if (model?.updateDataModel) model.updateDataModel.value.draft = { notes }
+  const view = (
     <AppView
       surfaceId="app-9"
       label="Meeting"
       release={release}
-      transport={{ load: async () => structuredClone(messages({}, 500)), act: acted, files }}
-    />,
+      transport={{ load: async () => loaded, act: acted, files }}
+    />
   )
-  const field = (await screen.findByLabelText('Notes')) as HTMLTextAreaElement
-  browserEdit(field, 'insertFromPaste', pasted, 0, field.value.length)
-  expect(await screen.findByText('500 of 500')).toBeTruthy()
+  return { acted, view }
+}
+
+const savedNotes = async (acted: ReturnType<typeof vi.fn>) => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(acted).toHaveBeenCalledTimes(1))
   const sent = (acted.mock.calls[0] as unknown as [{ context: Record<string, unknown> }])[0]
-  expect(sent.context.notes).toBe(pasted)
+  return sent.context.notes
+}
+
+test('a paste of 500 characters over a Windows-break value counts 500 and is saved whole', async () => {
+  const { acted, view } = withDraft(`${'a'.repeat(497)}\r\nb`, 500)
+  render(view)
+  const field = (await screen.findByLabelText('Notes')) as HTMLTextAreaElement
+  expect(field.value).toBe(`${'a'.repeat(497)}\nb`)
+  const pasted = `${'c'.repeat(498)}\nd`
+  browserEdit(field, 'insertFromPaste', pasted, 0, field.value.length)
+  expect(await screen.findByText('500 of 500')).toBeTruthy()
+  expect(await savedNotes(acted)).toBe(pasted)
 })
 
-test('undo and redo store exactly the text box value', () => {
+test('typing keeps the Windows breaks while they fit and drops them, not the typing, when they would not', async () => {
+  const { acted, view } = withDraft('ab\r\ncd\r\ne', 10)
+  render(view)
+  const field = (await screen.findByLabelText('Notes')) as HTMLTextAreaElement
+  browserEdit(field, 'insertText', 'f', 7, 7)
+  expect(await screen.findByText('10 of 10')).toBeTruthy()
+  browserEdit(field, 'insertText', 'g', 8, 8)
+  expect(await screen.findByText('9 of 10')).toBeTruthy()
+  expect(await savedNotes(acted)).toBe('ab\ncd\nefg')
+})
+
+test('four-byte characters and a closing line break count one each in the limit that keeps the Windows breaks', async () => {
+  const { acted, view } = withDraft('\u{1F600}\r\n\u{1F600}\r\n', 7)
+  render(view)
+  const field = (await screen.findByLabelText('Notes')) as HTMLTextAreaElement
+  expect(field.value).toBe('\u{1F600}\n\u{1F600}\n')
+  browserEdit(field, 'insertText', '\u{1F600}', field.value.length, field.value.length)
+  expect(await screen.findByText('7 of 7')).toBeTruthy()
+  expect(await savedNotes(acted)).toBe('\u{1F600}\r\n\u{1F600}\r\n\u{1F600}')
+})
+
+test('undoing a toolbar edit of a Windows-break value brings back the stored text exactly', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo'} seen={seen} />)
   select(box(), 0, box().value.length)
   fireEvent.click(screen.getByRole('button', { name: 'Bold' }))
-  expect(seen).toHaveBeenLastCalledWith('**one**\n**two**')
+  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
   browserHistory(box(), 'historyUndo', 'one\ntwo')
-  expect(seen).toHaveBeenLastCalledWith('one\ntwo')
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo')
   browserHistory(box(), 'historyRedo', '**one**\n**two**')
-  expect(seen).toHaveBeenLastCalledWith('**one**\n**two**')
+  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
+})
+
+test('undoing a paste and then a toolbar edit of a Windows-break value ends on the stored text', () => {
+  const seen = vi.fn()
+  render(<Harness start={'one\r\ntwo'} seen={seen} />)
+  select(box(), 0, box().value.length)
+  fireEvent.click(screen.getByRole('button', { name: 'Bold' }))
+  browserEdit(box(), 'insertFromPaste', 'x\ny', 0, box().value.length)
+  expect(seen).toHaveBeenLastCalledWith('x\r\ny')
+  browserHistory(box(), 'historyUndo', '**one**\n**two**')
+  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
+  browserHistory(box(), 'historyUndo', 'one\ntwo')
+  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo')
+})
+
+test('a dictation after a paste of the same visible text still keeps the Windows breaks around it', () => {
+  const seen = vi.fn()
+  render(<Harness start={'one\r\ntwo'} seen={seen} />)
+  browserEdit(box(), 'insertFromPaste', 'one\ntwo', 0, box().value.length)
+  expect(seen).not.toHaveBeenCalled()
+  const el = box()
+  el.focus()
+  el.setSelectionRange(3, 3)
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+  set?.call(el, 'one spoken\ntwo')
+  act(() => {
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ' spoken' }))
+  })
+  expect(seen).toHaveBeenLastCalledWith('one spoken\r\ntwo')
 })
 
 test('italic over lines that use both markers takes them off, and a second press puts one layer back', () => {
@@ -426,7 +503,7 @@ test('italic over lines that use both markers takes them off, and a second press
   expect(box().value).toBe('_one_\n_two_')
 })
 
-test('the counter still counts a Windows line break as the two characters the server stores', () => {
+test('the counter counts a Windows line break as the two characters the server stores', () => {
   render(<Harness start={`${'a\r\n'.repeat(30)}`} maxLength={100} />)
   expect(screen.getByText('90 of 100')).toBeTruthy()
 })
