@@ -34,11 +34,6 @@ function lastWorkspace(): number | null {
   }
 }
 
-function focusPane(main: HTMLElement | null) {
-  const pane = main?.querySelector<HTMLElement>('[data-place][data-focused="true"]')
-  ;(pane ?? main)?.focus({ preventScroll: true })
-}
-
 function homeWorkspace(me: Me): Workspace | undefined {
   return me.workspaces.find((w) => w.id === lastWorkspace()) ?? me.workspaces[0]
 }
@@ -162,7 +157,7 @@ function Frame({
   }, [shownPage])
   useEffect(() => {
     if (drawer || !focusPage.current) return
-    focusPane(main.current)
+    main.current?.focus({ preventScroll: true })
     if (followedFrom.current !== null && followedFrom.current === shownPage) return
     focusPage.current = false
     followedFrom.current = null
@@ -202,7 +197,7 @@ function Frame({
   const desk = deskMode && !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
-      <Button className="ui-shell-skip" onClick={() => focusPane(main.current)}>
+      <Button className="ui-shell-skip" onClick={() => main.current?.focus()}>
         {t('shell.skipToContent')}
       </Button>
       <PhoneBar drawer={drawer} onToggle={() => setDrawer((d) => !d)} menuButton={menuButton} t={t} />

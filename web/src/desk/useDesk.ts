@@ -25,6 +25,7 @@ export function useDesk(workspace: number, path: string): DeskState {
   const isLoaded = useRef(false)
   const version = useRef(0)
   const dirty = useRef(false)
+  const held = useRef(false)
   const inflight = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
@@ -36,50 +37,50 @@ export function useDesk(workspace: number, path: string): DeskState {
     setLayout(next)
   }, [])
 
+  const ok = useCallback(() => alive.current && same(), [same])
+
   const flush = useCallback(
     (keepalive: boolean) => {
       clearTimeout(timer.current)
-      if (!dirty.current || (inflight.current > 0 && !keepalive) || !same()) return
-      const ahead = inflight.current++
+      if (!dirty.current || held.current || (inflight.current > 0 && !keepalive) || !same()) return
+      const body = { version: version.current + inflight.current, layout: storable(latest.current) }
+      inflight.current += 1
       dirty.current = false
-      let refused = false
-      api<DeskReply>(`${base}/layout`, {
-        method: 'PUT',
-        body: { version: version.current + ahead, layout: storable(latest.current) },
-        keepalive,
-      })
+      let retry = true
+      api<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
         .then((saved) => {
-          if (!same()) return
-          version.current = saved.version
+          if (same()) version.current = Math.max(version.current, saved.version)
         })
         .catch((e: unknown) => {
           if (!same()) return
           if (e instanceof ApiError && e.code === 'desk_changed') {
             const current = (e.body as DeskChanged).current
-            version.current = current.version
-            const theirs = readLayout(current.layout, workspace)
+            version.current = Math.max(version.current, current.version)
             dirty.current = true
-            if (!theirs) return
-            refused = true
+            const theirs = readLayout(current.layout, workspace)
+            if (inflight.current > 1 || !theirs) return
+            held.current = true
+            if (!ok()) return
             beforeLeaving(() => {
-              if (!same()) return
+              if (!ok()) return
               show(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
               dirty.current = false
+              held.current = false
             })
             return
           }
-          refused = true
+          retry = false
           dirty.current = true
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })
         })
         .finally(() => {
           inflight.current -= 1
-          if (!same() || !dirty.current || refused) return
+          if (!same() || !dirty.current || !retry || held.current) return
           if (alive.current) timer.current = setTimeout(() => flushRef.current(false), SAVE_DELAY_MS)
           else flushRef.current(false)
         })
     },
-    [base, path, same, show, workspace],
+    [base, ok, path, same, show, workspace],
   )
   flushRef.current = flush
 
@@ -88,7 +89,7 @@ export function useDesk(workspace: number, path: string): DeskState {
     const controller = new AbortController()
     api<DeskReply>(base, { signal: controller.signal })
       .then((desk) => {
-        if (!alive.current || !same()) return
+        if (!ok()) return
         version.current = desk.version
         const saved = readLayout(desk.layout, workspace)
         if (saved?.root) show(saved)
@@ -96,7 +97,7 @@ export function useDesk(workspace: number, path: string): DeskState {
         setReady(true)
       })
       .catch((e: unknown) => {
-        if (!alive.current || !same() || controller.signal.aborted) return
+        if (!ok() || controller.signal.aborted) return
         setReady(true)
         if (e instanceof ApiError || e instanceof TypeError) {
           toast({ tone: 'danger', message: say.current('desk.loadFailed') })
@@ -112,7 +113,7 @@ export function useDesk(workspace: number, path: string): DeskState {
       clearTimeout(timer.current)
       isLoaded.current = false
     }
-  }, [base, same, show, workspace])
+  }, [base, ok, show, workspace])
 
   const change = useCallback(
     (fn: (l: Layout) => Change): Reason | undefined => {

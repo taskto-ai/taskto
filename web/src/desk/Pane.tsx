@@ -68,6 +68,9 @@ export function Pane({
     [active.id, active.path, focused, change, setTitle],
   )
 
+  const take = (e: { target: EventTarget }) =>
+    !(e.target as Element).closest('dialog') && change((l) => focusGroup(l, group.group))
+
   return (
     <section
       className="desk-pane"
@@ -75,8 +78,8 @@ export function Pane({
       data-focused={focused}
       aria-label={titleOf(active.id, active.path)}
       tabIndex={-1}
-      onPointerDownCapture={() => change((l) => focusGroup(l, group.group))}
-      onFocusCapture={() => change((l) => focusGroup(l, group.group))}
+      onPointerDownCapture={take}
+      onFocusCapture={take}
     >
       <TabStrip
         group={group.group}
@@ -91,7 +94,7 @@ export function Pane({
           })
         }
         onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
-        onSplit={() => beforeLeaving(() => change((l) => splitGroup(l, group.group, 'inline-end', home)))}
+        onSplit={() => beforeLeaving(() => change((l) => splitGroup(l, group.group, home)))}
       />
       <div className="desk-panel" role="tabpanel" id={panelDomId(group.group)} aria-labelledby={tabDomId(active.id)}>
         <PlaceContext.Provider value={place}>

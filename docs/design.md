@@ -625,27 +625,34 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
   link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
   exactly that path, which is activated and its pane focused; when that replaces the page another
-  pane shows, that page's guard is asked first, and while it waits the address stays on the focused
-  tab. Focusing another pane replaces the
-  address, so Back walks addresses, not focus. A page in the focused pane navigates through the
+  pane shows, that page's guard is asked, after the focused page's, before the address changes
+  (the router asks for both, so Back that is refused is undone as any refused Back is: the entry,
+  the address and the focus stay as they were). Focusing a pane replaces the
+  address, so Back walks addresses, not focus; focus that lands in a dialog of a pane, such as a
+  guard's own question, is not a focus of the pane. A page in the focused pane navigates through the
   router, so the leave guards ask; a page in another pane asks its own place's guard first, and so
   does closing a tab; replacing a pane's active page (another tab, a new tab) asks that page's guard,
   and splitting or closing a whole pane, which remounts the pages around it, asks every place's.
   Only the active tab of each pane is mounted.
 - **Saving.** `useDesk` draws no page until the desk has arrived (or failed to, when the address is
   shown as one pane), so no page of the desk is ever replaced by the saved layout. It saves 800 ms
-  after the last change, at once when the page is hidden (a `keepalive` request, one version ahead
-  when a save is still in flight), never before the desk has loaded and never after the session
-  changed. A refused save is said and sent again with the next change, never in a loop. When
-  another browser saved first, its layout and version are adopted only after every page's guard
-  agrees, and nothing is sent over it meanwhile; a layout that is empty is adopted as one pane.
-  Closing the desk of a workspace (a switch) sends its last change to that workspace and nothing to
-  the new one.
+  after the last change, never before the desk has loaded and never after the session changed, one
+  request at a time: a change made while a save is in flight waits for it. Each request carries the
+  version the server last confirmed, and a reply never takes the version back (a stale one is
+  ignored). The one exception is the page being hidden, which sends the newest layout at once, as a
+  `keepalive` request, one version ahead of one still in flight; if that reaches the server first
+  and is refused, it is sent again after the other. A refused save is said and sent again with the
+  next change, never in a loop. When another browser saved first, its version is kept, and its
+  layout is adopted only after every page's guard agrees; nothing is sent over it until then
+  (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
+  empty is adopted as one pane. Every reply is for the workspace and session its request was made
+  in and is ignored after either changed, except that closing the desk of a workspace (a switch)
+  sends its last change to that workspace and nothing to the new one.
 - **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
   on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
   widening their column; six panes fit the narrowest wide screen.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
-  among a pane's tabs (they are in the tab order for now), a button to split below, and moving tabs
+  among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
   by drag and drop come after this first part.
 
 ## The logo

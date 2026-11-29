@@ -61,7 +61,7 @@ test('a group takes at most 20 tabs, and the desk 60, and a refused open leaves 
   expect(refused.layout).toBe(l)
 
   let wide = single(p('home'))
-  for (let i = 1; i < MAX_GROUPS; i++) wide = splitGroup(wide, wide.focus, 'inline-end', p('home')).layout
+  for (let i = 1; i < MAX_GROUPS; i++) wide = splitGroup(wide, wide.focus, p('home')).layout
   for (const g of groupsOf(wide)) {
     for (let i = 1; i < MAX_TABS_PER_GROUP && tabCount(wide) < MAX_TABS; i++)
       wide = openTab(wide, g.group, p('apps')).layout
@@ -73,7 +73,7 @@ test('a group takes at most 20 tabs, and the desk 60, and a refused open leaves 
 test('splitting puts the new pane on the asked side, focuses it, and keeps the sizes valid', () => {
   const start = single(p('home'))
   const first = start.focus
-  const after = splitGroup(start, first, 'inline-end', p('boards')).layout
+  const after = splitGroup(start, first, p('boards')).layout
   const root = after.root as LayoutNode
   expect(isGroup(root)).toBe(false)
   if (!isGroup(root)) {
@@ -83,15 +83,11 @@ test('splitting puts the new pane on the asked side, focuses it, and keeps the s
   }
   expect(after.focus).not.toBe(first)
   expect(focusedTab(after)?.path).toBe(p('boards'))
-  const before = splitGroup(start, first, 'inline-start', p('boards')).layout
-  expect(paths(before)).toEqual([[p('boards')], [p('home')]])
-  const stacked = splitGroup(start, first, 'block-end', p('boards')).layout
-  expect((stacked.root as { split: string }).split).toBe('column')
 })
 
 test('splitting along the axis of the parent adds a sibling and halves the size of the one split', () => {
   const l = desk(row([0.4, 0.6], group('ga', ['ta', 'home']), group('gb', ['tb', 'boards'])), 'ga')
-  const next = splitGroup(l, 'gb', 'inline-end', p('apps')).layout
+  const next = splitGroup(l, 'gb', p('apps')).layout
   const root = next.root as { sizes: number[]; children: LayoutNode[] }
   expect(root.children).toHaveLength(3)
   expect(root.sizes[0]).toBe(0.4)
@@ -101,23 +97,26 @@ test('splitting along the axis of the parent adds a sibling and halves the size 
 
 test('a split refuses a seventh pane, a fifth sibling and a fourth level', () => {
   let l = single(p('home'))
-  for (let i = 1; i < MAX_GROUPS; i++) l = splitGroup(l, l.focus, 'inline-end', p('home')).layout
+  for (let i = 1; i < MAX_GROUPS; i++) l = splitGroup(l, l.focus, p('home')).layout
   expect(groupsOf(l)).toHaveLength(MAX_GROUPS)
-  const seventh = splitGroup(l, l.focus, 'inline-end', p('home'))
+  const seventh = splitGroup(l, l.focus, p('home'))
   expect(seventh.reason).toBe('too_many_groups')
   expect(seventh.layout).toBe(l)
 
   let siblings = single(p('home'))
-  for (let i = 1; i < MAX_CHILDREN; i++) siblings = splitGroup(siblings, siblings.focus, 'inline-end', p('home')).layout
+  for (let i = 1; i < MAX_CHILDREN; i++) siblings = splitGroup(siblings, siblings.focus, p('home')).layout
   expect((siblings.root as { children: LayoutNode[] }).children).toHaveLength(MAX_CHILDREN)
-  const fifth = splitGroup(siblings, siblings.focus, 'inline-end', p('home')).layout
+  const fifth = splitGroup(siblings, siblings.focus, p('home')).layout
   expect((fifth.root as { children: LayoutNode[] }).children).toHaveLength(MAX_CHILDREN)
   expect(groupsOf(fifth)).toHaveLength(MAX_CHILDREN + 1)
 
-  let deep = single(p('home'))
-  deep = splitGroup(deep, deep.focus, 'inline-end', p('home')).layout
-  deep = splitGroup(deep, deep.focus, 'block-end', p('home')).layout
-  expect(splitGroup(deep, deep.focus, 'inline-end', p('home')).reason).toBe('too_deep')
+  const column: LayoutNode = {
+    split: 'column',
+    sizes: [0.5, 0.5],
+    children: [group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])],
+  }
+  const deep = desk(row([0.5, 0.5], column, group('gc', ['tc', 'home'])), 'ga')
+  expect(splitGroup(deep, 'ga', p('home')).reason).toBe('too_deep')
 })
 
 test('closing the active tab activates its neighbour; closing another keeps the active one', () => {

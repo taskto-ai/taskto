@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
-import { askPlace, navigate, parseRoute, setFocusedPlace } from '../router'
+import { navigate, parseRoute, setFocusedPlace } from '../router'
 import { Loading } from '../shell/SectionPage'
 import { activate, findTabByPath, focusedTab, isGroup, type LayoutNode, navigateTab, tabCount } from './layout'
 import { type ChangeFn, Pane, type Titles } from './Pane'
@@ -75,9 +75,12 @@ export function Desk({
   })
 
   useEffect(() => {
-    setFocusedPlace(focusedId)
+    setFocusedPlace(focusedId, (at) => {
+      const found = findTabByPath(layout, at)
+      return found && found.covered !== found.tabId ? found.covered : null
+    })
     return () => setFocusedPlace(null)
-  }, [focusedId])
+  }, [focusedId, layout])
 
   useEffect(() => {
     const s = seen.current
@@ -90,13 +93,7 @@ export function Desk({
       s.focus = focusedPath
       if (path === focusedPath || focusedId === null) return
       const found = findTabByPath(layout, path)
-      const covers = found && found.covered !== found.tabId && found.covered !== focusedId ? found.covered : null
-      let agreed = false
-      askPlace(covers, () => {
-        agreed = true
-        change((l) => (found ? activate(l, found.tabId) : navigateTab(l, focusedId, path)))
-      })
-      if (!agreed) navigate(focusedPath, { replace: true })
+      change((l) => (found ? activate(l, found.tabId) : navigateTab(l, focusedId, path)))
       return
     }
     if (focusedPath !== s.focus) {

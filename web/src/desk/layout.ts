@@ -15,7 +15,6 @@ export type GroupNode = { group: string; active: string; tabs: Tab[] }
 export type SplitNode = { split: 'row' | 'column'; sizes: number[]; children: LayoutNode[] }
 export type LayoutNode = GroupNode | SplitNode
 export type Layout = { v: 1; focus: string; root: LayoutNode | null }
-export type Side = 'inline-start' | 'inline-end' | 'block-start' | 'block-end'
 export type Reason =
   | 'too_many_groups'
   | 'too_many_tabs'
@@ -124,15 +123,13 @@ export const storable = (l: Layout): Layout =>
     k === 'path' && new TextEncoder().encode(v).length > MAX_PATH_BYTES ? v.split('/').slice(0, 4).join('/') : v,
   )
 
-const emptyDesk: Layout = { v: 1, focus: '', root: null }
-
 function newGroup(l: Layout, path: string): GroupNode {
   const [group, tab] = freshIds(l, 2)
   return { group, active: tab, tabs: [{ id: tab, path }] }
 }
 
 export function single(path: string): Layout {
-  const g = newGroup(emptyDesk, path)
+  const g = newGroup({ v: 1, focus: '', root: null }, path)
   return { v: 1, focus: g.group, root: g }
 }
 
@@ -218,21 +215,17 @@ export function closeTab(l: Layout, tabId: string): Change {
   return commit(l, { ...l, focus, root })
 }
 
-export function splitGroup(l: Layout, groupId: string, side: Side, path: string): Change {
+export function splitGroup(l: Layout, groupId: string, path: string): Change {
   if (!groupsOf(l).some((g) => g.group === groupId)) return refuse(l, 'not_found')
-  const axis = side.startsWith('inline') ? 'row' : 'column'
-  const later = side.endsWith('end')
   const added = newGroup(l, path)
   const visit: Visit = (n) => {
     if (isGroup(n)) {
-      return n.group === groupId
-        ? { split: axis, sizes: [0.5, 0.5], children: later ? [n, added] : [added, n] }
-        : undefined
+      return n.group === groupId ? { split: 'row', sizes: [0.5, 0.5], children: [n, added] } : undefined
     }
     const at = n.children.findIndex((c) => isGroup(c) && c.group === groupId)
-    if (at < 0 || n.split !== axis || n.children.length >= MAX_CHILDREN) return undefined
+    if (at < 0 || n.split !== 'row' || n.children.length >= MAX_CHILDREN) return undefined
     const children = [...n.children]
-    children.splice(later ? at + 1 : at, 0, added)
+    children.splice(at + 1, 0, added)
     const sizes = [...n.sizes]
     sizes.splice(at, 1, n.sizes[at] / 2, n.sizes[at] / 2)
     return { ...n, children, sizes }

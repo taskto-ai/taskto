@@ -136,3 +136,254 @@ scenario('closing a tab from the keyboard leaves the focus on a tab, not on the 
   await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1)
   await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab')
 })
+
+const desk = '/api/workspaces/1/desks/main'
+const at = (name) => `/w/1/${name}`
+const group = (id, active, tabs) => ({
+  group: id,
+  active,
+  tabs: tabs.map(([tab, name]) => ({ id: tab, path: at(name) })),
+})
+const alone = (g) => ({ v: 1, focus: g.group, root: g })
+const side = (left, right) => ({
+  v: 1,
+  focus: left.group,
+  root: { split: 'row', sizes: [0.5, 0.5], children: [left, right] },
+})
+const place = (page, id) => page.locator(`[data-place="${id}"]`)
+const editor = (page) => page.getByLabel('Edit the document').getByLabel('Text')
+const asking = (page) => page.getByRole('alertdialog', { name: 'Discard your changes' })
+const nav = (page, name) => page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true })
+const pause = () => {
+  let release
+  const wait = new Promise((resolve) => {
+    release = resolve
+  })
+  return { wait, release }
+}
+
+async function seed(s, layout) {
+  await setUp(s)
+  const { spaces } = await api(s.context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((x) => x.kind === 'private')
+  await api(s.context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/draft.md`, { content: '# Saved version\n' })
+  const { version } = await api(s.context, 'GET', desk)
+  await api(s.context, 'PUT', `${desk}/layout`, { version, layout })
+}
+
+async function draft(page) {
+  await page.getByRole('button', { name: /^draft\.md/ }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await editor(page).fill('unsaved draft')
+}
+
+const answered = (page, status) =>
+  page.waitForResponse(
+    (r) => r.url().endsWith(`${desk}/layout`) && r.request().method() === 'PUT' && r.status() === status,
+  )
+
+scenario('a refused Back across panes leaves the address, the focus and the history entry as they were', async (s) => {
+  const { page } = s
+  await seed(
+    s,
+    side(
+      group('ga', 'ta', [['ta', 'home']]),
+      group('gb', 'tb', [
+        ['tb', 'knowledge'],
+        ['tc', 'settings'],
+      ]),
+    ),
+  )
+  await page.goto(at('home'))
+  await place(page, 'tb').waitFor()
+  await nav(page, 'Settings').click()
+  await place(page, 'tc').waitFor()
+  await nav(page, 'Knowledge base').click()
+  await place(page, 'tb').waitFor()
+  await draft(page)
+  await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
+  await page.waitForFunction(() => location.pathname === '/w/1/home')
+  const where = () =>
+    page.evaluate(() => ({
+      path: location.pathname,
+      entry: history.state.idx,
+      focused: document.querySelector('.desk-pane[data-focused="true"]').dataset.place,
+    }))
+  for (let round = 0; round < 2; round++) {
+    const before = await where()
+    await page.goBack()
+    await asking(page).waitFor()
+    await page.waitForFunction((path) => location.pathname === path, before.path)
+    assert.deepEqual(await where(), before)
+    await asking(page).getByRole('button', { name: 'Keep editing' }).click()
+    await asking(page).waitFor({ state: 'detached' })
+    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+  }
+  await page.goBack()
+  await asking(page)
+    .getByRole('button', { name: /^Discard/ })
+    .click()
+  await place(page, 'tc').waitFor()
+  await page.waitForFunction(() => location.pathname === '/w/1/settings')
+})
+
+scenario(
+  'a change queued behind a conflict is not saved over the other browser’s layout while the pages are asked',
+  async (s) => {
+    const { page, context } = s
+    await seed(
+      s,
+      alone(
+        group('ga', 'ta', [
+          ['ta', 'knowledge'],
+          ['tb', 'home'],
+          ['tc', 'boards'],
+        ]),
+      ),
+    )
+    await page.goto(at('knowledge'))
+    await place(page, 'ta').waitFor()
+    const { version } = await api(context, 'GET', desk)
+    const winner = await api(context, 'PUT', `${desk}/layout`, {
+      version,
+      layout: alone(group('ga', 'tb', [['tb', 'home']])),
+    })
+    const seen = pause()
+    const deliver = pause()
+    await page.route(
+      `**${desk}/layout`,
+      async (route) => {
+        const response = await route.fetch()
+        assert.equal(response.status(), 409)
+        seen.release()
+        await deliver.wait
+        await route.fulfill({ response })
+      },
+      { times: 1 },
+    )
+    await page.getByRole('button', { name: 'Close Home' }).click()
+    await seen.wait
+    await draft(page)
+    await page.getByRole('button', { name: 'Close Boards' }).click()
+    deliver.release()
+    await asking(page).waitFor()
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    assert.equal(await asking(page).count(), 1)
+    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+    assert.deepEqual(await api(context, 'GET', desk), winner)
+  },
+)
+
+scenario('the newest layout is saved when the page is hidden while an older save is still on its way', async (s) => {
+  const { page, context } = s
+  await seed(s, alone(group('ga', 'ta', [['ta', 'home']])))
+  await page.goto(at('home'))
+  await place(page, 'ta').waitFor()
+  const seen = pause()
+  const deliver = pause()
+  await page.route(
+    `**${desk}/layout`,
+    async (route) => {
+      seen.release()
+      await deliver.wait
+      await route.fulfill({ response: await route.fetch() })
+    },
+    { times: 1 },
+  )
+  await page.getByRole('button', { name: 'New tab' }).click()
+  await seen.wait
+  await page.getByRole('button', { name: 'New tab' }).click()
+  const refused = answered(page, 409)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+  await refused
+  deliver.release()
+  for (let i = 0; i < 40; i++) {
+    const saved = await api(context, 'GET', desk)
+    if (JSON.stringify(saved.layout).split('"path"').length - 1 === 3) return
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  assert.fail('the third tab never reached the server')
+})
+
+scenario('a reply of an older save that arrives after a newer one does not make the next save fail', async (s) => {
+  const { page, context } = s
+  await seed(s, alone(group('ga', 'ta', [['ta', 'home']])))
+  await page.goto(at('home'))
+  await place(page, 'ta').waitFor()
+  const seen = pause()
+  const deliver = pause()
+  await page.route(
+    `**${desk}/layout`,
+    async (route) => {
+      const response = await route.fetch()
+      seen.release()
+      await deliver.wait
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  await page.getByRole('button', { name: 'New tab' }).click()
+  await seen.wait
+  await page.getByRole('button', { name: 'New tab' }).click()
+  const newer = answered(page, 200)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+  const second = await (await newer).json()
+  const older = answered(page, 200)
+  deliver.release()
+  const first = await (await older).json()
+  assert.equal(second.version, first.version + 1)
+  const next = answered(page, 200)
+  await page.getByRole('button', { name: 'New tab' }).click()
+  assert.equal((await next).request().postDataJSON().version, second.version)
+  assert.equal(JSON.stringify((await api(context, 'GET', desk)).layout).split('"path"').length - 1, 4)
+})
+
+scenario('a conflict from the workspace that was left asks nothing in the one that was opened', async (s) => {
+  const { page, context } = s
+  await seed(
+    s,
+    alone(
+      group('ga', 'ta', [
+        ['ta', 'home'],
+        ['tb', 'boards'],
+      ]),
+    ),
+  )
+  const created = await api(context, 'POST', '/api/workspaces', { name: 'Second workspace' })
+  const other = created.workspace.id
+  const { spaces } = await api(context, 'GET', `/api/workspaces/${other}/spaces`)
+  const space = spaces.find((x) => x.kind === 'private')
+  await api(context, 'PUT', `/api/workspaces/${other}/spaces/${space.id}/docs/draft.md`, { content: '# Saved\n' })
+  await page.goto(at('home'))
+  await place(page, 'ta').waitFor()
+  const { version } = await api(context, 'GET', desk)
+  const winner = await api(context, 'PUT', `${desk}/layout`, {
+    version,
+    layout: alone(group('ga', 'tb', [['tb', 'boards']])),
+  })
+  const seen = pause()
+  const deliver = pause()
+  await page.route(
+    `**${desk}/layout`,
+    async (route) => {
+      const response = await route.fetch()
+      assert.equal(response.status(), 409)
+      seen.release()
+      await deliver.wait
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  await page.getByRole('button', { name: 'Close Boards' }).click()
+  await seen.wait
+  await page.getByRole('button', { name: 'Workspace' }).click()
+  await page.getByText('Second workspace', { exact: true }).click()
+  await page.waitForURL(`**/w/${other}/home`)
+  await nav(page, 'Knowledge base').click()
+  await draft(page)
+  deliver.release()
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  assert.equal(await asking(page).count(), 0)
+  assert.equal(await editor(page).inputValue(), 'unsaved draft')
+  assert.deepEqual(await api(context, 'GET', desk), winner)
+})

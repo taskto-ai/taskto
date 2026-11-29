@@ -38,11 +38,22 @@ const askers = new Map<string | null, BeforeLeave[]>()
 let focusedPlace: string | null = null
 const asker = (place: string | null = focusedPlace): BeforeLeave | undefined => askers.get(place)?.at(-1)
 
-export function setFocusedPlace(id: string | null) {
+let covering: (path: string) => string | null = () => null
+
+export function setFocusedPlace(id: string | null, under: typeof covering = () => null) {
   focusedPlace = id
+  covering = under
 }
 
 export const focusedPlaceId = () => focusedPlace
+
+function askerFor(path: string): BeforeLeave | undefined {
+  const first = asker()
+  const second = asker(covering(path) ?? focusedPlace)
+  if (!second || second === first) return first
+  return first ? (go) => first(() => second(go)) : second
+}
+
 let index = 0
 let generation = 0
 let flight: number | null = null
@@ -127,7 +138,7 @@ function watchHistory() {
     flight = null
     after = null
     if (to === index) return
-    const ask = asker()
+    const ask = askerFor(window.location.pathname)
     if (!ask) {
       index = to
       moved()
@@ -222,7 +233,7 @@ function commit(path: string, replace: boolean) {
 export function navigate(path: string, { replace = false } = {}) {
   if (path === window.location.pathname) return
   watchHistory()
-  const ask = asker()
+  const ask = askerFor(path)
   if (replace || !ask) return commit(path, replace)
   generation += 1
   const mine = generation

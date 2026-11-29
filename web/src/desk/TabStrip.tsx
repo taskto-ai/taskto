@@ -2,8 +2,6 @@ import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
 import '../ui/Tabs.css'
 
-export type StripTab = { id: string; title: string }
-
 export const tabDomId = (id: string) => `desk-tab-${id}`
 export const panelDomId = (group: string) => `desk-panel-${group}`
 
@@ -18,7 +16,7 @@ export function TabStrip({
   onSplit,
 }: {
   group: string
-  tabs: StripTab[]
+  tabs: { id: string; title: string }[]
   active: string
   closable: boolean
   onActivate: (id: string) => void

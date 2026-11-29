@@ -11,7 +11,11 @@ import { resetToasts, Toaster } from '../ui/Toast'
 import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
-const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null, by: {} as Record<string, BeforeLeave> }))
+const guards = vi.hoisted(() => ({
+  ask: null as BeforeLeave | null,
+  by: {} as Record<string, BeforeLeave>,
+  dialog: false,
+}))
 
 vi.mock('../shell/SectionPage', async () => {
   const { useBeforeLeave } = await import('../router')
@@ -23,6 +27,11 @@ vi.mock('../shell/SectionPage', async () => {
         <div data-testid="page">
           {route.section}
           {route.item ? `:${route.item}` : ''}
+          {guards.dialog && route.section === 'boards' && (
+            <dialog open>
+              <button type="button">Keep editing</button>
+            </dialog>
+          )}
         </div>
       )
     },
@@ -110,6 +119,7 @@ async function wait(ms: number) {
 beforeEach(() => {
   guards.ask = null
   guards.by = {}
+  guards.dialog = false
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -642,4 +652,249 @@ test('a switch of workspace while a save is in flight sends the last change once
   await wait(SAVE_DELAY_MS * 2)
   expect(puts(calls).map((c) => c.path)).toEqual(Array(2).fill('/api/workspaces/1/desks/main/layout'))
   expect((puts(calls)[1].body as { version: number }).version).toBe(4)
+})
+
+function gate() {
+  let open: () => void = () => undefined
+  const wait = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { wait, open }
+}
+
+function server(layout: unknown, version = 3) {
+  const state = { layout, version, arrives: null as Promise<void> | null, replies: null as Promise<void> | null }
+  const put = async (call: { body: unknown }) => {
+    const sent = call.body as { version: number; layout: unknown }
+    const arrives = state.arrives
+    const replies = state.replies
+    state.arrives = null
+    state.replies = null
+    await arrives
+    let reply: { status?: number; body: unknown }
+    if (sent.version !== state.version) {
+      reply = {
+        status: 409,
+        body: { error: 'changed', code: 'desk_changed', current: deskOf(state.layout, state.version) },
+      }
+    } else {
+      state.layout = sent.layout
+      state.version += 1
+      reply = { body: deskOf(state.layout, state.version) }
+    }
+    await replies
+    return reply
+  }
+  return {
+    state,
+    routes: {
+      'GET /api/workspaces/1/desks/main': { body: deskOf(layout, version) },
+      'PUT /api/workspaces/1/desks/main/layout': put,
+    },
+  }
+}
+
+const tabsOfFirstPane = (layout: unknown) => (layout as typeof two).root.children[0].tabs.length
+
+test('a change queued behind a held-back conflict is not saved over the winner while the pages are asked', async () => {
+  guards.by.conversations = vi.fn()
+  const reply = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.layout = other
+  remote.state.version = 7
+  remote.state.replies = reply.wait
+  const panes = () => Array.from(document.querySelectorAll<HTMLElement>('.desk-pane'))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.pointerDown(within(panes()[1]).getByTestId('page'))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  fireEvent.pointerDown(within(panes()[0]).getByTestId('page'))
+  reply.open()
+  await wait(0)
+  expect(asked(guards.by.conversations)).toHaveLength(1)
+  await wait(SAVE_DELAY_MS * 3)
+  expect(puts(calls)).toHaveLength(1)
+  expect(remote.state.version).toBe(7)
+  expect(remote.state.layout).toEqual(other)
+})
+
+test('a keepalive save that reaches the server before the one in flight is sent again, and the newest layout is kept', async () => {
+  const late = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.arrives = late.wait
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait(0)
+  expect(puts(calls)).toHaveLength(2)
+  late.open()
+  await wait(0)
+  await wait(SAVE_DELAY_MS * 2)
+  expect(remote.state.version).toBe(5)
+  expect(tabsOfFirstPane(remote.state.layout)).toBe(3)
+  expect(screen.getAllByRole('tab')).toHaveLength(4)
+})
+
+test('an older save’s reply that arrives after a newer one does not move the version back', async () => {
+  const reply = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.replies = reply.wait
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait(0)
+  expect(remote.state.version).toBe(5)
+  reply.open()
+  await wait(0)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(3)
+  expect((puts(calls)[2].body as { version: number }).version).toBe(5)
+  expect(remote.state.version).toBe(6)
+  expect(tabsOfFirstPane(remote.state.layout)).toBe(4)
+})
+
+test('a conflict that arrives after the workspace changed asks nobody in the new one', async () => {
+  stubWidth()
+  const reply = gate()
+  const remote = server(two)
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({
+    ...remote.routes,
+    'GET /api/workspaces/2/desks/main': { body: deskOf({ v: 1, focus: '', root: null }, 1) },
+  } as Parameters<typeof fakeFetch>[0])
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findAllByRole('tablist')
+  remote.state.layout = other
+  remote.state.version = 7
+  remote.state.replies = reply.wait
+  guards.by.home = vi.fn()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  act(() => navigate('/w/2/home'))
+  await wait(0)
+  expect(pages()).toEqual(['home'])
+  reply.open()
+  await wait(0)
+  await wait(SAVE_DELAY_MS * 2)
+  expect(asked(guards.by.home)).toHaveLength(0)
+  expect(pages()).toEqual(['home'])
+})
+
+const traversed = () =>
+  new Promise<void>((resolve) => window.addEventListener('popstate', () => setTimeout(resolve, 0), { once: true }))
+
+async function back() {
+  await act(async () => {
+    const done = traversed()
+    window.history.back()
+    await done
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+}
+
+test('Back to an address in another pane whose page refuses leaves the address, the focus and the history entry as they were', async () => {
+  let agree = true
+  guards.by.boards = vi.fn((go: () => void) => agree && go())
+  await mount(crossed, '/w/1/conversations')
+  act(() => navigate('/w/1/knowledge'))
+  act(() => navigate('/w/1/boards'))
+  fireEvent.pointerDown(screen.getAllByTestId('page')[0])
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations'))
+  const here = window.history.state
+  agree = false
+  vi.mocked(guards.by.boards).mockClear()
+  const replace = vi.spyOn(window.history, 'replaceState')
+  await back()
+  expect(asked(guards.by.boards)).toHaveLength(1)
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(window.history.state).toEqual(here)
+  expect(replace).not.toHaveBeenCalled()
+  expect(pages()).toEqual(['conversations', 'boards'])
+  expect(document.querySelector('.desk-pane[data-focused="true"] [data-testid="page"]')?.textContent).toBe(
+    'conversations',
+  )
+  await back()
+  expect(asked(guards.by.boards)).toHaveLength(2)
+  expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('focus that lands in a dialog inside another pane does not move the focus of the desk or its address', async () => {
+  guards.dialog = true
+  await mount(two, '/w/1/conversations')
+  const replace = vi.spyOn(window.history, 'replaceState')
+  const keep = screen.getByRole('button', { name: 'Keep editing', hidden: true })
+  fireEvent.focusIn(keep)
+  fireEvent.pointerDown(keep)
+  await act(async () => {})
+  expect(document.querySelector('.desk-pane[data-focused="true"] [data-testid="page"]')?.textContent).toBe(
+    'conversations',
+  )
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(replace).not.toHaveBeenCalled()
+})
+
+async function conflicted() {
+  guards.by.conversations = vi.fn()
+  const reply = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.layout = other
+  remote.state.version = 7
+  remote.state.replies = reply.wait
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.pointerDown(within(document.querySelectorAll<HTMLElement>('.desk-pane')[1]).getByTestId('page'))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  return { reply }
+}
+
+test('a conflict that arrives after another session began asks nobody', async () => {
+  const { reply } = await conflicted()
+  act(() => beginSession(2))
+  reply.open()
+  await wait(0)
+  expect(asked(guards.by.conversations)).toHaveLength(0)
+})
+
+test('the server’s layout is not adopted when the session ended while the pages were asked', async () => {
+  const { reply } = await conflicted()
+  reply.open()
+  await wait(0)
+  expect(asked(guards.by.conversations)).toHaveLength(1)
+  act(() => beginSession(2))
+  act(() => asked(guards.by.conversations)[0][0]())
+  expect(pages()).toEqual(['conversations', 'boards'])
+})
+
+test('a save that fails after another session began says nothing and keeps nothing for it', async () => {
+  const reply = gate()
+  const calls = await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': async () => {
+      await reply.wait
+      return { status: 500, body: { error: 'down' } }
+    },
+  })
+  render(<Toaster />)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  act(() => beginSession(2))
+  reply.open()
+  await wait(0)
+  expect(screen.queryByText('Your desk layout could not be saved.')).toBeNull()
 })
