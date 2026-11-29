@@ -3,8 +3,11 @@ package datasource
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/quota"
 )
 
@@ -62,5 +65,142 @@ func TestWhatCannotBeReadIsUnavailable(t *testing.T) {
 	}
 	if _, err := (Sources{}).Read(context.Background(), v, StorageUsage, []string{"used_bytes"}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("no source wired: %v", err)
+	}
+}
+
+type fakeConversations struct {
+	recent   []conversations.Conversation
+	byDay    map[string]int
+	err      error
+	asked    []string
+	since    time.Time
+	viewer   [2]int64
+	limit    int
+	archived int
+}
+
+func (f *fakeConversations) Recent(_ context.Context, workspace, user int64, limit int) ([]conversations.Conversation, error) {
+	f.asked = append(f.asked, "recent")
+	f.viewer, f.limit = [2]int64{workspace, user}, limit
+	return f.recent, f.err
+}
+
+func (f *fakeConversations) Counts(_ context.Context, workspace, user int64, since time.Time) (int, int, map[string]int, error) {
+	f.asked = append(f.asked, "counts")
+	f.viewer, f.since = [2]int64{workspace, user}, since
+	return len(f.recent), f.archived, f.byDay, f.err
+}
+
+func conversationReader(f *fakeConversations) Sources {
+	return Sources{Conversations: f, Now: func() time.Time { return time.Date(2026, 11, 29, 15, 0, 0, 0, time.UTC) }}
+}
+
+func TestConversationsGivesOnlyTheNamedItemFieldsOfTheViewersOwn(t *testing.T) {
+	f := &fakeConversations{recent: []conversations.Conversation{
+		{ID: 5, WorkspaceID: 7, Title: "Plan", CreatedAt: "2026-11-28T10:00:00.000Z", UpdatedAt: "2026-11-29T10:00:00.000Z", CLIPermissions: "allow_all", Owner: conversations.Person{ID: 9, Name: "Ana"}},
+	}}
+	got, err := conversationReader(f).Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, Conversations, []string{"recent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := got["recent"].([]map[string]any)
+	want := map[string]any{"id": int64(5), "title": "Plan", "updated_at": "2026-11-29T10:00:00.000Z", "created_at": "2026-11-28T10:00:00.000Z"}
+	if len(items) != 1 || len(items[0]) != len(want) {
+		t.Fatalf("items = %v", items)
+	}
+	for k, v := range want {
+		if items[0][k] != v {
+			t.Errorf("%s = %v, want %v", k, items[0][k], v)
+		}
+	}
+	if f.viewer != [2]int64{7, 9} || f.limit != 20 {
+		t.Fatalf("asked for %v with limit %d", f.viewer, f.limit)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %v, want only recent", got)
+	}
+}
+
+func TestOnlyWhatIsReadIsAskedOf(t *testing.T) {
+	for name, c := range map[string]struct {
+		outputs []string
+		asked   []string
+	}{
+		"a list":  {[]string{"recent"}, []string{"recent"}},
+		"a count": {[]string{"count_open"}, []string{"counts"}},
+		"a chart": {[]string{"by_day"}, []string{"counts"}},
+		"all":     {[]string{"recent", "count_archived", "by_day"}, []string{"recent", "counts"}},
+	} {
+		f := &fakeConversations{}
+		if _, err := conversationReader(f).Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, Conversations, c.outputs); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(f.asked, c.asked) {
+			t.Errorf("%s: asked %v, want %v", name, f.asked, c.asked)
+		}
+	}
+}
+
+func TestTheDailySeriesEndsTodayAndHoldsThirtyDays(t *testing.T) {
+	f := &fakeConversations{byDay: map[string]int{"2026-11-29": 2, "2026-11-01": 1, "2026-10-31": 5}, archived: 3}
+	got, err := conversationReader(f).Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, Conversations, []string{"by_day", "count_archived"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.since != time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC) {
+		t.Fatalf("counted from %v", f.since)
+	}
+	series := got["by_day"].(map[string]any)
+	days := series["x"].([]map[string]any)
+	values := series["series"].([]map[string]any)[0]["values"].([]float64)
+	if len(days) != 30 || len(values) != 30 {
+		t.Fatalf("%d days and %d values", len(days), len(values))
+	}
+	if days[0]["key"] != "2026-10-31" || days[29]["key"] != "2026-11-29" || days[29]["label"] != "2026-11-29" {
+		t.Fatalf("from %v to %v", days[0], days[29])
+	}
+	if values[0] != 5 || values[1] != 1 || values[2] != 0 || values[29] != 2 {
+		t.Fatalf("values = %v", values)
+	}
+	if got["count_archived"] != 3 {
+		t.Fatalf("archived = %v", got["count_archived"])
+	}
+}
+
+func TestConversationsThatCannotBeReadAreUnavailable(t *testing.T) {
+	v := Viewer{UserID: 9, WorkspaceID: 7}
+	if _, err := (Sources{}).Read(context.Background(), v, Conversations, []string{"recent"}); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("no reader wired: %v", err)
+	}
+	if _, err := conversationReader(&fakeConversations{err: errors.New("boom")}).Read(context.Background(), v, Conversations, []string{"count_open"}); err == nil {
+		t.Error("a failing reader gave values")
+	}
+	if _, err := conversationReader(&fakeConversations{}).Read(context.Background(), v, Conversations, []string{"messages"}); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("a value the kind does not have: %v", err)
+	}
+}
+
+func TestEveryListOutputNamesItsFieldsAndNothingElseDoes(t *testing.T) {
+	for kind, spec := range Specs() {
+		for output, fields := range spec.Items {
+			if spec.Outputs[output] != "list" || len(fields) == 0 {
+				t.Errorf("%s: %s has fields but is a %q", kind, output, spec.Outputs[output])
+			}
+		}
+		for output, typ := range spec.Outputs {
+			if typ == "list" && len(spec.Items[output]) == 0 {
+				t.Errorf("%s: the list %s names no fields", kind, output)
+			}
+		}
+	}
+}
+
+func TestNoServiceWiredIsNoReader(t *testing.T) {
+	s := For(Services{})
+	if s.Storage != nil || s.Conversations != nil {
+		t.Fatalf("services that are not there gave readers: %+v", s)
+	}
+	if _, err := s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, Conversations, []string{"count_open"}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("read with no conversations: %v", err)
 	}
 }

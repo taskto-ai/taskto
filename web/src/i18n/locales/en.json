@@ -2356,6 +2356,7 @@
       },
       "values": {
         "storage_usage": "Storage use",
+        "conversations": "Recent conversations",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",

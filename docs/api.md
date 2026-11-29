@@ -3272,8 +3272,11 @@ saying what is wrong) unless:
   actions. The web app's renderer runs with A2UI's strict validation too, against the
   same catalog.
 - **Table** lists the records as a table: `{"id", "component": "Table", "items": {"path": "/items"}, "columns": [{"field", "label"}], "label", "open"?, "sort"?, "dir"?}`.
-  `items` is exactly the data binding `/items` (the records the viewer may read, so a table shows no
-  one else's). `columns` are 1–12 entries, each a `field` (a string, number, boolean, date, time,
+  `items` is the data binding `/items` (the records the viewer may read, so a table shows no
+  one else's) or the list of a data source the app reads, `/_sources/<slot>/<value>` (only a list
+  value the slot declares, [data-sources.md](data-sources.md#conversations)): its `columns` and
+  `sort` are then fields of that list, not of the collection, it carries no `type`, and it takes no
+  `open`, since its rows are not records. `columns` are 1–12 entries, each a `field` (a string, number, boolean, date, time,
   choice or barcode field of the collection, never a photo, signature or location) and its
   `label`, a dynamic string. `label` is the table's caption, which screen readers read. `open`
   names a `navigate` action to a screen with `"record": true`: the first column then holds a button
@@ -3854,8 +3857,11 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 ```
 
 `kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
-`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `read` is 1 to 16
-of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or
+`conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
+archived, each `{"id", "title", "updated_at", "created_at"}`), `count_open`, `count_archived` and
+`by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations));
+`read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
 are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their
