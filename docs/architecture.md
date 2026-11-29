@@ -156,6 +156,11 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   holds. The user watches it, or takes over for a login, in a live view in the page (VNC
   through the Go server). A clean, profile-less headless browser is for testing apps
   ([agent-browser.md](agent-browser.md)).
+- **Paired computers (proposed, not built yet):** a person can pair their own computer, which runs `taskto node` and keeps
+  one outgoing connection to the server, so their CLI turns, a real Chrome and optionally their
+  home connection serve their own conversations. The server is the HTTP/2 client over that
+  tunnel; a node is less trusted than the CLI worker and gets no secret and no other person's
+  data ([paired-computers.md](paired-computers.md)).
 - **Install:** `docker compose up` (Go binary + agent sidecar + optional Ollama); see [install.md](install.md).
 
 ## Previews of uploaded files
