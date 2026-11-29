@@ -324,6 +324,62 @@ test('a picker response that arrives after a later continue does not replace the
   expect(picker.value).toBe(JSON.stringify(['cli-claude', 'default']))
 })
 
+test('a list of models that failed to load says so and can be loaded again', async () => {
+  let down = true
+  const calls = await show([asked, failed], {
+    [`GET ${BASE}/continue-models`]: () => (down ? { status: 500, body: { error: 'down' } } : { body: continuable }),
+  })
+  const listings = () => calls.filter((c) => c.path === `${BASE}/continue-models`).length
+  await waitFor(() => expect(note()).toContain("The other models couldn't be loaded"))
+  const select = screen.getByLabelText('Continue on…') as HTMLSelectElement
+  expect(select.options).toHaveLength(1)
+  down = false
+  fireEvent.click(screen.getByRole('button', { name: 'Load the models again' }))
+  await waitFor(() => expect(select.options).toHaveLength(3))
+  expect(note()).toBeUndefined()
+  expect(screen.queryByRole('button', { name: 'Load the models again' })).toBeNull()
+  expect(listings()).toBe(2)
+})
+
+test('a model chosen in the picker stays when a later continue fails', async () => {
+  const calls = await show([asked, failed], {
+    [`PUT ${BASE}/model`]: (call) => ({ body: call.body }),
+    [`POST ${BASE}/continue`]: { status: 409, body: { error: 'no', code: 'model_unavailable' } },
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  fireEvent.change(picker, { target: { value: JSON.stringify(['script', 't']) } })
+  await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
+  await waitFor(() => expect(picker.disabled).toBe(false))
+  choose('Claude Code: Default')
+  await waitFor(() => expect(note()).toBe("That model can't be used right now: connect its account or choose another."))
+  expect(picker.value).toBe(JSON.stringify(['script', 't']))
+})
+
+test('a picker change that lands while a continue is failing stays shown', async () => {
+  let releasePut: () => void = () => {}
+  let failContinue: () => void = () => {}
+  const calls = await show([asked, failed], {
+    [`PUT ${BASE}/model`]: (call) =>
+      new Promise((done) => {
+        releasePut = () => done({ body: call.body })
+      }),
+    [`POST ${BASE}/continue`]: () =>
+      new Promise((done) => {
+        failContinue = () => done({ status: 409, body: { error: 'no', code: 'model_unavailable' } })
+      }),
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  fireEvent.change(picker, { target: { value: JSON.stringify(['script', 't']) } })
+  await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
+  choose('Claude Code: Default')
+  await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`, `POST ${BASE}/continue`]))
+  await act(async () => failContinue())
+  await waitFor(() => expect(note()).toBeTruthy())
+  await act(async () => releasePut())
+  await waitFor(() => expect(picker.disabled).toBe(false))
+  expect(picker.value).toBe(JSON.stringify(['script', 't']))
+})
+
 const mentionOfT = '@[Scripted](agent:script/t) hello'
 const mentioned = { provider: 'script', model_id: 't' }
 const send = async (text: string) => {
@@ -474,4 +530,93 @@ test('a second mention shows its own model although the first mention read back 
   await act(async () => releaseSecond())
   await waitFor(() => expect(reads).toBe(3))
   await waitFor(() => expect(picker.value).toBe(modelValue('script', 's')))
+})
+
+const refusedSend = { status: 503, body: { error: 'agent unavailable', code: 'agent_unavailable' } }
+
+test('a mention send that fails after the switch shows the server model, and a retry makes no second switch', async () => {
+  let server = { provider: 'script', model_id: 's' }
+  let sends = 0
+  const calls = await show([asked, answered], {
+    [`GET ${BASE}/model`]: () => ({ body: server }),
+    [`POST ${BASE}/messages`]: () => {
+      sends++
+      if (sends === 1) {
+        server = mentioned
+        return refusedSend
+      }
+      return { status: 202, body: { submission_id: 8, model: mentioned } }
+    },
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  await send(mentionOfT)
+  await waitFor(() => expect(picker.value).toBe(modelValue('script', 't')))
+  expect(calls.filter((c) => c.method === 'GET' && c.path === `${BASE}/model`)).toHaveLength(2)
+  await send(mentionOfT)
+  await waitFor(() => expect(sends).toBe(2))
+  await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe(''))
+  expect(writes(calls)).toEqual([`POST ${BASE}/messages`, `POST ${BASE}/messages`])
+  expect(picker.value).toBe(modelValue('script', 't'))
+})
+
+test.each([
+  ['a message with no mention', 'hello there', false],
+  ['a note that starts with a mention', mentionOfT, true],
+])('a failed send of %s reads no model', async (_name, text, asNote) => {
+  const calls = await show([asked, answered], {
+    [`POST ${BASE}/messages`]: refusedSend,
+    [`POST ${BASE}/notes`]: refusedSend,
+  })
+  if (asNote) fireEvent.click(screen.getByRole('radio', { name: 'Note' }))
+  await send(text)
+  await waitFor(() => expect(writes(calls)).toHaveLength(1))
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+  await act(async () => {})
+  expect(calls.filter((c) => c.method === 'GET' && c.path === `${BASE}/model`)).toHaveLength(1)
+})
+
+test('a read after a failed mention send does not replace a model chosen while the send was in flight', async () => {
+  let releaseSend: () => void = () => {}
+  const calls = await show([asked, answered], {
+    [`PUT ${BASE}/model`]: (call) => ({ body: call.body }),
+    [`POST ${BASE}/messages`]: () =>
+      new Promise((done) => {
+        releaseSend = () => done(refusedSend)
+      }),
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  await send(mentionOfT)
+  await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`]))
+  fireEvent.change(picker, { target: { value: modelValue('cli-claude', 'default') } })
+  await waitFor(() => expect(picker.value).toBe(modelValue('cli-claude', 'default')))
+  await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`, `PUT ${BASE}/model`]))
+  await act(async () => releaseSend())
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+  await act(async () => {})
+  expect(calls.filter((c) => c.method === 'GET' && c.path === `${BASE}/model`)).toHaveLength(1)
+  expect(picker.value).toBe(modelValue('cli-claude', 'default'))
+})
+
+test('a read after a failed mention send that arrives after a later choice does not replace it', async () => {
+  let release: () => void = () => {}
+  let reads = 0
+  const calls = await show([asked, answered], {
+    [`GET ${BASE}/model`]: async () => {
+      reads++
+      if (reads === 1) return { body: { provider: 'script', model_id: 's' } }
+      await new Promise<void>((done) => (release = done))
+      return { body: mentioned }
+    },
+    [`PUT ${BASE}/model`]: (call) => ({ body: call.body }),
+    [`POST ${BASE}/messages`]: refusedSend,
+  })
+  const picker = (await screen.findByLabelText('Model')) as HTMLSelectElement
+  await send(mentionOfT)
+  await waitFor(() => expect(reads).toBe(2))
+  fireEvent.change(picker, { target: { value: modelValue('cli-claude', 'default') } })
+  await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`, `PUT ${BASE}/model`]))
+  await waitFor(() => expect(picker.value).toBe(modelValue('cli-claude', 'default')))
+  await act(async () => release())
+  await act(async () => {})
+  expect(picker.value).toBe(modelValue('cli-claude', 'default'))
 })

@@ -24,6 +24,7 @@ const (
 	KindCardComment       = "card_comment"
 	KindCardMention       = "card_mention"
 	KindAppEffectFailed   = "app_effect_failed"
+	KindAppReminder       = "app_reminder"
 	KindAppScheduleFailed = "app_schedule_failed"
 	KindCardDue           = "card_due"
 	KindCardOverdue       = "card_overdue"
@@ -48,6 +49,8 @@ type Ref struct {
 	Card        int64  `json:"card,omitempty"`
 	App         int64  `json:"app,omitempty"`
 	Effect      int64  `json:"effect,omitempty"`
+	Record      int64  `json:"record,omitempty"`
+	Reminder    string `json:"reminder,omitempty"`
 	Integration int64  `json:"integration,omitempty"`
 	Event       int64  `json:"event,omitempty"`
 	Due         string `json:"due,omitempty"`
@@ -64,7 +67,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent:
+	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent:
 	default:
 		return errUnknownKind
 	}
@@ -130,6 +133,7 @@ type Service struct {
 	mail         *mail.Service
 	publicURL    string
 	sched        *schedule.Service
+	reminders    ReminderSource
 	tidyEvery    time.Duration
 	afterReserve func()
 	betweenReads func(*sql.Tx)
@@ -182,4 +186,19 @@ func (s *Service) write(ctx context.Context, fn func(*sql.Tx) error) (err error)
 		return err
 	}
 	return tx.Commit()
+}
+
+type ReminderText struct {
+	Space int64
+	App   string
+	Title string
+}
+
+type ReminderSource interface {
+	ReminderText(ctx context.Context, c *access.Checker, userID, workspaceID int64, ref Ref) (ReminderText, bool, error)
+}
+
+func (s *Service) WithReminderSource(src ReminderSource) *Service {
+	s.reminders = src
+	return s
 }

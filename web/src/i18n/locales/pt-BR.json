@@ -2968,6 +2968,8 @@
     "tryAgain": "Tentar de novo",
     "continueOn": "Continuar com…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "Não foi possível carregar os outros modelos: {reason}",
+    "continueModelsRetry": "Carregar os modelos de novo",
     "replyFailed": "A resposta falhou.",
     "changes": {
       "title": "Alterado neste turno ({count})",
@@ -3441,6 +3443,7 @@
       "card_comment": "Um cartão seu tem um novo comentário: {title}",
       "card_mention": "Você foi mencionado em um comentário em um cartão: {title}",
       "app_effect_failed": "Uma ação em {app} não terminou e precisa que você tente de novo",
+      "app_reminder": "Lembrete de {app}: {title}",
       "app_schedule_failed": "Uma execução agendada em {app} não aconteceu e precisa da sua atenção",
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver."
@@ -3452,6 +3455,7 @@
       "card_comment": "Um cartão seu tem um novo comentário",
       "card_mention": "Você foi mencionado em um comentário",
       "app_effect_failed": "Uma ação de um app precisa da sua atenção",
+      "app_reminder": "Um lembrete de um dos seus apps",
       "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
       "integration_event": "Um pagamento precisa de um administrador",
       "changed": "Algo mudou"
@@ -3488,6 +3492,7 @@
         "card_due": "Um cartão seu vence",
         "card_overdue": "Um cartão seu está atrasado",
         "app_effect_failed": "Uma ação de app precisa da sua atenção",
+        "app_reminder": "Um lembrete de um dos seus apps",
         "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção"
       },
       "emailOff": "Não me enviar e-mail",

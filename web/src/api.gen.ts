@@ -295,6 +295,7 @@ export type AppsDefinition = {
   contributions?: AppsContributions
   integrations?: Record<string, AppsIntegrationSlot>
   data_sources?: Record<string, AppsDataSourceSlot>
+  reminders?: AppsReminder[]
   schedules?: Record<string, AppsSchedule>
 }
 
@@ -393,6 +394,15 @@ export type AppsOfflineDefinition = {
 export type AppsOfflineScreen = {
   name: string
   record?: boolean
+}
+
+export type AppsReminder = {
+  name: string
+  date: string
+  time?: string
+  at?: string
+  title: string
+  where?: AppsRule
 }
 
 export type AppsRule = {

@@ -213,7 +213,7 @@ func Capabilities() []string {
 		all = append(all, capability)
 	}
 	all = append(all, slotCapabilities...)
-	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability)
+	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability)
 	sort.Strings(all)
 	return all
 }

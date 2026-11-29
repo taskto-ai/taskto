@@ -2946,6 +2946,8 @@
     "tryAgain": "Try again",
     "continueOn": "Continue on…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "The other models couldn't be loaded: {reason}",
+    "continueModelsRetry": "Load the models again",
     "replyFailed": "The reply failed.",
     "changes": {
       "title": "Changed in this turn ({count})",
@@ -3412,6 +3414,7 @@
       "card_comment": "A card of yours has a new comment: {title}",
       "card_mention": "You were mentioned in a comment on a card: {title}",
       "app_effect_failed": "An action in {app} didn't finish and needs you to retry it",
+      "app_reminder": "Reminder from {app}: {title}",
       "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "changed": "Something changed. Open it to see what you can still see."
@@ -3423,6 +3426,7 @@
       "card_comment": "A card of yours has a new comment",
       "card_mention": "You were mentioned in a comment",
       "app_effect_failed": "An app action needs your attention",
+      "app_reminder": "A reminder from one of your apps",
       "app_schedule_failed": "A scheduled app action needs your attention",
       "integration_event": "A payment needs an admin",
       "changed": "Something changed"
@@ -3459,6 +3463,7 @@
         "card_due": "A card of yours is due",
         "card_overdue": "A card of yours is overdue",
         "app_effect_failed": "An app action needs your attention",
+        "app_reminder": "A reminder from one of your apps",
         "app_schedule_failed": "A scheduled app action needs your attention"
       },
       "emailOff": "Don't email me",

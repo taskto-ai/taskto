@@ -210,7 +210,7 @@ func TestContinueOfAFailureThatMovedOnIsRefusedAndStartsNothing(t *testing.T) {
 	if before == stale {
 		t.Fatal("the next request wrote no entry")
 	}
-	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), scriptModel, stale); conflictReason(err) != "moved" {
+	if _, _, err := s.client.Continue(ctx, conv, freshAttempt(), revisionOf(t, s.client, conv), backupModel, stale); conflictReason(err) != "moved" {
 		t.Fatalf("a continue of a failure the conversation moved past: err = %v, want a 409 with reason moved", err)
 	}
 	if after := lastEntryID(t, s.client, conv); after != before {
@@ -351,7 +351,8 @@ func TestContinueOfARetiredOrUnknownConversationIsNotFound(t *testing.T) {
 }
 
 func TestContinueOvertakenByARetireStartsNoRun(t *testing.T) {
-	s := startSidecar(t, "TASKTO_AGENT_TEST_CONTINUE_PAUSE_MS=600")
+	gate := filepath.Join(t.TempDir(), "gate")
+	s := startSidecar(t, "TASKTO_AGENT_TEST_CONTINUE_GATE="+gate)
 	ctx := ctxFor(t)
 	conv, err := s.client.CreateConversation(ctx)
 	if err != nil {
@@ -364,6 +365,9 @@ func TestContinueOvertakenByARetireStartsNoRun(t *testing.T) {
 	}()
 	waitForOutput(t, s, "test: the continue is waiting before its commit")
 	if err := s.client.RetireConversation(ctx, conv); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-resumed; !notFound(err) {
@@ -732,6 +736,56 @@ func TestAContinueThatCommitsAfterItsAdmitByTimeIsRefused(t *testing.T) {
 	}
 	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel || got.Revision != read {
 		t.Fatalf("the model is %+v, %v after the late continue; want script at revision %d", got, err, read)
+	}
+}
+
+func TestAContinueOnAModelRemovedBeforeItsCommitIsRefusedAndConsumesNothing(t *testing.T) {
+	dir := t.TempDir()
+	providersFile := filepath.Join(dir, "providers.json")
+	both := mustJSON(map[string]any{"providers": []any{map[string]any{"id": "script", "kind": "script"}, map[string]any{"id": "backup", "kind": "script"}}})
+	only := mustJSON(map[string]any{"providers": []any{map[string]any{"id": "script", "kind": "script"}}})
+	if err := os.WriteFile(providersFile, []byte(both), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gate := filepath.Join(dir, "gate")
+	s := startSidecar(t, "TASKTO_AGENT_PROVIDERS="+providersFile, "TASKTO_AGENT_TEST_CONTINUE_GATE="+gate, "TASKTO_AGENT_TEST_CONTINUE_STAGE=in-commit")
+	ctx := ctxFor(t)
+	conv := failedConversation(t, s)
+	after := lastEntryID(t, s.client, conv)
+	read := revisionOf(t, s.client, conv)
+	before := entriesJSON(t, s.client, conv)
+
+	refused := make(chan error, 1)
+	go func() {
+		_, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, backupModel, after)
+		refused <- err
+	}()
+	waitForOutput(t, s, "test: the continue is waiting before its commit")
+	if err := os.WriteFile(providersFile, []byte(only), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.client.ReloadProviders(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var se *StatusError
+	if err := <-refused; !errors.As(err, &se) || se.Code != 400 || se.Reason != "unknown_model" {
+		t.Fatalf("a continue on a model removed before its commit: err = %v, want a 400 with reason unknown_model", err)
+	}
+	if got := entriesJSON(t, s.client, conv); got != before {
+		t.Fatalf("a refused continue changed the transcript:\n%s\n%s", before, got)
+	}
+	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != scriptModel || got.Revision != read {
+		t.Fatalf("the model is %+v, %v; want script at revision %d", got, err, read)
+	}
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, scriptModel, after)
+	if err != nil {
+		t.Fatalf("the failed entry was consumed by the refused continue: %v", err)
+	}
+	if settled, err := s.client.Wait(ctx, sub); err != nil || settled.Status == "" {
+		t.Fatalf("the continue on the model that is still there settled %+v, %v", settled, err)
 	}
 }
 

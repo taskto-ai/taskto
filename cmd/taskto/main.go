@@ -246,6 +246,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc, Sources: datasource.ForQuota(quotas)}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
+	if err := appSvc.EnableReminders(scheduler); err != nil {
+		return err
+	}
 	if err := appSvc.EnableSchedules(scheduler); err != nil {
 		return err
 	}
