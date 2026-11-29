@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
 )
 
 const (
@@ -99,7 +100,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.tools = agenttools.New(agenttools.Options{
 		DB: sqlDB, Access: spaces, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
-		Integrations: integrations.NewStore(sqlDB, key),
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces),
 	})
 	accounts := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})
 	f.endpoint = New("test", accounts, f.tools)

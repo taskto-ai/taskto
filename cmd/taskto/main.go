@@ -47,6 +47,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/webui"
 )
 
@@ -263,10 +264,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
+	skillStore := skills.New(sqlDB, spaces)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key),
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 
@@ -299,6 +301,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
+	convs.SetSkillIndex(skillStore.Index)
+	cliAccounts.SetSkillIndex(skillStore.Index)
 	if cfg.Agent {
 		index.SetConversations(convs)
 	}

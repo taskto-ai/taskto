@@ -148,6 +148,8 @@ cover taskto's tools, with no setting of their own:
   other tool (`write_doc`, `create_card`, `browser_open`, …) asks the owner, with the tool and
   its arguments.
 - **`allow_all`**: nothing asks.
+- `list_skills` and `read_skill` are read-only, so they run without asking. A skill's text is
+  advice in the prompt and changes none of these prompts ([skills.md](skills.md#what-a-skill-is-not)).
 - The worker recognises a read-only taskto tool by the names the server put in the spec, in each
   CLI's form: `mcp__taskto__<tool>` (Claude Code, Codex), `taskto__<tool>` (Grok Build), and
   Grok Build's `use_tool` with `tool_name` `taskto__<tool>` and its input inline. Its
@@ -180,6 +182,14 @@ The CLI is told, by the tool's result and the endpoint's instructions, to end it
 `browser_help`. It doesn't ask the owner's permission first, unlike the other browser tools
 that aren't read-only: it changes nothing but which tab is in front, and asks the user to act,
 so a prompt before it would ask them twice.
+
+## Skills
+
+A turn is told of the owner's skills by text at the start of its prompt, and reads one with
+`read_skill` over this endpoint ([skills.md](skills.md#how-the-agent-uses-skills)). The index is
+in the prompt, which reaches the CLI on its standard input like the rest of the prompt, and is
+in no argument, environment variable or file: nothing of it is written to the CLI's config
+directory, which is the account's and shared by all its conversations.
 
 ## Isolation
 

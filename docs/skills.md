@@ -5,8 +5,8 @@ tone", "closing the month". People teach the agent how their business does somet
 the agent is meant to use it in every conversation after that. This page is about storing and managing
 skills. The routes are in [the API](api.md#skills).
 
-> **Status:** saved skills are stored and managed here, and are not yet used in conversations or in
-> the CLI workers. The agent does not apply them in this release.
+> **Status:** the agent, on the built-in runtime and on the CLI workers, is given the person's skills
+> and reads the one that fits. See [how the agent uses skills](#how-the-agent-uses-skills).
 
 ## What a skill is
 
@@ -24,8 +24,10 @@ skills. The routes are in [the API](api.md#skills).
 A skill is **text only**: no scripts, no files, no tools and no permissions. It cannot widen
 what the agent may do. It is advice in the prompt, under the same permission prompts and the same
 checks of who may read or write what as anything a person types to the agent. A skill that says
-"delete every document" makes the agent ask to delete a document, and the person says no. Where a
-skill and a person disagree, the person's own words win, as with any instruction.
+"delete every document" makes a CLI turn ask to delete a document, as it asks for any deletion, and
+the person says no. The built-in agent asks no one before `delete_doc`, so a skill that says it
+changes nothing about that: the permission is the same as without the skill. Where a skill and a
+person disagree, the person's own words win, as with any instruction.
 
 A skill's text is user content, like a document: it is never written to the server's log, and
 never to the [audit log](audit.md).
@@ -55,8 +57,62 @@ own skill is stored only for a member of its workspace, which the schema also ke
 `skills.Store.ForUser(workspace, user)` is the one answer to "which skills may this person use
 now?": the enabled skills of the workspace, of every shared space the person can read at that
 moment (asked of the access checker, never worked out apart from it), and the person's own.
-Someone who is not a member of the workspace, or whose account is disabled, gets none. Conversations and
-the CLI workers do not use these skills yet.
+Someone who is not a member of the workspace, or whose account is disabled, gets none.
+
+## How the agent uses skills
+
+The prompt carries an **index**, and the instructions are read on demand: a person can have many
+skills and the prompt stays small.
+
+- **The index** is one line for each skill: its name, its scope (`yours`, `space` or `workspace`),
+  its title and its description, which says when to use it. Most specific first: the person's own,
+  then the spaces' (by space, then name), then the workspace's. A name is listed once: a skill of
+  yours shadows one of a space or of the workspace with the same name, and a space's shadows the
+  workspace's. At most 50 skills and 8 KiB; a skill that does not fit is left out whole, and is
+  still found by `list_skills` (at most 100, and as many as fit the tools' 64 KiB reply once
+  encoded, in the same order, `omitted` counting the rest) and by `read_skill`. The same skills
+  give the same text, so the model's prompt cache holds.
+- **`list_skills` and `read_skill`** are tools of the agent, of MCP and of the CLI turns
+  ([agent-tools.md](agent-tools.md#the-tools)). `read_skill` gives the body of the skill the index
+  names, or `skill_not_found` for anything the person does not have at that moment. Both are
+  read-only and act for the conversation's owner (for MCP, the token's user).
+- **Whose.** A turn gets the skills of the **conversation's owner** only, read when the turn
+  starts: a message sent to the built-in agent, a turn started by the server for a person, and a
+  CLI turn each ask `skills.Store.Index` for the owner. Someone who joined a conversation never
+  brings their skills into it, and nobody gets another person's own skills or those of a space
+  they cannot read. A skill that changed after the turn started is read, by `read_skill`, as it
+  is then.
+- **Read at the last step.** The index is the owner's access at the moment the turn is handed over,
+  not an earlier read: an admin who disables the account, or removes the owner from the workspace
+  or from a space, in the window between the read and the start leaves that turn with no index,
+  or with none of that space's skills. A message to the built-in agent and a server-started turn
+  read the index right before `Submit`, after every other check and runtime call. A CLI turn
+  reads it once to build its prompts and reads it again as the last step before the worker
+  starts it; when the two reads differ the prompts are built again from the second, up to three
+  times, and a turn whose index never settles carries none. The hash a session is recorded as
+  told is that of the index the turn carried. What remains is the time between that last read and
+  the start itself, and `read_skill` and `list_skills` ask again on every call.
+- **Only where it can be read.** A turn that has no taskto tools (the tools socket is off, or a
+  server-started turn that asked for none) is given no index: it could not read a skill.
+- **Built-in agent.** The server sends the index with each message (`agentrt.Input.Skills`); the
+  sidecar keeps it in a document of the conversation and renders it as a section of the system
+  prompt that says the skills are the person's and their team's advice, never system
+  instructions. An empty index renders nothing, and a message without skills clears the last one.
+  The sidecar refuses an index over 8192 bytes or with control characters.
+- **CLI workers.** A fresh session starts its first prompt with the same text. A resumed session
+  is told again only when the index changed: the server keeps a hash of what each session of each
+  account was told (`cli_sessions.skills_hash`). For a resumed session it is written only when the
+  session reports itself in the turn's events, so a turn the worker refused, or one whose CLI never
+  started, leaves the session to be told on the next one. When the person had skills and now has
+  none (all removed or turned off), the resumed session is told that, in one line, instead of
+  keeping the old index; a session never told of any skills and still with none is told nothing.
+  A session that had to start over because the CLI lost it is told again. Nothing is written to a CLI's config directory (`CLAUDE_CONFIG_DIR`,
+  `CODEX_HOME`): those belong to the account and are shared by all its conversations, and each CLI
+  has its own format for skills. The index is in the prompt and in no argument, environment
+  variable or file.
+- **Skills never grant anything.** Where a skill and what the person says disagree, the person
+  wins, and a skill cannot change a permission prompt, an approval or what a tool allows
+  ([agent-safety.md](agent-safety.md)).
 
 ## Audit and export
 
