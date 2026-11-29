@@ -2283,10 +2283,11 @@ still catching up.
 ```
 
 Each kind is limited independently by `limit`. A place is counted only if the caller still
-reads it when the places are read again: the spaces and app roles are read again in one
-snapshot before the cut, so a page is full whenever enough readable places match. The
-palette's later searches (documents, cards, records and conversations) run after that
-read and make their own checks; a place is not checked again when the reply is written. Document, card, record and conversation
+reads it when its places are read again: the palette runs its other searches (documents, cards,
+records and conversations) first, then reads the spaces and app roles again in one snapshot right
+before it writes the reply, and only then cuts each kind to `limit`, so a place whose access was
+lost while those searches ran is not in the reply and a page is full whenever enough readable
+places match. The other kinds make their own checks while their search runs. Document, card, record and conversation
 results use the same access checks as their individual search routes.
 
 ### Searching conversations
