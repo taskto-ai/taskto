@@ -754,8 +754,16 @@ of a kept link is noted on a reference that was paid on another object, and the 
 was paid on counts as settled, not as one that may still be paid, and so does any other object of the
 token that completed (it can't be paid again): while any other object of the token may be paid, that is
 one still open, the end isn't noted, the event is tried again with its backoff (`integration_link_still_open`)
-and the record's money stays locked; once every other object has ended, the retry notes the kept link
-ended and the money is released, with no admin step. A completed object's own payment is not this
+and the record's money stays locked. Once every other object has ended, the next try notes the kept link
+ended and the money is released, with no admin step, but only while the event is still being tried: it
+has five tries, a short growing wait apart. If another object is still open after the fifth, the event
+becomes `failed`, the admins are told, and the money stays locked, since nothing tries that event again
+on its own (the reference is paid, so the reconciliation polling doesn't read it either). An admin retries
+the failed event (Settings → Integration events, **Retry**, or
+[the API](api.md#post-apiworkspacesworkspaceintegrationsintegrationeventseventretry)) once the other
+object has ended or been expired at the provider: the retry gives the event five tries again, and the one that
+finds every object ended notes the kept link and releases the money. If one is still open, the event fails
+again the same way. A completed object's own payment is not this
 rule's business: when its event comes it is a second payment on a paid reference and the admins are told as
 below (`integration_event_second_payment`); if it never comes, nothing tells them, and the payment shows
 only at Stripe. What a field holds is compared as well as the money read from it, so a field
