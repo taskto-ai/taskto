@@ -210,7 +210,7 @@ test('text put in by dictation reaches the bound value', () => {
   expect(box().value).toBe('Checked the hinge')
 })
 
-const messages = (extra: Record<string, unknown> = {}) => [
+const messages = (extra: Record<string, unknown> = {}, maxLength = 100) => [
   { version: 'v0.9', createSurface: { surfaceId: 'app-9', catalogId: APPS_CATALOG_ID } },
   {
     version: 'v0.9',
@@ -241,7 +241,7 @@ const messages = (extra: Record<string, unknown> = {}) => [
     updateDataModel: {
       surfaceId: 'app-9',
       path: '/',
-      value: { items: [], draft: {}, _fields: { notes: { max_length: 100, required: false, editable: false } } },
+      value: { items: [], draft: {}, _fields: { notes: { max_length: maxLength, required: false, editable: false } } },
     },
   },
 ]
@@ -324,40 +324,37 @@ test('the scan for dictation hosts finds the input in a page that has no app aro
   root.remove()
 })
 
-test('a person who picks text with Windows line breaks formats it without touching the other lines', () => {
+test('a value stored with Windows line breaks shows as the text box shows it and is stored as the text box has it once edited', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
   expect(box().value).toBe('one\ntwo\nthree')
   select(box(), 4, 7)
   fireEvent.click(screen.getByRole('button', { name: 'Bold' }))
-  expect(seen).toHaveBeenLastCalledWith('one\r\n**two**\r\nthree')
+  expect(seen).toHaveBeenLastCalledWith('one\n**two**\nthree')
   expect(box().value.slice(box().selectionStart, box().selectionEnd)).toBe('two')
-  select(box(), 8, 8)
-  fireEvent.click(screen.getByRole('button', { name: 'Bulleted list' }))
-  expect(seen).toHaveBeenLastCalledWith('one\r\n- **two**\r\nthree')
 })
 
 test.each([
-  ['Bold', '**one**\r\n**two**\r\nthree'],
-  ['Italic', '_one_\r\n_two_\r\nthree'],
-  ['Heading', '### one\r\n### two\r\nthree'],
-  ['Bulleted list', '- one\r\n- two\r\nthree'],
-  ['Checklist', '- [ ] one\r\n- [ ] two\r\nthree'],
-])('%s over several lines with Windows line breaks keeps each break inside the range', (name, stored) => {
+  ['Bold', '**one**\n**two**\nthree'],
+  ['Italic', '_one_\n_two_\nthree'],
+  ['Heading', '### one\n### two\nthree'],
+  ['Bulleted list', '- one\n- two\nthree'],
+  ['Checklist', '- [ ] one\n- [ ] two\nthree'],
+])('%s over several lines stores exactly the text box value', (name, stored) => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
   select(box(), 0, 7)
   fireEvent.click(screen.getByRole('button', { name }))
   expect(seen).toHaveBeenLastCalledWith(stored)
+  expect(seen).toHaveBeenLastCalledWith(box().value)
 })
 
-test('typing in text with Windows line breaks keeps the breaks it did not touch', () => {
+test('typing stores exactly the text box value', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo'} seen={seen} />)
   fireEvent.change(box(), { target: { value: 'one\ntwo!' } })
-  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo!')
-  fireEvent.change(box(), { target: { value: 'one\ntwo!\nx' } })
-  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo!\nx')
+  expect(seen).toHaveBeenLastCalledWith('one\ntwo!')
+  expect(seen).toHaveBeenLastCalledWith(box().value)
 })
 
 test.each([
@@ -367,70 +364,55 @@ test.each([
   ['insertFromDrop', 'oneX\ntwoY'],
   ['insertText', 'one\ntwo!'],
   ['insertReplacementText', 'x\ny'],
-])('%s of %j over all of a text with Windows line breaks stores exactly what came in', (inputType, pasted) => {
-  const seen = vi.fn()
-  render(<Harness start={'one\r\ntwo'} seen={seen} />)
-  browserEdit(box(), inputType, pasted, 0, box().value.length)
-  expect(seen).toHaveBeenLastCalledWith(pasted)
-})
+])(
+  '%s of %j over all of a text stored with Windows line breaks stores exactly the text box value',
+  (inputType, pasted) => {
+    const seen = vi.fn()
+    render(<Harness start={'one\r\ntwo'} seen={seen} />)
+    browserEdit(box(), inputType, pasted, 0, box().value.length)
+    expect(seen).toHaveBeenLastCalledWith(pasted)
+    expect(seen).toHaveBeenLastCalledWith(box().value)
+  },
+)
 
-test('a paste whose lines look like the old ones still counts as the characters that came in', () => {
-  const seen = vi.fn()
-  render(<Harness start={`${'a'.repeat(496)}\r\nb`} maxLength={500} seen={seen} />)
-  const pasted = `${'a'.repeat(496)}\nbbb`
-  browserEdit(box(), 'insertFromPaste', pasted, 0, box().value.length)
-  expect(seen).toHaveBeenLastCalledWith(pasted)
-  expect(screen.getByText('500 of 500')).toBeTruthy()
-})
-
-test('a paste over part of a text keeps the breaks outside what it replaced', () => {
+test('a paste over part of a text stores exactly the text box value', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo\r\nthree'} seen={seen} />)
   browserEdit(box(), 'insertFromPaste', 'x\ny', 4, 7)
-  expect(seen).toHaveBeenLastCalledWith('one\r\nx\ny\r\nthree')
-  browserEdit(box(), 'insertLineBreak', '\n', 0, 0)
-  expect(seen).toHaveBeenLastCalledWith('\none\r\nx\ny\r\nthree')
+  expect(seen).toHaveBeenLastCalledWith('one\nx\ny\nthree')
+  expect(seen).toHaveBeenLastCalledWith(box().value)
 })
 
-test.each([
-  ['Bulleted list', '- [ ] one\r\n- [ ] two', '- one\r\n- two'],
-  ['Checklist', '- one\r\n- two', '- [ ] one\r\n- [ ] two'],
-  ['Checklist', '- [x] one\r\n- [ ] two', 'one\r\ntwo'],
-  ['Heading', '- one\r\n- two', '### - one\r\n### - two'],
-  ['Heading', '### one\r\n### two', 'one\r\ntwo'],
-  ['Bulleted list', '- one\r\n- two', 'one\r\ntwo'],
-  ['Heading', 'one\r\n\r\ntwo', '### one\r\n\r\n### two'],
-])('%s over %j changes only the prefixes and keeps each stored break', (name, start, stored) => {
-  const seen = vi.fn()
-  render(<Harness start={start} seen={seen} />)
-  select(box(), 0, box().value.length)
-  fireEvent.click(screen.getByRole('button', { name }))
-  expect(seen).toHaveBeenLastCalledWith(stored)
+test('a paste of 500 characters counts 500 and is saved whole', async () => {
+  const acted = vi.fn(async () => [])
+  const pasted = `${'a'.repeat(496)}\nbbb`
+  render(
+    <AppView
+      surfaceId="app-9"
+      label="Meeting"
+      release={release}
+      transport={{ load: async () => structuredClone(messages({}, 500)), act: acted, files }}
+    />,
+  )
+  const field = (await screen.findByLabelText('Notes')) as HTMLTextAreaElement
+  browserEdit(field, 'insertFromPaste', pasted, 0, field.value.length)
+  expect(await screen.findByText('500 of 500')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(acted).toHaveBeenCalledTimes(1))
+  const sent = (acted.mock.calls[0] as unknown as [{ context: Record<string, unknown> }])[0]
+  expect(sent.context.notes).toBe(pasted)
 })
 
-test('undo and redo of a toolbar edit over several lines bring back the stored breaks', () => {
+test('undo and redo store exactly the text box value', () => {
   const seen = vi.fn()
   render(<Harness start={'one\r\ntwo'} seen={seen} />)
   select(box(), 0, box().value.length)
   fireEvent.click(screen.getByRole('button', { name: 'Bold' }))
-  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
-  browserHistory(box(), 'historyUndo', 'one\ntwo')
-  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo')
-  browserHistory(box(), 'historyRedo', '**one**\n**two**')
-  expect(seen).toHaveBeenLastCalledWith('**one**\r\n**two**')
-})
-
-test('an undo that is not one of the toolbar edits changes only the range the browser gave back', () => {
-  const seen = vi.fn()
-  render(<Harness start={'one\r\ntwo'} seen={seen} />)
-  browserEdit(box(), 'insertText', 'x', 3, 3)
-  expect(seen).toHaveBeenLastCalledWith('onex\r\ntwo')
-  browserHistory(box(), 'historyUndo', 'one\ntwo')
-  expect(seen).toHaveBeenLastCalledWith('one\r\ntwo')
-  browserEdit(box(), 'insertText', 'a\nb', 0, box().value.length)
-  expect(seen).toHaveBeenLastCalledWith('a\nb')
+  expect(seen).toHaveBeenLastCalledWith('**one**\n**two**')
   browserHistory(box(), 'historyUndo', 'one\ntwo')
   expect(seen).toHaveBeenLastCalledWith('one\ntwo')
+  browserHistory(box(), 'historyRedo', '**one**\n**two**')
+  expect(seen).toHaveBeenLastCalledWith('**one**\n**two**')
 })
 
 test('italic over lines that use both markers takes them off, and a second press puts one layer back', () => {

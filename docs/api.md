@@ -3192,7 +3192,10 @@ saying what is wrong) unless:
   against the declared field's limit), "checks"?}`, with a toolbar for bold, italic, a heading, a list, a
   checklist and a link, shortcuts for bold and italic, and a Preview tab drawn like `Markdown`; the field's `max_length`,
   up to 10000, is the limit the server enforces with `app_field_too_long`, and the surface's data model tells the web
-  app the limit of such a field as `/_fields/<field>/max_length` so it can count; a field that is not a string field
+  app the limit of such a field as `/_fields/<field>/max_length` so it can count; the stored value is always the text
+  box's own value, with every line break a plain `\n` (the browser's), so what the counter shows is what is saved: a
+  value stored with `\r\n` by another client or the API shows normally and becomes `\n` once a person edits it, and the
+  counter counts a stored `\r\n` as the two characters the server counts; a field that is not a string field
   is refused), `Show` (draws its child while a rule holds,
   [below](#fields-and-rules)), and `PhotoInput` and `Photos` (a photo input and the thumbnails of
   attachments, which upload to and draw from this server's own authenticated routes, never an

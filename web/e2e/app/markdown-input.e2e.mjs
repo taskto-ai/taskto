@@ -147,7 +147,7 @@ scenario('bold and italic leave marks the preview reads', async (s) => {
   assert.equal(await preview.locator('em').textContent(), 'din')
 })
 
-scenario('formatting a record saved with Windows line breaks changes only the chosen text', async (s) => {
+scenario('formatting a record saved with Windows line breaks stores the text box value', async (s) => {
   const { page, context } = s
   await setUp(s)
   const app = await publish(context)
@@ -167,11 +167,11 @@ scenario('formatting a record saved with Windows line breaks changes only the ch
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/actions') && r.ok()),
     page.getByRole('button', { name: 'Save changes' }).click(),
   ])
-  assert.deepEqual(await notes(context, app), ['**one**\r\n**two**\r\nthree'])
+  assert.deepEqual(await notes(context, app), ['**one**\n**two**\nthree'])
 })
 
 scenario(
-  'a paste over a record saved with Windows line breaks keeps its own breaks and saves at the limit',
+  'a paste over a record saved with Windows line breaks counts what came in and saves at the limit',
   async (s) => {
     const { page, context } = s
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -214,22 +214,7 @@ const saveChanges = (page) =>
     page.getByRole('button', { name: 'Save changes' }).click(),
   ])
 
-scenario('a paste whose lines look like the old ones still saves at the limit', async (s) => {
-  const { page, context } = s
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  const { app, box } = await openRecord(s, `${'a'.repeat(496)}\r\nb`, /aaaa/)
-  const pasted = `${'a'.repeat(496)}\nbbb`
-  await page.evaluate((text) => navigator.clipboard.writeText(text), pasted)
-  await box.focus()
-  await page.keyboard.press('ControlOrMeta+a')
-  await page.keyboard.press('ControlOrMeta+v')
-  assert.equal(await box.inputValue(), pasted)
-  assert.equal(await page.getByText('500 of 500').count(), 1)
-  await saveChanges(page)
-  assert.deepEqual(await notes(context, app), [pasted])
-})
-
-scenario('changing a checklist to bullets changes only the prefixes, not the stored line breaks', async (s) => {
+scenario('changing a checklist to bullets changes the prefixes and stores the text box value', async (s) => {
   const { page, context } = s
   const { app, box } = await openRecord(s, '- [ ] one\r\n- [ ] two', /one/)
   await box.focus()
@@ -237,13 +222,13 @@ scenario('changing a checklist to bullets changes only the prefixes, not the sto
   await page.getByRole('button', { name: 'Bulleted list' }).click()
   assert.equal(await box.inputValue(), '- one\n- two')
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['- one\r\n- two'])
+  assert.deepEqual(await notes(context, app), ['- one\n- two'])
   await page.getByRole('button', { name: 'Checklist' }).click()
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['- [ ] one\r\n- [ ] two'])
+  assert.deepEqual(await notes(context, app), ['- [ ] one\n- [ ] two'])
 })
 
-scenario('undo and redo of a toolbar edit over Windows line breaks keep the stored breaks', async (s) => {
+scenario('undo and redo of a toolbar edit over Windows line breaks store the text box value', async (s) => {
   const { page, context } = s
   const { app, box } = await openRecord(s, 'one\r\ntwo', /one/)
   await box.focus()
@@ -254,11 +239,11 @@ scenario('undo and redo of a toolbar edit over Windows line breaks keep the stor
   await page.keyboard.press('ControlOrMeta+z')
   assert.equal(await box.inputValue(), 'one\ntwo')
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['one\r\ntwo'])
+  assert.deepEqual(await notes(context, app), ['one\ntwo'])
   await page.keyboard.press('ControlOrMeta+Shift+z')
   assert.equal(await box.inputValue(), '**one**\n**two**')
   await saveChanges(page)
-  assert.deepEqual(await notes(context, app), ['**one**\r\n**two**'])
+  assert.deepEqual(await notes(context, app), ['**one**\n**two**'])
 })
 
 scenario('italic over lines that use both markers takes the marks off instead of nesting them', async (s) => {

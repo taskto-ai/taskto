@@ -80,8 +80,6 @@ export function wrap(
   }
 }
 
-export const normalizeBreaks = (text: string) => text.replace(/\r\n?/g, '\n')
-
 export function splice(before: string, after: string) {
   const most = Math.min(before.length, after.length)
   let head = 0
@@ -89,59 +87,6 @@ export function splice(before: string, after: string) {
   let tail = 0
   while (tail < most - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
   return { at: head, removed: before.length - head - tail, insert: after.slice(head, after.length - tail) }
-}
-
-export interface Range {
-  start: number
-  end: number
-}
-
-export interface ToolbarEdit {
-  before: string
-  after: string
-}
-
-const separatorStarts = (stored: string) => {
-  const starts: number[] = []
-  for (let i = 0; i < stored.length; i++) {
-    starts.push(i)
-    if (stored[i] === '\r' && stored[i + 1] === '\n') i++
-  }
-  starts.push(stored.length)
-  return starts
-}
-
-const fitted = (was: string, next: string, range: Range | null) => {
-  if (!range || range.start > range.end || range.end > was.length) return null
-  const tail = was.length - range.end
-  const stop = next.length - tail
-  if (stop < range.start) return null
-  if (!next.startsWith(was.slice(0, range.start)) || !next.endsWith(was.slice(range.end))) return null
-  return { at: range.start, removed: range.end - range.start, insert: next.slice(range.start, stop) }
-}
-
-export function replaceRange(stored: string, next: string, range: Range | null): string {
-  if (!stored.includes('\r')) return next
-  const was = normalizeBreaks(stored)
-  const { at, removed, insert } = fitted(was, next, range) ?? splice(was, next)
-  const starts = separatorStarts(stored)
-  return stored.slice(0, starts[at]) + insert + stored.slice(starts[at + removed])
-}
-
-export function withBreaks(stored: string, text: string): string {
-  const separators = stored.match(/\r\n?|\n/g) ?? []
-  if ((text.match(/\n/g)?.length ?? 0) !== separators.length) return text
-  let used = 0
-  return text.replace(/\n/g, () => separators[used++])
-}
-
-export function replayHistory(stored: string, next: string, edits: readonly ToolbarEdit[], undo: boolean) {
-  for (let i = edits.length - 1; i >= 0; i--) {
-    const from = undo ? edits[i].after : edits[i].before
-    const to = undo ? edits[i].before : edits[i].after
-    if (stored === from && normalizeBreaks(to) === next) return to
-  }
-  return null
 }
 
 export const HEADING_PREFIX = '### '
