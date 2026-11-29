@@ -3553,9 +3553,11 @@ requires the capability `app.reminders`:
 The server schedules one job for each record and reminder on the live release, in the transaction
 of every change that matters: an insert, an update, a delete, a restore, an integration's write, a
 new release or rollback, an app archived or restored or moved to another space, a member added back
-to a space, and a change of the creator's time zone. A past time, a record that was deleted, a
-`where` that no longer holds, a creator who may no longer read the record or an archived app has no
-job. The job holds only IDs (the app, the record and the reminder's name), and the handler checks
+to a space, and a change of the creator's time zone. A new time that is already past, a record
+that was deleted, a `where` that no longer holds, a creator who may no longer read the record or an
+archived app has no job. A job already waiting for a time that hasn't changed is kept, even once
+that time has passed, so a reminder that runs a little late (the worker was busy, or the app moved
+to a space the creator reads) is still delivered. The job holds only IDs (the app, the record and the reminder's name), and the handler checks
 everything again when it runs: the creator's access to the space and the app (a creator who may no
 longer read records is not told, and the job ends), the live release (a reminder it no longer has
 does nothing), the record and its `where`, and the time (a job that is early for a changed time

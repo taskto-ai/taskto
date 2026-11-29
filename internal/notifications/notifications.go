@@ -189,6 +189,7 @@ func (s *Service) write(ctx context.Context, fn func(*sql.Tx) error) (err error)
 }
 
 type ReminderText struct {
+	Space int64
 	App   string
 	Title string
 }

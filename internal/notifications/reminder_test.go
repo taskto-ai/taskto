@@ -44,7 +44,7 @@ func (w *world) remind(u *user, record int64, key string) {
 
 func TestAReminderIsRenderedFromTheRecordWhenReadAndOnlyIfTheSourceStillShowsIt(t *testing.T) {
 	w := newWorld(t, false)
-	src := &fakeReminders{shown: map[int64]notifications.ReminderText{7: {App: "Dues", Title: "Pay the rent"}}}
+	src := &fakeReminders{shown: map[int64]notifications.ReminderText{7: {Space: w.space.ID, App: "Dues", Title: "Pay the rent"}}}
 	w.svc.WithReminderSource(src)
 	w.remind(w.bob, 7, "job:1")
 	w.remind(w.bob, 8, "job:2")
@@ -77,6 +77,19 @@ func TestAReminderIsRenderedFromTheRecordWhenReadAndOnlyIfTheSourceStillShowsIt(
 	expect(t, w.mallory.do(http.MethodGet, fmt.Sprintf("/api/me/notifications/%d", shown.ID), nil), http.StatusNotFound)
 }
 
+func TestAReminderLinksToTheSpaceTheAppIsInNowNotTheOneItWasMadeIn(t *testing.T) {
+	w := newWorld(t, false)
+	const moved = int64(4242)
+	src := &fakeReminders{shown: map[int64]notifications.ReminderText{7: {Space: moved, App: "Dues", Title: "Pay the rent"}}}
+	w.svc.WithReminderSource(src)
+	w.remind(w.bob, 7, "job:1")
+
+	got := w.inbox(w.bob, "").Notifications
+	if len(got) != 1 || got[0].Target.Item != fmt.Sprintf("%d-%d", moved, 9) {
+		t.Fatalf("inbox = %+v; want the link to name the space the source found the app in, %d", got, moved)
+	}
+}
+
 func TestAReminderIsNeverShownWithNoSourceToAskAboutTheRecord(t *testing.T) {
 	w := newWorld(t, false)
 	w.remind(w.bob, 7, "job:1")
@@ -88,7 +101,7 @@ func TestAReminderIsNeverShownWithNoSourceToAskAboutTheRecord(t *testing.T) {
 
 func TestAReminderPushCarriesNoRecordData(t *testing.T) {
 	w := newWorld(t, true)
-	src := &fakeReminders{shown: map[int64]notifications.ReminderText{7: {App: "Dues", Title: "Pay the secret rent"}}}
+	src := &fakeReminders{shown: map[int64]notifications.ReminderText{7: {Space: w.space.ID, App: "Dues", Title: "Pay the secret rent"}}}
 	w.svc.WithReminderSource(src)
 	d := w.newDevice("phone")
 	w.subscribe(w.bob, d)

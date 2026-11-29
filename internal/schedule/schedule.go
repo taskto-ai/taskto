@@ -745,14 +745,18 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) authorize(ctx context.Context, j Job) (Job, error) {
-	err := s.authorizeIn(ctx, j)
-	var now int64
-	if !errors.Is(err, ErrAccessLost) || j.SpaceID == 0 || s.db.QueryRowContext(ctx,
-		`SELECT space_id FROM scheduled_jobs WHERE id = ? AND lease = ? AND space_id IS NOT NULL AND space_id != ?`, j.ID, j.lease, j.SpaceID).Scan(&now) != nil {
-		return j, err
+	if j.SpaceID != 0 {
+		var now int64
+		err := s.db.QueryRowContext(ctx,
+			`SELECT space_id FROM scheduled_jobs WHERE id = ? AND lease = ? AND space_id IS NOT NULL`, j.ID, j.lease).Scan(&now)
+		switch {
+		case err == nil:
+			j.SpaceID = now
+		case !errors.Is(err, sql.ErrNoRows):
+			return j, err
+		}
 	}
-	j.SpaceID = now
-	return s.authorize(ctx, j)
+	return j, s.authorizeIn(ctx, j)
 }
 
 func (s *Service) authorizeIn(ctx context.Context, j Job) error {

@@ -560,7 +560,7 @@ func (s *Service) ReminderText(ctx context.Context, c *access.Checker, userID, w
 		if title == "" {
 			title = a.Name
 		}
-		out, shown = notifications.ReminderText{App: a.Name, Title: title}, true
+		out, shown = notifications.ReminderText{Space: sp.ID, App: a.Name, Title: title}, true
 		return nil
 	})
 	return out, shown, err

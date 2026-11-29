@@ -256,8 +256,8 @@ func TestTheTextOfAReminderIsReadInTheSpaceTheAppIsInNow(t *testing.T) {
 	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
 	f.run(utc(2030, time.January, 5, 9, 0))
 	f.moveTo(f.alice, other)
-	if got, ok := f.text(f.alice, id, "due"); !ok || got.Title != "rent" {
-		t.Fatalf("text after the app moved to a space the creator reads = %+v, %v", got, ok)
+	if got, ok := f.text(f.alice, id, "due"); !ok || got.Title != "rent" || got.Space != other.ID {
+		t.Fatalf("text after the app moved to a space the creator reads = %+v, %v; want its title and the new space %d for the link", got, ok, other.ID)
 	}
 
 	f.sql(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, other.ID, f.alice.id)
