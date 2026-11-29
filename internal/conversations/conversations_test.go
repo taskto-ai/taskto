@@ -28,38 +28,81 @@ import (
 const password = "a-long-enough-password"
 
 type fakeRuntime struct {
-	mu           sync.Mutex
-	next         int64
-	models       map[int64]agentrt.ModelRef
-	created      []agentrt.ModelRef
-	inputs       map[int64][]agentrt.Input
-	notes        map[int64][]agentrt.NoteInput
-	calls        []string
-	watches      []*fakeWatch
-	aborts       map[int64]int
-	resumes      map[int64]int
-	resumed      []continueCall
-	sets         int
-	err          error
-	onAbort      func(ctx context.Context)
-	replies      map[int64][]agentrt.Message
-	rawEntries   map[int64][]json.RawMessage
-	settle       chan struct{}
-	waited       atomic.Int64
-	waitErr      error
-	submitErr    error
-	onSubmit     func()
-	stallSend    bool
-	stallPutBack bool
-	onEntries    func()
-	onRead       func(op string)
-	onContinue   func()
+	mu            sync.Mutex
+	next          int64
+	models        map[int64]agentrt.ModelRef
+	revs          map[int64]int64
+	created       []agentrt.ModelRef
+	inputs        map[int64][]agentrt.Input
+	notes         map[int64][]agentrt.NoteInput
+	calls         []string
+	watches       []*fakeWatch
+	aborts        map[int64]int
+	resumes       map[int64]int
+	resumed       []continueCall
+	sets          int
+	err           error
+	onAbort       func(ctx context.Context)
+	replies       map[int64][]agentrt.Message
+	rawEntries    map[int64][]json.RawMessage
+	settle        chan struct{}
+	waited        atomic.Int64
+	waitErr       error
+	submitErr     error
+	onSubmit      func()
+	stallSend     bool
+	stallPutBack  bool
+	onEntries     func()
+	onContinue    func()
+	onRead        func(op string)
+	onSetModel    func()
+	stallContinue bool
+	continueErr   error
+
+	lateContinue  bool
+	continueCalls int
+	landing       func() error
+
+	enforceAdmitBy bool
+	noModel        map[int64]bool
+	deadlines      []time.Time
+
+	attempts    map[string]int64
+	lostAnswer  bool
+	lostWith    error
+	attemptErr  error
+	onAttempt   func()
+	attemptReqs []string
+}
+
+var errModelChanged = &agentrt.StatusError{Code: http.StatusConflict, Message: "the conversation is on another model", Reason: "model_changed"}
+
+var errTooLate = &agentrt.StatusError{Code: http.StatusServiceUnavailable, Message: "the time to admit this request has passed", Reason: "too_late"}
+
+func (f *fakeRuntime) expects(conv int64, expected *int64) error {
+	if expected != nil && f.revs[conv] != *expected {
+		return errModelChanged
+	}
+	return nil
+}
+
+func (f *fakeRuntime) write(conv int64, model agentrt.ModelRef) int64 {
+	f.models[conv] = model
+	f.revs[conv]++
+	return f.revs[conv]
+}
+
+func (f *fakeRuntime) admitted(by time.Time) error {
+	if f.enforceAdmitBy && !by.IsZero() && time.Now().After(by) {
+		return errTooLate
+	}
+	return nil
 }
 
 var setupToken = auth.NewSetupToken()
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{next: 100, models: map[int64]agentrt.ModelRef{}, inputs: map[int64][]agentrt.Input{}, notes: map[int64][]agentrt.NoteInput{}, aborts: map[int64]int{}, replies: map[int64][]agentrt.Message{}, resumes: map[int64]int{}}
+	return &fakeRuntime{next: 100, models: map[int64]agentrt.ModelRef{}, revs: map[int64]int64{}, inputs: map[int64][]agentrt.Input{}, notes: map[int64][]agentrt.NoteInput{}, aborts: map[int64]int{}, replies: map[int64][]agentrt.Message{}, resumes: map[int64]int{}}
 }
 
 var defaultModel = agentrt.ModelRef{Provider: "script", ModelID: "script-1"}
@@ -76,6 +119,7 @@ func (f *fakeRuntime) CreateConversationOn(_ context.Context, model agentrt.Mode
 	}
 	f.next++
 	f.models[f.next] = model
+	f.revs[f.next] = 5
 	return f.next, nil
 }
 
@@ -83,6 +127,8 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	f.mu.Lock()
 	hook := f.onSubmit
 	stall := f.stallSend
+	by, _ := ctx.Deadline()
+	f.deadlines = append(f.deadlines, by)
 	f.mu.Unlock()
 	if stall {
 		<-ctx.Done()
@@ -98,6 +144,12 @@ func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) 
 	}
 	if f.submitErr != nil {
 		return 0, f.submitErr
+	}
+	if err := f.admitted(by); err != nil {
+		return 0, err
+	}
+	if err := f.expects(conv, in.ExpectRevision); err != nil {
+		return 0, err
 	}
 	if in.RequestID != "" {
 		for i, prior := range f.inputs[conv] {
@@ -116,18 +168,86 @@ type continueCall struct {
 	after int64
 }
 
-func (f *fakeRuntime) Continue(_ context.Context, conv int64, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
+func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
 	if f.onContinue != nil {
 		f.onContinue()
 	}
+	if f.stallContinue {
+		<-ctx.Done()
+		return 0, agentrt.ModelRef{}, ctx.Err()
+	}
 	f.mu.Lock()
+	f.continueCalls++
+	by, _ := ctx.Deadline()
+	f.deadlines = append(f.deadlines, by)
+	if f.lateContinue && f.continueCalls == 1 {
+		f.landing = func() error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			_, _, err := f.admitContinue(conv, attempt, revision, by, model, after)
+			return err
+		}
+		f.mu.Unlock()
+		<-ctx.Done()
+		return 0, agentrt.ModelRef{}, ctx.Err()
+	}
 	defer f.mu.Unlock()
+	if f.continueErr != nil {
+		return 0, agentrt.ModelRef{}, f.continueErr
+	}
 	if f.err != nil {
 		return 0, agentrt.ModelRef{}, f.err
 	}
+	sub, admitted, err := f.admitContinue(conv, attempt, revision, by, model, after)
+	if err == nil && f.lostAnswer {
+		if f.lostWith != nil {
+			return 0, agentrt.ModelRef{}, f.lostWith
+		}
+		return 0, agentrt.ModelRef{}, errors.New("connection reset")
+	}
+	return sub, admitted, err
+}
+
+func (f *fakeRuntime) admitContinue(conv int64, attempt string, revision int64, by time.Time, model agentrt.ModelRef, after int64) (int64, agentrt.ModelRef, error) {
+	if err := f.admitted(by); err != nil {
+		return 0, agentrt.ModelRef{}, err
+	}
+	if err := f.expects(conv, &revision); err != nil {
+		return 0, agentrt.ModelRef{}, err
+	}
+	f.write(conv, model)
 	f.resumed = append(f.resumed, continueCall{model, after})
 	f.resumes[conv]++
-	return int64(3000 + f.resumes[conv]), model, nil
+	sub := int64(3000 + f.resumes[conv])
+	if f.attempts == nil {
+		f.attempts = map[string]int64{}
+	}
+	f.attempts[attempt] = sub
+	return sub, model, nil
+}
+
+func (f *fakeRuntime) Attempt(_ context.Context, _ int64, attempt string) (agentrt.Admission, bool, error) {
+	f.mu.Lock()
+	hook := f.onAttempt
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attemptReqs = append(f.attemptReqs, attempt)
+	if f.attemptErr != nil {
+		return agentrt.Admission{}, false, f.attemptErr
+	}
+	sub, ok := f.attempts[attempt]
+	return agentrt.Admission{SubmissionID: sub}, ok, nil
+}
+
+func (f *fakeRuntime) landLate() error {
+	f.mu.Lock()
+	land := f.landing
+	f.mu.Unlock()
+	return land()
 }
 
 func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (int64, error) {
@@ -178,28 +298,38 @@ func (f *fakeRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error
 	return agentrt.Settled{Status: "done"}, err
 }
 
-func (f *fakeRuntime) Model(_ context.Context, conv int64) (agentrt.ModelRef, error) {
+func (f *fakeRuntime) Model(_ context.Context, conv int64) (agentrt.ModelState, error) {
 	f.read("model")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.models[conv], f.err
+	if f.noModel[conv] {
+		return agentrt.ModelState{}, &agentrt.StatusError{Code: http.StatusConflict, Message: "conversation has no model", Reason: "no_model"}
+	}
+	return agentrt.ModelState{ModelRef: f.models[conv], Revision: f.revs[conv]}, f.err
 }
 
-func (f *fakeRuntime) SetModel(ctx context.Context, conv int64, model agentrt.ModelRef) error {
+func (f *fakeRuntime) SetModel(ctx context.Context, conv, revision int64, model agentrt.ModelRef) (int64, error) {
+	if f.onSetModel != nil {
+		f.onSetModel()
+	}
 	f.mu.Lock()
 	if f.stallPutBack && len(f.calls) > 0 && strings.HasPrefix(f.calls[len(f.calls)-1], "set-model ") {
 		f.mu.Unlock()
 		<-ctx.Done()
-		return ctx.Err()
+		return 0, ctx.Err()
 	}
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return f.err
+		return 0, f.err
 	}
-	f.models[conv] = model
+	if err := f.expects(conv, &revision); err != nil {
+		return 0, err
+	}
+	next := f.write(conv, model)
+	delete(f.noModel, conv)
 	f.calls = append(f.calls, "set-model "+model.Provider+"/"+model.ModelID)
 	f.sets++
-	return nil
+	return next, nil
 }
 
 func (f *fakeRuntime) Abort(ctx context.Context, conv int64) error {
@@ -387,6 +517,7 @@ func newEnv(t *testing.T, off bool) *env {
 		agent = func(context.Context) (Runtime, error) { return e.rt, nil }
 	}
 	e.svc = New(sqlDB, agent)
+	e.svc.admitLimit, e.svc.admitMargin = 300*time.Millisecond, 20*time.Millisecond
 	e.runnable = []providers.Choice{
 		{Provider: "script", Name: "Scripted", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "script-1", Name: "Scripted"}}},
 		{Provider: "backup", Name: "Backup", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "b-1", Name: "B one"}}},

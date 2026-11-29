@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -122,22 +123,32 @@ type PaletteResults struct {
 	Incomplete    bool                 `json:"incomplete"`
 }
 
+func paletteLimit(r *http.Request) (int, error) {
+	for _, pair := range strings.Split(r.URL.RawQuery, "&") {
+		rawKey, rawValue, _ := strings.Cut(pair, "=")
+		if key, err := url.QueryUnescape(rawKey); err != nil || key != "limit" {
+			continue
+		}
+		value, err := url.QueryUnescape(rawValue)
+		if err != nil {
+			return 0, errPaletteLimit
+		}
+		n, err := strconv.Atoi(value)
+		if err != nil {
+			return 0, errPaletteLimit
+		}
+		return n, nil
+	}
+	return PaletteDefaultLimit, nil
+}
+
 func (x *Index) handlePalette(c *access.Checker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
 		m, _ := auth.MembershipFrom(r.Context())
-		q := Query{Text: r.URL.Query().Get("q"), Limit: 5}
-		if raw := r.URL.Query().Get("limit"); raw != "" {
-			n, err := strconv.Atoi(raw)
-			if err != nil || n < 0 || n > 10 {
-				apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit must be a number from 1 to 10")
-				return
-			}
-			if n > 0 {
-				q.Limit = n
-			}
-		}
-		if _, err := checkQuery(&q); searchFailed(w, r, err) {
+		q := Query{Text: r.URL.Query().Get("q")}
+		var err error
+		if q.Limit, err = paletteLimit(r); searchFailed(w, r, err) {
 			return
 		}
 		spaces, err := c.Readable(r.Context(), u.ID, m.WorkspaceID)

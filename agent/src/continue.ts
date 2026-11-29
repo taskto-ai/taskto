@@ -13,6 +13,28 @@ export const ContinuePin = defineDoc<ContinueState>({
   checkpointWhen: () => true,
 })
 
+type Attempt = { id: string; submission: number; afterEntry: number; at: number }
+
+export const ContinueAttempts = defineDoc<{ list: Attempt[] }>({
+  kind: 'taskto.continue-attempts',
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ list: [] }),
+  checkpointWhen: () => true,
+})
+
+export const ATTEMPT_KEPT_MS = 24 * 60 * 60 * 1000
+
+export function withAttempt(list: readonly Attempt[], attempt: Attempt): Attempt[] {
+  return [...list.filter((kept) => attempt.at - kept.at < ATTEMPT_KEPT_MS && kept.id !== attempt.id), attempt]
+}
+
+export function validAttemptId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)
+}
+
 export function pinHolds(pin: ContinueState | undefined, live: { run?: { inputs: readonly number[] } } | undefined) {
   return (
     pin !== undefined && pin.submission !== 0 && live?.run?.inputs.some((id) => Number(id) === pin.submission) === true
