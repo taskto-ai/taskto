@@ -767,3 +767,20 @@ func TestAWriterDemotedAfterAdmissionCannotWithdrawALink(t *testing.T) {
 		t.Fatal("a demoted writer withdrew a link")
 	}
 }
+
+func TestAnAdminDemotedAfterAdmissionCannotChangeTheWorkspaceSwitch(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.exec(`UPDATE workspaces SET public_links = 'off' WHERE id = ?`, s.one)
+	events := s.auditCount("workspace_updated")
+	for name, body := range map[string]map[string]any{"public_links": {"public_links": "on"}, "locale": {"locale": "pt-BR"}} {
+		s.hooks.BeforeBegin(s.once(func() { s.demote(s.alice.id) }))
+		s.refused(s.alice.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", s.one), body, http.StatusForbidden, "admin_only")
+		s.exec(`UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, s.one, s.alice.id)
+		if got := s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND public_links = 'off' AND locale = ''`, s.one); got != 1 {
+			t.Fatalf("%s: a demoted admin changed the workspace", name)
+		}
+	}
+	if s.auditCount("workspace_updated") != events {
+		t.Fatal("a refused change recorded an event")
+	}
+}

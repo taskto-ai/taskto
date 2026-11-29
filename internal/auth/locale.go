@@ -58,7 +58,10 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	s.writeMe(w, r, http.StatusOK, u)
 }
 
+var errNotAdmin = errors.New("auth: the caller is no longer an admin of the workspace")
+
 func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
 	var req struct {
 		Locale      *string `json:"locale"`
@@ -80,6 +83,11 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
 				return err
 			}
+			if role, member, err := MemberRole(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
+				return err
+			} else if !member || role != RoleAdmin {
+				return errNotAdmin
+			}
 			details := audit.Details{"fields": []string{}}
 			if req.Locale != nil {
 				if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = ? WHERE id = ?`, *req.Locale, m.WorkspaceID); err != nil {
@@ -99,6 +107,10 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		})
 		if errors.Is(err, errAccountDisabled) {
 			accountDisabled(w)
+			return
+		}
+		if errors.Is(err, errNotAdmin) {
+			writeError(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return
 		}
 		if err != nil {
