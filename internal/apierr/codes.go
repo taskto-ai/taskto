@@ -426,6 +426,10 @@ const (
 	CodeIntegrationConditionChanged         Code = "integration_condition_changed"
 	CodeIntegrationConditionChangedLinkKept Code = "integration_condition_changed_link_kept"
 
+	CodeWhiteboardInvalid     Code = "whiteboard_invalid"
+	CodeWhiteboardLimit       Code = "whiteboard_limit"
+	CodeWhiteboardRateLimited Code = "whiteboard_rate_limited"
+
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"
 	CodeSkillNameTaken         Code = "skill_name_taken"

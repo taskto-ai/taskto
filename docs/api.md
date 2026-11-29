@@ -336,6 +336,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `agent_not_ready` | 503 | The agent runtime is starting or restarting; `Retry-After` says when to try again. |
 | `model_unknown` | 400 | The caller may not use that model, or it isn't configured. |
 | `too_many_streams` | 429 | The caller has `max` event streams open (conversations and live resources count separately): close one first. |
+| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown shape type or colour, a property that can't be changed, a malformed shape). |
+| `whiteboard_limit` | 413 | A whiteboard would go over its limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. |
+| `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
 | `live_closed` | 503 | A live stream was asked for while the server is shutting down. |
 | `cli_permission_not_found` | 404 | The CLI's question isn't waiting: answered already, timed out, or its turn is over. |
 | `browser_off` | 409 | The agent browser is off: the server runs without `-browser`. |
@@ -2031,6 +2034,45 @@ for the agent, through `knowledge.Store` with the user it acts for (after
 agent's tools do ([agent-tools.md](agent-tools.md)). Files
 written into the directory any other way aren't committed and aren't seen by the API.
 
+## Whiteboards
+
+A whiteboard is a document of the space: a file whose name ends `.whiteboard.json`, with the
+space's access, history, export and backups ([whiteboard.md](whiteboard.md) has the format, the
+operations and how the live state is saved). It is created and replaced through the documents
+routes, as a file other than Markdown (`content_base64`); a write of anything that isn't a valid
+whiteboard to such a name is refused with `400 whiteboard_invalid`. The routes below take the
+path after `/whiteboards/`, are session only, and a space the caller can't read is `404`.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}`
+
+Read access. `{"version":1,"shapes":[…],"seq":N,"discarded":M}`: the board as it is now, including
+changes not yet saved to the document, and the number of the last batch of operations in it.
+`discarded` is the number of acknowledged batches that were not kept when someone else changed or
+removed the document (the rule is in [whiteboard.md](whiteboard.md#when-someone-else-changes-the-document));
+it is `0` until that happens and again after the next accepted batch. `seq` moves on at such a
+replacement, so a client that was at a lower `seq` and reads `discarded` above `0` knows its
+unsaved changes are gone.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/ops`
+
+Write access (`403` for a viewer). `{"ops":[…]}`, 1 to 100 operations in at most 48 KiB; replies
+`{"seq":N}`. The batch is all or nothing: if any operation is refused (`400 whiteboard_invalid`,
+`413 whiteboard_limit`) nothing is applied, kept or announced; a batch whose announcement would
+be over the live hub's 64 KiB once encoded (text full of characters JSON escapes) is refused whole
+with `413 request_too_large`. Write access is checked inside the transaction that logs the
+batch, so a person downgraded or removed while their request waited writes nothing.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/live`
+
+Read access. A [live stream](architecture.md#live-updates) of the board: an `ops` event
+`{"seq":N,"ops":[…]}` for each accepted batch, in `seq` order. Open it first, and when `ready`
+arrives read the snapshot; apply the events whose `seq` is above the snapshot's. A `replaced`
+event `{"seq":N,"discarded":M}` says that someone else changed the document: the board is
+now the document as they left it, read the snapshot again, and the `M` batches that had not been
+saved are not in it. The stream carries on from `seq` `N`. When the document is removed, or access
+is lost, or the server shuts down, the stream ends: open it again and read the snapshot again
+(a removed document is then `404`).
+
 ## Search
 
 Search finds documents in the knowledge base by their words and, in a workspace with an
@@ -2660,6 +2702,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
   read it any more. It can't be mailed;
 - `app_effect_failed`: an effect of an app you acted in failed for good and waits for you to retry
   it (`params.app`; target: the app). One per failure, so a retry that fails again is a new one;
+- `app_reminder`: a record you created has a [reminder](#reminders-of-records) that is due
+  (`params.app`, `params.title`: the reminder's title filled from the record when the notification
+  is read, and the app's name when that comes out empty; target: the app). One per reminder, record
+  and time. It is shown only while you may still read the record and the reminder still applies to
+  it; otherwise it is `changed`. A push for it says only that an app has a reminder;
 - `integration_event`: for the admins of a workspace only: a payment event of an integration wasn't
   applied to a record (it failed, was a second payment, or left a record the app's rule refused;
   `params.integration` is its name; target: Settings). No notification holds the payment or the
@@ -2764,9 +2811,10 @@ for the workspace's members, about the caller only.
 
 `{"available": true, "address": {"email": "ana@example.com", "state": "verified"}, "kinds":
 {"card_assigned": "off", "card_comment": "instant", "card_mention": "instant", "card_due": "off",
-"card_overdue": "off", "app_effect_failed": "digest"}, "digest": {"hour": 8, "timezone": "UTC"}}`.
-There is a choice for each of the six kinds a notification can have (`card_assigned`, `card_comment`,
-`card_mention`, `card_due`, `card_overdue`, `app_effect_failed`), every one `off` until chosen.
+"card_overdue": "off", "app_effect_failed": "digest", "app_reminder": "off"}, "digest": {"hour": 8, "timezone": "UTC"}}`.
+There is a choice for each of the seven kinds a notification can have that can be mailed
+(`card_assigned`, `card_comment`, `card_mention`, `card_due`, `card_overdue`, `app_effect_failed`,
+`app_reminder`), every one `off` until chosen.
 `available` is false when the server has no SMTP server or no public URL (nothing can be turned on
 then, and everything can still be turned off). `address.state` is `unverified` (no link waits),
 `pending` (a link was sent and may still be opened) or `verified`; nothing is sent unless it is
@@ -3164,8 +3212,8 @@ saying what is wrong) unless:
   use anything of version 2 (`400`), which is everything in [Screens](#screens-and-navigation),
   [time and choice fields](#fields-and-rules), [rules](#fields-and-rules), series, and
   contributions. **Version 3** adds
-  [integrations](#integrations-of-an-app): a definition that says `1` or `2` can't declare them or use
-  the `create_payment_link` effect (`400`). **Version 4** adds
+  [integrations](#integrations-of-an-app) and [reminders](#reminders-of-records): a definition that
+  says `1` or `2` can't declare them or use the `create_payment_link` effect (`400`). **Version 4** adds
   [schedules](#schedules-of-an-app): a definition that says `1`, `2` or `3` can't declare them (`400`).
 - **series** declares up to 10 count, sum or average aggregates grouped by a choice, boolean, text or
   date field. A date group needs a `day`, `week` or `month` bucket; it keeps the latest 12 buckets by
@@ -3527,6 +3575,54 @@ Callers who may design the app. `{"version", "space_id", "board_id"}`: gives eve
 draft that has no board chosen the board, which the caller must be able to write (`400
 app_effect_target`; `400` if no effect waits for one). `200` with the app, as a change of the
 draft is (`409 app_changed` with the current app if it moved).
+
+### Reminders of records
+
+An app may remind **the person who created a record** at a date, and optionally a time, the record
+holds: a "Pay rent" record dated the 5th at 09:00 arrives in their inbox, as a push and, if they
+chose, by email ([notifications](#notifications)). A definition of version 3 declares at most 3 in
+the top-level `reminders` list, strictly checked when saved (an unknown key, a field that isn't of
+the right type or a hole that isn't a field refuses the definition, `400`), and its release
+requires the capability `app.reminders`:
+
+```json
+"reminders": [{"name": "due", "date": "due_on", "time": "due_at", "at": "09:00",
+               "title": "Pay {{title}}", "where": {"field": "status", "op": "ne", "value": "done"}}]
+```
+
+- `name` is unique in the app. `date` names a date field and `time`, optionally, a time field; `at`
+  is the time of day, `HH:MM`, used when there is no `time` field or a record leaves it empty
+  (`09:00` when left out). The time is on the wall clock of the creator's own time zone
+  ([time zone](#get-apime)).
+- `title` is a template, like an effect's: `{{field}}` is a field of the collection and `{{id}}`
+  the record's number, and nothing more. It is filled when the notification is read, never when it
+  is made, so an edit of the record is what the person sees.
+- `where` is a rule over the record: it is reminded only while it holds.
+
+The server schedules one job for each record and reminder on the live release, in the transaction
+of every change that matters: an insert, an update, a delete, a restore, an integration's write, a
+new release or rollback, an app archived or restored or moved to another space, a member added back
+to a space, and a change of the creator's time zone. A new time that is already past, a record
+that was deleted, a `where` that no longer holds, a creator who may no longer read the record or an
+archived app has no job. A job already waiting for a time that hasn't changed is kept, even once
+that time has passed, so a reminder that runs a little late (the worker was busy, or the app moved
+to a space the creator reads) is still delivered. The job holds only IDs (the app, the record and the reminder's name), and the handler checks
+everything again when it runs: the creator's access to the space and the app (a creator who may no
+longer read records is not told, and the job ends), the live release (a reminder it no longer has
+does nothing), the record and its `where`, and the time (a job that is early for a changed time
+moves itself). A reminder is made once for each time, however often the job is tried.
+
+A person has at most 1,000 jobs waiting or running. A sync of a whole app first cancels the jobs of
+records that stopped qualifying and places new ones as it goes, and it tries again at the end the
+records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
+starts to. A reminder that still finds the person at the limit is not scheduled until a later change
+of the record, the app, the person's time zone or their access syncs it again. When a person reads a
+reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
+only if the record still has a valid date and the creator may still read the app there.
+
+Only the creator is reminded, never someone else the record is about, and a push, an email and the
+inbox never carry the record's text beyond what the inbox shows its own recipient when they read
+it. A reminder doesn't repeat.
 
 ### Schedules of an app
 

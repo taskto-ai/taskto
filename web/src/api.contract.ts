@@ -66,6 +66,8 @@ export type Contract = [
   Is<Check<Gen.AppIntegrationStatus, Api.IntegrationStatus>>,
   Is<Check<Gen.AppIntegrationApproval, Api.IntegrationApproval>>,
   Is<Check<Gen.AppIntegrationApprovalList, Api.IntegrationApprovalList>>,
+  Is<Check<Gen.Skill, Api.Skill>>,
+  Is<Check<Gen.SkillList, Api.SkillList>>,
   Is<Check<Gen.UpdateReport, Api.UpdateStatus>>,
   Is<Check<Gen.UpdateRequested, Api.UpdateRequested>>,
   Is<Check<Gen.CLIWorkerStatus, Api.CLIWorkerStatus>>,

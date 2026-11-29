@@ -1120,6 +1120,9 @@
     "agent_not_ready": "O agente está iniciando: tente de novo daqui a pouco.",
     "model_unknown": "Esse modelo não está disponível para você.",
     "too_many_streams": "Você está com {max} conexões ao vivo abertas ao mesmo tempo: feche uma primeiro.",
+    "whiteboard_invalid": "Esse quadro branco não é válido.",
+    "whiteboard_limit": "O quadro branco passou dos limites: 2000 formas, 64 KiB de texto ou 1 MiB.",
+    "whiteboard_rate_limited": "Você está alterando o quadro branco rápido demais: espere um instante.",
     "live_closed": "O servidor está sendo desligado: tente de novo daqui a pouco.",
     "cli_permission_not_found": "Essa pergunta não está mais esperando: já foi respondida, expirou ou a vez dela terminou.",
     "browser_off": "O navegador do agente está desligado neste servidor.",
@@ -1407,6 +1410,7 @@
       "providers": "Provedores de modelos",
       "integrations": "Integrações",
       "cliAccounts": "Contas de CLI",
+      "skills": "Habilidades",
       "search": "Busca",
       "dictation": "Ditado",
       "password": "Senha",
@@ -2441,9 +2445,56 @@
       "tokens": "Tokens para seus próprios agentes e scripts.",
       "password": "Sua senha e o login em duas etapas.",
       "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
+      "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
       "integrations": "Contas em provedores de pagamento que os apps podem usar."
+    },
+    "skills": {
+      "title": "Habilidades",
+      "intro": "Uma habilidade é um conjunto de instruções que você ensina ao agente uma vez, como a forma de escrever um orçamento ou o tom das respostas do suporte. É só texto: ela nunca dá mais permissões ao agente, e o agente continua perguntando antes de agir.",
+      "mine": {
+        "title": "Minhas habilidades",
+        "help": "Só você vê e usa estas."
+      },
+      "spaces": {
+        "title": "Habilidades dos espaços",
+        "help": "Usadas por todos que podem ler o espaço. Quem pode editar o espaço as gerencia.",
+        "none": "Você não está em nenhum espaço compartilhado."
+      },
+      "workspace": {
+        "title": "Habilidades do espaço de trabalho",
+        "help": "Usadas por todos os membros. Os administradores as gerenciam."
+      },
+      "list": "Habilidades de {name}",
+      "none": "Nenhuma habilidade ainda.",
+      "noneManage": "Nenhuma habilidade ainda. Adicione uma para ensinar o agente como você faz as coisas.",
+      "new": "Nova habilidade",
+      "newIn": "Nova habilidade em {name}",
+      "on": "Ativa",
+      "off": "Desativada",
+      "edit": "Editar",
+      "view": "Ver",
+      "remove": "Remover",
+      "removeQuestion": "Remover a habilidade {name}?",
+      "removeConfirm": "Remover habilidade",
+      "newTitle": "Nova habilidade",
+      "editTitle": "Editar habilidade",
+      "fields": {
+        "title": "Título",
+        "titlePlaceholder": "Como escrevemos um orçamento",
+        "name": "Nome",
+        "nameHelp": "Letras minúsculas, dígitos e hífens, de 2 a 40 caracteres, por exemplo escritor-de-orcamento.",
+        "description": "Quando usar",
+        "descriptionHelp": "O agente lê isto para decidir se a habilidade se aplica.",
+        "body": "Instruções",
+        "bodyHelp": "Markdown, até 32 KiB."
+      },
+      "preview": "Pré-visualizar",
+      "previewEmpty": "Ainda não há nada para pré-visualizar.",
+      "close": "Fechar",
+      "save": "Salvar habilidade",
+      "create": "Adicionar habilidade"
     },
     "actionsColumn": "Ações",
     "events": {
@@ -2934,6 +2985,8 @@
     "tryAgain": "Tentar de novo",
     "continueOn": "Continuar com…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "Não foi possível carregar os outros modelos: {reason}",
+    "continueModelsRetry": "Carregar os modelos de novo",
     "replyFailed": "A resposta falhou.",
     "changes": {
       "title": "Alterado neste turno ({count})",
@@ -3407,6 +3460,7 @@
       "card_comment": "Um cartão seu tem um novo comentário: {title}",
       "card_mention": "Você foi mencionado em um comentário em um cartão: {title}",
       "app_effect_failed": "Uma ação em {app} não terminou e precisa que você tente de novo",
+      "app_reminder": "Lembrete de {app}: {title}",
       "app_schedule_failed": "Uma execução agendada em {app} não aconteceu e precisa da sua atenção",
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
       "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
@@ -3419,6 +3473,7 @@
       "card_comment": "Um cartão seu tem um novo comentário",
       "card_mention": "Você foi mencionado em um comentário",
       "app_effect_failed": "Uma ação de um app precisa da sua atenção",
+      "app_reminder": "Um lembrete de um dos seus apps",
       "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
       "integration_event": "Um pagamento precisa de um administrador",
       "conversation_shared": "Uma conversa foi compartilhada com você",
@@ -3456,6 +3511,7 @@
         "card_due": "Um cartão seu vence",
         "card_overdue": "Um cartão seu está atrasado",
         "app_effect_failed": "Uma ação de app precisa da sua atenção",
+        "app_reminder": "Um lembrete de um dos seus apps",
         "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção"
       },
       "emailOff": "Não me enviar e-mail",

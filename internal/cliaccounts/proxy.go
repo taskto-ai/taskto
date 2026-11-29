@@ -118,6 +118,7 @@ func (s *Service) endTurn(turn string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
+	delete(s.skillsSent, turn)
 	for n, at := range s.ended {
 		if now.Sub(at) > proxyTokenLife {
 			delete(s.ended, n)

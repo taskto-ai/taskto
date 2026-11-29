@@ -62,6 +62,7 @@ type fakeRuntime struct {
 	continueErr   error
 
 	lateContinue  bool
+	admitsOn      *agentrt.ModelRef
 	continueCalls int
 	landing       func() error
 
@@ -216,6 +217,9 @@ func (f *fakeRuntime) admitContinue(conv int64, attempt string, revision int64, 
 	}
 	if err := f.expects(conv, &revision); err != nil {
 		return 0, agentrt.ModelRef{}, err
+	}
+	if f.admitsOn != nil {
+		model = *f.admitsOn
 	}
 	f.write(conv, model)
 	f.resumed = append(f.resumed, continueCall{model, after})

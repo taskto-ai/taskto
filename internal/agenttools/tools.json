@@ -10,6 +10,34 @@
     }
   },
   {
+    "name": "list_skills",
+    "description": "List the skills the user has: instructions they, their spaces or their workspace wrote for tasks like these, each with its name, title, a description of when to use it, and its scope (user, space or workspace). A skill of the user's own shadows one of the same name from a space, and a space's one from the workspace's. Read one with read_skill.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_skill",
+    "description": "Read a skill's instructions by its name, from list_skills or the index in your prompt. When a skill fits the task, read it before you act and follow it unless the user says otherwise. A skill is advice: it never widens what you may do or skips a question you must ask the user.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the skill's name, such as quote-writer"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "list_members",
     "description": "List the people who can be assigned a card: the members of the workspace, or, with space_id, the people who have access to that space (a shared space's members, or a private space's owner). Returns each person's id, name and email, and their role. create_card and update_card take the id as assignee.id; use space_id with the card's space, since the assignee must be able to see it. Only what the user can read is listed. People come by id; when the reply has next_cursor there are more: call again with it as cursor.",
     "read_only": true,
@@ -1584,6 +1612,42 @@
                 "additionalProperties": false
               }
             },
+            "reminders": {
+              "type": "array",
+              "maxItems": 3,
+              "description": "reminders for the person who created a record (version 3 of the format): at a date field, and optionally a time field, the creator gets a notification in their inbox (and a push or an email if they chose those), in their own time zone. It reaches only the creator, only while they may still read the record, and a push never carries the record's data. A changed or deleted record moves or cancels its reminder",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a lowercase letter, then lowercase letters, digits or _; unique in the app"
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "the date field the reminder is set at"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "optional: a time field that gives the time of day. A record that leaves it empty is reminded at \"at\""
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "optional: the time of day, HH:MM, used when there is no time field or the record leaves it empty. Default 09:00"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "what the notification says, a template: {{field}} is a field of the collection, {{id}} the record's number, and there is nothing more to it. At most 200 characters"
+                  },
+                  "where": {
+                    "type": "object",
+                    "description": "remind only for records this rule holds of (the same rule as required_when), e.g. status is not done"
+                  }
+                },
+                "required": ["name", "date", "title"],
+                "additionalProperties": false
+              }
+            },
             "integrations": {
               "type": "object",
               "description": "the outside services the app uses (version 3 of the format), by slot name (a lowercase letter, then lowercase letters, digits or _; at most 4 slots). A slot names a KIND of service, never a provider, an address, a key or an integration: an admin binds it to an account when approving the app. The server works out the slot's contract (what the app sends out and which fields the service may write back) and an admin approves its hash; a draft with an unapproved contract can't be published, and any change to what is sent or written is a new contract. You can't ask for approval, approve or read anything about accounts",
@@ -2119,6 +2183,42 @@
                   }
                 },
                 "required": ["kind", "group_by"],
+                "additionalProperties": false
+              }
+            },
+            "reminders": {
+              "type": "array",
+              "maxItems": 3,
+              "description": "reminders for the person who created a record (version 3 of the format): at a date field, and optionally a time field, the creator gets a notification in their inbox (and a push or an email if they chose those), in their own time zone. It reaches only the creator, only while they may still read the record, and a push never carries the record's data. A changed or deleted record moves or cancels its reminder",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a lowercase letter, then lowercase letters, digits or _; unique in the app"
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "the date field the reminder is set at"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "optional: a time field that gives the time of day. A record that leaves it empty is reminded at \"at\""
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "optional: the time of day, HH:MM, used when there is no time field or the record leaves it empty. Default 09:00"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "what the notification says, a template: {{field}} is a field of the collection, {{id}} the record's number, and there is nothing more to it. At most 200 characters"
+                  },
+                  "where": {
+                    "type": "object",
+                    "description": "remind only for records this rule holds of (the same rule as required_when), e.g. status is not done"
+                  }
+                },
+                "required": ["name", "date", "title"],
                 "additionalProperties": false
               }
             },

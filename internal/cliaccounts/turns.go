@@ -244,6 +244,12 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
+	told := ""
+	if found {
+		if told, err = s.skillsTold(ctx, p.Conversation, acct.id); err != nil {
+			return nil, err
+		}
+	}
 	if found {
 		last, err := s.lastAccount(ctx, p.Conversation)
 		if err != nil {
@@ -274,6 +280,17 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if spec.FreshPrompt != "" {
 			spec.FreshPrompt = note + spec.FreshPrompt
 		}
+	}
+	hash, err := s.carrySkills(ctx, p, &spec, told)
+	if err != nil {
+		return nil, err
+	}
+	if spec.Session != "" && !spec.Resume {
+		if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
+			return nil, err
+		}
+	} else {
+		s.expectSkills(id, hash)
 	}
 	if len(spec.Prompt) > maxPromptBytes {
 		spec.Prompt = spec.Prompt[len(spec.Prompt)-maxPromptBytes:]
@@ -377,7 +394,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(spec, e)
-			s.recordEvent(record, p, accountID, e)
+			s.recordEvent(record, p, accountID, spec.ID, e)
 			switch e.Type {
 			case cliworker.EventUsage:
 				if e.Tokens != nil {
@@ -652,7 +669,7 @@ func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Eve
 	return sharedView(e)
 }
 
-func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, e cliworker.Event) {
+func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, turn string, e cliworker.Event) {
 	if accountID == 0 {
 		return
 	}
@@ -660,6 +677,10 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, ac
 	case e.Type == cliworker.EventSession:
 		if err := s.useSession(ctx, p.Conversation, accountID, e.Session); err != nil {
 			slog.Error("cli turn: recording a session", "conversation", p.Conversation, "err", err)
+		} else if hash, ok := s.expectedSkills(turn); ok {
+			if err := s.recordSkills(ctx, p.Conversation, accountID, hash); err != nil {
+				slog.Error("cli turn: recording the skills a session was told", "conversation", p.Conversation, "err", err)
+			}
 		}
 	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
 		if err := s.recordLimits(ctx, accountID, e.Limits); err != nil {
@@ -699,7 +720,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
-			s.recordEvent(ctx, p, accountID, e)
+			s.recordEvent(ctx, p, accountID, t.Spec().ID, e)
 			if e.Type == cliworker.EventUsage && e.Tokens != nil {
 				input += e.Tokens.Input
 				output += e.Tokens.Output
