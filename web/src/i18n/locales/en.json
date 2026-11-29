@@ -2330,6 +2330,7 @@
         "app_id": "App number",
         "integration_id": "Integration number",
         "effect_id": "Payment number",
+        "event_id": "Event number",
         "space_allowed": "Space allowed too",
         "name": "Name",
         "space_id": "Space number"

@@ -2347,6 +2347,7 @@
         "app_id": "Número do app",
         "integration_id": "Número da integração",
         "effect_id": "Número do pagamento",
+        "event_id": "Número do evento",
         "space_allowed": "Espaço também permitido",
         "name": "Nome",
         "space_id": "Número do espaço"

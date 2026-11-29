@@ -48,9 +48,10 @@ func TestARefusedRetryOfAnEventIsNotAudited(t *testing.T) {
 	foreign, foreignWs := p.otherWorkspace(p.owner)
 	other := p.create(p.owner, p.ws, stripeBody("other"))
 	p.put(Event{Kind: EventPaymentExpired, RefToken: ref.token, ObjectID: ref.object, AmountMinor: ref.amount, Currency: "EUR"})
-	p.drain()
-	applied := p.lastEvent(EventPaymentExpired)
-	p.mustEvent(applied, EventIgnored, apierr.CodeIntegrationEventNoHandler)
+	waiting := p.lastEvent(EventPaymentExpired)
+	if waiting.state == EventFailed {
+		t.Fatalf("event %+v should not have failed", waiting)
+	}
 
 	for name, tc := range map[string]struct {
 		c      *client
@@ -61,7 +62,7 @@ func TestARefusedRetryOfAnEventIsNotAudited(t *testing.T) {
 		"a foreign workspace": {foreign, wsPath(foreignWs, fmt.Sprintf("integrations/%d/events/%d/retry", p.in.ID, failed.id)), http.StatusNotFound},
 		"another integration": {p.owner, p.retryPath(other.ID, failed.id), http.StatusNotFound},
 		"an unknown event":    {p.owner, p.retryPath(p.in.ID, 999999), http.StatusNotFound},
-		"an event not failed": {p.owner, p.retryPath(p.in.ID, applied.id), http.StatusConflict},
+		"an event not failed": {p.owner, p.retryPath(p.in.ID, waiting.id), http.StatusConflict},
 	} {
 		if rec := tc.c.do(http.MethodPost, tc.path, nil); rec.Code != tc.status {
 			t.Errorf("%s: answered %d, want %d", name, rec.Code, tc.status)

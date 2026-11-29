@@ -116,6 +116,7 @@ export const AUDIT_DETAILS = [
   'default_mode',
   'documents_anonymized',
   'effect_id',
+  'event_id',
   'email',
   'emailed',
   'enabled',
