@@ -653,6 +653,11 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 			return err
 		}
 		if ch.Archived != nil {
+			if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
+				return err
+			}
+		}
+		if ch.Archived != nil {
 			if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
 				return err
 			}
@@ -718,6 +723,9 @@ func (s *Service) moveApp(ctx context.Context, sp access.Space, a Actor, appID, 
 			UPDATE apps SET space_id = ?, version = version + 1, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?
 			WHERE id = ?`, to.ID, now(), a.UserID, a.Agent, via(a), appID)
 		if err != nil {
+			return err
+		}
+		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
 			return err
 		}
 		if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
@@ -991,6 +999,11 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 		}
 	}
 	out.ap = ap
+	if ap.changed {
+		if err := s.syncRecordReminders(ctx, tx, appID, ap.id); err != nil {
+			return out, err
+		}
+	}
 	n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, live.Actions[action.Name], ap)
 	if err != nil {
 		return out, err

@@ -141,6 +141,17 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		appsService.WithQuota(opts.Quota)
 		opts.Quota.Routes(mux, accounts)
 	}
+	if opts.Scheduler != nil {
+		spaces.OnArchiveChange(appsService.SyncSpaceReminders)
+		spaces.OnMemberAdded(appsService.SyncSpaceMemberReminders)
+		accounts.OnMemberAdded(appsService.SyncWorkspaceMemberReminders)
+		accounts.OnTimeZoneChanged(appsService.SyncUserReminders)
+		accounts.OnMemberEnabled(appsService.SyncUserReminders)
+		spaces.OnAppGrantsChanged(appsService.SyncAppGrantReminders)
+	}
+	if opts.Notifications != nil {
+		opts.Notifications.WithReminderSource(appsService)
+	}
 	appsService.Routes(mux)
 	appsService.ApprovalRoutes(mux, accounts)
 	appsService.HomeRoutes(mux, accounts)

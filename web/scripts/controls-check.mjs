@@ -35,6 +35,7 @@ export const ALLOWED = new Map([
         "a document's task item: a read-only checkbox inside the rendered text, whose words are the document's own; the Checkbox component is a form's control with a label of its own",
     },
   ],
+  ['src/desk/TabStrip.tsx', { button: 1, reason: 'a pane tab beside its close button, which a button cannot hold' }],
   [
     'src/boards/BoardCard.tsx',
     {

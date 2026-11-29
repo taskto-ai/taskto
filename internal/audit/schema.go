@@ -173,6 +173,7 @@ var schemas = map[string]map[string]kind{
 	IntegrationSpacesChanged:  {"provider": integrationProviders, "added": number, "removed": number},
 	IntegrationSpacesKept:     {"provider": integrationProviders, "kept": number},
 	IntegrationNewLinkAllowed: {"provider": integrationProviders, "app_id": number, "effect_id": number},
+	IntegrationEventRetried:   {"provider": integrationProviders, "event_id": number},
 
 	AppIntegrationRequested: {"kind": integrationKinds, "app_id": number},
 	AppIntegrationApproved: {
