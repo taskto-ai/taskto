@@ -1248,7 +1248,10 @@ describe('runPurge', () => {
       expect(stopped, seen).toBe(20)
       expect(leftAtStop, seen).toBeGreaterThan(0)
       expect(leftAtStop, seen).toBeLessThan(total)
-      expect(removed[stopped], seen).toBeGreaterThan(0)
+      expect(
+        removed.slice(stopped).reduce((sum, n) => sum + n, 0),
+        seen,
+      ).toBe(leftAtStop)
       expect(left()).toBe(0)
       expect(writer.prepare('SELECT count(*) AS n FROM taskto_purge_marks').get()).toEqual({ n: 0 })
     } finally {
