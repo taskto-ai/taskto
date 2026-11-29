@@ -44,12 +44,14 @@ function overloaded(before: number, at: Machine = machine()): string | undefined
   return `skipped: the load average is ${load.toFixed(1)} on ${at.cores} cores, so this machine can't tell a stall of the purge's from its own; the bound is asserted when the load is at most the cores, and always in CI`
 }
 
-type Quiet = { readonly load: number }
+const gated: unique symbol = Symbol('gated')
+
+type Quiet = { readonly load: number; readonly [gated]: true }
 
 function quiet(ctx: { skip: (condition: boolean, note?: string) => void }, at: Machine = machine()): Quiet {
   const skip = overloaded(0, at)
   ctx.skip(skip !== undefined, skip)
-  return { load: at.load }
+  return { load: at.load, [gated]: true }
 }
 
 const LOG_FRAMES = 3 * SLICE_PAGES
@@ -1068,19 +1070,24 @@ describe('runPurge', () => {
     }
   })
 
-  const busyMessage = (script: (call: number, run: () => number) => { left: number; ms: number }): string => {
+  const busyMessage = (
+    script: (call: number, run: () => number) => { left: number; ms: number },
+    from = 0,
+    rounds: number[] = [],
+  ): string => {
     const { writer, reader } = fixture()
     reader.exec('COMMIT')
     const db = new DatabaseSync(path, { timeout: 1000 })
     try {
       let call = 0
-      let clock = 0
+      let clock = from
       try {
         truncateWalWithin(db, 150, {
           measure: (run) => {
             if (++call > 100) throw new Error('the cleanup never gave up')
             return script(call, run)
           },
+          round: (left) => rounds.push(left),
           now: () => clock,
           pause: (ms) => {
             clock += ms
@@ -1111,6 +1118,12 @@ describe('runPurge', () => {
       call === 1 ? { left: run(), ms: 100 } : { left: Number.POSITIVE_INFINITY, ms: 100 },
     )
     expect(message).toMatch(/a reader holds the write-ahead log/)
+  })
+
+  it.each([0, 1e12])('gives up by the injected clock alone, from its first reading to the last (from %d)', (from) => {
+    const rounds: number[] = []
+    busyMessage(() => ({ left: Number.POSITIVE_INFINITY, ms: 0 }), from, rounds)
+    expect(rounds).toHaveLength(6)
   })
 
   it('says a reader holds the log when only the confirming measure of the last round found one', () => {
