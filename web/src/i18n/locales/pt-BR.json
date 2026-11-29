@@ -2902,6 +2902,8 @@
     "tryAgain": "Tentar de novo",
     "continueOn": "Continuar com…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "Não foi possível carregar os outros modelos: {reason}",
+    "continueModelsRetry": "Carregar os modelos de novo",
     "replyFailed": "A resposta falhou.",
     "changes": {
       "title": "Alterado neste turno ({count})",

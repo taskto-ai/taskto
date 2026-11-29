@@ -392,6 +392,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             throw new HttpError(409, 'messages are queued behind the failed reply', 'queued')
           }
           await testHooks.duringContinueCommit?.()
+          if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
           submissionId = await conv.submit(tx, { type: 'continue' })
           pin.consumed = afterEntry
           pin.submission = submissionId

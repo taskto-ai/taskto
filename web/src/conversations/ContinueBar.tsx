@@ -87,6 +87,16 @@ export function ContinueBar({
             )),
         )}
       </Select>
+      {models.error && (
+        <>
+          <span role="alert" className="ui-chat-continue-note">
+            {t('conversations.continueModelsFailed', { reason: models.error })}
+          </span>
+          <Button size="sm" variant="ghost" onClick={models.reload}>
+            {t('conversations.continueModelsRetry')}
+          </Button>
+        </>
+      )}
       {error && (
         <span role="alert" className="ui-chat-continue-note">
           {error}
