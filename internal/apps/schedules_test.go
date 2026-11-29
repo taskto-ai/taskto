@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -631,21 +632,34 @@ func TestAClaimedRunOfAStaleJobEndsNormallyWithNothingWritten(t *testing.T) {
 	}
 }
 
+func (s *sched) receiptOf(a App, job schedule.Job) {
+	s.e.t.Helper()
+	ctx := context.Background()
+	sch := s.definition().Schedules[lunch]
+	planned, err := scheduledContext(sch, job.RunAt)
+	if err != nil {
+		s.e.t.Fatal(err)
+	}
+	actor := Actor{UserID: job.UserID}
+	err = s.e.s.write(ctx, func(tx *sql.Tx) error {
+		acc, err := appAccessBy(ctx, s.e.s.access.On(tx), actor, job.SpaceID, a.ID)
+		if err != nil {
+			return err
+		}
+		_, err = s.e.s.changeIn(ctx, tx, actor, job.SpaceID, a.ID, scheduledAction(sch, job, a.ID, planned, a.Live.Number), acc)
+		return err
+	})
+	if err != nil {
+		s.e.t.Fatal(err)
+	}
+}
+
 func TestARepublishAfterAnOccurrenceWasInsertedStillPlansTheNext(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
 	job := s.onlyJob(a)
 	s.at(monday.Add(time.Minute))
-	planned, err := scheduledContext(s.definition().Schedules[lunch], job.RunAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = s.e.s.RunAction(context.Background(), Actor{UserID: s.alice.id}, s.shared.ID, a.ID, ActionRun{
-		Action: "add_expense", Context: planned, ExpectedRelease: a.Live.Number, Operation: scheduledOperation(job),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s.receiptOf(a, job)
 	d := s.definition()
 	d.Collection.Fields = append(d.Collection.Fields, Field{Name: "note", Type: TypeString})
 	rec := s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "definition": d})
@@ -663,6 +677,106 @@ func TestARepublishAfterAnOccurrenceWasInsertedStillPlansTheNext(t *testing.T) {
 	}
 }
 
+func TestAReceiptOfTheOccurrenceDoesNotOutliveTheRightToSubmit(t *testing.T) {
+	for name, lose := range map[string]func(s *sched, a App){
+		"the app's submit right, with the space's write access kept": func(s *sched, a App) { s.grantIn(a, s.alice.id, string(access.AppReader)) },
+		"write access to the space": func(s *sched, a App) {
+			s.exec(`UPDATE space_members SET role = 'viewer' WHERE space_id = ? AND user_id = ?`, s.shared.ID, s.alice.id)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			a := s.create(s.alice, s.shared, s.definition())
+			s.receiptOf(a, s.onlyJob(a))
+			s.claimAt(monday.Add(time.Minute), func(schedule.Job) { lose(s, a) })
+			s.handledOnce(schedule.ErrAccessLost)
+			if job := s.onlyJob(a); job.State != schedule.StateFailed || s.lastError(a) != scheduleErrAccess || s.notices(s.alice.id) != 1 {
+				t.Fatalf("job = %+v, last_error %q, notices %d, want it ended with access and told", job, s.lastError(a), s.notices(s.alice.id))
+			}
+		})
+	}
+}
+
+func TestAnUnrelatedReceiptWithTheOccurrencesKeyIsNotTheOccurrence(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	job := s.onlyJob(a)
+	_, err := s.e.s.RunAction(context.Background(), Actor{UserID: s.alice.id}, s.shared.ID, a.ID, ActionRun{
+		Action: "add_expense", Context: map[string]any{"description": "Unrelated", "amount": float64(1)},
+		ExpectedRelease: a.Live.Number, Operation: scheduledOperation(job),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.claimAt(monday.Add(time.Minute), nil)
+	s.handledOnce(nil)
+	if s.lunches(a) != 0 {
+		t.Fatalf("%d lunches: the unrelated receipt stood for the occurrence", s.lunches(a))
+	}
+	if s.lastError(a) != scheduleErrInvalid || s.notices(s.alice.id) != 1 {
+		t.Fatalf("last_error %q, notices %d, want the occurrence noted as not run and told", s.lastError(a), s.notices(s.alice.id))
+	}
+	if next := s.onlyJob(a); next.State != schedule.StatePending || !next.RunAt.Equal(monday.Add(24*time.Hour)) {
+		t.Fatalf("job = %+v, want the next day planned", next)
+	}
+}
+
+func TestMovingTheAppOfADisabledRunnerFollowsTheirMembership(t *testing.T) {
+	disable := func(s *sched) {
+		s.exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, friday.Format(time.RFC3339), s.alice.id)
+	}
+	move := func(s *sched, a App, to access.Space) {
+		expect(s.e.t, s.owner.do(http.MethodPost, appPath(s.shared, a.ID, "/move"), map[string]any{"version": s.current(s.owner, s.shared, a).Version, "space_id": to.ID}), http.StatusOK)
+	}
+	t.Run("into a space they are not in", func(t *testing.T) {
+		s := newSched(t)
+		a := s.create(s.alice, s.shared, s.definition())
+		disable(s)
+		move(s, a, s.e.createShared(s.owner, s.ws, "Ops"))
+		s.noJob(a, s.alice.id)
+	})
+	t.Run("into a space they are in", func(t *testing.T) {
+		s := newSched(t)
+		a := s.create(s.alice, s.shared, s.definition())
+		ops := s.e.createShared(s.owner, s.ws, "Ops")
+		s.e.addMember(s.owner, ops, s.alice, access.RoleEditor)
+		disable(s)
+		move(s, a, ops)
+		if job := s.onlyJob(a); job.SpaceID != ops.ID || job.State != schedule.StatePending {
+			t.Fatalf("job = %+v, want it held in the space the app moved to", job)
+		}
+	})
+}
+
+func TestARepublishChecksTheDateOfTheMissedRunItKeeps(t *testing.T) {
+	publishWith := func(s *sched, a App, before string) *httptest.ResponseRecorder {
+		d := s.definition()
+		d.Collection.Fields = append(d.Collection.Fields, Field{Name: "note", Type: TypeString,
+			RequiredWhen: &Rule{Field: "day", Op: "lt", Value: before}})
+		rec := s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "definition": d})
+		expect(s.e.t, rec, http.StatusOK)
+		return s.alice.do(http.MethodPost, appPath(s.shared, a.ID, "/publish"), map[string]any{"version": decode[App](s.e.t, rec).Version, "acknowledge": []SchemaChange{}})
+	}
+	for name, c := range map[string]struct {
+		before string
+		status int
+	}{
+		"a note required before a date after the kept one":        {"2026-01-01", http.StatusBadRequest},
+		"a note required before a date earlier than the kept one": {"2025-01-01", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSched(t)
+			s.at(time.Date(2025, 11, 28, 10, 0, 0, 0, time.UTC))
+			a := s.create(s.alice, s.shared, s.definition())
+			kept := s.onlyJob(a)
+			s.at(time.Date(2025, 12, 3, 10, 0, 0, 0, time.UTC))
+			expect(t, publishWith(s, a, c.before), c.status)
+			if after := s.onlyJob(a); after.ID != kept.ID || !after.RunAt.Equal(kept.RunAt) {
+				t.Fatalf("job = %+v, want the missed occurrence kept", after)
+			}
+		})
+	}
+}
 func TestADateRuleIsCheckedWithTheDayTheRunWillWrite(t *testing.T) {
 	s := newSched(t)
 	for name, c := range map[string]struct {

@@ -3530,7 +3530,9 @@ of its definition (version 4, strictly checked when saved; the release then `req
   person can capture one. The record the schedule would insert must pass the collection's checks
   (required fields and rules) when the definition is saved, with the day of its next run in the
   calendar's zone in the `today_fields`, so a rule that depends on the date is checked as the run
-  will meet it. The `calendar` is the scheduler's
+  will meet it. Publishing and rolling back check it again for the run the job will actually do:
+  the day of a missed run that is kept, or of the next one on the calendar, and a release whose
+  rules that record breaks is refused with `400`. The `calendar` is the scheduler's
   ([architecture.md](architecture.md#scheduled-work)), a time or an interval of at least an hour,
   with a time zone that is always named.
 - **It runs as one person, with their rights at the time of every run.** The runner is the person
@@ -3538,8 +3540,10 @@ of its definition (version 4, strictly checked when saved; the release then `req
   runner's own `insert` action: the record is theirs in the history, and nobody else, the agent
   and the server included, becomes the actor. Each run checks again that the runner can still
   read the space, is not disabled (a disabled person's runs wait until they are enabled, at any
-  moment, even after the scheduler checked them), can submit to the app and write in the space, in
-  the same transaction that inserts, which also checks that the run still holds its claim: a run
+  moment, even after the scheduler checked them), and can submit to the app, which needs write
+  access to the space, in the same transaction that inserts, and before the run's receipt is
+  honoured: a person who can no longer submit never has an occurrence counted as done. The same
+  transaction also checks that the run still holds its claim: a run
   whose claim was cancelled (the schedule was dropped, the app archived or moved, the person
   left) writes nothing. A person who lost the space, the workspace, write access or the right to
   submit stops the schedule: the run inserts nothing, the job ends, the schedule's `last_error` is
@@ -3551,13 +3555,15 @@ of its definition (version 4, strictly checked when saved; the release then `req
   fits notes `full` or `invalid` the same way, and the next occurrence still runs.
 - **Once per occurrence.** A run's operation key comes from the job's occurrence, so a retry, a
   restart or a lease taken again inserts one record, even if the release was published again
-  in between; the record and the next occurrence are written in one transaction, which checks the
+  in between. Only a receipt the scheduler wrote for that occurrence counts: an ordinary action
+  that used the same operation key is a different request, and the run is noted as `invalid`
+  with the next occurrence still planned; the record and the next occurrence are written in one transaction, which checks the
   job's lease still holds. A server that was off runs the missed
   occurrence once and then the next one on the calendar.
 - **The jobs follow the app.** Publishing and rolling back plan the jobs of the release now live
   and cancel those it no longer declares; archiving cancels them and restoring plans them again for
   the same runner, whether or not they are disabled just then (a disabled runner's job waits); moving the app plans them in its new space, or cancels them when the runner
-  can't read it. Removing the app removes its jobs. A person added back to a space doesn't revive
+  isn't a member of it, a disabled runner included. Removing the app removes its jobs. A person added back to a space doesn't revive
   a schedule that ended: publishing again does. The job's payload holds the app's ID and the
   schedule's name only; the values stay in the release.
 - Schedules use only their runner's rights, so they record no audit event of their own.

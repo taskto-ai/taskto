@@ -64,12 +64,11 @@ func (d Definition) checkSchedules(out Definition) (map[string]Schedule, error) 
 			return nil, invalidf("schedules: %q: calendar: %v", name, err)
 		}
 		sch.Calendar = cal
-		day, err := nextRunDay(cal, time.Now())
+		next, err := cal.Next(time.Now())
 		if err != nil {
 			return nil, invalidf("schedules: %q: calendar: %v", name, err)
 		}
-		planned := map[string]any{}
-		for field, v := range sch.Values {
+		for field := range sch.Values {
 			f, ok := out.Collection.field(field)
 			if !ok {
 				return nil, invalidf("schedules: %q: values name %q, which is not a field", name, field)
@@ -77,19 +76,17 @@ func (d Definition) checkSchedules(out Definition) (map[string]Schedule, error) 
 			if !scheduledType(f.Type) {
 				return nil, invalidf("schedules: %q: %q is a %s: only a person can capture one", name, field, f.Type)
 			}
-			planned[field] = v
 		}
 		for _, field := range sch.TodayFields {
 			f, ok := out.Collection.field(field)
 			if !ok || f.Type != TypeDate {
 				return nil, invalidf("schedules: %q: today_fields name date fields, and %q is not one", name, field)
 			}
-			if _, twice := planned[field]; twice {
+			if _, twice := sch.Values[field]; twice {
 				return nil, invalidf("schedules: %q: %q is set twice", name, field)
 			}
-			planned[field] = day
 		}
-		if _, err := Plan(SurfaceID(0), out, ClientAction{Name: sch.Action, SurfaceID: SurfaceID(0), Context: planned}); err != nil {
+		if err := planScheduled(out, sch, next); err != nil {
 			return nil, invalidf("schedules: %q: the record it inserts isn't valid: %v", name, err)
 		}
 		checked[name] = sch
@@ -97,16 +94,13 @@ func (d Definition) checkSchedules(out Definition) (map[string]Schedule, error) 
 	return checked, nil
 }
 
-func nextRunDay(cal schedule.Calendar, after time.Time) (string, error) {
-	next, err := cal.Next(after)
+func planScheduled(def Definition, sch Schedule, at time.Time) error {
+	planned, err := scheduledContext(sch, at)
 	if err != nil {
-		return "", err
+		return err
 	}
-	loc, err := time.LoadLocation(cal.Zone)
-	if err != nil {
-		return "", err
-	}
-	return next.In(loc).Format(todayLayout), nil
+	_, err = Plan(SurfaceID(0), def, ClientAction{Name: sch.Action, SurfaceID: SurfaceID(0), Context: planned})
+	return err
 }
 
 func scheduledType(t string) bool {
@@ -151,7 +145,7 @@ func storedSchedules(ctx context.Context, tx *sql.Tx, appID int64) (map[string]s
 	return out, rows.Err()
 }
 
-func (s *Service) syncSchedules(ctx context.Context, tx *sql.Tx, appID, runner int64) error {
+func (s *Service) syncSchedules(ctx context.Context, tx *sql.Tx, appID, runner int64, checkDates bool) error {
 	if s.sched == nil {
 		return nil
 	}
@@ -167,8 +161,10 @@ func (s *Service) syncSchedules(ctx context.Context, tx *sql.Tx, appID, runner i
 		return err
 	}
 	var want map[string]Schedule
+	var live Definition
 	if cur.liveDef != nil {
-		want = cur.liveDef.Schedules
+		live = *cur.liveDef
+		want = live.Schedules
 	}
 	stored, err := storedSchedules(ctx, tx, appID)
 	if err != nil {
@@ -203,8 +199,8 @@ func (s *Service) syncSchedules(ctx context.Context, tx *sql.Tx, appID, runner i
 			}
 		}
 		plan := scheduleSlot{app: appID, name: name, runner: who, space: spaceID, workspace: workspaceID, archived: archived.Valid,
-			unchanged: had && old.runner.Int64 == who && old.calendar == string(calendar)}
-		if err := s.planSchedule(ctx, tx, plan, sch); err != nil {
+			unchanged: had && old.runner.Int64 == who && old.calendar == string(calendar), checkDates: checkDates}
+		if err := s.planSchedule(ctx, tx, plan, live, sch); err != nil {
 			return err
 		}
 	}
@@ -215,15 +211,26 @@ type scheduleSlot struct {
 	app, runner, space, workspace int64
 	name                          string
 	archived, unchanged           bool
+	checkDates                    bool
 }
 
-func (s *Service) planSchedule(ctx context.Context, tx *sql.Tx, p scheduleSlot, sch Schedule) error {
+func (p scheduleSlot) checkOccurrence(def Definition, sch Schedule, at time.Time) error {
+	if !p.checkDates {
+		return nil
+	}
+	if err := planScheduled(def, sch, at); err != nil {
+		return invalidf("schedules: %q: the record it inserts for the run due %s isn't valid: %v", p.name, at.Format(time.RFC3339), err)
+	}
+	return nil
+}
+
+func (s *Service) planSchedule(ctx context.Context, tx *sql.Tx, p scheduleSlot, def Definition, sch Schedule) error {
 	key := scheduleKey(p.app, p.name)
 	if p.archived {
 		_, err := s.sched.Cancel(ctx, tx, p.runner, KindScheduledAction, key)
 		return err
 	}
-	if _, err := s.access.CheckTx(ctx, tx, p.runner, p.space); err != nil && !errors.Is(err, access.ErrDisabled) {
+	if _, err := s.access.CheckMemberTx(ctx, tx, p.runner, p.space); err != nil {
 		if !errors.Is(err, access.ErrNotFound) {
 			return err
 		}
@@ -233,7 +240,7 @@ func (s *Service) planSchedule(ctx context.Context, tx *sql.Tx, p scheduleSlot, 
 	if p.unchanged {
 		if existing, err := s.sched.Find(ctx, tx, p.runner, KindScheduledAction, key); err == nil &&
 			existing.SpaceID == p.space && (existing.State == schedule.StatePending || existing.State == schedule.StateRunning) {
-			return nil
+			return p.checkOccurrence(def, sch, existing.RunAt)
 		} else if err != nil && !errors.Is(err, schedule.ErrNotFound) {
 			return err
 		}
@@ -244,6 +251,9 @@ func (s *Service) planSchedule(ctx context.Context, tx *sql.Tx, p scheduleSlot, 
 	}
 	next, err := sch.Calendar.Next(s.sched.Now())
 	if err != nil {
+		return err
+	}
+	if err := p.checkOccurrence(def, sch, next); err != nil {
 		return err
 	}
 	_, err = s.sched.Reschedule(ctx, tx, schedule.Job{
@@ -266,6 +276,13 @@ func (s *Service) noteSchedule(ctx context.Context, tx *sql.Tx, appID int64, nam
 		UPDATE app_schedules SET last_error = nullif(?, ''), last_run_at = coalesce(?, last_run_at) WHERE app_id = ? AND name = ?`,
 		code, at, appID, name)
 	return err
+}
+
+func scheduledAction(sch Schedule, job schedule.Job, appID int64, planned map[string]any, release int64) ClientAction {
+	return ClientAction{
+		Name: sch.Action, SurfaceID: SurfaceID(appID), Context: planned,
+		Release: &release, Exact: true, Operation: scheduledOperation(job), occurrence: job.Occurrence(),
+	}
 }
 
 func scheduledOperation(job schedule.Job) string {
@@ -316,7 +333,7 @@ func (s *Service) runScheduled(ctx context.Context, job schedule.Job) error {
 		return s.failSchedule(ctx, job, p, scheduleErrAccess)
 	case errors.Is(err, ErrFull):
 		return s.settleSchedule(ctx, job, p, sch, scheduleErrFull)
-	case errors.Is(err, ErrInvalid):
+	case errors.Is(err, ErrInvalid), errors.Is(err, ErrOperationReused):
 		return s.settleSchedule(ctx, job, p, sch, scheduleErrInvalid)
 	}
 	return err
@@ -363,16 +380,17 @@ func (s *Service) insertScheduled(ctx context.Context, tx *sql.Tx, job schedule.
 	case sp.WorkspaceID != job.WorkspaceID:
 		return sch, 0, schedule.ErrAccessLost
 	}
-	if err := may(sp, access.Write); err != nil {
-		return sch, 0, err
-	}
 	acc, err := appAccessBy(ctx, s.access.On(tx), actor, job.SpaceID, p.App)
 	if err != nil {
 		return sch, 0, err
 	}
+	if !acc.Submit {
+		return sch, 0, forbidden(string(access.CapSubmit))
+	}
 	var seen bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_operations WHERE app_id = ? AND user_id = ? AND operation = ?)`,
-		p.App, job.UserID, scheduledOperation(job)).Scan(&seen); err != nil {
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM app_operations WHERE app_id = ? AND user_id = ? AND operation = ? AND request_hash = ?)`,
+		p.App, job.UserID, scheduledOperation(job), occurrenceHash(job.Occurrence())).Scan(&seen); err != nil {
 		return sch, 0, err
 	}
 	effects := 0
@@ -381,11 +399,7 @@ func (s *Service) insertScheduled(ctx context.Context, tx *sql.Tx, job schedule.
 		if err != nil {
 			return sch, 0, schedule.Permanent(err)
 		}
-		release := a.Live.Number
-		done, err := s.changeIn(ctx, tx, actor, job.SpaceID, p.App, ClientAction{
-			Name: sch.Action, SurfaceID: SurfaceID(p.App), Context: planned,
-			Release: &release, Exact: true, Operation: scheduledOperation(job),
-		}, acc)
+		done, err := s.changeIn(ctx, tx, actor, job.SpaceID, p.App, scheduledAction(sch, job, p.App, planned, a.Live.Number), acc)
 		if err != nil {
 			return sch, 0, err
 		}

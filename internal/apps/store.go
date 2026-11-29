@@ -653,7 +653,7 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 			return err
 		}
 		if ch.Archived != nil {
-			if err := s.syncSchedules(ctx, tx, appID, 0); err != nil {
+			if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
 				return err
 			}
 		}
@@ -720,7 +720,7 @@ func (s *Service) moveApp(ctx context.Context, sp access.Space, a Actor, appID, 
 		if err != nil {
 			return err
 		}
-		if err := s.syncSchedules(ctx, tx, appID, 0); err != nil {
+		if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
 			return err
 		}
 		moved, err = app(ctx, tx, to.ID, appID)

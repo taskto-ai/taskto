@@ -340,7 +340,7 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 			WHERE id = ?`, string(raw), number, stamp, stamp, a.UserID, a.Agent, via(a), appID); err != nil {
 			return err
 		}
-		if err := s.syncSchedules(ctx, tx, appID, a.UserID); err != nil {
+		if err := s.syncSchedules(ctx, tx, appID, a.UserID, true); err != nil {
 			return err
 		}
 		published, err = app(ctx, tx, sp.ID, appID)
@@ -416,7 +416,7 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 			WHERE id = ?`, target.Number, stamp, !sameDefinition(cur.draftDef, *target.Definition), stamp, a.UserID, a.Agent, via(a), appID); err != nil {
 			return err
 		}
-		if err := s.syncSchedules(ctx, tx, appID, a.UserID); err != nil {
+		if err := s.syncSchedules(ctx, tx, appID, a.UserID, true); err != nil {
 			return err
 		}
 		rolled, err = app(ctx, tx, sp.ID, appID)

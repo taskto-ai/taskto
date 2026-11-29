@@ -122,11 +122,15 @@ func New(sqlDB *sql.DB, a *auth.Service) *Checker {
 const spaceColumns = `s.id, s.workspace_id, s.kind, s.name, s.archived_at, s.created_at, s.offline_downloads, s.generation,
 	CASE WHEN s.kind = 'private' AND s.owner_id = m.user_id THEN 'owner' ELSE coalesce(sm.role, '') END`
 
-const fromSpaceFor = `
+const fromSpaceHead = `
 	FROM spaces s
 	JOIN memberships m ON m.workspace_id = s.workspace_id AND m.user_id = ?
-	JOIN users du ON du.id = m.user_id AND du.disabled_at IS NULL
+	JOIN users du ON du.id = m.user_id`
+
+const fromSpaceTail = `
 	LEFT JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = m.user_id`
+
+const fromSpaceFor = fromSpaceHead + ` AND du.disabled_at IS NULL` + fromSpaceTail
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -195,6 +199,21 @@ func checkIn(ctx context.Context, q Querier, userID, spaceID int64) (Space, erro
 
 func (c *Checker) CheckTx(ctx context.Context, tx *sql.Tx, userID, spaceID int64) (Space, error) {
 	return checkIn(ctx, tx, userID, spaceID)
+}
+
+func (c *Checker) CheckMemberTx(ctx context.Context, tx *sql.Tx, userID, spaceID int64) (Space, error) {
+	s, err := scanSpace(tx.QueryRowContext(ctx,
+		`SELECT `+spaceColumns+fromSpaceHead+fromSpaceTail+` WHERE s.id = ?`, userID, spaceID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Space{}, ErrNotFound
+	}
+	if err != nil {
+		return Space{}, err
+	}
+	if !s.Access.Allows(Read) {
+		return Space{}, ErrNotFound
+	}
+	return s, nil
 }
 
 func (c *Checker) CanRead(ctx context.Context, userID, spaceID int64) (bool, error) {
