@@ -813,7 +813,11 @@ func (s *Service) surface(ctx context.Context, sp access.Space, actor Actor, app
 			return nil, invalidf("screen must name one of the app's screens that doesn't show a record")
 		}
 	}
-	return withSources(openedAt(Surface(SurfaceID(a.ID), def, rows), SurfaceID(a.ID), def, rows, screen), s.sourceValues(ctx, sp, actor, appID, def)), nil
+	values, err := s.sourceValues(ctx, sp, actor, appID, def)
+	if err != nil {
+		return nil, err
+	}
+	return withSources(openedAt(Surface(SurfaceID(a.ID), def, rows), SurfaceID(a.ID), def, rows, screen), values), nil
 }
 
 func (s *Service) act(ctx context.Context, sp access.Space, actor Actor, appID int64, action ClientAction) ([]Message, error) {
@@ -862,7 +866,8 @@ func (s *Service) actOnce(ctx context.Context, sp access.Space, actor Actor, app
 	if err != nil {
 		return nil, err
 	}
-	return answer(appID, shownBy(done.live, done.def), rows, done.change), nil
+	shown := shownBy(done.live, done.def)
+	return s.keepSources(ctx, sp, actor, appID, shown, answer(appID, shown, rows, done.change)), nil
 }
 
 type changeDone struct {

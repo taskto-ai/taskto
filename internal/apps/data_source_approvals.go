@@ -143,25 +143,30 @@ func (s *Service) checkDataSourceApprovals(ctx context.Context, q queryer, appID
 }
 
 func (s *Service) dataSourceStatus(ctx context.Context, sp access.Space, a Actor, appID int64) (DataSourceStatus, error) {
-	if err := may(sp, access.Read); err != nil {
-		return DataSourceStatus{}, err
-	}
-	acc, err := s.appAccess(ctx, a, sp.ID, appID)
-	if err != nil {
-		return DataSourceStatus{}, err
-	}
-	if !acc.Has(access.CapDesign) && !acc.Has(access.CapPublish) {
-		return DataSourceStatus{}, forbidden(string(access.CapDesign))
-	}
 	var cur App
 	var rows []sourceRow
-	if err := s.snapshot(ctx, func(q queryer) (err error) {
-		if cur, err = app(ctx, q, sp.ID, appID); err != nil {
+	err := s.access.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+		now, err := snap.Check(ctx, a.UserID, sp.ID)
+		if errors.Is(err, access.ErrNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
 			return err
 		}
-		rows, err = dataSourceApprovals(ctx, q, appID)
+		acc, err := appAccessBy(ctx, snap, a, now.ID, appID)
+		if err != nil {
+			return err
+		}
+		if !acc.Has(access.CapDesign) && !acc.Has(access.CapPublish) {
+			return forbidden(string(access.CapDesign))
+		}
+		if cur, err = app(ctx, tx, now.ID, appID); err != nil {
+			return err
+		}
+		rows, err = dataSourceApprovals(ctx, tx, appID)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return DataSourceStatus{}, err
 	}
 	out := DataSourceStatus{Slots: []DataSourceSlotStatus{}}
@@ -240,7 +245,7 @@ func dataSourceView(ctx context.Context, q queryer, workspace, id int64) (DataSo
 	return r.view(), nil
 }
 
-func (s *Service) listDataSourceApprovals(ctx context.Context, workspace int64, status string) (DataSourceApprovalList, error) {
+func (s *Service) listDataSourceApprovals(ctx context.Context, workspace, admin int64, status string) (DataSourceApprovalList, error) {
 	if status == "" {
 		status = ApprovalRequested
 	}
@@ -249,6 +254,9 @@ func (s *Service) listDataSourceApprovals(ctx context.Context, workspace int64, 
 	}
 	out := DataSourceApprovalList{Approvals: []DataSourceApproval{}}
 	err := s.snapshot(ctx, func(q queryer) error {
+		if err := ensureDecider(ctx, q, workspace, admin); err != nil {
+			return err
+		}
 		rows, err := q.QueryContext(ctx, sourceSelect+` WHERE sp.workspace_id = ? AND (? = 'all' OR a.status = ?) ORDER BY a.id DESC LIMIT ?`,
 			workspace, status, status, maxApprovals)
 		if err != nil {
@@ -318,8 +326,8 @@ func (s *Service) DataSourceRoutes(mux *http.ServeMux, a *auth.Service) {
 }
 
 func (s *Service) handleDataSourceApprovals(w http.ResponseWriter, r *http.Request) {
-	workspace, _ := approvalCaller(r)
-	out, err := s.listDataSourceApprovals(r.Context(), workspace, r.URL.Query().Get("status"))
+	workspace, admin := approvalCaller(r)
+	out, err := s.listDataSourceApprovals(r.Context(), workspace, admin, r.URL.Query().Get("status"))
 	if err != nil {
 		fail(w, r, err)
 		return

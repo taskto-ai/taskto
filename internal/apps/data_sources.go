@@ -3,9 +3,12 @@ package apps
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"taskto.ai/taskto/internal/access"
@@ -23,6 +26,8 @@ const (
 	maxDataSourceReads      = 16
 	dataSourceContractLevel = 1
 )
+
+var unbindableNames = []string{"__proto__", "constructor", "prototype"}
 
 type DataSourceSlot struct {
 	Kind string   `json:"kind"`
@@ -70,8 +75,8 @@ func (d Definition) checkDataSources() (bool, error) {
 	}
 	for _, name := range sortedKeys(d.DataSources) {
 		slot := d.DataSources[name]
-		if !namePattern.MatchString(name) {
-			return true, invalidf("data_sources: %q: a name is a lowercase letter, then up to 39 lowercase letters, digits or _", name)
+		if !namePattern.MatchString(name) || slices.Contains(unbindableNames, name) {
+			return true, invalidf("data_sources: %q: a name is a lowercase letter, then up to 39 lowercase letters, digits or _, and not one a path can't carry (%s)", name, strings.Join(unbindableNames, ", "))
 		}
 		spec, ok := datasource.Lookup(slot.Kind)
 		if !ok {
@@ -113,28 +118,84 @@ func (s *Service) viewDefinition(ctx context.Context, sp access.Space, actor Act
 	return a, def, acc, err
 }
 
-func (s *Service) sourceValues(ctx context.Context, sp access.Space, actor Actor, appID int64, def Definition) map[string]any {
-	if len(def.DataSources) == 0 {
-		return nil
-	}
-	approvals, err := dataSourceApprovals(ctx, s.db, appID)
+func unavailableSources(def Definition) map[string]any {
 	out := map[string]any{}
 	for _, name := range sortedKeys(def.DataSources) {
-		slot, contract := def.DataSources[name], def.dataSourceContract(name)
 		out[name] = map[string]any{UnavailableKey: true}
-		if err != nil || s.platform.Sources == nil {
-			continue
-		}
-		if r, ok := findDataSourceApproval(approvals, name, contract.Hash()); !ok || r.status != ApprovalApproved {
-			continue
-		}
-		values, readErr := s.platform.Sources.Read(ctx, datasource.Viewer{UserID: actor.UserID, WorkspaceID: sp.WorkspaceID}, datasource.Kind(slot.Kind), slot.Read)
-		if readErr != nil {
-			continue
-		}
-		out[name] = values
 	}
 	return out
+}
+
+func (s *Service) approvedSlots(ctx context.Context, sp access.Space, actor Actor, appID int64, def Definition) (map[string]bool, error) {
+	approved := map[string]bool{}
+	err := s.access.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+		if _, err := snap.Check(ctx, actor.UserID, sp.ID); err != nil {
+			if errors.Is(err, access.ErrNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		acc, err := appAccessBy(ctx, snap, actor, sp.ID, appID)
+		if err != nil {
+			return err
+		}
+		if err := need(acc, access.CapView); err != nil {
+			return err
+		}
+		rows, err := dataSourceApprovals(ctx, tx, appID)
+		if err != nil {
+			return err
+		}
+		for name := range def.DataSources {
+			if r, ok := findDataSourceApproval(rows, name, def.dataSourceContract(name).Hash()); ok && r.status == ApprovalApproved {
+				approved[name] = true
+			}
+		}
+		return nil
+	})
+	return approved, err
+}
+
+func (s *Service) sourceValues(ctx context.Context, sp access.Space, actor Actor, appID int64, def Definition) (map[string]any, error) {
+	if len(def.DataSources) == 0 {
+		return nil, nil
+	}
+	out := unavailableSources(def)
+	if s.platform.Sources == nil {
+		return out, nil
+	}
+	approved, err := s.approvedSlots(ctx, sp, actor, appID, def)
+	if err != nil {
+		return nil, err
+	}
+	read := map[string]map[string]any{}
+	for name := range approved {
+		slot := def.DataSources[name]
+		if values, err := s.platform.Sources.Read(ctx, datasource.Viewer{UserID: actor.UserID, WorkspaceID: sp.WorkspaceID}, datasource.Kind(slot.Kind), slot.Read); err == nil {
+			read[name] = values
+		}
+	}
+	if len(read) == 0 {
+		return out, nil
+	}
+	still, err := s.approvedSlots(ctx, sp, actor, appID, def)
+	if err != nil {
+		return nil, err
+	}
+	for name, values := range read {
+		if still[name] {
+			out[name] = values
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) keepSources(ctx context.Context, sp access.Space, actor Actor, appID int64, def Definition, msgs []Message) []Message {
+	if def.hasScreens() {
+		return msgs
+	}
+	values, _ := s.sourceValues(ctx, sp, actor, appID, def)
+	return withSources(msgs, values)
 }
 
 func withSources(msgs []Message, values map[string]any) []Message {
@@ -158,7 +219,10 @@ func (s *Service) sourceMessages(ctx context.Context, sp access.Space, actor Act
 	if err != nil {
 		return nil, err
 	}
-	values := s.sourceValues(ctx, sp, actor, appID, def)
+	values, err := s.sourceValues(ctx, sp, actor, appID, def)
+	if err != nil {
+		return nil, err
+	}
 	if values == nil {
 		values = map[string]any{}
 	}

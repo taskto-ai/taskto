@@ -22,6 +22,7 @@ type sourceWorld struct {
 	*world
 	app    App
 	failed bool
+	onRead func()
 }
 
 func newSourceWorld(t *testing.T) *sourceWorld {
@@ -30,6 +31,10 @@ func newSourceWorld(t *testing.T) *sourceWorld {
 	x.e.s.WithPlatform(Platform{Sources: datasource.Sources{Storage: func(_ context.Context, _, userID int64) (quota.SpaceUsage, bool, error) {
 		if x.failed {
 			return quota.SpaceUsage{}, false, errors.New("the disk is gone")
+		}
+		if hook := x.onRead; hook != nil {
+			x.onRead = nil
+			hook()
 		}
 		return quota.SpaceUsage{Total: userID * megabyte, Limit: 100 * megabyte, KnowledgeVersioned: userID * megabyte}, true, nil
 	}}})

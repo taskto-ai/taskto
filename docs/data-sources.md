@@ -20,9 +20,21 @@ by hash, before the app can be published.
 - Publishing, and rolling back, need an approved contract for every slot of the release that would
   become live. A changed list of values is a new hash and a new approval.
 - The values are read when the surface or the values route is asked for, by someone who may view the
-  app, and only while the contract of the shown release is approved: a revocation stops them at once,
-  and a slot that is not approved or cannot be read is `{"_unavailable": true}` while the rest of the
-  app draws as usual. The offline copy has no values.
+  app, and only while the contract of the shown release is approved. The approval and the viewer's
+  access to the space and the app are read again in a new read transaction after the values were
+  read, and the values are released only if that read still shows both: a revocation, or the
+  removal of the viewer, that commits while a read is in flight stops it. A slot that is not
+  approved or cannot be read is `{"_unavailable": true}` while the rest of the app draws as usual.
+  The offline copy has no values.
+- The approval queue and an app's draft status check the caller's role (a workspace admin; a
+  designer or publisher of the app, in a space the caller can still read) in the read transaction
+  that selects the reply, so a demotion or a removal that commits before it is seen.
+- A record action of an app with a single screen answers with the whole data model, so the answer
+  carries the values again, read in the same way. An app with screens leaves `/_sources` alone.
+- A slot's name is one the data model can address: the name pattern, and none of `unbindableNames` in
+  `internal/apps/data_sources.go` (`__proto__`, `constructor`, `prototype`), the ones the
+  A2UI data model refuses as path segments. A web test checks the list against the installed
+  renderer.
 
 Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
 [api.md](api.md#data-sources-of-an-app).
