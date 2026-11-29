@@ -62,7 +62,8 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   (`usage_mark`), advanced in the transaction that records the entries after it. A sidecar send's
   tokens and its turn are credited to the provider of that send's own reply, so sends of different
   providers recorded together are split between them; a send with no reply yet is credited to the
-  engine the conversation uses. Days are UTC days: a turn is filed under the UTC date it was
+  provider it was sent on, which its `taskto.input` entry records (the engine of the recording for
+  an entry that has none). Days are UTC days: a turn is filed under the UTC date it was
   recorded, whatever the person's time zone. The server records a sidecar turn when it settles, so
   a restart in the middle of one skips that recording: the entries stay after the mark and are
   counted, once, by the conversation's next recording; a conversation that is never used again

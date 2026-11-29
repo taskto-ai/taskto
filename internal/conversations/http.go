@@ -379,6 +379,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.InfoContext(r.Context(), "conversation model changed by a mention", "conversation", c.ID, "provider", switchTo.Provider, "by", user)
 	}
+	if data, err = withProvider(data, model.Provider); err != nil {
+		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		return
+	}
 	in := agentrt.Input{
 		Content: content, WhenBusy: busy, RequestID: req.RequestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},

@@ -461,3 +461,80 @@ func TestASendWithNoReplyBeforeTheNextSendIsNotCreditedToTheNextRepliesProvider(
 		t.Fatalf("usage per provider = %v, want the answered send to provider-b and the lost one to script", got)
 	}
 }
+
+func inputEntry(id int64, provider, text string) json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(`{"id":%d,"kind":"taskto.input","data":{"v":1,"author":1,"provider":%q},"model":[{"role":"user","content":%q}]}`, id, provider, text))
+}
+
+func TestARestartAfterAnUnansweredSendKeepsItsOriginalProvider(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	entries := []json.RawMessage{inputEntry(1, "provider-a", "lost to a restart"), inputEntry(2, "provider-b", "answered")}
+	entries = append(entries, sendEntries(3, "provider-b", 10, 5)[1])
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: entries}
+	clearUsageMark(t, e, c.ID)
+	if err := e.svc.startUsageMark(context.Background(), c.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "provider-b"); err != nil {
+		t.Fatal(err)
+	}
+	got := usageByProvider(t, e, owner.id)
+	if got["provider-a"] != [3]int64{0, 0, 1} || got["provider-b"] != [3]int64{10, 5, 1} || len(got) != 2 {
+		t.Fatalf("usage per provider = %v, want provider-a 0/0/1 and provider-b 10/5/1", got)
+	}
+}
+
+func TestASendRecordsTheProviderItWasSentOnInItsInputEntry(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))
+	thisWS := fmt.Sprintf("ws%d-gateway", ws)
+	owner.expect(http.StatusAccepted, http.MethodPost, send, map[string]any{"content": "plain"})
+	owner.expect(http.StatusAccepted, http.MethodPost, send, mention(thisWS, "m", "switched"))
+	owner.expect(http.StatusAccepted, http.MethodPost, send, map[string]any{"content": "plain again"})
+	e.rt.mu.Lock()
+	inputs := e.rt.inputs[c.agentIDForTest(t, e)]
+	e.rt.mu.Unlock()
+	var got []string
+	for _, in := range inputs {
+		var data struct {
+			Provider string `json:"provider"`
+		}
+		if in.Entry == nil || json.Unmarshal(in.Entry.Data, &data) != nil {
+			t.Fatalf("input entry = %+v", in.Entry)
+		}
+		got = append(got, data.Provider)
+	}
+	if want := []string{defaultModel.Provider, thisWS, thisWS}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("providers recorded in the input entries = %q, want %q", got, want)
+	}
+}
+
+func TestAUserEntryOnTheOlderPageIsPairedWithItsReplyOnTheNewerPage(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	entries := sendEntries(1, "provider-a", 3, 2)
+	for id := int64(3); id <= int64(maxPageEntries)+1; id++ {
+		entries = append(entries, json.RawMessage(fmt.Sprintf(`{"id":%d,"kind":"pi.note"}`, id)))
+	}
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: entries}
+	clearUsageMark(t, e, c.ID)
+	if err := e.svc.startUsageMark(context.Background(), c.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	got := usageByProvider(t, e, owner.id)
+	if got["provider-a"] != [3]int64{3, 2, 1} || len(got) != 1 {
+		t.Fatalf("usage per provider = %v, want provider-a 3/2/1 only", got)
+	}
+}

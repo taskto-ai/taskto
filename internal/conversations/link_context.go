@@ -17,6 +17,8 @@ const (
 	maxLinkedTotalBytes = 48 << 10
 	minLinkedBytes      = 1 << 10
 	maxEntryData        = 4096
+	maxProviderName     = 64
+	providerRoom        = 512
 
 	lineCutMarker = "… [line cut]"
 )
@@ -36,6 +38,7 @@ type attachedConversation struct {
 type inputData struct {
 	V        int                    `json:"v"`
 	Author   int64                  `json:"author"`
+	Provider string                 `json:"provider,omitempty"`
 	Text     string                 `json:"text,omitempty"`
 	Attached []attachedConversation `json:"attached,omitempty"`
 }
@@ -130,11 +133,23 @@ func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current
 	if err != nil {
 		return "", nil, nil, err
 	}
-	if len(withText) > maxEntryData {
+	if len(withText) > maxEntryData-providerRoom {
 		for _, a := range attached {
 			skipped = append(skipped, LinkSkip{Conversation: a.Conversation, Reason: skipTooLarge})
 		}
 		return typed, data, skipped, nil
 	}
 	return withContext(typed, attached), withText, skipped, nil
+}
+
+func withProvider(data json.RawMessage, provider string) (json.RawMessage, error) {
+	if provider == "" || len(provider) > maxProviderName {
+		return data, nil
+	}
+	var in inputData
+	if err := json.Unmarshal(data, &in); err != nil {
+		return nil, err
+	}
+	in.Provider = provider
+	return json.Marshal(in)
 }

@@ -215,9 +215,55 @@ func TestAClaimIsKeptAsLongAsItsDayAndThenPrunedWithIt(t *testing.T) {
 		if got := claims(); got != want {
 			t.Fatalf("claims %d days later = %d, want %d", days, got, want)
 		}
+		var rows int
+		if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily WHERE user_id = ? AND day = '2026-03-01'`, one).Scan(&rows); err != nil || rows != want {
+			t.Fatalf("the day's rows %d days later = %d, %v, want %d like its claim", days, rows, err, want)
+		}
 	}
-	var days int
-	if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily WHERE user_id = ? AND day = '2026-03-01'`, one).Scan(&days); err != nil || days != 0 {
-		t.Fatalf("the day's row outlived its claim: %d, %v", days, err)
+}
+
+func TestThePruneCutoffIsAUTCDayWhateverTheZoneOfNow(t *testing.T) {
+	east, west := time.FixedZone("far-east", 14*3600), time.FixedZone("far-west", -12*3600)
+	for _, c := range []struct {
+		name  string
+		clock time.Time
+	}{
+		{"far-east", time.Date(2027, 4, 6, 1, 0, 0, 0, east)},
+		{"far-west", time.Date(2027, 4, 5, 23, 30, 0, 0, west)},
+	} {
+		clock := c.clock
+		t.Run(c.name, func(t *testing.T) {
+			d := open(t)
+			ctx := context.Background()
+			res, err := d.Exec(`INSERT INTO workspaces (name) VALUES ('Home')`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			workspace, _ := res.LastInsertId()
+			one := user(t, d, "one@example.test")
+			cutoff := clock.UTC().AddDate(0, 0, -retentionDays)
+			days := []time.Time{cutoff.AddDate(0, 0, -1), cutoff}
+			for _, day := range days {
+				at := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, time.UTC)
+				entry := Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 1, Turns: 1, At: at, Turn: "turn-" + day.Format("2006-01-02")}
+				if err := recordAt(ctx, d, entry, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := recordAt(ctx, d, Entry{User: one, Workspace: workspace, Source: "cli", Engine: "codex", Input: 1, Turns: 1, At: clock}, clock); err != nil {
+				t.Fatal(err)
+			}
+			for _, table := range []string{"agent_usage_daily", "agent_usage_turns"} {
+				for j, day := range days {
+					var n int
+					if err := d.QueryRow(`SELECT count(*) FROM `+table+` WHERE user_id = ? AND day = ?`, one, day.Format("2006-01-02")).Scan(&n); err != nil {
+						t.Fatal(err)
+					}
+					if n != j {
+						t.Fatalf("%s rows of %s with the clock at %s = %d, want %d: the day before the UTC cutoff goes, the cutoff's own day stays", table, day.Format("2006-01-02"), clock, n, j)
+					}
+				}
+			}
+		})
 	}
 }

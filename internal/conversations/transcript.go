@@ -186,8 +186,20 @@ type usageMessage struct {
 }
 
 type usageEntry struct {
-	ID    int64          `json:"id"`
-	Model []usageMessage `json:"model"`
+	ID    int64           `json:"id"`
+	Kind  string          `json:"kind"`
+	Data  json.RawMessage `json:"data"`
+	Model []usageMessage  `json:"model"`
+}
+
+func (e usageEntry) sentOn(engine string) string {
+	var data struct {
+		Provider string `json:"provider"`
+	}
+	if e.Kind == "taskto.input" && json.Unmarshal(e.Data, &data) == nil && data.Provider != "" && len(data.Provider) <= maxProviderName {
+		return data.Provider
+	}
+	return engine
 }
 
 func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int64, engine string, mark int64) (map[string]usageTotals, int64, error) {
@@ -233,16 +245,19 @@ func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int
 func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTotals {
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
 	totals := map[string]usageTotals{}
-	waiting := int64(0)
+	waiting, waitingOn := int64(0), ""
+	unanswered := func() {
+		if waiting > 0 && waitingOn != "" && len(waitingOn) <= maxProviderName {
+			current := totals[waitingOn]
+			current.turns += waiting
+			totals[waitingOn] = current
+		}
+	}
 	for _, entry := range entries {
 		for _, message := range entry.Model {
 			if message.Role == "user" {
-				if waiting > 0 && engine != "" && len(engine) <= 64 {
-					current := totals[engine]
-					current.turns += waiting
-					totals[engine] = current
-				}
-				waiting = 1
+				unanswered()
+				waiting, waitingOn = 1, entry.sentOn(engine)
 			}
 			if message.Role != "assistant" || message.Usage == nil {
 				continue
@@ -251,7 +266,7 @@ func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTota
 			if name == "" {
 				name = engine
 			}
-			if name == "" || len(name) > 64 || message.Usage.Input < 0 || message.Usage.Output < 0 {
+			if name == "" || len(name) > maxProviderName || message.Usage.Input < 0 || message.Usage.Output < 0 {
 				continue
 			}
 			current := totals[name]
@@ -262,10 +277,6 @@ func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTota
 			totals[name] = current
 		}
 	}
-	if waiting > 0 && engine != "" && len(engine) <= 64 {
-		current := totals[engine]
-		current.turns += waiting
-		totals[engine] = current
-	}
+	unanswered()
 	return totals
 }
