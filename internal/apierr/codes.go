@@ -162,6 +162,7 @@ const (
 	CodeAppIconLabel           Code = "app_icon_label"
 	CodeAppNotPublished        Code = "app_not_published"
 	CodeAppReleaseNotFound     Code = "app_release_not_found"
+	CodeAppScheduleNotFound    Code = "app_schedule_not_found"
 	CodeAppReleaseOutdated     Code = "app_release_outdated"
 	CodeAppReleaseIncompatible Code = "app_release_incompatible"
 	CodeAppReleaseLive         Code = "app_release_already_live"
