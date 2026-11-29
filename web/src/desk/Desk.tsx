@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
-import { navigate, parseRoute, setFocusedPlace } from '../router'
+import { askPlace, navigate, parseRoute, setFocusedPlace } from '../router'
+import { Loading } from '../shell/SectionPage'
 import { activate, findTabByPath, focusedTab, isGroup, type LayoutNode, navigateTab, tabCount } from './layout'
 import { type ChangeFn, Pane, type Titles } from './Pane'
 import { useDesk } from './useDesk'
@@ -57,7 +58,7 @@ export function Desk({
   path: string
   failed: ReactNode
 }) {
-  const { layout, loaded, change } = useDesk(workspace.id, path)
+  const { layout, ready, change } = useDesk(workspace.id, path)
   const [titles, setTitles] = useState<Titles>({})
   const setTitle = useCallback(
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
@@ -67,10 +68,10 @@ export function Desk({
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
   const focusedPath = focused?.path ?? path
-  const seen = useRef<{ url: string | null; focus: string | null; loaded: boolean }>({
+  const seen = useRef<{ url: string | null; focus: string | null; ready: boolean }>({
     url: null,
     focus: null,
-    loaded: false,
+    ready: false,
   })
 
   useEffect(() => {
@@ -80,8 +81,8 @@ export function Desk({
 
   useEffect(() => {
     const s = seen.current
-    if (s.loaded !== loaded) {
-      s.loaded = loaded
+    if (s.ready !== ready) {
+      s.ready = ready
       s.url = landedOnRoute ? null : path
     }
     if (path !== s.url) {
@@ -89,15 +90,22 @@ export function Desk({
       s.focus = focusedPath
       if (path === focusedPath || focusedId === null) return
       const found = findTabByPath(layout, path)
-      change((l) => (found ? activate(l, found.tabId) : navigateTab(l, focusedId, path)))
+      const covers = found && found.covered !== found.tabId && found.covered !== focusedId ? found.covered : null
+      let agreed = false
+      askPlace(covers, () => {
+        agreed = true
+        change((l) => (found ? activate(l, found.tabId) : navigateTab(l, focusedId, path)))
+      })
+      if (!agreed) navigate(focusedPath, { replace: true })
       return
     }
     if (focusedPath !== s.focus) {
       s.focus = focusedPath
       if (focusedPath !== path) navigate(focusedPath, { replace: true })
     }
-  }, [path, focusedPath, focusedId, loaded, layout, change, landedOnRoute])
+  }, [path, focusedPath, focusedId, ready, layout, change, landedOnRoute])
 
+  if (!ready) return <Loading />
   if (!layout.root) return null
   const ctx: Context = {
     me,

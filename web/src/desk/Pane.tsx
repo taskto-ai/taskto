@@ -14,10 +14,11 @@ import {
   type Layout,
   navigateTab,
   openTab,
-  type Side,
   splitGroup,
 } from './layout'
 import { panelDomId, TabStrip, tabDomId } from './TabStrip'
+
+const SELECTED_TAB = '.desk-pane[data-focused="true"] [role="tab"][aria-selected="true"]'
 
 export type Titles = Record<string, { path: string; title: string }>
 
@@ -84,12 +85,13 @@ export function Pane({
         closable={closable}
         onActivate={(id) => id !== active.id && askPlace(active.id, () => change((l) => activate(l, id)))}
         onClose={(id) =>
-          (group.tabs.length === 1 ? beforeLeaving : (go: () => void) => askPlace(id, go))(() =>
-            change((l) => closeTab(l, id)),
-          )
+          (group.tabs.length === 1 ? beforeLeaving : (go: () => void) => askPlace(id, go))(() => {
+            change((l) => closeTab(l, id))
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
+          })
         }
         onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
-        onSplit={(side: Side) => beforeLeaving(() => change((l) => splitGroup(l, group.group, side, home)))}
+        onSplit={() => beforeLeaving(() => change((l) => splitGroup(l, group.group, 'inline-end', home)))}
       />
       <div className="desk-panel" role="tabpanel" id={panelDomId(group.group)} aria-labelledby={tabDomId(active.id)}>
         <PlaceContext.Provider value={place}>

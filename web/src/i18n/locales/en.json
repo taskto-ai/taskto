@@ -2574,8 +2574,7 @@
     "closeTab": "Close {title}",
     "newTab": "New tab",
     "resize": "Resize panes",
-    "splitInline": "Split to the side",
-    "splitBlock": "Split below",
+    "split": "Split to the side",
     "saveFailed": "Your desk layout could not be saved.",
     "loadFailed": "Your saved desk could not be loaded."
   },

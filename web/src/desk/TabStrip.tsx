@@ -1,7 +1,6 @@
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
 import '../ui/Tabs.css'
-import type { Side } from './layout'
 
 export type StripTab = { id: string; title: string }
 
@@ -25,7 +24,7 @@ export function TabStrip({
   onActivate: (id: string) => void
   onClose: (id: string) => void
   onNew: () => void
-  onSplit: (side: Side) => void
+  onSplit: () => void
 }) {
   const t = useT()
   return (
@@ -34,7 +33,7 @@ export function TabStrip({
         {tabs.map((tab) => {
           const selected = tab.id === active
           return (
-            <div key={tab.id} className="desk-tab" role="presentation" data-selected={selected || undefined}>
+            <div key={tab.id} className="desk-tab" role="presentation">
               <button
                 type="button"
                 role="tab"
@@ -61,8 +60,7 @@ export function TabStrip({
       </div>
       <div className="desk-strip-actions">
         <IconButton icon="plus" size="sm" label={t('desk.newTab')} onClick={onNew} />
-        <IconButton icon="boards" size="sm" label={t('desk.splitInline')} onClick={() => onSplit('inline-end')} />
-        <IconButton icon="menu" size="sm" label={t('desk.splitBlock')} onClick={() => onSplit('block-end')} />
+        <IconButton icon="boards" size="sm" label={t('desk.split')} onClick={onSplit} />
       </div>
     </div>
   )

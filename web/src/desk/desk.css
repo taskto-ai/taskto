@@ -7,7 +7,8 @@
   .desk-split {
     display: flex;
     flex: 1 1 0;
-    min-inline-size: 0;
+    gap: var(--line-thin);
+    background: var(--color-border);
     min-block-size: 0;
   }
 
@@ -18,18 +19,7 @@
   .desk-cell {
     display: flex;
     flex-basis: 0;
-    flex-shrink: 1;
-    min-inline-size: 0;
     min-block-size: 0;
-  }
-
-  .desk-cell + .desk-cell {
-    border-inline-start: var(--line-thin) solid var(--color-border);
-  }
-
-  .desk-split[data-axis="column"] > .desk-cell + .desk-cell {
-    border-inline-start: 0;
-    border-block-start: var(--line-thin) solid var(--color-border);
   }
 
   .desk-pane {
@@ -43,6 +33,7 @@
 
   .desk-strip {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     flex: none;
     gap: var(--space-1);
@@ -53,19 +44,19 @@
 
   .desk-tabs {
     display: flex;
-    flex: 1;
+    flex: 1 1 6rem;
     min-inline-size: 0;
+    contain: inline-size;
     gap: var(--space-1);
     overflow-x: auto;
     scrollbar-width: none;
   }
 
   .desk-tab {
-    position: relative;
     display: flex;
     align-items: center;
     flex: 0 1 12rem;
-    min-inline-size: 0;
+    min-inline-size: 5.5rem;
     border-radius: var(--radius-sm);
   }
 
@@ -81,17 +72,8 @@
     white-space: nowrap;
   }
 
-  .desk-tab-close {
-    flex: none;
-  }
-
-  .desk-tab[data-selected] > .desk-tab-button.ui-tab {
-    color: var(--color-text);
-  }
-
   .desk-strip-actions {
     display: flex;
-    flex: none;
     gap: var(--space-1);
   }
 
@@ -99,6 +81,7 @@
     flex: 1 1 0;
     min-block-size: 0;
     min-inline-size: 0;
+    contain: inline-size;
     overflow-y: auto;
   }
 }

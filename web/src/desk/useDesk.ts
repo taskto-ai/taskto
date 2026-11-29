@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
 import { useT } from '../i18n'
+import { beforeLeaving } from '../router'
 import { sameSession } from '../session'
 import { toast } from '../ui/Toast'
-import { type Change, type Layout, type Reason, readLayout, single } from './layout'
+import { type Change, focusedTab, type Layout, type Reason, readLayout, single, storable } from './layout'
 
 export const SAVE_DELAY_MS = 800
 
 export type DeskState = {
   layout: Layout
-  loaded: boolean
+  ready: boolean
   change: (fn: (l: Layout) => Change) => Reason | undefined
 }
 
@@ -19,12 +20,12 @@ export function useDesk(workspace: number, path: string): DeskState {
   say.current = t
   const [same] = useState(sameSession)
   const [layout, setLayout] = useState<Layout>(() => single(path))
-  const [loaded, setLoaded] = useState(false)
+  const [ready, setReady] = useState(false)
   const latest = useRef(layout)
   const isLoaded = useRef(false)
   const version = useRef(0)
   const dirty = useRef(false)
-  const inflight = useRef(false)
+  const inflight = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
   const flushRef = useRef<(keepalive: boolean) => void>(() => {})
@@ -38,13 +39,13 @@ export function useDesk(workspace: number, path: string): DeskState {
   const flush = useCallback(
     (keepalive: boolean) => {
       clearTimeout(timer.current)
-      if (!dirty.current || inflight.current || !same()) return
+      if (!dirty.current || (inflight.current > 0 && !keepalive) || !same()) return
+      const ahead = inflight.current++
       dirty.current = false
-      inflight.current = true
       let refused = false
       api<DeskReply>(`${base}/layout`, {
         method: 'PUT',
-        body: { version: version.current, layout: latest.current },
+        body: { version: version.current + ahead, layout: storable(latest.current) },
         keepalive,
       })
         .then((saved) => {
@@ -57,11 +58,14 @@ export function useDesk(workspace: number, path: string): DeskState {
             const current = (e.body as DeskChanged).current
             version.current = current.version
             const theirs = readLayout(current.layout, workspace)
-            if (theirs?.root) {
-              show(theirs)
+            dirty.current = true
+            if (!theirs) return
+            refused = true
+            beforeLeaving(() => {
+              if (!same()) return
+              show(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
               dirty.current = false
-              clearTimeout(timer.current)
-            } else dirty.current = true
+            })
             return
           }
           refused = true
@@ -69,13 +73,13 @@ export function useDesk(workspace: number, path: string): DeskState {
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })
         })
         .finally(() => {
-          inflight.current = false
+          inflight.current -= 1
           if (!same() || !dirty.current || refused) return
           if (alive.current) timer.current = setTimeout(() => flushRef.current(false), SAVE_DELAY_MS)
           else flushRef.current(false)
         })
     },
-    [base, same, show, workspace],
+    [base, path, same, show, workspace],
   )
   flushRef.current = flush
 
@@ -89,10 +93,11 @@ export function useDesk(workspace: number, path: string): DeskState {
         const saved = readLayout(desk.layout, workspace)
         if (saved?.root) show(saved)
         isLoaded.current = true
-        setLoaded(true)
+        setReady(true)
       })
       .catch((e: unknown) => {
         if (!alive.current || !same() || controller.signal.aborted) return
+        setReady(true)
         if (e instanceof ApiError || e instanceof TypeError) {
           toast({ tone: 'danger', message: say.current('desk.loadFailed') })
         }
@@ -123,5 +128,5 @@ export function useDesk(workspace: number, path: string): DeskState {
     [show],
   )
 
-  return { layout, loaded, change }
+  return { layout, ready, change }
 }

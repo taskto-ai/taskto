@@ -608,8 +608,9 @@ apps" shows the list. A run address of an app that isn't downloaded says so abov
 ## The desk
 
 On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/`): one or more
-panes side by side or stacked, each with a row of tabs, each tab any page of the app. Tablet and
-phone draw the single page as before. The layout is the person's own, saved per workspace through
+panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
+the single page as before; a screen that crosses the breakpoint asks every page's leave guard
+before the shell changes between the two, and keeps what it shows while a page holds unsaved work. The layout is the person's own, saved per workspace through
 the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
 
 - **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow
@@ -619,23 +620,33 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   Closing the last tab of a pane removes the pane and a split left with one child gives way to it;
   the desk's only tab has no close button. A desk read from the server is used only if it
   passes the same rules and every path is in the workspace; otherwise the address is shown as one
-  pane, and the stored one is left alone until the person changes something.
+  pane, and the stored one is left alone until the person changes something. A path longer than
+  the 512 bytes the server keeps is shown, and saved as its section's address.
 - **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
   link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
-  exactly that path, which is activated and its pane focused. Focusing another pane replaces the
+  exactly that path, which is activated and its pane focused; when that replaces the page another
+  pane shows, that page's guard is asked first, and while it waits the address stays on the focused
+  tab. Focusing another pane replaces the
   address, so Back walks addresses, not focus. A page in the focused pane navigates through the
   router, so the leave guards ask; a page in another pane asks its own place's guard first, and so
   does closing a tab; replacing a pane's active page (another tab, a new tab) asks that page's guard,
   and splitting or closing a whole pane, which remounts the pages around it, asks every place's.
   Only the active tab of each pane is mounted.
-- **Saving.** `useDesk` shows the address as one pane until the desk arrives, and saves 800 ms
-  after the last change, at once when the page is hidden (a `keepalive` request), never before the
-  desk has loaded and never after the session changed. A refused save is said and sent
-  again with the next change, never in a loop; when another browser saved first, the server's layout
-  and version are adopted.
+- **Saving.** `useDesk` draws no page until the desk has arrived (or failed to, when the address is
+  shown as one pane), so no page of the desk is ever replaced by the saved layout. It saves 800 ms
+  after the last change, at once when the page is hidden (a `keepalive` request, one version ahead
+  when a save is still in flight), never before the desk has loaded and never after the session
+  changed. A refused save is said and sent again with the next change, never in a loop. When
+  another browser saved first, its layout and version are adopted only after every page's guard
+  agrees, and nothing is sent over it meanwhile; a layout that is empty is adopted as one pane.
+  Closing the desk of a workspace (a switch) sends its last change to that workspace and nothing to
+  the new one.
+- **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
+  on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
+  widening their column; six panes fit the narrowest wide screen.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
-  among a pane's tabs (they are in the tab order for now), and moving tabs by drag and drop come
-  after this first part.
+  among a pane's tabs (they are in the tab order for now), a button to split below, and moving tabs
+  by drag and drop come after this first part.
 
 ## The logo
 

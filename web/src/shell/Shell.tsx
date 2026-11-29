@@ -8,7 +8,7 @@ import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
-import { navigate, parseRoute, type Route, routePath, usePath } from '../router'
+import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath } from '../router'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
@@ -131,6 +131,12 @@ function Frame({
   const main = useRef<HTMLElement>(null)
   const t = useT()
   const wide = useMediaQuery('(min-width: 56.2501rem)')
+  const [deskMode, setDeskMode] = useState(wide)
+  const wideNow = useRef(wide)
+  wideNow.current = wide
+  useEffect(() => {
+    if (wide !== deskMode) beforeLeaving(() => setDeskMode(wideNow.current))
+  }, [wide, deskMode])
 
   const target = route && !special ? routePath(route) : null
   useEffect(() => {
@@ -193,7 +199,7 @@ function Frame({
   if (!route) return special ? special.page : <NoWorkspace me={me} onLogout={onLogout} onMe={onMe} />
 
   const workspace = me.workspaces.find((w) => w.id === route.workspace) ?? me.workspaces[0]
-  const desk = wide && !special
+  const desk = deskMode && !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
       <Button className="ui-shell-skip" onClick={() => focusPane(main.current)}>

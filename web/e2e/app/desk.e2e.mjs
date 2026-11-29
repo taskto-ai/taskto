@@ -93,3 +93,46 @@ scenario('below the wide breakpoint the page is drawn alone, as before', async (
   await page.getByRole('main').getByRole('heading', { level: 1 }).first().waitFor()
   assert.equal(await page.getByRole('tablist', { name: 'Tabs' }).count(), 0)
 })
+
+scenario(
+  'six panes on the narrowest wide touch screen keep every tab and button at least 44 px and under a finger',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
+    const split = page.getByRole('button', { name: 'Split to the side' })
+    for (let i = 0; i < 5; i++) await split.last().tap()
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 6)
+    const failures = await page.evaluate(() => {
+      const bad = []
+      for (const pane of document.querySelectorAll('.desk-pane')) {
+        const box = pane.getBoundingClientRect()
+        for (const el of pane.querySelectorAll('.desk-strip [role=tab], .desk-strip button')) {
+          const r = el.getBoundingClientRect()
+          const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName
+          if (r.width < 44 || r.height < 44) bad.push(`${name} is ${r.width}x${r.height}`)
+          if (r.left < box.left - 1 || r.right > box.right + 1) bad.push(`${name} leaves its pane`)
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          if (hit !== el && !el.contains(hit)) bad.push(`${name} is covered`)
+        }
+      }
+      return bad
+    })
+    assert.deepEqual(failures, [])
+  },
+  { viewport: { width: 901, height: 768 }, touch: true },
+)
+
+scenario('closing a tab from the keyboard leaves the focus on a tab, not on the page', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await page.goto('/w/1/home')
+  await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+  await page.getByRole('button', { name: 'New tab' }).click()
+  await page.getByRole('button', { name: 'Close Home' }).first().focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1)
+  await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab')
+})

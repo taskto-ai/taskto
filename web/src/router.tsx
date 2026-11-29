@@ -41,6 +41,8 @@ const asker = (place: string | null = focusedPlace): BeforeLeave | undefined => 
 export function setFocusedPlace(id: string | null) {
   focusedPlace = id
 }
+
+export const focusedPlaceId = () => focusedPlace
 let index = 0
 let generation = 0
 let flight: number | null = null

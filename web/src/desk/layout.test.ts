@@ -19,6 +19,7 @@ import {
   readLayout,
   single,
   splitGroup,
+  storable,
   tabCount,
 } from './layout'
 
@@ -183,8 +184,8 @@ test('navigating a tab changes only its path, and a refused path keeps the layou
 
 test('findTabByPath finds the first tab with exactly that path', () => {
   const l = twoPanes()
-  expect(findTabByPath(l, p('apps'))).toEqual({ tabId: 'tc', groupId: 'gb' })
-  expect(findTabByPath(l, p('boards'))).toEqual({ tabId: 'tb', groupId: 'ga' })
+  expect(findTabByPath(l, p('apps'))).toEqual({ tabId: 'tc', covered: 'tc' })
+  expect(findTabByPath(l, p('boards'))).toEqual({ tabId: 'tb', covered: 'ta' })
   expect(findTabByPath(l, p('apps/1'))).toBeNull()
   expect(findTabByPath(l, '/w/2/apps')).toBeNull()
 })
@@ -208,4 +209,14 @@ test('a layout from the server is read only when it holds every rule and stays i
   expect(readLayout({ v: 1, focus: 'ga', root: { group: 'ga', active: 'ta', tabs: [] } }, 1)).toBeNull()
   expect(readLayout('nope', 1)).toBeNull()
   expect(readLayout({ v: 1, focus: 'ga', root: { group: 'ga' } }, 1)).toBeNull()
+})
+
+test('a path longer than the server keeps is stored as its section, and a layout is otherwise stored as it is', () => {
+  const long = `knowledge/${encodeURIComponent('字'.repeat(60))}`
+  expect(new TextEncoder().encode(p(long)).length).toBeGreaterThan(512)
+  const l = desk(row([0.5, 0.5], group('ga', ['ta', long], ['tb', 'boards']), group('gb', ['tc', 'apps'])), 'ga')
+  const stored = storable(l)
+  expect(paths(stored)).toEqual([[p('knowledge'), p('boards')], [p('apps')]])
+  expect(paths(l)[0][0]).toBe(p(long))
+  expect(storable(twoPanes())).toEqual(twoPanes())
 })

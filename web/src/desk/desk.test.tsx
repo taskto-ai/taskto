@@ -11,14 +11,14 @@ import { resetToasts, Toaster } from '../ui/Toast'
 import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
-const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
+const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null, by: {} as Record<string, BeforeLeave> }))
 
 vi.mock('../shell/SectionPage', async () => {
   const { useBeforeLeave } = await import('../router')
   return {
     Loading: () => null,
     SectionPage: ({ route }: { route: { section: string; item?: string } }) => {
-      useBeforeLeave(guards.ask)
+      useBeforeLeave(guards.by[route.section] ?? guards.ask)
       return (
         <div data-testid="page">
           {route.section}
@@ -109,6 +109,7 @@ async function wait(ms: number) {
 
 beforeEach(() => {
   guards.ask = null
+  guards.by = {}
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -395,4 +396,250 @@ test('the shell draws the desk on a wide screen and the single page below it', a
   query(true)
   render(<Shell me={me} onLogout={() => undefined} />)
   await screen.findAllByRole('tablist')
+})
+
+const crossed = {
+  v: 1,
+  focus: 'ga',
+  root: {
+    split: 'row',
+    sizes: [0.5, 0.5],
+    children: [
+      { group: 'ga', active: 'ta', tabs: [{ id: 'ta', path: '/w/1/conversations' }] },
+      {
+        group: 'gb',
+        active: 'tc',
+        tabs: [
+          { id: 'tc', path: '/w/1/boards' },
+          { id: 'td', path: '/w/1/knowledge' },
+        ],
+      },
+    ],
+  },
+}
+
+const asked = (fn: unknown) => (fn as { mock: { calls: [() => void][] } }).mock.calls
+
+test('no page is drawn before the saved desk is known, so there is no draft for it to replace', async () => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({
+    'GET /api/workspaces/1/desks/main': async () => {
+      await held
+      return { body: deskOf(crossed) }
+    },
+  })
+  render(<Harness />)
+  await act(async () => {})
+  expect(screen.queryAllByTestId('page')).toHaveLength(0)
+  release()
+  await screen.findAllByTestId('page')
+  expect(pages()).toEqual(['conversations', 'boards'])
+})
+
+test('a saved address in another pane’s hidden tab asks that pane’s page before it is replaced, and keeps the address on the shown tab meanwhile', async () => {
+  guards.by.boards = vi.fn()
+  await mount(crossed, '/w/1/conversations')
+  act(() => navigate('/w/1/knowledge'))
+  expect(asked(guards.by.boards)).toHaveLength(1)
+  expect(pages()).toEqual(['conversations', 'boards'])
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  act(() => asked(guards.by.boards)[0][0]())
+  expect(pages()).toEqual(['conversations', 'knowledge'])
+  expect(window.location.pathname).toBe('/w/1/knowledge')
+})
+
+test('an address that only moves focus to the other pane’s shown tab asks nobody', async () => {
+  guards.by.boards = vi.fn()
+  await mount(crossed, '/w/1/conversations')
+  act(() => navigate('/w/1/boards'))
+  expect(asked(guards.by.boards)).toHaveLength(0)
+  expect(pages()).toEqual(['conversations', 'boards'])
+})
+
+test('a conflict asks the pages before it adopts the server’s layout, and does not save over it meanwhile', async () => {
+  guards.by.conversations = vi.fn()
+  const panes = () => Array.from(document.querySelectorAll<HTMLElement>('.desk-pane'))
+  const calls = await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) =>
+      (call.body as { version: number }).version === 3
+        ? { status: 409, body: { error: 'changed', code: 'desk_changed', current: deskOf(other, 7) } }
+        : { body: deskOf(other, 8) },
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.pointerDown(within(panes()[1]).getByTestId('page'))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  expect(asked(guards.by.conversations)).toHaveLength(1)
+  expect(pages()).toEqual(['conversations', 'boards'])
+  await wait(SAVE_DELAY_MS * 3)
+  expect(puts(calls)).toHaveLength(1)
+  act(() => asked(guards.by.conversations)[0][0]())
+  expect(pages()).toEqual(['apps'])
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  await wait(SAVE_DELAY_MS)
+  expect((puts(calls)[1].body as { version: number }).version).toBe(7)
+})
+
+test('a conflict with an empty layout adopts it, shows one pane and does not save over it', async () => {
+  const empty = { v: 1, focus: '', root: null }
+  const calls = await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) =>
+      (call.body as { version: number }).version === 3
+        ? { status: 409, body: { error: 'changed', code: 'desk_changed', current: deskOf(empty, 7) } }
+        : { body: deskOf((call.body as { layout: unknown }).layout, 8) },
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  await wait(SAVE_DELAY_MS * 3)
+  expect(puts(calls)).toHaveLength(1)
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(pages()).toEqual(['knowledge'])
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  await wait(SAVE_DELAY_MS)
+  expect((puts(calls)[1].body as { version: number }).version).toBe(7)
+})
+
+test('a document whose address is longer than the server keeps is shown, and saved as its section', async () => {
+  const long = `/w/1/knowledge/${encodeURIComponent('字'.repeat(60))}`
+  const calls = await mount(two, long)
+  expect(pages()[0]).toContain('knowledge:')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  await wait(SAVE_DELAY_MS)
+  const sent = puts(calls)[0].body as { layout: typeof two }
+  const stored = JSON.stringify(sent.layout).match(/"path":"([^"]*)"/g) ?? []
+  expect(stored.length).toBeGreaterThan(0)
+  for (const entry of stored) expect(new TextEncoder().encode(entry).length - 9).toBeLessThanOrEqual(512)
+  expect(sent.layout.root.children[0].tabs[0].path).toBe('/w/1/knowledge')
+})
+
+test('closing a tab leaves the focus on the tab that is shown next, or on the focused pane’s when a pane goes', async () => {
+  await mount(two, '/w/1/conversations')
+  const close = screen.getByRole('button', { name: 'Close Conversations' })
+  close.focus()
+  fireEvent.click(close)
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Knowledge base' })))
+  const boards = screen.getByRole('button', { name: 'Close Boards' })
+  boards.focus()
+  fireEvent.click(boards)
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Knowledge base' })))
+})
+
+test('leaving the page while a save is in flight sends the newer layout at once, kept alive, one version ahead', async () => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let first = true
+  const calls = await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': async (call: { body: unknown }) => {
+      const sent = call.body as { version: number; layout: unknown }
+      if (first) {
+        first = false
+        await held
+      }
+      return { body: deskOf(sent.layout, sent.version + 1) }
+    },
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait(0)
+  expect(puts(calls)).toHaveLength(2)
+  const inits = vi.mocked(fetch).mock.calls.filter(([, i]) => i?.method === 'PUT')
+  expect(inits[1][1]?.keepalive).toBe(true)
+  expect((puts(calls)[1].body as { version: number }).version).toBe(4)
+  release()
+  await wait(0)
+})
+
+function stubWidth() {
+  const listeners = new Set<() => void>()
+  const state = { wide: true }
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    get matches() {
+      return q.includes('56.2501rem') ? state.wide : false
+    },
+    media: q,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  return (wide: boolean) =>
+    act(() => {
+      state.wide = wide
+      for (const f of listeners) f()
+    })
+}
+
+test('crossing the breakpoint asks the pages first and keeps the desk while a page holds unsaved work', async () => {
+  const resize = stubWidth()
+  guards.ask = vi.fn()
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch(desks(two))
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findAllByRole('tablist')
+  resize(false)
+  expect(asked(guards.ask).length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('tablist').length).toBe(2)
+  expect(pages()).toEqual(['conversations', 'boards'])
+  act(() => {
+    for (const [go] of asked(guards.ask)) go()
+  })
+  expect(screen.queryByRole('tablist')).toBeNull()
+  expect(pages()).toEqual(['conversations'])
+})
+
+test('crossing the breakpoint with nothing unsaved changes at once', async () => {
+  const resize = stubWidth()
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch(desks(two))
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findAllByRole('tablist')
+  resize(false)
+  expect(screen.queryByRole('tablist')).toBeNull()
+})
+
+test('a switch of workspace while a save is in flight sends the last change once, to the workspace it was made in, and nothing to the new one', async () => {
+  stubWidth()
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let first = true
+  window.history.replaceState(null, '', '/w/1/conversations')
+  const calls = fakeFetch({
+    ...desks(two),
+    'PUT /api/workspaces/1/desks/main/layout': async (call: { body: unknown }) => {
+      const sent = call.body as { version: number; layout: unknown }
+      if (first) {
+        first = false
+        await held
+      }
+      return { body: deskOf(sent.layout, sent.version + 1) }
+    },
+    'GET /api/workspaces/2/desks/main': { body: deskOf({ v: 1, focus: '', root: null }, 1) },
+  })
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findAllByRole('tablist')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => navigate('/w/2/home'))
+  release()
+  await wait(0)
+  await wait(SAVE_DELAY_MS * 2)
+  expect(puts(calls).map((c) => c.path)).toEqual(Array(2).fill('/api/workspaces/1/desks/main/layout'))
+  expect((puts(calls)[1].body as { version: number }).version).toBe(4)
 })

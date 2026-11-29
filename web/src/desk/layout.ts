@@ -47,10 +47,10 @@ export function focusedTab(l: Layout): Tab | null {
   return g?.tabs.find((x) => x.id === g.active) ?? null
 }
 
-export function findTabByPath(l: Layout, path: string): { tabId: string; groupId: string } | null {
+export function findTabByPath(l: Layout, path: string): { tabId: string; covered: string } | null {
   for (const g of groupsOf(l)) {
     const found = g.tabs.find((x) => x.path === path)
-    if (found) return { tabId: found.id, groupId: g.group }
+    if (found) return { tabId: found.id, covered: g.active }
   }
   return null
 }
@@ -116,6 +116,13 @@ function freshIds(l: Layout, count: number): string[] {
   }
   return made
 }
+
+const MAX_PATH_BYTES = 512
+
+export const storable = (l: Layout): Layout =>
+  JSON.parse(JSON.stringify(l), (k, v) =>
+    k === 'path' && new TextEncoder().encode(v).length > MAX_PATH_BYTES ? v.split('/').slice(0, 4).join('/') : v,
+  )
 
 const emptyDesk: Layout = { v: 1, focus: '', root: null }
 
