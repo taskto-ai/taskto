@@ -20,6 +20,7 @@ import { MAIN_ID } from './nav'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { useRoleRefresh } from './useRoleRefresh'
 import './Shell.css'
 
 const StandaloneApp = lazy(() => import('../apps/StandaloneApp').then((m) => ({ default: m.StandaloneApp })))
@@ -45,6 +46,7 @@ function rememberWorkspace(id: number) {
 }
 
 export function Shell({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+  useRoleRefresh(me, onMe)
   return (
     <>
       <Toaster />

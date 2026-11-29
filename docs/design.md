@@ -525,6 +525,15 @@ foot, Settings and the account (avatar, name and email), whose menu has the them
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
+The role a page offers controls by is the one in the shell's workspace list, read at sign-in. The
+server's 403 stays the only guard; the shell only keeps what it offers in step with it. When `api()`
+gets a 403 for a change (not a read) to a workspace-level route, one outside a space, it announces it
+as the `taskto:workspace-refused` event, and the shell (`useRoleRefresh`, once, not per page) reads
+`/api/me` again and takes the answer, so a person demoted while an admin tab is open loses its
+controls and the admin-only tabs. It reads only when the shell shows the person as an admin of that
+workspace, makes one read for refusals that arrive meanwhile, and drops an answer that lands after the
+session changed, for another user, or after the shell is gone.
+
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:
 
