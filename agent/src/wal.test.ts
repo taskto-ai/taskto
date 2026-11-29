@@ -52,12 +52,24 @@ describe('truncateWal', () => {
     }
   })
 
+  const steady = () => {
+    let clock = 0
+    return {
+      measure: (run: () => number) => ({ left: run(), ms: 0 }),
+      now: () => clock,
+      pause: (ms: number) => {
+        clock += ms
+      },
+    }
+  }
+
   it('truncates on a connection of its own, which a retry after the rows are gone does', () => {
     const { writer, reader } = fixture()
     try {
-      expect(() => truncateWalAt(path, 100)).toThrow(WalBusyError)
+      expect(() => truncateWalAt(path, 100, steady())).toThrow(WalBusyError)
+      expect(log()).toContain(WORD)
       reader.exec('COMMIT')
-      truncateWalAt(path, 100)
+      truncateWalAt(path, 100, steady())
       expect(log()).not.toContain(WORD)
     } finally {
       reader.close()

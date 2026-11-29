@@ -115,10 +115,10 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
   }
 }
 
-export function truncateWalAt(path: string, timeoutMs: number): void {
+export function truncateWalAt(path: string, timeoutMs: number, hooks?: TruncateHooks): void {
   const db = new DatabaseSync(path, { timeout: timeoutMs })
   try {
-    truncateWalWithin(db, timeoutMs)
+    truncateWalWithin(db, timeoutMs, hooks)
   } finally {
     db.close()
   }
