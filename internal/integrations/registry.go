@@ -3,6 +3,7 @@ package integrations
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,7 +11,10 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 )
 
-const KindPayments = "payments"
+const (
+	KindPayments = "payments"
+	KindFiles    = "files"
+)
 
 const (
 	ModeTest = "test"
@@ -21,7 +25,10 @@ const (
 	SecretAPIKey                = "api_key"
 	SecretWebhookSecret         = "webhook_secret"
 	SecretWebhookSecretPrevious = "webhook_secret_previous"
+	SecretClientSecret          = "client_secret"
 )
+
+const SettingClientID = "client_id"
 
 type SecretSpec struct {
 	Name     string `json:"name"`
@@ -45,9 +52,33 @@ type Provider interface {
 	APIVersion() string
 }
 
-var settingRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+type OAuthProvider interface {
+	Provider
+	AuthURL() string
+	TokenURL() string
+}
+
+var settingRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 var registry = []Provider{stripe{}, square{}}
+
+func pays(p Provider) bool { return slices.Contains(p.Kinds(), KindPayments) }
+
+func declaresSecret(p Provider, name string) bool {
+	_, ok := secretSpec(p, name)
+	return ok
+}
+
+func oauthEndpointsOwned(p OAuthProvider, settings map[string]string) bool {
+	hosts := p.Hosts(settings)
+	for _, raw := range []string{p.AuthURL(), p.TokenURL()} {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || !slices.Contains(hosts, u.Hostname()) {
+			return false
+		}
+	}
+	return true
+}
 
 func Providers() []Provider { return slices.Clone(registry) }
 

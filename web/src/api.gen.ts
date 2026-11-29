@@ -694,8 +694,8 @@ export type Integration = {
   display_name: string
   mode: string
   settings: Record<string, string>
-  max_amount_minor: number
-  currencies: string[]
+  max_amount_minor?: number
+  currencies?: string[]
   secrets: Record<string, string>
   webhook_url: string | null
   webhook_url_changed: boolean
