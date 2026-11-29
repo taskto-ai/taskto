@@ -362,6 +362,25 @@ test('the Tabs button’s name has a singular form in Portuguese', () => {
   expect(pt('desk.tabsButton', { count: 3 })).toBe('Abas, 3 abertas')
 })
 
+test('widening the screen with the switcher open shuts it before the page’s guard asks, so the question can be answered', async () => {
+  const resize = stubScreen()
+  const ask = vi.fn<BeforeLeave>(() => undefined)
+  guards.ask = ask
+  await mount(two)
+  const button = tabsButton()
+  button.focus()
+  fireEvent.click(button)
+  expect(screen.getByRole('dialog', { name: 'Tabs' })).toBeTruthy()
+  resize({ wide: true })
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
+  expect(screen.getByRole('region', { name: 'Conversations' }).closest('[inert]')).toBeNull()
+  expect(document.body.querySelector('[inert]')).toBeNull()
+  expect(screen.queryByRole('tablist')).toBeNull()
+  act(() => ask.mock.calls[0][0]())
+  await waitFor(() => expect(screen.getAllByRole('tablist')).toHaveLength(2))
+})
+
 test('crossing the breakpoint keeps the desk, and a wide screen finds the panes and sizes it had', async () => {
   const resize = stubScreen()
   const calls = await mount(two)

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
-import { PHONE, useMediaQuery } from '../media'
+import { PHONE, useMediaQuery, WIDE } from '../media'
 import { askPlace, navigate, type Place, PlaceContext, parseRoute } from '../router'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_ICON } from '../shell/nav'
@@ -36,6 +36,7 @@ export function NarrowDesk({
 }) {
   const t = useT()
   const phone = useMediaQuery(PHONE)
+  const wide = useMediaQuery(WIDE)
   const [open, setOpen] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -57,6 +58,10 @@ export function NarrowDesk({
     }),
     [active.id, active.path, setTitle],
   )
+
+  useEffect(() => {
+    if (wide) setOpen(false)
+  }, [wide])
 
   useEffect(() => {
     if (!open && wasOpen.current) opener.current?.focus()

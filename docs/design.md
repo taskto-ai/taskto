@@ -665,7 +665,8 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   and the page is `inert` while the drawer is open; closing a tab that isn't shown asks nothing,
   since its page isn't mounted. The drawer is a modal dialog (`Drawer`'s `modal`: `role="dialog"`,
   `aria-modal`, and every other child of `<body>` inert while it is open, the app bar too, so Tab
-  and Shift+Tab never reach a covered control). Focus goes back to the Tabs button when the drawer
+  and Shift+Tab never reach a covered control). It shuts at once when the screen turns wide, before the
+  breakpoint's leave guard asks. Focus goes back to the Tabs button when the drawer
   closes. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
   of the tablet's `max-width: 56.25rem`: a `min-width: 56.2501rem` would match at 900px in Chromium,
   which rounds lengths to 1/64 px. Only
