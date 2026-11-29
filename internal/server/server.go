@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/checklist"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/export"
@@ -116,7 +117,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb = knowledge.New(opts.DataDir, opts.Knowledge)
 		kb.Routes(mux, spaces)
 	}
-	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds}
+	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.ForQuota(opts.Quota)}
 	if opts.Integrations != nil {
 		platform.Payments = opts.Integrations
 	}
