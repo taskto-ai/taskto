@@ -132,6 +132,7 @@ type Store struct {
 	spaces map[int64]*spaceState
 
 	onChange []func(access.Space)
+	onCommit []func(access.Space, []Change)
 
 	quota func(sp access.Space, adding int64) (release func(), err error)
 
@@ -400,8 +401,12 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 	if err := checkVersion(base); err != nil {
 		return Result{}, err
 	}
-	if IsMarkdown(name) {
-		content, err := io.ReadAll(io.LimitReader(src, s.opts.LargeFileSize+1))
+	if IsMarkdown(name) || shapes.IsPath(name) {
+		limit := s.opts.LargeFileSize
+		if shapes.IsPath(name) {
+			limit = shapes.MaxFileBytes
+		}
+		content, err := io.ReadAll(io.LimitReader(src, limit+1))
 		if err != nil {
 			return Result{}, err
 		}
@@ -416,9 +421,6 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 		content, err := sg.bytes()
 		if err != nil {
 			return Result{}, s.refusedIfRemoved(sp, err)
-		}
-		if err := checkWhiteboard(name, content); err != nil {
-			return Result{}, err
 		}
 		if _, isPtr := parsePointer(content); !isPtr {
 			return s.put(sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
@@ -880,6 +882,9 @@ func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bo
 		}
 	}
 	err = fn(r)
+	for _, hook := range s.onCommit {
+		hook(sp, r.touched)
+	}
 	if r.collect {
 		if gcErr := r.gc(); gcErr != nil {
 			slog.Warn("knowledge: removing unversioned files' old bytes", "space", sp.ID, "err", gcErr)

@@ -3,7 +3,9 @@ package shapes
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"regexp"
 	"slices"
@@ -75,7 +77,7 @@ func Parse(content []byte) (Board, error) {
 	if err := dec.Decode(&b); err != nil {
 		return Board{}, invalid("not a whiteboard: %v", err)
 	}
-	if _, err := dec.Token(); err == nil {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Board{}, invalid("not a whiteboard: one object expected")
 	}
 	if err := b.check(); err != nil {

@@ -166,6 +166,8 @@ func TestParse(t *testing.T) {
 		"a wrong version":  `{"version":2,"shapes":[]}`,
 		"an unknown field": `{"version":1,"shapes":[],"extra":1}`,
 		"trailing data":    `{"version":1,"shapes":[]} {}`,
+		"a bad byte after": `{"version":1,"shapes":[]}x`,
+		"a bad close":      `{"version":1,"shapes":[]}}`,
 		"a duplicate id":   `{"version":1,"shapes":[{"id":"a","type":"rect","color":"blue"},{"id":"a","type":"rect","color":"blue"}]}`,
 		"not JSON":         `hello`,
 		"empty":            ``,
