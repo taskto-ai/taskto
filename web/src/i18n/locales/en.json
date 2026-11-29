@@ -1102,6 +1102,9 @@
     "conversation_title_invalid": "A title can have at most {max} characters, and no control characters.",
     "conversation_lost": "The agent no longer has this conversation's content. An operator can find out why in the server's log.",
     "conversation_no_model": "This conversation has no model: choose one.",
+    "conversation_read_only": "This conversation is shared with you to read. Only its owner can do that.",
+    "conversation_members_limit": "A conversation can be shared with at most {max} people.",
+    "conversation_member_not_found": "That person doesn't have this conversation shared with them.",
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
@@ -2233,6 +2236,9 @@
         "space_member_added": "Added to a shared space",
         "space_member_role_changed": "Role in a shared space changed",
         "space_member_removed": "Removed from a shared space",
+        "conversation_shared": "Conversation shared to read",
+        "conversation_share_changed": "Conversation sharing role changed",
+        "conversation_unshared": "Conversation no longer shared",
         "provider_account_created": "Model provider account added",
         "provider_account_updated": "Model provider account changed",
         "provider_account_removed": "Model provider account removed",
@@ -2251,6 +2257,7 @@
         "integration_spaces_changed": "Integration's spaces changed",
         "integration_spaces_kept": "Integration's spaces kept after an approval",
         "integration_new_link_allowed": "New payment link allowed after an unknown outcome",
+        "integration_event_retried": "Failed integration event retried",
         "app_integration_requested": "App's use of an integration requested",
         "app_integration_approved": "App's use of an integration approved",
         "app_integration_rejected": "App's use of an integration turned down",
@@ -2278,6 +2285,7 @@
         "workspace": "Workspace",
         "invite": "Invite",
         "space": "Shared space",
+        "conversation": "Conversation",
         "access_token": "Access token",
         "provider_account": "Model provider account",
         "shared_cli_account": "Shared CLI account",
@@ -2341,6 +2349,7 @@
         "app_id": "App number",
         "integration_id": "Integration number",
         "effect_id": "Payment number",
+        "event_id": "Event number",
         "space_allowed": "Space allowed too",
         "name": "Name",
         "space_id": "Space number"
@@ -2647,6 +2656,15 @@
       "offline": "Offline, the app's screens still open, but your conversations, documents and boards need the connection to the server."
     }
   },
+  "desk": {
+    "tabs": "Tabs",
+    "closeTab": "Close {title}",
+    "newTab": "New tab",
+    "resize": "Resize panes",
+    "split": "Split to the side",
+    "saveFailed": "Your desk layout could not be saved.",
+    "loadFailed": "Your saved desk could not be loaded."
+  },
   "shell": {
     "sections": {
       "conversations": "Conversations",
@@ -2907,6 +2925,25 @@
       "routine": "Routine"
     },
     "nothingArchived": "Nothing archived.",
+    "nothingShared": "Nobody has shared a conversation with you.",
+    "sharedWithMe": "Shared with me",
+    "sharedBy": "Shared by {owner}",
+    "sharedReadOnly": "Shared by {owner} · read only",
+    "untitledShort": "Untitled",
+    "share": {
+      "button": "Share",
+      "title": "Share this conversation",
+      "help": "People you add can read this conversation and watch the agent work, live. They can't write to it, stop it or change it. Only the people you pick can see it.",
+      "people": "People it is shared with",
+      "none": "It isn't shared with anyone.",
+      "person": "Add a person",
+      "choose": "Choose a member",
+      "add": "Share",
+      "noOthers": "There is no one else to add.",
+      "remove": "Stop sharing with {name}",
+      "removeLabel": "Remove",
+      "done": "Done"
+    },
     "none": "No conversations yet.",
     "noneHelp": "Start one with New, or ask the agent to build an app.",
     "pick": "Pick a conversation, or start a new one.",
@@ -3417,6 +3454,7 @@
       "app_reminder": "Reminder from {app}: {title}",
       "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
+      "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see."
     },
     "push": {
@@ -3429,6 +3467,7 @@
       "app_reminder": "A reminder from one of your apps",
       "app_schedule_failed": "A scheduled app action needs your attention",
       "integration_event": "A payment needs an admin",
+      "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed"
     },
     "settings": {

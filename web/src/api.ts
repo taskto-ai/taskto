@@ -63,6 +63,7 @@ export type RequestInit = {
   bytes?: Blob
   headers?: Record<string, string>
   signal?: AbortSignal
+  keepalive?: boolean
 }
 
 async function send(path: string, init: RequestInit) {
@@ -77,6 +78,7 @@ async function send(path: string, init: RequestInit) {
   const res = await fetch(path, {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
+    ...(init.keepalive ? { keepalive: true } : {}),
     ...(init.bytes !== undefined
       ? { headers: { ...extra, 'Content-Type': 'application/octet-stream' }, body: init.bytes }
       : init.body !== undefined
@@ -195,7 +197,17 @@ export type Conversation = {
   updated_at: string
   cli_permissions?: 'ask' | 'allow_all'
   origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
+  role: 'owner' | 'viewer' | 'participant'
+  owner: { id: number; name: string }
 }
+
+export type ConversationMember = {
+  user: { id: number; name: string }
+  role: 'viewer' | 'participant'
+  added_at: string
+}
+
+export type ConversationMembers = { members: ConversationMember[] | null }
 
 export type ModelRef = { provider: string; model_id: string }
 

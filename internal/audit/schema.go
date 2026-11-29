@@ -73,6 +73,7 @@ var (
 
 	roles                = oneOf("admin", "member")
 	spaceRoles           = oneOf("editor", "viewer")
+	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = oneOf("stripe", "square")
@@ -135,6 +136,10 @@ var schemas = map[string]map[string]kind{
 	SpaceMemberRoleChanged: {"user_id": number, "from": spaceRoles, "to": spaceRoles},
 	SpaceMemberRemoved:     {"user_id": number, "role": spaceRoles, "cascade": cascadeFlag},
 
+	ConversationShared:       {"user_id": number, "role": conversationRoles},
+	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
+	ConversationUnshared:     {"user_id": number},
+
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 
 	DataExportStarted:      {},
@@ -174,6 +179,7 @@ var schemas = map[string]map[string]kind{
 	IntegrationSpacesChanged:  {"provider": integrationProviders, "added": number, "removed": number},
 	IntegrationSpacesKept:     {"provider": integrationProviders, "kept": number},
 	IntegrationNewLinkAllowed: {"provider": integrationProviders, "app_id": number, "effect_id": number},
+	IntegrationEventRetried:   {"provider": integrationProviders, "event_id": number},
 
 	AppIntegrationRequested: {"kind": integrationKinds, "app_id": number},
 	AppIntegrationApproved: {

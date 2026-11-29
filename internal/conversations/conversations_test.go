@@ -54,6 +54,7 @@ type fakeRuntime struct {
 	stallPutBack  bool
 	onEntries     func()
 	onContinue    func()
+	onRead        func(op string)
 	onMessages    func(conv int64)
 	messagesErr   error
 	onSetModel    func()
@@ -265,7 +266,14 @@ func (f *fakeRuntime) Note(_ context.Context, conv int64, n agentrt.NoteInput) (
 	return int64(2000 + len(f.notes[conv])), nil
 }
 
+func (f *fakeRuntime) read(op string) {
+	if f.onRead != nil {
+		f.onRead(op)
+	}
+}
+
 func (f *fakeRuntime) Messages(_ context.Context, conv int64) ([]agentrt.Message, error) {
+	f.read("messages")
 	f.mu.Lock()
 	hook := f.onMessages
 	f.mu.Unlock()
@@ -306,6 +314,7 @@ func (f *fakeRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error
 }
 
 func (f *fakeRuntime) Model(_ context.Context, conv int64) (agentrt.ModelState, error) {
+	f.read("model")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.noModel[conv] {
@@ -352,6 +361,7 @@ func (f *fakeRuntime) Abort(ctx context.Context, conv int64) error {
 }
 
 func (f *fakeRuntime) Entries(_ context.Context, conv, before int64, limit int) (json.RawMessage, error) {
+	f.read("entries")
 	if f.onEntries != nil {
 		f.onEntries()
 	}
@@ -481,6 +491,16 @@ func (w *fakeWatch) send(t *testing.T, line string) {
 	case w.lines <- line:
 	case <-time.After(5 * time.Second):
 		t.Fatalf("the handler didn't read %s", line)
+	}
+}
+
+func (w *fakeWatch) offer(t *testing.T, line string) {
+	t.Helper()
+	select {
+	case w.lines <- line:
+	case <-w.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the handler neither read %s nor closed its watch", line)
 	}
 }
 

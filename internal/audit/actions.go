@@ -47,6 +47,10 @@ const (
 	SpaceMemberRoleChanged = "space_member_role_changed"
 	SpaceMemberRemoved     = "space_member_removed"
 
+	ConversationShared       = "conversation_shared"
+	ConversationShareChanged = "conversation_share_changed"
+	ConversationUnshared     = "conversation_unshared"
+
 	DataExportStarted      = "data_export_started"
 	WorkspaceExportStarted = "workspace_export_started"
 
@@ -69,6 +73,7 @@ const (
 	IntegrationSpacesChanged  = "integration_spaces_changed"
 	IntegrationSpacesKept     = "integration_spaces_kept"
 	IntegrationNewLinkAllowed = "integration_new_link_allowed"
+	IntegrationEventRetried   = "integration_event_retried"
 
 	ServerUpdateRequested = "server_update_requested"
 
@@ -97,5 +102,6 @@ const (
 	TargetIntegration    = "integration"
 	TargetAppIntegration = "app_integration_approval"
 	TargetAppDataSource  = "app_data_source_approval"
+	TargetConversation   = "conversation"
 	TargetSkill          = "skill"
 )

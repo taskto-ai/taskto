@@ -69,8 +69,8 @@ func cutLine(text string, limit int) string {
 }
 
 func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (attachedConversation, bool) {
-	c, err := s.find(ctx, workspace, user, id)
-	if err != nil {
+	c, err := s.reach(ctx, workspace, user, id)
+	if err != nil || c.Role != RoleOwner {
 		return attachedConversation{}, false
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, s.linkWait)
@@ -82,8 +82,8 @@ func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (at
 	if strings.TrimSpace(text) == "" {
 		return attachedConversation{}, false
 	}
-	again, err := s.find(ctx, workspace, user, id)
-	if err != nil || again.agentID != c.agentID {
+	again, err := s.reach(ctx, workspace, user, id)
+	if err != nil || again.Role != RoleOwner || again.agentID != c.agentID {
 		return attachedConversation{}, false
 	}
 	return attachedConversation{Conversation: id, Title: again.Title, text: text}, true
