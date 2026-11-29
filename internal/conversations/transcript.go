@@ -237,7 +237,12 @@ func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTota
 	for _, entry := range entries {
 		for _, message := range entry.Model {
 			if message.Role == "user" {
-				waiting++
+				if waiting > 0 && engine != "" && len(engine) <= 64 {
+					current := totals[engine]
+					current.turns += waiting
+					totals[engine] = current
+				}
+				waiting = 1
 			}
 			if message.Role != "assistant" || message.Usage == nil {
 				continue

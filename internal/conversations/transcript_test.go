@@ -439,3 +439,25 @@ func TestATurnLeftUnrecordedByARestartIsCountedOnceWithTheNextRecording(t *testi
 		t.Fatalf("usage = %d input, %d output, %d turns, want both turns once", input, output, turns)
 	}
 }
+
+func TestASendWithNoReplyBeforeTheNextSendIsNotCreditedToTheNextRepliesProvider(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	entries := []json.RawMessage{json.RawMessage(`{"id":1,"kind":"pi.user","model":[{"role":"user","content":"lost"}]}`)}
+	entries = append(entries, sendEntries(2, "provider-b", 10, 5)...)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: entries}
+	clearUsageMark(t, e, c.ID)
+	if err := e.svc.startUsageMark(context.Background(), c.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	got := usageByProvider(t, e, owner.id)
+	if got["provider-b"] != [3]int64{10, 5, 1} || got["script"] != [3]int64{0, 0, 1} || len(got) != 2 {
+		t.Fatalf("usage per provider = %v, want the answered send to provider-b and the lost one to script", got)
+	}
+}
