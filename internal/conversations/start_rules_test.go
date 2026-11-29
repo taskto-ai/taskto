@@ -532,17 +532,25 @@ func TestAStartedTurnMovesItsConversationUpAndWatchesForTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the end of the turn to be watched", func() bool { return e.rt.waited.Load() > 0 })
-	updatedAt := func() string {
-		var at string
-		if err := e.db.QueryRow(`SELECT updated_at FROM conversations WHERE id = ?`, started.Conversation.ID).Scan(&at); err != nil {
+	for _, q := range []string{
+		`CREATE TABLE touches (conversation_id INTEGER NOT NULL)`,
+		`CREATE TRIGGER count_touches AFTER UPDATE OF updated_at ON conversations BEGIN INSERT INTO touches VALUES (NEW.id); END`,
+	} {
+		if _, err := e.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
-		return at
 	}
-	before := updatedAt()
-	time.Sleep(3 * time.Millisecond)
+	touches := func() (n int) {
+		if err := e.db.QueryRow(`SELECT COUNT(*) FROM touches WHERE conversation_id = ?`, started.Conversation.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := touches(); n != 0 {
+		t.Fatalf("the conversation was marked updated %d times before its turn ended", n)
+	}
 	close(held)
-	waitFor(t, "the ended turn to mark its conversation updated", func() bool { return updatedAt() != before })
+	waitFor(t, "the ended turn to mark its conversation updated", func() bool { return touches() > 0 })
 	own := owner.create(workspace, nil)
 	first := func() int64 {
 		list := decode[struct{ Conversations []Conversation }](t, owner.expect(http.StatusOK, http.MethodGet, path(workspace, ""), nil))
