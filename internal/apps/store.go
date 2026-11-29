@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/schedule"
 )
 
 type Actor struct {
@@ -163,6 +164,7 @@ type Service struct {
 	quota            *quota.Service
 	deletedRetention time.Duration
 	budget           *tokenBudget
+	sched            *schedule.Service
 }
 
 type outboxHooks struct {
@@ -650,6 +652,11 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 		if err != nil {
 			return err
 		}
+		if ch.Archived != nil {
+			if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
+				return err
+			}
+		}
 		updated, err = app(ctx, tx, sp.ID, appID)
 		return err
 	})
@@ -711,6 +718,9 @@ func (s *Service) moveApp(ctx context.Context, sp access.Space, a Actor, appID, 
 			UPDATE apps SET space_id = ?, version = version + 1, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?
 			WHERE id = ?`, to.ID, now(), a.UserID, a.Agent, via(a), appID)
 		if err != nil {
+			return err
+		}
+		if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
 			return err
 		}
 		moved, err = app(ctx, tx, to.ID, appID)
@@ -881,99 +891,102 @@ type changeDone struct {
 
 func (s *Service) runChange(ctx context.Context, sp access.Space, actor Actor, appID int64, action ClientAction) (changeDone, error) {
 	var out changeDone
-	queued := false
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		var err error
-		if out.acc, err = s.recheckApp(ctx, actor, sp.ID, appID); err != nil {
-			return err
-		}
-		acc := out.acc
-		a, err := launchable(ctx, tx, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, actor, sp.ID, appID)
 		if err != nil {
 			return err
 		}
-		if a.liveDef == nil {
-			return ErrNotPublished
-		}
-		live := *a.liveDef
-		def := live
-		fromOlder := action.Release != nil && *action.Release != a.Live.Number
-		if fromOlder {
-			if !acc.Submit && acc.ModifyRecords == access.ScopeNone {
-				return forbidden(string(access.CapSubmit))
-			}
-			rel, err := loadRelease(ctx, tx, appID, *action.Release, true)
-			if err != nil {
-				if action.Exact && errors.Is(err, ErrReleaseNotFound) {
-					return &outdatedError{release: *action.Release, live: a.Live.Number}
-				}
-				return err
-			}
-			def = *rel.Definition
-		}
-		if kind := def.Actions[action.Name].Kind; kind == ActionInsert && !acc.Submit {
-			return forbidden(string(access.CapSubmit))
-		} else if (kind == ActionUpdate || kind == ActionDelete) && acc.ModifyRecords == access.ScopeNone {
-			return forbidden(capModifyRecords)
-		}
-		ch, err := Plan(SurfaceID(a.ID), def, action)
-		if err != nil {
-			return err
-		}
-		if actor.Agent {
-			if err := agentMaySet(def, ch); err != nil {
-				return err
-			}
-		}
-		out.def, out.live, out.change = def, live, ch
-		effects := live.Actions[action.Name].Effects
-		key, err := operationKey(action, len(effects) > 0)
-		if err != nil {
-			return err
-		}
-		var opID int64
-		if key != "" {
-			release := a.Live.Number
-			if action.Release != nil {
-				release = *action.Release
-			}
-			var replay bool
-			if opID, replay, err = beginOperation(ctx, tx, actor, appID, key, release, action); err != nil {
-				return err
-			}
-			if replay {
-				out.replayed = true
-				return nil
-			}
-		}
-		if fromOlder && (action.Exact || !liveTakes(live, def, action.Name, ch)) {
-			return &outdatedError{release: *action.Release, live: a.Live.Number}
-		}
-		ap, err := apply(ctx, tx, actor, appID, live, ch, s.platform.Payments,
-			visibility{scope: acc.ModifyRecords, user: actor.UserID}, readable(acc, actor.UserID))
-		if err != nil {
-			return err
-		}
-		if opID != 0 && ap.changed {
-			if _, err := tx.ExecContext(ctx, `UPDATE app_operations SET record_id = ? WHERE id = ?`, ap.id, opID); err != nil {
-				return err
-			}
-		}
-		out.ap = ap
-		n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, live.Actions[action.Name], ap)
-		if err != nil {
-			return err
-		}
-		out.effects = n
-		queued = n > 0
-		return nil
+		out, err = s.changeIn(ctx, tx, actor, sp.ID, appID, action, acc)
+		return err
 	})
 	if err != nil {
 		return changeDone{}, err
 	}
-	if queued {
+	if out.effects > 0 {
 		s.poke()
 	}
+	return out, nil
+}
+
+func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID, appID int64, action ClientAction, acc access.AppAccess) (changeDone, error) {
+	out := changeDone{acc: acc}
+	a, err := launchable(ctx, tx, spaceID, appID)
+	if err != nil {
+		return out, err
+	}
+	if a.liveDef == nil {
+		return out, ErrNotPublished
+	}
+	live := *a.liveDef
+	def := live
+	fromOlder := action.Release != nil && *action.Release != a.Live.Number
+	if fromOlder {
+		if !acc.Submit && acc.ModifyRecords == access.ScopeNone {
+			return out, forbidden(string(access.CapSubmit))
+		}
+		rel, err := loadRelease(ctx, tx, appID, *action.Release, true)
+		if err != nil {
+			if action.Exact && errors.Is(err, ErrReleaseNotFound) {
+				return out, &outdatedError{release: *action.Release, live: a.Live.Number}
+			}
+			return out, err
+		}
+		def = *rel.Definition
+	}
+	if kind := def.Actions[action.Name].Kind; kind == ActionInsert && !acc.Submit {
+		return out, forbidden(string(access.CapSubmit))
+	} else if (kind == ActionUpdate || kind == ActionDelete) && acc.ModifyRecords == access.ScopeNone {
+		return out, forbidden(capModifyRecords)
+	}
+	ch, err := Plan(SurfaceID(a.ID), def, action)
+	if err != nil {
+		return out, err
+	}
+	if actor.Agent {
+		if err := agentMaySet(def, ch); err != nil {
+			return out, err
+		}
+	}
+	out.def, out.live, out.change = def, live, ch
+	effects := live.Actions[action.Name].Effects
+	key, err := operationKey(action, len(effects) > 0)
+	if err != nil {
+		return out, err
+	}
+	var opID int64
+	if key != "" {
+		release := a.Live.Number
+		if action.Release != nil {
+			release = *action.Release
+		}
+		var replay bool
+		if opID, replay, err = beginOperation(ctx, tx, actor, appID, key, release, action); err != nil {
+			return out, err
+		}
+		if replay {
+			out.replayed = true
+			return out, nil
+		}
+	}
+	if fromOlder && (action.Exact || !liveTakes(live, def, action.Name, ch)) {
+		return out, &outdatedError{release: *action.Release, live: a.Live.Number}
+	}
+	ap, err := apply(ctx, tx, actor, appID, live, ch, s.platform.Payments,
+		visibility{scope: acc.ModifyRecords, user: actor.UserID}, readable(acc, actor.UserID))
+	if err != nil {
+		return out, err
+	}
+	if opID != 0 && ap.changed {
+		if _, err := tx.ExecContext(ctx, `UPDATE app_operations SET record_id = ? WHERE id = ?`, ap.id, opID); err != nil {
+			return out, err
+		}
+	}
+	out.ap = ap
+	n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, live.Actions[action.Name], ap)
+	if err != nil {
+		return out, err
+	}
+	out.effects = n
 	return out, nil
 }
 

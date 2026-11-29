@@ -508,3 +508,58 @@ func TestSearchPlacesRefusesALimitOutsideOneToTen(t *testing.T) {
 		}
 	}
 }
+
+func (w *world) palettePlaces(u *user, query string, limit int) PlaceResults {
+	w.e.t.Helper()
+	rec := u.do(http.MethodGet, fmt.Sprintf("/api/workspaces/%d/search/palette?q=%s&limit=%d", w.ws, url.QueryEscape(query), limit), nil)
+	expect(w.e.t, rec, http.StatusOK)
+	return decode[paletteReply](w.e.t, rec).Places
+}
+
+func TestPaletteChecksItsPlacesAgainAfterItsLaterSearches(t *testing.T) {
+	w := newWorld(t)
+	w.newApp(w.alice, w.team, "Café reports", false)
+	w.teamBoard(w.alice, w.team, "Café planning")
+	w.exec(`UPDATE spaces SET name = 'Café team' WHERE id = ?`, w.team.ID)
+	if got := w.palettePlaces(w.alice, "cafe", 5); len(got.Spaces) != 1 || len(got.Apps) != 1 || len(got.Boards) != 1 {
+		t.Fatalf("fixture: places before the removal = %+v", got)
+	}
+
+	w.e.idx.afterCardSync = func() {
+		w.e.idx.afterCardSync = nil
+		w.removeMember(w.team, w.alice)
+	}
+	if got := w.palettePlaces(w.alice, "cafe", 5); !noPlaces(got) {
+		t.Fatalf("alice lost the team during the palette's card search and was still given %+v", got)
+	}
+
+	if got := w.palettePlaces(w.bob, "cafe", 5); len(got.Spaces) != 1 || len(got.Apps) != 1 || len(got.Boards) != 1 {
+		t.Fatalf("bob keeps his membership of the team; places = %+v", got)
+	}
+}
+
+func TestPaletteFillsItsPlacesAfterALossDuringItsLaterSearches(t *testing.T) {
+	w := newWorld(t)
+	near := w.createShared("Café a")
+	far := w.createShared("Café bb")
+	for _, sp := range []access.Space{near, far} {
+		w.addMember(sp, w.alice, access.RoleViewer)
+		w.addMember(sp, w.bob, access.RoleViewer)
+	}
+	w.teamBoard(w.owner, near, "Café a")
+	w.teamBoard(w.owner, far, "Café bb")
+
+	w.e.idx.afterCardSync = func() {
+		w.e.idx.afterCardSync = nil
+		w.removeMember(near, w.alice)
+	}
+	got := w.palettePlaces(w.alice, "cafe", 1)
+	if len(got.Spaces) != 1 || got.Spaces[0].ID != far.ID || len(got.Boards) != 1 || got.Boards[0].SpaceID != far.ID {
+		t.Fatalf("alice lost the nearer space during the palette's card search; places = %+v", got)
+	}
+
+	gotBob := w.palettePlaces(w.bob, "cafe", 1)
+	if len(gotBob.Spaces) != 1 || gotBob.Spaces[0].ID != near.ID || len(gotBob.Boards) != 1 || gotBob.Boards[0].SpaceID != near.ID {
+		t.Fatalf("bob is still in the nearer space; places = %+v", gotBob)
+	}
+}

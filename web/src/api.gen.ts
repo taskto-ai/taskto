@@ -295,6 +295,7 @@ export type AppsDefinition = {
   contributions?: AppsContributions
   integrations?: Record<string, AppsIntegrationSlot>
   data_sources?: Record<string, AppsDataSourceSlot>
+  schedules?: Record<string, AppsSchedule>
 }
 
 export type AppsEffect = {
@@ -400,6 +401,13 @@ export type AppsRule = {
   value?: unknown
   all?: AppsRule[]
   any?: AppsRule[]
+}
+
+export type AppsSchedule = {
+  action: string
+  calendar: ScheduleCalendar
+  values?: Record<string, unknown>
+  today_fields?: string[]
 }
 
 export type AppsScreen = {
@@ -610,6 +618,11 @@ export type ConversationOrigin = {
   space_id?: number
   app_id?: number
   routine_id?: number
+}
+
+export type ConversationsLinkSkip = {
+  conversation: number
+  reason: string
 }
 
 export type ConversationsModelRef = {
@@ -882,6 +895,13 @@ export type RecordVersion = {
   synthetic?: boolean
 }
 
+export type ScheduleCalendar = {
+  days?: string[]
+  at?: string
+  every_minutes?: number
+  time_zone: string
+}
+
 export type SearchCardResult = {
   space_id: number
   space_name: string
@@ -966,6 +986,7 @@ export type SearchSegment = {
 export type SendReply = {
   submission_id: number
   model?: ConversationsModelRef
+  skipped?: ConversationsLinkSkip[]
 }
 
 export type Skill = {

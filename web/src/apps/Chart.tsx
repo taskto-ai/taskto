@@ -12,6 +12,7 @@ import {
   type ChartPoint,
   chartScale,
   cut,
+  fitName,
   labelWidth,
   MAX_SERIES_DRAWN,
   plotted,
@@ -98,6 +99,14 @@ function xOf(i: number, count: number, band: boolean, left: number): number {
   const span = plotWidth(left)
   if (band) return left + ((i + 0.5) * span) / count
   return left + (count === 1 ? span / 2 : (i * span) / (count - 1))
+}
+
+function nameRoom(i: number, count: number, band: boolean, left: number): number {
+  const x = xOf(i, count, band, left)
+  const anchor = anchorOf(i, count)
+  if (anchor === 'start') return WIDTH - x
+  if (anchor === 'end') return x
+  return 2 * Math.min(x, WIDTH - x)
 }
 
 type Plot = {
@@ -236,10 +245,10 @@ function ChartDrawing({
   const rows = data.x.map((point, i) => ({ id: `row-${i}`, point, i }))
   const count = data.x.length
   const band = variant === 'bar'
-  const texts = data.x.map((p) => cut(pointText(p, t, f), AXIS_LABEL))
   const tickTexts = scale.ticks.map((tick) => f.number(tick, DIGITS))
   const widest = Math.max(...tickTexts.map(labelWidth))
   const left = Math.min(MAX_LEFT, Math.max(MIN_LEFT, Math.ceil(widest) + TICK_GAP))
+  const texts = data.x.map((p, i) => fitName(cut(pointText(p, t, f), AXIS_LABEL), nameRoom(i, count, band, left)))
   const picks = axisPicks(count, texts.map(labelWidth), band, plotWidth(left))
   const plot: Plot = { variant, stacked, min: scale.min, max: scale.max, count, left }
   return (

@@ -1,5 +1,6 @@
 {
   "capabilities": [
+    "app.schedules",
     "component.BarcodeInput",
     "component.Button",
     "component.Card",
@@ -13,6 +14,7 @@
     "component.List",
     "component.LocationInput",
     "component.Markdown",
+    "component.MarkdownInput",
     "component.Modal",
     "component.PhotoInput",
     "component.Photos",
@@ -147,6 +149,14 @@
       "text",
       "weight"
     ],
+    "MarkdownInput": [
+      "accessibility",
+      "checks",
+      "field",
+      "label",
+      "value",
+      "weight"
+    ],
     "Modal": [
       "accessibility",
       "content",
@@ -227,7 +237,7 @@
       "weight"
     ]
   },
-  "definition_version": 3,
+  "definition_version": 4,
   "functions": [
     "and",
     "email",
