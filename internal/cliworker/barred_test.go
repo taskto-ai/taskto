@@ -297,24 +297,60 @@ func TestAHandoverToABarredBootLiftsItsBar(t *testing.T) {
 	}
 }
 
-func TestTheBarredBootsStayBoundedAndTheNewestStayBarred(t *testing.T) {
-	h := newHarness(t, nil)
+func aFullListOfBarredBoots(t *testing.T, h *harness, pairs int) (failed, later []string, lastErr error) {
+	t.Helper()
 	ctx := context.Background()
 	if err := h.w.Reconcile(ctx, bootCensus(cliworker.TestBoot, time.Now(), nil)); err != nil {
 		t.Fatal(err)
 	}
-	var failed []string
-	for i := 1; i <= 70; i++ {
-		earlier, later := fmt.Sprintf("%032x", i), fmt.Sprintf("%032x", 1000+i)
+	for i := 1; i <= pairs; i++ {
+		earlier, next := fmt.Sprintf("%032x", i), fmt.Sprintf("%032x", 1000+i)
 		restore := failHistoryWrites(t, h)
 		if err := h.w.Reconcile(ctx, bootCensus(earlier, time.Now(), nil)); err == nil {
 			t.Fatal("a census whose history couldn't be written was accepted")
 		}
 		restore()
-		if err := h.w.Reconcile(ctx, bootCensus(later, time.Now(), nil)); err != nil {
-			t.Fatal(err)
-		}
 		failed = append(failed, earlier)
+		lastErr = h.w.Reconcile(ctx, bootCensus(next, time.Now(), nil))
+		if lastErr != nil {
+			break
+		}
+		later = append(later, next)
+	}
+	return failed, later, lastErr
+}
+
+func TestAnEvictedBarredBootCannotBecomeLatestAfterRestart(t *testing.T) {
+	h := newHarness(t, nil)
+	ctx := context.Background()
+	failed, later, _ := aFullListOfBarredBoots(t, h, 65)
+	h.reopen(t)
+	if why := h.w.AuthorityLost(); why != "" {
+		t.Fatalf("a full list of barred boots lost the authority: %s", why)
+	}
+	oldest := failed[0]
+	if err := h.w.Reconcile(ctx, bootCensus(oldest, time.Now(), nil)); !errors.Is(err, cliworker.ErrStaleBoot) {
+		t.Errorf("the oldest barred boot's retry after a restart: %v, want ErrStaleBoot", err)
+	}
+	if got, want := h.w.LatestBootForTest(), later[len(later)-1]; got != want {
+		t.Errorf("the latest boot = %q, want %q", got, want)
+	}
+	ran := false
+	if err := h.w.FenceDeletion(ctx, deletionOf(oldest), func() error { ran = true; return nil }); !errors.Is(err, cliworker.ErrStaleBoot) || ran {
+		t.Errorf("the oldest barred boot's deletion: %v (ran %v), want ErrStaleBoot and nothing run", err, ran)
+	}
+}
+
+func TestTheBarredBootsAreBoundedAndARegistrationThatWouldForgetOneIsRefused(t *testing.T) {
+	h := newHarness(t, nil)
+	ctx := context.Background()
+	failed, later, lastErr := aFullListOfBarredBoots(t, h, 65)
+	if len(later) != 64 || lastErr == nil {
+		t.Fatalf("%d later boots registered, last error %v: the 65th registration that bars a boot must be refused", len(later), lastErr)
+	}
+	refused := fmt.Sprintf("%032x", 1065)
+	if got := h.w.LatestBootForTest(); got != later[63] {
+		t.Errorf("the latest boot = %q after a refused registration, want %q", got, later[63])
 	}
 	h.reopen(t)
 	f := readHistory(t, h)
@@ -324,9 +360,20 @@ func TestTheBarredBootsStayBoundedAndTheNewestStayBarred(t *testing.T) {
 	if h.w.AuthorityLost() != "" {
 		t.Fatalf("a full list of barred boots lost the authority: %s", h.w.AuthorityLost())
 	}
-	for _, b := range failed[len(failed)-64:] {
+	for _, b := range failed[:64] {
 		if err := h.w.Reconcile(ctx, bootCensus(b, time.Now(), nil)); !errors.Is(err, cliworker.ErrStaleBoot) {
 			t.Fatalf("barred boot %s: %v, want ErrStaleBoot", b, err)
 		}
+	}
+	h.w.Close()
+	if err := cliworker.TrustServer(h.layout, refused, ""); err != nil {
+		t.Fatalf("an operator's handover with a full list: %v", err)
+	}
+	h.reopen(t)
+	if err := h.w.Reconcile(ctx, bootCensus(refused, time.Now(), nil)); err != nil {
+		t.Errorf("the handed over boot's census: %v", err)
+	}
+	if err := h.w.Reconcile(ctx, bootCensus(failed[0], time.Now(), nil)); !errors.Is(err, cliworker.ErrStaleBoot) {
+		t.Errorf("the oldest barred boot after the handover: %v, want ErrStaleBoot", err)
 	}
 }

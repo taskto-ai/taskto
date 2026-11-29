@@ -285,6 +285,8 @@ type bootLog struct {
 
 const maxBarred = 64
 
+var ErrTooManyBarredBoots = errors.New("cliworker: this volume already bars as many boots as it keeps, and the registration would bar more: an operator hands the worker over to the current server (taskto cli-worker trust-server, docs/cli-workers.md)")
+
 func historySum(boots []bootEntry, barred []string) string {
 	var b []byte
 	if len(barred) == 0 {
@@ -600,7 +602,9 @@ func (w *Worker) register(boot string, seq int64, barring []string) error {
 	boots := append(append([]bootEntry(nil), w.boots...), latest)
 	barred := slices.DeleteFunc(slices.Clone(w.barred), func(b string) bool { return b == boot || slices.Contains(barring, b) })
 	barred = append(barred, slices.DeleteFunc(slices.Clone(barring), func(b string) bool { return b == boot })...)
-	barred = barred[max(0, len(barred)-maxBarred):]
+	if len(barred) > maxBarred {
+		return ErrTooManyBarredBoots
+	}
 	b, err := json.Marshal(bootLog{Boots: boots, Count: len(boots), Sum: historySum(boots, barred), Barred: barred})
 	if err != nil {
 		return err

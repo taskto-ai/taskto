@@ -503,8 +503,10 @@ The UI shows what the command prints.
     later boot, in the same whole write, names those boots as `barred`, the worker refuses them
     as stale and the deletion fence never admits them. The list is covered by the history's sum
     (a history that never barred a boot is written as before), each name must be a boot, once,
-    and not a registered one, it keeps the latest 64, and an operator's handover to a barred
-    boot lifts its bar. A failed census with no later boot registered since is not barred and
+    and not a registered one, it never forgets a bar: it holds 64 at most, and a registration
+    that would bar more is refused (`ErrTooManyBarredBoots`, so that no barred boot can ever
+    become the latest) until an operator hands the worker over to the current server, which
+    takes no new bar, and an operator's handover to a barred boot lifts its bar. A failed census with no later boot registered since is not barred and
     can be retried, also after a restart, since what would record it is the write that failed;
   - the history carries its count and the sha256 of its entries, and each entry must be a boot,
     once, with numbers in increasing order; the counter must be a number in range. If the history
