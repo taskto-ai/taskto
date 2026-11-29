@@ -52,7 +52,7 @@ func TestTheServerWiresAppRemindersToTheSchedulerTheHooksAndTheInbox(t *testing.
 			map[string]any{"name": "title", "type": "string"},
 			map[string]any{"name": "due", "type": "date"},
 		}},
-		"actions":   map[string]any{"add": map[string]any{"kind": "insert"}},
+		"actions":   map[string]any{"add": map[string]any{"kind": "insert"}, "edit": map[string]any{"kind": "update"}},
 		"reminders": []any{map[string]any{"name": "due", "date": "due", "title": "Pay {{title}}"}},
 	}
 	launch := func(cookie, spacePath string) (int64, string) {
@@ -170,5 +170,63 @@ func TestTheServerWiresAppRemindersToTheSchedulerTheHooksAndTheInbox(t *testing.
 	rec := s.request(http.MethodGet, fmt.Sprintf("/api/workspaces/%d/notifications", s.one), nil, sameOrigin(s.alice.cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Pay rent") {
 		t.Fatalf("inbox = %d %s, want the reminder's text filled from the record", rec.Code, rec.Body)
+	}
+
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, members, map[string]any{"user_id": s.bob.id, "role": "editor"}); code != http.StatusNoContent {
+		t.Fatalf("add bob to the team again = %d %v", code, body)
+	}
+	var bobRecord int64
+	if err := s.db.QueryRow(`SELECT id FROM app_rows WHERE app_id = ? AND created_by = ?`, app, s.bob.id).Scan(&bobRecord); err != nil {
+		t.Fatal(err)
+	}
+	inApp := func() int64 {
+		return s.scalar(`SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND user_id = ? AND dedupe_key LIKE ?`,
+			string(apps.KindRecordReminder), s.bob.id, fmt.Sprintf("app:%d:row:%%", app))
+	}
+	if n := inApp(); n != 1 {
+		t.Fatalf("%d jobs for bob in the team app, want 1", n)
+	}
+	allRoles := []access.AppRole{access.AppBuilder, access.AppPublisher, access.AppDataManager}
+	setGrants := func(bobRoles ...access.AppRole) {
+		t.Helper()
+		alice, bob := s.alice.id, s.bob.id
+		grants := []access.AppGrant{{UserID: &alice, Roles: allRoles}, {UserID: &bob, Roles: bobRoles}}
+		if code, body := s.browser(s.alice.cookie, http.MethodPut, appPath+"/roles", map[string]any{"grants": grants}); code != http.StatusOK {
+			t.Fatalf("grants = %d %v", code, body)
+		}
+	}
+	moveDue := func(days int) {
+		t.Helper()
+		body := apps.ClientAction{Name: "edit", SurfaceID: apps.SurfaceID(app), SourceComponentID: "edit",
+			Context: map[string]any{"id": bobRecord, "due": time.Now().UTC().AddDate(0, 0, days).Format(time.DateOnly)}}
+		if code, got := s.browser(s.alice.cookie, http.MethodPost, appPath+"/actions", body); code != http.StatusOK {
+			t.Fatalf("edit = %d %v", code, got)
+		}
+	}
+
+	setGrants(allRoles...)
+	setGrants(access.AppBuilder)
+	moveDue(5)
+	if n := inApp(); n != 0 {
+		t.Fatalf("%d jobs for a creator who lost the app's data, want 0", n)
+	}
+	setGrants(allRoles...)
+	if n := inApp(); n != 1 {
+		t.Fatalf("%d jobs for a creator who got the app's data back, want 1", n)
+	}
+
+	disable := fmt.Sprintf("/api/workspaces/%d/members/%d/", s.one, s.bob.id)
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, disable+"disable", nil); code != http.StatusNoContent {
+		t.Fatalf("disable = %d %v", code, body)
+	}
+	moveDue(6)
+	if n := inApp(); n != 0 {
+		t.Fatalf("%d jobs for a disabled member, want 0", n)
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, disable+"enable", nil); code != http.StatusNoContent {
+		t.Fatalf("enable = %d %v", code, body)
+	}
+	if n := inApp(); n != 1 {
+		t.Fatalf("%d jobs for a member who was enabled again, want 1", n)
 	}
 }

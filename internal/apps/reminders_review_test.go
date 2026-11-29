@@ -159,7 +159,7 @@ func TestARemovedReminderDoesNotHoldTheSlotItsReplacementNeeds(t *testing.T) {
 		f.republish(remindDefinition())
 		f.wantNoJob(f.alice, id, "due")
 	})
-	t.Run("another record's job and another app's are left alone", func(t *testing.T) {
+	t.Run("another record's job and a job of no app are left alone", func(t *testing.T) {
 		f := newRemindFX(t, Reminder{Name: "due", Date: "due", Title: "{{title}}"}, Reminder{Name: "second", Date: "due", Title: "{{title}}"})
 		id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
 		other := f.insert(f.mallory, map[string]any{"title": "tax", "due": "2030-01-06"})
@@ -170,6 +170,40 @@ func TestARemovedReminderDoesNotHoldTheSlotItsReplacementNeeds(t *testing.T) {
 		f.wantJob(f.mallory, other, "second", utc(2030, time.January, 6, 9, 0))
 		if n, err := f.sch.Find(context.Background(), f.e.db, f.alice.id, KindRecordReminder, "filler-0"); err != nil || n.State != schedule.StatePending {
 			t.Fatalf("a job that is not of this app = %+v, %v", n, err)
+		}
+	})
+	t.Run("a release of one app leaves the jobs of another app alone", func(t *testing.T) {
+		f := newRemindFX(t, Reminder{Name: "due", Date: "due", Title: "{{title}}"})
+		idA := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+
+		rec := f.alice.do(http.MethodPost, appsPath(f.shared, ""), map[string]any{"name": "Bills", "definition": remindDefinition(Reminder{Name: "due", Date: "due", Title: "{{title}}"})})
+		expect(t, rec, http.StatusCreated)
+		appB := f.publish(f.alice, f.shared, decode[App](t, rec))
+		if appB.ID == f.app.ID {
+			t.Fatal("the second app has the first one's id")
+		}
+		expect(t, f.alice.do(http.MethodPost, appPath(f.shared, appB.ID, "/actions"), action(appB, "add", map[string]any{"title": "tax", "due": "2030-01-06"})), http.StatusOK)
+		var idB int64
+		if err := f.e.db.QueryRow(`SELECT max(id) FROM app_rows WHERE app_id = ?`, appB.ID).Scan(&idB); err != nil {
+			t.Fatal(err)
+		}
+		keyB := reminderKey(appB.ID, idB, "due")
+		if keyB == reminderKey(f.app.ID, idA, "due") {
+			t.Fatalf("both apps' jobs have the key %s", keyB)
+		}
+		if j, err := f.sch.Find(context.Background(), f.e.db, f.alice.id, KindRecordReminder, keyB); err != nil || !j.RunAt.Equal(utc(2030, time.January, 6, 9, 0)) {
+			t.Fatalf("the second app's job = %+v, %v, want it at its record's date", j, err)
+		}
+
+		f.republish(remindDefinition(Reminder{Name: "later", Date: "due", Title: "{{title}}"}))
+		f.wantNoJob(f.alice, idA, "due")
+		f.wantJob(f.alice, idA, "later", utc(2030, time.January, 5, 9, 0))
+		got, err := f.sch.Find(context.Background(), f.e.db, f.alice.id, KindRecordReminder, keyB)
+		if err != nil {
+			t.Fatalf("the second app's job after the first app's rename: %v", err)
+		}
+		if got.State != schedule.StatePending || !got.RunAt.Equal(utc(2030, time.January, 6, 9, 0)) {
+			t.Fatalf("the second app's job changed: %+v", got)
 		}
 	})
 }
