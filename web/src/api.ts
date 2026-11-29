@@ -622,6 +622,21 @@ export type Token = {
   last_used_at: string | null
 }
 
+export type SkillScope = 'user' | 'space' | 'workspace'
+export type Skill = {
+  id: number
+  scope: SkillScope
+  space_id?: number
+  name: string
+  title: string
+  description: string
+  body: string
+  enabled: boolean
+  origin: string
+  updated_at: string
+}
+export type SkillList = { skills: Skill[] }
+
 export type Session = {
   id: string
   browser: string

@@ -1407,6 +1407,7 @@
       "providers": "Provedores de modelos",
       "integrations": "Integrações",
       "cliAccounts": "Contas de CLI",
+      "skills": "Habilidades",
       "search": "Busca",
       "dictation": "Ditado",
       "password": "Senha",
@@ -2437,9 +2438,56 @@
       "tokens": "Tokens para seus próprios agentes e scripts.",
       "password": "Sua senha e o login em duas etapas.",
       "cliAccounts": "Os logins do Claude Code, Codex e Grok Build em que suas conversas rodam.",
+      "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
       "integrations": "Contas em provedores de pagamento que os apps podem usar."
+    },
+    "skills": {
+      "title": "Habilidades",
+      "intro": "Uma habilidade é um conjunto de instruções que você ensina ao agente uma vez, como a forma de escrever um orçamento ou o tom das respostas do suporte. É só texto: ela nunca dá mais permissões ao agente, e o agente continua perguntando antes de agir.",
+      "mine": {
+        "title": "Minhas habilidades",
+        "help": "Só você vê e usa estas."
+      },
+      "spaces": {
+        "title": "Habilidades dos espaços",
+        "help": "Usadas por todos que podem ler o espaço. Quem pode editar o espaço as gerencia.",
+        "none": "Você não está em nenhum espaço compartilhado."
+      },
+      "workspace": {
+        "title": "Habilidades do espaço de trabalho",
+        "help": "Usadas por todos os membros. Os administradores as gerenciam."
+      },
+      "list": "Habilidades de {name}",
+      "none": "Nenhuma habilidade ainda.",
+      "noneManage": "Nenhuma habilidade ainda. Adicione uma para ensinar o agente como você faz as coisas.",
+      "new": "Nova habilidade",
+      "newIn": "Nova habilidade em {name}",
+      "on": "Ativa",
+      "off": "Desativada",
+      "edit": "Editar",
+      "view": "Ver",
+      "remove": "Remover",
+      "removeQuestion": "Remover a habilidade {name}?",
+      "removeConfirm": "Remover habilidade",
+      "newTitle": "Nova habilidade",
+      "editTitle": "Editar habilidade",
+      "fields": {
+        "title": "Título",
+        "titlePlaceholder": "Como escrevemos um orçamento",
+        "name": "Nome",
+        "nameHelp": "Letras minúsculas, dígitos e hífens, de 2 a 40 caracteres, por exemplo escritor-de-orcamento.",
+        "description": "Quando usar",
+        "descriptionHelp": "O agente lê isto para decidir se a habilidade se aplica.",
+        "body": "Instruções",
+        "bodyHelp": "Markdown, até 32 KiB."
+      },
+      "preview": "Pré-visualizar",
+      "previewEmpty": "Ainda não há nada para pré-visualizar.",
+      "close": "Fechar",
+      "save": "Salvar habilidade",
+      "create": "Adicionar habilidade"
     },
     "actionsColumn": "Ações",
     "events": {

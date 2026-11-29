@@ -1400,6 +1400,7 @@
       "providers": "Model providers",
       "integrations": "Integrations",
       "cliAccounts": "CLI accounts",
+      "skills": "Skills",
       "search": "Search",
       "dictation": "Dictation",
       "password": "Password",
@@ -2420,9 +2421,56 @@
       "tokens": "Tokens for your own agents and scripts.",
       "password": "Your password and two-factor login.",
       "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
+      "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
       "integrations": "Accounts at payment providers that apps may use."
+    },
+    "skills": {
+      "title": "Skills",
+      "intro": "A skill is a set of instructions you teach the agent once, such as how you write a quote or the tone of your support replies. It is text only: it never gives the agent more permissions, and the agent still asks before it acts.",
+      "mine": {
+        "title": "My skills",
+        "help": "Only you see and use these."
+      },
+      "spaces": {
+        "title": "Space skills",
+        "help": "Used by everyone who can read the space. People who can edit the space manage them.",
+        "none": "You are not in a shared space."
+      },
+      "workspace": {
+        "title": "Workspace skills",
+        "help": "Used by every member. Admins manage them."
+      },
+      "list": "Skills of {name}",
+      "none": "No skills yet.",
+      "noneManage": "No skills yet. Add one to teach the agent how you do things.",
+      "new": "New skill",
+      "newIn": "New skill in {name}",
+      "on": "On",
+      "off": "Off",
+      "edit": "Edit",
+      "view": "View",
+      "remove": "Remove",
+      "removeQuestion": "Remove the skill {name}?",
+      "removeConfirm": "Remove skill",
+      "newTitle": "New skill",
+      "editTitle": "Edit skill",
+      "fields": {
+        "title": "Title",
+        "titlePlaceholder": "How we write a quote",
+        "name": "Name",
+        "nameHelp": "Lowercase letters, digits and hyphens, 2 to 40 characters, for example quote-writer.",
+        "description": "When to use it",
+        "descriptionHelp": "The agent reads this to decide whether the skill applies.",
+        "body": "Instructions",
+        "bodyHelp": "Markdown, up to 32 KiB."
+      },
+      "preview": "Preview",
+      "previewEmpty": "Nothing to preview yet.",
+      "close": "Close",
+      "save": "Save skill",
+      "create": "Add skill"
     },
     "actionsColumn": "Actions",
     "events": {
