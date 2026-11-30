@@ -2394,6 +2394,7 @@
         "webhook_secret_set": "Segredo do webhook definido",
         "webhook_secret_changed": "Segredo do webhook alterado",
         "client_secret_set": "Segredo do cliente definido",
+        "connections_removed": "Conexões removidas",
         "client_secret_changed": "Segredo do cliente alterado",
         "app_id": "Número do app",
         "integration_id": "Número da integração",
