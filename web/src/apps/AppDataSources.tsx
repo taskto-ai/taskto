@@ -20,8 +20,9 @@ export function useDataSources(base: string, app: App) {
   )
   const { reload } = sources
   const waiting = sources.data?.slots.some((s) => s.status === 'requested') ?? false
+  const failed = sources.error !== null
   useEffect(() => {
-    if (!waiting) return
+    if (!waiting && !failed) return
     const again = () => document.visibilityState !== 'hidden' && reload()
     window.addEventListener('focus', again)
     document.addEventListener('visibilitychange', again)
@@ -29,7 +30,7 @@ export function useDataSources(base: string, app: App) {
       window.removeEventListener('focus', again)
       document.removeEventListener('visibilitychange', again)
     }
-  }, [waiting, reload])
+  }, [waiting, failed, reload])
   return sources
 }
 

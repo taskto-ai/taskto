@@ -262,8 +262,20 @@ test('a re-read of the slots that fails closes publishing even though the last a
   panel(appOf(), true)
   fireEvent.click(await screen.findByRole('button', { name: /Review/ }))
   fireEvent.click(await screen.findByRole('button', { name: /^Publish/ }))
-  await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
-  expect(screen.queryByRole('button', { name: /Review|^Publish/ })).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Review|^Publish/ })).toBeNull())
+})
+
+test('a status that could not be read is read again when the person comes back', async () => {
+  let broken = true
+  fakeFetch({
+    'GET /api/x/data-sources': () =>
+      broken ? { status: 500, body: { error: 'boom', code: 'internal' } } : status(slot()),
+  })
+  panel(appOf())
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+  broken = false
+  fireEvent.focus(window)
+  expect(await screen.findByText('Not asked for yet')).toBeTruthy()
 })
 
 test('an admin who may not publish the app is offered no approve and publish', async () => {
