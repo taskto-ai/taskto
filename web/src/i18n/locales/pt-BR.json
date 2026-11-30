@@ -2378,6 +2378,7 @@
       },
       "values": {
         "storage_usage": "Uso do armazenamento",
+        "ai_usage": "Uso de IA",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",

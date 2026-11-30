@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/datasource"
@@ -521,5 +522,68 @@ func TestTheOfflineCopyHasNoSources(t *testing.T) {
 	expect(t, rec, http.StatusOK)
 	if strings.Contains(rec.Body.String(), `"`+SourcesKey+`"`) || strings.Contains(rec.Body.String(), "used_bytes\":") {
 		t.Fatalf("the offline copy carries sources: %s", rec.Body)
+	}
+}
+
+func TestAnApprovedAIUsageSlotGivesEachViewerTheirOwnTokens(t *testing.T) {
+	x := newSourceWorld(t)
+	asked := map[int64]int64{}
+	x.e.s.WithPlatform(Platform{Sources: datasource.Sources{
+		Now: func() time.Time { return time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) },
+		AIUsage: func(_ context.Context, workspaceID, userID int64, _, _ time.Time) (datasource.AIUsageData, error) {
+			asked[userID] = workspaceID
+			return datasource.AIUsageData{
+				Days:   []datasource.AIUsageDay{{Day: "2026-11-29", Input: userID * 1000, Output: userID}},
+				Limits: []datasource.AIUsageLimit{{Window: "five_hour", UsedPercent: new(float64(userID)), ResetsAt: new(time.Date(2026, 11, 29, 14, 0, 0, 0, time.UTC))}},
+			}, nil
+		},
+	}})
+	d := example(t)
+	d.DataSources = map[string]DataSourceSlot{"usage": {Kind: "ai_usage", Read: []string{"tokens_today", "tokens_by_day", "limit_5h_percent", "limit_resets_at"}}}
+	rec := x.alice.do(http.MethodPost, appsPath(x.shared, ""), map[string]any{"name": "AI usage", "definition": d})
+	expect(t, rec, http.StatusCreated)
+	app := decode[App](t, rec)
+	x.approved(app)
+	expect(t, x.publishTry(x.alice, x.shared, app), http.StatusOK)
+
+	for _, u := range []*user{x.alice, x.bob} {
+		for name, got := range map[string]map[string]any{"surface": x.surfaceValues(u, x.shared, app), "values": x.values(u, x.shared, app)} {
+			slot := usage(t, got)
+			if slot["tokens_today"] != float64(u.id*1000+u.id) || slot["limit_5h_percent"] != float64(u.id) {
+				t.Errorf("%s: user %d sees %v", name, u.id, slot)
+			}
+			if _, ok := slot["tokens_30_days"]; ok {
+				t.Errorf("%s: a value that wasn't declared was sent", name)
+			}
+			chart, ok := slot["tokens_by_day"].(map[string]any)
+			if !ok || len(chart["x"].([]any)) != 30 || len(chart["series"].([]any)) != 2 {
+				t.Errorf("%s: the chart is %v", name, slot["tokens_by_day"])
+			}
+			if slot["limit_resets_at"] != nil {
+				t.Errorf("%s: a reset time for a window under 80%%: %v", name, slot["limit_resets_at"])
+			}
+		}
+		if asked[u.id] != x.ws {
+			t.Errorf("user %d was read in workspace %d, want %d", u.id, asked[u.id], x.ws)
+		}
+	}
+}
+
+func TestAnUnapprovedAIUsageSlotReadsNothing(t *testing.T) {
+	x := newSourceWorld(t)
+	read := false
+	x.e.s.WithPlatform(Platform{Sources: datasource.Sources{AIUsage: func(context.Context, int64, int64, time.Time, time.Time) (datasource.AIUsageData, error) {
+		read = true
+		return datasource.AIUsageData{}, nil
+	}}})
+	d := example(t)
+	d.DataSources = map[string]DataSourceSlot{"usage": {Kind: "ai_usage", Read: []string{"tokens_today"}}}
+	rec := x.alice.do(http.MethodPost, appsPath(x.shared, ""), map[string]any{"name": "AI usage", "definition": d})
+	expect(t, rec, http.StatusCreated)
+	app := decode[App](t, rec)
+	rec = x.alice.do(http.MethodGet, appPath(x.shared, app.ID, "/data-sources/values?release=draft"), nil)
+	expect(t, rec, http.StatusOK)
+	if got := usage(t, sourcesOf(t, decode[[]map[string]any](t, rec))); got[UnavailableKey] != true || read {
+		t.Fatalf("values = %v, source read = %v", got, read)
 	}
 }

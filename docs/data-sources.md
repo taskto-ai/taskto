@@ -45,3 +45,25 @@ Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
 `quota_bytes` (`0` for no quota), `used_mb` and `quota_mb` (rounded to a tenth, for a screen to show
 with its number format) and `used_percent` (not present without a quota). A person with no private
 space in the workspace has no values.
+
+## AI usage
+
+`ai_usage` (scope `viewer`) is the viewer's
+own use of the agent and of their CLI accounts in the workspace the app is in. Its values:
+
+- `tokens_by_day`, a series (`x` has one point per day, `series` the two lines `input` and `output`,
+  each line a number per day, `0` for a day with no turns): the last 30 **UTC** days ending today, from
+  the daily counts of [usage](api.md). The lines' labels are their keys, for the screen to translate.
+- `tokens_today` and `tokens_30_days`, the input and output tokens added up for the same days.
+- `limit_5h_percent` and `limit_week_percent`, the highest share used, in tenths of a percent, of the
+  5-hour windows and of the weekly windows (every `seven_day…` window, or one of 10080 minutes) among
+  the viewer's connected CLI accounts and the workspace's shared accounts they use (not when their
+  mode is own accounts only, and not while shared accounts are off). A window whose reset time has
+  passed is not counted, since its percent is no longer true, and a window with no percent counts as
+  full only when the CLI said it was rejected. A value is absent when there is no such window.
+- `limit_resets_at`, an RFC 3339 time (UTC): the earliest reset among the windows counted at 80 % or
+  more; absent when there is none.
+
+It never shows another person's numbers, an account's label, its name, or any text a provider sent
+with a limit (`detail`): the reader is given numbers only. Money is out of scope. Days are cut at
+midnight UTC, not in the viewer's time zone.

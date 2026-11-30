@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 )
 
 type Kind string
@@ -20,7 +21,7 @@ type Spec struct {
 }
 
 func Specs() map[Kind]Spec {
-	return map[Kind]Spec{StorageUsage: storageSpec}
+	return map[Kind]Spec{StorageUsage: storageSpec, AIUsage: aiUsageSpec}
 }
 
 func Lookup(kind string) (Spec, bool) {
@@ -48,6 +49,8 @@ type Reader interface {
 
 type Sources struct {
 	Storage StorageFunc
+	AIUsage AIUsageFunc
+	Now     func() time.Time
 }
 
 func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string) (map[string]any, error) {
@@ -65,6 +68,8 @@ func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string
 	switch kind {
 	case StorageUsage:
 		all, err = s.storage(ctx, v)
+	case AIUsage:
+		all, err = s.aiUsage(ctx, v)
 	}
 	if err != nil {
 		return nil, err

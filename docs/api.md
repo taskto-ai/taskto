@@ -3854,7 +3854,10 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 ```
 
 `kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
-`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `read` is 1 to 16
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or `ai_usage`,
+whose values are `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
+`output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and
+`limit_resets_at` (see [data-sources.md](data-sources.md#ai-usage)); `read` is 1 to 16
 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
 are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
 
