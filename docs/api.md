@@ -3650,8 +3650,15 @@ limit never keeps it from starting), which every 15 minutes syncs the person's r
 workspace again, with every check a sync makes (their access to each record, a disabled account,
 the live release), so a reminder is placed once a slot is free, with no change to its record, and
 never twice. The catch-up stops when nothing is waiting any more, and a reminder whose time has
-passed by then is not sent late. A catch-up of a disabled account does nothing, and enabling the
-account starts it again if reminders still wait. When a person reads a
+passed by then is not sent late. Each app is synced in a transaction of its own, which also saves
+how far the walk got, so a try that fails or runs out of time starts again after the last app it
+finished, and a catch-up whose claim was taken over (a newer one replaced it) writes nothing.
+A catch-up of a disabled account does nothing, however late the account was disabled (it checks
+again in every transaction, so it never cancels or places a reminder of a disabled account), and
+enabling the account starts it again if reminders still wait. The wait is kept for each person and
+workspace apart from the job: when the person's server jobs are all taken and the job can't be
+queued, the wait is not lost, because any catch-up job of the same person also serves the
+workspaces that wait without one of their own, until nothing waits. When a person reads a
 reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
 only if the record still has a valid date and the creator may still read the app there.
 

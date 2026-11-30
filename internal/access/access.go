@@ -85,6 +85,10 @@ func (c *Checker) Disabled(ctx context.Context, userID int64) (bool, error) {
 	return disabledIn(ctx, c.db, userID)
 }
 
+func (c *Checker) DisabledTx(ctx context.Context, tx *sql.Tx, userID int64) (bool, error) {
+	return disabledIn(ctx, tx, userID)
+}
+
 func disabledIn(ctx context.Context, q Querier, userID int64) (bool, error) {
 	var off bool
 	err := q.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM users WHERE id = ?`, userID).Scan(&off)

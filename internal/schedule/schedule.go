@@ -817,6 +817,19 @@ func (s *Service) holds(ctx context.Context, q DBTX, j Job, t time.Time) (holds 
 	return holds, err
 }
 
+func (s *Service) Checkpoint(ctx context.Context, q DBTX, j Job, payload json.RawMessage) error {
+	var obj map[string]json.RawMessage
+	if len(payload) > MaxPayload || json.Unmarshal(payload, &obj) != nil || obj == nil {
+		return fmt.Errorf("%w: a checkpoint is a JSON object of at most %d bytes", ErrInvalid, MaxPayload)
+	}
+	t := s.clock()
+	_, err := q.ExecContext(ctx, `
+		UPDATE scheduled_jobs SET payload = ?, updated_at = ?
+		WHERE id = ? AND state = 'running' AND lease = ? AND lease_until > ?`,
+		string(payload), stamp(t), j.ID, j.lease, stamp(t))
+	return err
+}
+
 func (s *Service) settle(ctx context.Context, j Job, fn func(tx *sql.Tx, t time.Time) error) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		t := s.clock()
