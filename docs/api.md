@@ -342,6 +342,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown shape type or colour, a property that can't be changed, a malformed shape). |
 | `whiteboard_limit` | 413 | A whiteboard would go over its limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. |
 | `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
+| `whiteboard_cursor_rate_limited` | 429 | One person sent more than 20 pointer positions in one second. |
 | `live_closed` | 503 | A live stream was asked for while the server is shutting down. |
 | `cli_permission_not_found` | 404 | The CLI's question isn't waiting: answered already, timed out, or its turn is over. |
 | `browser_off` | 409 | The agent browser is off: the server runs without `-browser`. |
@@ -2076,6 +2077,23 @@ saved are not in it. The stream carries on from `seq` `N`. When the document is 
 is lost, or the server shuts down, the stream ends: open it again and read the snapshot again
 (a removed document is then `404`).
 
+The same stream says who is here: after `ready`, `presence` events `{"members":[…],"last":false}` (each
+member `{"user","name","color"}`; as many events as the list needs to stay within the event limit, the
+final one with `"last":true`, and no one is here until it has come), then `join` with one such member and `leave` with `{"user"}` as people
+come and go, and `cursor` events `{"user","x","y"}` with the pointers of the others, never your own.
+None of it is stored; [whiteboard.md](whiteboard.md#who-is-here-and-their-pointers) has the rules.
+These events carry no `seq` of the board and are not part of its order; on the stream, a `join` and a
+`cursor` have `seq` 0 (they are not numbered, so nobody sees a gap in the numbers they are sent).
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/cursor`
+
+Read access (a viewer may send it). `{"x":N,"y":N}`, both numbers within one million either way and
+nothing else (`400 invalid_json` for any other field, a missing one or anything after the object, `400 whiteboard_invalid` for
+a position outside the board), in at most 128 bytes. Replies `204`. The position goes as a `cursor`
+event to the other people on the board's live stream and is stored nowhere. If the sender has no
+open live stream on the board, nothing is sent and the reply is still `204`. More than 20 a second
+from one person is `429 whiteboard_cursor_rate_limited`.
+
 ## Search
 
 Search finds documents in the knowledge base by their words and, in a workspace with an
@@ -3272,8 +3290,11 @@ saying what is wrong) unless:
   actions. The web app's renderer runs with A2UI's strict validation too, against the
   same catalog.
 - **Table** lists the records as a table: `{"id", "component": "Table", "items": {"path": "/items"}, "columns": [{"field", "label"}], "label", "open"?, "sort"?, "dir"?}`.
-  `items` is exactly the data binding `/items` (the records the viewer may read, so a table shows no
-  one else's). `columns` are 1–12 entries, each a `field` (a string, number, boolean, date, time,
+  `items` is the data binding `/items` (the records the viewer may read, so a table shows no
+  one else's) or the list of a data source the app reads, `/_sources/<slot>/<value>` (only a list
+  value the slot declares, [data-sources.md](data-sources.md#conversations)): its `columns` and
+  `sort` are then fields of that list, not of the collection, it carries no `type`, and it takes no
+  `open`, since its rows are not records. `columns` are 1–12 entries, each a `field` (a string, number, boolean, date, time,
   choice or barcode field of the collection, never a photo, signature or location) and its
   `label`, a dynamic string. `label` is the table's caption, which screen readers read. `open`
   names a `navigate` action to a screen with `"record": true`: the first column then holds a button
@@ -3854,11 +3875,13 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 ```
 
 `kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
-`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or `ai_usage`,
-whose values are `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
-`output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and
-`limit_resets_at` (see [data-sources.md](data-sources.md#ai-usage)); `read` is 1 to 16
-of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or
+`conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
+archived, each `{"id", "title", "updated_at", "created_at"}`), `count_open`, `count_archived` and
+`by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations)), or
+`ai_usage`, the viewer's own AI use: `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
+`output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and `limit_resets_at`
+([data-sources.md](data-sources.md#ai-usage)); `read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
 are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their

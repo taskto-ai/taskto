@@ -1116,6 +1116,7 @@
     "whiteboard_invalid": "That whiteboard isn't valid.",
     "whiteboard_limit": "The whiteboard is over its limits: 2000 shapes, 64 KiB of text or 1 MiB.",
     "whiteboard_rate_limited": "You are changing the whiteboard too fast: wait a moment.",
+    "whiteboard_cursor_rate_limited": "You are moving your pointer too fast: wait a moment.",
     "live_closed": "The server is shutting down: try again in a moment.",
     "cli_permission_not_found": "That question isn't waiting any more: it was answered, timed out, or its turn ended.",
     "browser_off": "The agent browser is off on this server.",
@@ -2361,6 +2362,7 @@
       },
       "values": {
         "storage_usage": "Storage use",
+        "conversations": "Recent conversations",
         "ai_usage": "AI usage",
         "admin": "Admin",
         "member": "Member",
@@ -3543,6 +3545,15 @@
     "noneHelp": "When a card is assigned to you, a comment mentions you or an app needs you, it shows here.",
     "in": "{where} ·"
   },
+  "whiteboard": {
+    "presence": {
+      "label": "People on this whiteboard",
+      "here": "{name} is here",
+      "more": "{n} more",
+      "overflow": "+{n}",
+      "someone": "Someone"
+    }
+  },
   "ui": {
     "loading": "Loading",
     "requiredMark": "*",
@@ -3589,6 +3600,8 @@
       "asLink": "As a link",
       "readOnly": "Read-only",
       "ringed": "Ringed",
+      "presence": "People on a board",
+      "cursors": "Pointers of others (the second one is idle)",
       "sizes": "Sizes",
       "shapes": "Shapes",
       "tones": "Tones",

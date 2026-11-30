@@ -22,6 +22,7 @@ type screenScope struct {
 	actions    map[string]Action
 	collection Collection
 	screens    map[string]Screen
+	sources    map[string]DataSourceSlot
 	copied     bool
 }
 
@@ -160,6 +161,9 @@ func (d Definition) withColumnTypesIn(raw json.RawMessage) json.RawMessage {
 	}
 	obj, err := decodeObject(raw)
 	if err != nil {
+		return raw
+	}
+	if items, _ := obj["items"].(map[string]any); strings.HasPrefix(fmt.Sprint(items["path"]), "/"+SourcesKey+"/") {
 		return raw
 	}
 	columns, _ := obj["columns"].([]any)

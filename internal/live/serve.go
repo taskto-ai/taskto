@@ -1,6 +1,7 @@
 package live
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,18 @@ import (
 type Recheck func(ctx context.Context) error
 
 func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, topic Topic, user int64, recheck Recheck) {
+	h.serve(w, r, topic, user, nil, recheck)
+}
+
+func (h *Hub) ServePresent(w http.ResponseWriter, r *http.Request, topic Topic, user int64, who json.RawMessage, recheck Recheck) {
+	if !json.Valid(who) || len(who) > MaxWhoBytes {
+		apierr.Internal(w)
+		return
+	}
+	h.serve(w, r, topic, user, bytes.Clone(who), recheck)
+}
+
+func (h *Hub) serve(w http.ResponseWriter, r *http.Request, topic Topic, user int64, who json.RawMessage, recheck Recheck) {
 	if h.cfg.WatchSession == nil {
 		apierr.Internal(w)
 		return
@@ -39,7 +52,7 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, topic Topic, user in
 			h.unsubscribe(sub)
 		}
 	}()
-	sub, err := h.subscribe(topic, user, func() { cancel(); out.end() })
+	sub, err := h.subscribe(topic, user, who, func() { cancel(); out.end() })
 	switch {
 	case errors.Is(err, ErrTooManyStreams):
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeTooManyStreams,
@@ -69,6 +82,7 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, topic Topic, user in
 		apierr.Internal(w)
 		return
 	}
+	h.announce(sub)
 
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")

@@ -7,14 +7,11 @@ import (
 	"time"
 )
 
-const AIUsage Kind = "ai_usage"
-
 const (
 	aiUsageDays       = 30
 	limitWarnPercent  = 80
 	fiveHourMinutes   = 300
 	weekMinutes       = 10080
-	dayLayout         = "2006-01-02"
 	seriesInput       = "input"
 	seriesOutput      = "output"
 	windowFiveHour    = "five_hour"
@@ -44,11 +41,6 @@ type AIUsageData struct {
 
 type AIUsageFunc func(ctx context.Context, workspaceID, userID int64, from, to time.Time) (AIUsageData, error)
 
-func (s Sources) WithAIUsage(f AIUsageFunc) Sources {
-	s.AIUsage = f
-	return s
-}
-
 var aiUsageSpec = Spec{
 	Scope: ScopeViewer,
 	Outputs: map[string]string{
@@ -77,18 +69,11 @@ type seriesData struct {
 	Series []seriesLine  `json:"series"`
 }
 
-func (s Sources) clock() time.Time {
-	if s.Now != nil {
-		return s.Now().UTC()
-	}
-	return time.Now().UTC()
-}
-
 func (s Sources) aiUsage(ctx context.Context, v Viewer) (map[string]any, error) {
 	if s.AIUsage == nil {
 		return nil, ErrUnavailable
 	}
-	now := s.clock()
+	now := s.now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	from := today.AddDate(0, 0, -(aiUsageDays - 1))
 	data, err := s.AIUsage(ctx, v.WorkspaceID, v.UserID, from, today)

@@ -126,7 +126,7 @@ func TestTheAIUsageSourceGivesEachViewerTheirOwnNumbersAndNoProviderText(t *test
 	e.ownAccount(alice.id, 1, "connected", limitsJSON(41, soon))
 	e.ownAccount(bob.id, 1, "connected", limitsJSON(88, soon))
 	e.sharedLimits(ws, limitsJSON(20, soon))
-	sources := datasource.Sources{}.WithAIUsage(e.svc.AIUsageSource())
+	sources := datasource.Sources{AIUsage: e.svc.AIUsageSource()}
 	outputs := []string{"tokens_today", "tokens_30_days", "limit_5h_percent", "limit_week_percent", "limit_resets_at"}
 
 	read := func(user, workspace int64) map[string]any {
