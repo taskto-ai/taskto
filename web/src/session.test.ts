@@ -2,6 +2,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest'
 import { ACCOUNT_CHANGED_EVENT, api, SESSION_LOST } from './api'
+import { rememberLogin } from './offline/pendingSignOut'
 import { beginSession, endSession, SessionEnded, sameSession, sessionUser, steps } from './session'
 import { fakeFetch } from './test/fakes'
 
@@ -43,6 +44,30 @@ test('a 401 ends the session it was sent in, before its caller hears of it', asy
   window.removeEventListener(SESSION_LOST, lost)
   expect(inCatch).toEqual({ user: null, same: false })
   expect(lost).toHaveBeenCalledTimes(1)
+})
+
+test('a 401 for a request held across a fresh login of the same account does not end that login', async () => {
+  let release: (() => void) | null = null
+  fakeFetch({
+    'GET /api/workspaces/1/desks/main': () =>
+      new Promise((done) => {
+        release = () => done({ status: 401, body: { error: 'not logged in' } })
+      }),
+  })
+  rememberLogin(7, 'first', 1)
+  beginSession(7)
+  const slow = api('/api/workspaces/1/desks/main').catch(() => {})
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  rememberLogin(7, 'second', 2)
+  const lost = vi.fn()
+  window.addEventListener(SESSION_LOST, lost)
+  release?.()
+  await slow
+  window.removeEventListener(SESSION_LOST, lost)
+  localStorage.removeItem('taskto:login')
+  expect(lost).not.toHaveBeenCalled()
+  expect(sessionUser()).toBe(7)
+  endSession()
 })
 
 test("a 401 to a request of the session before doesn't end the next person's", async () => {
