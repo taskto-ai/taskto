@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, type DeskChanged, type Desk as DeskReply } from '../api'
+import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
 import { useT } from '../i18n'
 import { beforeLeaving, whenNoGuards } from '../router'
-import { SessionEnded, sameSession } from '../session'
+import { SessionEnded, sameLogin, sameSession } from '../session'
 import { toast } from '../ui/Toast'
 import { deskApi, deskLoad } from './deskApi'
 import { type Change, focusedTab, type Layout, type Reason, readLayout, single, storable } from './layout'
@@ -53,13 +53,14 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
       inflight.current += 1
       dirty.current = false
       let retry = true
-      deskApi<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
+      const mine = sameLogin()
+      api<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
         .then((saved) => {
-          version.current = Math.max(version.current, saved.version)
+          if (same()) version.current = Math.max(version.current, saved.version)
         })
         .catch((e: unknown) => {
+          if (!mine()) return
           dirty.current = true
-          if (e instanceof SessionEnded) return
           if (e instanceof ApiError && e.code === 'desk_changed') {
             const current = (e.body as DeskChanged).current
             version.current = Math.max(version.current, current.version)

@@ -810,19 +810,30 @@ test('a layout reply that another login of the same account outlived mounts no t
   expect(pages()).toEqual(['apps'])
 })
 
-test('a layout save that failed for another login of the same account opens no prompt, and the draft is saved again', async () => {
+test('a layout save the server applied whose reply came after another login of the same account sends nothing again, opens no prompt and keeps the tabs added since', async () => {
   rememberLogin(1, 'first', 1000)
   const { held, release } = gate()
-  let sent = 0
+  const server = { version: 5, layout: acme as unknown }
+  let first = true
   guards.ask = vi.fn((go: () => void) => go())
   const calls = await mount(
     '/w/1/apps',
     {
-      'PUT /api/workspaces/1/desks/7/layout': async () => {
-        sent += 1
-        if (sent > 1) return { body: deskOf(7, 'Acme', acme, 6) }
+      'PUT /api/workspaces/1/desks/7/layout': async (call: { body: unknown }) => {
+        const sent = call.body as { version: number; layout: unknown }
+        if (sent.version !== server.version) {
+          return {
+            status: 409,
+            body: { error: 'changed', code: 'desk_changed', current: deskOf(7, 'Acme', server.layout, server.version) },
+          }
+        }
+        server.version += 1
+        server.layout = sent.layout
+        const reply = { body: deskOf(7, 'Acme', server.layout, server.version) }
+        if (!first) return reply
+        first = false
         await held
-        return { status: 404, body: { code: 'not_found' } }
+        return reply
       },
     },
     '7',
@@ -834,6 +845,8 @@ test('a layout save that failed for another login of the same account opens no p
     vi.advanceTimersByTime(SAVE_DELAY_MS)
   })
   expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
   const asked = (guards.ask as ReturnType<typeof vi.fn>).mock.calls.length
   rememberLogin(1, 'second', 2000)
   release()
@@ -842,9 +855,59 @@ test('a layout save that failed for another login of the same account opens no p
     vi.advanceTimersByTime(SAVE_DELAY_MS)
   })
   await act(async () => {})
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  await act(async () => {})
+  const puts = named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')
+  expect(puts.map((c) => (c.body as { version: number }).version)).toEqual([5, 6])
   expect(guards.ask).toHaveBeenCalledTimes(asked)
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(server.version).toBe(7)
+})
+
+test('a layout save that failed late for another login of the same account does not write an acknowledged layout again', async () => {
+  rememberLogin(1, 'first', 1000)
+  const { held, release } = gate()
+  let sent = 0
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'PUT /api/workspaces/1/desks/7/layout': async () => {
+        sent += 1
+        if (sent > 1) return { body: deskOf(7, 'Acme', acme, 6) }
+        await held
+        throw new TypeError('Failed to fetch')
+      },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
+  rememberLogin(1, 'second', 2000)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await act(async () => {})
   expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(2)
-  expect(switcher().textContent).toContain('Acme')
+  release()
+  await act(async () => {})
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2)
+  })
+  await act(async () => {})
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await act(async () => {})
+  expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(2)
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
 })
 
 test('a desk renamed here back to the name it was loaded with shows that name before the next list arrives', async () => {

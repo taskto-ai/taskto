@@ -719,7 +719,10 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   address. Deleting the open desk asks first, then the guards, then deletes and opens the main
   desk. Every desk request goes through one wrapper (`deskApi.ts`) that notes the browser's login when the
   request starts, and a reply or an error that arrives after the person signed out or in again,
-  as anyone, is dropped before any caller acts on it. A rename keeps the layout's version, so renaming never makes another device's layout
+  as anyone, is dropped before any caller acts on it. A dropped layout load is asked again; a dropped
+  layout save is never sent again and opens no prompt, whether it succeeded, failed or never arrived
+  (only a success still records its version, so the next ordinary save, which carries the edits made
+  since, is not refused for a stale one). A rename keeps the layout's version, so renaming never makes another device's layout
   save conflict, and asks again once with the stored version if it was stale. On a tablet and a phone the switcher is the first thing in the Tabs drawer, above the
   panes' lists, and the dialogs it opens are drawn outside the app root (which is inert while the
   drawer is open) so they can be used. Choosing a desk, and a created or deleted desk's switch,
