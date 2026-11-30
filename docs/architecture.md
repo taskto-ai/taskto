@@ -54,6 +54,16 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   ([agent-tools.md](agent-tools.md)).
   The server can also start a person's conversation without a browser request. Those turns
   carry a private origin key so retries from at-least-once callers reuse the same turn.
+  Starts of one key take a per-key lock (in this process, which is the only one using the data
+  directory) around the lookup, the runtime conversation's creation and the claim of the row,
+  so concurrent starts make one runtime conversation; a start that waits for the lock leaves
+  with its context. A crash between the creation and the claim leaves one unclaimed runtime
+  conversation, as creating a conversation from a browser request does. The turn goes in only
+  if, just before the submit, the row is still the claimed one, its owner is still a member
+  and not disabled, and it is not archived: a disabled owner's start is refused with
+  `access.ErrDisabled` and runs when it is retried after the account is enabled, and an
+  archived conversation never receives the turn. The runtime answers a repeated request ID
+  with the first submission (checked against the real sidecar by `make agent-it`).
 - **Agent usage:** `internal/usage` records each person's daily input and output token totals by
   workspace, source and engine. CLI turns are recorded by the Go turn handler; sidecar turns are
   read from the assistant message usage stored in Pi Durable. Each turn and each durable entry is
