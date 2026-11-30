@@ -137,6 +137,7 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
 
   useEffect(() => {
     if (!open) return
+    if (underModal()) hide(0)
     return onModalChange(() => {
       if (underModal()) hide(0)
     })

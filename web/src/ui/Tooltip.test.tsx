@@ -295,6 +295,17 @@ describe('Tooltip', () => {
     act(() => modalClosed(modal))
   })
 
+  test('one asked to open just before a modal opens in the same batch stays closed', () => {
+    const b = setup()
+    const modal = document.body.appendChild(document.createElement('dialog'))
+    act(() => {
+      b.focus()
+      modalOpened(modal)
+    })
+    expect(isOpen()).toBe(false)
+    act(() => modalClosed(modal))
+  })
+
   test('one inside the modal that opens stays', () => {
     const modal = document.body.appendChild(document.createElement('dialog'))
     const { container } = render(
