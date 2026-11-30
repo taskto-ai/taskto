@@ -26,6 +26,14 @@ if (modelPauseMs > 0) {
   }
 }
 
+const modelReleaseFile = process.env.TASKTO_AGENT_TEST_MODEL_RELEASE_FILE
+if (modelReleaseFile) {
+  testHooks.beforeModelWrite = async () => {
+    console.error('test: the model write is waiting before its commit')
+    while (!existsSync(modelReleaseFile)) await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
 const continuePauseMs = Number(process.env.TASKTO_AGENT_TEST_CONTINUE_PAUSE_MS ?? 0)
 if (continuePauseMs > 0) {
   testHooks.beforeContinueWrite = () => {
