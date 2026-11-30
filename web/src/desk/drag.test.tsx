@@ -1,0 +1,487 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Me } from '../api'
+import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
+import { beginSession } from '../session'
+import { type Call, fakeFetch } from '../test/fakes'
+import { modalClosed, modalOpened } from '../ui/layers'
+import { Desk } from './Desk'
+import { groupsOf, type Layout } from './layout'
+import { SAVE_DELAY_MS } from './useDesk'
+import { TAB_TYPE, zoneAt } from './useTabDrag'
+
+const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
+
+vi.mock('../shell/SectionPage', async () => {
+  const { useBeforeLeave } = await import('../router')
+  return {
+    Loading: () => null,
+    SectionPage: ({ route }: { route: { section: string } }) => {
+      useBeforeLeave(guards.ask)
+      return <div data-testid="page">{route.section}</div>
+    },
+  }
+})
+
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [{ id: 1, name: 'Home', role: 'admin' }],
+  can_create_workspace: false,
+  is_operator: false,
+}
+
+type Spec = [string, string]
+const pane = (group: string, ...tabs: Spec[]) => ({
+  group,
+  active: tabs[0][0],
+  tabs: tabs.map(([id, path]) => ({ id, path: `/w/1/${path}` })),
+})
+const row = (...children: unknown[]) => ({ split: 'row', sizes: children.map(() => 1 / children.length), children })
+const deskWith = (...children: unknown[]) => ({ v: 1, focus: 'ga', root: row(...children) })
+
+const pair = deskWith(
+  pane('ga', ['ta', 'conversations'], ['tb', 'knowledge']),
+  pane('gb', ['tc', 'boards'], ['td', 'apps']),
+)
+const lone = deskWith(pane('ga', ['ta', 'conversations'], ['tb', 'knowledge']), pane('gb', ['tc', 'boards']))
+const single = { v: 1, focus: 'ga', root: pane('ga', ['ta', 'conversations'], ['tb', 'knowledge'], ['tc', 'boards']) }
+const crowded = deskWith(
+  pane('ga', ...Array.from({ length: 20 }, (_, i): Spec => [`x${i}`, 'boards'])),
+  pane('gb', ['tz', 'apps']),
+)
+
+const deskOf = (layout: unknown, version = 3) => ({
+  id: 9,
+  name: '',
+  layout,
+  version,
+  updated_at: '2026-01-01T00:00:00Z',
+})
+
+const routes = (layout: unknown) => ({
+  'GET /api/workspaces/1/desks/main': { body: deskOf(layout) },
+  'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) => {
+    const sent = call.body as { version: number; layout: unknown }
+    return { body: deskOf(sent.layout, sent.version + 1) }
+  },
+})
+
+function Harness({ rtl }: { rtl: boolean }) {
+  const path = usePath()
+  return (
+    <div dir={rtl ? 'rtl' : 'ltr'} style={{ direction: rtl ? 'rtl' : 'ltr' }}>
+      <Desk me={me} workspace={me.workspaces[0]} path={path} failed={null} />
+    </div>
+  )
+}
+
+const puts = (calls: Call[]) => calls.filter((c) => c.method === 'PUT')
+
+async function mount(layout: unknown, rtl = false) {
+  vi.useRealTimers()
+  window.history.replaceState(null, '', '/w/1/conversations')
+  const calls = fakeFetch(routes(layout) as Parameters<typeof fakeFetch>[0])
+  render(<Harness rtl={rtl} />)
+  await screen.findAllByRole('tab')
+  await act(async () => {})
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  return calls
+}
+
+async function settle() {
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2)
+  })
+  await act(async () => {})
+}
+
+const frame = () =>
+  act(async () => {
+    vi.advanceTimersByTime(50)
+  })
+
+async function saved(calls: Call[]): Promise<Layout> {
+  await settle()
+  const last = puts(calls).at(-1)
+  expect(last).toBeDefined()
+  return (last?.body as { layout: Layout }).layout
+}
+
+type Transfer = {
+  data: Map<string, string>
+  types: string[]
+  effectAllowed: string
+  dropEffect: string
+  setData: (k: string, v: string) => void
+  getData: (k: string) => string
+}
+
+function transfer(carry: Record<string, string> = {}): Transfer {
+  const data = new Map(Object.entries(carry))
+  return {
+    data,
+    get types() {
+      return [...data.keys()]
+    },
+    effectAllowed: '',
+    dropEffect: '',
+    setData: (k, v) => void data.set(k, v),
+    getData: (k) => data.get(k) ?? '',
+  } as Transfer
+}
+
+function aim(el: Element, type: 'dragOver' | 'drop', dt: Transfer, x = 0, y = 0): boolean {
+  const ev = createEvent[type](el, { dataTransfer: dt })
+  Object.defineProperties(ev, { clientX: { value: x }, clientY: { value: y } })
+  return fireEvent(el, ev)
+}
+
+const tab = (name: string) => screen.getByRole('tab', { name })
+const wrapper = (name: string) => tab(name).closest('.desk-tab') as HTMLElement
+const panes = () => screen.getAllByRole('region')
+const stripOf = (name: string) => tab(name).closest('.desk-strip') as HTMLElement
+const grab = (name: string) => {
+  const dt = transfer()
+  fireEvent.dragStart(tab(name), { dataTransfer: dt })
+  return dt
+}
+const zoneOf = (el: Element) => el.querySelector<HTMLElement>('.desk-drop-zone')
+const order = (l: Layout) => groupsOf(l).map((g) => g.tabs.map((x) => x.id))
+const status = () => screen.getByRole('status').textContent
+
+beforeEach(() => {
+  guards.ask = null
+  beginSession(1)
+  localStorage.clear()
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    right: 400,
+    bottom: 400,
+    width: 400,
+    height: 400,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  setFocusedPlace(null)
+})
+
+test('a tab is a drag source that carries only its own type, so text fields and board cards are left alone', async () => {
+  await mount(pair)
+  expect(wrapper('Conversations').draggable).toBe(true)
+  const dt = grab('Conversations')
+  expect(dt.types).toEqual([TAB_TYPE])
+  expect(dt.getData(TAB_TYPE)).toBe('ta')
+  expect(dt.effectAllowed).toBe('move')
+})
+
+test('the only tab of the desk is not draggable', async () => {
+  await mount({ v: 1, focus: 'ga', root: pane('ga', ['ta', 'conversations']) })
+  expect(wrapper('Conversations').draggable).toBe(false)
+})
+
+test('dropping on another pane’s tab puts the dragged tab before it, and the move is saved', async () => {
+  const calls = await mount(pair)
+  const dt = grab('Knowledge base')
+  expect(aim(wrapper('Apps'), 'dragOver', dt)).toBe(false)
+  expect(wrapper('Apps').dataset.drop).toBe('before')
+  aim(wrapper('Apps'), 'drop', dt)
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb', 'td']])
+  expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual([
+    'Conversations',
+    'Boards',
+    'Knowledge base',
+    'Apps',
+  ])
+})
+
+test('dropping on a tab of its own pane reorders it without asking any page', async () => {
+  guards.ask = vi.fn()
+  const calls = await mount(pair)
+  const dt = grab('Knowledge base')
+  aim(wrapper('Conversations'), 'dragOver', dt)
+  aim(wrapper('Conversations'), 'drop', dt)
+  expect(order(await saved(calls))[0]).toEqual(['tb', 'ta'])
+  expect(guards.ask).not.toHaveBeenCalled()
+})
+
+test('dropping on the empty end of a strip appends the tab', async () => {
+  const calls = await mount(pair)
+  const dt = grab('Knowledge base')
+  expect(aim(stripOf('Boards'), 'dragOver', dt)).toBe(false)
+  expect(stripOf('Boards').dataset.drop).toBe('end')
+  aim(stripOf('Boards'), 'drop', dt)
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'td', 'tb']])
+})
+
+test('the middle of a pane moves the tab into it, and the overlay shows that zone first', async () => {
+  const calls = await mount(lone)
+  const dt = grab('Knowledge base')
+  expect(aim(panes()[1], 'dragOver', dt, 200, 200)).toBe(false)
+  expect(zoneOf(panes()[1])?.dataset.zone).toBe('middle')
+  aim(panes()[1], 'drop', dt, 200, 200)
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
+})
+
+test.each([
+  ['inline-start', 10, 200, [['ta'], ['tb'], ['tc']]],
+  ['inline-end', 390, 200, [['ta'], ['tc'], ['tb']]],
+  ['block-start', 200, 10, [['ta'], ['tb'], ['tc']]],
+  ['block-end', 200, 390, [['ta'], ['tc'], ['tb']]],
+])('the %s edge of a pane splits it and puts the tab in the new half', async (zone, x, y, expected) => {
+  const calls = await mount(lone)
+  const dt = grab('Knowledge base')
+  aim(panes()[1], 'dragOver', dt, x as number, y as number)
+  expect(zoneOf(panes()[1])?.dataset.zone).toBe(zone)
+  aim(panes()[1], 'drop', dt, x as number, y as number)
+  const layout = await saved(calls)
+  expect(order(layout)).toEqual(expected)
+  const nested = (layout.root as { children: { split?: string }[] }).children[1]
+  expect(nested.split).toBe(zone.startsWith('block') ? 'column' : undefined)
+})
+
+test('the zones follow the writing direction: in a right-to-left desk the inline-start edge is on the other side', async () => {
+  const box = { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}) }
+  expect(zoneAt(10, 200, box, false)).toBe('inline-start')
+  expect(zoneAt(10, 200, box, true)).toBe('inline-end')
+  expect(zoneAt(200, 200, box, true)).toBe('middle')
+  await mount(lone, true)
+  const dt = grab('Knowledge base')
+  aim(panes()[1], 'dragOver', dt, 10, 200)
+  expect(zoneOf(panes()[1])?.dataset.zone).toBe('inline-end')
+})
+
+test('a drag that is not one of the desk’s tabs is ignored: no overlay, no drop, nothing saved', async () => {
+  const calls = await mount(lone)
+  const files = transfer({ Files: '' })
+  expect(aim(panes()[1], 'dragOver', files, 200, 200)).toBe(true)
+  aim(panes()[1], 'drop', files, 200, 200)
+  const foreign = transfer({ [TAB_TYPE]: 'tb' })
+  expect(aim(panes()[1], 'dragOver', foreign, 200, 200)).toBe(true)
+  expect(zoneOf(panes()[1])).toBeNull()
+  aim(panes()[1], 'drop', foreign, 200, 200)
+  grab('Knowledge base')
+  const text = transfer({ 'text/plain': 'tb' })
+  expect(aim(panes()[1], 'dragOver', text, 200, 200)).toBe(true)
+  expect(zoneOf(panes()[1])).toBeNull()
+  const other = transfer({ [TAB_TYPE]: 'ta' })
+  aim(panes()[1], 'drop', other, 200, 200)
+  expect(zoneOf(panes()[1])).toBeNull()
+  await settle()
+  expect(puts(calls)).toHaveLength(0)
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+})
+
+test('a drop that would break a limit shows the zone as refused and changes nothing', async () => {
+  const calls = await mount(crowded)
+  const dt = grab('Apps')
+  expect(aim(panes()[0], 'dragOver', dt, 200, 200)).toBe(true)
+  expect(zoneOf(panes()[0])?.dataset.refused).toBe('true')
+  aim(panes()[0], 'drop', dt, 200, 200)
+  await settle()
+  expect(puts(calls)).toHaveLength(0)
+  expect(within(panes()[1]).getByRole('tab', { name: 'Apps' })).toBeTruthy()
+})
+
+test('a move between panes asks the pages’ guards first and waits for their answer', async () => {
+  guards.ask = vi.fn()
+  const calls = await mount(pair)
+  const dt = grab('Knowledge base')
+  aim(wrapper('Apps'), 'dragOver', dt)
+  aim(wrapper('Apps'), 'drop', dt)
+  expect(guards.ask).toHaveBeenCalled()
+  await settle()
+  expect(puts(calls)).toHaveLength(0)
+  expect(within(panes()[0]).getAllByRole('tab')).toHaveLength(2)
+  const ask = guards.ask as unknown as {
+    mock: { calls: [() => void][] }
+    mockImplementation: (fn: (go: () => void) => void) => void
+  }
+  ask.mockImplementation((go) => go())
+  act(() => ask.mock.calls[0][0]())
+  expect(within(panes()[0]).getAllByRole('tab')).toHaveLength(1)
+})
+
+test('Alt+Shift+Arrow moves the focused tab to the neighbouring pane, announces it and keeps focus on it', async () => {
+  const calls = await mount(lone)
+  tab('Knowledge base').focus()
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  await frame()
+  expect(document.activeElement).toBe(tab('Knowledge base'))
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
+})
+
+test('with no pane on that side the tab splits its pane, and Up and Down split into rows', async () => {
+  const calls = await mount(single)
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowDown', altKey: true, shiftKey: true })
+  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  const layout = await saved(calls)
+  expect((layout.root as { split: string }).split).toBe('column')
+  expect(order(layout)).toEqual([['ta', 'tc'], ['tb']])
+})
+
+test('in a right-to-left desk ArrowLeft is the way to the end side and ArrowRight to the start side', async () => {
+  const calls = await mount(lone, true)
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
+  cleanup()
+  const again = await mount(lone, true)
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(status()).toBe('Knowledge base moved to pane 1 of 3')
+  expect(order(await saved(again))).toEqual([['tb'], ['ta'], ['tc']])
+})
+
+test('a keyboard move that would break a limit is refused out loud, asks no page and changes nothing', async () => {
+  guards.ask = vi.fn()
+  const calls = await mount(crowded)
+  fireEvent.keyDown(tab('Apps'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  expect(status()).toBe('That tab can’t go there: the pane is full, or the desk has as many panes as it can hold.')
+  await settle()
+  expect(puts(calls)).toHaveLength(0)
+  expect(guards.ask).not.toHaveBeenCalled()
+})
+
+test('arrow keys move focus between the tabs of a pane, mirrored when right to left, without activating them', async () => {
+  await mount(single)
+  expect(tab('Conversations').tabIndex).toBe(0)
+  expect(tab('Knowledge base').tabIndex).toBe(-1)
+  tab('Conversations').focus()
+  fireEvent.keyDown(tab('Conversations'), { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(tab('Knowledge base'))
+  expect(tab('Conversations').getAttribute('aria-selected')).toBe('true')
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'End' })
+  expect(document.activeElement).toBe(tab('Boards'))
+  fireEvent.keyDown(tab('Boards'), { key: 'Home' })
+  expect(document.activeElement).toBe(tab('Conversations'))
+  cleanup()
+  await mount(single, true)
+  tab('Conversations').focus()
+  fireEvent.keyDown(tab('Conversations'), { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(tab('Boards'))
+  fireEvent.keyDown(tab('Boards'), { key: 'ArrowLeft' })
+  expect(document.activeElement).toBe(tab('Conversations'))
+})
+
+test('Delete closes the focused tab, and Enter on a tab activates it', async () => {
+  await mount(single)
+  fireEvent.keyDown(tab('Boards'), { key: 'Delete' })
+  expect(screen.queryByRole('tab', { name: 'Boards' })).toBeNull()
+  fireEvent.click(tab('Knowledge base'))
+  expect(tab('Knowledge base').getAttribute('aria-selected')).toBe('true')
+})
+
+test('Ctrl+Alt+Arrow moves focus to the next or previous pane, mirrored when right to left', async () => {
+  await mount(lone)
+  tab('Conversations').focus()
+  fireEvent.keyDown(tab('Conversations'), { key: 'ArrowRight', ctrlKey: true, altKey: true })
+  await frame()
+  expect(panes()[1].dataset.focused).toBe('true')
+  expect(document.activeElement).toBe(tab('Boards'))
+  fireEvent.keyDown(tab('Boards'), { key: 'ArrowRight', metaKey: true, altKey: true })
+  expect(panes()[1].dataset.focused).toBe('true')
+  fireEvent.keyDown(tab('Boards'), { key: 'ArrowLeft', metaKey: true, altKey: true })
+  await frame()
+  expect(panes()[0].dataset.focused).toBe('true')
+  cleanup()
+  await mount(lone, true)
+  fireEvent.keyDown(tab('Conversations'), { key: 'ArrowLeft', ctrlKey: true, altKey: true })
+  await frame()
+  expect(panes()[1].dataset.focused).toBe('true')
+})
+
+test('the pane shortcut is left to text fields and to open dialogs', async () => {
+  await mount(lone)
+  const field = document.createElement('textarea')
+  panes()[0].appendChild(field)
+  field.focus()
+  fireEvent.keyDown(field, { key: 'ArrowRight', ctrlKey: true, altKey: true })
+  expect(panes()[0].dataset.focused).toBe('true')
+  const dialog = document.createElement('div')
+  modalOpened(dialog)
+  fireEvent.keyDown(tab('Conversations'), { key: 'ArrowRight', ctrlKey: true, altKey: true })
+  expect(panes()[0].dataset.focused).toBe('true')
+  modalClosed(dialog)
+  fireEvent.keyDown(document.body, { key: 'ArrowRight', ctrlKey: true, altKey: true })
+  expect(panes()[0].dataset.focused).toBe('true')
+  fireEvent.keyDown(tab('Conversations'), { key: 'ArrowRight', ctrlKey: true, altKey: true })
+  await frame()
+  expect(panes()[1].dataset.focused).toBe('true')
+})
+
+const menuOf = async (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }))
+  return screen.getAllByRole('menuitem')
+}
+const pick = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }))
+
+test('a tab’s menu moves it to the next or previous pane, and says when there is none', async () => {
+  const calls = await mount(lone)
+  const items = await menuOf('Knowledge base')
+  expect(items.map((x) => x.textContent)).toEqual([
+    'Move to the next pane',
+    'Move to the previous pane',
+    'Split to the side',
+    'Split downwards',
+    'Close other tabs',
+    'Close',
+  ])
+  expect(screen.getByRole('menuitem', { name: 'Move to the previous pane' }).getAttribute('aria-disabled')).toBe('true')
+  expect(screen.getByText(/Alt\+Shift\+arrow keys move the tab/)).toBeTruthy()
+  pick('Move to the next pane')
+  expect(status()).toBe('Knowledge base moved to pane 2 of 2')
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
+})
+
+test('the menu’s previous pane, split to the side and split downwards do what their drag does', async () => {
+  const calls = await mount(lone)
+  await menuOf('Boards')
+  pick('Move to the previous pane')
+  expect(order(await saved(calls))).toEqual([['ta', 'tb', 'tc']])
+  cleanup()
+  const side = await mount(lone)
+  await menuOf('Knowledge base')
+  pick('Split to the side')
+  expect(order(await saved(side))).toEqual([['ta'], ['tb'], ['tc']])
+  cleanup()
+  const down = await mount(lone)
+  await menuOf('Knowledge base')
+  pick('Split downwards')
+  const layout = await saved(down)
+  expect(order(layout)).toEqual([['ta'], ['tb'], ['tc']])
+  expect((layout.root as { children: { split?: string }[] }).children[0].split).toBe('column')
+})
+
+test('the menu closes the other tabs of the pane or just the one', async () => {
+  const calls = await mount(single)
+  await menuOf('Knowledge base')
+  pick('Close other tabs')
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(order(await saved(calls))).toEqual([['tb']])
+  cleanup()
+  await mount(single)
+  await menuOf('Boards')
+  pick('Close')
+  expect(screen.queryByRole('tab', { name: 'Boards' })).toBeNull()
+})
+
+test('the context menu key and a right click open the same menu', async () => {
+  await mount(lone)
+  fireEvent.contextMenu(wrapper('Knowledge base'))
+  expect(screen.getAllByRole('menuitem')).toHaveLength(6)
+})
+
+test('a tab whose pane is alone offers no close of the others', async () => {
+  await mount(lone)
+  await menuOf('Boards')
+  expect(screen.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
+})

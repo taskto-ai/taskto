@@ -3,6 +3,7 @@ import type { Me, Workspace } from '../api'
 import { navigate, parseRoute, setFocusedPlace } from '../router'
 import { Loading } from '../shell/SectionPage'
 import { activate, findTabByPath, focusedTab, isGroup, type LayoutNode, navigateTab, tabCount } from './layout'
+import { type DeskMoves, useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { type ChangeFn, Pane, type Titles } from './Pane'
 import { useDesk } from './useDesk'
@@ -16,6 +17,7 @@ type Context = {
   titles: Titles
   setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
+  moves: DeskMoves
   failed: ReactNode
 }
 
@@ -33,6 +35,7 @@ function NodeView({ node, ctx }: { node: LayoutNode; ctx: Context }) {
         titles={ctx.titles}
         setTitle={ctx.setTitle}
         change={ctx.change}
+        moves={ctx.moves}
         failed={ctx.failed}
       />
     )
@@ -69,6 +72,7 @@ export function Desk({
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
     [],
   )
+  const moves = useDeskMoves({ layout, change, titles, enabled: ready && !narrow })
   const [landedOnRoute] = useState(() => parseRoute(window.location.pathname) !== null)
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
@@ -117,6 +121,7 @@ export function Desk({
     titles,
     setTitle,
     change,
+    moves,
     failed,
   }
   if (narrow) {
@@ -133,5 +138,10 @@ export function Desk({
       />
     )
   }
-  return <NodeView node={layout.root} ctx={ctx} />
+  return (
+    <>
+      <NodeView node={layout.root} ctx={ctx} />
+      {moves.live}
+    </>
+  )
 }

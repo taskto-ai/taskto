@@ -11,6 +11,15 @@ async function savedTabs(context, count) {
   assert.fail(`the desk never held ${count} tabs`)
 }
 
+async function savedSplit(context) {
+  for (let i = 0; i < 40; i++) {
+    const { layout } = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    if (layout?.root?.split === 'row' && layout.root.children.length === 2) return true
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return false
+}
+
 const tabNames = async (page) => (await page.getByRole('tab').allTextContents()).map((t) => t.trim())
 
 scenario(
@@ -81,6 +90,38 @@ scenario(
     await theirs.getByRole('tablist', { name: 'Tabs' }).waitFor()
     assert.equal(await theirs.locator('.desk-pane').count(), 1)
     assert.deepEqual(await tabNames(theirs), ['Home'])
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
+
+scenario(
+  'dragging a tab onto the end edge of its pane splits it there, and the split survives a reload',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    await page.getByRole('button', { name: 'New tab' }).click()
+    await nav.getByRole('link', { name: 'Boards', exact: true }).click()
+    await page.getByRole('tab', { name: 'Boards', exact: true }).waitFor()
+    await savedTabs(context, 2)
+    assert.equal(await page.locator('.desk-pane').count(), 1)
+
+    const pane = page.locator('.desk-pane')
+    const box = await pane.boundingBox()
+    await page
+      .getByRole('tab', { name: 'Boards', exact: true })
+      .dragTo(pane, { targetPosition: { x: box.width - 12, y: box.height / 2 } })
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    assert.ok(await savedSplit(context))
+
+    await page.reload()
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    const names = await tabNames(page)
+    assert.deepEqual(names.length, 2)
+    assert.ok(names.includes('Boards') && names.some((n) => n !== 'Boards'))
+    assert.equal(await page.locator('.desk-pane').nth(1).getByRole('tab', { name: 'Boards', exact: true }).count(), 1)
   },
   { viewport: { width: 1440, height: 900 } },
 )
