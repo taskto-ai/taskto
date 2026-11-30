@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/datasource"
 )
 
@@ -146,7 +147,14 @@ func (s *Service) approvedSlots(ctx context.Context, sp access.Space, actor Acto
 		if err != nil {
 			return err
 		}
-		for name := range def.DataSources {
+		operator, err := auth.IsOperatorIn(ctx, tx, actor.UserID)
+		if err != nil {
+			return err
+		}
+		for name, slot := range def.DataSources {
+			if spec, _ := datasource.Lookup(slot.Kind); spec.Scope == datasource.ScopeOperator && !operator {
+				continue
+			}
 			if r, ok := findDataSourceApproval(rows, name, def.dataSourceContract(name).Hash()); ok && r.status == ApprovalApproved {
 				approved[name] = true
 			}
@@ -171,7 +179,8 @@ func (s *Service) sourceValues(ctx context.Context, sp access.Space, actor Actor
 	read := map[string]map[string]any{}
 	for name := range approved {
 		slot := def.DataSources[name]
-		if values, err := s.platform.Sources.Read(ctx, datasource.Viewer{UserID: actor.UserID, WorkspaceID: sp.WorkspaceID}, datasource.Kind(slot.Kind), slot.Read); err == nil {
+		viewer := datasource.Viewer{UserID: actor.UserID, WorkspaceID: sp.WorkspaceID, Session: !actor.Agent && actor.Via == ""}
+		if values, err := s.platform.Sources.Read(ctx, viewer, datasource.Kind(slot.Kind), slot.Read); err == nil {
 			read[name] = values
 		}
 	}

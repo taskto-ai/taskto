@@ -1,0 +1,68 @@
+@layer screens {
+  .pub {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-block-size: 100dvh;
+    box-sizing: border-box;
+    padding-block: var(--space-10) var(--space-6);
+    padding-inline: var(--space-4);
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .pub-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    inline-size: 100%;
+    max-inline-size: var(--width-reading);
+    min-inline-size: 0;
+    margin-inline: auto;
+  }
+
+  .pub > .ui-empty {
+    margin-block: auto;
+  }
+
+  .pub-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .pub-meta,
+  .pub-footer {
+    margin: 0;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .pub-footer {
+    margin-block-start: auto;
+    text-align: center;
+  }
+
+  .pub-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+
+  .pub-dialog p {
+    margin: 0;
+  }
+
+  .pub-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  @media (min-width: 40rem) {
+    .pub {
+      padding-inline: var(--space-8);
+    }
+  }
+}

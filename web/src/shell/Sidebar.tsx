@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon'
 import { AccountMenu } from './AccountMenu'
 import { ErrorBoundary } from './ErrorBoundary'
 import { NavLink } from './NavLink'
+import type { StartWorkspace } from './NewWorkspace'
 import { BRAND, NAV, SIDEBAR_ID } from './nav'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
@@ -18,7 +19,7 @@ export interface SidebarProps {
   route: Route
   path: string
   onLogout: () => void
-  onMe?: (me: Me) => void
+  onMe?: StartWorkspace
   sidebarRef: Ref<HTMLDivElement>
   t: T
 }

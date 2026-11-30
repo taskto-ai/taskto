@@ -38,6 +38,18 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
   return found[2] === undefined ? {} : { workspace, space: Number(found[2]) }
 }
 
+export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
+
+const WORKSPACE_CHANGE = /^\/api\/workspaces\/(\d+)(?:\/(?!spaces\/)[^?]*)?(?:\?.*)?$/
+
+export type WorkspaceRefusal = { workspace: number }
+
+const refusedWorkspace = (method: string, path: string): number | null => {
+  if (method === 'GET' || method === 'HEAD') return null
+  const found = WORKSPACE_CHANGE.exec(path)
+  return found ? Number(found[1]) : null
+}
+
 export const accessLostConcerns = (e: Event, workspace: number, space: number): boolean => {
   const scope = (e as CustomEvent<AccessLostScope | null>).detail
   return scope?.workspace === workspace && (scope.space === undefined || scope.space === space)
@@ -87,12 +99,16 @@ async function send(path: string, init: RequestInit) {
           ? { headers: extra }
           : {}),
   })
-  return { res, extra, same }
+  return { res, extra, same, method }
 }
 
 type Sent = Awaited<ReturnType<typeof send>>
 
-function refuse(path: string, { res, extra, same }: Sent, data: { error?: unknown; code?: string } | null): never {
+function refuse(
+  path: string,
+  { res, extra, same, method }: Sent,
+  data: { error?: unknown; code?: string } | null,
+): never {
   if (res.status === 401 && same()) {
     endSession()
     const expected = Number(extra[EXPECTED_USER_HEADER as keyof typeof extra])
@@ -104,6 +120,12 @@ function refuse(path: string, { res, extra, same }: Sent, data: { error?: unknow
     const key = Object.keys(extra).find((h) => h.toLowerCase() === EXPECTED_USER_HEADER.toLowerCase())
     const expected = Number(key === undefined ? undefined : extra[key as keyof typeof extra])
     window.dispatchEvent(new CustomEvent(ACCOUNT_CHANGED_EVENT, { detail: { expected } }))
+  }
+  if (res.status === 403 && same()) {
+    const workspace = refusedWorkspace(method, path)
+    if (workspace !== null) {
+      window.dispatchEvent(new CustomEvent<WorkspaceRefusal>(WORKSPACE_REFUSED, { detail: { workspace } }))
+    }
   }
   if (res.status === 404 && data?.code !== undefined && ACCESS_LOST_CODES.has(data.code)) {
     window.dispatchEvent(new CustomEvent(ACCESS_LOST, { detail: accessLostScope(path, data.code) }))
@@ -488,6 +510,9 @@ export type DeskSummary = { id: number; name: string; updated_at: string }
 export type DeskList = { desks: DeskSummary[] }
 export type DeskLayoutWrite = { version: number; layout: unknown }
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
+export type NewDesk = { name: string; layout?: unknown }
+export type DeskRename = { version: number; name: string }
+export type DeskOrder = { ids: number[] }
 
 export type AvailableApp = {
   space_id: number
@@ -1163,6 +1188,36 @@ export type MailStatus =
     }
 
 export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
+
+export type Publication = {
+  id: number
+  space_id: number
+  kind: string
+  subject: string
+  title: string
+  access: string
+  token_hint: string
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+  views: number
+}
+export type PublicationCreated = { publication: Publication; url: string }
+export type PublicationList = { enabled: boolean; publications: Publication[] }
+export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
+export type PublicPage = { kind: string; title: string; content: string; updated_at: string }
+
+export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`
+
+export const readPublicPage = (token: string, signal: AbortSignal): Promise<Response> =>
+  fetch(`/api/public/p/${encodeURIComponent(token)}`, {
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    headers: { Accept: 'application/json' },
+    signal,
+  })
 
 export type BrowserKind = 'personal' | 'testing'
 export type BrowserTab = { id: string; title: string; url: string; agent: boolean }

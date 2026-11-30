@@ -646,7 +646,8 @@
       "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
       "openQueue": "Open the approvals to decide",
       "scope": {
-        "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s."
+        "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
+        "operator": "Server-wide data, shown only to people who run this server. Anyone else who opens the app sees it as not available."
       },
       "kinds": {
         "storage_usage": {
@@ -666,6 +667,37 @@
             "count_open": "how many conversations they have that are not archived",
             "count_archived": "how many conversations they have that are archived",
             "by_day": "the conversations they created each day in the last 30 days"
+          }
+        },
+        "ai_usage": {
+          "name": "each person’s own use of the agent and of their CLI accounts",
+          "outputs": {
+            "tokens_by_day": "the input and output tokens they used each day in the last 30 days",
+            "tokens_today": "the tokens they used today, input and output",
+            "tokens_30_days": "the tokens they used in the last 30 days, input and output",
+            "limit_5h_percent": "the share used of the 5-hour limit of their CLI accounts",
+            "limit_week_percent": "the share used of the weekly limit of their CLI accounts",
+            "limit_resets_at": "when the limits they are close to reset"
+          }
+        },
+        "host_metrics": {
+          "name": "the server’s CPU, memory, disk and network over the last hour, for people who run the server",
+          "outputs": {
+            "cpu_percent": "the CPU in use, as a percent",
+            "memory_used_bytes": "the memory used, in bytes",
+            "memory_total_bytes": "the total memory, in bytes",
+            "disk_used_bytes": "the disk space used, in bytes",
+            "disk_total_bytes": "the total disk space, in bytes",
+            "load_1m": "the load average over the last minute",
+            "memory_percent": "the share of memory used",
+            "disk_percent": "the share of the disk used",
+            "memory_used_gb": "the memory used, in GiB",
+            "memory_total_gb": "the total memory, in GiB",
+            "disk_used_gb": "the disk space used, in GiB",
+            "disk_total_gb": "the total disk space, in GiB",
+            "cpu_last_hour": "the CPU in use over the last hour",
+            "memory_last_hour": "the memory in use over the last hour",
+            "network_last_hour": "the network traffic received and sent over the last hour"
           }
         }
       }
@@ -1040,6 +1072,7 @@
     "publication_no_public_url": "This server has no public address, so a link can't be made.",
     "publication_too_large": "This document is too large to publish: the limit is {max} bytes.",
     "publication_exists": "This document is already published.",
+    "publication_not_publisher": "Only the person who published this link, or a workspace admin, can update it. You can withdraw it.",
     "publication_rate_limited": "Too many requests. Try again in a moment.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
@@ -1372,6 +1405,11 @@
     "home_order_invalid": "That order isn’t made of your own items.",
     "home_defaults_shared": "Defaults are only for the apps of shared spaces.",
     "desk_changed": "Someone changed this desk meanwhile: reload and try again.",
+    "desk_name_invalid": "A desk’s name needs 1 to {max} characters and no line breaks.",
+    "desk_name_taken": "You already have a desk with that name.",
+    "desk_limit": "You can have at most {max} named desks.",
+    "desk_main": "The main desk can’t be renamed or deleted.",
+    "desk_order_invalid": "That order isn’t made of your own desks. Reload and try again.",
     "desk_invalid": "This desk layout can’t be saved: {reason}.",
     "desk_invalid_reason": {
       "active": "a group’s active tab isn’t one of its tabs",
@@ -1497,6 +1535,11 @@
         "sent": "Test email sent to {email}. If it doesn't arrive, look in the spam folder, and at the server's mail log.",
         "on": "Set up",
         "offBadge": "Off"
+      },
+      "publicLinks": {
+        "title": "Public links",
+        "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
+        "label": "Allow public links"
       }
     },
     "twoFactor": {
@@ -1653,7 +1696,11 @@
       "offlineDownloads": "Allow offline downloads",
       "offlineHelp": "Members can keep this space’s apps and records on their devices to use without a connection. Turn it off for sensitive data: new downloads are refused, and a device removes its copy the next time it connects.",
       "noneHelp": "Make one above for a team or a project, then add its members.",
-      "manage": "Manage"
+      "manage": "Manage",
+      "publications": "Published pages",
+      "publicationsHelp": "Documents of this space that anyone with the link can read.",
+      "noPublications": "Nothing from this space is published.",
+      "publicationDetail": "{path} · {views} views · updated {date}"
     },
     "sessions": {
       "title": "Active sessions",
@@ -2421,6 +2468,8 @@
       "values": {
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
+        "ai_usage": "AI usage",
+        "host_metrics": "Server monitor",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",
@@ -2741,7 +2790,8 @@
     "closeTab": "Close {title}",
     "newTab": "New tab",
     "resize": "Resize panes",
-    "split": "Split to the side",
+    "splitSide": "Split to the side",
+    "splitBelow": "Split below",
     "saveFailed": "Your desk layout could not be saved.",
     "loadFailed": "Your saved desk could not be loaded."
   },
@@ -2849,7 +2899,8 @@
       "empty": "This document is empty.",
       "download": "Download",
       "backToResults": "Back to the results",
-      "separator": "/"
+      "separator": "/",
+      "publish": "Publish to a link…"
     },
     "editor": {
       "label": "Edit the document",
@@ -2936,6 +2987,30 @@
     "tree": {
       "count_one": "{count} document",
       "count_other": "{count} documents"
+    }
+  },
+  "publish": {
+    "title": "Publish to a link",
+    "off": "Public links are off, or this server has no public address, so nothing can be published or updated. An admin turns public links on in Settings, under General. Links made earlier don’t work until then.",
+    "snapshot": "Anyone with the link can read a copy of this document as it is now, with no account. Later edits don’t reach the page until you press Update.",
+    "pageTitle": "Title of the page",
+    "publish": "Publish",
+    "live": "Published. The copy was taken {date}.",
+    "link": "Link to the published page",
+    "views": "Views: {count}",
+    "byOther": "This document was published by {name}. Only they or an admin can update the page. You can withdraw it.",
+    "byUnknown": "This document was published by someone else. Only they or an admin can update the page. You can withdraw it.",
+    "update": "Update to the current text",
+    "withdraw": "Withdraw",
+    "withdrawQuestion": "Withdraw this link?",
+    "withdrawHelp": "The page stops working for everyone who has the link, and the link can’t be brought back. Publishing the document again makes a new link.",
+    "public": {
+      "unavailable": "This page isn’t available",
+      "loading": "Loading the page",
+      "updated": "Updated {date}",
+      "failed": "The page didn’t load",
+      "failedHelp": "Something went wrong while loading it. Try again in a moment.",
+      "footer": "Published with taskto.ai"
     }
   },
   "search": {

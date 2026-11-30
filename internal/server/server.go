@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/export"
+	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -61,6 +62,7 @@ type Options struct {
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
 	Quota            *quota.Service
+	HostMetrics      *hostmetrics.Sampler
 	Scheduler        *schedule.Service
 	Mail             *mail.Service
 	MailTestCooldown time.Duration
@@ -130,7 +132,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			opts.WhiteboardsReady(whiteboards)
 		}
 	}
-	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations})}
+	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations, AIUsage: opts.CLIAccounts.AIUsageSource()}).WithHost(opts.HostMetrics.Source(), auth.OperatorCheck(sqlDB))}
 	if opts.Integrations != nil {
 		platform.Payments = opts.Integrations
 	}

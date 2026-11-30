@@ -39,6 +39,26 @@ by hash, before the app can be published.
 Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
 [api.md](api.md#data-sources-of-an-app).
 
+## Who sees what, by scope
+
+- `viewer`: the values are the viewer's own and any workspace admin decides.
+- `operator`: the values are the server's own, not one person's. The **operator** is an admin of the
+  setup workspace (`auth.Service.IsOperator`). Only the operator can **approve** such a slot: an admin
+  of another workspace who tries gets `403 operator_only`, and nothing is recorded. Turning a request
+  down and revoking an approval stay with any admin of the app's workspace, since they only take
+  access away. The values are released only to the operator, whoever built the app or approved it and
+  whatever role anyone has in its space: a member, or an admin who is not the operator, sees
+  `{"_unavailable": true}`. The check is made when the values are read, before anything is read from
+  the host, and again in the snapshot that also checks the viewer's access to the app and the slot's
+  approval, right before the values are released, so an operator demoted while a read is in flight
+  gets nothing.
+
+A kind can also be **session only** (`Spec.SessionOnly`, `host_metrics` is): its values are read only
+for a person's browser session. A request with an access token, whoever owns the token, gets
+`{"_unavailable": true}` on the surface, the values route and a record action's reply, and nothing
+is read from the source. The check is in `datasource.Sources.Read`, the one place every route reads
+through, and a viewer counts as a session only when the caller says so (`Viewer.Session`).
+
 ## Storage usage
 
 `storage_usage` reads the viewer's private space, as the usage view does: `used_bytes`,
@@ -70,6 +90,70 @@ records, so the Table takes no `open`. A Chart binds `/_sources/<slot>/by_day`.
 
 Only the values a slot reads are asked of the conversations, and they are read again each time they
 are released: nothing is kept between two requests.
+
+## AI usage
+
+`ai_usage` (scope `viewer`) is the viewer's own use of the agent and of their CLI accounts in the workspace the app is in. Its values:
+
+- `tokens_by_day`, a series (`x` has one point per day, `series` the two lines `input` and `output`,
+  each line a number per day, `0` for a day with no turns): the last 30 **UTC** days ending today, from
+  the daily token counts the server keeps for each person and workspace. The lines' labels are their keys, for the screen to translate.
+- `tokens_today` and `tokens_30_days`, the input and output tokens added up for the same days.
+- `limit_5h_percent` and `limit_week_percent`, the highest share used, in tenths of a percent, of the
+  5-hour windows and of the weekly windows (every `seven_day…` window, or one of 10080 minutes) among
+  the viewer's own connected CLI accounts. A percent is clamped to 0 to 100 before it is rounded, and
+  one that is not a number is not counted. A window whose reset time has
+  passed is not counted, since its percent is no longer true, and a window with no percent counts as
+  full only when the CLI said it was rejected. A value is absent when there is no such window.
+  The workspace's shared accounts are **not** in these values: their rate limits are API quotas, not
+  plan windows, and are left out. A viewer's own CLI accounts are not tied to one workspace, so
+  these three values are given only to a browser session: a request made with an access token gets
+  the token counts and none of them, from every route that releases the values.
+- `limit_resets_at`, an RFC 3339 time (UTC): the earliest reset among the windows counted at 80 % or
+  more; absent when there is none.
+
+It never shows another person's numbers, an account's label, its name, or any text a provider sent
+with a limit (`detail`): the reader is given numbers only. Money is out of scope. Days are cut at
+midnight UTC, not in the viewer's time zone.
+
+## Host metrics
+
+`host_metrics` is the server's CPU, memory, disk and network over the last hour, for a server
+monitor app. Its scope is `operator`. It needs nothing configured and no privilege: it reads text
+files of `/proc` and the data directory's filesystem as the server's own user, so no mount,
+capability or Docker access is added.
+
+What each figure is depends on where the server runs:
+
+| Figure | On Linux in a container | On a plain Linux host | Elsewhere (macOS, development) |
+|---|---|---|---|
+| `cpu_percent`, `load_1m` | the **host's** CPU: `/proc/stat` and `/proc/loadavg` are not namespaced | the host's | absent |
+| `memory_*` | the **host's** memory (`MemTotal` and `MemAvailable`; used is the difference) | the host's | absent |
+| `disk_*` | the filesystem that holds the data directory (the data volume) | the same | the same |
+| `network_last_hour` | the **server container's own** interfaces (its network namespace), not the host's: every interface but the loopback, summed | the host's interfaces | absent |
+
+A true view of the host's network, or of other containers, would need a host-side writer that
+puts a status file into a read-only mount, as the updater does; this kind does not do that.
+
+Values: `cpu_percent`, `memory_percent`, `disk_percent` (one decimal), `load_1m`, the used and total
+of memory and disk in bytes and in GiB (`memory_used_gb`, `disk_total_gb`…, one decimal), and the
+series `cpu_last_hour`, `memory_last_hour` (percent) and `network_last_hour` (`rx` and `tx`, bytes per
+second): the shape of the app chart's data, one point per minute keyed `HH:MM` in UTC, the mean of
+that minute's samples, a gap where there is no rate. A value that cannot be read is not present.
+Nothing else about the host leaves: no interface, path, host name or process.
+
+The server samples `/proc` every 15 seconds into a ring of 240 samples (one hour), in memory only.
+It starts at the first read after the server starts, stops after 15 minutes without one and forgets
+its samples then, so an install that never uses it does nothing. CPU and network rates come from the
+difference between two samples; a counter that went backwards is skipped. The first read after a
+rest has no CPU or network yet. A reading is given as the current one only when the latest read succeeded and is
+strictly less than three intervals old (a sample exactly three old is not current), and the series hold nothing older than an hour, checked against the clock at the moment a sample is stored (however long its read took) and again after the disk read that a request waits for. A loop that rests while a request arrives is replaced by that request's own wake-up, so one request is enough to keep sampling. A non-positive interval, idle time or capacity means the default. Each read belongs to a generation
+that a rest or a wake-up starts anew: a read that began in an earlier generation is dropped, so it
+can't put a pre-rest sample into the new history or give the next tick a baseline across the gap. The reads
+of `/proc` and of the disk run outside the sampler's lock, one at a time, and a request waits for
+them only as long as its own context lives, so a stalled filesystem holds neither a cancelled request
+nor the sampler's stop. Memory is the whole host's, so inside a container it may be more than
+the container's own limit.
 
 ## In the web app
 

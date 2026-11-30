@@ -198,6 +198,11 @@ const (
 	CodeHomeDefaultsShared Code = "home_defaults_shared"
 	CodeDeskChanged        Code = "desk_changed"
 	CodeDeskInvalid        Code = "desk_invalid"
+	CodeDeskNameInvalid    Code = "desk_name_invalid"
+	CodeDeskNameTaken      Code = "desk_name_taken"
+	CodeDeskLimit          Code = "desk_limit"
+	CodeDeskMain           Code = "desk_main"
+	CodeDeskOrderInvalid   Code = "desk_order_invalid"
 
 	CodeAuditTimeInvalid Code = "audit_time_invalid"
 
@@ -455,11 +460,12 @@ const (
 	CodeSkillBodyLength        Code = "skill_body_length"
 	CodeTooManySkills          Code = "too_many_skills"
 
-	CodePublicationNotFound    Code = "publication_not_found"
-	CodePublicationInvalid     Code = "publication_invalid"
-	CodePublicationPublicOff   Code = "publication_public_off"
-	CodePublicationNoPublicURL Code = "publication_no_public_url"
-	CodePublicationTooLarge    Code = "publication_too_large"
-	CodePublicationExists      Code = "publication_exists"
-	CodePublicationRateLimited Code = "publication_rate_limited"
+	CodePublicationNotFound     Code = "publication_not_found"
+	CodePublicationInvalid      Code = "publication_invalid"
+	CodePublicationPublicOff    Code = "publication_public_off"
+	CodePublicationNoPublicURL  Code = "publication_no_public_url"
+	CodePublicationTooLarge     Code = "publication_too_large"
+	CodePublicationExists       Code = "publication_exists"
+	CodePublicationNotPublisher Code = "publication_not_publisher"
+	CodePublicationRateLimited  Code = "publication_rate_limited"
 )

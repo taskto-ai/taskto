@@ -27,7 +27,8 @@ for (const [name, locale] of Object.entries(locales)) {
     }
   })
 
-  test(`the scope the server gives a data source has a ${name} sentence`, () => {
-    expect(label(locale, 'apps', 'dataSources', 'scope', 'viewer')).toEqual(expect.any(String))
+  test(`the scopes the server gives a data source have a ${name} sentence`, () => {
+    for (const scope of ['viewer', 'operator'])
+      expect(label(locale, 'apps', 'dataSources', 'scope', scope), `${scope} in ${name}`).toEqual(expect.any(String))
   })
 }

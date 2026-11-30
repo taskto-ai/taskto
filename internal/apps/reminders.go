@@ -19,6 +19,14 @@ import (
 
 const KindRecordReminder schedule.Kind = "app.record-reminder"
 
+const KindReminderCatchUp schedule.Kind = "app.reminder-catch-up"
+
+const reminderCatchUpEvery = 15 * time.Minute
+
+func reminderCatchUpKey(workspaceID int64) string {
+	return fmt.Sprintf("catch-up:%d", workspaceID)
+}
+
 const RemindersCapability = "app.reminders"
 
 const (
@@ -169,6 +177,9 @@ func (s *Service) EnableReminders(sch *schedule.Service) error {
 	if err := sch.Register(KindRecordReminder, s.remindRecord); err != nil {
 		return err
 	}
+	if err := sch.RegisterServer(KindReminderCatchUp, s.catchUpReminders); err != nil {
+		return err
+	}
 	s.sched = sch
 	return nil
 }
@@ -178,7 +189,11 @@ type reminderScope struct {
 	def                         Definition
 	dormant                     bool
 	readers                     map[int64]bool
-	skipped                     []int64
+	skipped                     []skippedRow
+}
+
+type skippedRow struct {
+	row, owner int64
 }
 
 func (s *Service) reminderScopeOf(ctx context.Context, tx *sql.Tx, appID int64) (*reminderScope, bool, error) {
@@ -229,23 +244,34 @@ func (s *Service) syncRecordReminders(ctx context.Context, tx *sql.Tx, appID, ro
 	if err != nil || !found || len(sc.def.Reminders) == 0 {
 		return err
 	}
-	return s.syncRowReminders(ctx, tx, sc, rowID)
+	if err := s.syncRowReminders(ctx, tx, sc, rowID); err != nil {
+		return err
+	}
+	return s.waitForCatchUp(ctx, tx, sc)
 }
 
 func (s *Service) syncAppReminders(ctx context.Context, tx *sql.Tx, appID, forUser int64) error {
+	sc, err := s.syncAppRows(ctx, tx, appID, forUser)
+	if err != nil || sc == nil {
+		return err
+	}
+	return s.waitForCatchUp(ctx, tx, sc)
+}
+
+func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser int64) (*reminderScope, error) {
 	if s.sched == nil {
-		return nil
+		return nil, nil
 	}
 	sc, found, err := s.reminderScopeOf(ctx, tx, appID)
 	if err != nil || !found {
-		return err
+		return nil, err
 	}
 	var keep []string
 	for _, r := range sc.def.Reminders {
 		keep = append(keep, fmt.Sprintf("app:%d:row:*:%s", appID, r.Name))
 	}
 	if err := s.sched.CancelMatching(ctx, tx, forUser, KindRecordReminder, fmt.Sprintf("app:%d:row:*", appID), keep...); err != nil || keep == nil {
-		return err
+		return nil, err
 	}
 	query := `SELECT id FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND created_by IS NOT NULL`
 	args := []any{appID}
@@ -255,19 +281,69 @@ func (s *Service) syncAppReminders(ctx context.Context, tx *sql.Tx, appID, forUs
 	}
 	ids, err := scanIDs(ctx, tx, query+` ORDER BY id`, args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, id := range ids {
 		if err := s.syncRowReminders(ctx, tx, sc, id); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	for _, id := range sc.skipped {
-		if err := s.syncRowReminders(ctx, tx, sc, id); err != nil {
+	retry := sc.skipped
+	sc.skipped = nil
+	for _, skip := range retry {
+		if err := s.syncRowReminders(ctx, tx, sc, skip.row); err != nil {
+			return nil, err
+		}
+	}
+	return sc, nil
+}
+
+func (s *Service) waitForCatchUp(ctx context.Context, tx *sql.Tx, sc *reminderScope) error {
+	waiting := map[int64]bool{}
+	for _, skip := range sc.skipped {
+		if waiting[skip.owner] {
+			continue
+		}
+		waiting[skip.owner] = true
+		if err := s.keepCatchingUp(ctx, tx, skip.owner, sc.workspaceID, sc.appID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) keepCatchingUp(ctx context.Context, tx *sql.Tx, userID, workspaceID, appID int64) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_reminder_catch_ups (user_id, workspace_id, app_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+		userID, workspaceID, appID); err != nil {
+		return err
+	}
+	return s.armCatchUp(ctx, tx, userID, workspaceID)
+}
+
+func (s *Service) armCatchUp(ctx context.Context, tx *sql.Tx, userID, workspaceID int64) error {
+	key := reminderCatchUpKey(workspaceID)
+	switch existing, err := s.sched.Find(ctx, tx, userID, KindReminderCatchUp, key); {
+	case err == nil && existing.State == schedule.StatePending:
+		return nil
+	case err != nil && !errors.Is(err, schedule.ErrNotFound):
+		return err
+	}
+	_, err := s.sched.Reschedule(ctx, tx, schedule.Job{
+		Kind: KindReminderCatchUp, UserID: userID, WorkspaceID: workspaceID,
+		DedupeKey: key, RunAt: s.sched.Now().Add(reminderCatchUpEvery),
+	})
+	if errors.Is(err, schedule.ErrTooMany) {
+		live, err := s.sched.RearmRunning(ctx, tx, userID, KindReminderCatchUp, s.sched.Now().Add(reminderCatchUpEvery))
+		if err == nil && !live {
+			slog.Warn("apps: no catch-up job could be queued and none of the person's is live", "user", userID, "workspace", workspaceID)
+		}
+		return err
+	}
+	if errors.Is(err, schedule.ErrInvalid) || errors.Is(err, schedule.ErrUnknownKind) {
+		slog.Warn("apps: no catch-up job could be queued", "user", userID, "workspace", workspaceID, "err", err)
+		return nil
+	}
+	return err
 }
 
 const spaceApps = `SELECT id FROM apps WHERE space_id = ? ORDER BY id`
@@ -387,9 +463,13 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 			continue
 		}
 		if _, err := s.sched.Reschedule(ctx, tx, job); err != nil {
-			if errors.Is(err, schedule.ErrTooMany) || errors.Is(err, schedule.ErrInvalid) {
+			if errors.Is(err, schedule.ErrTooMany) {
 				slog.Warn("apps: a reminder was not scheduled", "app", sc.appID, "user", owner, "err", err)
-				sc.skipped = append(sc.skipped, rowID)
+				sc.skipped = append(sc.skipped, skippedRow{row: rowID, owner: owner})
+				continue
+			}
+			if errors.Is(err, schedule.ErrInvalid) {
+				slog.Warn("apps: a reminder was not scheduled", "app", sc.appID, "user", owner, "err", err)
 				continue
 			}
 			return err

@@ -8,18 +8,20 @@ import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
-import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath } from '../router'
+import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Page as PageFrame } from '../ui/Page'
 import { Toaster } from '../ui/Toast'
 import { ErrorBoundary } from './ErrorBoundary'
+import type { StartWorkspace } from './NewWorkspace'
 import { NoWorkspace } from './NoWorkspace'
 import { MAIN_ID } from './nav'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { useRoleRefresh } from './useRoleRefresh'
 import './Shell.css'
 
 const StandaloneApp = lazy(() => import('../apps/StandaloneApp').then((m) => ({ default: m.StandaloneApp })))
@@ -45,15 +47,16 @@ function rememberWorkspace(id: number) {
 }
 
 export function Shell({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+  const publish = useRoleRefresh(me, onMe)
   return (
     <>
       <Toaster />
-      <ShellRoute me={me} onLogout={onLogout} onMe={onMe} />
+      <ShellRoute me={me} onLogout={onLogout} onMe={publish} />
     </>
   )
 }
 
-function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: StartWorkspace }) {
   const path = usePath()
   const opening = parseNotificationPath(path)
   const first = homeWorkspace(me)?.id ?? null
@@ -101,7 +104,7 @@ function Frame({
 }: {
   me: Me
   onLogout: () => void
-  onMe?: (me: Me) => void
+  onMe?: StartWorkspace
   special?: SpecialPage
 }) {
   const path = usePath()
@@ -131,7 +134,10 @@ function Frame({
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
-    if (wide !== wideDesk) beforeLeaving(() => setWideDesk(wideNow.current))
+    if (wide === wideDesk) return
+    const apply = () => setWideDesk(wideNow.current)
+    beforeLeaving(apply)
+    return whenNoGuards(apply)
   }, [wide, wideDesk])
 
   const target = route && !special ? routePath(route) : null

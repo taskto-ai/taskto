@@ -1,9 +1,34 @@
 {
+  "ai_usage": [
+    "limit_5h_percent",
+    "limit_resets_at",
+    "limit_week_percent",
+    "tokens_30_days",
+    "tokens_by_day",
+    "tokens_today"
+  ],
   "conversations": [
     "by_day",
     "count_archived",
     "count_open",
     "recent"
+  ],
+  "host_metrics": [
+    "cpu_last_hour",
+    "cpu_percent",
+    "disk_percent",
+    "disk_total_bytes",
+    "disk_total_gb",
+    "disk_used_bytes",
+    "disk_used_gb",
+    "load_1m",
+    "memory_last_hour",
+    "memory_percent",
+    "memory_total_bytes",
+    "memory_total_gb",
+    "memory_used_bytes",
+    "memory_used_gb",
+    "network_last_hour"
   ],
   "storage_usage": [
     "quota_bytes",

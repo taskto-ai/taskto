@@ -692,6 +692,15 @@ export type DeskList = {
   desks: DeskSummary[]
 }
 
+export type DeskOrder = {
+  ids: number[]
+}
+
+export type DeskRename = {
+  version: number
+  name: string
+}
+
 export type DeskSummary = {
   id: number
   name: string
@@ -844,6 +853,11 @@ export type Member = {
   two_factor?: boolean
 }
 
+export type NewDesk = {
+  name: string
+  layout?: unknown
+}
+
 export type NoteReply = {
   submission_id: number
 }
@@ -938,6 +952,7 @@ export type PublishPublication = {
   access: string
   token_hint: string
   created_by: number | null
+  created_by_name: string
   created_at: string
   updated_at: string
   views: number
