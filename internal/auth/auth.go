@@ -265,6 +265,16 @@ func (s *Service) IsOperator(ctx context.Context, userID int64) (bool, error) {
 	return isOperator(ctx, s.db, userID)
 }
 
+func OperatorCheck(db *sql.DB) func(ctx context.Context, userID int64) (bool, error) {
+	return func(ctx context.Context, userID int64) (bool, error) { return isOperator(ctx, db, userID) }
+}
+
+func IsOperatorIn(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, userID int64) (bool, error) {
+	return isOperator(ctx, q, userID)
+}
+
 func isOperator(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, userID int64) (bool, error) {

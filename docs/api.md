@@ -3998,14 +3998,20 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 ```
 
 `kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
-`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or
-`conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
 archived, each `{"id", "title", "updated_at", "created_at"}`), `count_open`, `count_archived` and
 `by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations)), or
 `ai_usage`, the viewer's own AI use: `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
 `output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and `limit_resets_at`
-([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them); `read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
-are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
+([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them), or
+`host_metrics`, whose values are listed in [data-sources.md](data-sources.md#host-metrics);
+`read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+are read-only. A kind's scope says whose data it is: `storage_usage`, `conversations` and `ai_usage` are the
+**viewer's own**; `host_metrics` (the server's CPU, memory, disk and network over the last hour, numbers and
+series only: [data-sources.md](data-sources.md#host-metrics)) is `operator`: only the server's operator, an
+admin of the setup workspace, can approve it (`403 operator_only` for any other admin, whose reject and
+revoke still work) and only the operator is given its values, the rest, and any request with an access token,
+see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their
   contract (`kind`, `scope`, the sorted `read` list), its `contract_hash`, and the `status` of that
@@ -4017,7 +4023,7 @@ are read-only and always the **viewer's own** data. See [data-sources.md](data-s
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
-  for anyone but a workspace admin, `404` for a request of another workspace, `409
+  for anyone but a workspace admin (and `403 operator_only` for `approve` of an operator-scoped kind, by anyone but the operator), `404` for a request of another workspace, `409
   app_integration_not_pending` or `app_integration_not_approved` when it isn't in the state the
   decision needs.
 - `GET …/apps/{app}/data-sources/values` (readers of the app; `?release=` as for the surface) gives

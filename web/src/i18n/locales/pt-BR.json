@@ -2421,6 +2421,7 @@
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",
         "ai_usage": "Uso de IA",
+        "host_metrics": "Monitor do servidor",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",

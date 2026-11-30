@@ -2404,6 +2404,7 @@
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
         "ai_usage": "AI usage",
+        "host_metrics": "Server monitor",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",

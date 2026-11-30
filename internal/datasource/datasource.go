@@ -23,13 +23,14 @@ const ScopeViewer = "viewer"
 var ErrUnavailable = errors.New("this data source isn't available")
 
 type Spec struct {
-	Scope   string
-	Outputs map[string]string
-	Items   map[string][]string
+	Scope       string
+	SessionOnly bool
+	Outputs     map[string]string
+	Items       map[string][]string
 }
 
 func Specs() map[Kind]Spec {
-	return map[Kind]Spec{StorageUsage: storageSpec, Conversations: conversationsSpec, AIUsage: aiUsageSpec}
+	return map[Kind]Spec{StorageUsage: storageSpec, Conversations: conversationsSpec, AIUsage: aiUsageSpec, HostMetrics: hostSpec}
 }
 
 func Lookup(kind string) (Spec, bool) {
@@ -49,7 +50,7 @@ func Kinds() []string {
 type Viewer struct {
 	UserID      int64
 	WorkspaceID int64
-	Token       bool
+	Session     bool
 }
 
 type Reader interface {
@@ -61,6 +62,8 @@ type Sources struct {
 	Conversations ConversationReader
 	AIUsage       AIUsageFunc
 	Now           func() time.Time
+	Host          HostFunc
+	Operator      OperatorFunc
 }
 
 type Services struct {
@@ -93,6 +96,9 @@ func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string
 	if !ok {
 		return nil, ErrUnavailable
 	}
+	if spec.SessionOnly && !v.Session {
+		return nil, ErrUnavailable
+	}
 	for _, name := range outputs {
 		if _, known := spec.Outputs[name]; !known {
 			return nil, ErrUnavailable
@@ -103,6 +109,8 @@ func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string
 	switch kind {
 	case StorageUsage:
 		all, err = s.storage(ctx, v)
+	case HostMetrics:
+		all, err = s.host(ctx, v)
 	case Conversations:
 		all, err = s.conversations(ctx, v, outputs)
 	case AIUsage:
