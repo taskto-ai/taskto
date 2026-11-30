@@ -34,7 +34,7 @@ function localToday(now = new Date()): MonthCursor & { ymd: string } {
   const year = now.getFullYear()
   const month = now.getMonth() + 1
   const day = now.getDate()
-  const ymd = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const ymd = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   return { year, month, ymd }
 }
 

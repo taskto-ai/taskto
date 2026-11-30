@@ -3,6 +3,12 @@ import type { Item } from './collectionView'
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 
+function utcDate(year: number, month: number, day: number): Date {
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  return date
+}
+
 export function isCalendarDate(value: unknown): value is string {
   if (typeof value !== 'string') return false
   const match = CALENDAR_DATE.exec(value)
@@ -11,7 +17,7 @@ export function isCalendarDate(value: unknown): value is string {
   const month = Number(match[2])
   const day = Number(match[3])
   if (month < 1 || month > 12 || day < 1) return false
-  const date = new Date(Date.UTC(year, month - 1, day))
+  const date = utcDate(year, month, day)
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
@@ -28,14 +34,14 @@ function pad(n: number): string {
 }
 
 function ymd(year: number, month: number, day: number): string {
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+  const date = utcDate(year, month, day)
+  return `${String(date.getUTCFullYear()).padStart(4, '0')}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
 }
 
 export function monthGrid(year: number, month: number, firstDay: number): string[][] {
   const start = ((firstDay % 7) + 7) % 7
-  const lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() - start + 7) % 7
-  const days = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const lead = (utcDate(year, month, 1).getUTCDay() - start + 7) % 7
+  const days = utcDate(year, month + 1, 0).getUTCDate()
   const weeks: string[][] = []
   for (let index = 0; index < lead + days; index += 7) {
     const week: string[] = []

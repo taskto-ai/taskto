@@ -47,6 +47,13 @@ test('a month that starts on the first day of the week has no days before it', (
   expect(weeks.at(-1)?.at(-1)).toBe('2024-02-04')
 })
 
+test('early years keep four-digit dates and their Gregorian leap days', () => {
+  expect(isCalendarDate('0050-01-01')).toBe(true)
+  expect(isCalendarDate('0000-02-29')).toBe(true)
+  expect(monthGrid(50, 1, 1).flat()).toContain('0050-01-01')
+  expect(monthGrid(0, 2, 1).flat()).toContain('0000-02-29')
+})
+
 test('Sunday as 7 is the same start as Sunday as 0', () => {
   expect(monthGrid(2026, 2, 7)).toEqual(monthGrid(2026, 2, 0))
 })

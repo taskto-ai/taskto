@@ -78,8 +78,13 @@
 
   .ui-app-calendar-event {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     min-inline-size: 0;
+  }
+
+  .ui-app-calendar-event .ui-button {
+    max-inline-size: 100%;
   }
 
   .ui-app-calendar-time {
