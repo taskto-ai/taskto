@@ -432,6 +432,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `dictation_local_no_build` | 503 | The local model `model` has no build for `platform` (also a `reason_code`, and the local state's `error_code`). |
 | `dictation_local_failed` | 503 | Downloading the local model failed; the next dictation tries again (also a `reason_code` and `error_code`). |
 | `dictation_local_unavailable` | 503 | The local model can't run on this server (also a `reason_code`). |
+| `speech_language_unsupported` | 422 | The local voice has none for `language`. |
+| `speech_local_not_downloaded` | 503 | The local voice isn't downloaded yet: it downloads on first play (also a `reason_code`). |
+| `speech_local_downloading` | 503 | The local voice is downloading, `percent` done (also a `reason_code`). |
+| `speech_local_no_build` | 503 | The local voice has no build for `platform` (also a `reason_code` and the local state's `error_code`). |
+| `speech_local_failed` | 503 | Downloading the local voice failed; the next play tries again (also a `reason_code` and `error_code`). |
 | `dictation_busy` | 429 | The caller is already dictating. |
 | `dictation_server_busy` | 429 | The server is transcribing too many dictations at once. |
 | `dictation_failed` | 502 | The speech-to-text engine failed; the log has the details. |

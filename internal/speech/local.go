@@ -52,6 +52,9 @@ func NewLocal(dir string) *LocalEngine {
 }
 
 func newLocal(files []pinned.File, dir, platform string, client *http.Client) *LocalEngine {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	e := &LocalEngine{files: files, dir: dir, client: client, platform: platform, total: pinned.Total(files), jobs: make(chan struct{}, 1)}
 	switch {
 	case files == nil || !pinned.Supported():

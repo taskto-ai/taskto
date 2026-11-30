@@ -448,3 +448,23 @@ func TestTheLocalVoiceThroughTheRoutes(t *testing.T) {
 		t.Fatalf("code = %s", codeOf(t, rec))
 	}
 }
+
+func TestARelativeCacheDirectoryStillRunsTheRuntime(t *testing.T) {
+	l := newLocalFixture(t)
+	t.Chdir(t.TempDir())
+	e := newLocal(l.files, "relative-cache", testPlatform, l.f.Client())
+	if _, err := e.Speak(ctx, "hello", Options{Language: "en"}); err == nil {
+		t.Fatal("the first speak should be refused while downloading")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for e.State().State != LocalReady {
+		if time.Now().After(deadline) {
+			t.Fatalf("state = %+v", e.State())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	audio, err := e.Speak(ctx, "hello", Options{Language: "en"})
+	if err != nil || !isWAV(audio.Bytes) {
+		t.Fatalf("audio %d bytes, err = %v", len(audio.Bytes), err)
+	}
+}

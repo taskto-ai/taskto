@@ -47,7 +47,8 @@ Nothing but those pinned URLs is ever fetched: no setting, text or reply picks o
   file is downloaded again, never run.
 - **The process.** One job at a time (a waiting one ends with its request), as a child process in its
   own group with a clean environment and its own temporary directory, killed at the 60 second
-  bound. The reply goes after `--`, so no text can be an option. Its audio must be WAV and
+  bound. The reply goes after `--`, so no text can be an option; it is a command-line argument, the
+  only way the runtime takes text, so [install.md](install.md#spoken-replies) says how to hide it on a shared host. Its audio must be WAV and
   at most 32 MiB. The runtime's error text never carries the reply into a log.
 
 ## What is sent to an engine

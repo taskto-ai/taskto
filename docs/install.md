@@ -918,11 +918,15 @@ a workspace's admin can still pick a hosted API in Settings.
   answer is "downloading" with its progress.
 - They are kept in `-speech-cache` (`TASKTO_SPEECH_CACHE`, default `<data>/cache/speech`),
   outside the knowledge base: a backup can leave that folder out. **Without internet**, copy it
-  from a machine where the download ran.
+  from a machine with the same operating system and architecture where the download ran (the
+  runtime is a native build, and an install made for another platform is downloaded again).
 - Read the model's licence first (<https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE>):
   it limits some uses.
 - A reply is made into speech by one process at a time, with a clean environment, killed after
-  60 seconds.
+  60 seconds. The runtime reads the text only as a command-line argument, so another account on
+  the same host can read it from the process list while a job runs (about a second): on a host
+  shared with people you don't trust, mount `/proc` with `hidepid=2`, or use the container
+  install, where the server's processes are not visible to the host's other users.
 
 ## Privacy and account deletion
 
