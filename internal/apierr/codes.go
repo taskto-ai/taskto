@@ -381,6 +381,8 @@ const (
 	CodeIntegrationSettingInvalid      Code = "integration_setting_invalid"
 	CodeIntegrationLimitInvalid        Code = "integration_limit_invalid"
 	CodeIntegrationCurrencyInvalid     Code = "integration_currency_invalid"
+	CodeIntegrationConnectionNotFound  Code = "integration_connection_not_found"
+	CodeIntegrationConnectionExpired   Code = "integration_connection_expired"
 	CodeTooManyIntegrations            Code = "too_many_integrations"
 	CodeIntegrationInUse               Code = "integration_in_use"
 	CodeIntegrationEventGaveUp         Code = "integration_event_gave_up"
