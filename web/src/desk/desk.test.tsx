@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { WIDE } from '../media'
-import { type BeforeLeave, navigate, setFocusedPlace, usePath } from '../router'
+import { type BeforeLeave, navigate, setFocusedPlace, usePath, whenNoGuards } from '../router'
 import { beginSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -16,18 +16,29 @@ const guards = vi.hoisted(() => ({
   ask: null as BeforeLeave | null,
   by: {} as Record<string, BeforeLeave>,
   dialog: false,
+  refresh: new Set<() => void>(),
 }))
 
 vi.mock('../shell/SectionPage', async () => {
   const { useBeforeLeave } = await import('../router')
+  const { useEffect, useState } = await import('react')
   return {
     Loading: () => null,
     SectionPage: ({ route }: { route: { section: string; item?: string } }) => {
+      const [, redraw] = useState(0)
+      useEffect(() => {
+        const again = () => redraw((n) => n + 1)
+        guards.refresh.add(again)
+        return () => {
+          guards.refresh.delete(again)
+        }
+      }, [])
       useBeforeLeave(guards.by[route.section] ?? guards.ask)
       return (
         <div data-testid="page">
           {route.section}
           {route.item ? `:${route.item}` : ''}
+          <input aria-label={`Draft of ${route.section}`} />
           {guards.dialog && route.section === 'boards' && (
             <dialog open>
               <button type="button">Keep editing</button>
@@ -203,7 +214,7 @@ test('closing a tab with unsaved changes asks first and closes only when told to
   expect(pages()).toEqual(['knowledge', 'boards'])
 })
 
-test('replacing the active page, splitting, and closing a pane each ask the pages’ guards first', async () => {
+test('replacing the active page and closing a pane each ask the page they would end, and nobody else', async () => {
   guards.ask = vi.fn()
   await mount(two, '/w/1/conversations')
   const asked = () => (guards.ask as unknown as { mock: { calls: unknown[] } }).mock.calls.length
@@ -214,14 +225,58 @@ test('replacing the active page, splitting, and closing a pane each ask the page
   }
   step(() => fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' })), 1)
   step(() => fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0]), 1)
-  step(() => fireEvent.click(screen.getAllByRole('button', { name: 'Split to the side' })[0]), 1)
   expect(pages()).toEqual(['conversations', 'boards'])
   expect(screen.getAllByRole('tab')).toHaveLength(3)
   step(() => fireEvent.click(screen.getByRole('tab', { name: 'Conversations' })), 0)
   const agree = guards.ask as unknown as { mockImplementation: (fn: (go: () => void) => void) => void }
   agree.mockImplementation((go) => go())
-  step(() => fireEvent.click(screen.getByRole('button', { name: 'Close Boards' })), 2)
+  step(() => fireEvent.click(screen.getByRole('button', { name: 'Close Boards' })), 1)
   expect(pages()).toEqual(['conversations'])
+})
+
+const drafts = () => screen.getAllByTestId('page').map((p) => p.querySelector('input') as HTMLInputElement)
+const write = (at: number, text: string) => fireEvent.change(drafts()[at], { target: { value: text } })
+
+test('splitting to the side or below keeps every page and its draft, and asks nobody', async () => {
+  guards.ask = vi.fn()
+  await mount(two, '/w/1/conversations')
+  write(0, 'first')
+  write(1, 'second')
+  const before = drafts()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Split below' })[0])
+  expect([drafts()[0], drafts()[2]]).toEqual(before)
+  expect(drafts().map((d) => d.value)).toEqual(['first', '', 'second'])
+  fireEvent.click(screen.getAllByRole('button', { name: 'Split to the side' })[2])
+  expect([drafts()[0], drafts()[2]]).toEqual(before)
+  expect(drafts().map((d) => d.value)).toEqual(['first', '', 'second', ''])
+  expect(asked(guards.ask)).toHaveLength(0)
+  const cells = [...document.querySelectorAll<HTMLElement>('.desk-cell')]
+  expect(cells.map((c) => [c.style.gridColumn, c.style.gridRow])).toEqual([
+    ['1 / 2', '1 / 2'],
+    ['1 / 2', '2 / 3'],
+    ['2 / 3', '1 / 3'],
+    ['3 / 4', '1 / 3'],
+  ])
+  const grid = document.querySelector<HTMLElement>('.desk-grid')
+  expect(grid?.style.gridTemplateColumns).toBe(
+    'minmax(min-content, 5000fr) minmax(min-content, 2500fr) minmax(min-content, 2500fr)',
+  )
+  expect(grid?.style.gridTemplateRows).toBe('minmax(0px, 5000fr) minmax(0px, 5000fr)')
+})
+
+test('collapsing a split keeps the pages that stay, and asks only the page it closes', async () => {
+  guards.by.boards = vi.fn((go: () => void) => go())
+  guards.by.conversations = vi.fn()
+  await mount(two, '/w/1/conversations')
+  write(0, 'kept')
+  const before = drafts()[0]
+  fireEvent.click(screen.getByRole('button', { name: 'Close Boards' }))
+  expect(asked(guards.by.boards)).toHaveLength(1)
+  expect(asked(guards.by.conversations)).toHaveLength(0)
+  expect(pages()).toEqual(['conversations'])
+  expect(drafts()[0]).toBe(before)
+  expect(drafts()[0].value).toBe('kept')
+  expect(document.querySelector<HTMLElement>('.desk-cell')?.style.gridColumn).toBe('1 / 2')
 })
 
 test('a change made while a save is in flight is sent after it even if the desk went away', async () => {
@@ -958,4 +1013,87 @@ test('a save that fails after another session began says nothing and keeps nothi
   reply.open()
   await wait(0)
   expect(screen.queryByText('Your desk layout could not be saved.')).toBeNull()
+})
+
+const clean = () =>
+  act(async () => {
+    for (const again of guards.refresh) again()
+  })
+
+test('a breakpoint change the pages refused is made once they hold nothing unsaved, without asking again', async () => {
+  const resize = stubWidth()
+  const refuse = vi.fn()
+  guards.ask = refuse
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch(desks(two))
+  render(<Shell me={me} onLogout={() => undefined} />)
+  await screen.findAllByRole('tablist')
+  resize(false)
+  const times = asked(refuse).length
+  expect(times).toBeGreaterThan(0)
+  expect(screen.getAllByRole('tablist')).toHaveLength(2)
+  guards.ask = null
+  await clean()
+  expect(screen.queryByRole('tablist')).toBeNull()
+  expect(pages()).toEqual(['conversations'])
+  expect(asked(refuse)).toHaveLength(times)
+})
+
+test('work waiting for the guards runs once the last one is gone, never before, and not after it was dropped', async () => {
+  guards.by.conversations = vi.fn()
+  guards.by.boards = vi.fn()
+  await mount(two, '/w/1/conversations')
+  const waiting = vi.fn()
+  const dropped = vi.fn()
+  whenNoGuards(waiting)
+  whenNoGuards(dropped)()
+  guards.by.boards = undefined as never
+  await clean()
+  expect(waiting).not.toHaveBeenCalled()
+  guards.by.conversations = undefined as never
+  await clean()
+  expect(waiting).toHaveBeenCalledTimes(1)
+  expect(dropped).not.toHaveBeenCalled()
+  const now = vi.fn()
+  whenNoGuards(now)
+  expect(now).toHaveBeenCalledTimes(1)
+})
+
+test('work waiting for the guards does not run while a page that mounts in the same commit takes a guard of its own', async () => {
+  guards.by.conversations = vi.fn((go: () => void) => go())
+  guards.by.knowledge = vi.fn()
+  await mount(two, '/w/1/conversations')
+  const waiting = vi.fn()
+  whenNoGuards(waiting)
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await clean()
+  expect(pages()).toEqual(['knowledge', 'boards'])
+  expect(waiting).not.toHaveBeenCalled()
+  guards.by.knowledge = undefined as never
+  await clean()
+  expect(waiting).toHaveBeenCalledTimes(1)
+})
+
+test('a conflict the pages refused adopts the server’s layout once they hold nothing unsaved, without asking again', async () => {
+  guards.by.conversations = vi.fn()
+  const panes = () => Array.from(document.querySelectorAll<HTMLElement>('.desk-pane'))
+  const refuse = guards.by.conversations
+  const calls = await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': (call: { body: unknown }) =>
+      (call.body as { version: number }).version === 3
+        ? { status: 409, body: { error: 'changed', code: 'desk_changed', current: deskOf(other, 7) } }
+        : { body: deskOf(other, 8) },
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.pointerDown(within(panes()[1]).getByTestId('page'))
+  await wait(SAVE_DELAY_MS)
+  expect(asked(refuse)).toHaveLength(1)
+  expect(pages()).toEqual(['conversations', 'boards'])
+  guards.by.conversations = undefined as never
+  await clean()
+  expect(pages()).toEqual(['apps'])
+  expect(asked(refuse)).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  await wait(SAVE_DELAY_MS)
+  expect((puts(calls)[1].body as { version: number }).version).toBe(7)
 })

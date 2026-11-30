@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { initLocale } from './i18n'
+import { publicToken } from './publish/route'
 import { listenForInstall } from './pwa/install'
 import { UpdateBanner } from './pwa/UpdateBanner'
 import { registerServiceWorker } from './pwa/update'
@@ -14,6 +15,7 @@ import './styles.css'
 import { applyTheme, storedTheme } from './theme'
 
 const GALLERY_PATH = '/_gallery'
+const published = publicToken(window.location.pathname)
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element')
@@ -29,6 +31,13 @@ if (import.meta.env.DEV && window.location.pathname === GALLERY_PATH) {
   createRoot(root).render(
     <StrictMode>
       <Gallery />
+    </StrictMode>,
+  )
+} else if (published !== null) {
+  const { PublicPageScreen } = await import('./publish/PublicPage')
+  createRoot(root).render(
+    <StrictMode>
+      <PublicPageScreen token={published} />
     </StrictMode>,
   )
 } else {

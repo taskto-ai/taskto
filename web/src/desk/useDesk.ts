@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
 import { useT } from '../i18n'
-import { beforeLeaving } from '../router'
+import { beforeLeaving, whenNoGuards } from '../router'
 import { sameSession } from '../session'
 import { toast } from '../ui/Toast'
 import { type Change, focusedTab, type Layout, type Reason, readLayout, single, storable } from './layout'
@@ -30,6 +30,7 @@ export function useDesk(workspace: number, path: string): DeskState {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
   const flushRef = useRef<(keepalive: boolean) => void>(() => {})
+  const unwait = useRef<() => void>(() => {})
   const base = `/api/workspaces/${workspace}/desks/main`
 
   const show = useCallback((next: Layout) => {
@@ -61,12 +62,15 @@ export function useDesk(workspace: number, path: string): DeskState {
             if (inflight.current > 1 || !theirs) return
             held.current = true
             if (!ok()) return
-            beforeLeaving(() => {
-              if (!ok()) return
+            const adopt = () => {
+              if (!ok() || !held.current) return
               show(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
               dirty.current = false
               held.current = false
-            })
+            }
+            beforeLeaving(adopt)
+            unwait.current()
+            unwait.current = whenNoGuards(adopt)
             return
           }
           retry = false
@@ -108,6 +112,7 @@ export function useDesk(workspace: number, path: string): DeskState {
     return () => {
       window.removeEventListener('pagehide', leaving)
       controller.abort()
+      unwait.current()
       flushRef.current(false)
       alive.current = false
       clearTimeout(timer.current)

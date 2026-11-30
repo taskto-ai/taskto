@@ -354,6 +354,14 @@ later), as in the install steps above: the settings page says so, and in a Safar
 is all there is. The page tells the person when their browser has blocked notifications, and how to
 allow them.
 
+### Server monitor
+
+An app can show the server's CPU, memory, disk and network over the last hour (the `host_metrics`
+data source). There is nothing to configure: the server reads `/proc` and the data volume's
+free space as its own user, with no new mount, capability or Docker access, and only the server's
+operator can approve such an app or see its figures. Inside the container the CPU and memory are the
+host's and the network is the server container's own; see [data-sources.md](data-sources.md#host-metrics).
+
 ### Where provider accounts may connect
 
 Workspace admins add provider accounts for the workspace, and every member can add

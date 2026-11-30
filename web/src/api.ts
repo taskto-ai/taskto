@@ -509,6 +509,9 @@ export type DeskSummary = { id: number; name: string; updated_at: string }
 export type DeskList = { desks: DeskSummary[] }
 export type DeskLayoutWrite = { version: number; layout: unknown }
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
+export type NewDesk = { name: string; layout?: unknown }
+export type DeskRename = { version: number; name: string }
+export type DeskOrder = { ids: number[] }
 
 export type AvailableApp = {
   space_id: number
@@ -1153,6 +1156,36 @@ export type MailStatus =
     }
 
 export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
+
+export type Publication = {
+  id: number
+  space_id: number
+  kind: string
+  subject: string
+  title: string
+  access: string
+  token_hint: string
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+  views: number
+}
+export type PublicationCreated = { publication: Publication; url: string }
+export type PublicationList = { enabled: boolean; publications: Publication[] }
+export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
+export type PublicPage = { kind: string; title: string; content: string; updated_at: string }
+
+export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`
+
+export const readPublicPage = (token: string, signal: AbortSignal): Promise<Response> =>
+  fetch(`/api/public/p/${encodeURIComponent(token)}`, {
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    headers: { Accept: 'application/json' },
+    signal,
+  })
 
 export type BrowserKind = 'personal' | 'testing'
 export type BrowserTab = { id: string; title: string; url: string; agent: boolean }

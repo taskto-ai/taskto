@@ -43,7 +43,7 @@ func readUsage(t *testing.T, s Sources, outputs ...string) map[string]any {
 			outputs = append(outputs, name)
 		}
 	}
-	got, err := s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, AIUsage, outputs)
+	got, err := s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7, Session: true}, AIUsage, outputs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestOnlyTheRequestedAIUsageValuesAreReturned(t *testing.T) {
 }
 
 func TestAIUsageThatCannotBeReadIsUnavailable(t *testing.T) {
-	v := Viewer{UserID: 9, WorkspaceID: 7}
+	v := Viewer{UserID: 9, WorkspaceID: 7, Session: true}
 	if _, err := (Sources{}).Read(context.Background(), v, AIUsage, []string{"tokens_today"}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("no source wired: %v", err)
 	}
@@ -222,14 +222,14 @@ func TestAViewerWithAnAccessTokenGetsTokenCountsAndNoLimits(t *testing.T) {
 		Limits: []AIUsageLimit{{Window: "five_hour", UsedPercent: pct(95), ResetsAt: at(time.Hour)}},
 	}, nil)
 	outputs := []string{"tokens_today", "limit_5h_percent", "limit_week_percent", "limit_resets_at"}
-	got, err := s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7, Token: true}, AIUsage, outputs)
+	got, err := s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, AIUsage, outputs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got["tokens_today"] != int64(5) {
 		t.Errorf("a token's values = %v", got)
 	}
-	got, err = s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, AIUsage, outputs)
+	got, err = s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7, Session: true}, AIUsage, outputs)
 	if err != nil {
 		t.Fatal(err)
 	}

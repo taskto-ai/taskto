@@ -389,7 +389,10 @@ test('crossing the breakpoint keeps the desk, and a wide screen finds the panes 
   await waitFor(() => expect(screen.getAllByRole('tablist')).toHaveLength(2))
   expect(pages()).toEqual(['conversations', 'boards'])
   const cells = document.querySelectorAll<HTMLElement>('.desk-cell')
-  expect([...cells].map((c) => c.style.flexGrow)).toEqual(['0.7', '0.3'])
+  expect([...cells].map((c) => c.style.gridColumn)).toEqual(['1 / 2', '2 / 3'])
+  expect(document.querySelector<HTMLElement>('.desk-grid')?.style.gridTemplateColumns).toBe(
+    'minmax(min-content, 7000fr) minmax(min-content, 3000fr)',
+  )
   expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/desks/main'))).toHaveLength(1)
   expect(screen.getByRole('tab', { name: 'Boards', selected: true })).toBeTruthy()
 })
