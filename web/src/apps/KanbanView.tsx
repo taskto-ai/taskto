@@ -122,7 +122,8 @@ function KanbanView({
   const dispatch = useDispatch(context)
   const dragged = useRef<Item | null>(null)
   const [over, setOver] = useState<string | undefined>(undefined)
-  const [busy, setBusy] = useState<number | null>(null)
+  const pending = useRef(new Set<number>())
+  const [busy, setBusy] = useState<ReadonlySet<number>>(() => new Set())
   const rows = readItems(items)
   const options = info?.options ?? []
   const required = info?.required === true
@@ -139,11 +140,13 @@ function KanbanView({
       t,
     )
   const moveTo = (item: Item, option: string | null) => {
-    if (!move || item.id < 0 || busy === item.id) return
+    if (!move || item.id < 0 || pending.current.has(item.id)) return
     if ((option ?? NONE) === columnOf(item)) return
-    setBusy(item.id)
+    pending.current.add(item.id)
+    setBusy(new Set(pending.current))
     void dispatch(move, { id: item.id, [field]: option }).finally(() => {
-      setBusy((current) => (current === item.id ? null : current))
+      pending.current.delete(item.id)
+      setBusy(new Set(pending.current))
     })
   }
   const allowDrop = (key: string) => Boolean(move) && (key !== NONE || !required)
@@ -163,7 +166,9 @@ function KanbanView({
   }
   const columns = [
     ...options.map((option) => ({ key: option.value, label: option.label })),
-    ...(rows.some((item) => columnOf(item) === NONE) ? [{ key: NONE, label: t('apps.kanban.none', { field }) }] : []),
+    ...(!required || rows.some((item) => columnOf(item) === NONE)
+      ? [{ key: NONE, label: t('apps.kanban.none', { field }) }]
+      : []),
   ]
   return (
     <section className="ui-app-kanban" aria-label={caption}>
@@ -171,7 +176,7 @@ function KanbanView({
         const cards = rows.filter((item) => columnOf(item) === column.key)
         return (
           <KanbanColumn
-            key={column.key || 'none'}
+            key={column.key}
             label={column.label}
             count={t('apps.kanban.count', { count: f.number(cards.length) })}
             over={over === column.key}
@@ -187,7 +192,7 @@ function KanbanView({
                   key={item.id}
                   className="ui-app-kanban-card"
                   draggable={Boolean(move) && item.id > 0}
-                  aria-busy={busy === item.id || undefined}
+                  aria-busy={busy.has(item.id) || undefined}
                   onDragStart={(event) => {
                     if (!move || item.id < 0) return
                     event.dataTransfer?.setData('text/plain', title)
@@ -226,7 +231,7 @@ function KanbanView({
                           <MenuList>
                             {targets.map((target) => (
                               <MenuItem
-                                key={target.key || 'none'}
+                                key={target.key}
                                 onSelect={() => moveTo(item, target.key === NONE ? null : target.key)}
                               >
                                 {t('apps.kanban.moveTo', { column: target.label })}
@@ -237,7 +242,7 @@ function KanbanView({
                       )}
                     </div>
                   )}
-                  {busy === item.id && <VisuallyHidden>{t('apps.kanban.moving')}</VisuallyHidden>}
+                  {busy.has(item.id) && <VisuallyHidden>{t('apps.kanban.moving')}</VisuallyHidden>}
                 </li>
               )
             })}

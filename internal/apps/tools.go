@@ -541,4 +541,5 @@ var kindNames = map[kind]string{
 	kField:         "the name of a field of the collection, of the types listed",
 	kActionRef:     "the name of one of the app's actions, of the kinds listed",
 	kColumns:       `[{"field": the name of a string, number, boolean, date, time, choice or barcode field, "label": dynamic string}], 1 to 12`,
+	kKanbanDetails: `[{"field": the name of a string, number, boolean, date, time, choice or barcode field, "label": dynamic string}], 1 to 3`,
 }

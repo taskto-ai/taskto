@@ -340,7 +340,7 @@ func TestACatalogReferenceDocumentsTheKanban(t *testing.T) {
 		"move":    "of update",
 		"open":    "of navigate",
 		"title":   "of string, barcode, choice, number, date",
-		"details": "1 to 12",
+		"details": "1 to 3",
 	} {
 		if !strings.Contains(board[prop], want) {
 			t.Errorf("Kanban.%s = %q, want it to say %q", prop, board[prop], want)

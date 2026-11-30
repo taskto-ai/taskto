@@ -41,6 +41,7 @@ const (
 	kField
 	kActionRef
 	kColumns
+	kKanbanDetails
 )
 
 type prop struct {
@@ -149,7 +150,7 @@ var components = map[string]map[string]prop{
 		"move":    actionOf(ActionUpdate),
 		"open":    actionOf(ActionNavigate),
 		"title":   reqField(TypeString, TypeBarcode, TypeChoice, TypeNumber, TypeDate),
-		"details": opt(kColumns),
+		"details": opt(kKanbanDetails),
 		"label":   req(kDynString),
 	}),
 	"Chart": props(map[string]prop{
@@ -489,7 +490,7 @@ func (c *screenCheck) value(id string, p prop, v any, depth int) error {
 		return c.fieldRef(p, v)
 	case kActionRef:
 		return c.actionRef(p, v)
-	case kColumns:
+	case kColumns, kKanbanDetails:
 		list, ok := v.([]any)
 		if !ok || len(list) < 1 || len(list) > maxTableColumns {
 			return fmt.Errorf("must be a list of 1 to %d columns", maxTableColumns)
