@@ -4833,8 +4833,11 @@ choice of each device; the server keeps no "current desk". The main desk's id (o
 saved) and `main` are both refused by rename and delete with `400 desk_main`; for those two, every
 other id that is not the caller's desk in this workspace is `404 not_found`. The order route takes
 ids in its body and answers only `desk_order_invalid` for any that are not the caller's own named
-desks. A request body over its limit is `413 request_too_large`, including when the excess is only
-whitespace after a value that fits. Creating, renaming, deleting and
+desks. The body is read once, in order, up to its limit, and the first problem decides the answer:
+a fault the reader meets before the limit (a syntax error, a field the route does not know, or
+anything but whitespace after the one value) is `400 invalid_json`, even when the whole body is also
+over its limit; a body whose one value is valid, or still unfinished when the limit is reached, and
+which is over its limit (including by whitespace alone) is `413 request_too_large`. Creating, renaming, deleting and
 ordering desks are not audited, and a person's desks go with their membership.
 
 - `POST /api/workspaces/{workspace}/desks`: `{"name": "Acme", "layout": {...}}`. `layout` is

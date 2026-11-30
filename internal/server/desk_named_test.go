@@ -298,6 +298,26 @@ func TestTheOrderNeedsAnIDsArrayEvenWhenThereAreNoDesks(t *testing.T) {
 	}
 }
 
+func TestAMalformedOrUnknownFieldBodyIs400EvenWhenItIsAlsoOverTheLimit(t *testing.T) {
+	s := newStack(t)
+	path := desksPath(s.one) + "/order"
+	tail := strings.Repeat(" ", 4096)
+	for _, body := range []string{
+		`{"ids":[],"unexpected":true}` + tail,
+		`{"ids":[]} null` + tail,
+		`{"ids":x}` + tail,
+	} {
+		if code, out := s.rawDeskBody(http.MethodPut, path, body); code != http.StatusBadRequest || out["code"] != "invalid_json" {
+			t.Fatalf("order %.40q with a long tail = %d %v", body, code, out)
+		}
+	}
+	for _, body := range []string{`{"ids":[]}` + tail, `{"ids":[` + tail} {
+		if code, out := s.rawDeskBody(http.MethodPut, path, body); code != http.StatusRequestEntityTooLarge || out["code"] != "request_too_large" {
+			t.Fatalf("order %.40q with a long tail = %d %v", body, code, out)
+		}
+	}
+}
+
 func TestABodyOverTheLimitIs413EvenWhenOnlyWhitespaceFollowsAValueThatFits(t *testing.T) {
 	s := newStack(t)
 	acme, _ := s.namedDesk(s.alice.cookie, s.one, "Acme", nil)
