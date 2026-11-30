@@ -159,6 +159,7 @@ export const AUDIT_DETAILS = [
   'private_spaces',
   'provider',
   'purge_days',
+  'sequence',
   'push_subscriptions',
   'reason',
   'removed',

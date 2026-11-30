@@ -2390,6 +2390,7 @@
         "to": "Para",
         "user_id": "Número do membro",
         "purge_days": "Dias até a limpeza",
+        "sequence": "Sequência do catálogo",
         "private_spaces": "Espaços privados apagados",
         "conversations": "Conversas apagadas",
         "access_grants": "Tokens de acesso apagados",

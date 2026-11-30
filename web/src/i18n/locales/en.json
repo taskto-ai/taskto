@@ -2373,6 +2373,7 @@
         "to": "To",
         "user_id": "Member number",
         "purge_days": "Days until the purge",
+        "sequence": "Catalog sequence",
         "private_spaces": "Private spaces deleted",
         "conversations": "Conversations deleted",
         "access_grants": "Access tokens deleted",
