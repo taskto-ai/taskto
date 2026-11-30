@@ -306,7 +306,10 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 		var re *oauth2.RetrieveError
 		switch {
 		case errors.As(err, &re) && re.ErrorCode == invalidGrant:
-			return nil, s.refreshFailed(ctx, c, user)
+			if s.afterRefresh != nil {
+				s.afterRefresh()
+			}
+			return nil, s.refreshFailed(context.WithoutCancel(ctx), c, user)
 		case errors.As(err, &re):
 			return nil, errConnectionRefused
 		}

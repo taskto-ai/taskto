@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -229,6 +230,30 @@ func (p *people) tryWith(ws, integration int64, user *client, tok *oauth2.Token)
 	})
 }
 
+func TestARefusalTheCallerCancelledAfterTheProviderAnsweredIsStillRecorded(t *testing.T) {
+	p := newPeople(t)
+	id := p.connect(p.a, tokenOf("a", connectionNow.Add(-time.Minute)))
+	p.ts.reply = func(int, url.Values) (int, string) { return http.StatusBadRequest, `{"error":"invalid_grant"}` }
+	ctx, cancel := context.WithCancel(context.Background())
+	p.e.svc.afterRefresh = cancel
+	src, err := p.e.svc.TokenFor(ctx, p.ws, p.integration.ID, p.a.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := src.Token(); got != nil || err == nil {
+		t.Fatalf("a refused renewal gave %v, %v", got, err)
+	}
+	p.e.svc.afterRefresh = nil
+	if p.state(id) != connectionRefreshFailed {
+		t.Fatalf("state = %s, want the refusal recorded though the caller gave up", p.state(id))
+	}
+	_, err = p.token(p.ws, p.integration.ID, p.a)
+	wantCode(t, err, apierr.CodeIntegrationConnectionExpired)
+	if p.ts.calls() != 1 {
+		t.Fatalf("%d provider calls, want 1: a refused grant was asked again", p.ts.calls())
+	}
+}
+
 func TestATokenIsSealedAndBoundToItsConnection(t *testing.T) {
 	p := newPeople(t)
 	ta, tb := tokenOf("a", connectionNow.Add(time.Hour)), tokenOf("b", connectionNow.Add(time.Hour))
@@ -311,7 +336,10 @@ func TestEveryPartOfWhatATokenIsBoundToChangesItsSealing(t *testing.T) {
 	if _, err := p.e.store.key.Open(sealed, base.connectionAD(3, 5)); err != nil {
 		t.Fatalf("the same binding doesn't open: %v", err)
 	}
+	withoutKind := strings.TrimSuffix(string(base.connectionAD(3, 5)), ":"+sealedTokens)
 	for name, ad := range map[string][]byte{
+		"no kind":       []byte(withoutKind),
+		"another kind":  []byte(withoutKind + ":secret"),
 		"workspace":     sealRef{workspace: 8, id: 11, publicID: base.publicID}.connectionAD(3, 5),
 		"integration":   sealRef{workspace: 7, id: 12, publicID: base.publicID}.connectionAD(3, 5),
 		"public id":     sealRef{workspace: 7, id: 11, publicID: strings.Repeat("b", 32)}.connectionAD(3, 5),
@@ -323,6 +351,15 @@ func TestEveryPartOfWhatATokenIsBoundToChangesItsSealing(t *testing.T) {
 	} {
 		if _, err := p.e.store.key.Open(sealed, ad); err == nil {
 			t.Errorf("a value sealed for one binding opened under another: %s", name)
+		}
+	}
+	for name, ad := range map[string][]byte{"no kind": []byte(withoutKind), "another kind": []byte(withoutKind + ":secret")} {
+		other, err := p.e.store.key.Seal([]byte("value"), ad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.e.store.key.Open(other, base.connectionAD(3, 5)); err == nil {
+			t.Errorf("a value sealed with %s opened as a connection's tokens", name)
 		}
 	}
 }
@@ -457,12 +494,27 @@ func TestAProviderFailureNeverCarriesATokenAndKeepsTheConnection(t *testing.T) {
 	}
 }
 
+func goroutinesWaitingForALock() int {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	return strings.Count(string(buf), "(*connectionLocks).lock(")
+}
+
 func TestOnePersonsExpiredTokenIsRenewedOnceWhenManyAskAtTheSameTime(t *testing.T) {
 	p := newPeople(t)
 	p.connect(p.a, tokenOf("a", connectionNow.Add(-time.Minute)))
+	const askers = 12
+	release := make(chan struct{})
+	reply := p.ts.reply
+	p.ts.reply = func(n int, form url.Values) (int, string) {
+		if n == 1 {
+			<-release
+		}
+		return reply(n, form)
+	}
 	var wg sync.WaitGroup
-	seen := make(chan string, 12)
-	for range 12 {
+	seen := make(chan string, askers)
+	for range askers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -474,6 +526,20 @@ func TestOnePersonsExpiredTokenIsRenewedOnceWhenManyAskAtTheSameTime(t *testing.
 			seen <- got.AccessToken
 		}()
 	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		calls, waiting := p.ts.calls(), goroutinesWaitingForALock()
+		if calls >= 2 || (calls == 1 && waiting == askers-1) {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			wg.Wait()
+			t.Fatalf("%d askers waiting and %d provider calls after 30s", waiting, calls)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
 	wg.Wait()
 	close(seen)
 	if p.ts.calls() != 1 {
