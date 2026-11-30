@@ -181,6 +181,21 @@ test('saving the layout as a new desk from the drawer asks for a name in a dialo
   expect(screen.queryByRole('dialog', { name: 'Tabs' })).toBeNull()
 })
 
+test('saving the layout as a new desk from the drawer creates nothing when the page’s guard refuses', async () => {
+  const ask = vi.fn<BeforeLeave>(() => undefined)
+  guards.ask = ask
+  const all = await mount()
+  pick('Save this layout as a new desk')
+  const dialog = screen.getByRole('dialog', { name: 'Save as a new desk' })
+  fireEvent.change(within(dialog).getByLabelText('Desk name'), { target: { value: 'Copy' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+  await act(async () => {})
+  expect(calls(all, 'POST', '/api/workspaces/1/desks')).toHaveLength(0)
+  expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
+  expect(pages()).toEqual(['conversations'])
+})
+
 test('cancelling the dialog keeps the drawer open and sends nothing', async () => {
   const all = await mount()
   pick('New empty desk')

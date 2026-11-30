@@ -3,6 +3,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -184,6 +185,7 @@ test('a desk link to a desk that is not the person’s opens the main desk', asy
     'GET /api/workspaces/1/desks/99': { status: 404, body: { code: 'not_found' } },
   })
   await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  expect(await screen.findByText('That desk isn’t available, so the main desk is open.')).toBeTruthy()
   expect(named(calls, 'GET', '/api/workspaces/1/desks/99')).toHaveLength(1)
   expect(window.location.search).toBe('')
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
@@ -498,4 +500,109 @@ test('the fallback to the main desk that a guard held does not happen after the 
   beginSession(2)
   await act(async () => go())
   expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
+})
+
+test('a rename that finds a newer version does not ask again once another login of the same account began', async () => {
+  rememberLogin(1, 'first', 1000)
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'PATCH /api/workspaces/1/desks/7': async () => {
+        await held
+        return { status: 409, body: { code: 'desk_changed', error: 'changed', current: deskOf(7, 'Acme', acme, 6) } }
+      },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  pick('Rename this desk')
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')).toHaveLength(1))
+  rememberLogin(1, 'second', 2000)
+  release()
+  await act(async () => {})
+  expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')).toHaveLength(1)
+  expect(switcher().textContent).toContain('Acme')
+})
+
+test('a delete whose reply lands after the page got a draft asks the pages again, and a refusal keeps the page', async () => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let agree = true
+  guards.ask = vi.fn((go: () => void) => {
+    if (agree) go()
+  })
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'DELETE /api/workspaces/1/desks/7': async () => {
+        await held
+        return { status: 204 }
+      },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  pick('Delete this desk')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  await waitFor(() => expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1))
+  expect(guards.ask).toHaveBeenCalledTimes(1)
+  agree = false
+  release()
+  await waitFor(() => expect(guards.ask).toHaveBeenCalledTimes(2))
+  expect(switcher().textContent).toContain('Acme')
+  expect(pages()).toEqual(['apps'])
+  expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
+  const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
+  await act(async () => go())
+  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
+})
+
+test.each([
+  ['New empty desk', { name: 'Fresh' }],
+  ['Save this layout as a new desk', { name: 'Fresh', layout: main }],
+])('%s asks the pages first, creates nothing when they refuse and creates it once they agree', async (item, sent) => {
+  guards.ask = vi.fn()
+  const calls = await mount('/w/1/boards', {
+    'POST /api/workspaces/1/desks': { status: 201, body: deskOf(9, 'Fresh', main) },
+    'GET /api/workspaces/1/desks/9': { body: deskOf(9, 'Fresh', main) },
+  })
+  pick(item)
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Fresh' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+  await waitFor(() => expect(guards.ask).toHaveBeenCalledTimes(1))
+  await act(async () => {})
+  expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(0)
+  expect(switcher().textContent).toContain('Main desk')
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Create' }).hasAttribute('disabled')).toBe(false)
+  const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
+  await act(async () => go())
+  await waitFor(() => expect(switcher().textContent).toContain('Fresh'))
+  const posted = named(calls, 'POST', '/api/workspaces/1/desks')
+  expect(posted).toHaveLength(1)
+  expect(posted[0].body).toEqual(sent)
+})
+
+test('after another browser renamed the open desk, the switcher and the Rename dialog use the new name', async () => {
+  let listed = summaries
+  await mount('/w/1/apps', { 'GET /api/workspaces/1/desks': () => ({ body: { desks: listed } }) }, '7')
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  listed = [summaries[0], { id: 7, name: 'Acme Inc', updated_at: '' }, summaries[2]]
+  fireEvent.pointerDown(switcher())
+  await waitFor(() => expect(switcher().textContent).toContain('Acme Inc'))
+  expect(pages()).toEqual(['apps'])
+  pick('Rename this desk')
+  const dialog = await screen.findByRole('dialog', { name: 'Rename Acme Inc' })
+  expect((within(dialog).getByRole('textbox') as HTMLInputElement).value).toBe('Acme Inc')
 })

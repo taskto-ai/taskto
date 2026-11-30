@@ -119,10 +119,6 @@
     margin-block-end: var(--space-4);
   }
 
-  .desk-narrow-switcher .ui-menu {
-    min-inline-size: 0;
-  }
-
   .desk-narrow-list {
     display: grid;
     gap: var(--space-4);
@@ -158,13 +154,26 @@
     background: var(--color-bg-sunken);
   }
 
-  .desk-bar .ui-menu {
+  .desk-menu {
+    display: flex;
     min-inline-size: 0;
+    max-inline-size: 100%;
   }
 
-  .desk-bar .ui-menu-button-value {
+  .desk-bar .ui-menu,
+  .desk-bar .ui-button,
+  .desk-bar .ui-menu-button-text,
+  .desk-narrow-switcher .ui-menu,
+  .desk-narrow-switcher .ui-button,
+  .desk-narrow-switcher .ui-menu-button-text {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .desk-bar .ui-menu-button-value,
+  .desk-narrow-switcher .ui-menu-button-value {
     overflow: hidden;
-    max-inline-size: 16rem;
+    max-inline-size: var(--width-menu-max);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

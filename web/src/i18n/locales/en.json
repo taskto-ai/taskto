@@ -2707,6 +2707,7 @@
     "splitBelow": "Split below",
     "saveFailed": "Your desk layout could not be saved.",
     "loadFailed": "Your saved desk could not be loaded.",
+    "unavailable": "That desk isn’t available, so the main desk is open.",
     "main": "Main desk",
     "switch": "Desk",
     "list": "Your desks",

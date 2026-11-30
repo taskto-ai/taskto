@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
 import { useT } from '../i18n'
 import { beforeLeaving, whenNoGuards } from '../router'
-import { sameSession } from '../session'
+import { sameLogin, sameSession } from '../session'
 import { toast } from '../ui/Toast'
 import { type Change, focusedTab, type Layout, type Reason, readLayout, single, storable } from './layout'
 
@@ -153,16 +153,17 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
 
   const rename = useCallback(
     async (next: string): Promise<DeskReply> => {
+      const mine = sameLogin()
       const send = (at: number) => api<DeskReply>(base, { method: 'PATCH', body: { version: at, name: next } })
       let saved: DeskReply
       try {
         saved = await send(version.current)
       } catch (e) {
         if (!(e instanceof ApiError) || e.code !== 'desk_changed') throw e
-        if (!ok()) throw e
+        if (!ok() || !mine()) throw e
         saved = await send((e.body as DeskChanged).current.version)
       }
-      if (ok()) setName(saved.name)
+      if (ok() && mine()) setName(saved.name)
       return saved
     },
     [base, ok],

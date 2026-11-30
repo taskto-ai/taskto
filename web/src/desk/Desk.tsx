@@ -1,8 +1,10 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
+import { useT } from '../i18n'
 import { beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
 import { sameSession } from '../session'
 import { Loading } from '../shell/SectionPage'
+import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
 import { DeskSwitcher } from './DeskSwitcher'
 import { activate, findTabByPath, focusedTab, gridOf, groupsOf, navigateTab, tabCount } from './layout'
@@ -20,10 +22,10 @@ function parseDesk(value: string | null): number {
   return Number.isSafeInteger(id) ? id : 0
 }
 
-function chosenDesk(key: string): number {
+function chosenDesk(key: string): { id: number; linked: boolean } {
   const params = new URLSearchParams(window.location.search)
   const linked = params.get(DESK_PARAM)
-  if (linked === null) return parseDesk(readState(key))
+  if (linked === null) return { id: parseDesk(readState(key)), linked: false }
   const id = parseDesk(linked)
   writeState(key, id === 0 ? null : String(id))
   params.delete(DESK_PARAM)
@@ -33,7 +35,7 @@ function chosenDesk(key: string): number {
     '',
     `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`,
   )
-  return id
+  return { id, linked: true }
 }
 
 function DeskView({
@@ -43,6 +45,7 @@ function DeskView({
   failed,
   desk,
   landed,
+  linked,
   choose,
   narrow,
   barSlot,
@@ -53,17 +56,24 @@ function DeskView({
   failed: ReactNode
   desk: number
   landed: boolean
+  linked: boolean
   choose: (id: number, landed?: boolean) => void
   narrow: boolean
   barSlot: HTMLElement | null
 }) {
   const { layout, ready, missing, name, change, copy, rename } = useDesk(workspace.id, path, desk)
   const [same] = useState(sameSession)
+  const t = useT()
+  const say = useRef(t)
+  say.current = t
   useEffect(() => {
     if (!missing) return
-    if (!ready) return choose(0, landed)
+    if (!ready) {
+      if (linked) toast({ tone: 'danger', message: say.current('desk.unavailable') })
+      return choose(0, landed)
+    }
     beforeLeaving(() => same() && choose(0, landed))
-  }, [missing, ready, choose, landed, same])
+  }, [missing, ready, choose, landed, linked, same])
   const [titles, setTitles] = useState<Titles>({})
   const setTitle = useCallback(
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
@@ -184,11 +194,11 @@ export function Desk({
   barSlot?: HTMLElement | null
 }) {
   const key = deskChoiceKey(me.user.id, workspace.id)
-  const [open, setOpen] = useState(() => ({ id: chosenDesk(key), landed: true }))
+  const [open, setOpen] = useState(() => ({ ...chosenDesk(key), landed: true }))
   const choose = useCallback(
     (id: number, landed = false) => {
       writeState(key, id === 0 ? null : String(id))
-      setOpen({ id, landed })
+      setOpen({ id, landed, linked: false })
     },
     [key],
   )
@@ -201,6 +211,7 @@ export function Desk({
       failed={failed}
       desk={open.id}
       landed={open.landed}
+      linked={open.linked}
       choose={choose}
       narrow={narrow}
       barSlot={barSlot}

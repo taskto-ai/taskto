@@ -11,7 +11,7 @@ import {
 } from '../api'
 import { useT } from '../i18n'
 import { beforeLeaving } from '../router'
-import { sameSession } from '../session'
+import { sameLogin, sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
@@ -44,6 +44,10 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   const alive = useRef(false)
   const loading = useRef(false)
   const [list, setList] = useState<DeskSummary[] | null>(null)
+  const seen = useRef(name)
+  const current = useRef(name)
+  current.current = name
+  const [remote, setRemote] = useState<{ from: string; value: string } | null>(null)
   const [dialog, setDialog] = useState<Dialogs>(null)
   const base = `/api/workspaces/${workspace}/desks`
 
@@ -54,13 +58,18 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
     loading.current = true
     api<DeskList>(base)
       .then((reply) => {
-        if (live()) setList(reply.desks)
+        if (!live()) return
+        setList(reply.desks)
+        const entry = desk === 0 ? undefined : reply.desks.find((d) => d.id === desk)?.name
+        if (entry === undefined || entry === seen.current) return
+        seen.current = entry
+        setRemote({ from: current.current, value: entry })
       })
       .catch(() => {})
       .finally(() => {
         loading.current = false
       })
-  }, [base, live])
+  }, [base, desk, live])
 
   useEffect(() => {
     alive.current = true
@@ -70,69 +79,84 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
     }
   }, [reload])
 
-  const ask = (go: () => void) => {
-    leaving?.()
-    beforeLeaving(go)
+  const started = () => {
+    const mine = sameLogin()
+    return () => live() && mine()
   }
-  const open = (id: number) => ask(() => live() && choose(id))
+  const leave = (ok: () => boolean, go: () => void) => {
+    leaving?.()
+    beforeLeaving(() => ok() && go())
+  }
+  const open = (id: number) => leave(started(), () => choose(id))
   const close = () => setDialog(null)
 
-  const created = async (body: NewDesk): Promise<string | null> => {
-    try {
-      const made = await api<DeskReply>(base, { method: 'POST', body })
-      if (!live()) return null
-      setDialog(null)
-      reload()
-      open(made.id)
-      return null
-    } catch (e) {
-      return live() ? errorText(e) : null
-    }
-  }
+  const created = (body: NewDesk, begin: () => void): Promise<string | null> =>
+    new Promise((resolve) => {
+      const ok = started()
+      leave(ok, async () => {
+        begin()
+        try {
+          const made = await api<DeskReply>(base, { method: 'POST', body })
+          if (ok()) {
+            setDialog(null)
+            reload()
+            choose(made.id)
+          }
+          resolve(null)
+        } catch (e) {
+          resolve(ok() ? errorText(e) : null)
+        }
+      })
+    })
 
-  const renamed = async (next: string): Promise<string | null> => {
+  const renamed = async (next: string, begin: () => void): Promise<string | null> => {
+    const ok = started()
+    begin()
     try {
       await rename(next)
-      if (!live()) return null
+      if (!ok()) return null
       setDialog(null)
       reload()
       return null
     } catch (e) {
-      return live() ? errorText(e) : null
+      return ok() ? errorText(e) : null
     }
   }
 
   const remove = () => {
     setDialog(null)
-    ask(async () => {
-      if (!live()) return
+    const ok = started()
+    leave(ok, async () => {
       try {
         await api(`${base}/${desk}`, { method: 'DELETE' })
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) {
-          if (live()) toast({ tone: 'danger', message: errorText(e) })
+          if (ok()) toast({ tone: 'danger', message: errorText(e) })
           return
         }
       }
-      if (live()) choose(0)
+      leave(ok, () => choose(0))
     })
   }
 
   const saveOrder = async (ids: number[]): Promise<string | null> => {
+    const ok = started()
     try {
       await api<DeskList>(`${base}/order`, { method: 'PUT', body: { ids } satisfies DeskOrder })
-      if (!live()) return null
+      if (!ok()) return null
       setDialog(null)
       reload()
       return null
     } catch (e) {
-      if (!live()) return null
+      if (!ok()) return null
       reload()
       return errorText(e)
     }
   }
 
-  return { desk, name, copy, list, dialog, setDialog, reload, open, close, created, renamed, remove, saveOrder }
+  const shown = remote && remote.from === name ? remote.value : name
+
+  return { desk, name: shown, copy, list, dialog, setDialog, reload, open, close, created, renamed, remove, saveOrder }
 }
 
 export function DeskMenu({ switcher }: { switcher: Switcher }) {
@@ -144,10 +168,12 @@ export function DeskMenu({ switcher }: { switcher: Switcher }) {
   const entries: DeskSummary[] = list ?? [{ id: desk, name, updated_at: '' }]
 
   return (
-    <span onPointerDownCapture={reload} onFocusCapture={reload}>
+    <span className="desk-menu" onPointerDownCapture={reload} onFocusCapture={reload}>
       <Menu align="start">
         <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm">
-          <span dir="auto">{label}</span>
+          <span dir="auto" title={label}>
+            {label}
+          </span>
         </MenuButton>
         <MenuList label={t('desk.list')}>
           {entries.map((d) => {
@@ -196,7 +222,7 @@ export function DeskDialogs({ switcher }: { switcher: Switcher }) {
           initial=""
           submitLabel={t('desk.create')}
           onClose={close}
-          onSubmit={(next) => created({ name: next })}
+          onSubmit={(next, begin) => created({ name: next }, begin)}
         />
       )}
       {dialog === 'saveAs' && (
@@ -205,7 +231,7 @@ export function DeskDialogs({ switcher }: { switcher: Switcher }) {
           initial=""
           submitLabel={t('desk.create')}
           onClose={close}
-          onSubmit={(next) => created({ name: next, layout: copy() })}
+          onSubmit={(next, begin) => created({ name: next, layout: copy() }, begin)}
         />
       )}
       {dialog === 'rename' && (
@@ -253,7 +279,7 @@ function NameDialog({
   initial: string
   submitLabel: string
   onClose: () => void
-  onSubmit: (name: string) => Promise<string | null>
+  onSubmit: (name: string, begin: () => void) => Promise<string | null>
 }) {
   const t = useT()
   const formId = useId()
@@ -270,9 +296,8 @@ function NameDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy || !value.trim()) return
-    setBusy(true)
     setError(null)
-    const failed = await onSubmit(value)
+    const failed = await onSubmit(value, () => setBusy(true))
     if (!mounted.current) return
     setBusy(false)
     setError(failed)

@@ -577,3 +577,53 @@ for (const [width, height] of [
     },
   )
 }
+
+const longName = 'W'.repeat(60)
+
+for (const [width, height] of [
+  [320, 640],
+  [390, 844],
+  [1280, 900],
+]) {
+  for (const direction of ['ltr', 'rtl']) {
+    scenario(
+      `at ${width}px, ${direction}, with a 20px root font, a 60-character desk name stays inside the switcher’s trigger and the page`,
+      async (s) => {
+        const { page, context } = s
+        await setUp(s)
+        const long = await api(context, 'POST', '/api/workspaces/1/desks', { name: longName })
+        await page.setViewportSize({ width, height })
+        await page.goto(`/w/1/home?desk=${long.id}`)
+        await page.addStyleTag({ content: 'html { font-size: 20px; }' })
+        await page.evaluate((dir) => {
+          document.documentElement.dir = dir
+        }, direction)
+        const tabs = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
+        if (width < 1280) {
+          await tabs.waitFor()
+          await tabs.click()
+        }
+        const trigger = page.getByRole('button', { name: new RegExp(`^Desk: ${longName}`) })
+        await trigger.waitFor()
+        await page.waitForFunction(() => document.getAnimations().length === 0)
+        const box = await trigger.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const icon = el.querySelector('svg')?.getBoundingClientRect()
+          return {
+            left: r.left,
+            right: r.right,
+            iconLeft: icon?.left,
+            iconRight: icon?.right,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            text: el.textContent,
+          }
+        })
+        assert.ok(box.left >= 0 && box.right <= width, `the trigger lies in the viewport: ${JSON.stringify(box)}`)
+        assert.ok(box.iconLeft >= 0 && box.iconRight <= width, `the indicator is visible: ${JSON.stringify(box)}`)
+        assert.ok(box.iconLeft >= box.left && box.iconRight <= box.right, 'the indicator is inside the trigger')
+        assert.ok(box.overflow <= 0, `the page does not scroll sideways: ${JSON.stringify(box)}`)
+        assert.ok(box.text.includes(longName), 'the whole name stays in the accessible text')
+      },
+    )
+  }
+}
