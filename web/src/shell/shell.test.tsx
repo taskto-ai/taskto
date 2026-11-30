@@ -7,7 +7,15 @@ import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { App } from '../App'
 import { api, type Me } from '../api'
 import { setPreferences } from '../i18n'
-import { type BeforeLeave, navigate, type Place, PlaceContext, setFocusedPlace, useBeforeLeave } from '../router'
+import {
+  type BeforeLeave,
+  focusedPlaceId,
+  navigate,
+  type Place,
+  PlaceContext,
+  setFocusedPlace,
+  useBeforeLeave,
+} from '../router'
 import { beginSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster, toast } from '../ui/Toast'
@@ -480,15 +488,28 @@ test('a workspace made in the dialog is opened only once every place agrees to l
 
 test('a drawer link whose move is refused (a draft kept) doesn’t take the focus from a later Escape', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
-  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  const layout = {
+    v: 1,
+    focus: 'g',
+    root: { group: 'g', active: 't', tabs: [{ id: 't', path: '/w/1/conversations' }] },
+  }
+  fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/desks/main': {
+      body: { id: 9, name: '', layout, version: 1, updated_at: '2026-01-01T00:00:00Z' },
+    },
+    ...pages,
+  })
   const ask = vi.fn<BeforeLeave>(() => {})
   render(
     <>
       <Shell me={me as unknown as Me} onLogout={() => {}} />
-      <Draft ask={ask} />
+      <PlacedDraft id="t" ask={ask} />
     </>,
   )
   const menuButton = await screen.findByRole('button', { name: 'Open the menu' })
+  await waitFor(() => expect(focusedPlaceId()).toBe('t'))
   fireEvent.click(menuButton)
   fireEvent.click(
     screen.getByRole('navigation', { name: 'Sections' }).querySelector('a[href="/w/1/boards"]') as Element,
