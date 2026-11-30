@@ -149,24 +149,26 @@ export function TabStrip({
               </button>
               {closable && (
                 <>
-                  <Menu align="start">
-                    <MenuButton
-                      icon="chevron-down"
-                      size="sm"
-                      label={t('desk.tabMenu', { title: tab.title })}
-                      className="desk-tab-menu"
-                    />
-                    <MenuList>
-                      <TabMenuItems
-                        group={group}
-                        tab={tab.id}
-                        moves={moves}
-                        alone={tabs.length === 1}
-                        onClose={() => onClose(tab.id)}
-                        onCloseOthers={() => onCloseOthers(tab.id)}
+                  {!moves.crowded && (
+                    <Menu align="start">
+                      <MenuButton
+                        icon="chevron-down"
+                        size="sm"
+                        label={t('desk.tabMenu', { title: tab.title })}
+                        className="desk-tab-menu"
                       />
-                    </MenuList>
-                  </Menu>
+                      <MenuList>
+                        <TabMenuItems
+                          group={group}
+                          tab={tab.id}
+                          moves={moves}
+                          alone={tabs.length === 1}
+                          onClose={() => onClose(tab.id)}
+                          onCloseOthers={() => onCloseOthers(tab.id)}
+                        />
+                      </MenuList>
+                    </Menu>
+                  )}
                   <IconButton
                     icon="close"
                     size="sm"

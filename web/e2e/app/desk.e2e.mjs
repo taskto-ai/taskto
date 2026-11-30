@@ -104,24 +104,26 @@ scenario(
     const nav = page.getByRole('navigation', { name: 'Sections' })
     await page.getByRole('button', { name: 'New tab' }).click()
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
-    await page.getByRole('tab', { name: 'Boards', exact: true }).waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 2)
     await savedTabs(context, 2)
     assert.equal(await page.locator('.desk-pane').count(), 1)
 
+    const moved = (await tabNames(page))[1]
     const pane = page.locator('.desk-pane')
     const box = await pane.boundingBox()
     await page
-      .getByRole('tab', { name: 'Boards', exact: true })
+      .getByRole('tab')
+      .nth(1)
       .dragTo(pane, { targetPosition: { x: box.width - 12, y: box.height / 2 } })
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     assert.ok(await savedSplit(context))
 
     await page.reload()
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
-    const names = await tabNames(page)
-    assert.deepEqual(names.length, 2)
-    assert.ok(names.includes('Boards') && names.some((n) => n !== 'Boards'))
-    assert.equal(await page.locator('.desk-pane').nth(1).getByRole('tab', { name: 'Boards', exact: true }).count(), 1)
+    assert.equal(await page.locator('.desk-pane').nth(0).getByRole('tab').count(), 1)
+    const second = page.locator('.desk-pane').nth(1).getByRole('tab')
+    assert.equal(await second.count(), 1)
+    assert.equal((await second.textContent()).trim(), moved)
   },
   { viewport: { width: 1440, height: 900 } },
 )

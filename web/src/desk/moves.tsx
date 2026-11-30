@@ -25,6 +25,8 @@ export type Target =
   | { kind: 'step'; step: Step }
   | { kind: 'edge'; side: Side }
 
+const CROWDED = 5
+
 export type Verdict = 'ok' | 'refused' | 'none'
 
 const holder = (l: Layout, tab: string) => groupsOf(l).find((g) => g.tabs.some((x) => x.id === tab))
@@ -70,6 +72,7 @@ export function useDeskMoves({
   const t = useT()
   const [said, setSaid] = useState('')
   const latest = useRef({ layout, titles })
+  const refocus = useRef<string | null>(null)
   latest.current = { layout, titles }
 
   const check = useCallback((tab: string, target: Target) => verdict(latest.current.layout, tab, target), [])
@@ -100,7 +103,7 @@ export function useDeskMoves({
             count: at.length,
           }),
         )
-        requestAnimationFrame(() => document.getElementById(tabDomId(tab))?.focus())
+        refocus.current = tab
       }
       if (reordering) go()
       else beforeLeaving(go)
@@ -109,6 +112,12 @@ export function useDeskMoves({
   )
 
   const drag = useTabDrag(check, move)
+
+  useEffect(() => {
+    if (refocus.current === null) return
+    document.getElementById(tabDomId(refocus.current))?.focus()
+    refocus.current = null
+  })
 
   useEffect(() => {
     if (!enabled) return
@@ -138,7 +147,9 @@ export function useDeskMoves({
     </div>
   )
 
-  return { move, check, drag, live }
+  const crowded = groupsOf(layout).length >= CROWDED
+
+  return { move, check, drag, live, crowded }
 }
 
 export type DeskMoves = ReturnType<typeof useDeskMoves>

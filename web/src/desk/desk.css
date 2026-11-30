@@ -67,6 +67,10 @@
     }
   }
 
+  .desk-pane[data-crowded="true"] .desk-tab {
+    min-inline-size: 5.5rem;
+  }
+
   .desk-tab-button.ui-tab {
     flex: 1;
     min-inline-size: 0;

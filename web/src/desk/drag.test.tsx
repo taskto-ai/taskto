@@ -315,7 +315,6 @@ test('Alt+Shift+Arrow moves the focused tab to the neighbouring pane, announces 
   tab('Knowledge base').focus()
   fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
   expect(status()).toBe('Knowledge base moved to pane 2 of 2')
-  await frame()
   expect(document.activeElement).toBe(tab('Knowledge base'))
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
 })
@@ -484,4 +483,18 @@ test('a tab whose pane is alone offers no close of the others', async () => {
   await mount(lone)
   await menuOf('Boards')
   expect(screen.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
+})
+
+test('with five panes the tab menu button is left out so the strips keep their room, and the keys still move tabs', async () => {
+  const five = deskWith(
+    pane('ga', ['ta', 'conversations'], ['t1', 'knowledge']),
+    pane('gb', ['tb', 'boards']),
+    pane('gc', ['tc', 'apps']),
+    row(pane('gd', ['td', 'settings']), pane('ge', ['te', 'home'])),
+  )
+  const calls = await mount(five)
+  expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
+  expect(panes()[0].dataset.crowded).toBe('true')
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(order(await saved(calls))[1]).toEqual(['tb', 't1'])
 })

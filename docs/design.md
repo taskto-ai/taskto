@@ -725,7 +725,9 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   while a dialog is open and in text fields, so the composer and the editors keep their keys. A
   tab's menu (the chevron beside its close button, right click or the context menu key) has the
   same moves: to the next and previous pane, split to the side and downwards, close the other tabs
-  of the pane and close, with the shortcuts in a line at its end.
+  of the pane and close, with the shortcuts in a line at its end. With five panes or more the
+  chevron is left out (and a tab's minimum width is as before) so six panes still fit the narrowest
+  wide screen with 44 px targets; the context menu key and the shortcuts still reach the moves.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the skip
   link landing on the focused pane, and touch dragging (a phone or tablet has one pane) come after
   this.

@@ -84,6 +84,7 @@ export function Pane({
       data-place={active.id}
       data-focused={focused}
       data-dragging={drag.dragging}
+      data-crowded={moves.crowded}
       aria-label={titleOf(active.id, active.path)}
       tabIndex={-1}
       onPointerDownCapture={take}
