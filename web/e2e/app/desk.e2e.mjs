@@ -445,3 +445,41 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   assert.equal(await editor(page).inputValue(), 'unsaved draft')
   assert.deepEqual(await api(context, 'GET', desk), winner)
 })
+
+scenario('a bar between two panes is on the edge between them and a drag or an arrow resizes them', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await page.goto('/w/1/home')
+  await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+  await page.getByRole('button', { name: 'Split to the side' }).first().click()
+  await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+  const widths = () =>
+    page.evaluate(() => [...document.querySelectorAll('.desk-pane')].map((p) => p.getBoundingClientRect().width))
+  const bar = page.getByRole('separator')
+  const [before] = await widths()
+  const edge = await page.evaluate(() => document.querySelectorAll('.desk-pane')[1].getBoundingClientRect().left)
+  const at = await bar.boundingBox()
+  assert.ok(Math.abs(at.x - edge) <= 2, `the bar is at ${at.x}, the second pane starts at ${edge}`)
+  assert.ok(at.height > 100, `the bar is ${at.height} high`)
+
+  await bar.focus()
+  await page.keyboard.press('ArrowRight')
+  const [afterKey] = await widths()
+  assert.ok(afterKey > before + 20, `an arrow moved the edge from ${before} to ${afterKey}`)
+
+  const moved = await bar.boundingBox()
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(moved.x - 150, moved.y + moved.height / 2, { steps: 5 })
+  await page.mouse.up()
+  const [afterDrag] = await widths()
+  assert.ok(afterDrag < afterKey - 100, `a drag moved the edge from ${afterKey} to ${afterDrag}`)
+
+  for (let i = 0; i < 40; i++) {
+    const { layout } = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    const first = layout?.root?.sizes?.[0]
+    if (first !== undefined && Math.abs(first - afterDrag / (await widths()).reduce((a, b) => a + b, 0)) < 0.02) return
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  assert.fail('the new sizes were never saved')
+})
