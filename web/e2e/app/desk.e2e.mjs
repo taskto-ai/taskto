@@ -520,11 +520,11 @@ for (const [width, height] of [
     async (s) => {
       const { page, context } = s
       await setUp(s)
+      await page.setViewportSize({ width, height })
       const acme = await api(context, 'POST', '/api/workspaces/1/desks', {
         name: 'Acme',
         layout: { v: 1, focus: 'g', root: { group: 'g', active: 't', tabs: [{ id: 't', path: '/w/1/boards' }] } },
       })
-      await page.setViewportSize({ width, height })
       await page.goto('/w/1/home')
       const button = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
       await button.waitFor()
@@ -534,8 +534,15 @@ for (const [width, height] of [
       await list.waitFor()
       const switcher = list.getByRole('button', { name: /^Desk: / })
       assert.match(await switcher.textContent(), /Main desk/)
-      const box = await switcher.boundingBox()
-      assert.ok(box && box.x >= 0 && box.x + box.width <= width, 'the switcher is inside the screen')
+      await page.waitForFunction(
+        ([w]) => {
+          const r = [...document.querySelectorAll('[role="dialog"] button')]
+            .find((b) => b.textContent?.includes('Main desk'))
+            ?.getBoundingClientRect()
+          return r !== undefined && r.left >= 0 && r.right <= w
+        },
+        [width],
+      )
 
       await switcher.click()
       const menu = page.getByRole('menu', { name: 'Your desks' })
@@ -568,6 +575,5 @@ for (const [width, height] of [
       await page.waitForURL(/\/w\/1\/boards/)
       assert.equal(await page.evaluate(() => localStorage.getItem(`taskto:desk:1:1`)), String(acme.id))
     },
-    { viewport: { width, height } },
   )
 }
