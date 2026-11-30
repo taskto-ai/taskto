@@ -15,6 +15,7 @@ import {
   MAX_TABS,
   MAX_TABS_PER_GROUP,
   navigateTab,
+  openBeside,
   openTab,
   readLayout,
   single,
@@ -218,4 +219,95 @@ test('a path longer than the server keeps is stored as its section, and a layout
   expect(paths(stored)).toEqual([[p('knowledge'), p('boards')], [p('apps')]])
   expect(paths(l)[0][0]).toBe(p(long))
   expect(storable(twoPanes())).toEqual(twoPanes())
+})
+
+const beside = (l: Layout, from: string, path: string, stays = true) => openBeside(l, from, p(path), stays)
+
+test('opening beside a path another pane already has activates that tab and adds none', () => {
+  const l = desk(row([0.5, 0.5], group('ga', ['ta', 'home']), group('gb', ['tc', 'apps'], ['td', 'boards'])), 'ga')
+  const { layout, reason } = beside(l, 'ga', 'boards')
+  expect(reason).toBeUndefined()
+  expect(tabCount(layout)).toBe(3)
+  expect(groupsOf(layout)[1].active).toBe('td')
+  expect(paths(layout)[0]).toEqual([p('home')])
+})
+
+test('a path that only the source pane has is opened in the next pane, and the source keeps its page', () => {
+  const { layout, reason } = beside(twoPanes(), 'ga', 'settings')
+  expect(reason).toBeUndefined()
+  expect(paths(layout)).toEqual([
+    [p('home'), p('boards')],
+    [p('apps'), p('settings')],
+  ])
+  expect(groupsOf(layout)[0].active).toBe('ta')
+  expect(groupsOf(layout)[1].active).not.toBe('tc')
+})
+
+test('the last pane splits at the inline end, and the source keeps its page', () => {
+  const l = single(p('conversations'))
+  const from = l.focus
+  const { layout, reason } = openBeside(l, from, p('knowledge'), true)
+  expect(reason).toBeUndefined()
+  expect(paths(layout)).toEqual([[p('conversations')], [p('knowledge')]])
+  expect(layout.focus).toBe(from)
+})
+
+test('the source pane keeps the focus when asked, and the new pane takes it otherwise', () => {
+  const l = twoPanes()
+  expect(beside(l, 'ga', 'settings', true).layout.focus).toBe('ga')
+  expect(beside(l, 'ga', 'settings', false).layout.focus).toBe('gb')
+  const existing = desk(row([0.5, 0.5], group('ga', ['ta', 'home']), group('gb', ['tc', 'apps'])), 'ga')
+  expect(beside(existing, 'ga', 'apps', true).layout.focus).toBe('ga')
+  expect(beside(existing, 'ga', 'apps', false).layout.focus).toBe('gb')
+})
+
+const sixPanes = (lastTabs: number) =>
+  desk(
+    row(
+      [0.25, 0.25, 0.25, 0.25],
+      group('g1', ['a1', 'home']),
+      group('g2', ['a2', 'home']),
+      group('g3', ['a3', 'home']),
+      row(
+        [0.34, 0.33, 0.33],
+        group('g4', ['a4', 'home']),
+        group('g5', ['a5', 'home']),
+        group('g6', ...Array.from({ length: lastTabs }, (_, i): [string, string] => [`x${i}`, 'boards'])),
+      ),
+    ),
+    'g6',
+  )
+
+test('when the next pane is full the source splits', () => {
+  const crowd = Array.from({ length: MAX_TABS_PER_GROUP }, (_, i): [string, string] => [`x${i}`, 'boards'])
+  const full = desk(row([0.5, 0.5], group('ga', ['ta', 'home']), group('gb', ...crowd)), 'ga')
+  const { layout, reason } = beside(full, 'ga', 'settings')
+  expect(reason).toBeUndefined()
+  expect(groupsOf(layout)).toHaveLength(3)
+  expect(paths(layout)[1]).toEqual([p('settings')])
+})
+
+test('when no pane can be added a tab opens in the source pane, which keeps its page', () => {
+  const l = sixPanes(1)
+  expect(groupsOf(l)).toHaveLength(MAX_GROUPS)
+  const { layout, reason } = beside(l, 'g6', 'settings')
+  expect(reason).toBeUndefined()
+  expect(groupsOf(layout)).toHaveLength(MAX_GROUPS)
+  expect(paths(layout).at(-1)).toEqual([p('boards'), p('settings')])
+  expect(layout.focus).toBe('g6')
+})
+
+test('nothing fits: the layout comes back as it was with a reason, and an unknown pane is refused', () => {
+  const l = sixPanes(MAX_TABS_PER_GROUP)
+  const refused = beside(l, 'g6', 'settings')
+  expect(refused.reason).toBe('too_many_tabs')
+  expect(refused.layout).toBe(l)
+  expect(beside(l, 'nope', 'settings')).toEqual({ layout: l, reason: 'not_found' })
+})
+
+test('a path that another tab of the source pane has does not switch the source pane away from its page', () => {
+  const l = desk(row([0.5, 0.5], group('ga', ['ta', 'home'], ['tb', 'boards']), group('gb', ['tc', 'apps'])), 'ga')
+  const { layout } = beside(l, 'ga', 'boards')
+  expect(groupsOf(layout)[0].active).toBe('ta')
+  expect(paths(layout)[1]).toEqual([p('apps'), p('boards')])
 })

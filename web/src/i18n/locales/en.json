@@ -2699,6 +2699,7 @@
     "newTab": "New tab",
     "resize": "Resize panes",
     "split": "Split to the side",
+    "openBeside": "Open beside",
     "saveFailed": "Your desk layout could not be saved.",
     "loadFailed": "Your saved desk could not be loaded."
   },

@@ -233,3 +233,38 @@ export function splitGroup(l: Layout, groupId: string, path: string): Change {
   const root = l.root ? edit(l.root, visit) : null
   return commit(l, { ...l, focus: added.group, root })
 }
+
+export type Beside =
+  | { kind: 'existing'; group: string; tab: string; replaces: string | null }
+  | { kind: 'next'; group: string; replaces: string }
+  | { kind: 'split'; group: string }
+  | { kind: 'inline'; group: string; replaces: string }
+
+export function besideAt(l: Layout, groupId: string, path: string): Beside | null {
+  const groups = groupsOf(l)
+  const at = groups.findIndex((g) => g.group === groupId)
+  if (at < 0) return null
+  const existing = groups.find((g) => g.group !== groupId && g.tabs.some((x) => x.path === path))
+  if (existing) {
+    const tab = existing.tabs.find((x) => x.path === path) as Tab
+    const replaces = existing.active === tab.id ? null : existing.active
+    return { kind: 'existing', group: existing.group, tab: tab.id, replaces }
+  }
+  const next = groups.at(at + 1)
+  if (next && !openTab(l, next.group, path).reason) return { kind: 'next', group: next.group, replaces: next.active }
+  if (!splitGroup(l, groupId, path).reason) return { kind: 'split', group: groupId }
+  if (!openTab(l, groupId, path).reason) return { kind: 'inline', group: groupId, replaces: groups[at].active }
+  return null
+}
+
+export function openBeside(l: Layout, groupId: string, path: string, focusStays: boolean): Change {
+  const at = besideAt(l, groupId, path)
+  if (!at) return refuse(l, groupsOf(l).some((g) => g.group === groupId) ? 'too_many_tabs' : 'not_found')
+  const done =
+    at.kind === 'existing'
+      ? activate(l, at.tab)
+      : at.kind === 'split'
+        ? splitGroup(l, groupId, path)
+        : openTab(l, at.group, path)
+  return focusStays && !done.reason ? { layout: { ...done.layout, focus: groupId } } : done
+}

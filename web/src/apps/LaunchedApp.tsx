@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { OfflinePanel } from '../offline/OfflinePanel'
@@ -107,6 +108,7 @@ export function LaunchedApp({
                   onToggle={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
                 />
               )}
+              {!standalone && <OpenBesideButton />}
               {standalone && (
                 <ButtonLink variant="ghost" icon="apps" href={appPath(workspace, space, app, screen)}>
                   {t('apps.openInTaskto')}

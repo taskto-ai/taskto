@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Doc } from '../api'
 import { byPlace } from '../byPlace'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
@@ -163,6 +164,7 @@ export function DocView({
         </div>
         {doc.data && mode !== 'edit' && (
           <div className="kb-doc-actions">
+            <OpenBesideButton />
             {mode === 'history' ? (
               <Button ref={toggleButton} variant="ghost" icon="back" onClick={() => setMode('view')}>
                 {t(text !== undefined ? 'knowledge.doc.document' : 'knowledge.doc.file')}
