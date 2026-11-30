@@ -559,7 +559,7 @@ test('a creation answer that names another login of the same account is never ta
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
-test('a creation whose fresh read fails says it was made, closes the dialog and opens nothing', async () => {
+test('a creation whose fresh read fails shows the error and opens nothing, with no earlier read', async () => {
   const posts = held()
   fakeFetch({
     ...quiet,
@@ -573,9 +573,80 @@ test('a creation whose fresh read fails says it was made, closes the dialog and 
   await createWorkspace()
   await waitFor(() => expect(posts.waiting).toHaveLength(1))
   await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
-  expect(await screen.findByText(createdToast)).toBeTruthy()
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(await within(screen.getByRole('dialog')).findByText('down')).toBeTruthy()
+  expect(screen.queryByText(createdToast)).toBeNull()
   expect(heard).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+async function createWhileReadIsInFlight(first: Me, session?: string) {
+  const posts = held()
+  const gets = held()
+  const calls = fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  render(<Holder first={session ? sessionOf(first, session) : first} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  return { gets, heard, calls }
+}
+
+test('a creation whose fresh read fails after an earlier read showed the workspace opens nothing and shows the error', async () => {
+  const { gets, heard, calls } = await createWhileReadIsInFlight(creator)
+  await act(async () => gets.waiting[0]({ body: withSide({ ...demoted, can_create_workspace: true }) }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(2))
+  await act(async () => gets.waiting[1]({ status: 500, body: { error: 'down' } }))
+  expect(await within(screen.getByRole('dialog')).findByText('down')).toBeTruthy()
+  expect(screen.queryByText(createdToast)).toBeNull()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(heard).toHaveBeenCalledTimes(1)
+  expect(reads(calls)).toHaveLength(2)
+})
+
+test('a creation whose fresh read answers for a replacement login after an earlier read showed the workspace opens nothing', async () => {
+  rememberLogin(1, 'login-a', 1)
+  const { gets, heard } = await createWhileReadIsInFlight(creator, 'login-a')
+  await act(async () =>
+    gets.waiting[0]({ body: sessionOf(withSide({ ...demoted, can_create_workspace: true }), 'login-a') }),
+  )
+  await waitFor(() => expect(gets.waiting).toHaveLength(2))
+  await act(async () => gets.waiting[1]({ body: sessionOf(withSide(creator), 'login-b') }))
+  await act(async () => {})
+  expect(heard).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText(createdToast)).toBeNull()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('a creation whose only fresh read answers for a replacement login shows no notice and opens nothing', async () => {
+  const posts = held()
+  const gets = held()
+  fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  rememberLogin(1, 'login-a', 1)
+  render(<Holder first={sessionOf(creator, 'login-a')} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await act(async () => gets.waiting[0]({ body: sessionOf(withSide(creator), 'login-b') }))
+  await act(async () => {})
+  expect(heard).not.toHaveBeenCalled()
+  expect(screen.queryByText(createdToast)).toBeNull()
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 

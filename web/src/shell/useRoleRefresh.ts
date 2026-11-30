@@ -6,6 +6,10 @@ import type { StartWorkspace } from './NewWorkspace'
 
 const shownAsAdmin = (me: Me, workspace: number) => me.workspaces.find((w) => w.id === workspace)?.role === 'admin'
 
+type Read = { kind: 'accepted' } | { kind: 'failed'; error: unknown } | { kind: 'replaced' }
+
+type Waiter = { read?: Read }
+
 export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace | undefined {
   const latest = useRef(me)
   latest.current = me
@@ -21,6 +25,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     let covered = new Set<number>()
     let queued = new Set<number>()
     const idle: (() => void)[] = []
+    let unclaimed: Waiter[] = []
     let bound: () => boolean = () => false
 
     const ticket = () => {
@@ -33,19 +38,21 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       }
     }
 
-    const readOnce = async () => {
+    const readOnce = async (): Promise<Read> => {
       const mine = ticket()
       let next: Me
       try {
         next = await api<Me>('/api/me', { headers: forAccount(mine.user) })
-      } catch {
-        return
+      } catch (error) {
+        return { kind: 'failed', error }
       }
-      if (!alive || !mine.current()) return
-      if (next.user.id !== mine.user || next.session !== mine.session) return
-      if (JSON.stringify(next) === JSON.stringify(latest.current)) return
-      latest.current = next
-      deliver.current?.(next)
+      if (!alive || !mine.current()) return { kind: 'replaced' }
+      if (next.user.id !== mine.user || next.session !== mine.session) return { kind: 'replaced' }
+      if (JSON.stringify(next) !== JSON.stringify(latest.current)) {
+        latest.current = next
+        deliver.current?.(next)
+      }
+      return { kind: 'accepted' }
     }
 
     const admitted = () => alive && bound() && loginIsCurrent(latest.current.user.id, latest.current.session)
@@ -64,7 +71,9 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
             queued = new Set()
           }
           again = false
-          await readOnce()
+          const asking = unclaimed.splice(0)
+          const read = await readOnce()
+          for (const waiter of asking) waiter.read = read
           queued = new Set([...queued].filter((id) => shownAsAdmin(latest.current, id)))
         }
       } finally {
@@ -90,11 +99,15 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     begin.current = () => {
       const mine = ticket()
       return async (workspace) => {
+        const waiter: Waiter = {}
         const settled = new Promise<void>((resolve) => idle.push(resolve))
+        unclaimed.push(waiter)
         again = true
         admit(mine.current)
         await settled
-        if (!alive || !mine.current()) return 'dropped'
+        unclaimed = unclaimed.filter((other) => other !== waiter)
+        if (!alive || !mine.current() || !waiter.read || waiter.read.kind === 'replaced') return 'dropped'
+        if (waiter.read.kind === 'failed') throw waiter.read.error
         return latest.current.workspaces.some((known) => known.id === workspace.id) ? 'shown' : 'unseen'
       }
     }
