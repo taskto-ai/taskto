@@ -78,7 +78,7 @@ func TestALaterGrantOrEditNeverSuppressesAReminderThatIsStillToCome(t *testing.T
 	f.regain()
 	f.clock.set(due.Add(-30 * time.Minute))
 	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager), grant(f.mallory.id, access.AppDataManager, access.AppBuilder))
-	f.edit(f.mallory, id, map[string]any{"title": "rent, again"})
+	f.wantNoJob(f.alice, id, "due")
 	f.clock.set(due.Add(-10 * time.Minute))
 	f.resync()
 	f.wantJob(f.alice, id, "due", due)
@@ -86,6 +86,32 @@ func TestALaterGrantOrEditNeverSuppressesAReminderThatIsStillToCome(t *testing.T
 	f.run(due.Add(time.Minute))
 	if n := len(f.notices(f.alice)); n != 1 {
 		t.Fatalf("%d notices for a reminder still to come when the re-sync ran, want 1", n)
+	}
+}
+
+func TestATitleEditAfterAGrantPlacesTheFutureReminderAndTheResyncKeepsIt(t *testing.T) {
+	f := newRemindFX(t, dueRemindDefinition())
+	f.regain()
+	f.resync()
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.restrict()
+	f.resync()
+	f.edit(f.mallory, id, map[string]any{"due": "2030-01-08"})
+	due := utc(2030, time.January, 8, 9, 0)
+
+	f.clock.set(due.Add(-time.Hour))
+	f.regain()
+	f.clock.set(due.Add(-30 * time.Minute))
+	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager), grant(f.mallory.id, access.AppDataManager, access.AppBuilder))
+	f.edit(f.mallory, id, map[string]any{"title": "rent, again"})
+	f.wantJob(f.alice, id, "due", due)
+	f.clock.set(due.Add(-10 * time.Minute))
+	f.resync()
+	f.wantJob(f.alice, id, "due", due)
+
+	f.run(due.Add(time.Minute))
+	if n := len(f.notices(f.alice)); n != 1 {
+		t.Fatalf("%d notices for a reminder placed by the edit and kept by the re-sync, want 1", n)
 	}
 }
 
