@@ -1,6 +1,7 @@
 package hostmetrics
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sort"
@@ -64,7 +65,7 @@ type Sampler struct {
 	idle     time.Duration
 	capacity int
 
-	readFlight flight[struct{}]
+	readFlight flight[uint64]
 	diskFlight flight[Disk]
 
 	mu          sync.Mutex
@@ -74,6 +75,8 @@ type Sampler struct {
 	running     bool
 	unsupported bool
 	lastRead    time.Time
+	gen         uint64
+	failed      bool
 	ring        []Sample
 	prev        *Reading
 	prevAt      time.Time
@@ -81,7 +84,7 @@ type Sampler struct {
 
 func New(o Options) *Sampler {
 	s := &Sampler{dir: o.Dir, read: o.Read, disk: o.Disk, now: o.Now, ticker: o.Ticker,
-		interval: o.Interval, idle: o.Idle, capacity: o.Capacity}
+		interval: cmp.Or(o.Interval, DefaultInterval), idle: cmp.Or(o.Idle, DefaultIdle), capacity: cmp.Or(o.Capacity, DefaultCapacity)}
 	if s.read == nil {
 		s.read = systemReading
 	}
@@ -96,15 +99,6 @@ func New(o Options) *Sampler {
 			t := time.NewTicker(d)
 			return t.C, t.Stop
 		}
-	}
-	if s.interval <= 0 {
-		s.interval = DefaultInterval
-	}
-	if s.idle <= 0 {
-		s.idle = DefaultIdle
-	}
-	if s.capacity <= 0 {
-		s.capacity = DefaultCapacity
 	}
 	return s
 }
@@ -140,22 +134,26 @@ func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
-	history, started, err := s.touch(ctx)
+	started, err := s.touch(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if !started {
 		return Snapshot{}, ErrNotStarted
 	}
-	now := s.now()
-	out := Snapshot{History: recent(history, now.Add(-HistoryWindow))}
-	if n := len(history); n > 0 && now.Sub(history[n-1].At) <= staleIntervals*s.interval {
-		out.Latest, out.HasLatest = history[n-1], true
-	}
+	var out Snapshot
 	if s.dir != "" {
 		if d, err := s.diskFlight.do(ctx, func() (Disk, error) { return s.disk(s.dir) }); err == nil {
 			out.Disk, out.HasDisk = d, true
 		}
+	}
+	s.mu.Lock()
+	history, lastOK := append([]Sample(nil), s.ring...), !s.failed
+	s.mu.Unlock()
+	now := s.now()
+	out.History = recent(history, now.Add(-HistoryWindow))
+	if n := len(history); lastOK && n > 0 && now.Sub(history[n-1].At) <= staleIntervals*s.interval {
+		out.Latest, out.HasLatest = history[n-1], true
 	}
 	if !out.HasLatest && !out.HasDisk {
 		return Snapshot{}, ErrUnsupported
@@ -167,24 +165,28 @@ func recent(history []Sample, since time.Time) []Sample {
 	return history[sort.Search(len(history), func(i int) bool { return !history[i].At.Before(since) }):]
 }
 
-func (s *Sampler) touch(ctx context.Context) ([]Sample, bool, error) {
+func (s *Sampler) resetLocked() {
+	s.ring, s.prev, s.failed = nil, nil, false
+	s.gen++
+}
+
+func (s *Sampler) touch(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	if s.ctx == nil {
 		s.mu.Unlock()
-		return nil, false, nil
+		return false, nil
 	}
 	now := s.now()
-	due := false
-	if s.running && now.Sub(s.lastRead) >= s.idle {
-		s.ring, s.prev = nil, nil
-		due = true
+	woke := s.running && now.Sub(s.lastRead) >= s.idle
+	if woke {
+		s.resetLocked()
 	}
 	s.lastRead = now
 	starting := !s.running && !s.unsupported && s.ctx.Err() == nil
 	s.mu.Unlock()
-	if due || starting {
+	if woke || starting {
 		if err := s.sample(ctx); err != nil {
-			return nil, true, err
+			return true, err
 		}
 	}
 	s.mu.Lock()
@@ -194,19 +196,21 @@ func (s *Sampler) touch(ctx context.Context) ([]Sample, bool, error) {
 		s.wg.Add(1)
 		go s.run(s.ctx)
 	}
-	return append([]Sample(nil), s.ring...), true, nil
+	return true, nil
 }
 
 func (s *Sampler) run(ctx context.Context) {
 	defer s.wg.Done()
 	tick, stopTicker := s.ticker(s.interval)
 	defer stopTicker()
+	defer func() {
+		s.mu.Lock()
+		s.running = false
+		s.mu.Unlock()
+	}()
 	for {
 		select {
 		case <-ctx.Done():
-			s.mu.Lock()
-			s.running = false
-			s.mu.Unlock()
 			return
 		case <-tick:
 			if !s.sampleOrRest(ctx) {
@@ -220,7 +224,7 @@ func (s *Sampler) sampleOrRest(ctx context.Context) bool {
 	s.mu.Lock()
 	if s.now().Sub(s.lastRead) >= s.idle || s.unsupported {
 		s.running = false
-		s.ring, s.prev = nil, nil
+		s.resetLocked()
 		s.mu.Unlock()
 		return false
 	}
@@ -228,30 +232,40 @@ func (s *Sampler) sampleOrRest(ctx context.Context) bool {
 	err := s.sample(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err != nil || s.unsupported {
-		s.running = false
-		return false
-	}
-	return true
+	return err == nil && !s.unsupported
 }
 
 func (s *Sampler) sample(ctx context.Context) error {
-	_, err := s.readFlight.do(ctx, func() (struct{}, error) {
-		at := s.now()
-		r, err := s.read()
-		s.record(at, r, err)
-		return struct{}{}, nil
-	})
-	return err
+	s.mu.Lock()
+	want := s.gen
+	s.mu.Unlock()
+	for {
+		got, err := s.readFlight.do(ctx, func() (uint64, error) {
+			s.mu.Lock()
+			gen := s.gen
+			s.mu.Unlock()
+			at := s.now()
+			r, err := s.read()
+			s.record(gen, at, r, err)
+			return gen, nil
+		})
+		if err != nil || got >= want {
+			return err
+		}
+	}
 }
 
-func (s *Sampler) record(at time.Time, r Reading, err error) {
+func (s *Sampler) record(gen uint64, at time.Time, r Reading, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if errors.Is(err, ErrUnsupported) {
+		s.unsupported = true
+	}
+	if gen != s.gen {
+		return
+	}
+	s.failed = err != nil
 	if err != nil {
-		if errors.Is(err, ErrUnsupported) {
-			s.unsupported = true
-		}
 		s.prev = nil
 		return
 	}
@@ -274,6 +288,7 @@ func (s *Sampler) appendLocked(at time.Time, r Reading) {
 	if over := len(s.ring) - s.capacity; over > 0 {
 		s.ring = append([]Sample(nil), s.ring[over:]...)
 	}
+	s.ring = recent(s.ring, at.Add(-HistoryWindow))
 }
 
 type flight[T any] struct {

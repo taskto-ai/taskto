@@ -1,0 +1,182 @@
+package hostmetrics
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func TestAFailedSampleIsNotServedAsCurrentTheMomentItIsRecorded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakes()
+		s := f.sampler(240)
+		defer s.Start(t.Context())()
+		if _, err := s.Snapshot(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		f.advance(DefaultInterval)
+		f.tick <- f.clock()
+		synctest.Wait()
+		f.mu.Lock()
+		f.err = errors.New("proc read failed")
+		f.mu.Unlock()
+		f.advance(DefaultInterval)
+		f.tick <- f.clock()
+		synctest.Wait()
+		snap, err := s.Snapshot(t.Context())
+		if err != nil || !snap.HasDisk || len(snap.History) != 2 {
+			t.Fatalf("expected disk and the two successful samples as history, got %+v, error %v", snap, err)
+		}
+		if snap.HasLatest {
+			t.Fatalf("after a failed read, a sample %v old was served as current", f.clock().Sub(snap.Latest.At))
+		}
+	})
+}
+
+func TestAReadThatStartedBeforeTheIdleResetCannotSeedTheNextHistory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakes()
+		s := f.sampler(240)
+		defer s.Start(t.Context())()
+		if _, err := s.Snapshot(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		release := f.stall()
+		defer release()
+		f.advance(DefaultInterval)
+		f.tick <- f.clock()
+		synctest.Wait()
+		if f.readCount() != 2 {
+			t.Fatalf("expected a blocked periodic read, got %d reads", f.readCount())
+		}
+		f.advance(DefaultIdle)
+		wokeAt := f.clock()
+		type result struct {
+			snap Snapshot
+			err  error
+		}
+		done := make(chan result, 1)
+		go func() {
+			snap, err := s.Snapshot(t.Context())
+			done <- result{snap, err}
+		}()
+		synctest.Wait()
+		release()
+		wake := <-done
+		if wake.err != nil {
+			t.Fatal(wake.err)
+		}
+		if len(wake.snap.History) != 1 || wake.snap.History[0].At.Before(wokeAt) {
+			t.Fatalf("the first read after idle returned pre-idle history: woke at %v, got %+v", wokeAt, wake.snap.History)
+		}
+		f.advance(DefaultInterval)
+		f.tick <- f.clock()
+		synctest.Wait()
+		snap, err := s.Snapshot(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(snap.History) != 2 || snap.History[0].At.Before(wokeAt) {
+			t.Fatalf("the next read used a pre-idle point: %+v", snap.History)
+		}
+		if snap.Latest.NetRxPerSec != 100 {
+			t.Fatalf("the rate was computed across the idle gap: %+v", snap.Latest)
+		}
+	})
+}
+
+func TestConcurrentSnapshotsShareOneDiskRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakes()
+		s := f.sampler(10)
+		var reads atomic.Int32
+		hold := make(chan struct{})
+		defer close(hold)
+		s.disk = func(string) (Disk, error) {
+			reads.Add(1)
+			<-hold
+			return Disk{}, nil
+		}
+		defer s.Start(t.Context())()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{}, 3)
+		for range cap(done) {
+			go func() { _, _ = s.Snapshot(ctx); done <- struct{}{} }()
+		}
+		synctest.Wait()
+		if n := reads.Load(); n != 1 {
+			t.Fatalf("%d disk reads were outstanding, want one", n)
+		}
+		cancel()
+		synctest.Wait()
+		if n := len(done); n != cap(done) {
+			t.Fatalf("only %d of %d snapshots returned after cancellation", n, cap(done))
+		}
+	})
+}
+
+func TestAnHourPassingDuringTheDiskReadLeavesNoExpiredSample(t *testing.T) {
+	for _, tick := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := newFakes()
+			s := f.sampler(10)
+			defer s.Start(t.Context())()
+			if _, err := s.Snapshot(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			hold := make(chan struct{})
+			s.disk = func(string) (Disk, error) {
+				<-hold
+				return Disk{UsedBytes: 30, TotalBytes: 100}, nil
+			}
+			type result struct {
+				snap Snapshot
+				err  error
+			}
+			done := make(chan result, 1)
+			go func() {
+				snap, err := s.Snapshot(t.Context())
+				done <- result{snap, err}
+			}()
+			synctest.Wait()
+			f.advance(HistoryWindow + DefaultInterval)
+			if tick {
+				f.tick <- f.clock()
+				synctest.Wait()
+			}
+			close(hold)
+			got := <-done
+			if got.err != nil || !got.snap.HasDisk {
+				t.Fatalf("expected the disk, got %+v, error %v", got.snap, got.err)
+			}
+			if got.snap.HasLatest || len(got.snap.History) != 0 {
+				t.Fatalf("an expired sample survived the disk wait (tick %v): %+v", tick, got.snap)
+			}
+		})
+	}
+}
+
+func TestASampleOlderThanTheWindowIsDroppedWhenAnotherIsStored(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakes()
+		s := f.sampler(240)
+		s.idle = 24 * time.Hour
+		defer s.Start(t.Context())()
+		if _, err := s.Snapshot(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		f.advance(HistoryWindow + time.Minute)
+		f.tick <- f.clock()
+		synctest.Wait()
+		s.mu.Lock()
+		stored := len(s.ring)
+		s.mu.Unlock()
+		if stored != 1 {
+			t.Fatalf("the ring holds %d samples, want only the new one", stored)
+		}
+	})
+}

@@ -94,9 +94,10 @@ func (s Sources) host(ctx context.Context, v Viewer) (map[string]any, error) {
 		out["disk_percent"] = percent(snap.Disk.UsedBytes, snap.Disk.TotalBytes)
 	}
 	if len(snap.History) > 0 {
-		out["cpu_last_hour"] = lastHour(snap.History, line{"cpu", func(m minute) *float64 { return m.cpu }})
-		out["memory_last_hour"] = lastHour(snap.History, line{"memory", func(m minute) *float64 { return m.memory }})
-		out["network_last_hour"] = lastHour(snap.History, line{"rx", func(m minute) *float64 { return m.rx }}, line{"tx", func(m minute) *float64 { return m.tx }})
+		buckets := minutes(snap.History)
+		out["cpu_last_hour"] = lastHour(buckets, line{"cpu", func(m minute) *float64 { return m.cpu }})
+		out["memory_last_hour"] = lastHour(buckets, line{"memory", func(m minute) *float64 { return m.memory }})
+		out["network_last_hour"] = lastHour(buckets, line{"rx", func(m minute) *float64 { return m.rx }}, line{"tx", func(m minute) *float64 { return m.tx }})
 	}
 	return out, nil
 }
@@ -158,8 +159,7 @@ func minutes(history []hostmetrics.Sample) []minute {
 	return out
 }
 
-func lastHour(history []hostmetrics.Sample, lines ...line) map[string]any {
-	buckets := minutes(history)
+func lastHour(buckets []minute, lines ...line) map[string]any {
 	x := make([]map[string]any, 0, len(buckets))
 	for _, b := range buckets {
 		x = append(x, map[string]any{"key": b.key, "label": b.key})

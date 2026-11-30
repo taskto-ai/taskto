@@ -35,32 +35,20 @@ func ReadProc(dir string) (Reading, error) {
 	}
 	defer root.Close()
 	var r Reading
-	stat, err := readProcFile(root, "stat")
+	parse := func(name string, fn func(string) error) {
+		if err != nil {
+			return
+		}
+		var text string
+		if text, err = readProcFile(root, name); err == nil {
+			err = fn(text)
+		}
+	}
+	parse("stat", func(t string) (e error) { r.CPUBusy, r.CPUTotal, e = ParseStat(t); return })
+	parse("meminfo", func(t string) (e error) { r.MemTotal, r.MemAvailable, e = ParseMeminfo(t); return })
+	parse("loadavg", func(t string) (e error) { r.Load1, e = ParseLoad(t); return })
+	parse("net/dev", func(t string) (e error) { r.NetRxBytes, r.NetTxBytes, e = ParseNetDev(t); return })
 	if err != nil {
-		return Reading{}, err
-	}
-	if r.CPUBusy, r.CPUTotal, err = ParseStat(stat); err != nil {
-		return Reading{}, err
-	}
-	meminfo, err := readProcFile(root, "meminfo")
-	if err != nil {
-		return Reading{}, err
-	}
-	if r.MemTotal, r.MemAvailable, err = ParseMeminfo(meminfo); err != nil {
-		return Reading{}, err
-	}
-	loadavg, err := readProcFile(root, "loadavg")
-	if err != nil {
-		return Reading{}, err
-	}
-	if r.Load1, err = ParseLoad(loadavg); err != nil {
-		return Reading{}, err
-	}
-	netdev, err := readProcFile(root, "net/dev")
-	if err != nil {
-		return Reading{}, err
-	}
-	if r.NetRxBytes, r.NetTxBytes, err = ParseNetDev(netdev); err != nil {
 		return Reading{}, err
 	}
 	return r, nil
