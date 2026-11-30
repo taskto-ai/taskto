@@ -2078,12 +2078,13 @@ The same stream says who is here: after `ready`, a `presence` event `{"members":
 `{"user","name","color"}`), then `join` with one such member and `leave` with `{"user"}` as people
 come and go, and `cursor` events `{"user","x","y"}` with the pointers of the others, never your own.
 None of it is stored; [whiteboard.md](whiteboard.md#who-is-here-and-their-pointers) has the rules.
-These events carry no `seq` of the board and are not part of its order.
+These events carry no `seq` of the board and are not part of its order; on the stream, a `join` and a
+`cursor` have `seq` 0 (they are not numbered, so nobody sees a gap in the numbers they are sent).
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/cursor`
 
 Read access (a viewer may send it). `{"x":N,"y":N}`, both numbers within one million either way and
-nothing else (`400 invalid_json` for any other field or a missing one, `400 whiteboard_invalid` for
+nothing else (`400 invalid_json` for any other field, a missing one or anything after the object, `400 whiteboard_invalid` for
 a position outside the board), in at most 128 bytes. Replies `204`. The position goes as a `cursor`
 event to the other people on the board's live stream and is stored nowhere. If the sender has no
 open live stream on the board, nothing is sent and the reply is still `204`. More than 20 a second

@@ -12,8 +12,7 @@ const (
 	TypeJoin     = "join"
 	TypeLeave    = "leave"
 
-	MaxWhoBytes    = 256
-	MaxPresentList = 200
+	MaxWhoBytes = 512
 )
 
 func (h *Hub) announce(s *subscriber) {
@@ -70,7 +69,6 @@ func (h *Hub) presentList(ts *topicState) json.RawMessage {
 		users = append(users, u)
 	}
 	slices.Sort(users)
-	users = users[:min(len(users), MaxPresentList)]
 	var out bytes.Buffer
 	out.WriteString(`{"members":[`)
 	for i, u := range users {

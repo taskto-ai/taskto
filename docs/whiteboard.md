@@ -96,11 +96,13 @@ access again before it writes any event that carries data, and ends when access 
   the board, the session ending, access being lost, a connection that closed, or a stream that
   fell too far behind and was cut. `color` is one of the label colour roles, the same for a
   person on every board (a stable hash of their id); `name` is their display name, up to 60
-  characters, and is the only free text presence or pointers carry.
+  characters (all of them: the list's per-person limit, 512 bytes, fits 60 characters of any kind),
+  and is the only free text presence or pointers carry. The list names everyone on the board, however
+  many, so a person missing from it has left.
 - **Pointers.** `POST …/whiteboards/{path}/cursor` with `{"x":…,"y":…}` in board coordinates
   (within the same one million as shapes) is a `cursor` event `{"user":1,"x":…,"y":…}` for everyone
-  here except the sender, on all of the sender's streams. It is not stored, not numbered into the
-  board's `seq`, and not saved in a snapshot. A reader may send them (a viewer is on the board
+  here except the sender, on all of the sender's streams. It is not stored, not numbered (its stream
+  `seq` is 0, as a `join`'s is, so no one sees a gap), and not saved in a snapshot. A reader may send them (a viewer is on the board
   too). A pointer from a person with no open, announced stream is answered `204` and sent to no
   one, so a pointer that was in flight when someone left does not bring them back.
 - **Limit.** 20 pointer positions per person per second (`429 whiteboard_cursor_rate_limited`

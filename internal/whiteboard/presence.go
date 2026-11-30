@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -41,17 +42,21 @@ type Who struct {
 }
 
 func whoIs(u auth.User) json.RawMessage {
+	return whoWithin(u, live.MaxWhoBytes)
+}
+
+func whoWithin(u auth.User, limit int) json.RawMessage {
 	sum := fnv.New32a()
 	_ = binary.Write(sum, binary.BigEndian, u.ID)
-	name := u.Name
-	if utf8.RuneCountInString(name) > maxNameRunes {
-		name = string([]rune(name)[:maxNameRunes])
+	color := shapes.ColorAt(sum.Sum32())
+	name := []rune(u.Name)[:min(utf8.RuneCountInString(u.Name), maxNameRunes)]
+	for {
+		raw, _ := json.Marshal(Who{User: u.ID, Name: string(name), Color: color})
+		if len(raw) <= limit || len(name) == 0 {
+			return raw
+		}
+		name = name[:len(name)-1]
 	}
-	raw, _ := json.Marshal(Who{User: u.ID, Name: name, Color: shapes.ColorAt(sum.Sum32())})
-	if len(raw) > live.MaxWhoBytes {
-		raw, _ = json.Marshal(Who{User: u.ID, Color: shapes.ColorAt(sum.Sum32())})
-	}
-	return raw
 }
 
 func (s *Service) boardTopic(r *http.Request, sp access.Space, path string) (live.Topic, bool, error) {
@@ -80,6 +85,10 @@ func (s *Service) handleCursor(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCursorBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil || req.X == nil || req.Y == nil {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		return
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}

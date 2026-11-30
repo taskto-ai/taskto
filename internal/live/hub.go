@@ -169,8 +169,11 @@ func (h *Hub) PublishExcept(topic Topic, typ string, data json.RawMessage, excep
 }
 
 func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except int64) int64 {
-	ts.seq++
-	ev := Event{Seq: ts.seq, Type: typ, Data: data}
+	ev := Event{Type: typ, Data: data}
+	if except == 0 {
+		ts.seq++
+		ev.Seq = ts.seq
+	}
 	var behind []*subscriber
 	for s := range ts.subs {
 		if except != 0 && s.user == except {
@@ -184,7 +187,7 @@ func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except in
 	}
 	for _, s := range behind {
 		if !s.detached {
-			h.overflow(s, ev.Seq)
+			h.overflow(s, ts.seq)
 		}
 	}
 	return ev.Seq

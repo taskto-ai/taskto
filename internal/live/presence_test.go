@@ -283,3 +283,50 @@ func TestPresentAnswersOnlyForAPersonWithAnAnnouncedStreamOnThatTopic(t *testing
 		t.Fatal("presence is not by topic and generation")
 	}
 }
+
+func TestAPersonWhoIsExcludedNeverSeesAGapInTheNumbersTheyAreSent(t *testing.T) {
+	g := newRig(t, Config{})
+	a := g.present("a", 1)
+	a.members()
+	b := g.present("b", 2)
+	b.members()
+	a.expect(TypeJoin, 2)
+	if _, err := g.hub.PublishExcept(room, "cursor", json.RawMessage(`{"user":2}`), 2); err != nil {
+		t.Fatal(err)
+	}
+	a.expect("cursor", 2)
+	g.publish(`{"m":"everyone"}`)
+	for name, s := range map[string]*stream{"the excluded person": b, "the one who saw it all": a} {
+		if ev := s.event(); ev.Type != "stroke" || ev.Seq != 1 {
+			t.Fatalf("%s: next event = %+v, want the first numbered event, seq 1: nothing they were not sent may use a number", name, ev)
+		}
+	}
+	g.publish(`{"m":"again"}`)
+	for name, s := range map[string]*stream{"the excluded person": b, "the one who saw it all": a} {
+		if ev := s.event(); ev.Seq != 2 {
+			t.Fatalf("%s: next event = %+v, want seq 2", name, ev)
+		}
+	}
+}
+
+func TestEveryoneOnATopicIsInTheListANewcomerGetsHoweverManyThereAre(t *testing.T) {
+	h := New(Config{Buffer: 1024})
+	const here = 250
+	for user := int64(1); user <= here; user++ {
+		presentSub(t, h, user)
+	}
+	newcomer := presentSub(t, h, here+1)
+	<-newcomer.ch
+	ev := <-newcomer.ch
+	var list struct {
+		Members []struct {
+			User int64 `json:"user"`
+		} `json:"members"`
+	}
+	if err := json.Unmarshal(ev.Data, &list); err != nil || ev.Type != TypePresence {
+		t.Fatalf("event = %+v, %v", ev, err)
+	}
+	if len(list.Members) != here+1 {
+		t.Fatalf("the newcomer was told of %d people, want all %d", len(list.Members), here+1)
+	}
+}

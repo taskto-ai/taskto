@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -300,4 +301,57 @@ func TestTheListAMemberGetsOnConnectNamesOnlyThePeopleHere(t *testing.T) {
 			t.Fatalf("member %v carries more or less than a person, a name and a colour role", m)
 		}
 	}
+}
+
+func (w *wbStack) rawCursor(cookie string, space int64, path, body string) int {
+	w.t.Helper()
+	r := httptest.NewRequest(http.MethodPost, w.route(space, path, "/cursor"), strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	sameOrigin(cookie)(r)
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	return rec.Code
+}
+
+func TestACursorWithAnythingAfterTheJSONValueIsRefusedAndSentToNoOne(t *testing.T) {
+	w := newWBStack(t)
+	w.create(w.bob.cookie, w.team, presenceBoard)
+	bobs := w.watch(w.bob.cookie, w.team, presenceBoard)
+	w.watch(w.alice.cookie, w.team, presenceBoard)
+	bobs.expectEvent(live.TypeJoin, w.alice.id)
+	for name, body := range map[string]string{
+		"a second value":    `{"x":1,"y":2} null`,
+		"a second object":   `{"x":1,"y":2}{"x":3,"y":4}`,
+		"text after":        `{"x":1,"y":2} nope`,
+		"a trailing number": `{"x":1,"y":2}1`,
+	} {
+		if code := w.rawCursor(w.alice.cookie, w.team, presenceBoard, body); code != http.StatusBadRequest {
+			t.Errorf("%s: cursor = %d, want 400", name, code)
+		}
+	}
+	if code := w.rawCursor(w.alice.cookie, w.team, presenceBoard, "{\"x\":1,\"y\":2}\n"); code != http.StatusNoContent {
+		t.Fatalf("a value followed by a newline = %d, want 204", code)
+	}
+	if data := bobs.expectEvent(whiteboard.EventCursor, w.alice.id); data["x"] != float64(1) {
+		t.Fatalf("the refused bodies reached the board: %v", data)
+	}
+	w.draw(w.alice.cookie, w.team, presenceBoard, "a")
+	bobs.expectOps()
+}
+
+func TestACursorBodyOverTheCapIsRefusedEvenWhenItIsValidJSON(t *testing.T) {
+	w := newWBStack(t)
+	w.create(w.bob.cookie, w.team, presenceBoard)
+	bobs := w.watch(w.bob.cookie, w.team, presenceBoard)
+	w.watch(w.alice.cookie, w.team, presenceBoard)
+	bobs.expectEvent(live.TypeJoin, w.alice.id)
+	padded := `{"x":1,` + strings.Repeat(" ", 200) + `"y":2}`
+	if len(padded) <= 128 || !json.Valid([]byte(padded)) {
+		t.Fatalf("the test body must be valid JSON over 128 bytes")
+	}
+	if code := w.rawCursor(w.alice.cookie, w.team, presenceBoard, padded); code != http.StatusBadRequest {
+		t.Fatalf("a %d byte body = %d, want 400", len(padded), code)
+	}
+	w.draw(w.alice.cookie, w.team, presenceBoard, "a")
+	bobs.expectOps()
 }
