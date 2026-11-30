@@ -4916,7 +4916,10 @@ person's language.
 
 The 32 KiB is the layout's own size: a layout of exactly 32 KiB is accepted, one byte more is
 `desk_invalid` with `too_large`. The request's body, which wraps the layout in `version` and
-`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`. A save by id
+`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`, except where the
+first problem the server reads in it comes before the limit (a complete trailing token such as `"x"`
+followed by whitespace past the limit is `400 invalid_json`; see the order of checks under
+[Named desks](#named-desks), which every desk route follows). A save by id
 answers with the desk its own write stored.
 
 ### Named desks
