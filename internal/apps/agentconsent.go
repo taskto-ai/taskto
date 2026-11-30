@@ -79,7 +79,10 @@ func readAgentConsent(ctx context.Context, q queryer, appID, userID int64) (AppA
 func (s *Service) grantAgentConsent(ctx context.Context, sp access.Space, a Actor, appID int64, b agentConsentBody) (AppAgentConsent, error) {
 	var out AppAgentConsent
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := s.recheckApp(ctx, a, sp.ID, appID); err != nil {
+		if _, err := s.appAccess(ctx, a, sp.ID, appID); err != nil {
+			return err
+		}
+		if err := s.recheck(ctx, a, sp.ID); err != nil {
 			return err
 		}
 		if err := checkConsentModel(sp, a.UserID, b); err != nil {

@@ -125,6 +125,7 @@ func TestAModelTheCallerMayNotUseIsRefusedAndNothingIsRecorded(t *testing.T) {
 		"a model name with a space":          {mine(c.alice, "own"), "two words", http.StatusBadRequest, "bad_request"},
 		"a model name with a control letter": {mine(c.alice, "own"), "a\x00b", http.StatusBadRequest, "bad_request"},
 		"a long provider":                    {strings.Repeat("a", 101), "small", http.StatusBadRequest, "bad_request"},
+		"a long model":                       {mine(c.alice, "own"), strings.Repeat("a", 201), http.StatusBadRequest, "bad_request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := c.grant(c.alice, tc.provider, tc.model)
@@ -157,6 +158,7 @@ func TestAPersonWhoCannotOpenTheAppCannotReadGrantOrRevoke(t *testing.T) {
 	for name, u := range map[string]*user{
 		"a member of another workspace":            c.stranger,
 		"a member of the space with no app role":   hidden,
+		"a viewer of the space with no app role":   c.bob,
 		"a member of the workspace outside spaces": c.e.join(c.owner, c.ws, "Outside"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -244,6 +246,49 @@ func TestAGrantAndARevokeAreAuditedAndARefusalIsNot(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
+}
+
+func (c *consentWorld) failAudits() {
+	c.e.t.Helper()
+	if _, err := c.e.db.Exec(`CREATE TRIGGER fail_consent_audit BEFORE INSERT ON audit_events WHEN NEW.action LIKE 'app_agent_consent_%'
+		BEGIN SELECT RAISE(ABORT, 'audit refused'); END`); err != nil {
+		c.e.t.Fatal(err)
+	}
+}
+
+func TestAConsentChangeAndItsAuditEventCommitTogether(t *testing.T) {
+	t.Run("a replacement grant", func(t *testing.T) {
+		c := newConsentWorld(t)
+		expect(t, c.grant(c.alice, mine(c.alice, "own"), "small"), http.StatusOK)
+		c.failAudits()
+		if rec := c.grant(c.alice, mine(c.alice, "own"), "big"); rec.Code == http.StatusOK {
+			t.Fatalf("a grant whose audit failed answered %d", rec.Code)
+		}
+		if got := c.get(c.alice); !got.Granted || got.ModelID != "small" {
+			t.Fatalf("consent after a failed audit = %+v, want the original", got)
+		}
+	})
+	t.Run("a first grant", func(t *testing.T) {
+		c := newConsentWorld(t)
+		c.failAudits()
+		if rec := c.grant(c.alice, mine(c.alice, "own"), "big"); rec.Code == http.StatusOK {
+			t.Fatalf("a grant whose audit failed answered %d", rec.Code)
+		}
+		if c.rows() != 0 {
+			t.Fatalf("a grant whose audit failed left %d rows", c.rows())
+		}
+	})
+	t.Run("a revoke", func(t *testing.T) {
+		c := newConsentWorld(t)
+		expect(t, c.grant(c.alice, mine(c.alice, "own"), "small"), http.StatusOK)
+		c.failAudits()
+		if rec := c.revoke(c.alice); rec.Code == http.StatusNoContent {
+			t.Fatalf("a revoke whose audit failed answered %d", rec.Code)
+		}
+		if got := c.get(c.alice); !got.Granted || got.ModelID != "small" {
+			t.Fatalf("consent after a failed audit = %+v, want the original", got)
+		}
+	})
 }
 
 func TestAGrantByAPersonWhoLostTheSpaceWhileItRanRecordsNothing(t *testing.T) {

@@ -4110,12 +4110,15 @@ app, a deleted app or a deleted account carries none over.
 caller's own: `{"granted", "provider", "model_id", "granted_at"}` (`granted` false, empty strings
 and `null` when there is none). `PUT` with `{"provider", "model_id"}` records or replaces it and
 answers the same; `DELETE` removes it (`204`, also when there was none). All three need a session (an
-access token gets `403 token_refused`, so an agent can't grant itself) and `404` to anyone who can't
-open the app. `PUT` also needs write access to the space, and a person who may open the app but not
-write may still `DELETE`.
+access token gets `403 token_refused`, so an agent can't grant itself) and the same `404` on all three
+methods to anyone who can't open the app, whatever their role in the space. `PUT` also needs write
+access to the space (`403 space_read_only`, or `space_archived`, for a person who may open the app but
+not write), and that person may still `DELETE`.
 
-The model must be one the caller may use: `400 model_unknown` for another person's provider, another
-workspace's or a malformed name, and `400 app_agent_model_cli` for a CLI login's provider (`cli-claude`,
+The model must be one the caller may use: `400 bad_request` for a malformed name (a `provider` or
+`model_id` that is empty, has whitespace or control characters, or is over 100 and 200 characters
+long), `400 model_unknown` for a provider of another person or another workspace, and
+`400 app_agent_model_cli` for a CLI login's provider (`cli-claude`,
 `cli-codex`, `cli-grok`), since a subscription login is for one person's own use and a CLI turn
 needs someone to answer its permission prompts. A grant and a revoke that removed a row record
 `app_agent_consent_granted` and `app_agent_consent_revoked` ([audit](audit.md)); a refused request
