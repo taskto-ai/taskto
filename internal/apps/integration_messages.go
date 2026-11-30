@@ -17,6 +17,7 @@ import (
 )
 
 var errNoMessageHandler = errors.New("the app declares no handler for this message")
+var errChannelExcluded = errors.New("the message's channel is not one of the field's options")
 
 func (s *Service) MessageTargets(ctx context.Context, workspaceID, integrationID int64) ([]inbound.Target, error) {
 	rows, err := s.db.QueryContext(ctx, `
@@ -122,10 +123,15 @@ func (s *Service) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Re
 	var se *settleError
 	switch {
 	case errors.Is(err, ErrFull):
-		if nerr := s.notifyMessageFull(ctx, w); nerr != nil {
+		if nerr := s.notifyMessage(ctx, w, "full"); nerr != nil {
 			return inbound.Result{}, nerr
 		}
 		return inbound.Result{}, &inbound.Terminal{Code: string(apierr.CodeIntegrationMessageAppFull)}
+	case errors.Is(err, errChannelExcluded):
+		if nerr := s.notifyMessage(ctx, w, "channel"); nerr != nil {
+			return inbound.Result{}, nerr
+		}
+		return inbound.Result{}, inbound.ErrRefused
 	case errors.As(err, &se):
 		return inbound.Result{}, se.err
 	case errors.Is(err, inbound.ErrRefused), errors.Is(err, ErrNotFound), errors.Is(err, ErrOffline),
@@ -183,6 +189,9 @@ func messageValue(f Field, set ContractSet, w inbound.Write) (any, bool, error) 
 	m := w.Message
 	switch set.From {
 	case SourceChannel:
+		if f.Type == TypeChoice && m.Channel != "" && !slices.Contains(f.Options, m.Channel) {
+			return nil, false, errChannelExcluded
+		}
 		return m.Channel, m.Channel != "", nil
 	case SourceFromAddress:
 		return m.FromAddress, m.FromAddress != "", nil
@@ -224,7 +233,7 @@ func cutRunes(s string, max int) string {
 	return s[:i]
 }
 
-func (s *Service) notifyMessageFull(ctx context.Context, w inbound.Write) error {
+func (s *Service) notifyMessage(ctx context.Context, w inbound.Write, why string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT user_id FROM memberships WHERE workspace_id = ? AND role = 'admin'`, w.WorkspaceID)
 		if err != nil {
@@ -242,9 +251,9 @@ func (s *Service) notifyMessageFull(ctx context.Context, w inbound.Write) error 
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
-		key := fmt.Sprintf("message:%d:%d", w.MessageID, w.AppID)
+		key := fmt.Sprintf("message:%s:%d:%d", why, w.MessageID, w.AppID)
 		if w.MessageID == 0 {
-			key = "message:" + w.Message.ProviderID + ":" + strconv.FormatInt(w.AppID, 10)
+			key = "message:" + why + ":" + w.Message.ProviderID + ":" + strconv.FormatInt(w.AppID, 10)
 		}
 		for _, id := range admins {
 			if err := notifications.Add(ctx, tx, notifications.Notice{

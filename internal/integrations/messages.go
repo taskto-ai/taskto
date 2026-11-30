@@ -247,6 +247,7 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 		return false, err
 	}
 	wrote, refused := false, false
+	failed := ""
 	for i, target := range targets {
 		w := inbound.Write{
 			WorkspaceID: m.workspace, IntegrationID: m.integration, AppID: target.AppID, Slot: target.Slot,
@@ -256,7 +257,7 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 		w.Done = func(ctx context.Context, tx *sql.Tx, _ inbound.Result) error {
 			var held bool
 			var err error
-			if last {
+			if last && failed == "" {
 				held, err = s.store.endMessage(ctx, tx, m.id, m.lease, EventApplied, "", s.store.stamp(s.now()))
 			} else {
 				held, err = s.store.holdMessage(ctx, tx, m.id, m.lease)
@@ -267,7 +268,7 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 			if !held {
 				return errMessageLeaseLost
 			}
-			settled = last
+			settled = last && failed == ""
 			return nil
 		}
 		res, err := sink.writer.WriteMessage(ctx, w)
@@ -276,12 +277,15 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 		case errors.Is(err, inbound.ErrRefused):
 			refused = true
 		case errors.As(err, &term) && term.Code != "":
-			return false, Fail(apierr.Code(term.Code))
+			failed = term.Code
 		case err != nil:
 			return false, err
 		case res.Written:
 			wrote = true
 		}
+	}
+	if failed != "" {
+		return false, Fail(apierr.Code(failed))
 	}
 	switch {
 	case wrote || settled:

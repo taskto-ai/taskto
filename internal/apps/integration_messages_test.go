@@ -236,6 +236,22 @@ func TestAFullAppFailsTheMessageAndTellsTheAdmins(t *testing.T) {
 	}
 }
 
+func TestAChannelTheFieldCannotStoreIsRefusedAndTheAdminsAreTold(t *testing.T) {
+	b := newBox(t, func(i *inv) access.Space { return i.shared })
+	msg := b.message("m-ig", "hello")
+	msg.Channel = inbound.ChannelInstagram
+	_, err := b.e.s.WriteMessage(context.Background(), inbound.Write{
+		WorkspaceID: b.ws, IntegrationID: b.stripe, AppID: b.app.ID, Slot: "inbox",
+		MessageID: 9, Message: msg, ReceivedAt: msg.OccurredAt,
+	})
+	if !errors.Is(err, inbound.ErrRefused) || b.rows() != 0 {
+		t.Fatalf("channel = %v, rows %d", err, b.rows())
+	}
+	if n := b.count(`SELECT count(*) FROM notifications WHERE kind = ? AND user_id = ?`, "integration_event", b.owner.id); n != 1 {
+		t.Fatalf("admins told = %d", n)
+	}
+}
+
 func TestAMessageStaysInsideItsWorkspaceAndPrivateSpace(t *testing.T) {
 	b := newBox(t, func(i *inv) access.Space { return i.shared })
 	res, err := b.write("m-1", "hello")
