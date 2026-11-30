@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { besideHandler, type Opener, useBesideAvailable } from './desk/open'
+import { isRoutePath } from './routePath'
 
 const listeners = new Set<() => void>()
 
@@ -283,7 +284,7 @@ export function inAppPath(href: string, workspace: number): string | null {
     return null
   }
   if (url.origin !== window.location.origin) return null
-  return parseRoute(url.pathname)?.workspace === workspace ? url.pathname : null
+  return isRoutePath(url.pathname, workspace) ? url.pathname : null
 }
 
 export function usePlaceTitle(title: string | null) {

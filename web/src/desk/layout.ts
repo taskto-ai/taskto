@@ -1,4 +1,4 @@
-import { parseRoute } from '../router'
+import { isRoutePath } from '../routePath'
 
 export const MAX_GROUPS = 6
 export const MAX_TABS = 60
@@ -72,7 +72,7 @@ function violation(l: Layout): Reason | null {
         seen.add(key)
       }
       if (!n.tabs.some((x) => x.id === n.active)) return 'active'
-      return n.tabs.some((x) => parseRoute(x.path) === null) ? 'invalid_path' : null
+      return n.tabs.some((x) => !isRoutePath(stored(x.path))) ? 'invalid_path' : null
     }
     if (n.children.length < MIN_CHILDREN || n.children.length > MAX_CHILDREN || n.sizes.length !== n.children.length) {
       return 'invalid_split'
@@ -96,8 +96,7 @@ export function readLayout(raw: unknown, workspace: number): Layout | null {
   try {
     const layout = raw as Layout
     if (layout.v !== 1 || violation(layout) !== null) return null
-    const own = `/w/${workspace}/`
-    return groupsOf(layout).every((g) => g.tabs.every((x) => x.path.startsWith(own))) ? layout : null
+    return groupsOf(layout).every((g) => g.tabs.every((x) => isRoutePath(x.path, workspace))) ? layout : null
   } catch {
     return null
   }
@@ -118,10 +117,10 @@ function freshIds(l: Layout, count: number): string[] {
 
 const MAX_PATH_BYTES = 512
 
-export const storable = (l: Layout): Layout =>
-  JSON.parse(JSON.stringify(l), (k, v) =>
-    k === 'path' && new TextEncoder().encode(v).length > MAX_PATH_BYTES ? v.split('/').slice(0, 4).join('/') : v,
-  )
+const stored = (path: string): string =>
+  new TextEncoder().encode(path).length > MAX_PATH_BYTES ? path.split('/').slice(0, 4).join('/') : path
+
+export const storable = (l: Layout): Layout => JSON.parse(JSON.stringify(l), (k, v) => (k === 'path' ? stored(v) : v))
 
 function newGroup(l: Layout, path: string): GroupNode {
   const [group, tab] = freshIds(l, 2)
