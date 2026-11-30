@@ -29,7 +29,11 @@ Only the text of the one reply the person asked to hear. The request names a con
 an entry and the message's place in it, never text: the server reads the reply itself, for
 the person who asked, and only if that person can read the conversation at that moment (its
 owner, or a member it is shared with). It checks again after the engine answers, and sends
-no audio if access ended or the reply changed meanwhile. Only the agent's own words are read,
+no audio if access ended or the reply changed meanwhile. The settings are read again just
+before the engine is called and compared in full (engine, endpoint, model, voice, key) with
+what the engine was built from: if an admin changed them, nothing is sent to the old endpoint,
+and the answer is `speech_off` (or `speech_local_off`) when speech is now off, otherwise
+`409` `speech_settings_changed`. Only the agent's own words are read,
 never a tool's output.
 
 The text is made plain first: Markdown marks are dropped, links and images keep their words,
@@ -39,7 +43,7 @@ replies in pieces is a later change.
 
 ## Limits
 
-One synthesis per person at a time, at most 4 on the server at once, and 60 seconds for each.
+One synthesis per person at a time, at most 4 on the server at once, and 60 seconds for each (the API call's own limit and the whole synthesis's).
 More is answered `429` (`speech_busy`, `speech_server_busy`).
 
 ## The key

@@ -1,6 +1,7 @@
 package speech
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -23,6 +24,11 @@ type settings struct {
 	voice          string
 	sealed         []byte
 	updatedAt      string
+}
+
+func (a settings) same(b settings) bool {
+	return a.engine == b.engine && a.baseURL == b.baseURL && a.model == b.model && a.voice == b.voice &&
+		bytes.Equal(a.sealed, b.sealed) && (a.sealed == nil) == (b.sealed == nil)
 }
 
 func defaults() settings {

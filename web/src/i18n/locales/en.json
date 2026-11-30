@@ -1228,6 +1228,7 @@
     "speech_reply_not_found": "There is no text of that reply to read aloud.",
     "speech_reply_too_long": "That reply is too long to read aloud.",
     "speech_reply_changed": "The reply changed while it was being made into speech. Try again.",
+    "speech_settings_changed": "The spoken-reply settings changed while the reply was being made into speech. Try again.",
     "speech_busy": "A reply is already being read to you. Wait for it to finish.",
     "speech_server_busy": "The server is making too many replies into speech at once. Try again in a moment.",
     "speech_failed": "The text-to-speech engine failed. The server's log has the details.",

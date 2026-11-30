@@ -3,6 +3,7 @@ package speech
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -55,6 +56,42 @@ func (e apiEngine) Speak(ctx context.Context, text string, opts Options) (Audio,
 }
 
 func isWAV(b []byte) bool {
-	return len(b) > 44 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WAVE" &&
-		bytes.Contains(b[12:], []byte("fmt ")) && bytes.Contains(b[12:], []byte("data"))
+	if len(b) < 12 || string(b[0:4]) != "RIFF" || string(b[8:12]) != "WAVE" {
+		return false
+	}
+	end := uint64(binary.LittleEndian.Uint32(b[4:8])) + 8
+	if end < 12 || end > uint64(len(b)) {
+		return false
+	}
+	rest := b[12:end]
+	var haveFormat, haveData bool
+	for len(rest) > 0 {
+		if len(rest) < 8 {
+			return false
+		}
+		id, size := string(rest[0:4]), uint64(binary.LittleEndian.Uint32(rest[4:8]))
+		rest = rest[8:]
+		if size > uint64(len(rest)) {
+			return false
+		}
+		switch id {
+		case "fmt ":
+			if haveFormat || !validFormat(rest[:size]) {
+				return false
+			}
+			haveFormat = true
+		case "data":
+			if !haveFormat || size == 0 {
+				return false
+			}
+			haveData = true
+		}
+		rest = rest[min(size+size&1, uint64(len(rest))):]
+	}
+	return haveData
+}
+
+func validFormat(c []byte) bool {
+	return len(c) >= 16 && binary.LittleEndian.Uint16(c[0:2]) != 0 &&
+		binary.LittleEndian.Uint16(c[2:4]) != 0 && binary.LittleEndian.Uint32(c[4:8]) != 0
 }

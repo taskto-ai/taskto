@@ -299,7 +299,13 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), speakTimeout)
+	if s.beforeCall != nil {
+		s.beforeCall()
+	}
+	if !s.settingsStillHold(r.Context(), w, r, m.WorkspaceID, st) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), s.deadline)
 	defer cancel()
 	audio, err := engine.Speak(ctx, text, Options{Language: language})
 	if err != nil {
@@ -330,6 +336,27 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "audio/wav")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(audio.Bytes)
+}
+
+func (s *Service) settingsStillHold(ctx context.Context, w http.ResponseWriter, r *http.Request, workspaceID int64, built settings) bool {
+	current, err := s.load(ctx, workspaceID)
+	if err != nil {
+		serverError(w, r, err)
+		return false
+	}
+	if built.same(current) {
+		return true
+	}
+	if _, _, err := s.engine(workspaceID, current); err != nil {
+		if un, ok := unavailable(err); ok {
+			apierr.Write(w, http.StatusServiceUnavailable, un.Code, un.Reason)
+			return false
+		}
+		serverError(w, r, err)
+		return false
+	}
+	apierr.Write(w, http.StatusConflict, apierr.CodeSpeechSettingsChanged, "the spoken-reply settings changed while the reply was being made into speech: try again")
+	return false
 }
 
 const maxRequest = 4 << 10

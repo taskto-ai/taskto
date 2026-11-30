@@ -1,6 +1,8 @@
 package speech
 
 import (
+	"encoding/binary"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -44,5 +46,67 @@ func TestTheAPIEngineSendsNoKeyHeaderWithoutAKey(t *testing.T) {
 	engine := apiEngine{client: egress.Policy{}.Client(speakTimeout), baseURL: f.URL + "/v1", model: "m", voice: "alloy"}
 	if _, err := engine.Speak(ctx, "hello", Options{}); err != nil || f.auth[0] != "" {
 		t.Fatalf("err = %v, auth = %q", err, f.auth[0])
+	}
+}
+
+func riff(chunks ...[]byte) []byte {
+	var body []byte
+	for _, c := range chunks {
+		body = append(body, c...)
+	}
+	out := append([]byte("RIFF\x00\x00\x00\x00WAVE"), body...)
+	binary.LittleEndian.PutUint32(out[4:8], uint32(len(out[8:])&math.MaxUint32))
+	return out
+}
+
+func chunk(id string, size uint32, body []byte) []byte {
+	out := append([]byte(id), 0, 0, 0, 0)
+	binary.LittleEndian.PutUint32(out[4:8], size)
+	return append(out, body...)
+}
+
+func format() []byte {
+	b := make([]byte, 16)
+	binary.LittleEndian.PutUint16(b[0:2], 1)
+	binary.LittleEndian.PutUint16(b[2:4], 1)
+	binary.LittleEndian.PutUint32(b[4:8], 22050)
+	return b
+}
+
+func TestOnlyWellFormedRIFFChunksAreWAV(t *testing.T) {
+	good := riff(chunk("fmt ", 16, format()), chunk("data", 4, make([]byte, 4)))
+	if !isWAV(good) || !isWAV(wav(10)) {
+		t.Fatal("a well-formed WAV was refused")
+	}
+	if odd := riff(chunk("fmt ", 16, format()), chunk("LIST", 1, []byte{1, 0}), chunk("data", 4, make([]byte, 4))); !isWAV(odd) {
+		t.Fatal("a WAV with an odd-sized chunk and its pad byte was refused")
+	}
+
+	magic := make([]byte, 60)
+	copy(magic[0:], "RIFF")
+	copy(magic[8:], "WAVE")
+	copy(magic[12:], "fmt ")
+	copy(magic[40:], "data")
+
+	truncated := good[:len(good)-1]
+	shortData := riff(chunk("fmt ", 16, format()), chunk("data", 400, make([]byte, 4)))
+	cases := map[string][]byte{
+		"only the magic and the chunk names": magic,
+		"a truncated file":                   truncated,
+		"a data chunk longer than the file":  shortData,
+		"a RIFF size past the file":          append(append([]byte{}, good[:4]...), append([]byte{0xff, 0xff, 0xff, 0x7f}, good[8:]...)...),
+		"data before fmt":                    riff(chunk("data", 4, make([]byte, 4)), chunk("fmt ", 16, format())),
+		"no data":                            riff(chunk("fmt ", 16, format())),
+		"no fmt":                             riff(chunk("data", 4, make([]byte, 4))),
+		"an empty data chunk":                riff(chunk("fmt ", 16, format()), chunk("data", 0, nil)),
+		"a short fmt":                        riff(chunk("fmt ", 8, make([]byte, 8)), chunk("data", 4, make([]byte, 4))),
+		"a zero sample rate":                 riff(chunk("fmt ", 16, make([]byte, 16)), chunk("data", 4, make([]byte, 4))),
+		"a half chunk header at the end":     riff(chunk("fmt ", 16, format()), chunk("data", 4, make([]byte, 4)), []byte("LIS")),
+		"two fmt chunks":                     riff(chunk("fmt ", 16, format()), chunk("fmt ", 16, format()), chunk("data", 4, make([]byte, 4))),
+	}
+	for name, b := range cases {
+		if isWAV(b) {
+			t.Errorf("%s was accepted as WAV", name)
+		}
 	}
 }

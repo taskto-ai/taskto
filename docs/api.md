@@ -5381,7 +5381,8 @@ of a message's key in the web app, `34.0`); `language` is optional and defaults 
 own. The answer is `200 audio/wav`. Errors: `404` `conversation_not_found` (not
 yours to read, or in another workspace), `404` `speech_reply_not_found` (not an agent reply
 with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
-reply changed while the voice was made), `429` `speech_busy` (one per person) or
+reply changed while the voice was made) or `speech_settings_changed` (an admin changed the
+settings after the engine was chosen: nothing was sent to the old endpoint), `429` `speech_busy` (one per person) or
 `speech_server_busy` (4 at once), `503` `speech_off`, `speech_local_off` or `agent_off`,
 `502` `speech_failed` or `egress_refused`, `504` `speech_timeout`.
 

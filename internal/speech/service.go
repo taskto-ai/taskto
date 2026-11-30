@@ -24,11 +24,13 @@ type Replies interface {
 }
 
 type Config struct {
-	DB      *sql.DB
-	Key     *serverkey.Key
-	Egress  egress.Policy
-	Replies Replies
-	Local   Engine
+	DB               *sql.DB
+	Key              *serverkey.Key
+	Egress           egress.Policy
+	Replies          Replies
+	Local            Engine
+	ClientTimeout    time.Duration
+	SynthesisTimeout time.Duration
 }
 
 type Service struct {
@@ -39,6 +41,8 @@ type Service struct {
 	replies    Replies
 	local      Engine
 	busy       chan struct{}
+	deadline   time.Duration
+	beforeCall func()
 	settingsMu sync.Mutex
 	users      sync.Map
 	resolve    egress.Resolver
@@ -46,9 +50,15 @@ type Service struct {
 }
 
 func New(o Config) *Service {
+	if o.ClientTimeout <= 0 {
+		o.ClientTimeout = speakTimeout
+	}
+	if o.SynthesisTimeout <= 0 {
+		o.SynthesisTimeout = speakTimeout
+	}
 	return &Service{
 		db: o.DB, key: o.Key, egress: o.Egress, replies: o.Replies, local: o.Local,
-		client: o.Egress.Client(speakTimeout), busy: make(chan struct{}, maxInFlight),
+		client: o.Egress.Client(o.ClientTimeout), busy: make(chan struct{}, maxInFlight), deadline: o.SynthesisTimeout,
 	}
 }
 

@@ -337,6 +337,7 @@ const (
 	CodeSpeechReplyNotFound         Code = "speech_reply_not_found"
 	CodeSpeechReplyTooLong          Code = "speech_reply_too_long"
 	CodeSpeechReplyChanged          Code = "speech_reply_changed"
+	CodeSpeechSettingsChanged       Code = "speech_settings_changed"
 	CodeSpeechBusy                  Code = "speech_busy"
 	CodeSpeechServerBusy            Code = "speech_server_busy"
 	CodeSpeechFailed                Code = "speech_failed"

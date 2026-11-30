@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -616,25 +617,153 @@ func TestAReplyOverTheLimitIsRefusedBeforeAnyEngineSeesIt(t *testing.T) {
 	}
 }
 
+type signalReader struct {
+	r     io.Reader
+	first chan struct{}
+	once  sync.Once
+}
+
+func (s *signalReader) Read(p []byte) (int, error) {
+	s.once.Do(func() { close(s.first) })
+	return s.r.Read(p)
+}
+
 func TestAStalledRequestBodyHoldsNoSynthesisSlot(t *testing.T) {
-	local := &fakeLocal{}
-	e := newEnv(t, egress.Policy{}, func(c *Config) { c.Local = local })
+	e := newEnv(t, egress.Policy{}, func(c *Config) { c.Local = &fakeLocal{} })
 	owner, ws := e.setup()
-	e.replies.allow(1, owner.id, true)
-	pr, pw := io.Pipe()
-	t.Cleanup(func() { _ = pw.Close() })
-	stalled := httptest.NewRequest(http.MethodPost, route(ws, "synthesis"), pr)
-	stalled.Header.Set("Content-Type", "application/json")
-	stalled.Header.Set("Sec-Fetch-Site", "same-origin")
-	stalled.AddCookie(owner.cookie)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		e.h.ServeHTTP(httptest.NewRecorder(), stalled)
-	}()
-	for range 4 {
-		expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), ask(1)), http.StatusOK)
+	users := []*client{owner}
+	for _, n := range []string{"a", "b", "c", "d", "e"} {
+		users = append(users, e.join(owner, ws, n))
 	}
-	_ = pw.Close()
-	<-done
+	for _, u := range users {
+		e.replies.allow(1, u.id, true)
+	}
+	var wg sync.WaitGroup
+	var stalledBodies []*io.PipeWriter
+	for _, u := range users[:4] {
+		pr, pw := io.Pipe()
+		stalledBodies = append(stalledBodies, pw)
+		t.Cleanup(func() { _ = pw.Close() })
+		body := &signalReader{r: pr, first: make(chan struct{})}
+		stalled := httptest.NewRequest(http.MethodPost, route(ws, "synthesis"), body)
+		stalled.Header.Set("Content-Type", "application/json")
+		stalled.Header.Set("Sec-Fetch-Site", "same-origin")
+		stalled.AddCookie(u.cookie)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e.h.ServeHTTP(httptest.NewRecorder(), stalled)
+		}()
+		<-body.first
+	}
+	for _, u := range []*client{users[0], users[4], users[5], users[0]} {
+		expect(t, u.do(http.MethodPost, route(ws, "synthesis"), ask(1)), http.StatusOK)
+	}
+	for _, pw := range stalledBodies {
+		_ = pw.Close()
+	}
+	wg.Wait()
+}
+
+func TestASynthesisThatNeverAnswersEndsAndFreesItsSlot(t *testing.T) {
+	cases := []struct {
+		name   string
+		config func(*Config)
+	}{
+		{"the API client's own timeout", func(c *Config) {
+			c.ClientTimeout, c.SynthesisTimeout = 150*time.Millisecond, time.Hour
+		}},
+		{"the whole synthesis's deadline", func(c *Config) {
+			c.ClientTimeout, c.SynthesisTimeout = time.Hour, 150*time.Millisecond
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, egress.Policy{}, c.config)
+			owner, ws := e.setup()
+			e.replies.allow(1, owner.id, true)
+			e.useAPI(owner, ws)
+			e.api.hold = make(chan struct{})
+			var release sync.Once
+			letGo := func() { release.Do(func() { close(e.api.hold) }) }
+			t.Cleanup(letGo)
+			answered := make(chan *httptest.ResponseRecorder, 1)
+			go func() { answered <- owner.do(http.MethodPost, route(ws, "synthesis"), ask(1)) }()
+			select {
+			case rec := <-answered:
+				expect(t, rec, http.StatusGatewayTimeout)
+				if codeOf(t, rec) != apierr.CodeSpeechTimeout {
+					t.Fatalf("code = %s", codeOf(t, rec))
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("a synthesis that was never answered did not end")
+			}
+			if n := len(e.svc.busy); n != 0 {
+				t.Fatalf("%d server slots are still held", n)
+			}
+			if !e.svc.claim(owner.id) {
+				t.Fatal("the person's slot is still held")
+			}
+			e.svc.release(owner.id)
+			letGo()
+		})
+	}
+}
+
+func TestSettingsChangedBeforeTheCallSendNothingToTheOldEndpoint(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(e *env, owner *client, ws int64, other *fakeAPI) map[string]any
+		status int
+		code   apierr.Code
+	}{
+		{"turned off", func(*env, *client, int64, *fakeAPI) map[string]any { return map[string]any{"engine": "off"} },
+			http.StatusServiceUnavailable, apierr.CodeSpeechOff},
+		{"another endpoint", func(_ *env, _ *client, _ int64, other *fakeAPI) map[string]any {
+			return map[string]any{"api": map[string]any{"base_url": other.URL + "/v1", "api_key": fakeKey}}
+		}, http.StatusConflict, apierr.CodeSpeechSettingsChanged},
+		{"another path on the same host", func(e *env, _ *client, _ int64, _ *fakeAPI) map[string]any {
+			return map[string]any{"api": map[string]any{"base_url": e.api.URL + "/v2"}}
+		}, http.StatusConflict, apierr.CodeSpeechSettingsChanged},
+		{"another model", func(*env, *client, int64, *fakeAPI) map[string]any {
+			return map[string]any{"api": map[string]any{"model": "tts-other"}}
+		}, http.StatusConflict, apierr.CodeSpeechSettingsChanged},
+		{"another voice", func(*env, *client, int64, *fakeAPI) map[string]any {
+			return map[string]any{"api": map[string]any{"voice": "echo"}}
+		}, http.StatusConflict, apierr.CodeSpeechSettingsChanged},
+		{"another key", func(*env, *client, int64, *fakeAPI) map[string]any {
+			return map[string]any{"api": map[string]any{"api_key": "another-fake-key"}}
+		}, http.StatusConflict, apierr.CodeSpeechSettingsChanged},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, egress.Policy{})
+			owner, ws := e.setup()
+			e.replies.allow(1, owner.id, true)
+			e.useAPI(owner, ws)
+			other := newFakeAPI(t)
+			changed := false
+			e.svc.beforeCall = func() {
+				if changed {
+					return
+				}
+				changed = true
+				expect(t, owner.do(http.MethodPatch, route(ws, ""), c.change(e, owner, ws, other)), http.StatusOK)
+			}
+			rec := owner.do(http.MethodPost, route(ws, "synthesis"), ask(1))
+			expect(t, rec, c.status)
+			if codeOf(t, rec) != c.code {
+				t.Fatalf("code = %s", codeOf(t, rec))
+			}
+			if e.api.calls() != 0 || other.calls() != 0 {
+				t.Fatalf("the old endpoint got %d requests and the new one %d", e.api.calls(), other.calls())
+			}
+			if !changed {
+				t.Fatal("the setting was never changed")
+			}
+			if len(e.svc.busy) != 0 {
+				t.Fatal("a server slot is still held")
+			}
+		})
+	}
 }
