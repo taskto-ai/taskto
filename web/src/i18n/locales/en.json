@@ -1144,6 +1144,8 @@
     "provider_model_invalid": "Each model ID needs 1 to {max} printable characters.",
     "too_many_providers": "You can have at most {max} provider accounts here: remove one first.",
     "integration_not_found": "Integration not found.",
+    "integration_connection_not_found": "This connection doesn't exist.",
+    "integration_connection_expired": "The provider no longer accepts this connection: connect the account again.",
     "integration_name_invalid": "The name needs 1 to {max} characters: lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
     "integration_name_taken": "An integration with this name already exists.",
     "integration_display_name_invalid": "The display name can have up to {max} printable characters.",

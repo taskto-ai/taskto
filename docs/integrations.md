@@ -397,7 +397,7 @@ validated in Go.
 Some providers (a file store, a mailbox) can only be reached with OAuth. The admin registers the
 workspace's OAuth client for such a provider once, as an integration of a kind that isn't
 `payments`; each person will then connect their own account to it, so that what they see through
-TaskTo is what that account may see. Only the first half exists: the client.
+TaskTo is what that account may see. The client and the storage of connections exist ([OAuth connections](#oauth-connections)).
 
 - The provider is a registry entry of kind `files` that implements `OAuthProvider`: the two
   addresses of its authorization and token endpoints are constants of the adapter, and each must be
@@ -419,6 +419,43 @@ TaskTo is what that account may see. Only the first half exists: the client.
   like an address that doesn't exist, and nothing is stored.
 - Every change is audited with the same actions as any integration. The details say only that the
   client secret was set or changed.
+
+## OAuth connections
+
+A person's connection to an OAuth integration is theirs alone: it is a row of
+`integration_connections` (the integration, the person, the provider's id of the account, the
+label they read, the scopes, a state of `active` or `refresh_failed`) and a row of
+`integration_connection_tokens` (one sealed value). Only the storage and the Go entry point exist
+so far: nothing yet lets a person make one by signing in at the provider, and no route lists them.
+
+- The tokens (access, refresh, type) are one JSON value sealed with the server key under data
+  that names the workspace, the integration (its row id and public id), the person, the
+  connection and the word `tokens`. A value copied to another person's or another connection's
+  row, or to another workspace or integration, doesn't open. No route returns a token, an
+  administrator included; the admin's reply holds no connection.
+- `Service.TokenFor(ctx, workspace, integration, user)` is the only way in Go to a person's token.
+  It answers (as `integration_connection_not_found`, `404`, for everything below) only for the
+  person whose connection it is, in the workspace and for the integration it was made for: another
+  person, an administrator who isn't that person, another integration, another workspace, a person
+  who is no longer a member, a disabled account and a disabled integration get nothing.
+- The returned `oauth2.TokenSource` renews an access token that ends within thirty seconds, one at
+  a time per connection (a wait ends with the caller's context), at the provider's token address
+  through the egress policy, with the workspace's client. The renewed tokens replace the old ones
+  only if the connection is still the very one that was renewed: a connection that was removed,
+  made again or ended while the provider answered is never overwritten. A renewal the caller
+  gave up on after the provider answered is still stored, because the provider may have replaced
+  the refresh token. `invalid_grant` marks the connection `refresh_failed` and answers
+  `integration_connection_expired` (`409`) from then on, with no further call to the provider,
+  until the person connects again; any other failure of the provider is `502`
+  (`integration_provider_refused` or `integration_provider_unreachable`) and leaves the
+  connection as it was. An error never carries a token, the client secret or what the provider
+  said.
+- A connection ends with what made it possible: the person's account deletion (the purge deletes
+  the user, which deletes the rows), leaving the workspace (a trigger, whatever code ends the
+  membership), the integration's removal, and the admin's change of the client: a new client id, a
+  new client secret, or settings that move the provider's hosts end every person's connection to
+  that integration, in the same transaction, because a token belongs to the client that asked for
+  it. The `integration_updated` event says how many (`connections_removed`), never whose.
 
 ## Who may do what
 

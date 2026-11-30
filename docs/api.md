@@ -363,6 +363,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `provider_model_invalid` | 400 | A model's ID must be 1 to `max` printable characters. |
 | `too_many_providers` | 409 | The workspace, or the user, has `max` provider accounts. |
 | `integration_not_found` | 404 | No such integration in the workspace. |
+| `integration_connection_not_found` | 404 | The person has no connection to this integration in this workspace (also: it is disabled, or the person is no longer a member). |
+| `integration_connection_expired` | 409 | The provider no longer accepts the person's connection: they connect the account again. |
 | `integration_name_invalid` | 400 | An integration's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit. |
 | `integration_name_taken` | 409 | An integration with this name exists in the workspace. |
 | `integration_display_name_invalid` | 400 | An integration's display name may have up to `max` printable characters. |
@@ -1204,7 +1206,7 @@ stays disabled). When the period ends, the scheduler runs the **purge**, once, a
 - their unfinished uploads of photos in shared apps, with the files (a photo already on a record
   stays with the record);
 - their access tokens, sessions, push subscriptions, notification settings and email ledger,
-  two-factor data, single sign-on identities, reset links, and the invitations to their address;
+  two-factor data, single sign-on identities, their connections to OAuth integrations (with the tokens sealed in them), reset links, and the invitations to their address;
 - the account itself, with its name and email.
 
 **What stays: what they made for others.** Everything in a shared space stays, and the audit log
