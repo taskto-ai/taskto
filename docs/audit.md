@@ -63,7 +63,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `sso_login_failed` | a refused single sign-on login | | | `provider`, `reason` |
 | `sso_identity_linked` | an identity is linked to an account | | user | `provider`, `created_account` |
 | `workspace_created` | a person creates a workspace (`POST /api/workspaces`) | the new one (in its own log, not the first workspace's) | workspace | `allowed_by` (`admins` or `anyone`: the setting that let them) |
-| `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields`, `locale` |
+| `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields` (`locale`, `public_links`), `locale`; `enabled` (public links on or off) |
 | `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role` |
 | `invite_emailed` | an admin had an invite's link emailed to its address, and the SMTP server took the message (the invite itself is `invite_created`) | the invite's | invite | |
 | `invite_accepted` | an invite is used, by a new account or an existing one | the invite's | invite | `role`, `already_member` |
@@ -106,6 +106,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `app_data_source_rejected` | an admin turns a request down | the workspace | app data source approval | `kind`, `app_id` |
 | `app_data_source_revoked` | an admin withdraws an approval | the workspace | app data source approval | `kind`, `app_id` |
 | `skill_created`, `skill_updated`, `skill_removed` | a skill of a shared space or of the workspace is made, changed or removed ([skills](skills.md)): they change what the agent is told for other people. A person's own skills, which change nobody else's access, record nothing | the skill's | skill | `scope` (`space` or `workspace`), `space_id` (a space's), `name`; `fields` on an update (`name`, `title`, `description`, `body`, `enabled`: which changed, never the text) |
+| `publication_created`, `publication_updated`, `publication_revoked` | a document is published to a link, its snapshot taken again, or the link withdrawn, by a writer of the space or an admin ([publishing](publishing.md)): they make text readable outside the workspace, or stop that | the publication's | publication | `kind` (`document`), `access` (`public`), `space_id`; never the title, the document's name or the link |
 
 The names a person gives things (a token's, a space's, a shared account's label, an integration's name, a model's) are
 not recorded: they are free text, and people paste secrets into such boxes. The one exception is a skill's `name`, the

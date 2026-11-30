@@ -81,6 +81,9 @@ export const AUDIT_ACTIONS = [
   'skill_created',
   'skill_updated',
   'skill_removed',
+  'publication_created',
+  'publication_updated',
+  'publication_revoked',
   'data_export_started',
   'workspace_export_started',
   'server_update_requested',
@@ -103,9 +106,11 @@ export const AUDIT_TARGETS = [
   'app_integration_approval',
   'app_data_source_approval',
   'skill',
+  'publication',
 ] as const
 
 export const AUDIT_DETAILS = [
+  'access',
   'access_grants',
   'account',
   'added',

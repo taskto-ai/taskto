@@ -90,6 +90,10 @@ const (
 	SkillCreated = "skill_created"
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
+
+	PublicationCreated = "publication_created"
+	PublicationUpdated = "publication_updated"
+	PublicationRevoked = "publication_revoked"
 )
 
 const (
@@ -105,4 +109,5 @@ const (
 	TargetAppDataSource  = "app_data_source_approval"
 	TargetConversation   = "conversation"
 	TargetSkill          = "skill"
+	TargetPublication    = "publication"
 )

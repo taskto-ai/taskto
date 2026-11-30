@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/mcpserver"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
@@ -210,6 +211,10 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		return nil, err
 	}
 	mux.Handle("/", web)
+	if kb != nil && opts.Auth.Key != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).Routes(mux, accounts, spaces, web)
+	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil
 }

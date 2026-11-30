@@ -1,0 +1,1038 @@
+package server
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/serverkey"
+)
+
+const publicOrigin = "https://taskto.example.test"
+
+func newPublishStack(t *testing.T, publicURL string) *stack {
+	t.Helper()
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newStackWith(t, func(o *Options) {
+		o.Auth.Key = key
+		o.Auth.PublicURL = publicURL
+	})
+	s.setPublicLinks(s.alice.cookie, s.one, "on")
+	return s
+}
+
+func (s *stack) setPublicLinks(cookie string, ws int64, value string) {
+	s.t.Helper()
+	if code, body := s.browser(cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", ws), map[string]any{"public_links": value}); code != http.StatusOK {
+		s.t.Fatalf("public_links %s = %d %v", value, code, body)
+	}
+}
+
+func (s *stack) publications(ws, space int64, tail string) string {
+	return fmt.Sprintf("/api/workspaces/%d/spaces/%d/publications%s", ws, space, tail)
+}
+
+func (s *stack) publish(cookie string, ws, space int64, subject string) (int, map[string]any) {
+	s.t.Helper()
+	return s.browser(cookie, http.MethodPost, s.publications(ws, space, ""), map[string]any{"kind": "document", "subject": subject})
+}
+
+type published struct {
+	id    int64
+	token string
+	url   string
+}
+
+func (s *stack) mustPublish(cookie string, ws, space int64, subject string) published {
+	s.t.Helper()
+	code, body := s.publish(cookie, ws, space, subject)
+	if code != http.StatusCreated {
+		s.t.Fatalf("publish %s = %d %v", subject, code, body)
+	}
+	url := body["url"].(string)
+	return published{id: id(body["publication"].(map[string]any)["id"]), url: url, token: url[strings.LastIndex(url, "/")+1:]}
+}
+
+func (s *stack) read(token string, with ...func(*http.Request)) *httptest.ResponseRecorder {
+	s.t.Helper()
+	return s.request(http.MethodGet, "/api/public/p/"+token, nil, with...)
+}
+
+func (s *stack) content(token string) string {
+	s.t.Helper()
+	rec := s.read(token)
+	if rec.Code != http.StatusOK {
+		s.t.Fatalf("public read = %d %s", rec.Code, rec.Body)
+	}
+	return decode(rec)["content"].(string)
+}
+
+func (s *stack) gone(token string) {
+	s.t.Helper()
+	rec := s.read(token)
+	if rec.Code != http.StatusNotFound || decode(rec)["code"] != "publication_not_found" {
+		s.t.Errorf("public read of %q = %d %s, want 404 publication_not_found", token, rec.Code, rec.Body)
+	}
+}
+
+func (s *stack) edit(cookie string, ws, space int64, name, content string) {
+	s.t.Helper()
+	code, doc := s.browser(cookie, http.MethodGet, s.docs(ws, space)+"/"+name, nil)
+	if code != http.StatusOK {
+		s.t.Fatalf("read %s = %d %v", name, code, doc)
+	}
+	if code, body := s.browser(cookie, http.MethodPut, s.docs(ws, space)+"/"+name, map[string]any{"content": content, "base_version": doc["version"]}); code != http.StatusOK {
+		s.t.Fatalf("edit %s = %d %v", name, code, body)
+	}
+}
+
+func (s *stack) once(fn func()) func() {
+	var once sync.Once
+	return func() { once.Do(fn) }
+}
+
+func TestAWriterPublishesADocumentThatAnyoneWithTheLinkReadsAsItWas(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "plans/roadmap.md", "# Roadmap\n\nfirst draft")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "plans/roadmap.md")
+	if !strings.HasPrefix(p.url, publicOrigin+"/p/") || len(p.token) != 43 {
+		t.Fatalf("url = %q", p.url)
+	}
+
+	rec := s.read(p.token)
+	page := decode(rec)
+	if rec.Code != http.StatusOK || page["content"] != "# Roadmap\n\nfirst draft" || page["title"] != "roadmap.md" || page["kind"] != "document" {
+		t.Fatalf("public read = %d %s", rec.Code, rec.Body)
+	}
+	for header, want := range map[string]string{"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"} {
+		if got := rec.Header().Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+	if rec.Header().Get("Set-Cookie") != "" {
+		t.Errorf("a public reply sets %q", rec.Header().Get("Set-Cookie"))
+	}
+	if _, has := page["space_id"]; has || strings.Contains(rec.Body.String(), "Team") || strings.Contains(rec.Body.String(), "Bob") {
+		t.Errorf("the public page says more than the snapshot: %s", rec.Body)
+	}
+	withSession := s.read(p.token, sameOrigin(s.carol.cookie))
+	if withSession.Code != http.StatusOK || withSession.Header().Get("Set-Cookie") != "" {
+		t.Errorf("a read with a session = %d, cookie %q", withSession.Code, withSession.Header().Get("Set-Cookie"))
+	}
+
+	s.edit(s.bob.cookie, s.one, s.team, "plans/roadmap.md", "# Roadmap\n\nsecret edit")
+	if got := s.content(p.token); got != "# Roadmap\n\nfirst draft" {
+		t.Fatalf("a later edit reached the public page: %q", got)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("update = %d %v", code, body)
+	}
+	if got := s.content(p.token); got != "# Roadmap\n\nsecret edit" {
+		t.Fatalf("after Update: %q", got)
+	}
+
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("revoke = %d %v", code, body)
+	}
+	s.gone(p.token)
+	if n := s.scalar(`SELECT count(*) FROM publication_snapshots WHERE publication_id = ?`, p.id); n != 0 {
+		t.Errorf("a revoked publication keeps its snapshot")
+	}
+	if n := s.scalar(`SELECT count(*) FROM publications WHERE id = ? AND revoked_at IS NOT NULL AND token_sealed IS NULL`, p.id); n != 1 {
+		t.Errorf("a revoked publication keeps its row for the audit, without its sealed link")
+	}
+}
+
+func TestTheTokenIsStoredOnlyAsAKeyedHash(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+
+	plain := sha256.Sum256([]byte(p.token))
+	var hash, hint string
+	var sealed []byte
+	if err := s.db.QueryRow(`SELECT token_hash, token_hint, token_sealed FROM publications WHERE id = ?`, p.id).Scan(&hash, &hint, &sealed); err != nil {
+		t.Fatal(err)
+	}
+	if hash == hex.EncodeToString(plain[:]) || hash == p.token || len(hash) != 64 {
+		t.Errorf("the stored hash %q is not keyed", hash)
+	}
+	if hint != p.token[len(p.token)-4:] || strings.Contains(string(sealed), p.token) {
+		t.Errorf("hint %q, sealed holds the token: %v", hint, strings.Contains(string(sealed), p.token))
+	}
+	var rows int64
+	if err := s.db.QueryRow(`SELECT count(*) FROM publications WHERE instr(subject || title || token_hash || token_hint, ?) > 0`, p.token).Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("the token is in a publications column: %d %v", rows, err)
+	}
+
+	list := s.request(http.MethodGet, s.publications(s.one, s.team, ""), nil, sameOrigin(s.bob.cookie))
+	if strings.Contains(list.Body.String(), p.token) {
+		t.Errorf("a list carries the token: %s", list.Body)
+	}
+	audittest.NoSecrets(t, s.db, map[string]string{"publication link": p.token})
+}
+
+func TestOnlyAWriterOfTheSpacePublishes(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.carol.cookie, s.one, s.secret, "s.md", "secret")
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')`, s.team, s.carol.id)
+
+	for name, tc := range map[string]struct {
+		cookie    string
+		ws, space int64
+		subject   string
+		status    int
+		code      string
+	}{
+		"a viewer":                        {s.carol.cookie, s.one, s.team, "a.md", http.StatusForbidden, "space_read_only"},
+		"another member of the workspace": {s.bob.cookie, s.one, s.secret, "s.md", http.StatusNotFound, "space_not_found"},
+		"an outsider of the workspace":    {s.alice.cookie, s.two, s.team, "a.md", http.StatusNotFound, "space_not_found"},
+		"somebody else's private space":   {s.bob.cookie, s.one, s.carol.private, "a.md", http.StatusNotFound, "space_not_found"},
+		"nobody signed in":                {"", s.one, s.team, "a.md", http.StatusUnauthorized, "not_logged_in"},
+	} {
+		code, body := s.publish(tc.cookie, tc.ws, tc.space, tc.subject)
+		if code != tc.status || body["code"] != tc.code {
+			t.Errorf("%s: %d %v, want %d %s", name, code, body, tc.status, tc.code)
+		}
+	}
+	if n := s.scalar(`SELECT count(*) FROM publications`) + s.auditCount("publication_created"); n != 0 {
+		t.Fatalf("a refused publish left %d rows or events", n)
+	}
+
+	mine := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	one := s.publications(s.one, s.team, fmt.Sprintf("/%d", mine.id))
+	for name, cookie := range map[string]string{"a viewer": s.carol.cookie, "nobody": ""} {
+		for _, req := range []struct{ method, path string }{{http.MethodPost, one + "/update"}, {http.MethodDelete, one}, {http.MethodGet, one}} {
+			if code, _ := s.browser(cookie, req.method, req.path, nil); code < 400 {
+				t.Errorf("%s: %s %s = %d", name, req.method, req.path, code)
+			}
+		}
+	}
+	for _, path := range []string{
+		s.publications(s.two, s.team, fmt.Sprintf("/%d", mine.id)),
+		s.publications(s.one, s.secret, fmt.Sprintf("/%d", mine.id)),
+	} {
+		for _, method := range []string{http.MethodDelete, http.MethodGet} {
+			if code, body := s.browser(s.alice.cookie, method, path, nil); code != http.StatusNotFound {
+				t.Errorf("%s %s = %d %v", method, path, code, body)
+			}
+		}
+		if code, _ := s.browser(s.alice.cookie, http.MethodPost, path+"/update", nil); code != http.StatusNotFound {
+			t.Errorf("update through %s = %d", path, code)
+		}
+	}
+	if got := s.content(mine.token); got != "text" {
+		t.Fatalf("the link was changed by a refused request: %q", got)
+	}
+}
+
+func TestAWrongOrRevokedOrMalformedTokenGetsOneAnswer(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", code)
+	}
+	live := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	flipped := live.token[:len(live.token)-1] + map[bool]string{true: "A", false: "B"}[!strings.HasSuffix(live.token, "A")]
+
+	var first string
+	for name, token := range map[string]string{
+		"a revoked token":    p.token,
+		"a wrong token":      flipped,
+		"a malformed token":  "not_a_token-",
+		"a very long token":  strings.Repeat("a", 5000),
+		"another's hash":     live.token + "x",
+		"a token of a space": "%20",
+	} {
+		rec := s.read(token)
+		if rec.Code != http.StatusNotFound || decode(rec)["code"] != "publication_not_found" {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+		if first == "" {
+			first = rec.Body.String()
+		}
+		if rec.Body.String() != first {
+			t.Errorf("%s answers %q, others %q", name, rec.Body, first)
+		}
+	}
+	if s.content(live.token) != "text" {
+		t.Fatal("the live link stopped")
+	}
+}
+
+func TestPublicLinksOffStopsEveryLinkAtOnceAndRefusesNewOnes(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.bob.cookie, s.one, s.team, "b.md", "more")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+
+	if code, body := s.browser(s.bob.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", s.one), map[string]any{"public_links": "off"}); code != http.StatusForbidden || body["code"] != "admin_only" {
+		t.Fatalf("a member's switch = %d %v", code, body)
+	}
+	if got := s.content(p.token); got != "text" {
+		t.Fatalf("a refused switch changed the link: %q", got)
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", s.one), map[string]any{"public_links": "sometimes"}); code != http.StatusBadRequest {
+		t.Fatalf("a bad value = %d %v", code, body)
+	}
+
+	s.setPublicLinks(s.alice.cookie, s.one, "off")
+	s.gone(p.token)
+	code, body := s.publish(s.bob.cookie, s.one, s.team, "b.md")
+	if code != http.StatusForbidden || body["code"] != "publication_public_off" {
+		t.Fatalf("publish while off = %d %v", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil); code != http.StatusForbidden || body["code"] != "publication_public_off" {
+		t.Fatalf("update while off = %d %v", code, body)
+	}
+	_, list := s.browser(s.bob.cookie, http.MethodGet, s.publications(s.one, s.team, ""), nil)
+	if list["enabled"] != false {
+		t.Fatalf("the list says links are possible: %v", list)
+	}
+	s.setPublicLinks(s.alice.cookie, s.one, "on")
+	if got := s.content(p.token); got != "text" {
+		t.Fatalf("turning the switch back on: %q", got)
+	}
+	if n := s.auditCount("workspace_updated"); n != 3 {
+		t.Errorf("%d workspace_updated events, want 3 (on, off, on)", n)
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'workspace_updated' AND details LIKE '%public_links%'`); n != 3 {
+		t.Errorf("%d of the switch's events say what changed", n)
+	}
+}
+
+func TestAServerWithNoPublicAddressMakesNoLink(t *testing.T) {
+	s := newPublishStack(t, "")
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	code, body := s.publish(s.bob.cookie, s.one, s.team, "a.md")
+	if code != http.StatusConflict || body["code"] != "publication_no_public_url" {
+		t.Fatalf("publish = %d %v", code, body)
+	}
+	if _, list := s.browser(s.bob.cookie, http.MethodGet, s.publications(s.one, s.team, ""), nil); list["enabled"] != false {
+		t.Fatalf("the list says links are possible: %v", list)
+	}
+}
+
+func TestOnlyAMarkdownDocumentThatExistsIsPublished(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.putFile(s.bob.cookie, s.one, s.team, "notes.txt", []byte("plain"))
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	for subject, want := range map[string]string{"notes.txt": "publication_invalid", "missing.md": "doc_not_found", "../x.md": "doc_name_invalid"} {
+		if code, body := s.publish(s.bob.cookie, s.one, s.team, subject); code < 400 || body["code"] != want {
+			t.Errorf("%s: %d %v, want %s", subject, code, body, want)
+		}
+	}
+	for _, req := range []map[string]any{
+		{"kind": "app_form", "subject": "a.md"},
+		{"kind": "document", "subject": "a.md", "title": strings.Repeat("t", 201)},
+		{"kind": "document", "subject": "a.md", "title": "two\nlines"},
+		{"kind": "document", "subject": ""},
+	} {
+		if code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, ""), req); code != http.StatusBadRequest || body["code"] != "publication_invalid" {
+			t.Errorf("%v: %d %v", req, code, body)
+		}
+	}
+	if n := s.scalar(`SELECT count(*) FROM publications`); n != 0 {
+		t.Fatalf("%d publications of refused requests", n)
+	}
+	s.put(s.bob.cookie, s.one, s.team, "big.md", strings.Repeat("x", 1<<20+1))
+	if code, body := s.publish(s.bob.cookie, s.one, s.team, "big.md"); code != http.StatusRequestEntityTooLarge || body["code"] != "publication_too_large" {
+		t.Fatalf("a document over the limit = %d %v", code, body)
+	}
+}
+
+func TestADocumentHasOneLiveLinkAtATime(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	first := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if code, body := s.publish(s.bob.cookie, s.one, s.team, "a.md"); code != http.StatusConflict || body["code"] != "publication_exists" {
+		t.Fatalf("a second publish = %d %v", code, body)
+	}
+	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", first.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", code)
+	}
+	second := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if second.token == first.token || s.content(second.token) != "text" {
+		t.Fatalf("a new link after a revoke: %v", second)
+	}
+	s.gone(first.token)
+	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", first.id)), nil); code != http.StatusNotFound {
+		t.Fatalf("revoking twice = %d", code)
+	}
+}
+
+func TestOnlyTheCreatorOrAnAdminSeesTheLinkAgain(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, s.team, s.carol.id)
+	one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+
+	for name, cookie := range map[string]string{"the creator": s.bob.cookie, "a workspace admin": s.alice.cookie} {
+		code, body := s.browser(cookie, http.MethodGet, one, nil)
+		if code != http.StatusOK || body["url"] != p.url {
+			t.Errorf("%s: %d %v", name, code, body)
+		}
+	}
+	if code, body := s.browser(s.carol.cookie, http.MethodGet, one, nil); code != http.StatusNotFound || strings.Contains(fmt.Sprint(body), p.token) {
+		t.Errorf("another editor: %d %v", code, body)
+	}
+	_, list := s.browser(s.carol.cookie, http.MethodGet, s.publications(s.one, s.team, ""), nil)
+	if len(list["publications"].([]any)) != 1 || list["enabled"] != true {
+		t.Errorf("an editor's list: %v", list)
+	}
+	s.browser(s.bob.cookie, http.MethodDelete, one, nil)
+	if code, _ := s.browser(s.bob.cookie, http.MethodGet, one, nil); code != http.StatusNotFound {
+		t.Errorf("the link of a revoked publication = %d", code)
+	}
+}
+
+func TestEveryPublicReadChecksTheLinkAgain(t *testing.T) {
+	for name, undo := range map[string]func(s *stack){
+		"the creator left the space": func(s *stack) {
+			s.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, s.team, s.bob.id)
+		},
+		"the creator left the workspace": func(s *stack) { s.removeFromWorkspace(s.bob.id) },
+		"the creator's account is disabled": func(s *stack) {
+			s.exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.bob.id)
+		},
+		"the creator's account is gone": func(s *stack) { s.exec(`UPDATE publications SET created_by = NULL`) },
+		"the space is archived": func(s *stack) {
+			s.exec(`UPDATE spaces SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.team)
+		},
+		"the publication is of an earlier space with this id": func(s *stack) { s.exec(`UPDATE publications SET space_generation = space_generation + 1000`) },
+		"the space is removed":                                func(s *stack) { s.exec(`DELETE FROM spaces WHERE id = ?`, s.team) },
+		"the workspace turned links off":                      func(s *stack) { s.exec(`UPDATE workspaces SET public_links = 'off' WHERE id = ?`, s.one) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			if s.content(p.token) != "text" {
+				t.Fatal("not readable to begin with")
+			}
+			undo(s)
+			s.gone(p.token)
+		})
+	}
+}
+
+func TestAPublicationIsCheckedAgainInsideTheTransactionThatWritesIt(t *testing.T) {
+	cases := map[string]struct {
+		change func(s *stack)
+		status int
+		code   string
+	}{
+		"the writer became a viewer": {func(s *stack) {
+			s.exec(`UPDATE space_members SET role = 'viewer' WHERE space_id = ? AND user_id = ?`, s.team, s.bob.id)
+		}, http.StatusForbidden, "space_read_only"},
+		"the writer left the space": {func(s *stack) {
+			s.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, s.team, s.bob.id)
+		}, http.StatusNotFound, "space_not_found"},
+		"the switch went off": {func(s *stack) { s.exec(`UPDATE workspaces SET public_links = 'off' WHERE id = ?`, s.one) }, http.StatusForbidden, "publication_public_off"},
+		"the writer was disabled": {func(s *stack) {
+			s.exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, s.bob.id)
+		}, http.StatusNotFound, "space_not_found"},
+	}
+	for name, tc := range cases {
+		t.Run("publish: "+name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			s.hooks.BeforeBegin(s.once(func() { tc.change(s) }))
+			s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "a.md"}, tc.status, tc.code)
+			if n := s.scalar(`SELECT count(*) FROM publications`) + s.scalar(`SELECT count(*) FROM publication_snapshots`) + s.auditCount("publication_created"); n != 0 {
+				t.Fatalf("a refused publish left %d rows or events", n)
+			}
+		})
+		t.Run("update: "+name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			s.edit(s.bob.cookie, s.one, s.team, "a.md", "changed")
+			s.hooks.BeforeBegin(s.once(func() { tc.change(s) }))
+			s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, tc.status, tc.code)
+			s.exec(`UPDATE workspaces SET public_links = 'on' WHERE id = ?`, s.one)
+			s.exec(`INSERT OR IGNORE INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, s.team, s.bob.id)
+			s.exec(`UPDATE space_members SET role = 'editor' WHERE space_id = ? AND user_id = ?`, s.team, s.bob.id)
+			s.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, s.bob.id)
+			if got := s.content(p.token); got != "text" || s.auditCount("publication_updated") != 0 {
+				t.Fatalf("a refused update changed the snapshot: %q, %d events", got, s.auditCount("publication_updated"))
+			}
+		})
+	}
+}
+
+func TestAnUpdateOfALinkRevokedWhileItReadTheDocumentLeavesNoSnapshot(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() {
+		if code, _ := s.browser(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/publications/%d", s.one, p.id), nil); code != http.StatusNoContent {
+			t.Errorf("revoke by the admin = %d", code)
+		}
+	}))
+	s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "publication_not_found")
+	if n := s.scalar(`SELECT count(*) FROM publication_snapshots`); n != 0 {
+		t.Fatalf("%d snapshots of a revoked publication", n)
+	}
+	s.gone(p.token)
+	if n := s.auditCount("publication_updated"); n != 0 {
+		t.Fatalf("%d update events", n)
+	}
+}
+
+func TestAdminsListAndRevokeEverySharedLinkOfTheirWorkspaceAndNothingElse(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.bob.cookie, s.one, s.bob.private, "mine.md", "private text")
+	shared := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	private := s.mustPublish(s.bob.cookie, s.one, s.bob.private, "mine.md")
+	all := fmt.Sprintf("/api/workspaces/%d/publications", s.one)
+
+	if code, body := s.browser(s.bob.cookie, http.MethodGet, all, nil); code != http.StatusForbidden || body["code"] != "admin_only" {
+		t.Fatalf("a member's list = %d %v", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, fmt.Sprintf("%s/%d", all, shared.id), nil); code != http.StatusForbidden || body["code"] != "admin_only" {
+		t.Fatalf("a member's revoke = %d %v", code, body)
+	}
+	code, list := s.browser(s.alice.cookie, http.MethodGet, all, nil)
+	rows := list["publications"].([]any)
+	if code != http.StatusOK || list["public_links"] != "on" || len(rows) != 1 || id(rows[0].(map[string]any)["id"]) != shared.id {
+		t.Fatalf("the admin's list = %d %v", code, list)
+	}
+	if strings.Contains(fmt.Sprint(list), shared.token) {
+		t.Fatalf("the admin's list carries a token: %v", list)
+	}
+
+	other := fmt.Sprintf("/api/workspaces/%d/publications", s.two)
+	if _, there := s.browser(s.alice.cookie, http.MethodGet, other, nil); len(there["publications"].([]any)) != 0 {
+		t.Errorf("another workspace lists %v", there)
+	}
+	for name, path := range map[string]string{
+		"another workspace's admin": fmt.Sprintf("%s/%d", other, shared.id),
+		"a private space's link":    fmt.Sprintf("%s/%d", all, private.id),
+	} {
+		if code, body := s.browser(s.alice.cookie, http.MethodDelete, path, nil); code != http.StatusNotFound || body["code"] != "publication_not_found" {
+			t.Errorf("%s: %d %v", name, code, body)
+		}
+	}
+	if s.content(shared.token) != "text" || s.content(private.token) != "private text" {
+		t.Fatal("a refused revoke stopped a link")
+	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodDelete, fmt.Sprintf("%s/%d", all, shared.id), nil); code != http.StatusNoContent {
+		t.Fatalf("the admin's revoke = %d", code)
+	}
+	s.gone(shared.token)
+	if s.content(private.token) != "private text" {
+		t.Fatal("the private link stopped")
+	}
+}
+
+func TestAnAdminDemotedAfterAdmissionCannotRevokeAnotherPersonsLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() { s.demote(s.alice.id) }))
+	s.refused(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/publications/%d", s.one, p.id), nil, http.StatusForbidden, "admin_only")
+	if s.content(p.token) != "text" || s.auditCount("publication_revoked") != 0 {
+		t.Fatal("a demoted admin revoked a link")
+	}
+}
+
+func TestPublishingUpdatingAndRevokingAreAuditedWithoutTheLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "quarterly-plan.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "quarterly-plan.md")
+	s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil)
+	s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil)
+	s.refused(s.carol.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil, http.StatusNotFound, "space_not_found")
+
+	for _, action := range []string{"publication_created", "publication_updated", "publication_revoked"} {
+		if n := s.auditCount(action); n != 1 {
+			t.Errorf("%d %s events, want 1", n, action)
+		}
+		var actor, target int64
+		var details string
+		if err := s.db.QueryRow(`SELECT actor_id, target_id, details FROM audit_events WHERE action = ? AND target_type = 'publication' AND workspace_id = ?`, action, s.one).Scan(&actor, &target, &details); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		want := fmt.Sprintf(`{"access":"public","kind":"document","space_id":%d}`, s.team)
+		if actor != s.bob.id || target != p.id || details != want {
+			t.Errorf("%s: actor %d target %d details %s", action, actor, target, details)
+		}
+	}
+	audittest.NoSecrets(t, s.db, map[string]string{"publication link": p.token, "document name": "quarterly-plan.md"})
+}
+
+func TestThePublicReadIsLimitedPerClientAndCountsUnknownTokens(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	from := func(addr string) func(*http.Request) { return func(r *http.Request) { r.RemoteAddr = addr } }
+
+	for i := range 120 {
+		token := p.token
+		if i%2 == 0 {
+			token = fmt.Sprintf("wrong%d", i)
+		}
+		if rec := s.read(token, from("192.0.2.7:1234")); rec.Code != http.StatusOK && rec.Code != http.StatusNotFound {
+			t.Fatalf("read %d = %d", i, rec.Code)
+		}
+	}
+	rec := s.read(p.token, from("192.0.2.7:1234"))
+	if rec.Code != http.StatusTooManyRequests || decode(rec)["code"] != "publication_rate_limited" || rec.Header().Get("Retry-After") == "" || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("the 121st read = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.read(p.token, from("192.0.2.8:1234")); rec.Code != http.StatusOK {
+		t.Fatalf("another client = %d", rec.Code)
+	}
+}
+
+func TestThePageOfALinkIsServedWithoutAReferrerAndOutOfSearch(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	rec := s.request(http.MethodGet, "/p/anything", nil)
+	for header, want := range map[string]string{"X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"} {
+		if got := rec.Header().Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+	if rec.Header().Get("Set-Cookie") != "" {
+		t.Errorf("the page sets %q", rec.Header().Get("Set-Cookie"))
+	}
+}
+
+func TestTheViewCountIsKeptAndNeverFailsARead(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.content(p.token)
+	s.content(p.token)
+	if n := s.scalar(`SELECT views FROM publications WHERE id = ?`, p.id); n != 2 {
+		t.Fatalf("views = %d", n)
+	}
+	s.exec(`CREATE TRIGGER no_views BEFORE UPDATE OF views ON publications BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	if got := s.content(p.token); got != "text" {
+		t.Fatalf("a read with a failing counter = %q", got)
+	}
+}
+
+func TestAChangeAndItsAuditEventAreOneTransaction(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.bob.cookie, s.one, s.team, "b.md", "other")
+
+	s.exec(`CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_events WHEN NEW.action LIKE 'publication_%' BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	if code, _ := s.publish(s.bob.cookie, s.one, s.team, "b.md"); code != http.StatusInternalServerError {
+		t.Fatalf("publish with a failing audit = %d", code)
+	}
+	if n := s.scalar(`SELECT count(*) FROM publications`) + s.scalar(`SELECT count(*) FROM publication_snapshots`); n != 0 {
+		t.Fatalf("a publish without its audit event left %d rows", n)
+	}
+
+	s.exec(`DROP TRIGGER refuse_audit`)
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "changed")
+	s.exec(`CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_events WHEN NEW.action LIKE 'publication_%' BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+	if code, _ := s.browser(s.bob.cookie, http.MethodPost, one+"/update", nil); code != http.StatusInternalServerError {
+		t.Fatalf("update with a failing audit = %d", code)
+	}
+	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, one, nil); code != http.StatusInternalServerError {
+		t.Fatalf("revoke with a failing audit = %d", code)
+	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/publications/%d", s.one, p.id), nil); code != http.StatusInternalServerError {
+		t.Fatalf("an admin's revoke with a failing audit = %d", code)
+	}
+	if got := s.content(p.token); got != "text" {
+		t.Fatalf("a change whose audit failed took effect: %q", got)
+	}
+}
+
+func TestAPublicationIsReachedOnlyThroughItsOwnSpace(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, s.secret, s.bob.id)
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	elsewhere := s.publications(s.one, s.secret, fmt.Sprintf("/%d", p.id))
+
+	if code, body := s.browser(s.bob.cookie, http.MethodGet, elsewhere, nil); code != http.StatusNotFound || body["code"] != "publication_not_found" {
+		t.Errorf("detail through another space = %d %v", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, elsewhere+"/update", nil); code != http.StatusNotFound || body["code"] != "publication_not_found" {
+		t.Errorf("update through another space = %d %v", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, elsewhere, nil); code != http.StatusNotFound || body["code"] != "publication_not_found" {
+		t.Errorf("revoke through another space = %d %v", code, body)
+	}
+	if s.content(p.token) != "text" || s.auditCount("publication_revoked") != 0 {
+		t.Fatal("a request through another space changed the link")
+	}
+}
+
+func TestARevokedPublicationIsGoneEvenIfASnapshotRemains(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil)
+	s.exec(`INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, 'left behind', 'v', 0)`, p.id)
+	s.gone(p.token)
+}
+
+func TestAccessTokensDoNotPublish(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	token, _ := s.newToken(s.bob.cookie, s.one, "agent")
+	for _, req := range []struct{ method, path string }{
+		{http.MethodPost, s.publications(s.one, s.team, "")},
+		{http.MethodGet, s.publications(s.one, s.team, "")},
+		{http.MethodGet, fmt.Sprintf("/api/workspaces/%d/publications", s.one)},
+	} {
+		code, body := s.api(token, req.method, req.path, map[string]any{"kind": "document", "subject": "a.md"})
+		if code != http.StatusForbidden || body["code"] != "token_refused" {
+			t.Errorf("%s %s with a token = %d %v", req.method, req.path, code, body)
+		}
+	}
+	if n := s.scalar(`SELECT count(*) FROM publications`); n != 0 {
+		t.Fatalf("a token published %d documents", n)
+	}
+}
+
+func (s *stack) version(cookie string, ws, space int64, name string) any {
+	s.t.Helper()
+	code, doc := s.browser(cookie, http.MethodGet, s.docs(ws, space)+"/"+name, nil)
+	if code != http.StatusOK {
+		s.t.Fatalf("read %s = %d %v", name, code, doc)
+	}
+	return doc["version"]
+}
+
+func (s *stack) wantSameAnswerAsAnUnknownLink(token string) {
+	s.t.Helper()
+	unknown := s.read("never-made-" + token[:10])
+	got := s.read(token)
+	if got.Code != http.StatusNotFound || got.Code != unknown.Code || got.Body.String() != unknown.Body.String() {
+		s.t.Errorf("the link answers %d %s, an unknown one %d %s", got.Code, got.Body, unknown.Code, unknown.Body)
+	}
+}
+
+func TestDeletingTheDocumentEndsItsLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	base := fmt.Sprint(s.version(s.bob.cookie, s.one, s.team, "a.md"))
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.docs(s.one, s.team)+"/a.md?base_version="+base, nil); code >= 300 {
+		t.Fatalf("delete = %d %v", code, body)
+	}
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "doc_not_found")
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	if n := s.scalar(`SELECT views FROM publications WHERE id = ?`, p.id); n != 0 {
+		t.Errorf("a link that answered 404 counted %d views", n)
+	}
+}
+
+func TestMovingTheDocumentEndsItsLink(t *testing.T) {
+	for name, to := range map[string]string{"renamed": "b.md", "into a folder": "archive/a.md"} {
+		t.Run(name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			if code, body := s.browser(s.bob.cookie, http.MethodPatch, s.docs(s.one, s.team)+"/a.md", map[string]any{"to": to, "base_version": s.version(s.bob.cookie, s.one, s.team, "a.md")}); code != http.StatusOK {
+				t.Fatalf("move = %d %v", code, body)
+			}
+			s.wantSameAnswerAsAnUnknownLink(p.token)
+		})
+	}
+}
+
+func TestAnEndedLinkStaysEndedWhenAnotherDocumentTakesItsPath(t *testing.T) {
+	ends := map[string]func(s *stack){
+		"deleted": func(s *stack) {
+			if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.docs(s.one, s.team)+"/a.md?base_version="+fmt.Sprint(s.version(s.bob.cookie, s.one, s.team, "a.md")), nil); code >= 300 {
+				s.t.Fatalf("delete = %d %v", code, body)
+			}
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+		},
+		"moved away and back": func(s *stack) {
+			for _, move := range [][2]string{{"a.md", "b.md"}, {"b.md", "a.md"}} {
+				if code, body := s.browser(s.bob.cookie, http.MethodPatch, s.docs(s.one, s.team)+"/"+move[0], map[string]any{"to": move[1], "base_version": s.version(s.bob.cookie, s.one, s.team, move[0])}); code != http.StatusOK {
+					s.t.Fatalf("move = %d %v", code, body)
+				}
+			}
+		},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			end(s)
+			if code, _ := s.browser(s.bob.cookie, http.MethodGet, s.docs(s.one, s.team)+"/a.md", nil); code != http.StatusOK {
+				t.Fatalf("a document is at the path again = %d", code)
+			}
+			s.wantSameAnswerAsAnUnknownLink(p.token)
+			s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "publication_not_found")
+			s.wantSameAnswerAsAnUnknownLink(p.token)
+			if n := s.scalar(`SELECT views FROM publications WHERE id = ?`, p.id); n != 0 {
+				t.Errorf("a link that answered 404 counted %d views", n)
+			}
+		})
+	}
+}
+
+func TestRemovingOldVersionsDoesNotEndTheLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "second")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if code, body := s.browser(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/spaces/%d/history/a.md", s.one, s.team), nil); code >= 300 {
+		t.Fatalf("remove old versions = %d %v", code, body)
+	}
+	if got := s.content(p.token); got != "second" {
+		t.Fatalf("after the old versions were removed: %q", got)
+	}
+}
+
+func (s *stack) remove(cookie string, ws, space int64, name string) {
+	s.t.Helper()
+	base := fmt.Sprint(s.version(cookie, ws, space, name))
+	if code, body := s.browser(cookie, http.MethodDelete, s.docs(ws, space)+"/"+name+"?base_version="+base, nil); code >= 300 {
+		s.t.Fatalf("delete %s = %d %v", name, code, body)
+	}
+}
+
+func (s *stack) update(p published) int {
+	s.t.Helper()
+	code, _ := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil)
+	return code
+}
+
+func TestADocumentRemovedAndWrittenAgainBeforeTheCopyKeepsItsLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+	s.remove(s.bob.cookie, s.one, s.team, "a.md")
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "second")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if got := s.content(p.token); got != "second" {
+		t.Fatalf("the link shows %q", got)
+	}
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "third")
+	if code := s.update(p); code != http.StatusNoContent {
+		t.Fatalf("update = %d", code)
+	}
+	if got := s.content(p.token); got != "third" {
+		t.Fatalf("after an update the link shows %q", got)
+	}
+}
+
+func TestARemovalElsewhereDoesNotTouchTheLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.bob.cookie, s.one, s.team, "b.md", "other")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.put(s.alice.cookie, s.one, s.alice.private, "a.md", "private")
+	s.remove(s.alice.cookie, s.one, s.alice.private, "a.md")
+	s.remove(s.bob.cookie, s.one, s.team, "b.md")
+	s.exec(`INSERT INTO document_removals (space_id, space_generation, path) SELECT id, generation + 1, 'a.md' FROM spaces WHERE id = ?`, s.team)
+	if n := s.scalar(`SELECT count(*) FROM document_removals`); n != 3 {
+		t.Fatalf("%d removals recorded, want 3", n)
+	}
+	if got := s.content(p.token); got != "text" {
+		t.Fatalf("the link shows %q", got)
+	}
+	if code := s.update(p); code != http.StatusNoContent {
+		t.Fatalf("update = %d", code)
+	}
+	s.exec(`DELETE FROM spaces WHERE id = ?`, s.alice.private)
+	if n := s.scalar(`SELECT count(*) FROM document_removals`); n != 2 {
+		t.Fatalf("%d removals left after a space went, want 2", n)
+	}
+}
+
+func TestAnUpdateCannotMoveTheBoundaryPastAnEndedLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() {
+		s.remove(s.bob.cookie, s.one, s.team, "a.md")
+		s.put(s.bob.cookie, s.one, s.team, "a.md", "second")
+	}))
+	s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "publication_not_found")
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	if code := s.update(p); code != http.StatusNotFound {
+		t.Fatalf("a second update = %d", code)
+	}
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	if n := s.auditCount("publication_updated"); n != 0 {
+		t.Fatalf("%d update events", n)
+	}
+}
+
+func TestAnArchivedSpacesLinkIsGoneAndOnlyAnAdminWithdrawsIt(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if code, body := s.browser(s.alice.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d/spaces/%d", s.one, s.team), map[string]any{"archived": true}); code != http.StatusOK {
+		t.Fatalf("archive = %d %v", code, body)
+	}
+	s.gone(p.token)
+	s.refused(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil, http.StatusForbidden, "space_archived")
+	if code, _ := s.browser(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/publications/%d", s.one, p.id), nil); code != http.StatusNoContent {
+		t.Fatalf("an admin's revoke = %d", code)
+	}
+}
+
+func TestASpaceReplacedWhileAPublishWaitedIsNotPublishedInto(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.hooks.BeforeBegin(s.once(func() {
+		s.exec(`DROP TRIGGER spaces_fixed_generation`)
+		s.exec(`UPDATE spaces SET generation = generation + 1000 WHERE id = ?`, s.team)
+	}))
+	s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "a.md"}, http.StatusNotFound, "space_not_found")
+	if n := s.scalar(`SELECT count(*) FROM publications`); n != 0 {
+		t.Fatalf("%d publications into a replaced space", n)
+	}
+}
+
+func TestAWriterDemotedAfterAdmissionCannotWithdrawALink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() {
+		s.exec(`UPDATE space_members SET role = 'viewer' WHERE space_id = ? AND user_id = ?`, s.team, s.bob.id)
+	}))
+	s.refused(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil, http.StatusForbidden, "space_read_only")
+	if s.content(p.token) != "text" || s.auditCount("publication_revoked") != 0 {
+		t.Fatal("a demoted writer withdrew a link")
+	}
+}
+
+func TestAnAdminDemotedAfterAdmissionCannotChangeTheWorkspaceSwitch(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.exec(`UPDATE workspaces SET public_links = 'off' WHERE id = ?`, s.one)
+	events := s.auditCount("workspace_updated")
+	for name, body := range map[string]map[string]any{"public_links": {"public_links": "on"}, "locale": {"locale": "pt-BR"}} {
+		s.hooks.BeforeBegin(s.once(func() { s.demote(s.alice.id) }))
+		s.refused(s.alice.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", s.one), body, http.StatusForbidden, "admin_only")
+		s.exec(`UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, s.one, s.alice.id)
+		if got := s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND public_links = 'off' AND locale = ''`, s.one); got != 1 {
+			t.Fatalf("%s: a demoted admin changed the workspace", name)
+		}
+	}
+	if s.auditCount("workspace_updated") != events {
+		t.Fatal("a refused change recorded an event")
+	}
+}
+
+func TestNoWorkspaceStartsWithPublicLinksOn(t *testing.T) {
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newStackWith(t, func(o *Options) {
+		o.Auth.Key = key
+		o.Auth.PublicURL = publicOrigin
+	})
+	if n := s.scalar(`SELECT count(*) FROM workspaces WHERE public_links <> 'off'`); n != 0 {
+		t.Fatalf("%d workspaces start with public links on", n)
+	}
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	code, body := s.publish(s.bob.cookie, s.one, s.team, "a.md")
+	if code != http.StatusForbidden || body["code"] != "publication_public_off" {
+		t.Fatalf("publish in a workspace nobody switched on = %d %v", code, body)
+	}
+}
+
+func TestATokenLongerThanAnyMadeIsRefusedWithoutALookup(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	looked := false
+	look := func() { looked = true }
+	s.hooks.BeforeQuery("FROM publications p", look)
+	s.gone("not-made-but-short")
+	if !looked {
+		t.Fatal("a short unknown token was not looked up, so this test can't see a lookup")
+	}
+	looked = false
+	s.hooks.BeforeQuery("FROM publications p", look)
+	s.gone(strings.Repeat("a", 65))
+	if looked {
+		t.Fatal("a token longer than any made was looked up")
+	}
+}
+
+func TestThePublicReadIsLimitedPerTokenWhoeverAsks(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	from := func(i int) func(*http.Request) {
+		return func(r *http.Request) { r.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", i+1) }
+	}
+	for i := range 120 {
+		if rec := s.read(p.token, from(i)); rec.Code != http.StatusOK {
+			t.Fatalf("read %d = %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	rec := s.read(p.token, from(120))
+	if rec.Code != http.StatusTooManyRequests || decode(rec)["code"] != "publication_rate_limited" || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("the 121st read of one token from another address = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.read("another-token", from(121)); rec.Code != http.StatusNotFound {
+		t.Fatalf("another token from a new address = %d", rec.Code)
+	}
+}
+
+func TestAnAdminDemotedAfterAdmissionDoesNotGetTheSealedLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() { s.demote(s.alice.id) }))
+	code, body := s.browser(s.alice.cookie, http.MethodGet, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil)
+	if code < 400 || strings.Contains(fmt.Sprint(body), p.token) {
+		t.Fatalf("an admin demoted just before the secret was read got %d %v", code, body)
+	}
+}
+
+func TestARefusedRequestNeverReachesThePublishingService(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')`, s.team, s.carol.id)
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+	all := fmt.Sprintf("/api/workspaces/%d", s.one)
+
+	for name, tc := range map[string]struct {
+		cookie, method, path string
+		body                 any
+		code                 string
+	}{
+		"a viewer publishing":    {s.carol.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "a.md"}, "space_read_only"},
+		"a viewer reading it":    {s.carol.cookie, http.MethodGet, one, nil, "space_read_only"},
+		"a viewer updating":      {s.carol.cookie, http.MethodPost, one + "/update", nil, "space_read_only"},
+		"a viewer withdrawing":   {s.carol.cookie, http.MethodDelete, one, nil, "space_read_only"},
+		"a member listing all":   {s.bob.cookie, http.MethodGet, all + "/publications", nil, "admin_only"},
+		"a member withdrawing":   {s.bob.cookie, http.MethodDelete, all + "/publications/" + fmt.Sprint(p.id), nil, "admin_only"},
+		"a member of the switch": {s.bob.cookie, http.MethodPatch, all, map[string]any{"public_links": "off"}, "admin_only"},
+	} {
+		ran := false
+		s.hooks.BeforeBegin(func() { ran = true })
+		s.refused(tc.cookie, tc.method, tc.path, tc.body, http.StatusForbidden, tc.code)
+		if ran {
+			t.Errorf("%s: a transaction began, so the request got past admission", name)
+		}
+	}
+	if s.content(p.token) != "text" || s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND public_links = 'on'`, s.one) != 1 {
+		t.Fatal("a refused request changed something")
+	}
+}

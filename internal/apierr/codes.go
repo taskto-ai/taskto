@@ -454,4 +454,12 @@ const (
 	CodeSkillDescriptionLength Code = "skill_description_length"
 	CodeSkillBodyLength        Code = "skill_body_length"
 	CodeTooManySkills          Code = "too_many_skills"
+
+	CodePublicationNotFound    Code = "publication_not_found"
+	CodePublicationInvalid     Code = "publication_invalid"
+	CodePublicationPublicOff   Code = "publication_public_off"
+	CodePublicationNoPublicURL Code = "publication_no_public_url"
+	CodePublicationTooLarge    Code = "publication_too_large"
+	CodePublicationExists      Code = "publication_exists"
+	CodePublicationRateLimited Code = "publication_rate_limited"
 )

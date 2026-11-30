@@ -912,6 +912,37 @@ export type ProvidersModelChoice = {
   name: string
 }
 
+export type PublicPage = {
+  kind: string
+  title: string
+  content: string
+  updated_at: string
+}
+
+export type PublicationCreated = {
+  publication: PublishPublication
+  url: string
+}
+
+export type PublicationList = {
+  enabled: boolean
+  publications: PublishPublication[]
+}
+
+export type PublishPublication = {
+  id: number
+  space_id: number
+  kind: string
+  subject: string
+  title: string
+  access: string
+  token_hint: string
+  created_by: number | null
+  created_at: string
+  updated_at: string
+  views: number
+}
+
 export type RecordVersion = {
   revision: number
   operation: string
@@ -1168,4 +1199,9 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+}
+
+export type WorkspacePublications = {
+  public_links: string
+  publications: PublishPublication[]
 }
