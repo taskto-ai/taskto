@@ -146,6 +146,9 @@ func TestCheckNamesTheRuleABadLayoutBroke(t *testing.T) {
 		{"fewer sizes than children", rawLayout("g1", rawSplit("[0.5]", rawGroup("g1", "t1", tab1), rawGroup("g2", "t2", rawTab("t2", home)))), "invalid_split"},
 		{"sizes below one", rawLayout("g1", rawSplit("[0.4,0.4]", rawGroup("g1", "t1", tab1), rawGroup("g2", "t2", rawTab("t2", home)))), "invalid_sizes"},
 		{"size over 0.9", rawLayout("g1", rawSplit("[0.95,0.05]", rawGroup("g1", "t1", tab1), rawGroup("g2", "t2", rawTab("t2", home)))), "invalid_sizes"},
+		{"a size that is null, as NaN and Infinity are sent", rawLayout("g1", rawSplit("[null,0.5]", rawGroup("g1", "t1", tab1), rawGroup("g2", "t2", rawTab("t2", home)))), "invalid_sizes"},
+		{"a negative size", rawLayout("g1", rawSplit("[-0.5,1.5]", rawGroup("g1", "t1", tab1), rawGroup("g2", "t2", rawTab("t2", home)))), "invalid_sizes"},
+		{"a size of zero", rawLayout("g1", rawSplit("[0,1]", rawGroup("g1", "t1", tab1), rawGroup("g2", "t2", rawTab("t2", home)))), "invalid_sizes"},
 		{"group with no tabs", rawLayout("g1", `{"group":"g1","active":"t1","tabs":[]}`), "invalid_group"},
 		{"path of another workspace", rawLayout("g1", rawGroup("g1", "t1", rawTab("t1", "/w/13/home"))), "invalid_path"},
 	}

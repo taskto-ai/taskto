@@ -36,6 +36,10 @@
     background: var(--color-bg);
   }
 
+  .desk-pane:focus {
+    outline: none;
+  }
+
   .desk-strip {
     display: flex;
     flex-wrap: wrap;
@@ -43,8 +47,13 @@
     flex: none;
     gap: var(--space-1);
     padding-inline: var(--space-2);
+    border-block-start: var(--line-focus) solid transparent;
     border-block-end: var(--line-thin) solid var(--color-border);
     background: var(--color-bg-sunken);
+  }
+
+  .desk-pane[data-multi][data-focused="true"] > .desk-strip {
+    border-block-start-color: var(--color-focus);
   }
 
   .desk-tabs {
@@ -204,6 +213,77 @@
     min-inline-size: 0;
     contain: inline-size;
     overflow-y: auto;
+  }
+
+  .desk-resize-bar {
+    position: relative;
+    z-index: var(--z-sticky);
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .desk-resize-bar[data-axis="row"] {
+    justify-self: start;
+    inline-size: 0;
+  }
+
+  .desk-resize-bar[data-axis="column"] {
+    align-self: start;
+    block-size: 0;
+  }
+
+  .desk-resizer {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .desk-resizer[data-axis="row"] {
+    inset-block-end: 0;
+    inline-size: var(--line-thin);
+    cursor: col-resize;
+    touch-action: pan-y;
+  }
+
+  .desk-resizer[data-axis="column"] {
+    inset-inline-end: 0;
+    block-size: var(--line-thin);
+    cursor: row-resize;
+    touch-action: pan-x;
+  }
+
+  .desk-resizer::before {
+    content: "";
+    position: absolute;
+  }
+
+  .desk-resizer[data-axis="row"]::before {
+    inset-block: 0;
+    inset-inline: calc(-1 * var(--space-2));
+  }
+
+  .desk-resizer[data-axis="column"]::before {
+    inset-inline: 0;
+    inset-block: calc(-1 * var(--space-2));
+  }
+
+  @media (pointer: coarse) {
+    .desk-resizer[data-axis="row"]::before {
+      inset-inline: calc(-1 * var(--space-6));
+    }
+
+    .desk-resizer[data-axis="column"]::before {
+      inset-block: calc(-1 * var(--space-6));
+    }
+  }
+
+  .desk-resizer:hover,
+  .desk-resizer:focus-visible {
+    background: var(--color-focus);
   }
 
   .desk-narrow {

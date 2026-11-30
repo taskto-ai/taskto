@@ -9,6 +9,7 @@ import { readState, writeState } from '../uiState'
 import { DeskSwitcher } from './DeskSwitcher'
 import {
   activate,
+  barsOf,
   besideAt,
   findTabByPath,
   focusedTab,
@@ -17,12 +18,14 @@ import {
   type Layout,
   navigateTab,
   openBeside,
+  resize,
   tabCount,
 } from './layout'
 import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler } from './open'
 import { Pane, type Titles } from './Pane'
+import { Resizer } from './Resizer'
 import { useDesk } from './useDesk'
 import './desk.css'
 
@@ -74,7 +77,8 @@ function DeskView({
   narrow: boolean
   barSlot: HTMLElement | null
 }) {
-  const { layout, ready, missing, name, change, copy, rename } = useDesk(workspace.id, path, desk)
+  const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
+  const box = useRef<HTMLDivElement>(null)
   const [same] = useState(sameSession)
   const t = useT()
   const say = useRef(t)
@@ -173,19 +177,22 @@ function DeskView({
   }
   const grid = gridOf(layout)
   const closable = tabCount(layout) > 1
+  const groups = groupsOf(layout)
+  const multi = groups.length > 1
   return (
     <div className="desk-root">
       <div className="desk-bar">
         <DeskSwitcher {...switcher} />
       </div>
       <div
+        ref={box}
         className="desk-grid"
         style={{
           gridTemplateColumns: grid.columns.map((n) => `minmax(min-content, ${n}fr)`).join(' '),
           gridTemplateRows: grid.rows.map((n) => `minmax(0, ${n}fr)`).join(' '),
         }}
       >
-        {groupsOf(layout).map((group) => {
+        {groups.map((group) => {
           const { column, row } = grid.cells[group.group]
           return (
             <div
@@ -200,6 +207,7 @@ function DeskView({
                 me={me}
                 workspace={workspace}
                 focused={layout.focus === group.group}
+                multi={multi}
                 closable={closable}
                 titles={titles}
                 setTitle={setTitle}
@@ -210,6 +218,23 @@ function DeskView({
             </div>
           )
         })}
+        {barsOf(layout).map((bar) => (
+          <div
+            key={`${replaced}/${bar.key}`}
+            className="desk-resize-bar"
+            data-axis={bar.axis}
+            style={{ gridColumn: `${bar.column[0]} / ${bar.column[1]}`, gridRow: `${bar.row[0]} / ${bar.row[1]}` }}
+          >
+            <Resizer
+              axis={bar.axis}
+              sizes={bar.sizes}
+              index={bar.index}
+              container={box}
+              extent={bar.extent}
+              onResize={(sizes) => change((l) => resize(l, bar.path, sizes))}
+            />
+          </div>
+        ))}
         {moves.live}
       </div>
     </div>

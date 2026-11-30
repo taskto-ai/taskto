@@ -185,6 +185,7 @@ export function TabStrip({
                     size="sm"
                     label={t('desk.closeTab', { title: tab.title })}
                     className="desk-tab-close"
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => onClose(tab.id)}
                   />
                 </>

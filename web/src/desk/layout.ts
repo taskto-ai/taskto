@@ -78,7 +78,10 @@ function violation(l: Layout): Reason | null {
       return 'invalid_split'
     }
     const sum = n.sizes.reduce((a, b) => a + b, 0)
-    if (n.sizes.some((s) => s < MIN_SIZE - 1e-9 || s > MAX_SIZE + 1e-9) || Math.abs(sum - 1) > SIZE_SLACK) {
+    if (
+      n.sizes.some((s) => !Number.isFinite(s) || s < MIN_SIZE - 1e-9 || s > MAX_SIZE + 1e-9) ||
+      Math.abs(sum - 1) > SIZE_SLACK
+    ) {
       return 'invalid_sizes'
     }
     for (const child of n.children) {
@@ -214,6 +217,19 @@ export function closeTab(l: Layout, tabId: string): Change {
   return commit(l, { ...l, focus, root })
 }
 
+export function resize(l: Layout, splitPath: number[], sizes: number[]): Change {
+  const target = (n: LayoutNode, rest: number[]): LayoutNode | undefined => {
+    if (rest.length === 0) return n
+    const child = isGroup(n) ? undefined : n.children[rest[0]]
+    return child ? target(child, rest.slice(1)) : undefined
+  }
+  const node = l.root ? target(l.root, splitPath) : undefined
+  if (!node || isGroup(node)) return refuse(l, 'not_found')
+  if (sizes.length === node.sizes.length && sizes.every((s, i) => s === node.sizes[i])) return { layout: l }
+  const root = edit(l.root as LayoutNode, (n) => (n === node ? { ...node, sizes } : undefined))
+  return commit(l, { ...l, root })
+}
+
 export type Rect = { x: number; y: number; w: number; h: number }
 
 export function placements(l: Layout): Record<string, Rect> {
@@ -278,6 +294,57 @@ export function gridOf(l: Layout): Grid {
       ]),
     ),
   }
+}
+
+export type Bar = {
+  key: string
+  path: number[]
+  axis: SplitNode['split']
+  index: number
+  sizes: number[]
+  extent: number
+  column: Span
+  row: Span
+}
+
+const leavesOf = (n: LayoutNode): string => (isGroup(n) ? n.group : n.children.map(leavesOf).join(','))
+
+export function barsOf(l: Layout): Bar[] {
+  const grid = gridOf(l)
+  const lines = (gaps: number[]) => gaps.reduce((all, gap) => [...all, all[all.length - 1] + gap], [0])
+  const across = lines(grid.columns)
+  const down = lines(grid.rows)
+  const line = (all: number[], at: number) => all.indexOf(Math.round(at * SCALE)) + 1
+  const span = (all: number[], from: number, size: number): Span => [line(all, from), line(all, from + size)]
+  const bars: Bar[] = []
+  const walk = (n: LayoutNode, at: Rect, path: number[]) => {
+    if (isGroup(n)) return
+    const row = n.split === 'row'
+    const total = n.sizes.reduce((a, b) => a + b, 0)
+    let offset = 0
+    n.children.forEach((child, i) => {
+      const share = n.sizes[i] / total
+      const x = row ? at.x + at.w * offset : at.x
+      const y = row ? at.y : at.y + at.h * offset
+      if (i > 0) {
+        const edge = row ? line(across, x) : line(down, y)
+        bars.push({
+          key: `${leavesOf(n.children[i - 1])}|${leavesOf(child)}`,
+          path,
+          axis: n.split,
+          index: i - 1,
+          sizes: n.sizes,
+          extent: row ? at.w : at.h,
+          column: row ? [edge, edge + 1] : span(across, at.x, at.w),
+          row: row ? span(down, at.y, at.h) : [edge, edge + 1],
+        })
+      }
+      walk(child, row ? { x, y, w: at.w * share, h: at.h } : { x, y, w: at.w, h: at.h * share }, [...path, i])
+      offset += share
+    })
+  }
+  if (l.root) walk(l.root, { x: 0, y: 0, w: 1, h: 1 }, [])
+  return bars
 }
 
 export type Side = 'inline-start' | 'inline-end' | 'block-start' | 'block-end'

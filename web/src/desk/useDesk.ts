@@ -14,6 +14,7 @@ export type DeskState = {
   ready: boolean
   missing: boolean
   name: string
+  replaced: number
   change: (fn: (l: Layout) => Change) => Reason | undefined
   copy: () => Layout
   rename: (name: string) => Promise<DeskReply>
@@ -28,6 +29,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
   const [ready, setReady] = useState(false)
   const [missing, setMissing] = useState(false)
   const [name, setName] = useState('')
+  const [replaced, setReplaced] = useState(0)
   const latest = useRef(layout)
   const isLoaded = useRef(false)
   const version = useRef(0)
@@ -44,6 +46,16 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
     latest.current = next
     setLayout(next)
   }, [])
+
+  const install = useCallback(
+    (next: Layout) => {
+      show(next)
+      setReplaced((n) => n + 1)
+    },
+    [show],
+  )
+
+  const ok = useCallback(() => alive.current && same(), [same])
 
   const flush = useCallback(
     (keepalive: boolean) => {
@@ -69,8 +81,8 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
             held.current = true
             if (!alive.current) return
             const adopt = () => {
-              if (!alive.current || !same() || !held.current) return
-              show(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
+              if (!ok() || !held.current) return
+              install(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
               dirty.current = false
               held.current = false
             }
@@ -93,7 +105,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
           else flushRef.current(false)
         })
     },
-    [base, desk, path, same, show, workspace],
+    [base, desk, install, ok, path, same, workspace],
   )
   flushRef.current = flush
 
@@ -106,7 +118,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
         version.current = loaded.version
         setName(loaded.name)
         const saved = readLayout(loaded.layout, workspace)
-        if (saved?.root) show(saved)
+        if (saved?.root) install(saved)
         isLoaded.current = true
         setReady(true)
       })
@@ -132,7 +144,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
       clearTimeout(timer.current)
       isLoaded.current = false
     }
-  }, [base, desk, same, show, workspace])
+  }, [base, desk, install, same, workspace])
 
   const change = useCallback(
     (fn: (l: Layout) => Change): Reason | undefined => {
@@ -166,5 +178,5 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
     [base],
   )
 
-  return { layout, ready, missing, name, change, copy, rename }
+  return { layout, ready, missing, name, replaced, change, copy, rename }
 }
