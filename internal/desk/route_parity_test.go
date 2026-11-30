@@ -15,7 +15,8 @@ type routeCases struct {
 	} `json:"cases"`
 }
 
-func TestCheckAgreesWithTheRoutePathTableTheWebAppShares(t *testing.T) {
+func loadRouteTable(t *testing.T) routeCases {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/route_paths.json")
 	if err != nil {
 		t.Fatal(err)
@@ -24,6 +25,31 @@ func TestCheckAgreesWithTheRoutePathTableTheWebAppShares(t *testing.T) {
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
+	return table
+}
+
+func TestTheRoutePathTableHasAnAcceptedAndARefusedItemForEveryRoute(t *testing.T) {
+	table := loadRouteTable(t)
+	for _, route := range []string{"home", "conversations", "knowledge", "boards", "apps", "notifications", "settings"} {
+		accepted, refused := 0, 0
+		for _, c := range table.Cases {
+			if !strings.HasPrefix(c.Path, "/w/12/"+route+"/") {
+				continue
+			}
+			if c.Valid {
+				accepted++
+			} else {
+				refused++
+			}
+		}
+		if accepted == 0 || refused == 0 {
+			t.Fatalf("route %q has %d accepted and %d refused item paths in the table", route, accepted, refused)
+		}
+	}
+}
+
+func TestCheckAgreesWithTheRoutePathTableTheWebAppShares(t *testing.T) {
+	table := loadRouteTable(t)
 	if len(table.Cases) < 40 {
 		t.Fatalf("the table has %d cases", len(table.Cases))
 	}

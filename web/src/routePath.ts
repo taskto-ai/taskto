@@ -1,15 +1,15 @@
 const MAX_PATH_BYTES = 512
-const PAGES = ['home', 'conversations', 'knowledge', 'boards', 'apps', 'notifications', 'settings']
+export const PAGES = ['home', 'conversations', 'knowledge', 'boards', 'apps', 'notifications', 'settings']
 const PREFIX = /^\/w\/(0|[1-9]\d*)\//
 
+const NON_ASCII_BYTE = '\ufffd'
+
 function decodeSegment(segment: string): string | null {
-  if (segment === '' || /[/\\?#]/.test(segment)) return null
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(segment)
-  } catch {
-    return null
-  }
+  if (segment === '' || /[/\\?#]/.test(segment) || /%(?![0-9a-fA-F]{2})/.test(segment)) return null
+  const decoded = segment.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) => {
+    const byte = Number.parseInt(hex, 16)
+    return byte < 0x80 ? String.fromCharCode(byte) : NON_ASCII_BYTE
+  })
   if (decoded.includes('\\')) return null
   for (let i = 0; i < decoded.length; i++) {
     const code = decoded.charCodeAt(i)

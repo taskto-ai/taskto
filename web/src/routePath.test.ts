@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { readLayout, single } from './desk/layout'
-import { isRoutePath } from './routePath'
+import { isRoutePath, PAGES } from './routePath'
 import { inAppPath, SECTIONS } from './router'
 
 const table = JSON.parse(
@@ -24,6 +24,14 @@ test('the route path check gives the server desk check its answer for every path
   expect(table.cases.length).toBeGreaterThan(40)
   for (const c of cases) {
     expect([c.path, isRoutePath(c.path, table.workspace)]).toEqual([c.path, c.valid])
+  }
+})
+
+test('the shared table has an accepted and a refused item path for every route', () => {
+  for (const page of PAGES) {
+    const items = table.cases.filter((c) => c.path.startsWith(`/w/12/${page}/`))
+    expect([page, items.some((c) => c.valid)]).toEqual([page, true])
+    expect([page, items.some((c) => !c.valid)]).toEqual([page, true])
   }
 })
 

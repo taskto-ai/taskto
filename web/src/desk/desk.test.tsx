@@ -444,6 +444,31 @@ test('a saved desk that names another workspace is not used', async () => {
   expect(puts(calls)).toHaveLength(0)
 })
 
+test('a desk a released server saved with an escaped path that is not UTF-8 keeps every tab after the first change', async () => {
+  const saved = {
+    v: 1,
+    focus: 'ga',
+    root: {
+      group: 'ga',
+      active: 'tb',
+      tabs: [
+        { id: 'ta', path: '/w/1/apps/%ff' },
+        { id: 'tb', path: '/w/1/boards' },
+      ],
+    },
+  }
+  const calls = await mount(saved, '/w/1/boards')
+  expect(screen.getAllByRole('tab')).toHaveLength(2)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  await wait(SAVE_DELAY_MS)
+  const sent = puts(calls)
+  expect(sent).toHaveLength(1)
+  const tabs = (sent[0].body as { layout: { root: { tabs: { path: string }[] } } }).layout.root.tabs
+  expect(tabs.map((x) => x.path)).toEqual(expect.arrayContaining(['/w/1/apps/%ff', '/w/1/boards']))
+  expect(tabs).toHaveLength(3)
+})
+
 test('the shell draws the desk on a wide screen and the single page below it', async () => {
   const query = (wide: boolean) =>
     vi.stubGlobal('matchMedia', (q: string) => ({
