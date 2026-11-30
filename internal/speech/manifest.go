@@ -45,13 +45,22 @@ func platform() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
 var githubAssets = []string{"release-assets.githubusercontent.com"}
 
-func sherpaRuntime(asset, sha string, size int64, lib string) pinned.File {
+func cAPILib(platform string) string {
+	if strings.HasPrefix(platform, "darwin/") {
+		return "libsherpa-onnx-c-api.dylib"
+	}
+	return "libsherpa-onnx-c-api.so"
+}
+
+func sherpaRuntime(asset, sha string, size int64, lib, platform string) pinned.File {
+	cAPI := cAPILib(platform)
 	return pinned.File{
 		URL:    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-v2.0.2-" + asset + ".tar.bz2",
 		SHA256: sha, Size: size, Hosts: githubAssets,
 		Members: map[string]string{
 			"bin/sherpa-onnx-offline-tts": "bin/sherpa-onnx-offline-tts",
 			"lib/" + lib:                  "lib/" + lib,
+			"lib/" + cAPI:                 "lib/" + cAPI,
 		},
 	}
 }
@@ -69,9 +78,9 @@ func supertonicModel() pinned.File {
 }
 
 var runtimes = map[string]pinned.File{
-	"linux/amd64":  sherpaRuntime("linux-x64-shared", "e7f65778bfb891ec98db56c2cfc37b968d7f56e57271986a8dd2cd0c21d002c9", 29913621, "libonnxruntime.so"),
-	"linux/arm64":  sherpaRuntime("linux-aarch64-shared-cpu", "5c715c43c8b2a9e591a7146f6a397419780dc2af78921ed9d36d993333317d43", 29462814, "libonnxruntime.so"),
-	"darwin/arm64": sherpaRuntime("osx-arm64-shared", "d16db82a234e5bf3b96ed39b52b00b34c36aa7f007ba4731bbba00e6efe368e7", 21871542, "libonnxruntime.dylib"),
+	"linux/amd64":  sherpaRuntime("linux-x64-shared", "e7f65778bfb891ec98db56c2cfc37b968d7f56e57271986a8dd2cd0c21d002c9", 29913621, "libonnxruntime.so", "linux/amd64"),
+	"linux/arm64":  sherpaRuntime("linux-aarch64-shared-cpu", "5c715c43c8b2a9e591a7146f6a397419780dc2af78921ed9d36d993333317d43", 29462814, "libonnxruntime.so", "linux/arm64"),
+	"darwin/arm64": sherpaRuntime("osx-arm64-shared", "d16db82a234e5bf3b96ed39b52b00b34c36aa7f007ba4731bbba00e6efe368e7", 21871542, "libonnxruntime.dylib", "darwin/arm64"),
 }
 
 func filesFor(platform string) []pinned.File {

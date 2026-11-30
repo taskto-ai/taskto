@@ -41,7 +41,9 @@ COPY --from=js /src/web/dist/ internal/webui/dist/
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/taskto ./cmd/taskto
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/taskto ./cmd/taskto \
+ && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -tags nospeechlib -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/taskto-backup ./cmd/taskto
 
 # The CLI worker (docs/cli-workers.md), a second image: `docker build --target cli-worker`.
 # Compose builds it for the cli profile. It runs the official Claude Code, Codex and Grok Build
@@ -79,9 +81,10 @@ ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/taskto", "cli-worker"]
 # backup profile (docs/install.md#backups). restic stores each snapshot `taskto backup`
 # makes in an append-only repository; the image's entrypoint is restic's. It runs as the
 # server's user, to read the data volume, and makes a new volume owned by that user, as the
-# server's image does, for a restore into a fresh one.
+# server's image does, for a restore into a fresh one. Its taskto is built with -tags
+# nospeechlib: the speech loader needs glibc's libdl, which this Alpine image does not have.
 FROM restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510 AS backup
-COPY --from=go /out/taskto /usr/local/bin/taskto
+COPY --from=go /out/taskto-backup /usr/local/bin/taskto
 COPY --from=js --chown=65532:65532 --chmod=700 /out/data/ /data/
 ENV TASKTO_DATA_DIR=/data \
     RESTIC_CACHE_DIR=/tmp/restic-cache

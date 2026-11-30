@@ -268,3 +268,19 @@ test('a drag keeps the other bars’ changes made while it runs, and moves only 
   pointer('pointermove', { x: 550 })
   expect(resized.mock.calls.map((c) => c[0])).toEqual([[0.3, 0.2, 0.3, 0.2]])
 })
+
+test('a drag whose split loses a pane follows the sizes after that close, not the origin it captured before', () => {
+  capturing()
+  const resized = vi.fn()
+  const { rerender } = render(<Bar length={1000} sizes={[0.25, 0.25, 0.5]} index={1} onResize={resized} />)
+  pointer('pointerdown', { x: 750 })
+  pointer('pointermove', { x: 800 })
+  expect(resized.mock.calls.map((c) => c[0])).toEqual([[0.25, 0.3, 0.45]])
+  rerender(<Bar length={1000} sizes={[0.4, 0.6]} index={0} onResize={resized} />)
+  pointer('pointermove', { x: 810 })
+  pointer('pointermove', { x: 910 })
+  expect(resized.mock.calls.map((c) => c[0])).toEqual([
+    [0.25, 0.3, 0.45],
+    [0.5, 0.5],
+  ])
+})

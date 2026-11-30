@@ -566,6 +566,32 @@ func TestAMessageWithNoAppOrARefusalEndsIgnoredWithItsCode(t *testing.T) {
 	}
 }
 
+func TestADisabledIntegrationsMessagePastTheRetentionWindowIsCleared(t *testing.T) {
+	r := newMsgRig(t)
+	r.deliver("old")
+	r.clock.Advance(keepEventsAll - time.Hour)
+	r.deliver("fresh")
+	expect(t, r.owner.do(http.MethodPatch, wsPath(r.ws, fmt.Sprintf("integrations/%d", r.in.ID)), map[string]any{"disabled": true}), http.StatusOK)
+	r.clock.Advance(2 * time.Hour)
+	if err := r.svc.purgeMessages(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]msgRow{}
+	for _, m := range r.rows() {
+		got[m.ID] = m
+	}
+	if old, ok := got["old"]; ok {
+		t.Fatalf("a disabled integration's message past the window was kept: %+v", old)
+	}
+	fresh, ok := got["fresh"]
+	if !ok || fresh.State != "pending" || fresh.Text == "" {
+		t.Fatalf("a message inside the window = %+v, present %v", fresh, ok)
+	}
+	if r.run() {
+		t.Fatal("a disabled integration's message inside the window was taken")
+	}
+}
+
 func TestADisabledIntegrationsMessagesWaitUntilItIsEnabled(t *testing.T) {
 	r := newMsgRig(t)
 	r.deliver("m-1")
