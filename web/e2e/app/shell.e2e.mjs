@@ -259,11 +259,19 @@ scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching 
   const list = page.getByRole('dialog', { name: 'Tabs' })
   await list.waitFor()
   const inside = () =>
-    page.evaluate(() => {
-      const active = document.activeElement
-      return active === document.body || Boolean(active?.closest('[role="dialog"]'))
-    })
-  for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab']) {
+    page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null && document.hasFocus())
+  const last = list.getByRole('button').last()
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await inside(), true, 'after the first Shift+Tab the focus is in the list, not on the body')
+  assert.equal(await last.evaluate((el) => el === document.activeElement), true, 'it wrapped to the last control')
+  await page.keyboard.press('Tab')
+  assert.equal(await inside(), true, 'after Tab from the last control the focus is in the list')
+  assert.equal(
+    await list.getByRole('button', { name: 'Close', exact: true }).evaluate((el) => el === document.activeElement),
+    true,
+    'it wrapped to the first control',
+  )
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(key)
     assert.equal(await inside(), true, `after ${key} the focus is in the list, not behind it`)
   }
@@ -271,6 +279,35 @@ scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching 
   await list.waitFor({ state: 'detached' })
   assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
 })
+
+scenario(
+  'at 390px with a card open behind Tabs, Escape closes Tabs first and the card on the second press',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await saveDesk(context)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const base = `/api/workspaces/1/spaces/${space.id}/boards`
+    const { boards } = await api(context, 'GET', base)
+    await api(context, 'POST', `${base}/${boards[0].id}/cards`, { title: 'Write the launch post', column: 'todo' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/boards')
+    await page.getByRole('button', { name: /^Write the launch post/ }).click()
+    const card = page.getByRole('region', { name: 'Write the launch post' })
+    await card.waitFor()
+    const button = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await card.count(), 1, 'the card is still open after the first Escape')
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached' })
+  },
+)
 
 scenario('the desk is one pane at and below 56.25rem and the wide desk one pixel above', async (s) => {
   const { page, context } = s

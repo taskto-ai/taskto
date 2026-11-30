@@ -131,6 +131,63 @@ describe('Drawer', () => {
   })
 })
 
+function Stack() {
+  const [card, setCard] = useState(true)
+  const [tabs, setTabs] = useState(true)
+  return (
+    <>
+      <Drawer open={card} onClose={() => setCard(false)} title="Card">
+        <button type="button">Card save</button>
+      </Drawer>
+      <Drawer modal open={tabs} onClose={() => setTabs(false)} title="Tabs">
+        <button type="button">Boards</button>
+        <button type="button">Notes</button>
+      </Drawer>
+    </>
+  )
+}
+
+describe('a modal Drawer', () => {
+  const tabsDrawer = () => screen.queryByRole('dialog', { name: 'Tabs' })
+
+  test('Escape closes only the topmost layer: itself, with the drawer under it left open', () => {
+    render(<Stack />)
+    const tabs = tabsDrawer() as HTMLElement
+    fireEvent.keyDown(tabs, { key: 'Escape' })
+    expect(tabsDrawer()).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Card' })).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Card' })).toBeNull()
+  })
+
+  test('Tab from the last control goes to the first, and Shift+Tab from the first to the last', () => {
+    render(<Stack />)
+    const close = screen.getAllByRole('button', { name: 'Close' })[1] as HTMLElement
+    const notes = screen.getByRole('button', { name: 'Notes' })
+    notes.focus()
+    expect(fireEvent.keyDown(notes, { key: 'Tab' })).toBe(false)
+    expect(document.activeElement).toBe(close)
+    expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false)
+    expect(document.activeElement).toBe(notes)
+  })
+
+  test('Shift+Tab from the drawer itself goes to the last control', () => {
+    render(<Stack />)
+    const tabs = tabsDrawer() as HTMLElement
+    expect(document.activeElement).toBe(tabs)
+    fireEvent.keyDown(tabs, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }))
+  })
+
+  test('Tab between controls in the middle is left to the browser', () => {
+    render(<Stack />)
+    const boards = screen.getByRole('button', { name: 'Boards' })
+    boards.focus()
+    expect(fireEvent.keyDown(boards, { key: 'Tab' })).toBe(true)
+    expect(document.activeElement).toBe(boards)
+  })
+})
+
 test("a screen's own class goes on the drawer, beside its own", () => {
   render(
     <Drawer open onClose={() => {}} title="A card" className="ui-test-drawer">

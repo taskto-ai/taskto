@@ -1,8 +1,15 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
 import { IconButton } from './IconButton'
-import { modalOpen, refocus } from './layers'
+import { focusables, modalClosed, modalOpened, refocus, topModal } from './layers'
 import './Drawer.css'
 
 export interface DrawerProps {
@@ -50,6 +57,13 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
   }, [modal])
 
   useLayoutEffect(() => {
+    const drawer = ref.current
+    if (!modal || !drawer) return
+    modalOpened(drawer)
+    return () => modalClosed(drawer)
+  }, [modal])
+
+  useLayoutEffect(() => {
     const before = document.activeElement
     ref.current?.focus()
     const drawer = ref.current
@@ -61,13 +75,28 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || modalOpen() || isField(e.target)) return
+      if (e.key !== 'Escape' || e.defaultPrevented || isField(e.target)) return
+      const top = topModal()
+      if (modal ? top !== ref.current : top) return
       e.preventDefault()
       close.current()
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [])
+  }, [modal])
+
+  const wrapTab = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (!modal || e.key !== 'Tab' || e.defaultPrevented || !ref.current) return
+    const items = focusables(ref.current)
+    const first = items[0]
+    const last = items.at(-1)
+    if (!first || !last) return
+    const active = document.activeElement
+    const leaving = e.shiftKey ? active === first || active === ref.current : active === last
+    if (!leaving) return
+    e.preventDefault()
+    ;(e.shiftKey ? last : first).focus()
+  }
 
   return (
     <section
@@ -76,6 +105,7 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
       {...(modal ? MODAL : undefined)}
       aria-labelledby={`${id}-title`}
       tabIndex={-1}
+      onKeyDown={wrapTab}
     >
       <header className="ui-drawer-header">
         <h2 id={`${id}-title`} className="ui-drawer-title">
