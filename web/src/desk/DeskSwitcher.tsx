@@ -105,6 +105,7 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   const remove = () => {
     setDialog(null)
     ask(async () => {
+      if (!live()) return
       try {
         await api(`${base}/${desk}`, { method: 'DELETE' })
       } catch (e) {

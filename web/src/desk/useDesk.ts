@@ -159,6 +159,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
         saved = await send(version.current)
       } catch (e) {
         if (!(e instanceof ApiError) || e.code !== 'desk_changed') throw e
+        if (!ok()) throw e
         saved = await send((e.body as DeskChanged).current.version)
       }
       if (ok()) setName(saved.name)

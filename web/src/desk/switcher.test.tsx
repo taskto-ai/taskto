@@ -8,6 +8,7 @@ import { beginSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
 import { Desk } from './Desk'
+import { SAVE_DELAY_MS } from './useDesk'
 
 configure({ asyncUtilTimeout: 5000 })
 
@@ -401,5 +402,100 @@ test('a person who signs in as someone else while a desk is being deleted is not
   release()
   await act(async () => {})
   expect(named(calls, 'GET', '/api/workspaces/1/desks/main')).toHaveLength(0)
+  expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
+})
+
+test('a delete held by a leave guard is not sent once the person signed in as someone else', async () => {
+  guards.ask = vi.fn()
+  const calls = await mount('/w/1/apps', { 'DELETE /api/workspaces/1/desks/7': { status: 204 } }, '7')
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  pick('Delete this desk')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  await waitFor(() => expect(guards.ask).toHaveBeenCalledTimes(1))
+  const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
+  beginSession(2)
+  await act(async () => go())
+  expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(0)
+  expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
+})
+
+test('a rename that finds a newer version does not ask again once the person signed in as someone else', async () => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'PATCH /api/workspaces/1/desks/7': async () => {
+        await held
+        return { status: 409, body: { code: 'desk_changed', error: 'changed', current: deskOf(7, 'Acme', acme, 6) } }
+      },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  pick('Rename this desk')
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')).toHaveLength(1))
+  beginSession(2)
+  release()
+  await act(async () => {})
+  expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')).toHaveLength(1)
+})
+
+test('an open desk that another browser deleted asks the pages before the main desk replaces it, and a refusal keeps the page', async () => {
+  let hold = false
+  guards.ask = vi.fn((go: () => void) => {
+    if (!hold) go()
+  })
+  await mount(
+    '/w/1/apps',
+    { 'PUT /api/workspaces/1/desks/7/layout': { status: 404, body: { code: 'not_found' } } },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  hold = true
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  await act(async () => {})
+  expect(guards.ask).toHaveBeenCalledTimes(2)
+  expect(switcher().textContent).toContain('Acme')
+  expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
+  const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
+  vi.useRealTimers()
+  await act(async () => go())
+  await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
+  expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
+})
+
+test('the fallback to the main desk that a guard held does not happen after the person signed in as someone else', async () => {
+  let hold = false
+  guards.ask = vi.fn((go: () => void) => {
+    if (!hold) go()
+  })
+  await mount(
+    '/w/1/apps',
+    { 'PUT /api/workspaces/1/desks/7/layout': { status: 404, body: { code: 'not_found' } } },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  hold = true
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  await act(async () => {})
+  expect(guards.ask).toHaveBeenCalledTimes(2)
+  const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
+  vi.useRealTimers()
+  beginSession(2)
+  await act(async () => go())
   expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
 })

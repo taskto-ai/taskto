@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
-import { navigate, parseRoute, setFocusedPlace } from '../router'
+import { beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
+import { sameSession } from '../session'
 import { Loading } from '../shell/SectionPage'
 import { readState, writeState } from '../uiState'
 import { DeskSwitcher } from './DeskSwitcher'
@@ -57,9 +58,12 @@ function DeskView({
   barSlot: HTMLElement | null
 }) {
   const { layout, ready, missing, name, change, copy, rename } = useDesk(workspace.id, path, desk)
+  const [same] = useState(sameSession)
   useEffect(() => {
-    if (missing) choose(0, landed)
-  }, [missing, choose, landed])
+    if (!missing) return
+    if (!ready) return choose(0, landed)
+    beforeLeaving(() => same() && choose(0, landed))
+  }, [missing, ready, choose, landed, same])
   const [titles, setTitles] = useState<Titles>({})
   const setTitle = useCallback(
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
