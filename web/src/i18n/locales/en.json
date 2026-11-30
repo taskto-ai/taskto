@@ -4080,5 +4080,64 @@
       "menuChoices": "One choice of several, in a named group",
       "switchBoard": "Switch board"
     }
+  },
+  "palette": {
+    "title": "Search",
+    "placeholder": "Search or run a command",
+    "open": "Search",
+    "shortcut": "{keys}",
+    "noResults": "Nothing matches.",
+    "searching": "Searching…",
+    "recent": "Recent",
+    "groups": {
+      "actions": "Actions",
+      "apps": "Apps",
+      "boards": "Boards",
+      "spaces": "Spaces",
+      "documents": "Documents",
+      "cards": "Cards",
+      "records": "Records",
+      "conversations": "Conversations"
+    },
+    "actions": {
+      "goHome": "Home",
+      "goConversations": "Conversations",
+      "goKnowledge": "Knowledge base",
+      "goBoards": "Boards",
+      "goApps": "Apps",
+      "goInbox": "Inbox",
+      "goSettings": "Settings",
+      "newConversation": "New conversation",
+      "buildApp": "Build an app",
+      "browseTemplates": "Browse templates",
+      "switchWorkspace": "Switch to {name}",
+      "themeLight": "Light theme",
+      "themeDark": "Dark theme",
+      "themeSystem": "System theme",
+      "settingsTokens": "Access tokens",
+      "settingsSessions": "Sessions",
+      "settingsMembers": "Members",
+      "settingsSpaces": "Shared spaces"
+    },
+    "keywords": {
+      "goHome": "home start",
+      "goConversations": "conversations chat",
+      "goKnowledge": "knowledge documents files",
+      "goBoards": "boards cards",
+      "goApps": "apps",
+      "goInbox": "inbox notifications",
+      "goSettings": "settings preferences",
+      "newConversation": "new chat conversation",
+      "buildApp": "build create app",
+      "browseTemplates": "templates gallery",
+      "switchWorkspace": "workspace switch",
+      "themeLight": "theme light appearance",
+      "themeDark": "theme dark appearance",
+      "themeSystem": "theme system appearance",
+      "settingsTokens": "tokens keys",
+      "settingsSessions": "sessions devices",
+      "settingsMembers": "members people invites",
+      "settingsSpaces": "spaces shared"
+    }
   }
 }

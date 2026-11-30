@@ -4113,5 +4113,64 @@
       "menuChoices": "Uma escolha entre várias, num grupo com nome",
       "switchBoard": "Trocar de quadro"
     }
+  },
+  "palette": {
+    "title": "Busca",
+    "placeholder": "Buscar ou executar um comando",
+    "open": "Buscar",
+    "shortcut": "{keys}",
+    "noResults": "Nada encontrado.",
+    "searching": "Buscando…",
+    "recent": "Recentes",
+    "groups": {
+      "actions": "Ações",
+      "apps": "Apps",
+      "boards": "Quadros",
+      "spaces": "Espaços",
+      "documents": "Documentos",
+      "cards": "Cartões",
+      "records": "Registros",
+      "conversations": "Conversas"
+    },
+    "actions": {
+      "goHome": "Início",
+      "goConversations": "Conversas",
+      "goKnowledge": "Base de conhecimento",
+      "goBoards": "Quadros",
+      "goApps": "Apps",
+      "goInbox": "Caixa de entrada",
+      "goSettings": "Configurações",
+      "newConversation": "Nova conversa",
+      "buildApp": "Criar um app",
+      "browseTemplates": "Ver modelos",
+      "switchWorkspace": "Mudar para {name}",
+      "themeLight": "Tema claro",
+      "themeDark": "Tema escuro",
+      "themeSystem": "Tema do sistema",
+      "settingsTokens": "Tokens de acesso",
+      "settingsSessions": "Sessões",
+      "settingsMembers": "Membros",
+      "settingsSpaces": "Espaços compartilhados"
+    },
+    "keywords": {
+      "goHome": "início inicio começar",
+      "goConversations": "conversas chat",
+      "goKnowledge": "conhecimento documentos arquivos",
+      "goBoards": "quadros cartões",
+      "goApps": "apps aplicativos",
+      "goInbox": "caixa de entrada notificações",
+      "goSettings": "ajustes preferências",
+      "newConversation": "nova conversa chat",
+      "buildApp": "criar app aplicativo",
+      "browseTemplates": "modelos galeria",
+      "switchWorkspace": "espaço de trabalho trocar",
+      "themeLight": "tema claro aparência",
+      "themeDark": "tema escuro aparência",
+      "themeSystem": "tema sistema aparência",
+      "settingsTokens": "tokens chaves",
+      "settingsSessions": "sessões dispositivos",
+      "settingsMembers": "membros pessoas convites",
+      "settingsSpaces": "espaços compartilhados"
+    }
   }
 }

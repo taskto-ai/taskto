@@ -10,6 +10,6 @@ export function useSpaces(workspace: number, initial?: number) {
   return { spaces, space, choose: setChosen }
 }
 
-export function spaceLabel(s: Space): string {
+export function spaceLabel(s: Pick<Space, 'kind' | 'name'>): string {
   return s.kind === 'private' ? t('knowledge.spaces.private') : s.name
 }
