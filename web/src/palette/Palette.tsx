@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { api, type Me, type Space, type Workspace, ws } from '../api'
+import { api, errorText, type Me, type Space, type Workspace, ws } from '../api'
 import type {
   SearchCardResult,
   SearchConversationResult,
@@ -13,19 +13,22 @@ import type {
 import { appPath } from '../apps/route'
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
-import { boardItem, documentItem, routePath, useNavigate, useOpenBeside } from '../router'
+import { boardItem, documentItem, routePath, type Section, useNavigate, useOpenBeside } from '../router'
 import { Snippet } from '../search/Search'
 import { spaceLabel } from '../spaces'
+import { useTheme } from '../theme'
 import { Dialog } from '../ui/Dialog'
 import { Icon, type IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { actionMatches, type PaletteAction, paletteActions } from './actions'
 import { fold } from './fold'
 import { PALETTE_GROUPS, type PaletteGroup, type RecentItem, readRecent, rememberRecent } from './recent'
 import { usePaletteSearch } from './usePaletteSearch'
 import './palette.css'
 
-const GROUP_LABEL: Record<PaletteGroup | 'recent', Key> = {
+const GROUP_LABEL: Record<PaletteGroup | 'actions' | 'recent', Key> = {
+  actions: 'palette.groups.actions',
   recent: 'palette.recent',
   apps: 'palette.groups.apps',
   boards: 'palette.groups.boards',
@@ -46,16 +49,42 @@ const GROUP_ICON: Record<PaletteGroup, IconName> = {
   conversations: 'conversations',
 }
 
+const ACTION_ICON: Record<string, IconName> = {
+  goHome: 'home',
+  goConversations: 'conversations',
+  goKnowledge: 'knowledge',
+  goBoards: 'boards',
+  goApps: 'apps',
+  goInbox: 'bell',
+  goSettings: 'settings',
+  newConversation: 'plus',
+  buildApp: 'apps',
+  browseTemplates: 'apps',
+  themeLight: 'sun',
+  themeDark: 'moon',
+  themeSystem: 'contrast',
+  settingsTokens: 'settings',
+  settingsSessions: 'settings',
+  settingsMembers: 'settings',
+  settingsSpaces: 'folder',
+}
+
 type Entry = {
   id: string
-  group: PaletteGroup | 'recent'
+  group: PaletteGroup | 'actions' | 'recent'
   title: string
   detail: string
   path: string
   icon: IconName
   snippet?: SearchResult['snippet']
   snippetPath?: string
+  action?: PaletteAction
   recent?: RecentItem
+}
+
+function actionIcon(id: string): IconName {
+  if (id.startsWith('switchWorkspace')) return 'folder'
+  return ACTION_ICON[id] ?? 'search'
 }
 
 function named(spaces: Space[], id: number, name: string, kind?: string): string {
@@ -81,13 +110,25 @@ function listedSpaces(
   return [...extra, ...found]
 }
 
-export function Palette({ me, workspace, onClose }: { me: Me; workspace: Workspace; onClose: () => void }) {
+export function Palette({
+  me,
+  workspace,
+  section,
+  onClose,
+}: {
+  me: Me
+  workspace: Workspace
+  section: Section
+  onClose: () => void
+}) {
   const t = useT()
   const navigate = useNavigate()
+  const [, setTheme] = useTheme()
   const { beside } = useOpenBeside()
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
+  const [actionError, setActionError] = useState<string | null>(null)
   const besideRef = useRef(false)
   const spaces = useLoad(
     () => api<{ spaces: Space[] }>(`${ws(workspace.id)}/spaces`).then((r) => r.spaces),
@@ -95,10 +136,13 @@ export function Palette({ me, workspace, onClose }: { me: Me; workspace: Workspa
   )
   const search = usePaletteSearch(workspace.id, query)
   const known = spaces.data ?? []
+  const actions = paletteActions(workspace.role, me.workspaces, workspace.id, section).filter((action) =>
+    actionMatches(action, query, t),
+  )
   const recent = query.trim() ? [] : readRecent(me.user.id, workspace.id)
   const entries = useMemo(
-    () => buildEntries(t, workspace.id, known, query, search.results, recent),
-    [t, workspace.id, known, query, search.results, recent],
+    () => buildEntries(t, workspace.id, known, query, search.results, actions, recent),
+    [t, workspace.id, known, query, search.results, actions, recent],
   )
   const signature = entries.map((e) => e.id).join('\n')
   const seen = useRef(signature)
@@ -126,6 +170,19 @@ export function Palette({ me, workspace, onClose }: { me: Me; workspace: Workspa
     const entry = entries[index]
     if (!entry) return
     besideRef.current = shift
+    setActionError(null)
+    if (entry.action) {
+      void Promise.resolve(
+        entry.action.run({
+          workspace: workspace.id,
+          section,
+          open: openPath,
+          close: onClose,
+          setTheme,
+        }),
+      ).catch((e: unknown) => setActionError(errorText(e)))
+      return
+    }
     if (entry.recent) rememberRecent(me.user.id, workspace.id, entry.recent)
     else
       rememberRecent(me.user.id, workspace.id, {
@@ -160,7 +217,7 @@ export function Palette({ me, workspace, onClose }: { me: Me; workspace: Workspa
   }
 
   const groups = groupEntries(entries)
-  const shownError = search.error
+  const shownError = actionError ?? search.error
 
   return (
     <Dialog open onClose={onClose} size="md" title={<VisuallyHidden>{t('palette.title')}</VisuallyHidden>}>
@@ -245,7 +302,7 @@ export function Palette({ me, workspace, onClose }: { me: Me; workspace: Workspa
 }
 
 function groupEntries(entries: Entry[]): { key: Entry['group']; entries: Entry[] }[] {
-  const order: Entry['group'][] = ['recent', ...PALETTE_GROUPS]
+  const order: Entry['group'][] = ['actions', 'recent', ...PALETTE_GROUPS]
   return order
     .map((key) => ({ key, entries: entries.filter((e) => e.group === key) }))
     .filter((g) => g.entries.length > 0)
@@ -257,9 +314,18 @@ function buildEntries(
   spaces: Space[],
   query: string,
   results: SearchPalette | null,
+  actions: PaletteAction[],
   recent: RecentItem[],
 ): Entry[] {
-  const entries: Entry[] = []
+  const entries: Entry[] = actions.map((action) => ({
+    id: action.id,
+    group: 'actions',
+    title: t(action.label, action.params),
+    detail: '',
+    path: '',
+    icon: actionIcon(action.id),
+    action,
+  }))
   for (const item of recent) {
     entries.push({
       id: `recent:${item.id}`,

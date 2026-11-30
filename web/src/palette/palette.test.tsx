@@ -57,7 +57,7 @@ function paletteCalls(calls: Call[]) {
 }
 
 function renderPalette() {
-  return render(<Palette me={me as Me} workspace={workspace} onClose={() => {}} />)
+  return render(<Palette me={me as Me} workspace={workspace} section="conversations" onClose={() => {}} />)
 }
 
 beforeEach(() => {
@@ -160,7 +160,7 @@ test('a new query and workspace hide the previous results immediately', async ()
   fireEvent.change(box, { target: { value: 'alpha' } })
   expect(screen.queryByRole('option', { name: /Alpha/ })).toBeNull()
   await screen.findByRole('option', { name: /Alpha/ })
-  view.rerender(<Palette me={me as Me} workspace={me.workspaces[1]} onClose={() => {}} />)
+  view.rerender(<Palette me={me as Me} workspace={me.workspaces[1]} section="conversations" onClose={() => {}} />)
   expect(screen.queryByRole('option', { name: /Alpha/ })).toBeNull()
 })
 
@@ -195,6 +195,20 @@ test('results are grouped, ArrowDown and Enter open the result, and Shift+Enter 
   fireEvent.keyDown(again, { key: 'Enter', shiftKey: true })
   expect(opened).toEqual([routePath({ workspace: 1, section: 'apps', item: '3-9' })])
   expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('New conversation posts and navigates', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'POST /api/workspaces/1/conversations': { status: 201, body: { id: 42, title: '' } },
+  })
+  renderPalette()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'New conversation' } })
+  const option = await screen.findByRole('option', { name: 'New conversation' })
+  fireEvent.click(option)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/42'))
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')
+  expect(post?.body).toEqual({})
 })
 
 test('an empty query shows recent items', async () => {
