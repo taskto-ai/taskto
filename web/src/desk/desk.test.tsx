@@ -1016,26 +1016,27 @@ test('a save that fails after another session began says nothing and keeps nothi
 })
 
 const clean = () =>
-  act(() => {
+  act(async () => {
     for (const again of guards.refresh) again()
   })
 
 test('a breakpoint change the pages refused is made once they hold nothing unsaved, without asking again', async () => {
   const resize = stubWidth()
-  guards.ask = vi.fn()
+  const refuse = vi.fn()
+  guards.ask = refuse
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch(desks(two))
   render(<Shell me={me} onLogout={() => undefined} />)
   await screen.findAllByRole('tablist')
   resize(false)
-  const times = asked(guards.ask).length
+  const times = asked(refuse).length
   expect(times).toBeGreaterThan(0)
   expect(screen.getAllByRole('tablist')).toHaveLength(2)
   guards.ask = null
-  clean()
+  await clean()
   expect(screen.queryByRole('tablist')).toBeNull()
   expect(pages()).toEqual(['conversations'])
-  expect(asked(guards.ask ?? vi.fn())).toHaveLength(0)
+  expect(asked(refuse)).toHaveLength(times)
 })
 
 test('work waiting for the guards runs once the last one is gone, never before, and not after it was dropped', async () => {
@@ -1047,15 +1048,30 @@ test('work waiting for the guards runs once the last one is gone, never before, 
   whenNoGuards(waiting)
   whenNoGuards(dropped)()
   guards.by.boards = undefined as never
-  clean()
+  await clean()
   expect(waiting).not.toHaveBeenCalled()
   guards.by.conversations = undefined as never
-  clean()
+  await clean()
   expect(waiting).toHaveBeenCalledTimes(1)
   expect(dropped).not.toHaveBeenCalled()
   const now = vi.fn()
   whenNoGuards(now)
   expect(now).toHaveBeenCalledTimes(1)
+})
+
+test('work waiting for the guards does not run while a page that mounts in the same commit takes a guard of its own', async () => {
+  guards.by.conversations = vi.fn((go: () => void) => go())
+  guards.by.knowledge = vi.fn()
+  await mount(two, '/w/1/conversations')
+  const waiting = vi.fn()
+  whenNoGuards(waiting)
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }))
+  await clean()
+  expect(pages()).toEqual(['knowledge', 'boards'])
+  expect(waiting).not.toHaveBeenCalled()
+  guards.by.knowledge = undefined as never
+  await clean()
+  expect(waiting).toHaveBeenCalledTimes(1)
 })
 
 test('a conflict the pages refused adopts the server’s layout once they hold nothing unsaved, without asking again', async () => {
@@ -1074,7 +1090,7 @@ test('a conflict the pages refused adopts the server’s layout once they hold n
   expect(asked(refuse)).toHaveLength(1)
   expect(pages()).toEqual(['conversations', 'boards'])
   guards.by.conversations = undefined as never
-  clean()
+  await clean()
   expect(pages()).toEqual(['apps'])
   expect(asked(refuse)).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'New tab' }))

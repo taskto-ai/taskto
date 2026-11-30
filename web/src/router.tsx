@@ -195,11 +195,14 @@ export function useBeforeLeave(ask: BeforeLeave | null) {
 const waiters = new Set<() => void>()
 
 function releaseWaiters() {
-  if (askers.size > 0) return
-  for (const run of [...waiters]) {
-    waiters.delete(run)
-    run()
-  }
+  if (askers.size > 0 || waiters.size === 0) return
+  queueMicrotask(() => {
+    if (askers.size > 0) return
+    for (const run of [...waiters]) {
+      waiters.delete(run)
+      run()
+    }
+  })
 }
 
 export function whenNoGuards(run: () => void): () => void {

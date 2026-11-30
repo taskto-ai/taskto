@@ -7,6 +7,7 @@
   .desk-grid {
     display: grid;
     flex: 1 1 0;
+    overflow: auto;
     min-inline-size: 0;
     min-block-size: 0;
   }
