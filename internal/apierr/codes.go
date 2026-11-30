@@ -392,6 +392,8 @@ const (
 	CodeTooManyIntegrations            Code = "too_many_integrations"
 	CodeIntegrationInUse               Code = "integration_in_use"
 	CodeIntegrationEventGaveUp         Code = "integration_event_gave_up"
+	CodeIntegrationMessageNoApp        Code = "integration_message_no_app"
+	CodeIntegrationMessageRefused      Code = "integration_message_refused"
 	CodeWebhookRateLimited             Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                Code = "webhook_too_large"
 

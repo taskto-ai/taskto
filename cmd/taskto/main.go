@@ -374,6 +374,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
+	stopIntegrationMessages := integrationSvc.StartMessages(ctx)
+	defer stopIntegrationMessages()
 	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
 	if err != nil {
 		return err

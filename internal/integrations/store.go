@@ -455,8 +455,10 @@ func (s *Store) create(ctx context.Context, workspace, user int64, d draft) (rec
 func createdDetails(d draft, kind string) audit.Details {
 	details := audit.Details{"provider": d.provider.ID(), "kind": kind, "mode": d.mode}
 	if declaresSecret(d.provider, SecretAPIKey) {
-		_, hasWebhook := d.secrets[SecretWebhookSecret]
-		details["api_key_set"], details["webhook_secret_set"] = true, hasWebhook
+		details["api_key_set"] = true
+	}
+	if declaresSecret(d.provider, SecretWebhookSecret) {
+		_, details["webhook_secret_set"] = d.secrets[SecretWebhookSecret]
 	}
 	if declaresSecret(d.provider, SecretClientSecret) {
 		details["client_secret_set"] = true
@@ -464,10 +466,23 @@ func createdDetails(d draft, kind string) audit.Details {
 	return details
 }
 
+const FieldProviderSecret = "provider_secret"
+
+func changedField(secret string) string {
+	switch secret {
+	case SecretAPIKey, SecretWebhookSecret, SecretClientSecret:
+		return secret
+	}
+	return FieldProviderSecret
+}
+
 func updatedDetails(p Provider, provider, mode string, fields []string, changed map[string]bool, dropped int64) audit.Details {
 	details := audit.Details{"provider": provider, "mode": mode, "fields": fields}
 	if declaresSecret(p, SecretAPIKey) {
-		details["api_key_changed"], details["webhook_secret_changed"] = changed[SecretAPIKey], changed[SecretWebhookSecret]
+		details["api_key_changed"] = changed[SecretAPIKey]
+	}
+	if declaresSecret(p, SecretWebhookSecret) {
+		details["webhook_secret_changed"] = changed[SecretWebhookSecret]
 	}
 	if declaresSecret(p, SecretClientSecret) {
 		details["client_secret_changed"] = changed[SecretClientSecret]
@@ -524,7 +539,7 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			if err := p.CheckSecret(name, value); err != nil {
 				return err
 			}
-			changed[name] = true
+			changed[changedField(name)] = true
 		}
 		if !pays(p) && (c.maxAmount != nil || c.currencies != nil) {
 			return errNoLimits
@@ -591,6 +606,14 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 		}
 		if secret, ok := c.secrets[SecretClientSecret]; ok {
 			if err := s.seal(ctx, tx, ref, SecretClientSecret, secret, nil); err != nil {
+				return err
+			}
+		}
+		for name, value := range c.secrets {
+			if changedField(name) != FieldProviderSecret {
+				continue
+			}
+			if err := s.seal(ctx, tx, ref, name, value, nil); err != nil {
 				return err
 			}
 		}
@@ -912,6 +935,13 @@ func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id i
 			creds.WebhookSecretPrevious = Secret(plain)
 		case SecretClientSecret:
 			creds.ClientSecret = Secret(plain)
+		default:
+			if p := Lookup(rec.Provider); p != nil && declaresSecret(p, name) {
+				if creds.Extra == nil {
+					creds.Extra = map[string]Secret{}
+				}
+				creds.Extra[name] = Secret(plain)
+			}
 		}
 	}
 	return creds, rows.Err()
