@@ -237,13 +237,21 @@ test('moving a tab within its pane reorders it before the tab at that index, and
   expect(ids(moveTab(l, 'ta', 'ga', 2).layout)[0]).toEqual(['tb', 'ta', 'tc'])
   expect(ids(moveTab(l, 'ta', 'ga').layout)[0]).toEqual(['tb', 'tc', 'ta'])
   const moved = moveTab(l, 'tb', 'ga', 0).layout
-  expect(moved.focus).toBe('ga')
-  expect(groupsOf(moved)[0].active).toBe('tb')
+  expect(moved.focus).toBe('gb')
+  expect(groupsOf(moved)[0].active).toBe('ta')
   const same = moveTab(l, 'ta', 'ga', 0).layout
   expect(ids(same)[0]).toEqual(['ta', 'tb', 'tc'])
   const quiet = moveTab(focusGroup(l, 'ga').layout, 'ta', 'ga', 1).layout
   expect(quiet.focus).toBe('ga')
   expect(moveTab(activate(l, 'ta').layout, 'ta', 'ga', 1).layout).toEqual(activate(l, 'ta').layout)
+})
+
+test('reordering inside a pane never changes which tab is shown or which pane is focused', () => {
+  const l = desk(row([0.5, 0.5], group('ga', ['ta', 'home'], ['tb', 'boards']), group('gb', ['tc', 'apps'])), 'gb')
+  const { layout } = moveTab(l, 'tb', 'ga', 0)
+  expect(ids(layout)[0]).toEqual(['tb', 'ta'])
+  expect(groupsOf(layout)[0].active).toBe('ta')
+  expect(layout.focus).toBe('gb')
 })
 
 test('moving a tab to another pane puts it there, active and focused, and leaves the source its next tab', () => {

@@ -104,9 +104,9 @@ const frame = () =>
 
 async function saved(calls: Call[]): Promise<Layout> {
   await settle()
-  const last = puts(calls).at(-1)
+  const last = puts(calls).at(-1) as Call
   expect(last).toBeDefined()
-  return (last?.body as { layout: Layout }).layout
+  return (last.body as { layout: Layout }).layout
 }
 
 type Transfer = {
@@ -211,6 +211,34 @@ test('dropping on a tab of its own pane reorders it without asking any page', as
   aim(wrapper('Conversations'), 'drop', dt)
   expect(order(await saved(calls))[0]).toEqual(['tb', 'ta'])
   expect(guards.ask).not.toHaveBeenCalled()
+})
+
+test('reordering an inactive tab inside its pane leaves the shown page mounted and its draft guard unasked', async () => {
+  guards.ask = vi.fn()
+  const calls = await mount(pair)
+  const shown = screen.getAllByTestId('page')[0]
+  expect(shown.textContent).toBe('conversations')
+  const dt = grab('Knowledge base')
+  aim(wrapper('Conversations'), 'dragOver', dt)
+  aim(wrapper('Conversations'), 'drop', dt)
+  expect(screen.getAllByTestId('page')[0]).toBe(shown)
+  expect(tab('Conversations').getAttribute('aria-selected')).toBe('true')
+  expect(tab('Knowledge base').getAttribute('aria-selected')).toBe('false')
+  expect(guards.ask).not.toHaveBeenCalled()
+  const layout = await saved(calls)
+  expect(order(layout)[0]).toEqual(['tb', 'ta'])
+  expect(groupsOf(layout)[0].active).toBe('ta')
+})
+
+test('reordering the tabs of another pane leaves that pane’s shown tab alone', async () => {
+  const calls = await mount(pair)
+  const dt = grab('Apps')
+  aim(wrapper('Boards'), 'dragOver', dt)
+  aim(wrapper('Boards'), 'drop', dt)
+  const layout = await saved(calls)
+  expect(order(layout)[1]).toEqual(['td', 'tc'])
+  expect(groupsOf(layout)[1].active).toBe('tc')
+  expect(screen.getAllByTestId('page')[1].textContent).toBe('boards')
 })
 
 test('dropping on the empty end of a strip appends the tab', async () => {
@@ -350,6 +378,37 @@ test('a keyboard move that would break a limit is refused out loud, asks no page
   expect(guards.ask).not.toHaveBeenCalled()
 })
 
+function watchStatus() {
+  const observer = new MutationObserver(() => {})
+  observer.observe(screen.getByRole('status'), { childList: true, characterData: true, subtree: true })
+  return () => observer.takeRecords().length
+}
+
+test('the same move announced twice changes the live region twice, so it is heard twice', async () => {
+  await mount(pair)
+  const changes = watchStatus()
+  const first = grab('Knowledge base')
+  aim(wrapper('Conversations'), 'dragOver', first)
+  aim(wrapper('Conversations'), 'drop', first)
+  expect(status()).toBe('Knowledge base moved to pane 1 of 2')
+  expect(changes()).toBeGreaterThan(0)
+  const second = grab('Knowledge base')
+  aim(stripOf('Knowledge base'), 'dragOver', second)
+  aim(stripOf('Knowledge base'), 'drop', second)
+  expect(status()).toBe('Knowledge base moved to pane 1 of 2')
+  expect(changes()).toBeGreaterThan(0)
+})
+
+test('the same refusal said twice changes the live region twice', async () => {
+  await mount(crowded)
+  const changes = watchStatus()
+  fireEvent.keyDown(tab('Apps'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  expect(changes()).toBeGreaterThan(0)
+  fireEvent.keyDown(tab('Apps'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  expect(status()).toMatch(/^That tab can’t go there/)
+  expect(changes()).toBeGreaterThan(0)
+})
+
 test('arrow keys move focus between the tabs of a pane, mirrored when right to left, without activating them', async () => {
   await mount(single)
   expect(tab('Conversations').tabIndex).toBe(0)
@@ -429,8 +488,12 @@ test('a tab’s menu moves it to the next or previous pane, and says when there 
   expect(items.map((x) => x.textContent)).toEqual([
     'Move to the next pane',
     'Move to the previous pane',
+    'Move earlier in this pane',
+    'Move later in this pane',
     'Split to the side',
+    'Split to the other side',
     'Split downwards',
+    'Split upwards',
     'Close other tabs',
     'Close',
   ])
@@ -476,7 +539,7 @@ test('the menu closes the other tabs of the pane or just the one', async () => {
 test('the context menu key and a right click open the same menu', async () => {
   await mount(lone)
   fireEvent.contextMenu(wrapper('Knowledge base'))
-  expect(screen.getAllByRole('menuitem')).toHaveLength(6)
+  expect(screen.getAllByRole('menuitem')).toHaveLength(10)
 })
 
 test('a tab whose pane is alone offers no close of the others', async () => {
@@ -485,16 +548,62 @@ test('a tab whose pane is alone offers no close of the others', async () => {
   expect(screen.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
 })
 
-test('with five panes the tab menu button is left out so the strips keep their room, and the keys still move tabs', async () => {
-  const five = deskWith(
+const five = deskWith(
+  pane('ga', ['ta', 'conversations'], ['t1', 'knowledge']),
+  pane('gb', ['tb', 'boards']),
+  pane('gc', ['tc', 'apps']),
+  row(pane('gd', ['td', 'settings']), pane('ge', ['te', 'home'])),
+)
+
+test('with five panes the tab menu is still there for the context menu, and the keys still move tabs', async () => {
+  const calls = await mount(five)
+  expect(panes()[0].dataset.crowded).toBe('true')
+  fireEvent.contextMenu(wrapper('Knowledge base'))
+  expect(screen.getAllByRole('menuitem')).toHaveLength(10)
+  pick('Split to the side')
+  expect(order(await saved(calls))).toEqual([['ta'], ['t1'], ['tb'], ['tc'], ['td'], ['te']])
+  cleanup()
+  const keys = await mount(five)
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(order(await saved(keys))[1]).toEqual(['tb', 't1'])
+})
+
+test('at the pane limit every split a drag can make is in the menu, and each is disabled when it would break the limit', async () => {
+  const six = deskWith(
     pane('ga', ['ta', 'conversations'], ['t1', 'knowledge']),
     pane('gb', ['tb', 'boards']),
     pane('gc', ['tc', 'apps']),
-    row(pane('gd', ['td', 'settings']), pane('ge', ['te', 'home'])),
+    row(pane('gd', ['td', 'settings']), pane('ge', ['te', 'home']), pane('gf', ['tf', 'boards'])),
   )
-  const calls = await mount(five)
-  expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
-  expect(panes()[0].dataset.crowded).toBe('true')
-  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
-  expect(order(await saved(calls))[1]).toEqual(['tb', 't1'])
+  await mount(six)
+  fireEvent.contextMenu(wrapper('Knowledge base'))
+  for (const name of ['Split to the side', 'Split to the other side', 'Split downwards', 'Split upwards']) {
+    expect(screen.getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBe('true')
+  }
+})
+
+test.each([
+  ['Split to the other side', 'Knowledge base', [['tb'], ['ta'], ['tc']]],
+  ['Split upwards', 'Knowledge base', [['tb'], ['ta'], ['tc']]],
+  ['Move later in this pane', 'Conversations', [['tb', 'ta'], ['tc']]],
+  ['Move earlier in this pane', 'Knowledge base', [['tb', 'ta'], ['tc']]],
+])('the menu’s “%s” does what its drag does', async (name, from, expected) => {
+  const calls = await mount(lone)
+  await menuOf(from)
+  pick(name)
+  expect(order(await saved(calls))).toEqual(expected)
+})
+
+test('the menu’s move earlier is off for the first tab and move later for the last, and a reorder asks no page', async () => {
+  guards.ask = vi.fn()
+  await mount(single)
+  await menuOf('Conversations')
+  expect(screen.getByRole('menuitem', { name: 'Move earlier in this pane' }).getAttribute('aria-disabled')).toBe('true')
+  cleanup()
+  const calls = await mount(single)
+  await menuOf('Boards')
+  expect(screen.getByRole('menuitem', { name: 'Move later in this pane' }).getAttribute('aria-disabled')).toBe('true')
+  pick('Move earlier in this pane')
+  expect(order(await saved(calls))).toEqual([['ta', 'tc', 'tb']])
+  expect(guards.ask).not.toHaveBeenCalled()
 })

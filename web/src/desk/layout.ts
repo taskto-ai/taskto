@@ -270,12 +270,11 @@ export function moveTab(l: Layout, tabId: string, toGroupId: string, index?: num
       ? others.length
       : Math.max(0, Math.min(others.length, index - (before >= 0 && before < index ? 1 : 0)))
   const tabs = [...others.slice(0, at), from.tab, ...others.slice(at)]
-  const target = { ...to, tabs, active: tabId }
   if (before >= 0) {
-    const unchanged = tabs.every((x, i) => x.id === to.tabs[i].id) && to.active === tabId && l.focus === toGroupId
-    return unchanged ? { layout: l } : commit(l, withGroup(l, target, toGroupId))
+    const unchanged = tabs.every((x, i) => x.id === to.tabs[i].id)
+    return unchanged ? { layout: l } : commit(l, withGroup(l, { ...to, tabs }))
   }
-  return commit(l, withGroup(without(l, from), target, toGroupId))
+  return commit(l, withGroup(without(l, from), { ...to, tabs, active: tabId }, toGroupId))
 }
 
 export function moveTabToSplit(l: Layout, tabId: string, toGroupId: string, side: Side): Change {

@@ -26,6 +26,7 @@ const openMenuOf = (e: MouseEvent<HTMLElement>) => {
 function TabMenuItems({
   group,
   tab,
+  index,
   moves,
   alone,
   onClose,
@@ -33,6 +34,7 @@ function TabMenuItems({
 }: {
   group: string
   tab: string
+  index: number
   moves: DeskMoves
   alone: boolean
   onClose: () => void
@@ -47,8 +49,12 @@ function TabMenuItems({
     <>
       <MenuItem {...to({ kind: 'step', step: 'next' })}>{t('desk.moveNext')}</MenuItem>
       <MenuItem {...to({ kind: 'step', step: 'previous' })}>{t('desk.movePrevious')}</MenuItem>
+      <MenuItem {...to({ kind: 'pane', group, index: index - 1 })}>{t('desk.moveEarlier')}</MenuItem>
+      <MenuItem {...to({ kind: 'pane', group, index: index + 2 })}>{t('desk.moveLater')}</MenuItem>
       <MenuItem {...to({ kind: 'split', group, side: 'inline-end' })}>{t('desk.splitSide')}</MenuItem>
+      <MenuItem {...to({ kind: 'split', group, side: 'inline-start' })}>{t('desk.splitOtherSide')}</MenuItem>
       <MenuItem {...to({ kind: 'split', group, side: 'block-end' })}>{t('desk.splitDown')}</MenuItem>
+      <MenuItem {...to({ kind: 'split', group, side: 'block-start' })}>{t('desk.splitUp')}</MenuItem>
       <MenuSeparator />
       <MenuItem onSelect={onCloseOthers} disabled={alone}>
         {t('desk.closeOthers')}
@@ -149,26 +155,27 @@ export function TabStrip({
               </button>
               {closable && (
                 <>
-                  {!moves.crowded && (
-                    <Menu align="start">
-                      <MenuButton
-                        icon="chevron-down"
-                        size="sm"
-                        label={t('desk.tabMenu', { title: tab.title })}
-                        className="desk-tab-menu"
+                  <Menu align="start">
+                    <MenuButton
+                      icon="chevron-down"
+                      size="sm"
+                      label={t('desk.tabMenu', { title: tab.title })}
+                      className="desk-tab-menu"
+                      tabIndex={moves.crowded ? -1 : undefined}
+                      onFocus={moves.crowded ? () => document.getElementById(tabDomId(tab.id))?.focus() : undefined}
+                    />
+                    <MenuList>
+                      <TabMenuItems
+                        group={group}
+                        tab={tab.id}
+                        index={i}
+                        moves={moves}
+                        alone={tabs.length === 1}
+                        onClose={() => onClose(tab.id)}
+                        onCloseOthers={() => onCloseOthers(tab.id)}
                       />
-                      <MenuList>
-                        <TabMenuItems
-                          group={group}
-                          tab={tab.id}
-                          moves={moves}
-                          alone={tabs.length === 1}
-                          onClose={() => onClose(tab.id)}
-                          onCloseOthers={() => onCloseOthers(tab.id)}
-                        />
-                      </MenuList>
-                    </Menu>
-                  )}
+                    </MenuList>
+                  </Menu>
                   <IconButton
                     icon="close"
                     size="sm"

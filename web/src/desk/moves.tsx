@@ -70,7 +70,8 @@ export function useDeskMoves({
   enabled: boolean
 }) {
   const t = useT()
-  const [said, setSaid] = useState('')
+  const [said, setSaid] = useState({ text: '', n: 0 })
+  const say = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), [])
   const latest = useRef({ layout, titles })
   const refocus = useRef<string | null>(null)
   latest.current = { layout, titles }
@@ -81,7 +82,7 @@ export function useDeskMoves({
     (tab: string, target: Target) => {
       const now = latest.current.layout
       const result = verdict(now, tab, target)
-      if (result === 'refused') return setSaid(t('desk.dropRefused'))
+      if (result === 'refused') return say(t('desk.dropRefused'))
       if (result === 'none') return
       const reordering = target.kind === 'pane' && holder(now, tab)?.group === target.group
       const go = () => {
@@ -94,9 +95,9 @@ export function useDeskMoves({
         const { layout: after } = done
         const at = after ? groupsOf(after) : []
         const group = at.findIndex((g) => g.tabs.some((x) => x.id === tab))
-        if (!after || group < 0) return setSaid(t('desk.dropRefused'))
+        if (!after || group < 0) return say(t('desk.dropRefused'))
         const found = at[group].tabs.find((x) => x.id === tab)
-        setSaid(
+        say(
           t('desk.moved', {
             title: found ? tabTitle(t, latest.current.titles, tab, found.path) : '',
             n: group + 1,
@@ -108,7 +109,7 @@ export function useDeskMoves({
       if (reordering) go()
       else beforeLeaving(go)
     },
-    [change, t],
+    [change, say, t],
   )
 
   const drag = useTabDrag(check, move)
@@ -143,7 +144,7 @@ export function useDeskMoves({
 
   const live = (
     <div role="status" aria-live="polite">
-      <VisuallyHidden>{said}</VisuallyHidden>
+      <VisuallyHidden key={said.n}>{said.text}</VisuallyHidden>
     </div>
   )
 

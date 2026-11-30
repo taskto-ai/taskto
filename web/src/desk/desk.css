@@ -71,6 +71,20 @@
     min-inline-size: 5.5rem;
   }
 
+  .desk-pane[data-crowded="true"] .desk-tab-menu {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: 0.0625rem;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
   .desk-tab-button.ui-tab {
     flex: 1;
     min-inline-size: 0;
