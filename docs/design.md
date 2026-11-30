@@ -651,6 +651,23 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
   on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
   widening their column; six panes fit the narrowest wide screen.
+- **Named desks.** A person keeps up to 20 named desks beside the main one, for example one per
+  client ([api.md](api.md#named-desks)). A slim bar above the panes holds the switcher
+  (`DeskSwitcher.tsx`): a menu button showing the open desk's name ("Main desk" for the main one),
+  with each desk (the open one checked), "New empty desk", "Save this layout as a new desk" (a copy
+  of the open layout), and for a named desk "Rename this desk" and "Delete this desk", and
+  "Reorder desks" (up and down buttons, saved together). Which desk is open is the choice of the
+  device, kept in `localStorage` under the person and the workspace; the layout is the server's, so
+  a named desk opens the same on another device. A desk that no longer exists, a stored value that
+  is not an id, and an id that is not the person's all open the main desk and forget the choice.
+  `?desk=<id>` on any address opens that desk, remembers it and is removed from the address, so a
+  person can bookmark one. Switching asks every page's leave guard first (a refusal changes
+  nothing), then remounts the desk, whose focused tab decides the address, where a reload keeps the
+  address. Deleting the open desk asks first, then the guards, then deletes and opens the main
+  desk. A request that was answered after the person signed out or in as someone else changes
+  nothing. A rename keeps the layout's version, so renaming never makes another device's layout
+  save conflict, and asks again once with the stored version if it was stale. The narrow desk
+  (tablet and phone) has no switcher yet.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
   among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
   by drag and drop come after this first part.

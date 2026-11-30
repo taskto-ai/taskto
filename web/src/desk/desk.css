@@ -84,4 +84,54 @@
     contain: inline-size;
     overflow-y: auto;
   }
+
+  .desk-root {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .desk-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-inline-size: 0;
+    padding-inline: var(--space-2);
+    padding-block: var(--space-1);
+    border-block-end: var(--line-thin) solid var(--color-border);
+    background: var(--color-bg-sunken);
+  }
+
+  .desk-bar .ui-menu {
+    min-inline-size: 0;
+  }
+
+  .desk-bar .ui-menu-button-value {
+    overflow: hidden;
+    max-inline-size: 16rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desk-order {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .desk-order-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .desk-order-name {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
 }

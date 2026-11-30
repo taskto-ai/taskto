@@ -11,16 +11,22 @@ export const SAVE_DELAY_MS = 800
 export type DeskState = {
   layout: Layout
   ready: boolean
+  missing: boolean
+  name: string
   change: (fn: (l: Layout) => Change) => Reason | undefined
+  copy: () => Layout
+  rename: (name: string) => Promise<DeskReply>
 }
 
-export function useDesk(workspace: number, path: string): DeskState {
+export function useDesk(workspace: number, path: string, desk = 0): DeskState {
   const t = useT()
   const say = useRef(t)
   say.current = t
   const [same] = useState(sameSession)
   const [layout, setLayout] = useState<Layout>(() => single(path))
   const [ready, setReady] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const [name, setName] = useState('')
   const latest = useRef(layout)
   const isLoaded = useRef(false)
   const version = useRef(0)
@@ -30,7 +36,7 @@ export function useDesk(workspace: number, path: string): DeskState {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
   const flushRef = useRef<(keepalive: boolean) => void>(() => {})
-  const base = `/api/workspaces/${workspace}/desks/main`
+  const base = `/api/workspaces/${workspace}/desks/${desk === 0 ? 'main' : desk}`
 
   const show = useCallback((next: Layout) => {
     latest.current = next
@@ -71,6 +77,10 @@ export function useDesk(workspace: number, path: string): DeskState {
           }
           retry = false
           dirty.current = true
+          if (desk !== 0 && e instanceof ApiError && e.status === 404) {
+            if (alive.current) setMissing(true)
+            return
+          }
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })
         })
         .finally(() => {
@@ -80,7 +90,7 @@ export function useDesk(workspace: number, path: string): DeskState {
           else flushRef.current(false)
         })
     },
-    [base, ok, path, same, show, workspace],
+    [base, desk, ok, path, same, show, workspace],
   )
   flushRef.current = flush
 
@@ -88,16 +98,21 @@ export function useDesk(workspace: number, path: string): DeskState {
     alive.current = true
     const controller = new AbortController()
     api<DeskReply>(base, { signal: controller.signal })
-      .then((desk) => {
+      .then((loaded) => {
         if (!ok()) return
-        version.current = desk.version
-        const saved = readLayout(desk.layout, workspace)
+        version.current = loaded.version
+        setName(loaded.name)
+        const saved = readLayout(loaded.layout, workspace)
         if (saved?.root) show(saved)
         isLoaded.current = true
         setReady(true)
       })
       .catch((e: unknown) => {
         if (!ok() || controller.signal.aborted) return
+        if (desk !== 0 && e instanceof ApiError && e.status === 404) {
+          setMissing(true)
+          return
+        }
         setReady(true)
         if (e instanceof ApiError || e instanceof TypeError) {
           toast({ tone: 'danger', message: say.current('desk.loadFailed') })
@@ -113,7 +128,7 @@ export function useDesk(workspace: number, path: string): DeskState {
       clearTimeout(timer.current)
       isLoaded.current = false
     }
-  }, [base, ok, show, workspace])
+  }, [base, desk, ok, show, workspace])
 
   const change = useCallback(
     (fn: (l: Layout) => Change): Reason | undefined => {
@@ -129,5 +144,23 @@ export function useDesk(workspace: number, path: string): DeskState {
     [show],
   )
 
-  return { layout, ready, change }
+  const copy = useCallback(() => storable(latest.current), [])
+
+  const rename = useCallback(
+    async (next: string): Promise<DeskReply> => {
+      const send = (at: number) => api<DeskReply>(base, { method: 'PATCH', body: { version: at, name: next } })
+      let saved: DeskReply
+      try {
+        saved = await send(version.current)
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'desk_changed') throw e
+        saved = await send((e.body as DeskChanged).current.version)
+      }
+      if (ok()) setName(saved.name)
+      return saved
+    },
+    [base, ok],
+  )
+
+  return { layout, ready, missing, name, change, copy, rename }
 }
