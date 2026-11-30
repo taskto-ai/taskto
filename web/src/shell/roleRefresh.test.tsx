@@ -383,6 +383,7 @@ const staleReply = {
   workspace: side,
 }
 const createdToast = '“Side project” was created.'
+const shownToasts = () => within(screen.getByRole('region', { name: 'Notifications' }))
 
 async function createWorkspace() {
   fireEvent.click(await screen.findByRole('button', { name: 'Workspace: Home' }))
@@ -573,7 +574,7 @@ test('a creation whose fresh read fails says it was made, closes the dialog, off
   await createWorkspace()
   await waitFor(() => expect(posts.waiting).toHaveLength(1))
   await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
-  expect(await screen.findByText(createdToast)).toBeTruthy()
+  expect(await shownToasts().findByText(createdToast)).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Open it' })).toBeNull()
   expect(heard).not.toHaveBeenCalled()
@@ -627,7 +628,7 @@ test('a creation whose fresh read fails after an earlier read showed the workspa
   await act(async () => gets.waiting[0]({ body: withSide({ ...demoted, can_create_workspace: true }) }))
   await waitFor(() => expect(gets.waiting).toHaveLength(2))
   await act(async () => gets.waiting[1]({ status: 500, body: { error: 'down' } }))
-  expect(await screen.findByText(createdToast)).toBeTruthy()
+  expect(await shownToasts().findByText(createdToast)).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Open it' })).toBeNull()
   expect(window.location.pathname).toBe('/w/1/conversations')
