@@ -51,23 +51,16 @@ func gigabytes(bytes uint64) float64 { return oneDecimal(float64(bytes) / gigaby
 
 func percent(used, total uint64) float64 { return oneDecimal(float64(used) / float64(total) * 100) }
 
-func (s Sources) requireOperator(ctx context.Context, v Viewer) error {
-	operator, err := s.Operator(ctx, v.UserID)
-	if err != nil {
-		return err
-	}
-	if !operator {
-		return ErrUnavailable
-	}
-	return nil
-}
-
 func (s Sources) host(ctx context.Context, v Viewer) (map[string]any, error) {
 	if s.Host == nil || s.Operator == nil {
 		return nil, ErrUnavailable
 	}
-	if err := s.requireOperator(ctx, v); err != nil {
+	operator, err := s.Operator(ctx, v.UserID)
+	if err != nil {
 		return nil, err
+	}
+	if !operator {
+		return nil, ErrUnavailable
 	}
 	snap, err := s.Host(ctx)
 	if err != nil {
