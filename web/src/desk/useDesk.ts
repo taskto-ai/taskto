@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
+import { ApiError, type DeskChanged, type Desk as DeskReply } from '../api'
 import { useT } from '../i18n'
 import { beforeLeaving, whenNoGuards } from '../router'
-import { sameSession } from '../session'
+import { SessionEnded, sameSession } from '../session'
 import { toast } from '../ui/Toast'
-import { deskApi } from './deskApi'
+import { deskApi, deskLoad } from './deskApi'
 import { type Change, focusedTab, type Layout, type Reason, readLayout, single, storable } from './layout'
 
 export const SAVE_DELAY_MS = 800
@@ -45,8 +45,6 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
     setLayout(next)
   }, [])
 
-  const ok = useCallback(() => alive.current && same(), [same])
-
   const flush = useCallback(
     (keepalive: boolean) => {
       clearTimeout(timer.current)
@@ -55,22 +53,22 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
       inflight.current += 1
       dirty.current = false
       let retry = true
-      api<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
+      deskApi<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
         .then((saved) => {
-          if (same()) version.current = Math.max(version.current, saved.version)
+          version.current = Math.max(version.current, saved.version)
         })
         .catch((e: unknown) => {
-          if (!same()) return
+          dirty.current = true
+          if (e instanceof SessionEnded) return
           if (e instanceof ApiError && e.code === 'desk_changed') {
             const current = (e.body as DeskChanged).current
             version.current = Math.max(version.current, current.version)
-            dirty.current = true
             const theirs = readLayout(current.layout, workspace)
             if (inflight.current > 1 || !theirs) return
             held.current = true
-            if (!ok()) return
+            if (!alive.current) return
             const adopt = () => {
-              if (!ok() || !held.current) return
+              if (!alive.current || !same() || !held.current) return
               show(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
               dirty.current = false
               held.current = false
@@ -81,7 +79,6 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
             return
           }
           retry = false
-          dirty.current = true
           if (desk !== 0 && e instanceof ApiError && e.status === 404) {
             if (alive.current) setMissing(true)
             return
@@ -95,16 +92,16 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
           else flushRef.current(false)
         })
     },
-    [base, desk, ok, path, same, show, workspace],
+    [base, desk, path, same, show, workspace],
   )
   flushRef.current = flush
 
   useEffect(() => {
     alive.current = true
     const controller = new AbortController()
-    api<DeskReply>(base, { signal: controller.signal })
+    deskLoad<DeskReply>(base, { signal: controller.signal }, () => !controller.signal.aborted && same())
       .then((loaded) => {
-        if (!ok()) return
+        if (!alive.current) return
         version.current = loaded.version
         setName(loaded.name)
         const saved = readLayout(loaded.layout, workspace)
@@ -113,7 +110,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
         setReady(true)
       })
       .catch((e: unknown) => {
-        if (!ok() || controller.signal.aborted) return
+        if (!alive.current || controller.signal.aborted || e instanceof SessionEnded) return
         if (desk !== 0 && e instanceof ApiError && e.status === 404) {
           setMissing(true)
           return
@@ -134,7 +131,7 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
       clearTimeout(timer.current)
       isLoaded.current = false
     }
-  }, [base, desk, ok, show, workspace])
+  }, [base, desk, same, show, workspace])
 
   const change = useCallback(
     (fn: (l: Layout) => Change): Reason | undefined => {
@@ -159,14 +156,13 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
       try {
         saved = await send(version.current)
       } catch (e) {
-        if (!(e instanceof ApiError) || e.code !== 'desk_changed') throw e
-        if (!ok()) throw e
+        if (!(e instanceof ApiError) || e.code !== 'desk_changed' || !alive.current) throw e
         saved = await send((e.body as DeskChanged).current.version)
       }
-      if (ok()) setName(saved.name)
+      if (alive.current) setName(saved.name)
       return saved
     },
-    [base, ok],
+    [base],
   )
 
   return { layout, ready, missing, name, change, copy, rename }

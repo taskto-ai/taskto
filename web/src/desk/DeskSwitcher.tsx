@@ -43,7 +43,7 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   const [same] = useState(sameSession)
   const alive = useRef(false)
   const loading = useRef(false)
-  const again = useRef(false)
+  const queued = useRef<(() => boolean) | null>(null)
   const renames = useRef(0)
   const dialogs = useRef(0)
   const [list, setList] = useState<DeskSummary[] | null>(null)
@@ -62,9 +62,10 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   const reloadRef = useRef<() => void>(() => {})
   const reload = useCallback(() => {
     if (loading.current) {
-      again.current = true
+      queued.current = sameLogin()
       return
     }
+    queued.current = null
     loading.current = true
     const asked = renames.current
     deskApi<DeskList>(base)
@@ -78,9 +79,7 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
       .catch(() => {})
       .finally(() => {
         loading.current = false
-        if (!again.current) return
-        again.current = false
-        if (alive.current) reloadRef.current()
+        if (queued.current?.() && alive.current) reloadRef.current()
       })
   }, [base, desk, live])
   reloadRef.current = reload
@@ -132,6 +131,7 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
       if (!live()) return null
       current.current = saved.name
       renames.current += 1
+      setRemote(null)
       setDialog(null)
       reload()
       return null

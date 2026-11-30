@@ -731,6 +731,153 @@ test('a rename that succeeded for another login of the same account does not ren
   expect(switcher().textContent).not.toContain('Old login rename reply')
 })
 
+const gate = () => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { held, release: () => release() }
+}
+
+test('a desk list refresh queued under one login does not start under the next login of the same account', async () => {
+  rememberLogin(1, 'first', 1000)
+  const { held, release } = gate()
+  let hold = false
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'GET /api/workspaces/1/desks': async () => {
+        const reply = {
+          body: { desks: [summaries[0], { id: 7, name: 'New login name', updated_at: '' }, summaries[2]] },
+        }
+        if (!hold) return { body: { desks: summaries } }
+        hold = false
+        await held
+        return reply
+      },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  const listed = named(calls, 'GET', '/api/workspaces/1/desks').length
+  hold = true
+  fireEvent.pointerDown(switcher())
+  fireEvent.pointerDown(switcher())
+  await waitFor(() => expect(named(calls, 'GET', '/api/workspaces/1/desks')).toHaveLength(listed + 1))
+  rememberLogin(1, 'second', 2000)
+  release()
+  await act(async () => {})
+  await act(async () => {})
+  expect(named(calls, 'GET', '/api/workspaces/1/desks')).toHaveLength(listed + 1)
+  expect(switcher().textContent).toContain('Acme')
+})
+
+test('a layout reply that another login of the same account outlived mounts no tabs, and the desk loads again', async () => {
+  rememberLogin(1, 'first', 1000)
+  const { held, release } = gate()
+  let asked = 0
+  window.history.replaceState(null, '', '/w/1/apps')
+  localStorage.setItem('taskto:desk:1:1', '7')
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/desks/7': async () => {
+      asked += 1
+      if (asked > 1) return { body: deskOf(7, 'Acme', acme, 6) }
+      await held
+      return {
+        body: deskOf(7, 'Acme', {
+          v: 1,
+          focus: 'g',
+          root: {
+            group: 'g',
+            active: 't',
+            tabs: [
+              { id: 't', path: '/w/1/boards' },
+              { id: 'u', path: '/w/1/settings' },
+            ],
+          },
+        }),
+      }
+    },
+  } as Parameters<typeof fakeFetch>[0])
+  render(<Harness />)
+  await waitFor(() => expect(named(calls, 'GET', '/api/workspaces/1/desks/7')).toHaveLength(1))
+  rememberLogin(1, 'second', 2000)
+  release()
+  await waitFor(() => expect(named(calls, 'GET', '/api/workspaces/1/desks/7')).toHaveLength(2))
+  await act(async () => {})
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(pages()).toEqual(['apps'])
+})
+
+test('a layout save that failed for another login of the same account opens no prompt, and the draft is saved again', async () => {
+  rememberLogin(1, 'first', 1000)
+  const { held, release } = gate()
+  let sent = 0
+  guards.ask = vi.fn((go: () => void) => go())
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'PUT /api/workspaces/1/desks/7/layout': async () => {
+        sent += 1
+        if (sent > 1) return { body: deskOf(7, 'Acme', acme, 6) }
+        await held
+        return { status: 404, body: { code: 'not_found' } }
+      },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
+  const asked = (guards.ask as ReturnType<typeof vi.fn>).mock.calls.length
+  rememberLogin(1, 'second', 2000)
+  release()
+  await act(async () => {})
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  await act(async () => {})
+  expect(guards.ask).toHaveBeenCalledTimes(asked)
+  expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(2)
+  expect(switcher().textContent).toContain('Acme')
+})
+
+test('a desk renamed here back to the name it was loaded with shows that name before the next list arrives', async () => {
+  const { held, release } = gate()
+  let listed = summaries
+  let hold = false
+  await mount(
+    '/w/1/apps',
+    {
+      'GET /api/workspaces/1/desks': async () => {
+        const reply = { body: { desks: listed } }
+        if (hold) await held
+        return reply
+      },
+      'PATCH /api/workspaces/1/desks/7': { body: deskOf(7, 'Acme', acme, 6) },
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  listed = [summaries[0], { id: 7, name: 'Remote desk', updated_at: '' }, summaries[2]]
+  fireEvent.pointerDown(switcher())
+  await waitFor(() => expect(switcher().textContent).toContain('Remote desk'))
+  hold = true
+  pick('Rename this desk')
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(switcher().textContent).toContain('Acme')
+  release()
+  await act(async () => {})
+})
+
 test('a desk renamed here and renamed back to its earlier listed name by another browser shows that name', async () => {
   const listed = [summaries[0], { id: 7, name: 'Remote desk', updated_at: '' }, summaries[2]]
   let release: () => void = () => undefined
