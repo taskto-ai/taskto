@@ -15,6 +15,8 @@ export function Resizer({
   container,
   extent,
   onResize,
+  onFocusBar,
+  onBlurBar,
 }: {
   axis: 'row' | 'column'
   sizes: number[]
@@ -22,6 +24,8 @@ export function Resizer({
   container: RefObject<HTMLElement | null>
   extent: number
   onResize: (sizes: number[]) => void
+  onFocusBar?: () => void
+  onBlurBar?: () => void
 }) {
   const t = useT()
   const drag = useRef<Drag | null>(null)
@@ -92,6 +96,8 @@ export function Resizer({
       aria-valuemin={Math.round(lo * 100)}
       aria-valuemax={Math.round(hi * 100)}
       onKeyDown={keyDown}
+      onFocus={onFocusBar}
+      onBlur={onBlurBar}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={end}
