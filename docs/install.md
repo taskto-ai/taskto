@@ -925,8 +925,8 @@ a workspace's admin can still pick a hosted API in Settings.
 - A reply is made into speech by one process at a time, with a clean environment, killed after
   60 seconds. The runtime reads the text only as a command-line argument, so another account on
   the same host can read it from the process list while a job runs (about a second): on a host
-  shared with people you don't trust, mount `/proc` with `hidepid=2`, or use the container
-  install, where the server's processes are not visible to the host's other users.
+  shared with people you don't trust, mount `/proc` with `hidepid=2` (a container does not hide
+  its processes from the host's accounts, so this applies to the container install too).
 
 ## Privacy and account deletion
 
