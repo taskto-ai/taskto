@@ -64,6 +64,10 @@ function notesXml(notes: string): string {
       <pxx:nvSpPr><pxx:nvPr><pxx:ph type="body"/></pxx:nvPr></pxx:nvSpPr>
       <pxx:txBody><dml:p><dml:r><dml:t>${esc(notes)}</dml:t></dml:r></dml:p></pxx:txBody>
     </pxx:sp>
+    <pxx:sp>
+      <pxx:nvSpPr><pxx:nvPr><pxx:ph type="sldNum"/></pxx:nvPr></pxx:nvSpPr>
+      <pxx:txBody><dml:p><dml:fld><dml:t>1</dml:t></dml:fld></dml:p></pxx:txBody>
+    </pxx:sp>
   </pxx:spTree></pxx:cSld>
 </pxx:notes>`
 }

@@ -171,7 +171,7 @@ function levelOf(p: Element): number {
 
 interface Paragraph {
   title: boolean
-  image: boolean
+  notesBody: boolean
   level: number
   text: string
 }
@@ -185,7 +185,7 @@ function paragraphs(root: Document | Element): Paragraph[] {
     const shape = shapeOf(p)
     out.push({
       title: shape !== null && placeholder(shape, ['title', 'ctrTitle']),
-      image: shape !== null && placeholder(shape, ['sldImg']),
+      notesBody: shape !== null && placeholder(shape, ['body']),
       level: levelOf(p),
       text,
     })
@@ -236,7 +236,7 @@ async function notesOf(zip: Archive, slidePath: string): Promise<string> {
   if (!link) return ''
   const notes = paragraphs(xml(await textPart(zip, link.target)))
   return notes
-    .filter((part) => !part.image)
+    .filter((part) => part.notesBody)
     .map((part) => part.text)
     .join('\n')
 }
@@ -267,6 +267,12 @@ export async function readDeck(bytes: ArrayBuffer, limits: ArchiveLimits = ARCHI
     rels = xml(await textPart(zip, 'ppt/_rels/presentation.xml.rels'))
   } catch (error) {
     if (error instanceof DeckUnreadable) throw error
+    throw new DeckUnreadable()
+  }
+  if (
+    presentation.documentElement.namespaceURI !== PRESENTATION ||
+    presentation.documentElement.localName !== 'presentation'
+  ) {
     throw new DeckUnreadable()
   }
   const byId = new Map(relationships(rels, 'ppt/presentation.xml').map((rel) => [rel.id, rel]))
