@@ -215,6 +215,10 @@
     overflow-y: auto;
   }
 
+  .desk-page {
+    display: contents;
+  }
+
   .desk-resize-bar {
     position: relative;
     z-index: var(--z-sticky);

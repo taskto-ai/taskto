@@ -188,6 +188,7 @@ scenario(
     for (const template of templates.filter((t) => !t.needs_board)) {
       const app = await api(context, 'POST', `${spacePath}/app-templates/${template.id}/install`, {})
       const slots = Object.keys(app.draft?.integrations ?? {})
+      const sources = Object.keys(app.draft?.data_sources ?? {})
       const res = await context.request.fetch(`${spacePath}/apps/${app.id}/publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -197,6 +198,9 @@ scenario(
         assert.equal(res.status(), 409, `${template.id} declares ${slots} and was published`)
         assert.equal((await res.json()).code, 'app_integration_unapproved')
         declared.push(template.id)
+      } else if (sources.length > 0) {
+        assert.equal(res.status(), 409, `${template.id} declares data sources ${sources} and was published`)
+        assert.equal((await res.json()).code, 'app_data_source_unapproved')
       } else {
         assert.ok(res.ok(), `${template.id} declares no slot and was refused: ${res.status()} ${await res.text()}`)
         plain.push(template.id)

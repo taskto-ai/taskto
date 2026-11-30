@@ -4,6 +4,7 @@
     "app.schedules",
     "component.BarcodeInput",
     "component.Button",
+    "component.Calendar",
     "component.Card",
     "component.Chart",
     "component.CheckBox",
@@ -71,6 +72,16 @@
       "checks",
       "child",
       "variant",
+      "weight"
+    ],
+    "Calendar": [
+      "accessibility",
+      "date",
+      "items",
+      "label",
+      "open",
+      "time",
+      "title",
       "weight"
     ],
     "Card": [

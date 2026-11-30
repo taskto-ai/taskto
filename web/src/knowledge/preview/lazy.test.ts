@@ -10,14 +10,16 @@ function sources(dir: string): string[] {
   })
 }
 
-test('the Word library is only ever asked for by a dynamic import, in one file', () => {
+test('the Word library and the archive reader are only ever asked for by a dynamic import', () => {
   const root = join(__dirname, '..', '..')
   const mentions = sources(root)
-    .map((file) => ({ file, text: readFileSync(file, 'utf8') }))
+    .map((file) => ({ file: file.slice(root.length + 1), text: readFileSync(file, 'utf8') }))
     .filter(({ text }) => /docx-preview|jszip/.test(text))
-  expect(mentions.map(({ file }) => file.slice(root.length + 1))).toEqual(['knowledge/preview/docx.ts'])
-  const [{ text }] = mentions
-  expect(text).toContain("await import('docx-preview')")
-  expect(text).not.toMatch(/^import .*docx-preview/m)
-  expect(text).not.toMatch(/^import .*jszip/m)
+  expect(mentions.map(({ file }) => file).sort()).toEqual(['knowledge/preview/archive.ts', 'knowledge/preview/docx.ts'])
+  const text = Object.fromEntries(mentions.map(({ file, text }) => [file, text]))
+  expect(text['knowledge/preview/docx.ts']).toContain("await import('docx-preview')")
+  expect(text['knowledge/preview/docx.ts']).not.toMatch(/jszip/)
+  expect(text['knowledge/preview/archive.ts']).toContain("await import('jszip')")
+  expect(text['knowledge/preview/archive.ts']).not.toMatch(/^import .*jszip/m)
+  expect(text['knowledge/preview/docx.ts']).not.toMatch(/^import .*docx-preview/m)
 })

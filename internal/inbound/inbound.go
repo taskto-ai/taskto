@@ -50,6 +50,15 @@ type Result struct {
 	NoHandler bool
 }
 
+type Terminal struct{ Code string }
+
+func (e *Terminal) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.Code
+}
+
 type Write struct {
 	WorkspaceID   int64
 	IntegrationID int64
@@ -57,6 +66,7 @@ type Write struct {
 	Slot          string
 	MessageID     int64
 	Message       Message
+	ReceivedAt    time.Time
 	Done          func(ctx context.Context, tx *sql.Tx, res Result) error
 }
 

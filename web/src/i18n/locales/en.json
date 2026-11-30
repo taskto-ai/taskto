@@ -49,6 +49,15 @@
       "more": "Showing {shown} of {total}",
       "open": "Open {title}"
     },
+    "calendar": {
+      "prev": "Previous month",
+      "next": "Next month",
+      "today": "Today",
+      "more": "+{count} more",
+      "undated_one": "{count} record has no date",
+      "undated_other": "{count} records have no date",
+      "empty": "Nothing this month"
+    },
     "chart": {
       "empty": "No data yet",
       "table": "Data of {label}",
@@ -72,6 +81,7 @@
       "record": "Record {id}",
       "revision": "Revision {revision}",
       "changed": "Changed {when} by {name}",
+      "received": "Received {when} by {name}",
       "deletedBy": "Deleted {when} by {name}",
       "yes": "yes",
       "no": "no",
@@ -645,6 +655,14 @@
         "invoicing": {
           "name": "Invoicing",
           "description": "Keep your invoices, send one with a payment link, and see it marked paid (or refunded) when the payment arrives. It needs an admin to connect a payments account and approve the app."
+        },
+        "server_monitor": {
+          "name": "Server monitor",
+          "description": "For the server's operator: CPU, memory, disk and network of this server, and a log of incidents. Anyone can install it; only the operator can approve it, and it cannot be published until then."
+        },
+        "usage_dashboard": {
+          "name": "My usage",
+          "description": "See the storage you use against your quota, the tokens you used today and over the last 30 days, and how close your own CLI accounts are to their limits. An admin approves what it reads before you can publish it."
         }
       }
     },
@@ -851,7 +869,26 @@
           "maxFiles_other": "up to {count} files",
           "maxBytes": "each up to {size}"
         },
-        "limits": "Nothing else: no other field, no web address, no key. An admin connects the account and sets its limits."
+        "limits": "Nothing else: no other field, no web address, no key. An admin connects the account and sets its limits.",
+        "messages": {
+          "intro": "Receives messages from the connected channel and adds each as a new record: {fields}.",
+          "fill": "{field} ← {source}",
+          "value": "{field} ← {value}",
+          "source": {
+            "channel": "the channel",
+            "from_address": "the sender's address",
+            "from_name": "the sender's name",
+            "subject": "the subject",
+            "body": "the message",
+            "thread_key": "the thread",
+            "received_at": "when it was received",
+            "occurred_at": "when it was sent",
+            "attachment_count": "how many files it has"
+          },
+          "cut_one": "Text in {field} longer than {count} character is cut.",
+          "cut_other": "Text in {field} longer than {count} characters is cut.",
+          "readers": "Messages are visible to people who may read all records of this app."
+        }
       }
     },
     "rendererFailed": "This screen couldn't be loaded: its code didn't arrive. Check your connection, then try again."
@@ -1293,6 +1330,7 @@
     "integration_event_gave_up": "The event couldn't be applied after several tries.",
     "integration_message_no_app": "A message arrived, but no app is connected to receive messages from this integration. Nothing was kept.",
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
+    "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
     "webhook_rate_limited": "Too many requests: try again later.",
     "webhook_too_large": "The request is too large.",
     "app_integration_unapproved": "An admin hasn't approved what this app asks of the integration \"{slot}\" in its current form, or the integration it was connected to is switched off or no longer allowed in this space. Ask an admin to approve it.",
@@ -2967,7 +3005,13 @@
       "loading": "Loading the preview",
       "tooLarge": "This file is over {size}, so it isn't previewed. Download it to open it.",
       "failed": "This file can't be previewed; download it to open it.",
-      "label": "Preview of {name}"
+      "label": "Preview of {name}",
+      "slide": "Slide {n}: {title}",
+      "untitled": "Untitled",
+      "notes": "Notes",
+      "cover": "Cover",
+      "outlineNote": "Text of each slide; download the file to see the design",
+      "cut": "The rest of this deck is left out."
     },
     "conflict": "It may have changed since you opened it, or the name is taken.",
     "reload": "Reload",

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import JSZip from 'jszip'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPECTED_USER_HEADER } from '../../api'
 import { beginSession, endSession, resetSession } from '../../session'
 import { fakeFetch } from '../../test/fakes'
 import { Content } from '../Content'
-import { isWord } from '../docs'
+import { isSlides, isWord } from '../docs'
 import { renderDocx } from './docx'
 import { FilePreview, MAX_PREVIEW_BYTES } from './FilePreview'
 import { FRAME_SANDBOX, PreviewFrame, webAddress } from './PreviewFrame'
@@ -315,7 +316,13 @@ test('a frame that is reloaded is not drawn into a second time', async () => {
 
 test('only a file named .docx is previewed', () => {
   expect(isWord('a/b/Contract.DOCX')).toBe(true)
-  for (const other of ['a.doc', 'a.docx.zip', 'docx', 'a.xlsx', 'a.docm', 'a.md']) expect(isWord(other)).toBe(false)
+  for (const other of ['a.doc', 'a.docx.zip', 'docx', 'a.xlsx', 'a.docm', 'a.md', 'a.pptx'])
+    expect(isWord(other)).toBe(false)
+})
+
+test('only a file named .pptx is outlined', () => {
+  expect(isSlides('a/b/Deck.PPTX')).toBe(true)
+  for (const other of ['a.ppt', 'a.pptx.zip', 'pptx', 'a.odp', 'a.pptm', 'a.docx']) expect(isSlides(other)).toBe(false)
 })
 
 test('a failure for the document that was left shows nothing on the one now open', async () => {
@@ -504,6 +511,78 @@ test.each(SIGN_INS)('a failure that arrives after the person %s shows no notice'
   await act(async () => net.answerWith(RAW, new Response('{}', { status: 500 })))
   expect(screen.queryByText("This file can't be previewed; download it to open it.")).toBeNull()
   expect(rendered).not.toHaveBeenCalled()
+})
+
+const SLIDE_NS = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const PKG_NS = 'http://schemas.openxmlformats.org/package/2006/relationships'
+const SLIDE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide'
+
+async function pptxBytes(): Promise<ArrayBuffer> {
+  const zip = new JSZip()
+  zip.file(
+    'docProps/thumbnail.png',
+    Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+      (char) => char.charCodeAt(0),
+    ),
+  )
+  zip.file(
+    'ppt/slides/slide1.xml',
+    `<?xml version="1.0" encoding="UTF-8"?><pxx:sld xmlns:pxx="${SLIDE_NS}" xmlns:dml="${DRAWING_NS}"><pxx:cSld><pxx:spTree><pxx:sp><pxx:nvSpPr><pxx:nvPr><pxx:ph type="title"/></pxx:nvPr></pxx:nvSpPr><pxx:txBody><dml:p><dml:r><dml:t>Opening</dml:t></dml:r></dml:p></pxx:txBody></pxx:sp></pxx:spTree></pxx:cSld></pxx:sld>`,
+  )
+  zip.file(
+    'ppt/presentation.xml',
+    `<?xml version="1.0" encoding="UTF-8"?><pxx:presentation xmlns:pxx="${SLIDE_NS}" xmlns:rel="${REL_NS}"><pxx:sldIdLst><pxx:sldId id="256" rel:id="rId2"/></pxx:sldIdLst></pxx:presentation>`,
+  )
+  zip.file(
+    'ppt/_rels/presentation.xml.rels',
+    `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${PKG_NS}"><Relationship Id="rId2" Type="${SLIDE_REL}" Target="slides/slide1.xml"/></Relationships>`,
+  )
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
+test('a PowerPoint file shows its cover and outline, and the cover address is revoked on unmount', async () => {
+  const bytes = await pptxBytes()
+  const src = '/api/workspaces/1/spaces/3/docs/plan.pptx?raw=true'
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(bytes)),
+  )
+  const created: string[] = []
+  const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    const url = `blob:cover-${created.length}`
+    created.push(url)
+    void blob
+    return url
+  })
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  const { unmount } = render(<FilePreview src={src} name="plan.pptx" size={bytes.byteLength} />)
+  const frame = (await screen.findByTitle('Preview of plan.pptx')) as HTMLIFrameElement
+  await waitFor(() => expect(frame.contentDocument?.querySelector('img')?.getAttribute('src')).toBe('blob:cover-0'))
+  expect(frame.contentDocument?.querySelector('img')?.getAttribute('alt')).toBe('plan.pptx')
+  expect(frame.contentDocument?.body.textContent).toContain('Slide 1: Opening')
+  expect(frame.contentDocument?.body.textContent).toContain('Text of each slide; download the file to see the design')
+  expect(rendered).not.toHaveBeenCalled()
+  unmount()
+  expect(revoke).toHaveBeenCalledWith('blob:cover-0')
+  create.mockRestore()
+  revoke.mockRestore()
+})
+
+test('older slide formats stay download-only', async () => {
+  const base = { version: 'a'.repeat(40), size: 12, versioned: true }
+  const { rerender } = render(
+    <Content url="/api/workspaces/1/spaces/3/docs/deck.ppt" doc={{ ...base, path: 'deck.ppt' }} onLink={() => null} />,
+  )
+  expect(screen.queryByTitle(/Preview of/)).toBeNull()
+  expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy()
+  rerender(
+    <Content url="/api/workspaces/1/spaces/3/docs/deck.odp" doc={{ ...base, path: 'deck.odp' }} onLink={() => null} />,
+  )
+  expect(screen.queryByTitle(/Preview of/)).toBeNull()
+  expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy()
 })
 
 test('the download is asked for on behalf of the signed-in account, so another account gets a refusal', async () => {

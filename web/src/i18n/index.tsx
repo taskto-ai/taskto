@@ -291,6 +291,8 @@ function formats(locale: string) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const calendarDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const calendarMonth = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', timeZone: 'UTC' })
+  const monthYear = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
   const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
   const number = new Intl.NumberFormat(locale)
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
@@ -317,6 +319,12 @@ function formats(locale: string) {
       day.setUTCFullYear(y, m - 1, 1)
       return calendarMonth.format(day)
     },
+    monthYear: (year: number, month: number) => {
+      const day = new Date(0)
+      day.setUTCFullYear(year, month - 1, 1)
+      return monthYear.format(day)
+    },
+    weekdayShort: (index: number) => weekday.format(new Date(Date.UTC(2023, 0, 1 + (((index % 7) + 7) % 7)))),
     time: (d: Date | string | number) => time.format(toDate(d)),
     dateTime: (d: Date | string | number) => dateTime.format(toDate(d)),
     relative: (d: Date | string | number, now: number = Date.now()) => {

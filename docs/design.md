@@ -777,8 +777,10 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   tab is already in shows nothing. While a tab is dragged, the pages of the panes ignore the
   pointer, so a page that takes drops (a frame) can't swallow it. Reordering inside a pane only
   changes the order: the pane's shown tab and the focused pane stay as they were, so no page is
-  remounted and none is asked; any move between panes or into a new pane asks every page's leave
-  guard first, because the pages around it remount. The move waits for each answer, and when it
+  remounted and none is asked. A move between panes or into a new pane keeps the moved page
+  mounted: each shown page is drawn in one layer keyed by its tab and placed into its pane, so the
+  move only changes which pane holds it, its draft stays and its own leave guard is not asked.
+  Every other page is asked first. The move waits for each answer, and when it
   is let go it is planned again on the layout of that moment: every page it would now close that
   was not asked yet (one opened while it waited) is asked, until none is left, and any one
   refusing cancels the move, so a draft that began during the wait is never closed unasked. The tab keeps its identity, becomes the active

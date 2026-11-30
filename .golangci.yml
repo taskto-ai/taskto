@@ -62,6 +62,21 @@ linters:
         linters: [gosec]
         text: 'G101'
         source: 'const token = "tt1\.payload-for-the-test\.signature"|s\.Proxy = &cliworker\.Proxy\{URL: "http://user:pw@taskto:8081", Token: token\}|s\.Slot, s\.Proxy = "s2", &cliworker\.Proxy\{URL: "http://taskto:8081", Token: "tt1\.payload-for-the-test\.signature"\}'
+      # The local voice calls the pinned sherpa-onnx C API. The struct pointers and the
+      # waveform pointer are C memory, which Go can only pass through unsafe.
+      - path: '^internal/speech/child_dl\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'tts := create\(unsafe\.Pointer\(&cfg\)\)|audio := generate\(uintptr\(tts\), text, unsafe\.Pointer\(&gen\), 0, 0\)|return unsafe\.Pointer\(&b\[0\]\)'
+      # The child runs only the runtime path this server put in its own arguments.
+      - path: '^internal/speech/child_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'if err := syscall\.Exec\(opts\.runtime, argv, os\.Environ\(\)\); err != nil \{'
+      - path: '^internal/speech/child_unix\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'f, err := os\.Open\(path\)'
       - path: '^internal/cliworker/tools_test\.go$'
         linters: [gosec]
         text: 'G101'

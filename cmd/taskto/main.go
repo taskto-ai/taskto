@@ -248,6 +248,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopHostMetrics()
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
+	integrationSvc.UseMessages(appSvc, appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
 		return err
 	}

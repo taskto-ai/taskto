@@ -200,6 +200,100 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 	return SystemResult{Revision: revision + 1, Changed: true}, nil
 }
 
+type SystemInsertWrite struct {
+	Actor          SystemActor
+	SpaceID, AppID int64
+	Action         string
+	Guard          func(ctx context.Context, tx *sql.Tx) error
+}
+
+func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsertWrite, decide func(def Definition) (map[string]any, []string, error)) (int64, error) {
+	if w.Actor.Kind != SystemKindIntegration || w.Actor.ID < 1 {
+		return 0, invalidf("a system write needs its actor: an integration and its id")
+	}
+	if !systemActionPattern.MatchString(w.Action) {
+		return 0, invalidf("a system write needs the action that caused it, such as payment.succeeded")
+	}
+	if w.Guard != nil {
+		if err := w.Guard(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
+	ap, err := launchable(ctx, tx, w.SpaceID, w.AppID)
+	if err != nil {
+		return 0, err
+	}
+	var archived sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT archived_at FROM spaces WHERE id = ?`, w.SpaceID).Scan(&archived); err != nil {
+		return 0, err
+	}
+	if archived.Valid {
+		return 0, errSpaceArchived
+	}
+	if ap.liveDef == nil {
+		return 0, ErrNotPublished
+	}
+	def := *ap.liveDef
+	if decide == nil {
+		return 0, invalidf("a system insert sets at least one field")
+	}
+	set, declared, err := decide(def)
+	if err != nil {
+		return 0, err
+	}
+	if len(set) == 0 {
+		return 0, invalidf("a system insert sets at least one field")
+	}
+	for name := range set {
+		if !slices.Contains(declared, name) {
+			return 0, &systemFieldError{field: name, why: "isn't declared"}
+		}
+		f, ok := def.Collection.field(name)
+		if !ok {
+			return 0, &systemFieldError{field: name, why: "isn't in the app any more"}
+		}
+		if !writable(f) {
+			return 0, &systemFieldError{field: name, why: "is captured by a person"}
+		}
+	}
+	if err := def.Collection.Fits(set); err != nil {
+		return 0, err
+	}
+	raw, err := json.Marshal(set)
+	if err != nil {
+		return 0, err
+	}
+	var count, size int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(length(CAST(data AS BLOB))), 0) FROM app_rows WHERE app_id = ? AND deleted_at IS NULL`, w.AppID).
+		Scan(&count, &size); err != nil {
+		return 0, err
+	}
+	if count >= MaxRows || size+len(raw) > MaxDataSize {
+		return 0, appFull(fmt.Sprintf("an app holds at most %d rows and %d MiB", MaxRows, MaxDataSize>>20))
+	}
+	at, actor := now(), w.Actor.column()
+	var id int64
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO app_rows (id, app_id, data, revision,
+			created_at, created_by, created_by_agent, created_via, created_action, created_system,
+			updated_at, updated_by, updated_by_agent, updated_via, updated_action, updated_system)
+		VALUES (max(coalesce((SELECT max(id) FROM app_rows), 0), (SELECT high FROM app_row_ids)) + 1,
+			?, ?, 1, ?, NULL, 0, NULL, ?, ?, ?, NULL, 0, NULL, ?, ?) RETURNING id`,
+		w.AppID, string(raw), at, w.Action, actor, at, w.Action, actor).Scan(&id); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, action)
+		VALUES (?, ?, 1, ?, ?, ?, NULL, 0, NULL, ?, ?)`,
+		w.AppID, id, opInsert, string(raw), at, actor, w.Action); err != nil {
+		return 0, err
+	}
+	if err := s.syncRecordReminders(ctx, tx, w.AppID, id); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
 func authorOrSystem(id sql.NullInt64, name string, agent bool, via, system sql.NullString) *Author {
 	if system.Valid {
 		if kind, rest, ok := strings.Cut(system.String, ":"); ok {

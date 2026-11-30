@@ -397,6 +397,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
 | `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. |
+| `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -3384,7 +3385,7 @@ saying what is wrong) unless:
   (`internal/apps/catalog.go`): A2UI's basic catalog without `Image`, `Video`,
   `AudioPlayer` and the `openUrl` function (an app is shared, and a picture from
   elsewhere would tell that server who opens it, and could carry the app's data in its
-  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Kanban` (records as cards in one column per option of a choice field, below), `Markdown` (formatted text from a literal or a
+  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Calendar` (a month of the records, below), `Kanban` (records as cards in one column per option of a choice field, below), `Markdown` (formatted text from a literal or a
   binding, drawn by the web app's own renderer, which never makes HTML: links show as text
   and are never followed, and images show as links, so an app opens nothing outside),
   `MarkdownInput` (long text written as Markdown into a string field: `{"field": a string field of the collection,
@@ -3432,6 +3433,21 @@ saying what is wrong) unless:
   that the server sends to a client carries its field's `type`, added to the surface only, never
   stored in the definition. `app_catalog` describes `Table` and the two kinds of prop it
   introduces: a field's name of given types and an action's name of given kinds.
+- **Calendar** places the records on a month by one date field: `{"id", "component": "Calendar", "items": {"path": "/items"}, "date", "time"?, "title", "open"?, "label"}`.
+  `items` is the data binding `/items` (the records the viewer may read). `date` is a date field
+  (`YYYY-MM-DD`). `time`, when given, is a time field (`HH:MM`): it is shown with the title and
+  orders that day's records (a record with no time comes first). `title` is a string, barcode,
+  choice or number field; a choice shows the row's label for it and a number the viewer's format. `label` is
+  the caption, which screen readers read. `open` names a `navigate` action to a screen with
+  `"record": true`: choosing a record runs it with the record's `id`, as a `Button`'s event does.
+  The month starts as the viewer's current month. Previous, Next and Today move it, and that
+  choice stays in the component, not in the data. Weeks start on the viewer's first day of the
+  week, or Monday when the language does not say. A record with no date is not drawn, and the
+  calendar says how many. A day shows three records and how many more, which expands that day.
+  When the calendar itself is at most 40rem wide it lists the days of the month that have
+  records instead of the grid. Month and weekday names follow the viewer's language. A date is
+  read from its `YYYY-MM-DD` text, so the time zone never moves it to another day.
+  `app_catalog` describes `Calendar`.
 - **Kanban** shows the records as cards in columns, one column per option of a choice field:
   `{"id", "component": "Kanban", "items": {"path": "/items"}, "field", "title", "label", "details"?, "move"?, "open"?}`.
   `items` is exactly `/items` (the records the viewer may read). `field` is a choice field: the columns
@@ -3447,7 +3463,7 @@ saying what is wrong) unless:
   ordinary update: the app's roles, rules, effects and history apply, a conflict is reloaded, and an
   error is shown with the card left where it was. Without `move` the board is read-only. A `move`
   whose action has a `create_payment_link` effect is refused, so dragging never requests a payment.
-  Nothing here orders the cards inside a column.
+  Nothing here orders the cards inside a column. Use `app_catalog` with the `kanban` topic for its rules.
 - **Chart** draws one value of the data model as a line, bar or area chart: `{"id", "component": "Chart", "data": {"path": "/<series name>"}, "label", "variant"?, "stacked"?, "unit"?}`.
   `data` is the binding of a declared series (`series`, above; or any value of its shape: `{"x": [{"key", "label"}], "series": [{"key", "label", "values"}]}`); `label` is the chart's name, shown as its
   caption and read by screen readers; `variant` is `line` (the default), `bar` or `area`; `stacked`
@@ -3950,18 +3966,34 @@ workspace admin's choice, made when they approve the app's contract. See
 ```
 
 - A slot's name is a lowercase letter, then up to 39 lowercase letters, digits or `_`; at most 4
-  slots. `kind` is `payments`. Every slot is used: by an effect, or by a handler.
-- `on` maps an event of the kind (`payment.succeeded`, `payment.expired`, `payment.failed`,
-  `payment.refunded`) to a handler: `set`, 1 to 10 fields, and `only_if`, a rule over the record
-  before the event applies. A field is set to `{"value": …}`, a literal of its type (a choice's is
-  one of its options), or `{"from": …}`, one of `occurred_at`, `paid_at`, `amount`, `currency`,
-  `receipt_url` and `payment_id`, which the server takes from the verified event; a set has exactly
+  slots. `kind` is `payments` or `messages`. Every slot is used: by an effect, or by a handler.
+  An effect can name a slot of kind `payments` only.
+- `on` maps an event of the kind to a handler. For `payments` the events are `payment.succeeded`,
+  `payment.expired`, `payment.failed` and `payment.refunded`. For `messages` the only event is
+  `message.received`, and it has no `only_if`: a message creates the record, so there is nothing
+  to test yet. A handler's `set` names 1 to 10 fields. A field is set to `{"value": …}`, a literal of its type (a choice's is
+  one of its options), or `{"from": …}`; a set has exactly
   one of the two keys (never both, never a `null` value or `from`, never an empty `from`), and a literal is never
-  blank; a source must be one the event has (`paid_at` and `receipt_url` only for `payment.succeeded`
+  blank. A payments source is one of `occurred_at`, `paid_at`, `amount`, `currency`,
+  `receipt_url` and `payment_id`, which the server takes from the verified event; a source must be one the event has (`paid_at` and `receipt_url` only for `payment.succeeded`
   and `payment.refunded`) and the field must be able to hold it (a date, a number, a string long
   enough: 2048 characters for a link, 255 for an id; a choice for `currency` must offer every
-  currency the slot's payment links ask in). Only plain fields are written: never an attachment,
-  location, signature or barcode field.
+  currency the slot's payment links ask in). A messages source is one of `channel` (a string of at
+  least 16 characters, or a choice whose options are among `email`, `whatsapp` and `instagram`),
+  `from_address` (a string of at least 320), `from_name` (a string of at least 200), `subject` (a
+  string of at least 998), `body` (a string; text longer than the field's `max_length` is cut on a
+  character boundary, and the contract lists that length), `thread_key` (a string of at least 255),
+  `received_at` and `occurred_at` (a date, or a string of at least 40) and `attachment_count` (a
+  number). Only plain fields are written: never an attachment, location, signature or barcode field.
+
+```json
+"integrations": {"inbox": {"kind": "messages", "on": {
+  "message.received": {"set": {
+    "sender": {"from": "from_address"},
+    "body": {"from": "body"},
+    "status": {"value": "new"}}}}}}
+```
+
 - `create_payment_link` takes `integration` (a slot of kind `payments`), `amount_field` (a number
   field), `currency` (a code from the server's closed list) or `currency_field` (a choice field whose
   options are all codes), `description` (a template, at most 400 characters), and two different string
@@ -3970,15 +4002,16 @@ workspace admin's choice, made when they approve the app's contract. See
   through the approved integration ([Payment links](#payment-links)).
 
 **The contract.** From the draft the server works out, for each slot, a **contract**: the kind, the
-operations the app asks for, the record fields it sends out (names only), the currencies, the events
+operations the app asks for (`receive` for a messages slot, and no fields sent out), the record fields it sends out (names only), the currencies, the events
 it handles, for each field the integration may write the literals and the sources it may write, the
 `only_if` rules, `links` (each `create_payment_link` effect: its action, amount field, the fields its description names,
-currency or currency field and its options, the fields written, and its `when`), and `handlers`, each event's
+currency or currency field and its options, the fields written, and its `when`), `handlers`, each event's
 writes field by field, which bind a write to its event (moving a value from one event to another is
-another contract). It holds no wording: changing the text of a `description` without changing the
+another contract), and `truncates` for a messages slot (each text field that may be cut, with the
+length that is kept). It holds no wording: changing the text of a `description` without changing the
 fields it names needs no new approval. It is
 never sent by a client. Its **hash** (SHA-256, hex, of the contract's JSON, whose lists are sorted)
-names it. Changing what is sent out, what may be written or when, changes the hash.
+names it. Changing what is sent out, what may be written, a written field's length, or when, changes the hash.
 
 #### `GET …/apps/{app}/integrations`
 

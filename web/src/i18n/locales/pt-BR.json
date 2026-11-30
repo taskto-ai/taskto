@@ -50,6 +50,16 @@
       "more": "Mostrando {shown} de {total}",
       "open": "Abrir {title}"
     },
+    "calendar": {
+      "prev": "Mês anterior",
+      "next": "Próximo mês",
+      "today": "Hoje",
+      "more": "+{count} a mais",
+      "undated_one": "{count} registro sem data",
+      "undated_many": "{count} registros sem data",
+      "undated_other": "{count} registros sem data",
+      "empty": "Nada neste mês"
+    },
     "chart": {
       "empty": "Ainda sem dados",
       "table": "Dados de {label}",
@@ -73,6 +83,7 @@
       "record": "Registro {id}",
       "revision": "Revisão {revision}",
       "changed": "Alterado {when} por {name}",
+      "received": "Recebido {when} por {name}",
       "deletedBy": "Excluído {when} por {name}",
       "yes": "sim",
       "no": "não",
@@ -651,6 +662,14 @@
         "invoicing": {
           "name": "Faturamento",
           "description": "Guarde suas faturas, envie uma com um link de pagamento e veja-a marcada como paga (ou reembolsada) quando o pagamento chegar. Um administrador precisa conectar uma conta de pagamentos e aprovar o app."
+        },
+        "server_monitor": {
+          "name": "Monitor do servidor",
+          "description": "Para quem opera o servidor: CPU, memória, disco e rede deste servidor, e um registro de incidentes. Qualquer pessoa pode instalar; só quem opera o servidor pode aprovar, e o app não é publicado antes disso."
+        },
+        "usage_dashboard": {
+          "name": "Meu uso",
+          "description": "Veja o armazenamento que você usa em relação à sua cota, os tokens que você usou hoje e nos últimos 30 dias, e o quanto as suas próprias contas de CLI estão perto dos limites. Um administrador aprova o que o app lê antes de você publicá-lo."
         }
       }
     },
@@ -860,7 +879,27 @@
           "maxFiles_other": "até {count} arquivos",
           "maxBytes": "cada um com até {size}"
         },
-        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela."
+        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela.",
+        "messages": {
+          "intro": "Recebe mensagens do canal conectado e adiciona cada uma como um registro novo: {fields}.",
+          "fill": "{field} ← {source}",
+          "value": "{field} ← {value}",
+          "source": {
+            "channel": "o canal",
+            "from_address": "o endereço de quem enviou",
+            "from_name": "o nome de quem enviou",
+            "subject": "o assunto",
+            "body": "a mensagem",
+            "thread_key": "a conversa",
+            "received_at": "quando chegou",
+            "occurred_at": "quando foi enviada",
+            "attachment_count": "quantos arquivos ela tem"
+          },
+          "cut_one": "O texto em {field} com mais de {count} caractere é cortado.",
+          "cut_many": "O texto em {field} com mais de {count} caracteres é cortado.",
+          "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
+          "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app."
+        }
       }
     },
     "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
@@ -1302,6 +1341,7 @@
     "integration_event_gave_up": "Não foi possível aplicar o evento depois de várias tentativas.",
     "integration_message_no_app": "Chegou uma mensagem, mas nenhum app está conectado para receber mensagens desta integração. Nada foi guardado.",
     "integration_message_refused": "Chegou uma mensagem, mas os apps conectados a esta integração a recusaram. Nada foi guardado.",
+    "integration_message_app_full": "Chegou uma mensagem, mas o app já tem o máximo de registros que pode guardar. Nada novo foi guardado. Abra espaço e a próxima mensagem pode ser recebida.",
     "webhook_rate_limited": "Muitas solicitações: tente de novo mais tarde.",
     "webhook_too_large": "A solicitação é grande demais.",
     "app_integration_unapproved": "Um admin ainda não aprovou o que este app pede à integração \"{slot}\" na forma atual, ou a integração a que ela estava ligada foi desativada ou não é mais permitida neste espaço. Peça a um admin que aprove.",
@@ -2988,7 +3028,13 @@
       "loading": "Carregando a prévia",
       "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
       "failed": "Não foi possível mostrar a prévia deste arquivo; baixe-o para abri-lo.",
-      "label": "Prévia de {name}"
+      "label": "Prévia de {name}",
+      "slide": "Slide {n}: {title}",
+      "untitled": "Sem título",
+      "notes": "Anotações",
+      "cover": "Capa",
+      "outlineNote": "O texto de cada slide; baixe o arquivo para ver o visual.",
+      "cut": "O restante desta apresentação fica de fora."
     },
     "conflict": "Ele pode ter mudado desde que você o abriu, ou o nome já está em uso.",
     "reload": "Recarregar",

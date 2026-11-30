@@ -566,6 +566,38 @@ func TestAMessageWithNoAppOrARefusalEndsIgnoredWithItsCode(t *testing.T) {
 	}
 }
 
+func TestAFullTargetDoesNotStopTheOtherApps(t *testing.T) {
+	r := newMsgRig(t)
+	r.targets.apps = []inbound.Target{{AppID: 1, Slot: "a"}, {AppID: 2, Slot: "b"}, {AppID: 3, Slot: "c"}}
+	r.writer.fail = func(w inbound.Write) error {
+		if w.AppID == 2 {
+			return &inbound.Terminal{Code: string(apierr.CodeIntegrationMessageAppFull)}
+		}
+		return nil
+	}
+	r.deliver("full-middle")
+	r.drain()
+	calls := r.writer.called()
+	if len(calls) != 3 {
+		t.Fatalf("calls = %d", len(calls))
+	}
+	if m := r.only(); m.State != "failed" || m.Code != string(apierr.CodeIntegrationMessageAppFull) || m.Attempts != 1 || r.written() != 2 {
+		t.Fatalf("after = %+v, written %d", m, r.written())
+	}
+}
+
+func TestAFullAppEndsTheMessageFailedWithoutAnotherTry(t *testing.T) {
+	r := newMsgRig(t)
+	r.writer.fail = func(inbound.Write) error {
+		return &inbound.Terminal{Code: string(apierr.CodeIntegrationMessageAppFull)}
+	}
+	r.deliver("full")
+	r.drain()
+	if m := r.only(); m.State != "failed" || m.Code != string(apierr.CodeIntegrationMessageAppFull) || m.Attempts != 1 {
+		t.Fatalf("message = %+v", m)
+	}
+}
+
 func TestADisabledIntegrationsMessagePastTheRetentionWindowIsCleared(t *testing.T) {
 	r := newMsgRig(t)
 	r.deliver("old")

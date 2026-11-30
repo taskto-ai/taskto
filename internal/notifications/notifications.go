@@ -54,6 +54,7 @@ type Ref struct {
 	Reminder     string `json:"reminder,omitempty"`
 	Integration  int64  `json:"integration,omitempty"`
 	Event        int64  `json:"event,omitempty"`
+	Message      int64  `json:"message,omitempty"`
 	Due          string `json:"due,omitempty"`
 	Conversation int64  `json:"conversation,omitempty"`
 }

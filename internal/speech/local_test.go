@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -163,10 +164,13 @@ func TestTheLocalVoiceDownloadsVerifiesAndSpeaks(t *testing.T) {
 		t.Fatalf("audio = %+v, err %v", audio, err)
 	}
 	calls := l.read("calls.log")
-	for _, want := range []string{"arg:--lang=pt\n", "arg:--supertonic-voice-style=" + l.root() + "/voice.bin\n", "arg:--\narg:Olá, tudo bem?\n"} {
+	for _, want := range []string{"arg:--lang=pt\n", "arg:--supertonic-voice-style=" + l.root() + "/voice.bin\n", "text:Olá, tudo bem?\n"} {
 		if !strings.Contains(calls, want) {
 			t.Fatalf("the runtime's arguments lack %q:\n%s", want, calls)
 		}
+	}
+	if strings.Contains(calls, "arg:Olá, tudo bem?") {
+		t.Fatalf("the reply is an argument:\n%s", calls)
 	}
 	environment := l.read("env.log")
 	if strings.Contains(environment, "TASKTO_TEST_SECRET") || strings.Contains(environment, "the runtime must not see this") {
@@ -193,6 +197,114 @@ func resolved(dir string) string {
 	return r
 }
 
+func TestTheReplyIsNotInAnyProcessArguments(t *testing.T) {
+	l := newLocalFixture(t)
+	l.ready()
+	const phrase = "slow ZZREPLYTEXTZZ"
+	done := make(chan error, 1)
+	go func() {
+		_, err := l.e.Speak(ctx, phrase, Options{Language: "en"})
+		done <- err
+	}()
+	sawFile := false
+	sawPhrase := false
+	sawProc := false
+	var leaked string
+	for {
+		if jobs, _ := filepath.Glob(filepath.Join(l.dir, "job-*", "reply.txt")); len(jobs) > 0 {
+			sawFile = true
+			for _, name := range jobs {
+				fi, err := os.Stat(name)
+				if err != nil {
+					continue
+				}
+				if fi.Mode().Perm() != 0o600 {
+					t.Fatalf("the reply file is %v", fi.Mode())
+				}
+				dir, err := os.Stat(filepath.Dir(name))
+				if err != nil || dir.Mode().Perm()&0o077 != 0 {
+					t.Fatalf("the job directory is %v, err %v", dir, err)
+				}
+				body, err := os.ReadFile(name)
+				if err != nil || string(body) != phrase {
+					continue
+				}
+				sawPhrase = true
+			}
+		}
+		if runtime.GOOS == "linux" {
+			if pid, cmd := argvHas(phrase); pid != "" {
+				leaked = pid + " " + cmd
+			}
+			if procHas("reply.txt") {
+				sawProc = true
+			}
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !sawFile || !sawPhrase {
+				t.Fatal("the reply file was never there with its text while the job ran")
+			}
+			if runtime.GOOS == "linux" && !sawProc {
+				t.Fatal("the synthesis ended before its process was visible")
+			}
+			if leaked != "" {
+				t.Fatalf("the reply is in a process's arguments: %s", leaked)
+			}
+			calls := l.read("calls.log")
+			for _, line := range strings.Split(calls, "\n") {
+				if strings.HasPrefix(line, "arg:") && strings.Contains(line, phrase) {
+					t.Fatalf("the reply is an argument:\n%s", calls)
+				}
+			}
+			if !strings.Contains(calls, "text:"+phrase+"\n") {
+				t.Fatalf("the runtime did not read the reply file:\n%s", calls)
+			}
+			return
+		default:
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func argvHas(secret string) (string, string) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return "", ""
+	}
+	for _, e := range entries {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
+		if err != nil || !strings.Contains(strings.ReplaceAll(string(b), "\x00", " "), secret) {
+			continue
+		}
+		return e.Name(), strings.ReplaceAll(string(b), "\x00", " ")
+	}
+	return "", ""
+}
+
+func procHas(dir string) bool {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
+		if err == nil && strings.Contains(strings.ReplaceAll(string(b), "\x00", " "), dir) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestATextThatLooksLikeAnOptionIsNeverOne(t *testing.T) {
 	l := newLocalFixture(t)
 	l.ready()
@@ -205,8 +317,9 @@ func TestATextThatLooksLikeAnOptionIsNeverOne(t *testing.T) {
 	if _, err := os.Stat(elsewhere); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the text chose where the audio went: %v", err)
 	}
-	if calls := l.read("calls.log"); !strings.HasSuffix(calls, "arg:--\narg:"+text+"\n") {
-		t.Fatalf("the text is not the last argument after --:\n%s", calls)
+	calls := l.read("calls.log")
+	if !strings.Contains(calls, "text:"+text+"\n") || strings.Contains(calls, "arg:"+text) {
+		t.Fatalf("the text was taken as an argument:\n%s", calls)
 	}
 }
 
@@ -481,6 +594,10 @@ func TestEveryPinnedPlatformNamesTheRuntimeAndTheModelByHash(t *testing.T) {
 			if !strings.HasPrefix(f.URL, "https://github.com/k2-fsa/sherpa-onnx/releases/download/") || f.Size <= 0 {
 				t.Fatalf("%s: %+v", platform, f)
 			}
+		}
+		capi := "lib/" + cAPILib(platform)
+		if files[0].Members[capi] != capi || files[0].Members["bin/sherpa-onnx-offline-tts"] == "" {
+			t.Fatalf("%s: the voice library is not pinned: %+v", platform, files[0].Members)
 		}
 	}
 	if filesFor("plan9/mips") != nil || len(NewLocal(t.TempDir(), egress.Any).Credits()) == 0 {
