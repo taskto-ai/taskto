@@ -36,6 +36,10 @@ team access and the publishing of app forms come after.
 - Publishing, updating and withdrawing need **write access to the space** (`access.Checker`), and
   are checked again inside the transaction that makes the change, so a person demoted a moment
   before is refused.
+- **Any writer of the space may withdraw a link; only the person who published it, or a workspace
+  admin, may update it** (`403 publication_not_publisher`, checked in the update's own transaction,
+  and nothing changes). A link is public text under the space's name, so the space's writers can end
+  it, but replacing what the publisher chose to show is the publisher's (or an admin's) to do.
 - Each workspace has a switch, **public links**, `off` by default, that an admin sets with
   `PATCH /api/workspaces/{workspace}` (`{"public_links": "on"}`). While it is `off`, nothing can
   be published or updated and **every existing link answers as if it did not exist**; turning it
@@ -123,7 +127,9 @@ way. See [docs/audit.md](audit.md).
 - **Publish to a link** is in a Markdown document's **More actions** menu for someone who can write
   its space. The dialog asks the server what is published each time it opens and after every
   action (it keeps nothing in the browser): it publishes under a title, shows the link to copy,
-  **Update to the current text**, and **Withdraw** (after a question). With the workspace's switch
+  **Update to the current text**, and **Withdraw** (after a question). When the document's link
+  was made by someone else, it says who published it (their name, never the link) and offers only
+  **Withdraw**. With the workspace's switch
   off, or no public address on the server, it says so and publishes and updates nothing, but a link
   already made can still be withdrawn.
 - **Settings → General → Public links** is the workspace switch, for admins. It shows what the

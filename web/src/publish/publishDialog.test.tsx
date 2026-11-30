@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Publication } from '../api'
-import { beginSession, endSession } from '../session'
+import { beginSession, endSession, sessionUser } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { PublishDialog } from './PublishDialog'
 
@@ -24,6 +24,7 @@ const pub = (over: Partial<Publication> = {}): Publication => ({
   access: 'public',
   token_hint: 'abcd',
   created_by: 1,
+  created_by_name: 'Ana',
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
   views: 4,
@@ -48,7 +49,10 @@ function server(state: { live: Publication[]; enabled?: boolean }, extra: Parame
   })
 }
 
-const open = () => render(<PublishDialog base={BASE} path="notes/plan.md" onClose={() => {}} />)
+const open = () => {
+  if (sessionUser() === null) beginSession(1)
+  return render(<PublishDialog base={BASE} path="notes/plan.md" onClose={() => {}} />)
+}
 const listReads = (calls: { method: string; path: string }[]) =>
   calls.filter((c) => c.method === 'GET' && c.path === `${BASE}/publications`).length
 
@@ -180,7 +184,6 @@ test('an answer that arrives after the dialog was closed starts nothing', async 
 })
 
 test('an answer that arrives after the session ended starts nothing', async () => {
-  beginSession(1)
   let release: () => void = () => {}
   const calls = server(
     { live: [] },
@@ -198,4 +201,31 @@ test('an answer that arrives after the session ended starts nothing', async () =
   release()
   await new Promise((r) => setTimeout(r, 30))
   expect(listReads(calls)).toBe(1)
+})
+
+test('a withdrawal asked in one session is not sent by the next person who signs in while the question is open', async () => {
+  const calls = server({ live: [pub()] })
+  open()
+  await screen.findByLabelText('Link to the published page')
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+  const ask = await screen.findByRole('alertdialog')
+  endSession()
+  beginSession(2)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Withdraw' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+})
+
+test("another person's link is shown as theirs, with no link and no update, and can be withdrawn", async () => {
+  const calls = server({ live: [pub({ created_by: 2, created_by_name: 'Dana' })] })
+  open()
+  expect(await screen.findByText(/published by Dana/)).toBeTruthy()
+  expect(screen.queryByLabelText('Link to the published page')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Update to the current text' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }))
+  await screen.findByLabelText('Title of the page')
+  expect(calls.some((c) => c.method === 'GET' && c.path === `${BASE}/publications/7`)).toBe(false)
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })

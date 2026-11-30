@@ -1163,6 +1163,7 @@ export type Publication = {
   access: string
   token_hint: string
   created_by: number | null
+  created_by_name: string
   created_at: string
   updated_at: string
   views: number

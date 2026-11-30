@@ -47,14 +47,14 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
   const withdraw = async (p: Publication) => {
+    const same = sameSession()
     const yes = await confirm({
       title: t('publish.withdrawQuestion'),
       body: t('publish.withdrawHelp'),
       confirmLabel: t('publish.withdraw'),
       tone: 'danger',
     })
-    if (!yes) return
-    const same = sameSession()
+    if (!yes || !same()) return
     await action.run(() => api(`${publicationsPath(workspace)}/${p.id}`, { method: 'DELETE' }))
     if (same()) list.reload()
   }

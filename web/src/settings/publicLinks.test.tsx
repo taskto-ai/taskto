@@ -23,6 +23,7 @@ const pub = (id: number, space: number, title: string): Publication => ({
   access: 'public',
   token_hint: 'abcd',
   created_by: 1,
+  created_by_name: 'Ana',
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
   views: 3,
@@ -107,4 +108,21 @@ test('a space with nothing published says so', async () => {
   fakeFetch({ [`GET ${LIST}`]: { body: { public_links: 'on', publications: [pub(2, 4, 'Other')] } } })
   render(<SpacePublications workspace={1} space={3} />)
   expect(await screen.findByText('Nothing from this space is published.')).toBeTruthy()
+})
+
+test('a withdrawal asked in one session is not sent by the next person who signs in while the question is open', async () => {
+  beginSession(1)
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', publications: [pub(1, 3, 'Plan')] } },
+    [`DELETE ${LIST}/1`]: { status: 204 },
+  })
+  render(<SpacePublications workspace={1} space={3} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Withdraw Plan' }))
+  const ask = await screen.findByRole('alertdialog')
+  endSession()
+  beginSession(2)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Withdraw' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
 })

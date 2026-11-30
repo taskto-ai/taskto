@@ -2,7 +2,7 @@ import { type FormEvent, useId, useRef, useState } from 'react'
 import { api, type PublicationCreated, type PublicationList } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameSession } from '../session'
+import { sameSession, sessionUser } from '../session'
 import { Alert, CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -22,9 +22,10 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   const form = useId()
   const list = useLoad(() => api<PublicationList>(url), [url])
   const live = list.data?.publications.find((p) => p.kind === 'document' && p.subject === path)
+  const mine = live !== undefined && live.created_by === sessionUser()
   const link = useLoad(
-    () => (live ? api<PublicationCreated>(`${url}/${live.id}`) : Promise.resolve(null)),
-    [url, live?.id],
+    () => (live && mine ? api<PublicationCreated>(`${url}/${live.id}`) : Promise.resolve(null)),
+    [url, live?.id, mine],
   )
   const action = useAction()
   const sending = useRef(false)
@@ -50,13 +51,14 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   const update = () => live && act(() => api(`${url}/${live.id}/update`, { method: 'POST', body: {} }))
   const withdraw = async () => {
     if (!live) return
+    const same = sameSession()
     const yes = await confirm({
       title: t('publish.withdrawQuestion'),
       body: t('publish.withdrawHelp'),
       confirmLabel: t('publish.withdraw'),
       tone: 'danger',
     })
-    if (yes) await act(() => api(`${url}/${live.id}`, { method: 'DELETE' }))
+    if (yes && same()) await act(() => api(`${url}/${live.id}`, { method: 'DELETE' }))
   }
 
   return (
@@ -96,14 +98,21 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
         {shown && live && (
           <>
             <p>{t('publish.live', { date: f.dateTime(live.updated_at) })}</p>
-            {link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
-            {link.error && <Alert error={link.error} />}
+            {!mine && (
+              <Notice tone="neutral">
+                {live.created_by_name ? t('publish.byOther', { name: live.created_by_name }) : t('publish.byUnknown')}
+              </Notice>
+            )}
+            {mine && link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
+            {mine && link.error && <Alert error={link.error} />}
             <p>{t('publish.views', { count: f.number(live.views) })}</p>
-            <p>{t('publish.snapshot')}</p>
+            {mine && <p>{t('publish.snapshot')}</p>}
             <div className="pub-actions">
-              <Button disabled={!enabled || action.busy} loading={action.busy} onClick={update}>
-                {t('publish.update')}
-              </Button>
+              {mine && (
+                <Button disabled={!enabled || action.busy} loading={action.busy} onClick={update}>
+                  {t('publish.update')}
+                </Button>
+              )}
               <Button variant="danger" disabled={action.busy} onClick={withdraw}>
                 {t('publish.withdraw')}
               </Button>
