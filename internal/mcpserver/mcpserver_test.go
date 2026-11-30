@@ -588,6 +588,31 @@ func TestAnAccessTokenGivesAnAppAnIconOnlyInItsOwnWorkspace(t *testing.T) {
 	}
 }
 
+func TestAppCatalogRefusesAnExplicitInvalidTopicOnBothEndpoints(t *testing.T) {
+	f := newFixture(t)
+	endpoints := map[string]func() (http.Handler, string){
+		"mcp":     func() (http.Handler, string) { return f.endpoint, tokenA },
+		"cli-mcp": func() (http.Handler, string) { return f.forTurns(false, f.callerA), "any-turn-token" },
+	}
+	for name, endpoint := range endpoints {
+		h, token := endpoint()
+		code, refused, text := callTool(t, h, token, "app_catalog", map[string]any{})
+		if code != http.StatusOK || refused || !strings.Contains(text, `"topics"`) {
+			t.Fatalf("%s: app_catalog without a topic = %d %v %.80q", name, code, refused, text)
+		}
+		code, refused, text = callTool(t, h, token, "app_catalog", map[string]any{"topic": "series"})
+		if code != http.StatusOK || refused || !strings.Contains(text, `"topic":"series"`) {
+			t.Fatalf("%s: app_catalog series = %d %v %.80q", name, code, refused, text)
+		}
+		for _, topic := range []any{"", nil, "nothing", 3} {
+			code, refused, text := callTool(t, h, token, "app_catalog", map[string]any{"topic": topic})
+			if code != http.StatusOK || !refused || !strings.Contains(text, "topic must be one of") {
+				t.Errorf("%s: app_catalog topic %#v = %d %v %.80q", name, topic, code, refused, text)
+			}
+		}
+	}
+}
+
 type notReadyBrowser struct{}
 
 func (notReadyBrowser) Call(context.Context, int64, int64, string, json.RawMessage) (any, error) {

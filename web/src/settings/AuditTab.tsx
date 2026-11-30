@@ -121,6 +121,8 @@ export const AUDIT_DETAILS = [
   'cleanups_pending',
   'cli',
   'cli_accounts',
+  'client_secret_changed',
+  'client_secret_set',
   'conversations',
   'created_account',
   'default_mode',

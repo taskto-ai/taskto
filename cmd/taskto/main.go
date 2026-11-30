@@ -292,7 +292,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			}
 			return c, nil
 		})
-		cliAccounts.SetModelSetter(cliModelSetter(agent.ready))
+		cliAccounts.SetModelWriter(cliModelWriter(agent.ready))
 		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -544,17 +544,27 @@ func integrationEgress(cfg config.Config) *egress.Policy {
 	return &p
 }
 
-func cliModelSetter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelSetter {
-	return func(ctx context.Context, conversation int64, cli cliworker.CLI) error {
-		c, err := ready(ctx)
-		if err != nil {
-			return err
-		}
-		current, err := c.Model(ctx, conversation)
-		if err != nil {
-			return err
-		}
-		_, err = c.SetModel(ctx, conversation, current.Revision, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
-		return err
+func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelWriter {
+	return cliaccounts.ModelWriter{
+		Revision: func(ctx context.Context, conversation int64) (int64, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return 0, err
+			}
+			current, err := c.Model(ctx, conversation)
+			return current.Revision, err
+		},
+		Set: func(ctx context.Context, conversation int64, cli cliworker.CLI, expect int64) (int64, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return 0, err
+			}
+			revision, err := c.SetModel(ctx, conversation, expect, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
+			var refused *agentrt.StatusError
+			if errors.As(err, &refused) && refused.Code == http.StatusConflict && refused.Reason == "model_changed" {
+				return 0, cliaccounts.ErrModelChanged
+			}
+			return revision, err
+		},
 	}
 }

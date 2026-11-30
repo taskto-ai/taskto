@@ -106,6 +106,13 @@ func (s *Service) view(rec record, visible map[int64]bool) Integration {
 			out.OtherSpaces++
 		}
 	}
+	p := Lookup(rec.Provider)
+	if p != nil && !pays(p) {
+		out.MaxAmountMinor, out.Currencies = 0, nil
+	}
+	if p != nil && !declaresSecret(p, SecretWebhookSecret) {
+		return out
+	}
 	u := hookURL(s.publicURL, rec.publicID)
 	if u != "" {
 		out.WebhookURL = &u
