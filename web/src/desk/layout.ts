@@ -215,6 +215,19 @@ export function closeTab(l: Layout, tabId: string): Change {
   return commit(l, { ...l, focus, root })
 }
 
+export function resize(l: Layout, splitPath: number[], sizes: number[]): Change {
+  const target = (n: LayoutNode, rest: number[]): LayoutNode | undefined => {
+    if (rest.length === 0) return n
+    const child = isGroup(n) ? undefined : n.children[rest[0]]
+    return child ? target(child, rest.slice(1)) : undefined
+  }
+  const node = l.root ? target(l.root, splitPath) : undefined
+  if (!node || isGroup(node)) return refuse(l, 'not_found')
+  if (sizes.length === node.sizes.length && sizes.every((s, i) => s === node.sizes[i])) return { layout: l }
+  const root = edit(l.root as LayoutNode, (n) => (n === node ? { ...node, sizes } : undefined))
+  return commit(l, { ...l, root })
+}
+
 export function splitGroup(l: Layout, groupId: string, path: string): Change {
   if (!groupsOf(l).some((g) => g.group === groupId)) return refuse(l, 'not_found')
   const added = newGroup(l, path)

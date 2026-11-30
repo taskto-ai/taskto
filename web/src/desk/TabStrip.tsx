@@ -1,3 +1,4 @@
+import { type KeyboardEvent, useRef } from 'react'
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
 import '../ui/Tabs.css'
@@ -25,9 +26,29 @@ export function TabStrip({
   onSplit: () => void
 }) {
   const t = useT()
+  const list = useRef<HTMLDivElement>(null)
+
+  const keyDown = (e: KeyboardEvent) => {
+    const el = list.current
+    if (!el) return
+    const buttons = [...el.querySelectorAll<HTMLElement>('[role="tab"]')]
+    const from = buttons.indexOf(document.activeElement as HTMLElement)
+    if (from < 0) return
+    const rtl = getComputedStyle(el).direction === 'rtl'
+    let to = -1
+    if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) to = (from + 1) % buttons.length
+    else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) to = (from - 1 + buttons.length) % buttons.length
+    else if (e.key === 'Home') to = 0
+    else if (e.key === 'End') to = buttons.length - 1
+    if (to < 0) return
+    e.preventDefault()
+    buttons[to].focus()
+    onActivate(tabs[to].id)
+  }
+
   return (
     <div className="desk-strip">
-      <div className="desk-tabs" role="tablist" aria-label={t('desk.tabs')}>
+      <div ref={list} className="desk-tabs" role="tablist" aria-label={t('desk.tabs')} onKeyDown={keyDown}>
         {tabs.map((tab) => {
           const selected = tab.id === active
           return (
@@ -38,6 +59,7 @@ export function TabStrip({
                 id={tabDomId(tab.id)}
                 aria-selected={selected}
                 aria-controls={selected ? panelDomId(group) : undefined}
+                tabIndex={selected ? 0 : -1}
                 className="ui-tab desk-tab-button"
                 onClick={() => onActivate(tab.id)}
               >
@@ -49,6 +71,7 @@ export function TabStrip({
                   size="sm"
                   label={t('desk.closeTab', { title: tab.title })}
                   className="desk-tab-close"
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => onClose(tab.id)}
                 />
               )}
