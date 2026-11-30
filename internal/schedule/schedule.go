@@ -23,6 +23,7 @@ var kindPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 type Handler func(ctx context.Context, job Job) error
 
 var (
+	ErrClaimLost      = errors.New("the job no longer holds its claim")
 	ErrAccessLost     = errors.New("the job's owner no longer has access")
 	ErrOwnerDisabled  = errors.New("the job's owner's account is disabled")
 	ErrUnknownKind    = errors.New("no handler is registered for that kind")
@@ -745,23 +746,32 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) authorize(ctx context.Context, j Job) (Job, error) {
-	if j.SpaceID != 0 {
-		var now int64
-		err := s.db.QueryRowContext(ctx,
-			`SELECT space_id FROM scheduled_jobs WHERE id = ? AND lease = ? AND space_id IS NOT NULL`, j.ID, j.lease).Scan(&now)
-		switch {
-		case err == nil:
-			j.SpaceID = now
-		case !errors.Is(err, sql.ErrNoRows):
-			return j, err
-		}
+	j, err := s.currentSpace(ctx, s.db, j)
+	if err != nil {
+		return j, err
 	}
-	return j, s.authorizeIn(ctx, j)
+	return j, s.authorizeIn(ctx, s.access, j)
 }
 
-func (s *Service) authorizeIn(ctx context.Context, j Job) error {
+func (s *Service) currentSpace(ctx context.Context, q DBTX, j Job) (Job, error) {
+	if j.SpaceID == 0 {
+		return j, nil
+	}
+	var now int64
+	err := q.QueryRowContext(ctx,
+		`SELECT space_id FROM scheduled_jobs WHERE id = ? AND lease = ? AND space_id IS NOT NULL`, j.ID, j.lease).Scan(&now)
+	switch {
+	case err == nil:
+		j.SpaceID = now
+	case !errors.Is(err, sql.ErrNoRows):
+		return j, err
+	}
+	return j, nil
+}
+
+func (s *Service) authorizeIn(ctx context.Context, checker *access.Checker, j Job) error {
 	if j.SpaceID != 0 {
-		sp, err := s.access.Check(ctx, j.UserID, j.SpaceID)
+		sp, err := checker.Check(ctx, j.UserID, j.SpaceID)
 		switch {
 		case errors.Is(err, access.ErrDisabled):
 			return ErrOwnerDisabled
@@ -774,12 +784,12 @@ func (s *Service) authorizeIn(ctx context.Context, j Job) error {
 		}
 		return nil
 	}
-	spaces, err := s.access.Readable(ctx, j.UserID, j.WorkspaceID)
+	spaces, err := checker.Readable(ctx, j.UserID, j.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	if len(spaces) == 0 {
-		if off, err := s.access.Disabled(ctx, j.UserID); err != nil {
+		if off, err := checker.Disabled(ctx, j.UserID); err != nil {
 			return err
 		} else if off {
 			return ErrOwnerDisabled
@@ -808,6 +818,23 @@ func (s *Service) call(ctx context.Context, h Handler, j Job) (err error) {
 
 func (s *Service) Holds(ctx context.Context, q DBTX, j Job) (bool, error) {
 	return s.holds(ctx, q, j, s.clock())
+}
+
+func (s *Service) Claim(ctx context.Context, tx *sql.Tx, j Job) error {
+	holds, err := s.Holds(ctx, tx, j)
+	switch {
+	case err != nil:
+		return err
+	case !holds:
+		return ErrClaimLost
+	case s.isServer(j.Kind):
+		return nil
+	}
+	j, err = s.currentSpace(ctx, tx, j)
+	if err != nil {
+		return err
+	}
+	return s.authorizeIn(ctx, s.access.On(tx), j)
 }
 
 func (s *Service) holds(ctx context.Context, q DBTX, j Job, t time.Time) (holds bool, err error) {

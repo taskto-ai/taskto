@@ -17,6 +17,7 @@ import {
   purgeWorkersAtOnce,
   purgeWorkersStarted,
   runPurge,
+  SLICE_MS,
   SLICE_PAGES,
   SLICE_STEPS,
   type SliceTiming,
@@ -181,13 +182,15 @@ describe('runPurge', () => {
     return { writer, reader }
   }
 
-  const largeAccount = (_gate: Quiet) => {
+  const largeAccount = (_gate: Quiet) => largeFixture()
+
+  const largeFixture = (tasks = 150_000) => {
     const { writer, reader } = fixture()
     reader.exec('COMMIT')
     const task = writer.prepare("INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, '{}')")
     const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
     writer.exec('BEGIN')
-    for (let id = 1_000_000; id < 1_150_000; id++) {
+    for (let id = 1_000_000; id < 1_000_000 + tasks; id++) {
       task.run(id)
       record.run(id)
     }
@@ -1178,42 +1181,105 @@ describe('runPurge', () => {
     }
   }, 60_000)
 
-  it('keeps every transaction short on a very large account, and carries on after a stop', async (ctx) => {
-    const gate = quiet(ctx)
-    const { writer, reader } = largeAccount(gate)
-    const stop = new Error('stopped')
-    const slices: number[] = []
-    let started = performance.now()
-    let firstSlice = Number.POSITIVE_INFINITY
-    let count = 0
+  it('ends a transaction when its time is up, by the clock it is given', () => {
+    const { writer, reader } = largeFixture(5_000)
     try {
+      const quarter = SLICE_MS / 4
+      let ticks = 0
+      const steps: number[] = []
+      const stop = new Error('stopped')
       expect(() =>
         purgeRecords(path, 1, 10_000, {
-          slice: (ms) => slices.push(ms),
+          now: () => quarter * ticks++,
+          slice: (_, timing) => steps.push(timing.steps),
           afterSlice: () => {
-            if (++count === 20) throw stop
+            if (steps.length === 5) throw stop
           },
         }),
       ).toThrow(stop)
-      started = performance.now()
-      purgeRecords(path, 1, 10_000, {
-        slice: (ms) => slices.push(ms),
-        afterSlice: () => {
-          if (firstSlice === Number.POSITIVE_INFINITY) firstSlice = performance.now() - started
-        },
+      expect(steps).toEqual([3, 3, 3, 3, 3])
+    } finally {
+      reader.close()
+      writer.close()
+    }
+  })
+
+  it('keeps every transaction small on a very large account, and carries on after a stop', () => {
+    const { writer, reader } = largeFixture()
+    const left = () =>
+      (writer.prepare('SELECT count(*) AS n FROM tasks WHERE conversation_id = 1').get() as { n: number }).n
+    const total = left()
+    const stop = new Error('stopped')
+    const timings: SliceTiming[] = []
+    const removed: number[] = []
+    let remaining = total
+    let count = 0
+    const observe = (afterSlice?: () => void) => ({
+      now: () => 0,
+      slice: (_: number, timing: SliceTiming) => timings.push(timing),
+      afterSlice: () => {
+        const now = left()
+        removed.push(remaining - now)
+        remaining = now
+        afterSlice?.()
+      },
+    })
+    try {
+      let first: unknown
+      try {
+        purgeRecords(
+          path,
+          1,
+          10_000,
+          observe(() => {
+            if (++count === 20) throw stop
+          }),
+        )
+      } catch (error) {
+        first = error
+      }
+      const stopped = removed.length
+      const leftAtStop = left()
+      if (first !== undefined) purgeRecords(path, 1, 10_000, observe())
+      const most = (pick: (t: SliceTiming) => number) => Math.max(...timings.map(pick))
+      const seen = JSON.stringify({
+        slices: timings.length,
+        steps: most((t) => t.steps),
+        records: most((t) => t.records),
+        changes: most((t) => t.changes),
+        pages: most((t) => t.pages),
+        removed: Math.max(...removed),
       })
-      const took = performance.now() - started
-      expect(writer.prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+      measured(`very large account, retried: ${seen}`)
+      expect(timings.length, seen).toBeGreaterThanOrEqual(10)
+      expect(timings.length, seen).toBeLessThanOrEqual(200)
+      expect(
+        most((t) => t.steps),
+        seen,
+      ).toBeLessThanOrEqual(SLICE_STEPS)
+      expect(
+        most((t) => t.records),
+        seen,
+      ).toBeLessThanOrEqual(CHUNK)
+      expect(
+        most((t) => t.changes),
+        seen,
+      ).toBeLessThanOrEqual(3 * CHUNK)
+      expect(
+        most((t) => t.pages),
+        seen,
+      ).toBeLessThanOrEqual(SLICE_PAGES)
+      expect(Math.max(...removed), seen).toBeLessThanOrEqual(total / 10)
+      expect(first, seen).toBe(stop)
+      expect(stopped, seen).toBe(20)
+      expect(leftAtStop, seen).toBeGreaterThan(0)
+      expect(leftAtStop, seen).toBeLessThan(total)
+      expect(
+        removed.slice(stopped).reduce((sum, n) => sum + n, 0),
+        seen,
+      ).toBe(leftAtStop)
+      expect(left()).toBe(0)
       expect(writer.prepare('SELECT count(*) AS n FROM taskto_purge_marks').get()).toEqual({ n: 0 })
-      const longest = Math.max(...slices)
-      measured(
-        `very large account, retried: first transaction after ${firstSlice.toFixed(1)} ms, longest ${longest.toFixed(1)} ms, all in ${took.toFixed(0)} ms`,
-      )
-      const skip = overloaded(gate.load)
-      ctx.skip(skip !== undefined, skip)
-      expect(firstSlice).toBeLessThan(200)
-      expect(longest).toBeLessThan(100)
-      expect(took).toBeLessThan(20_000)
     } finally {
       reader.close()
       writer.close()

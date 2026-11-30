@@ -84,4 +84,43 @@
     contain: inline-size;
     overflow-y: auto;
   }
+
+  .desk-narrow {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .desk-narrow-bar {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    padding-inline: var(--space-2);
+    border-block-end: var(--line-thin) solid var(--color-border);
+    background: var(--color-bg-sunken);
+  }
+
+  .desk-narrow-count {
+    margin-inline-start: var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .desk-narrow-list {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .desk-narrow-group {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .desk-narrow-pane-title {
+    margin: 0;
+    font: var(--type-ui-strong);
+    color: var(--color-text-muted);
+  }
 }

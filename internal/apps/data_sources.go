@@ -179,7 +179,7 @@ func (s *Service) sourceValues(ctx context.Context, sp access.Space, actor Actor
 	read := map[string]map[string]any{}
 	for name := range approved {
 		slot := def.DataSources[name]
-		viewer := datasource.Viewer{UserID: actor.UserID, WorkspaceID: sp.WorkspaceID, Session: !actor.Agent}
+		viewer := datasource.Viewer{UserID: actor.UserID, WorkspaceID: sp.WorkspaceID, Session: !actor.Agent && actor.Via == ""}
 		if values, err := s.platform.Sources.Read(ctx, viewer, datasource.Kind(slot.Kind), slot.Read); err == nil {
 			read[name] = values
 		}

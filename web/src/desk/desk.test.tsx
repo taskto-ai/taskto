@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
+import { WIDE } from '../media'
 import { type BeforeLeave, navigate, setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
 import { Shell } from '../shell/Shell'
@@ -391,7 +392,7 @@ test('a saved desk that names another workspace is not used', async () => {
 test('the shell draws the desk on a wide screen and the single page below it', async () => {
   const query = (wide: boolean) =>
     vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: q.includes('56.2501rem') ? wide : false,
+      matches: q === WIDE ? wide : false,
       media: q,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
@@ -578,7 +579,7 @@ function stubWidth() {
   const state = { wide: true }
   vi.stubGlobal('matchMedia', (q: string) => ({
     get matches() {
-      return q.includes('56.2501rem') ? state.wide : false
+      return q === WIDE ? state.wide : false
     },
     media: q,
     addEventListener: (_: string, f: () => void) => listeners.add(f),

@@ -38,6 +38,18 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
   return found[2] === undefined ? {} : { workspace, space: Number(found[2]) }
 }
 
+export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
+
+const WORKSPACE_CHANGE = /^\/api\/workspaces\/(\d+)(?:\/(?!spaces\/)[^?]*)?(?:\?.*)?$/
+
+export type WorkspaceRefusal = { workspace: number }
+
+const refusedWorkspace = (method: string, path: string): number | null => {
+  if (method === 'GET' || method === 'HEAD') return null
+  const found = WORKSPACE_CHANGE.exec(path)
+  return found ? Number(found[1]) : null
+}
+
 export const accessLostConcerns = (e: Event, workspace: number, space: number): boolean => {
   const scope = (e as CustomEvent<AccessLostScope | null>).detail
   return scope?.workspace === workspace && (scope.space === undefined || scope.space === space)
@@ -87,12 +99,16 @@ async function send(path: string, init: RequestInit) {
           ? { headers: extra }
           : {}),
   })
-  return { res, extra, same }
+  return { res, extra, same, method }
 }
 
 type Sent = Awaited<ReturnType<typeof send>>
 
-function refuse(path: string, { res, extra, same }: Sent, data: { error?: unknown; code?: string } | null): never {
+function refuse(
+  path: string,
+  { res, extra, same, method }: Sent,
+  data: { error?: unknown; code?: string } | null,
+): never {
   if (res.status === 401 && same()) {
     endSession()
     const expected = Number(extra[EXPECTED_USER_HEADER as keyof typeof extra])
@@ -104,6 +120,12 @@ function refuse(path: string, { res, extra, same }: Sent, data: { error?: unknow
     const key = Object.keys(extra).find((h) => h.toLowerCase() === EXPECTED_USER_HEADER.toLowerCase())
     const expected = Number(key === undefined ? undefined : extra[key as keyof typeof extra])
     window.dispatchEvent(new CustomEvent(ACCOUNT_CHANGED_EVENT, { detail: { expected } }))
+  }
+  if (res.status === 403 && same()) {
+    const workspace = refusedWorkspace(method, path)
+    if (workspace !== null) {
+      window.dispatchEvent(new CustomEvent<WorkspaceRefusal>(WORKSPACE_REFUSED, { detail: { workspace } }))
+    }
   }
   if (res.status === 404 && data?.code !== undefined && ACCESS_LOST_CODES.has(data.code)) {
     window.dispatchEvent(new CustomEvent(ACCESS_LOST, { detail: accessLostScope(path, data.code) }))

@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useRef } from 'react'
+import { api, forAccount, type Me, WORKSPACE_REFUSED, type WorkspaceRefusal } from '../api'
+import { loginIsCurrent } from '../offline/pendingSignOut'
+import { sameSession } from '../session'
+import type { StartWorkspace } from './NewWorkspace'
+
+const shownAsAdmin = (me: Me, workspace: number) => me.workspaces.find((w) => w.id === workspace)?.role === 'admin'
+
+type Read = { kind: 'accepted' } | { kind: 'failed'; error: unknown } | { kind: 'replaced' }
+
+type Waiter = { read?: Read }
+
+export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace | undefined {
+  const latest = useRef(me)
+  latest.current = me
+  const deliver = useRef(onMe)
+  deliver.current = onMe
+  const begin = useRef<StartWorkspace>(() => async () => 'dropped')
+  const start = useCallback<StartWorkspace>(() => begin.current(), [])
+
+  useEffect(() => {
+    let alive = true
+    let reading = false
+    let again = false
+    let covered = new Set<number>()
+    let queued = new Set<number>()
+    const idle: (() => void)[] = []
+    let unclaimed: Waiter[] = []
+    let bound: () => boolean = () => false
+
+    const ticket = () => {
+      const held = latest.current
+      const same = sameSession()
+      return {
+        user: held.user.id,
+        session: held.session,
+        current: () => same() && loginIsCurrent(held.user.id, held.session),
+      }
+    }
+
+    const readOnce = async (): Promise<Read> => {
+      const mine = ticket()
+      let next: Me
+      try {
+        next = await api<Me>('/api/me', { headers: forAccount(mine.user) })
+      } catch (error) {
+        return { kind: 'failed', error }
+      }
+      if (!alive || !mine.current()) return { kind: 'replaced' }
+      if (next.user.id !== mine.user || next.session !== mine.session) return { kind: 'replaced' }
+      if (JSON.stringify(next) !== JSON.stringify(latest.current)) {
+        latest.current = next
+        deliver.current?.(next)
+      }
+      return { kind: 'accepted' }
+    }
+
+    const admitted = () => alive && bound() && loginIsCurrent(latest.current.user.id, latest.current.session)
+
+    const run = async () => {
+      reading = true
+      try {
+        while (queued.size > 0 || again) {
+          if (!admitted()) {
+            queued = new Set()
+            again = false
+            return
+          }
+          if (queued.size > 0) {
+            covered = queued
+            queued = new Set()
+          }
+          again = false
+          const asking = unclaimed.splice(0)
+          const read = await readOnce()
+          for (const waiter of asking) waiter.read = read
+          queued = new Set([...queued].filter((id) => shownAsAdmin(latest.current, id)))
+        }
+      } finally {
+        reading = false
+        for (const done of idle.splice(0)) done()
+      }
+    }
+
+    const admit = (same: () => boolean) => {
+      if (reading) return
+      bound = same
+      void run()
+    }
+
+    const refused = (e: Event) => {
+      const { workspace } = (e as CustomEvent<WorkspaceRefusal>).detail
+      if (!deliver.current || !shownAsAdmin(latest.current, workspace)) return
+      if (reading && covered.has(workspace)) return
+      queued.add(workspace)
+      admit(sameSession())
+    }
+
+    begin.current = () => {
+      const mine = ticket()
+      return async (workspace) => {
+        const waiter: Waiter = {}
+        const settled = new Promise<void>((resolve) => idle.push(resolve))
+        unclaimed.push(waiter)
+        again = true
+        admit(mine.current)
+        await settled
+        unclaimed = unclaimed.filter((other) => other !== waiter)
+        if (!alive || !mine.current() || !waiter.read || waiter.read.kind === 'replaced') return 'dropped'
+        if (waiter.read.kind === 'failed') throw waiter.read.error
+        return latest.current.workspaces.some((known) => known.id === workspace.id) ? 'shown' : 'unseen'
+      }
+    }
+
+    window.addEventListener(WORKSPACE_REFUSED, refused)
+    return () => {
+      alive = false
+      window.removeEventListener(WORKSPACE_REFUSED, refused)
+      for (const done of idle.splice(0)) done()
+    }
+  }, [])
+
+  return onMe ? start : undefined
+}

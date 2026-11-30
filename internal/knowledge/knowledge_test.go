@@ -627,3 +627,53 @@ func TestChangeWithoutAuthorIsInvalid(t *testing.T) {
 	_, err := s.Put(ctx, writable(1), "a.md", []byte("x"), "", Author{}, "")
 	wantErr(t, err, ErrInvalid)
 }
+
+func TestEveryRemovalOfAPathIsLoggedBeforeItsCommit(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	var logged []string
+	var refuse error
+	s.SetRemovalLog(func(got access.Space, path string) error {
+		if got != sp {
+			t.Errorf("logged for %+v", got)
+		}
+		logged = append(logged, path)
+		return refuse
+	})
+	put := func(name, content, base string) Result {
+		return must[Result](t)(s.Put(ctx, sp, name, []byte(content), base, alice, ""))
+	}
+	a, b := put("a.md", "one", ""), put("b.md", "two", "")
+	put("dir/x.md", "x", "")
+	put("dir/sub/y.md", "y", "")
+	edited := put("a.md", "one again", a.Doc.Version)
+	restored := must[Result](t)(s.Restore(ctx, sp, "a.md", a.Commit, edited.Doc.Version, alice, ""))
+	must[Removed](t)(s.RemoveOldVersions(ctx, sp, "a.md", restored.Doc.Version, alice))
+	if len(logged) != 0 {
+		t.Fatalf("writes, a restore and removing old versions logged %v", logged)
+	}
+
+	refuse = errors.New("the log is down")
+	_, err := s.Delete(ctx, sp, "b.md", b.Doc.Version, alice, "")
+	wantErr(t, err, refuse)
+	if _, err := s.Read(ctx, sp, "b.md", ""); err != nil {
+		t.Fatalf("a removal that could not be logged was committed: %v", err)
+	}
+	logged, refuse = nil, nil
+
+	must[Result](t)(s.Delete(ctx, sp, "b.md", b.Doc.Version, alice, ""))
+	if want := []string{"b.md"}; !slices.Equal(logged, want) {
+		t.Fatalf("a delete logged %v, want %v", logged, want)
+	}
+	logged = nil
+	must[Result](t)(s.Move(ctx, sp, "a.md", "c.md", must[Doc](t)(s.Read(ctx, sp, "a.md", "")).Version, alice, ""))
+	if want := []string{"a.md"}; !slices.Equal(logged, want) {
+		t.Fatalf("a move logged %v, want %v", logged, want)
+	}
+	logged = nil
+	must[Result](t)(s.Move(ctx, sp, "dir", "other", "", alice, ""))
+	slices.Sort(logged)
+	if want := []string{"dir/sub/y.md", "dir/x.md"}; !slices.Equal(logged, want) {
+		t.Fatalf("a folder's move logged %v, want %v", logged, want)
+	}
+}

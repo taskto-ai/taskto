@@ -66,18 +66,21 @@ var credentials = map[string]string{"claude": ".credentials.json", "codex": "aut
 
 func Main() {
 	if len(os.Args) > 1 && os.Args[1] == cliworker.HelperArg {
+		quickExit()
 		if filepath.Base(os.Args[0]) == noisyHelperName {
 			fmt.Fprintln(os.Stderr, HelperWarning)
 		}
 		os.Exit(cliworker.RunHelper())
 	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.ApproveArg {
+		quickExit()
 		os.Exit(cliworker.RunApprove(os.Args[2:]))
 	}
 	name := filepath.Base(os.Args[0])
 	if _, ok := names[name]; !ok {
 		return
 	}
+	quickExit()
 	os.Exit(run(name, os.Args[1:]))
 }
 

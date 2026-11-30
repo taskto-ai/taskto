@@ -1,0 +1,47 @@
+package publish
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apitypes/nonnull"
+	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/serverkey"
+)
+
+func TestPublicationListsAreNeverNil(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := db.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workspace, space int64
+	if err := d.QueryRow(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.QueryRow(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Team') RETURNING id`, workspace).Scan(&space); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(d, access.New(d, nil), nil, key, "https://example.test")
+
+	inSpace, err := svc.List(ctx, access.Space{ID: space, WorkspaceID: workspace})
+	if err != nil || len(inSpace.Publications) != 0 {
+		t.Fatalf("%v, %v", inSpace, err)
+	}
+	nonnull.Require(t, inSpace)
+	all, err := svc.ListWorkspace(ctx, workspace)
+	if err != nil || len(all.Publications) != 0 {
+		t.Fatalf("%v, %v", all, err)
+	}
+	nonnull.Require(t, all)
+}
