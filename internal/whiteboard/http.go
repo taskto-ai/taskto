@@ -33,7 +33,15 @@ type OpsReply struct {
 func (s *Service) Routes(mux *http.ServeMux, c *access.Checker) {
 	const route = "/api/workspaces/{workspace}/spaces/{space}/whiteboards/{path...}"
 	mux.Handle("GET "+route, c.RequireSpace(access.Read, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleGet(w, r, c) })))
-	mux.Handle("POST "+route, c.RequireSpace(access.Write, http.HandlerFunc(s.handlePost)))
+	ops := c.RequireSpace(access.Write, http.HandlerFunc(s.handlePost))
+	cursor := c.RequireSpace(access.Read, http.HandlerFunc(s.handleCursor))
+	mux.HandleFunc("POST "+route, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.PathValue("path"), cursorTail) {
+			cursor.ServeHTTP(w, r)
+			return
+		}
+		ops.ServeHTTP(w, r)
+	})
 }
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request, c *access.Checker) {
@@ -59,7 +67,7 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request, c *access.Ch
 		return
 	}
 	spaceCheck := live.RecheckSpace(c, u.ID, sp)
-	s.hub.Serve(w, r, b.topic(), u.ID, func(ctx context.Context) error {
+	s.hub.ServePresent(w, r, b.topic(), u.ID, whoIs(u), func(ctx context.Context) error {
 		if err := spaceCheck(ctx); err != nil {
 			return err
 		}

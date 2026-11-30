@@ -4,11 +4,18 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
+
+	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/quota"
 )
 
 type Kind string
 
-const StorageUsage Kind = "storage_usage"
+const (
+	StorageUsage  Kind = "storage_usage"
+	Conversations Kind = "conversations"
+)
 
 const ScopeViewer = "viewer"
 
@@ -17,10 +24,11 @@ var ErrUnavailable = errors.New("this data source isn't available")
 type Spec struct {
 	Scope   string
 	Outputs map[string]string
+	Items   map[string][]string
 }
 
 func Specs() map[Kind]Spec {
-	return map[Kind]Spec{StorageUsage: storageSpec, HostMetrics: hostSpec}
+	return map[Kind]Spec{StorageUsage: storageSpec, Conversations: conversationsSpec, HostMetrics: hostSpec}
 }
 
 func Lookup(kind string) (Spec, bool) {
@@ -47,9 +55,34 @@ type Reader interface {
 }
 
 type Sources struct {
-	Storage  StorageFunc
-	Host     HostFunc
-	Operator OperatorFunc
+	Storage       StorageFunc
+	Conversations ConversationReader
+	Now           func() time.Time
+	Host          HostFunc
+	Operator      OperatorFunc
+}
+
+type Services struct {
+	Quota         *quota.Service
+	Conversations *conversations.Service
+}
+
+func For(s Services) Sources {
+	var out Sources
+	if s.Quota != nil {
+		out.Storage = s.Quota.Mine
+	}
+	if s.Conversations != nil {
+		out.Conversations = s.Conversations
+	}
+	return out
+}
+
+func (s Sources) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string) (map[string]any, error) {
@@ -69,6 +102,8 @@ func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string
 		all, err = s.storage(ctx, v)
 	case HostMetrics:
 		all, err = s.host(ctx, v)
+	case Conversations:
+		all, err = s.conversations(ctx, v, outputs)
 	}
 	if err != nil {
 		return nil, err

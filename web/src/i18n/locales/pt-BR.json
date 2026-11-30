@@ -1123,6 +1123,7 @@
     "whiteboard_invalid": "Esse quadro branco não é válido.",
     "whiteboard_limit": "O quadro branco passou dos limites: 2000 formas, 64 KiB de texto ou 1 MiB.",
     "whiteboard_rate_limited": "Você está alterando o quadro branco rápido demais: espere um instante.",
+    "whiteboard_cursor_rate_limited": "Você está movendo o ponteiro rápido demais: espere um instante.",
     "live_closed": "O servidor está sendo desligado: tente de novo daqui a pouco.",
     "cli_permission_not_found": "Essa pergunta não está mais esperando: já foi respondida, expirou ou a vez dela terminou.",
     "browser_off": "O navegador do agente está desligado neste servidor.",
@@ -2378,6 +2379,7 @@
       },
       "values": {
         "storage_usage": "Uso do armazenamento",
+        "conversations": "Conversas recentes",
         "host_metrics": "Monitor do servidor",
         "admin": "Administrador",
         "member": "Membro",
@@ -3572,6 +3574,15 @@
     "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui.",
     "in": "{where} ·"
   },
+  "whiteboard": {
+    "presence": {
+      "label": "Pessoas neste quadro branco",
+      "here": "{name} está aqui",
+      "more": "mais {n}",
+      "overflow": "+{n}",
+      "someone": "Alguém"
+    }
+  },
   "ui": {
     "loading": "Carregando",
     "requiredMark": "*",
@@ -3618,6 +3629,8 @@
       "asLink": "Como link",
       "readOnly": "Somente leitura",
       "ringed": "Com anel",
+      "presence": "Pessoas em um quadro",
+      "cursors": "Ponteiros dos outros (o segundo está parado)",
       "sizes": "Tamanhos",
       "shapes": "Formas",
       "tones": "Tons",
