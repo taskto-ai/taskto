@@ -451,7 +451,6 @@ func (s *Store) ForUser(ctx context.Context, workspaceID, userID int64) (list []
 	return list, err
 }
 
-// ValidateInput checks a gallery skill against the same limits as a manual skill.
 func ValidateInput(in Input) error {
 	_, err := in.normalized()
 	if err != nil {

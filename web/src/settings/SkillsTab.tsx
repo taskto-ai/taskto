@@ -111,7 +111,7 @@ function SkillGallery({
       onInstalled()
   }
   return (
-    <Dialog open title={t('settings.skills.gallery.title')} onClose={onClose}>
+    <Dialog open dismissible={!action.busy} title={t('settings.skills.gallery.title')} onClose={onClose}>
       <Field label={t('settings.skills.gallery.installTo')}>
         <Select value={target} onChange={(e) => setTarget(e.target.value)}>
           <option value="user">{t('settings.skills.gallery.me')}</option>
