@@ -691,8 +691,9 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Keys and focus.** A pane's tab list has one tab stop, the shown tab (and its close button);
   Left and Right in the writing direction, Home and End move to a tab and show it, as `Tabs` does,
   and the keys do nothing on the close buttons. A tab asked for by a key takes the focus only when
-  it is shown, and not at all once the focus has left its pane meanwhile (a page that refuses to
-  leave never says so). With more than one pane, the focused pane is marked
+  that activation was confirmed (its page's guard agreed, or none asked) and the tab is shown; an
+  activation the guard cancels or never answers asks for nothing, wherever the guard is drawn, and
+  a tab shown by any other path never takes the focus from an arrow. With more than one pane, the focused pane is marked
   by a line in the focus colour above its strip and `aria-current` on the pane; a lone pane has no
   mark. A tab never opened shows its section's name until its page reports a title.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
