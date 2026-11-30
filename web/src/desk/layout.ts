@@ -78,7 +78,10 @@ function violation(l: Layout): Reason | null {
       return 'invalid_split'
     }
     const sum = n.sizes.reduce((a, b) => a + b, 0)
-    if (n.sizes.some((s) => s < MIN_SIZE - 1e-9 || s > MAX_SIZE + 1e-9) || Math.abs(sum - 1) > SIZE_SLACK) {
+    if (
+      n.sizes.some((s) => !Number.isFinite(s) || s < MIN_SIZE - 1e-9 || s > MAX_SIZE + 1e-9) ||
+      Math.abs(sum - 1) > SIZE_SLACK
+    ) {
       return 'invalid_sizes'
     }
     for (const child of n.children) {

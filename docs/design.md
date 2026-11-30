@@ -685,11 +685,14 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   direction and ends with the pointer that started it; only the primary button starts one. The
   bar's `touch-action` is `pan-y` on a row and `pan-x` on a column, never `none`, so a swipe along
   it still scrolls; on a coarse pointer its hit area is 48 px wide. Each change is `resize` in
-  `layout.ts`, which refuses a path that names no split and sizes the server would refuse, and
-  returns the same layout (so saves nothing) for sizes that are already the split's.
+  `layout.ts`, which refuses a path that names no split and sizes the server would refuse (a size
+  that is not a finite number, as the server's `invalid_sizes`, among them), and returns the same
+  layout (so saves nothing) for sizes that are already the split's. A bar never makes such a size.
 - **Keys and focus.** A pane's tab list has one tab stop, the shown tab (and its close button);
   Left and Right in the writing direction, Home and End move to a tab and show it, as `Tabs` does,
-  and the keys do nothing on the close buttons. With more than one pane, the focused pane is marked
+  and the keys do nothing on the close buttons. A tab asked for by a key takes the focus only when
+  it is shown, and not at all once the focus has left its pane meanwhile (a page that refuses to
+  leave never says so). With more than one pane, the focused pane is marked
   by a line in the focus colour above its strip and `aria-current` on the pane; a lone pane has no
   mark. A tab never opened shows its section's name until its page reports a title.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
@@ -713,9 +716,8 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
   were. The pages are not kept mounted across the breakpoint: the guard's question is what
   protects unsaved work there.
-- **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
-  among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
-  by drag and drop come after this first part.
+- **Not yet.** Splitting to any side but after the pane, the skip link landing on the focused pane,
+  and moving tabs by drag and drop.
 
 ## The logo
 

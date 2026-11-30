@@ -29,6 +29,7 @@ export function Resizer({
   const rtl = () => container.current !== null && getComputedStyle(container.current).direction === 'rtl'
 
   const setFirst = (first: number) => {
+    if (!Number.isFinite(first) || !Number.isFinite(pair)) return
     const value = round(Math.min(hi, Math.max(lo, first)))
     if (value === sizes[index]) return
     const next = [...sizes]

@@ -27,6 +27,7 @@ export function TabStrip({
 }) {
   const t = useT()
   const list = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const wanted = useRef<string | null>(null)
 
   const keyDown = (e: KeyboardEvent) => {
@@ -48,13 +49,22 @@ export function TabStrip({
   }
 
   useEffect(() => {
+    const leave = (e: FocusEvent) => {
+      const pane = root.current?.parentElement
+      if (pane && e.target instanceof Node && !pane.contains(e.target)) wanted.current = null
+    }
+    document.addEventListener('focusin', leave)
+    return () => document.removeEventListener('focusin', leave)
+  }, [])
+
+  useEffect(() => {
     if (wanted.current !== active) return
     wanted.current = null
     document.getElementById(tabDomId(active))?.focus()
   }, [active])
 
   return (
-    <div className="desk-strip">
+    <div ref={root} className="desk-strip">
       <div ref={list} className="desk-tabs" role="tablist" aria-label={t('desk.tabs')} onKeyDown={keyDown}>
         {tabs.map((tab) => {
           const selected = tab.id === active

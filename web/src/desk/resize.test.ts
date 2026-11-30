@@ -60,6 +60,12 @@ test('sizes the server would refuse are refused here and change nothing', () => 
     [[0.5, 0.2], 'invalid_sizes'],
     [[0.5, 0.5, 0.5], 'invalid_split'],
     [[1], 'invalid_split'],
+    [[Number.NaN, 0.5], 'invalid_sizes'],
+    [[0.5, Number.NaN], 'invalid_sizes'],
+    [[Number.POSITIVE_INFINITY, 0.5], 'invalid_sizes'],
+    [[0.5, Number.NEGATIVE_INFINITY], 'invalid_sizes'],
+    [[-0.5, 1.5], 'invalid_sizes'],
+    [[0, 1], 'invalid_sizes'],
   ]
   for (const [sizes, reason] of tries) {
     const refused = resize(start, [1], sizes)

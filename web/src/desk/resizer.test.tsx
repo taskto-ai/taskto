@@ -144,6 +144,25 @@ test('a bar at a limit sends no resize, and the keys that did nothing leave the 
   expect(fireEvent.keyDown(bar(), { key: 'a' })).toBe(true)
 })
 
+test('a bar whose sizes are not numbers sends no resize', () => {
+  const resized = vi.fn()
+  render(<Bar sizes={[Number.NaN, 0.5]} onResize={resized} />)
+  for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) press(key)
+  expect(resized).not.toHaveBeenCalled()
+})
+
+test('a drag to a position that is not a number sends no resize', () => {
+  capturing()
+  const resized = vi.fn()
+  render(<Bar onResize={resized} />)
+  pointer('pointerdown', { x: 500, id: 3 })
+  const event = new MouseEvent('pointermove', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'pointerId', { value: 3 })
+  Object.defineProperty(event, 'clientX', { value: Number.NaN })
+  fireEvent(bar(), event)
+  expect(resized).not.toHaveBeenCalled()
+})
+
 test('the arrow that would pass a limit stops at it', () => {
   const resized = vi.fn()
   render(<Bar sizes={[0.13, 0.87]} onResize={resized} />)
