@@ -7,7 +7,7 @@ import { ApiError, api, type Me, type ProviderAccount, type Workspace } from '..
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
-import { resetToasts } from '../ui/Toast'
+import { resetToasts, Toaster } from '../ui/Toast'
 import { Shell } from './Shell'
 
 const owner = { id: 1, email: 'owner@example.com', name: 'Owner' }
@@ -303,60 +303,6 @@ test('a read asks as the account the shell shows', async () => {
   expect(reads(calls)[0].headers).toMatchObject({ 'x-taskto-expected-user': String(owner.id) })
 })
 
-const side: Workspace = { id: 9, name: 'Side project', role: 'admin' }
-const creator: Me = { ...asAdmin, can_create_workspace: true }
-const created = { workspace: side, ...creator, workspaces: [...creator.workspaces, side] }
-const demotedWithSide: Me = { ...creator, workspaces: [demoted.workspaces[0], creator.workspaces[1], side] }
-
-async function createWorkspace() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Workspace: Home' }))
-  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'New workspace' }))
-  const dialog = await screen.findByRole('dialog', { name: 'New workspace' })
-  fireEvent.change(within(dialog).getByLabelText(/^Name of the new workspace/), { target: { value: 'Side project' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Create workspace' }))
-}
-
-const roles = (heard: ReturnType<typeof vi.fn>) =>
-  (heard.mock.calls.at(-1)?.[0] as Me | undefined)?.workspaces.map((w) => `${w.id}:${w.role}`)
-
-test.each([
-  ['the creation answer comes first', true],
-  ['the role read comes first', false],
-])('a workspace created while a role read is in flight leaves the role of the read, %s', async (_name, createFirst) => {
-  const posts = held()
-  const gets = held()
-  let readsMade = 0
-  const calls = fakeFetch({
-    ...quiet,
-    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
-    'PUT /api/workspaces/1/search/settings': refused,
-    'POST /api/workspaces': () => posts.wait(),
-    'GET /api/me': () => {
-      readsMade += 1
-      return readsMade === 1 ? gets.wait() : Promise.resolve({ body: demotedWithSide })
-    },
-  })
-  const heard = vi.fn()
-  render(<Holder first={creator} onMe={heard} />)
-  await screen.findByRole('navigation', { name: 'Sections' })
-  await refuseOnce()
-  await waitFor(() => expect(gets.waiting).toHaveLength(1))
-  await createWorkspace()
-  await waitFor(() => expect(posts.waiting).toHaveLength(1))
-  const answerCreation = () => act(async () => posts.waiting[0]({ status: 201, body: created }))
-  const answerRead = () => act(async () => gets.waiting[0]({ body: { ...demoted, can_create_workspace: true } }))
-  if (createFirst) {
-    await answerCreation()
-    await answerRead()
-  } else {
-    await answerRead()
-    await answerCreation()
-  }
-  await act(async () => {})
-  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin']))
-  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces')).toHaveLength(1)
-})
-
 test('a refusal in a second workspace while the read for the first is in flight is read after it', async () => {
   const gets = held()
   let readsMade = 0
@@ -381,48 +327,6 @@ test('a refusal in a second workspace while the read for the first is in flight 
   )
   await waitFor(() => expect(reads(calls)).toHaveLength(2))
   await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member']))
-})
-
-test('a creation answer does not bring back a membership that a newer read dropped', async () => {
-  const posts = held()
-  const gets = held()
-  fakeFetch({
-    ...quiet,
-    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
-    'PUT /api/workspaces/1/search/settings': refused,
-    'POST /api/workspaces': () => posts.wait(),
-    'GET /api/me': () => gets.wait(),
-  })
-  const heard = vi.fn()
-  render(<Holder first={creator} onMe={heard} />)
-  await screen.findByRole('navigation', { name: 'Sections' })
-  await createWorkspace()
-  await waitFor(() => expect(posts.waiting).toHaveLength(1))
-  await refuseOnce()
-  await waitFor(() => expect(gets.waiting).toHaveLength(1))
-  await act(async () =>
-    gets.waiting[0]({ body: { ...creator, workspaces: [{ id: 1, name: 'Home', role: 'member' }] } }),
-  )
-  await act(async () => posts.waiting[0]({ status: 201, body: created }))
-  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '9:admin']))
-})
-
-test('a workspace created with no other read pending takes its own answer, a demotion in it included', async () => {
-  const posts = held()
-  const calls = fakeFetch({
-    ...quiet,
-    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
-    'POST /api/workspaces': () => posts.wait(),
-    'GET /api/me': { body: creator },
-  })
-  const heard = vi.fn()
-  render(<Holder first={creator} onMe={heard} />)
-  await screen.findByRole('navigation', { name: 'Sections' })
-  await createWorkspace()
-  await waitFor(() => expect(posts.waiting).toHaveLength(1))
-  await act(async () => posts.waiting[0]({ status: 201, body: { ...created, workspaces: demotedWithSide.workspaces } }))
-  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin']))
-  expect(reads(calls)).toHaveLength(0)
 })
 
 const bothAdmin: Me = { ...asAdmin, workspaces: [asAdmin.workspaces[0], { id: 4, name: 'Team', role: 'admin' }] }
@@ -470,28 +374,231 @@ test('a refusal queued for a workspace the first answer already shows as a membe
   expect(reads(calls)).toHaveLength(1)
 })
 
-test('a read that started before a creation and lands after it does not take the created workspace away', async () => {
+const side: Workspace = { id: 9, name: 'Side project', role: 'admin' }
+const creator: Me = { ...asAdmin, can_create_workspace: true }
+const withSide = (me: Me): Me => ({ ...me, workspaces: [...me.workspaces, side] })
+const staleReply = {
+  ...withSide({ ...creator, workspaces: [asAdmin.workspaces[0], { id: 4, name: 'Team', role: 'admin' }] }),
+  session: 'login-b',
+  workspace: side,
+}
+const createdToast = '“Side project” was created.'
+
+async function createWorkspace() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Workspace: Home' }))
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'New workspace' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New workspace' })
+  fireEvent.change(within(dialog).getByLabelText(/^Name of the new workspace/), { target: { value: 'Side project' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create workspace' }))
+}
+
+const roles = (heard: ReturnType<typeof vi.fn>) =>
+  (heard.mock.calls.at(-1)?.[0] as Me | undefined)?.workspaces.map((w) => `${w.id}:${w.role}`)
+
+const sideConversations = { 'GET /api/workspaces/9/conversations': { body: { conversations: [] } } }
+
+test('a creation answered while a read that started after it is in flight ends with the newest roles and the person in the new workspace', async () => {
+  const posts = held()
+  const gets = held()
+  let readsMade = 0
+  const calls = fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => {
+      readsMade += 1
+      return readsMade === 1
+        ? gets.wait()
+        : Promise.resolve({ body: withSide({ ...demoted, can_create_workspace: true }) })
+    },
+  })
+  const heard = vi.fn()
+  render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await act(async () => gets.waiting[0]({ body: { ...demoted, can_create_workspace: true } }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/9/conversations'))
+  expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin'])
+  expect(reads(calls)).toHaveLength(2)
+})
+
+test('a creation answered after a read that started after it was taken ends with the newest roles and the person in the new workspace', async () => {
+  const posts = held()
+  const gets = held()
+  const teamAdmin: Me = { ...creator, workspaces: [asAdmin.workspaces[0], { id: 4, name: 'Team', role: 'admin' }] }
+  const calls = fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  render(<Holder first={teamAdmin} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await act(async () =>
+    gets.waiting[0]({ body: { ...teamAdmin, workspaces: [demoted.workspaces[0], teamAdmin.workspaces[1]] } }),
+  )
+  expect(roles(heard)).toEqual(['1:member', '4:admin'])
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(2))
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  await act(async () =>
+    gets.waiting[1]({ body: withSide({ ...creator, workspaces: [demoted.workspaces[0], demoted.workspaces[1]] }) }),
+  )
+  await waitFor(() => expect(window.location.pathname).toBe('/w/9/conversations'))
+  expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin'])
+  expect(reads(calls)).toHaveLength(2)
+})
+
+test('a creation publishes nothing itself: the shell hears only the fresh read, and the person moves after it', async () => {
   const posts = held()
   const gets = held()
   const calls = fakeFetch({
     ...quiet,
-    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
-    'PUT /api/workspaces/1/search/settings': refused,
+    ...sideConversations,
     'POST /api/workspaces': () => posts.wait(),
     'GET /api/me': () => gets.wait(),
   })
   const heard = vi.fn()
   render(<Holder first={creator} onMe={heard} />)
   await screen.findByRole('navigation', { name: 'Sections' })
-  await refuseOnce()
-  await waitFor(() => expect(gets.waiting).toHaveLength(1))
   await createWorkspace()
   await waitFor(() => expect(posts.waiting).toHaveLength(1))
-  await act(async () => posts.waiting[0]({ status: 201, body: created }))
-  await act(async () => gets.waiting[0]({ body: { ...demoted, can_create_workspace: true } }))
-  await waitFor(() => expect(reads(calls)).toHaveLength(2))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  expect(heard).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(reads(calls)[0].headers).toMatchObject({ 'x-taskto-expected-user': String(owner.id) })
+
+  await act(async () => gets.waiting[0]({ body: withSide(creator) }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/9/conversations'))
+  expect(heard).toHaveBeenCalledTimes(1)
   expect(roles(heard)).toEqual(['1:admin', '4:member', '9:admin'])
-  await act(async () => gets.waiting[1]({ body: demotedWithSide }))
-  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin']))
-  expect(reads(calls)).toHaveLength(2)
+  expect(reads(calls)).toHaveLength(1)
+})
+
+test('a creation whose login was replaced before the answer reads nothing, publishes nothing and opens nothing', async () => {
+  const posts = held()
+  const calls = fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': { body: withSide(creator) },
+  })
+  const heard = vi.fn()
+  rememberLogin(1, 'login-a', 1)
+  render(<Holder first={sessionOf(creator, 'login-a')} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  rememberLogin(1, 'login-b', 2)
+  await act(async () => posts.waiting[0]({ status: 201, body: { ...staleReply, session: 'login-b' } }))
+  await act(async () => {})
+  expect(reads(calls)).toHaveLength(0)
+  expect(heard).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(screen.queryByText(createdToast)).toBeNull()
+})
+
+test('a creation whose login was replaced while its read was in flight publishes nothing and opens nothing', async () => {
+  const posts = held()
+  const gets = held()
+  const calls = fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  rememberLogin(1, 'login-a', 1)
+  render(<Holder first={sessionOf(creator, 'login-a')} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  rememberLogin(1, 'login-b', 2)
+  await act(async () => gets.waiting[0]({ body: sessionOf(withSide(creator), 'login-a') }))
+  await act(async () => {})
+  expect(reads(calls)).toHaveLength(1)
+  expect(heard).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(screen.queryByText(createdToast)).toBeNull()
+})
+
+test('a creation answer that names another login of the same account is never taken', async () => {
+  const posts = held()
+  const gets = held()
+  fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  rememberLogin(1, 'login-a', 1)
+  render(<Holder first={sessionOf(creator, 'login-a')} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await act(async () => gets.waiting[0]({ body: sessionOf(withSide(creator), 'login-b') }))
+  await act(async () => {})
+  expect(heard).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('a creation whose fresh read fails says it was made, closes the dialog and opens nothing', async () => {
+  const posts = held()
+  fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': { status: 500, body: { error: 'down' } },
+  })
+  const heard = vi.fn()
+  render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  expect(await screen.findByText(createdToast)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(heard).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('a creation whose shell went away while its read was in flight says nothing to the next one', async () => {
+  const posts = held()
+  const gets = held()
+  fakeFetch({
+    ...quiet,
+    ...sideConversations,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  const { unmount } = render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: staleReply }))
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  unmount()
+  await act(async () => gets.waiting[0]({ body: withSide(creator) }))
+  render(<Toaster />)
+  await act(async () => {})
+  expect(screen.queryByText(createdToast)).toBeNull()
+  expect(heard).not.toHaveBeenCalled()
 })

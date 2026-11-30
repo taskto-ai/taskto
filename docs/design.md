@@ -537,12 +537,14 @@ the same session, and the shell is still there. A refusal in another workspace t
 read is in flight is read after it, one more read for each such workspace, and refusals the read
 already covers add none; that follow-up never starts once the login or session that queued it has
 been replaced, and is skipped for a workspace the first answer already shows as a member's. The hook
-is also the only place that publishes a snapshot of the person to the shell, and it numbers every
-snapshot (each `/api/me` read and each workspace creation) when it starts. A snapshot is published only
-if it started after the last one published: the creation's own answer, when it is the newest started,
-is published whole, a demotion in it included; an older one is dropped, except that a workspace just
-created is still added, by its identity, to what the shell holds. When a creation overlapped a read, so
-which is fresher cannot be told, one more read follows to settle it.
+is also the only place that publishes a snapshot of the person to the shell: reads run one at a time,
+so the newest started is the newest taken. The new-workspace dialog publishes nothing and takes nothing
+from the creation's reply but the new workspace's id and name; once the server has answered, it asks
+the hook for one fresh read, started after the answer (after the read already in flight, if one is,
+which may have read before the workspace was committed), and moves to the new workspace only when
+that read shows it and the login that started the creation is still the browser's. When the login was
+replaced or the shell is gone it does nothing at all, and when the read fails or does not show the
+workspace it says the workspace was made, closes the dialog and leaves the person where they are.
 
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:

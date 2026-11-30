@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { api, errorText, forAccount, type Me, type Workspace } from '../api'
+import { api, errorText, forAccount, type Workspace } from '../api'
 import { useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { navigateWholeApp, routePath } from '../router'
@@ -11,9 +11,9 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
 
-type Created = Me & { workspace: Workspace }
+type Created = { workspace: Workspace }
 
-export type WorkspaceCreated = (me: Me, workspace: Workspace) => void
+export type WorkspaceCreated = (workspace: Workspace) => Promise<'shown' | 'unseen' | 'dropped'>
 
 export type StartWorkspace = () => WorkspaceCreated
 
@@ -55,15 +55,17 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
     setBusy(true)
     setError(null)
     try {
-      const { workspace, ...me } = await api<Created>('/api/workspaces', {
+      const { workspace } = await api<Created>('/api/workspaces', {
         method: 'POST',
         headers: forAccount(user),
         body: { name: name.trim() },
       })
       if (!session()) return
-      created(me, workspace)
-      if (mounted.current && still()) {
-        onClose()
+      const settled = await created(workspace)
+      if (settled === 'dropped') return
+      const here = mounted.current && still()
+      if (here) onClose()
+      if (here && settled === 'shown') {
         openWorkspace(workspace.id)
       } else {
         toast({

@@ -11,24 +11,22 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
   latest.current = me
   const deliver = useRef(onMe)
   deliver.current = onMe
-  const begin = useRef<StartWorkspace>(() => () => undefined)
+  const begin = useRef<StartWorkspace>(() => async () => 'dropped')
   const start = useCallback<StartWorkspace>(() => begin.current(), [])
 
   useEffect(() => {
     let alive = true
     let reading = false
     let again = false
-    let started = 0
-    let published = 0
     let covered = new Set<number>()
     let queued = new Set<number>()
+    const idle: (() => void)[] = []
     let bound: () => boolean = () => false
 
     const ticket = () => {
       const held = latest.current
       const same = sameSession()
       return {
-        n: ++started,
         user: held.user.id,
         session: held.session,
         current: () => same() && loginIsCurrent(held.user.id, held.session),
@@ -43,10 +41,9 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       } catch {
         return
       }
-      if (!alive || !mine.current() || mine.n < published) return
+      if (!alive || !mine.current()) return
       if (next.user.id !== mine.user || next.session !== mine.session) return
       if (JSON.stringify(next) === JSON.stringify(latest.current)) return
-      published = mine.n
       latest.current = next
       deliver.current?.(next)
     }
@@ -72,6 +69,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
         }
       } finally {
         reading = false
+        for (const done of idle.splice(0)) done()
       }
     }
 
@@ -91,25 +89,13 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
 
     begin.current = () => {
       const mine = ticket()
-      const wasReading = reading
-      const startedBefore = started
-      return (snapshot, workspace) => {
-        if (!mine.current() || snapshot.user.id !== mine.user) return
-        const held = latest.current
-        if (mine.n > published) {
-          published = mine.n
-          latest.current = snapshot
-          deliver.current?.(snapshot)
-          if (wasReading || started !== startedBefore) {
-            again = true
-            admit(mine.current)
-          }
-          return
-        }
-        if (held.workspaces.some((known) => known.id === workspace.id)) return
-        const next: Me = { ...held, workspaces: [...held.workspaces, workspace] }
-        latest.current = next
-        deliver.current?.(next)
+      return async (workspace) => {
+        const settled = new Promise<void>((resolve) => idle.push(resolve))
+        again = true
+        admit(mine.current)
+        await settled
+        if (!alive || !mine.current()) return 'dropped'
+        return latest.current.workspaces.some((known) => known.id === workspace.id) ? 'shown' : 'unseen'
       }
     }
 
@@ -117,6 +103,7 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
     return () => {
       alive = false
       window.removeEventListener(WORKSPACE_REFUSED, refused)
+      for (const done of idle.splice(0)) done()
     }
   }, [])
 
