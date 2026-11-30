@@ -13,7 +13,7 @@ import type {
 import { appPath } from '../apps/route'
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
-import { boardItem, documentItem, navigate, routePath, useOpenBeside } from '../router'
+import { boardItem, documentItem, routePath, useNavigate, useOpenBeside } from '../router'
 import { Snippet } from '../search/Search'
 import { spaceLabel } from '../spaces'
 import { Dialog } from '../ui/Dialog'
@@ -83,6 +83,7 @@ function listedSpaces(
 
 export function Palette({ me, workspace, onClose }: { me: Me; workspace: Workspace; onClose: () => void }) {
   const t = useT()
+  const navigate = useNavigate()
   const { beside } = useOpenBeside()
   const listId = useId()
   const [query, setQuery] = useState('')
