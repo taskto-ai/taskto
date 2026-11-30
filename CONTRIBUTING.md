@@ -73,8 +73,14 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
    - a conventional title: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`;
    - a description that says what changed, why, and how you checked it;
    - a reason for any new dependency: we keep them few.
-7. CI must be green, and a maintainer reviews it. Answer each review comment with a change
-   or a reason. Pull requests are squash-merged.
+7. Get one independent review (a maintainer or CodeRabbit) by default. Check each finding
+   against the code, fix it or reply with a reason, and resolve the thread once answered.
+   Verify fixes with relevant checks; ask for targeted follow-up where correctness remains
+   uncertain. Another full review is needed only for substantial changes after review or
+   unresolved serious concerns. Routine fixes, rebases and CI-only changes do not require
+   another review or a fresh approval; a round with no findings is not a requirement.
+   Required CI must be green and review threads resolved before entering the merge queue.
+   The queue checks the combined changes against current `main` and squash-merges them.
 
 Docs and code comments explain the reasoning in the repository itself: don't refer to
 outside notes, chats or tickets that a reader can't open. CI's reference check

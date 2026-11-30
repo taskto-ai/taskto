@@ -195,6 +195,15 @@ installed).
 - The description lists the rules the change keeps, each with the test that fails when its
   guard is removed (the PR template's "Rules this PR keeps"); reviews check against them.
 - A PR description says what changed, why, and how it was checked.
+- Use one independent review per PR by default (a maintainer or CodeRabbit). Check each
+  finding against the code, fix it or reply with a reason, and resolve the thread once
+  answered. Verify fixes with relevant checks; request targeted follow-up only where
+  correctness remains uncertain. Request another full review only for substantial changes
+  after review or unresolved serious concerns. Routine fixes, rebases and CI-only changes
+  do not require another review or a fresh approval. Do not repeat reviews just to obtain
+  a round with no findings. This project policy takes precedence over a shared PR skill's
+  blanket requirement to re-request review after every fix or wait for formal approval.
+  Green required CI, resolved review threads and the merge queue still apply.
 - When CI's Go job fails, its "Test results" step prints each package's result and the whole
   output of every failing test (`.github/scripts/gotest-report.go`), and the run keeps
   `go test -json`'s output as the `go-test-json` artifact for 30 days.
