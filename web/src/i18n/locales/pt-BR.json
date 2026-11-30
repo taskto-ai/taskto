@@ -2725,7 +2725,26 @@
     "splitSide": "Dividir ao lado",
     "splitBelow": "Dividir abaixo",
     "saveFailed": "Não foi possível salvar o layout da sua mesa.",
-    "loadFailed": "Não foi possível carregar a sua mesa salva."
+    "loadFailed": "Não foi possível carregar a sua mesa salva.",
+    "main": "Mesa principal",
+    "switch": "Mesa",
+    "list": "Suas mesas",
+    "new": "Nova mesa vazia",
+    "saveAs": "Salvar este layout como uma nova mesa",
+    "rename": "Renomear esta mesa",
+    "renameNamed": "Renomear {name}",
+    "delete": "Excluir esta mesa",
+    "deleteQuestion": "Excluir a mesa “{name}”?",
+    "deleteBody": "Os painéis e as abas dela são removidos. As páginas que mostram não são afetadas.",
+    "reorder": "Reordenar mesas",
+    "reorderNamed": "Reordenar suas mesas",
+    "moveUp": "Mover {name} para cima",
+    "moveDown": "Mover {name} para baixo",
+    "name": "Nome da mesa",
+    "newTitle": "Nova mesa",
+    "saveAsTitle": "Salvar como nova mesa",
+    "create": "Criar",
+    "saveName": "Salvar"
   },
   "shell": {
     "sections": {

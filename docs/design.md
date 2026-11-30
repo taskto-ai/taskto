@@ -704,6 +704,27 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
   were. The pages are not kept mounted across the breakpoint: the guard's question is what
   protects unsaved work there.
+- **Named desks.** A person keeps up to 20 named desks beside the main one, for example one per
+  client ([api.md](api.md#named-desks)). A slim bar above the panes holds the switcher
+  (`DeskSwitcher.tsx`): a menu button showing the open desk's name ("Main desk" for the main one),
+  with each desk (the open one checked), "New empty desk", "Save this layout as a new desk" (a copy
+  of the open layout), and for a named desk "Rename this desk" and "Delete this desk", and
+  "Reorder desks" (up and down buttons, saved together). Which desk is open is the choice of the
+  device, kept in `localStorage` under the person and the workspace; the layout is the server's, so
+  a named desk opens the same on another device. A desk that no longer exists, a stored value that
+  is not an id, and an id that is not the person's all open the main desk and forget the choice.
+  `?desk=<id>` on any address opens that desk, remembers it and is removed from the address, so a
+  person can bookmark one. Switching asks every page's leave guard first (a refusal changes
+  nothing), then remounts the desk, whose focused tab decides the address, where a reload keeps the
+  address. Deleting the open desk asks first, then the guards, then deletes and opens the main
+  desk. A request that was answered after the person signed out or in as someone else changes
+  nothing. A rename keeps the layout's version, so renaming never makes another device's layout
+  save conflict, and asks again once with the stored version if it was stale. On a tablet and a phone the switcher is the first thing in the Tabs drawer, above the
+  panes' lists, and the dialogs it opens are drawn outside the app root (which is inert while the
+  drawer is open) so they can be used. Choosing a desk, and a created or deleted desk's switch,
+  shut the drawer first and then ask the page's guard, as choosing a tab does, because the guard's
+  question is drawn inside the page. Escape shuts the open menu, then the drawer, which gives
+  the focus back to the Tabs button; a dialog's Escape and Cancel leave the drawer open.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
   among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
   by drag and drop come after this first part.

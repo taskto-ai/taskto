@@ -2706,7 +2706,26 @@
     "splitSide": "Split to the side",
     "splitBelow": "Split below",
     "saveFailed": "Your desk layout could not be saved.",
-    "loadFailed": "Your saved desk could not be loaded."
+    "loadFailed": "Your saved desk could not be loaded.",
+    "main": "Main desk",
+    "switch": "Desk",
+    "list": "Your desks",
+    "new": "New empty desk",
+    "saveAs": "Save this layout as a new desk",
+    "rename": "Rename this desk",
+    "renameNamed": "Rename {name}",
+    "delete": "Delete this desk",
+    "deleteQuestion": "Delete the desk “{name}”?",
+    "deleteBody": "Its panes and tabs are removed. The pages they show are not affected.",
+    "reorder": "Reorder desks",
+    "reorderNamed": "Reorder your desks",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "name": "Desk name",
+    "newTitle": "New desk",
+    "saveAsTitle": "Save as a new desk",
+    "create": "Create",
+    "saveName": "Save"
   },
   "shell": {
     "sections": {
