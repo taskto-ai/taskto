@@ -392,7 +392,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:      cliAccounts,
 		Browser:          browsers,
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
-		Speech:           speech.New(speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: convs}),
+		Speech:           speechService(cfg, sqlDB, key, convs),
 		Integrations:     integrationSvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
@@ -523,6 +523,16 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 	s := providers.New(store, feed)
 	s.SetEgress(e)
 	return s
+}
+
+func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
+	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
+	if cfg.LocalSpeech() != "off" {
+		local := speech.NewLocal(cfg.SpeechCacheDir())
+		c.Local = local
+		slog.Info("speech: local voice", "state", local.State().State, "dir", cfg.SpeechCacheDir())
+	}
+	return speech.New(c)
 }
 
 func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *knowledge.Store) *dictation.Service {

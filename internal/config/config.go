@@ -60,6 +60,8 @@ type Config struct {
 
 	DictationLocal string
 	DictationCache string
+	SpeechLocal    string
+	SpeechCache    string
 	AddonsDir      string
 	PushContact    string
 
@@ -469,6 +471,25 @@ var settings = []setting{
 		set:   func(c *Config, v string) error { c.DictationCache = v; return nil },
 	},
 	{
+		flag: "speech-local", env: "TASKTO_SPEECH_LOCAL", key: "speech_local",
+		usage: "the local voice for spoken replies, downloaded on first use: supertonic or off (default supertonic)",
+		get:   func(c Config) string { return c.LocalSpeech() },
+		set: func(c *Config, v string) error {
+			switch v {
+			case "supertonic", "off":
+				c.SpeechLocal = v
+				return nil
+			}
+			return fmt.Errorf("must be supertonic or off")
+		},
+	},
+	{
+		flag: "speech-cache", env: "TASKTO_SPEECH_CACHE", key: "speech_cache",
+		usage: "where the local voice's files are kept (default <data-dir>/cache/speech)",
+		get:   func(c Config) string { return c.SpeechCache },
+		set:   func(c *Config, v string) error { c.SpeechCache = v; return nil },
+	},
+	{
 		flag: "addons-dir", env: "TASKTO_ADDONS_DIR", key: "addons_dir",
 		usage: "where the operator installs add-ons such as Desert Ant Voz (default <data-dir>/addons)",
 		get:   func(c Config) string { return c.AddonsDir },
@@ -614,6 +635,20 @@ func (c Config) DictationCacheDir() string {
 		return c.DictationCache
 	}
 	return filepath.Join(c.DataDir, "cache", "dictation")
+}
+
+func (c Config) LocalSpeech() string {
+	if c.SpeechLocal == "" {
+		return "supertonic"
+	}
+	return c.SpeechLocal
+}
+
+func (c Config) SpeechCacheDir() string {
+	if c.SpeechCache != "" {
+		return c.SpeechCache
+	}
+	return filepath.Join(c.DataDir, "cache", "speech")
 }
 
 func (c Config) AddonsDirectory() string {

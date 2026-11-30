@@ -7,21 +7,48 @@ through the egress policy ([docs/api.md](api.md#spoken-replies) has the routes).
 
 ## What is built
 
-The server side: the settings, the hosted engine, the synthesis route and its limits. The
-play button on messages, the "Voice" settings tab and the server's own voices (the `local`
-engine below) are the next changes; until the local engine exists, a workspace on the
-default `local` engine answers `speech_local_off`, and an admin can pick `api` or `off`.
+The server side: the settings, the hosted engine, the local engine, the synthesis route and its
+limits. The play button on messages, the "Voice" settings tab and reading long replies in
+pieces are the next changes.
 
 ## Engines
 
-- **`local`**, the default: a voice made on the server, so nothing leaves it. Needs the
-  operator's `speech_local` setting and a downloaded voice, never committed to the repository
-  or the image.
+- **`local`**, the default: a voice made on the server, so nothing leaves it. The operator's
+  `speech_local` setting (`supertonic`, the default, or `off`) chooses it; with `off` there is
+  no local engine and a workspace on it answers `speech_local_off`. See
+  [The local voice](#the-local-voice).
 - **`api`**: a hosted API that speaks OpenAI's `POST {base_url}/audio/speech`, with the
   workspace's key. Used only when an admin picks it: setting a key doesn't switch to it.
   The request holds `model`, `voice`, `input` and `response_format: "wav"`, and an answer that
   isn't WAV audio, or is over 32 MiB, is refused.
 - **`off`**: no spoken replies in the workspace.
+
+## The local voice
+
+`sherpa-onnx-offline-tts` 2.0.2 (Apache-2.0, with ONNX Runtime, MIT) runs Supertonic 3 (Supertone
+Inc., int8, 128 MB): one model, one voice, 31 languages, among them English and Portuguese. Both
+are downloaded on first use, never in the repository or the image, into `speech_cache` (default
+`<data>/cache/speech`), each pinned to a release URL and a sha256 (`internal/speech/manifest.go`).
+Nothing but those pinned URLs is ever fetched: no setting, text or reply picks one.
+
+- **Why not Piper voices.** The first plan was Piper voices. sherpa-onnx 2.0 dropped the
+  espeak-ng phonemizer that they need (`--vits-data-dir` is ignored), so the runtime can't speak
+  them; Supertonic needs no phonemizer and no GPL data.
+- **Licence.** The weights are under OpenRAIL-M, which limits some uses; the operator should read
+  it (it is in the credits, and the file is kept beside the model). The code is MIT.
+- **Language.** The reply's language (the person's, unless the request names one) picks the
+  voice's language by its first subtag. A language the model has none for is `422`
+  `speech_language_unsupported`, before anything is downloaded.
+- **States.** `not_downloaded`, `downloading`, `ready`, `failed` and `unavailable` (no build for
+  this platform: Linux x64 and arm64 and macOS arm64 have one). The first play starts the
+  download and answers `503` `speech_local_downloading` with the percent; a failed download is
+  tried again by the next play. An install is ready only when its marker, written last, matches
+  the pinned layout and every file is there: it is checked again before each run, and a missing
+  file is downloaded again, never run.
+- **The process.** One job at a time (a waiting one ends with its request), as a child process in its
+  own group with a clean environment and its own temporary directory, killed at the 60 second
+  bound. The reply goes after `--`, so no text can be an option. Its audio must be WAV and
+  at most 32 MiB. The runtime's error text never carries the reply into a log.
 
 ## What is sent to an engine
 

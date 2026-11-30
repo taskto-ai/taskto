@@ -5458,14 +5458,17 @@ over 5 minutes.
 ## Spoken replies
 
 Text to speech for the agent's replies ([speech.md](speech.md)). The workspace's **engine** is
-`local` (the default, the server's own voice, not available yet: it answers `speech_local_off`),
+`local` (the default, the server's own voice, made by the `speech_local` setting; `speech_local_off` when the operator turned it off),
 `api` (a hosted OpenAI-compatible `POST {base_url}/audio/speech`, used only when an admin picks
 it) or `off`.
 
 ### `GET /api/workspaces/{workspace}/speech`
 
 Any member. The engine in use now (`""` when there is none, with `reason`, `reason_code` and
-), and the settings:
+`reason_params`), and the settings. With the `local` engine, `local` is the voice's state
+(`not_downloaded`, `downloading` with `progress`, `ready`, `failed` or `unavailable`, with
+`error`, `error_code` and `error_params`), `reason` says why it can't speak yet, and `credits`
+lists the voice's and runtime's licences:
 
 ```json
 {
@@ -5505,7 +5508,7 @@ yours to read, or in another workspace), `404` `speech_reply_not_found` (not an 
 with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
 reply changed while the voice was made) or `speech_settings_changed` (an admin changed the
 settings after the engine was chosen: nothing was sent to the old endpoint), `429` `speech_busy` (one per person) or
-`speech_server_busy` (4 at once), `503` `speech_off`, `speech_local_off` or `agent_off`,
+`speech_server_busy` (4 at once), `422` `speech_language_unsupported` (the local voice has none for that language, `language`), `503` `speech_off`, `speech_local_off`, `speech_local_not_downloaded`, `speech_local_downloading` (`percent`), `speech_local_no_build` (`platform`), `speech_local_failed` or `agent_off`,
 `502` `speech_failed` or `egress_refused`, `504` `speech_timeout`.
 
 ## Outgoing email
