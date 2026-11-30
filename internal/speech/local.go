@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -176,20 +177,20 @@ func (e *LocalEngine) Speak(ctx context.Context, text string, opts Options) (Aud
 		return Audio{}, err
 	}
 	defer os.RemoveAll(work)
+	textPath := filepath.Join(work, "reply.txt")
+	if err := os.WriteFile(textPath, []byte(text), 0o600); err != nil {
+		return Audio{}, err
+	}
+	if err := os.Chmod(textPath, 0o600); err != nil {
+		return Audio{}, err
+	}
 	out := filepath.Join(work, "speech.wav")
 	root := e.root()
-	argv := []string{
-		filepath.Join(root, "bin", "sherpa-onnx-offline-tts"),
-		"--supertonic-duration-predictor=" + filepath.Join(root, "duration_predictor.int8.onnx"),
-		"--supertonic-text-encoder=" + filepath.Join(root, "text_encoder.int8.onnx"),
-		"--supertonic-vector-estimator=" + filepath.Join(root, "vector_estimator.int8.onnx"),
-		"--supertonic-vocoder=" + filepath.Join(root, "vocoder.int8.onnx"),
-		"--supertonic-tts-json=" + filepath.Join(root, "tts.json"),
-		"--supertonic-unicode-indexer=" + filepath.Join(root, "unicode_indexer.bin"),
-		"--supertonic-voice-style=" + filepath.Join(root, "voice.bin"),
-		"--lang=" + lang, "--num-steps=8", "--num-threads=2", "--print-args=false",
-		"--output-filename=" + out, "--", text,
+	exe, err := os.Executable()
+	if err != nil {
+		return Audio{}, err
 	}
+	argv := voiceArgs(exe, root, out, textPath, lang)
 	if _, err := pinned.Run(ctx, pinned.Command{Argv: argv, Dir: work}); err != nil {
 		return Audio{}, err
 	}
@@ -208,4 +209,25 @@ func (e *LocalEngine) Speak(ctx context.Context, text string, opts Options) (Aud
 		return Audio{}, fmt.Errorf("the local voice's output is not WAV audio")
 	}
 	return Audio{Format: "wav", Bytes: raw}, nil
+}
+
+func voiceArgs(exe, root, out, textFile, lang string) []string {
+	return []string{
+		exe,
+		speechChildArg,
+		"--runtime=" + filepath.Join(root, "bin", "sherpa-onnx-offline-tts"),
+		"--lib=" + filepath.Join(root, "lib", cAPILib(runtime.GOOS+"/"+runtime.GOARCH)),
+		"--supertonic-duration-predictor=" + filepath.Join(root, "duration_predictor.int8.onnx"),
+		"--supertonic-text-encoder=" + filepath.Join(root, "text_encoder.int8.onnx"),
+		"--supertonic-vector-estimator=" + filepath.Join(root, "vector_estimator.int8.onnx"),
+		"--supertonic-vocoder=" + filepath.Join(root, "vocoder.int8.onnx"),
+		"--supertonic-tts-json=" + filepath.Join(root, "tts.json"),
+		"--supertonic-unicode-indexer=" + filepath.Join(root, "unicode_indexer.bin"),
+		"--supertonic-voice-style=" + filepath.Join(root, "voice.bin"),
+		"--lang=" + lang,
+		"--num-steps=8",
+		"--num-threads=2",
+		"--output-filename=" + out,
+		"--text-file=" + textFile,
+	}
 }

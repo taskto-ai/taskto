@@ -46,9 +46,43 @@ function fieldRules(t: Translate, f: Format, field: ContractField): string[] {
   return rules
 }
 
+function messageSource(t: Translate, from: string): string {
+  const key = `apps.integrations.contract.messages.source.${from}`
+  return has(key) ? t(key as Key) : from
+}
+
 export function ContractSummary({ contract }: { contract: IntegrationContract }) {
   const t = useT()
   const f = useFormat()
+  if (contract.kind === 'messages') {
+    const sets = (contract.handlers ?? []).flatMap((h) => h.sets)
+    const fills = sets.map((set) =>
+      set.from
+        ? t('apps.integrations.contract.messages.fill', {
+            field: quoted(t, set.field),
+            source: messageSource(t, set.from),
+          })
+        : t('apps.integrations.contract.messages.value', {
+            field: quoted(t, set.field),
+            value: valueText(set.value, f),
+          }),
+    )
+    return (
+      <div className="apps-contract">
+        <p>{t('apps.integrations.contract.messages.intro', { fields: f.list(fills) })}</p>
+        {(contract.truncates ?? []).map((cut) => (
+          <p key={cut.field}>
+            {t('apps.integrations.contract.messages.cut', {
+              field: quoted(t, cut.field),
+              count: cut.max_length,
+            })}
+          </p>
+        ))}
+        <p>{t('apps.integrations.contract.messages.readers')}</p>
+        <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
+      </div>
+    )
+  }
   const links = contract.links ?? []
   const handlers = contract.handlers ?? []
   const fields = contract.fields ?? []

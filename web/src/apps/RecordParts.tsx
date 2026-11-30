@@ -1,4 +1,4 @@
-import type { AppField, RecordAuthor, RecordVersion } from '../api'
+import type { AppField, AppRecord, RecordAuthor, RecordVersion } from '../api'
 import { type Format, type T, useFormat, useT } from '../i18n'
 import { coordinates, isLocation } from './capture'
 import { photoIds } from './photos'
@@ -13,6 +13,18 @@ export function who(a: RecordAuthor | null, t: T): string {
     return t('apps.records.system.generic')
   }
   return a.agent ? t('apps.records.agent', { name: a.name }) : a.name
+}
+
+export function whenLine(record: AppRecord, f: Format, t: T): string {
+  if (record.deleted_at) {
+    return t('apps.records.deletedBy', { when: f.dateTime(record.deleted_at), name: who(record.deleted_by, t) })
+  }
+  const created = record.created_by?.system
+  const updated = record.updated_by?.system
+  if (created && updated && created.kind === updated.kind && created.id === updated.id) {
+    return t('apps.records.received', { when: f.dateTime(record.created_at), name: who(record.created_by, t) })
+  }
+  return t('apps.records.changed', { when: f.dateTime(record.updated_at), name: who(record.updated_by, t) })
 }
 
 function calendarDay(s: string): Date | null {

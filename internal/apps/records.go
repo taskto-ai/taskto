@@ -55,7 +55,7 @@ type Records struct {
 const (
 	recordColumns = `
 	SELECT r.id, r.revision, r.data, r.created_by,
-		r.created_at, coalesce(cu.name, ''), r.created_by_agent, r.created_via, coalesce(r.created_action, ''),
+		r.created_at, coalesce(cu.name, ''), r.created_by_agent, r.created_via, coalesce(r.created_action, ''), r.created_system,
 		r.updated_at, r.updated_by, coalesce(uu.name, ''), r.updated_by_agent, r.updated_via, coalesce(r.updated_action, ''), r.updated_system,
 		r.deleted_at, r.deleted_by, coalesce(du.name, ''), r.deleted_by_agent, r.deleted_via, coalesce(r.deleted_action, '')`
 	recordFrom = `
@@ -71,9 +71,9 @@ func scanRecord(row scanner, def Definition) (Record, sql.NullInt64, error) {
 	var creator, updater, deleter sql.NullInt64
 	var data, createdName, updatedName, deletedName string
 	var createdAgent, updatedAgent, deletedAgent bool
-	var createdVia, updatedVia, deletedVia, updatedSystem sql.NullString
+	var createdVia, updatedVia, deletedVia, createdSystem, updatedSystem sql.NullString
 	if err := row.Scan(&rec.ID, &rec.Revision, &data, &creator,
-		&rec.CreatedAt, &createdName, &createdAgent, &createdVia, &rec.CreatedAction,
+		&rec.CreatedAt, &createdName, &createdAgent, &createdVia, &rec.CreatedAction, &createdSystem,
 		&rec.UpdatedAt, &updater, &updatedName, &updatedAgent, &updatedVia, &rec.UpdatedAction, &updatedSystem,
 		&rec.DeletedAt, &deleter, &deletedName, &deletedAgent, &deletedVia, &rec.DeletedAction); err != nil {
 		return Record{}, sql.NullInt64{}, err
@@ -83,7 +83,7 @@ func scanRecord(row scanner, def Definition) (Record, sql.NullInt64, error) {
 		return Record{}, sql.NullInt64{}, fmt.Errorf("row %d: %w", rec.ID, err)
 	}
 	rec.Data = declared(def, fields)
-	rec.CreatedBy = author(creator, createdName, createdAgent, createdVia)
+	rec.CreatedBy = authorOrSystem(creator, createdName, createdAgent, createdVia, createdSystem)
 	rec.UpdatedBy = authorOrSystem(updater, updatedName, updatedAgent, updatedVia, updatedSystem)
 	rec.DeletedBy = author(deleter, deletedName, deletedAgent, deletedVia)
 	return rec, creator, nil

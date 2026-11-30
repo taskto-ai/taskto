@@ -17,7 +17,7 @@ import { toText } from './explorer'
 import { LocationField } from './LocationInput'
 import { PhotoStrip } from './PhotoInput'
 import { photoIds, signatureId } from './photos'
-import { HistoryList, optionLabel, shown, who } from './RecordParts'
+import { HistoryList, optionLabel, shown, whenLine } from './RecordParts'
 import { SignatureField } from './SignaturePad'
 
 const RECORD_CONFLICT = 'app_record_conflict'
@@ -241,9 +241,7 @@ export function RecordDetail({
         <p className="ui-record-meta">
           {t('apps.records.revision', { revision: String(revision) })}
           {' · '}
-          {record.deleted_at
-            ? t('apps.records.deletedBy', { when: f.dateTime(record.deleted_at), name: who(record.deleted_by, t) })
-            : t('apps.records.changed', { when: f.dateTime(record.updated_at), name: who(record.updated_by, t) })}
+          {whenLine(record, f, t)}
         </p>
         {error && <Notice tone="danger">{error}</Notice>}
         {notice && <Notice tone="success">{notice}</Notice>}

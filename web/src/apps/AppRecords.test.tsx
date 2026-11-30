@@ -272,6 +272,38 @@ test('shows a change the server made on its own as an integration, not as a pers
   for (const v of versions) expect(v.textContent).not.toContain('a removed account')
 })
 
+test('shows a record a message created as received by the integration', async () => {
+  const system = {
+    id: 0,
+    name: '',
+    agent: false,
+    system: { kind: 'integration', id: 7, provider: 'Mailbox', name: 'inbox' },
+  }
+  fakeFetch({
+    [`GET ${base}/records/query`]: {
+      body: page([
+        record(
+          4,
+          1,
+          { description: 'Hello' },
+          { created_by: system, updated_by: system, created_at: '2026-11-01T10:00:00.000Z' },
+        ),
+      ]),
+    },
+    [`GET ${base}/records/4/history`]: {
+      body: {
+        record: record(4, 1, { description: 'Hello' }, { created_by: system, updated_by: system }),
+        history: [{ revision: 1, operation: 'insert', data: {}, at: '2026-11-01T10:00:00.000Z', by: system }],
+        truncated: false,
+      },
+    },
+  })
+  renderRecords()
+  openExplorer()
+  fireEvent.click(await screen.findByRole('button', { name: 'Open record 4' }))
+  expect((await screen.findByText(/Received/)).textContent).toContain('Mailbox · inbox')
+})
+
 test('shows the history of a record, and offers no restore or edit without the right to change records', async () => {
   fakeFetch({
     [`GET ${base}/records/query`]: { body: page([record(4, 2, { description: 'Lunch', amount: 12.5 })]) },

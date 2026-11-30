@@ -397,6 +397,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
 | `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. |
+| `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -3931,18 +3932,34 @@ workspace admin's choice, made when they approve the app's contract. See
 ```
 
 - A slot's name is a lowercase letter, then up to 39 lowercase letters, digits or `_`; at most 4
-  slots. `kind` is `payments`. Every slot is used: by an effect, or by a handler.
-- `on` maps an event of the kind (`payment.succeeded`, `payment.expired`, `payment.failed`,
-  `payment.refunded`) to a handler: `set`, 1 to 10 fields, and `only_if`, a rule over the record
-  before the event applies. A field is set to `{"value": …}`, a literal of its type (a choice's is
-  one of its options), or `{"from": …}`, one of `occurred_at`, `paid_at`, `amount`, `currency`,
-  `receipt_url` and `payment_id`, which the server takes from the verified event; a set has exactly
+  slots. `kind` is `payments` or `messages`. Every slot is used: by an effect, or by a handler.
+  An effect can name a slot of kind `payments` only.
+- `on` maps an event of the kind to a handler. For `payments` the events are `payment.succeeded`,
+  `payment.expired`, `payment.failed` and `payment.refunded`. For `messages` the only event is
+  `message.received`, and it has no `only_if`: a message creates the record, so there is nothing
+  to test yet. A handler's `set` names 1 to 10 fields. A field is set to `{"value": …}`, a literal of its type (a choice's is
+  one of its options), or `{"from": …}`; a set has exactly
   one of the two keys (never both, never a `null` value or `from`, never an empty `from`), and a literal is never
-  blank; a source must be one the event has (`paid_at` and `receipt_url` only for `payment.succeeded`
+  blank. A payments source is one of `occurred_at`, `paid_at`, `amount`, `currency`,
+  `receipt_url` and `payment_id`, which the server takes from the verified event; a source must be one the event has (`paid_at` and `receipt_url` only for `payment.succeeded`
   and `payment.refunded`) and the field must be able to hold it (a date, a number, a string long
   enough: 2048 characters for a link, 255 for an id; a choice for `currency` must offer every
-  currency the slot's payment links ask in). Only plain fields are written: never an attachment,
-  location, signature or barcode field.
+  currency the slot's payment links ask in). A messages source is one of `channel` (a string of at
+  least 16 characters, or a choice whose options are among `email`, `whatsapp` and `instagram`),
+  `from_address` (a string of at least 320), `from_name` (a string of at least 200), `subject` (a
+  string of at least 998), `body` (a string; text longer than the field's `max_length` is cut on a
+  character boundary, and the contract lists that length), `thread_key` (a string of at least 255),
+  `received_at` and `occurred_at` (a date, or a string of at least 40) and `attachment_count` (a
+  number). Only plain fields are written: never an attachment, location, signature or barcode field.
+
+```json
+"integrations": {"inbox": {"kind": "messages", "on": {
+  "message.received": {"set": {
+    "sender": {"from": "from_address"},
+    "body": {"from": "body"},
+    "status": {"value": "new"}}}}}}
+```
+
 - `create_payment_link` takes `integration` (a slot of kind `payments`), `amount_field` (a number
   field), `currency` (a code from the server's closed list) or `currency_field` (a choice field whose
   options are all codes), `description` (a template, at most 400 characters), and two different string
@@ -3951,15 +3968,16 @@ workspace admin's choice, made when they approve the app's contract. See
   through the approved integration ([Payment links](#payment-links)).
 
 **The contract.** From the draft the server works out, for each slot, a **contract**: the kind, the
-operations the app asks for, the record fields it sends out (names only), the currencies, the events
+operations the app asks for (`receive` for a messages slot, and no fields sent out), the record fields it sends out (names only), the currencies, the events
 it handles, for each field the integration may write the literals and the sources it may write, the
 `only_if` rules, `links` (each `create_payment_link` effect: its action, amount field, the fields its description names,
-currency or currency field and its options, the fields written, and its `when`), and `handlers`, each event's
+currency or currency field and its options, the fields written, and its `when`), `handlers`, each event's
 writes field by field, which bind a write to its event (moving a value from one event to another is
-another contract). It holds no wording: changing the text of a `description` without changing the
+another contract), and `truncates` for a messages slot (each text field that may be cut, with the
+length that is kept). It holds no wording: changing the text of a `description` without changing the
 fields it names needs no new approval. It is
 never sent by a client. Its **hash** (SHA-256, hex, of the contract's JSON, whose lists are sorted)
-names it. Changing what is sent out, what may be written or when, changes the hash.
+names it. Changing what is sent out, what may be written, a written field's length, or when, changes the hash.
 
 #### `GET …/apps/{app}/integrations`
 

@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,8 +9,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/datasource"
+	"taskto.ai/taskto/internal/hostmetrics"
 )
 
 func templatesPath(ws int64) string { return fmt.Sprintf("/api/workspaces/%d/app-templates", ws) }
@@ -78,7 +84,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 			t.Errorf("%s offers no Home widget", tpl.ID)
 		}
 	}
-	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing" {
+	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing,server-monitor" {
 		t.Fatalf("templates = %v", ids)
 	}
 	infos, _ := TemplateInfos()
@@ -148,7 +154,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 4 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 5 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
@@ -892,4 +898,169 @@ func TestTheExpenseDetailShowsTheCategoryByItsLabel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, `"_labels":{"category":"Food"}`) {
 		t.Fatalf("the record opened has no label: %s", body)
 	}
+}
+
+func serverMonitor(t *testing.T) Template {
+	t.Helper()
+	all, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tpl := range all {
+		if tpl.ID == "server-monitor" {
+			return tpl
+		}
+	}
+	t.Fatal("no server-monitor template")
+	return Template{}
+}
+
+func TestTheServerMonitorIsTheOperatorsOnly(t *testing.T) {
+	tpl := serverMonitor(t)
+	if tpl.RecommendedSpace != "private" || tpl.Roles != nil {
+		t.Fatalf("space %s, roles %+v", tpl.RecommendedSpace, tpl.Roles)
+	}
+	if !strings.Contains(strings.ToLower(tpl.Description), "operator") {
+		t.Fatalf("description = %q", tpl.Description)
+	}
+	slot := tpl.Definition.DataSources["host"]
+	wantRead := []string{
+		"cpu_last_hour", "cpu_percent", "disk_total_bytes", "disk_used_bytes", "load_1m",
+		"memory_last_hour", "memory_total_bytes", "memory_used_bytes", "network_last_hour",
+	}
+	if slot.Kind != "host_metrics" || !slices.Equal(slices.Sorted(slices.Values(slot.Read)), wantRead) {
+		t.Fatalf("host slot = %+v", slot)
+	}
+	if len(tpl.Definition.Screens) != 1 || tpl.Definition.Entry != "monitor" || tpl.Definition.Screens[0].Name != "monitor" {
+		t.Fatalf("screens = %+v, entry %s", tpl.Definition.Screens, tpl.Definition.Entry)
+	}
+	pinned := map[string]bool{}
+	for _, raw := range tpl.Definition.Screens[0].Components {
+		var c struct {
+			ID        string `json:"id"`
+			Component string `json:"component"`
+			Variant   string `json:"variant"`
+		}
+		if err := json.Unmarshal(raw, &c); err != nil {
+			t.Fatal(err)
+		}
+		pinned[c.ID] = true
+		switch c.ID {
+		case "monitor-cpu-chart", "monitor-network-chart":
+			if c.Component != "Chart" || c.Variant != "line" {
+				t.Fatalf("%s = %s %s", c.ID, c.Component, c.Variant)
+			}
+		case "monitor-memory-chart":
+			if c.Component != "Chart" || c.Variant != "area" {
+				t.Fatalf("memory chart = %s %s", c.Component, c.Variant)
+			}
+		case "monitor-note":
+			if c.Component != "Markdown" {
+				t.Fatalf("note = %s", c.Component)
+			}
+		}
+	}
+	for _, id := range []string{
+		"monitor-cpu", "monitor-memory-used", "monitor-memory-total", "monitor-disk-used", "monitor-disk-total", "monitor-load",
+		"monitor-cpu-chart", "monitor-memory-chart", "monitor-network-chart", "monitor-note", "monitor-incidents", "monitor-save",
+	} {
+		if !pinned[id] {
+			t.Errorf("missing pinned id %s", id)
+		}
+	}
+	w := tpl.Definition.Contributions.Widgets
+	if len(w) != 1 || w[0].ID != "monitor" || w[0].Kind != WidgetKindScreen || w[0].Screen != "monitor" ||
+		tpl.Definition.Contributions.Pin == nil || tpl.Definition.Contributions.Pin.Screen != "monitor" {
+		t.Fatalf("contributions = %+v", tpl.Definition.Contributions)
+	}
+	if _, ok := tpl.Definition.Actions["log_incident"]; !ok || tpl.Definition.Actions["log_incident"].Kind != ActionInsert {
+		t.Fatalf("actions = %+v", tpl.Definition.Actions)
+	}
+
+	x := newHostWorld(t)
+	at := time.Date(2026, 11, 30, 12, 1, 0, 0, time.UTC)
+	sample := hostmetrics.Sample{
+		At: at, MemUsedBytes: 4 << 30, MemTotalBytes: 16 << 30, Load1: 0.42,
+		HasCPU: true, CPUPercent: 12.5, HasNet: true, NetRxPerSec: 1000, NetTxPerSec: 200,
+	}
+	x.e.s.WithPlatform(Platform{Sources: datasource.Sources{}.WithHost(
+		func(context.Context) (hostmetrics.Snapshot, error) {
+			return hostmetrics.Snapshot{Latest: sample, HasLatest: true, History: []hostmetrics.Sample{sample}, Disk: hostmetrics.Disk{UsedBytes: 30 << 30, TotalBytes: 120 << 30}, HasDisk: true}, nil
+		},
+		auth.OperatorCheck(x.e.db),
+	)})
+
+	listed := decode[struct{ Templates []TemplateInfo }](t, x.alice.do(http.MethodGet, templatesPath(x.ws), nil)).Templates
+	seen := false
+	for _, info := range listed {
+		if info.ID == "server-monitor" {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatal("a member was not shown the server monitor")
+	}
+
+	priv := x.e.private(x.owner, x.ws)
+	app := x.mustInstall(x.owner, priv, "server-monitor", nil)
+	req := x.requestMonitor(x.owner, priv, app)
+	expect(t, x.decide(x.owner, x.ws, req.ID, "approve"), http.StatusOK)
+	app = x.world.publish(x.owner, priv, x.view(x.owner, priv, app))
+	slotValues := x.monitorSlot(x.owner, priv, app)
+	if slotValues["cpu_percent"] != 12.5 || slotValues["memory_used_bytes"] != float64(4<<30) || slotValues["memory_total_bytes"] != float64(16<<30) ||
+		slotValues["disk_used_bytes"] != float64(30<<30) || slotValues["disk_total_bytes"] != float64(120<<30) || slotValues["load_1m"] != 0.42 || slotValues[UnavailableKey] != nil {
+		t.Fatalf("the operator got %v", slotValues)
+	}
+	network, _ := slotValues["network_last_hour"].(map[string]any)
+	lines, _ := network["series"].([]any)
+	if len(lines) != 2 {
+		t.Fatalf("network series = %v", network)
+	}
+	expect(t, x.owner.do(http.MethodPost, appPath(priv, app.ID, "/actions"), action(app, "log_incident", map[string]any{
+		"what": "Disk filled", "on": "2026-11-30", "notes": "Cleared old logs",
+	})), http.StatusOK)
+	if items := x.items(x.owner, priv, app); len(items) != 1 || items[0]["what"] != "Disk filled" {
+		t.Fatalf("incidents = %v", items)
+	}
+
+	rec := x.owner.do(http.MethodPost, appPath(priv, app.ID, "/duplicate"), map[string]any{"space_id": x.shared.ID, "name": "Shared monitor"})
+	expect(t, rec, http.StatusCreated)
+	shared := decode[App](t, rec)
+	sharedReq := x.requestMonitor(x.owner, x.shared, shared)
+	expect(t, x.decide(x.owner, x.ws, sharedReq.ID, "approve"), http.StatusOK)
+	shared = x.world.publish(x.owner, x.shared, x.view(x.owner, x.shared, shared))
+	if got := x.monitorSlot(x.bob, x.shared, shared); got[UnavailableKey] != true || got["cpu_percent"] != nil || len(got) != 1 {
+		t.Fatalf("a member of the shared copy got %v", got)
+	}
+	if got := x.monitorSlot(x.owner, x.shared, shared); got["cpu_percent"] != 12.5 {
+		t.Fatalf("the operator's shared copy got %v", got)
+	}
+
+	other := x.mustInstall(x.stranger, x.otherShared, "server-monitor", nil)
+	otherReq := x.requestMonitor(x.stranger, x.otherShared, other)
+	expectCode(t, x.decide(x.stranger, x.other, otherReq.ID, "approve"), http.StatusForbidden, string(apierr.CodeOperatorOnly))
+	cur := x.view(x.stranger, x.otherShared, other)
+	expectCode(t, x.stranger.do(http.MethodPost, appPath(x.otherShared, other.ID, "/publish"), map[string]any{"version": cur.Version, "acknowledge": []SchemaChange{}}),
+		http.StatusConflict, string(apierr.CodeAppDataSourceUnapproved))
+}
+
+func (x *hostWorld) requestMonitor(u *user, s access.Space, a App) DataSourceApproval {
+	x.e.t.Helper()
+	rec := u.do(http.MethodGet, appPath(s, a.ID, "/data-sources"), nil)
+	expect(x.e.t, rec, http.StatusOK)
+	hash := decode[DataSourceStatus](x.e.t, rec).Slots[0].ContractHash
+	rec = u.do(http.MethodPost, appPath(s, a.ID, "/data-sources/host/request"), map[string]any{"contract_hash": hash})
+	expect(x.e.t, rec, http.StatusOK)
+	return decode[DataSourceApproval](x.e.t, rec)
+}
+
+func (x *hostWorld) monitorSlot(u *user, s access.Space, a App) map[string]any {
+	x.e.t.Helper()
+	rec := u.do(http.MethodGet, appPath(s, a.ID, "/surface"), nil)
+	expect(x.e.t, rec, http.StatusOK)
+	slot, ok := sourcesOf(x.e.t, decode[[]map[string]any](x.e.t, rec))["host"].(map[string]any)
+	if !ok {
+		x.e.t.Fatalf("no host slot in %s", rec.Body.String())
+	}
+	return slot
 }
