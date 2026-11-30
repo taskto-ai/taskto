@@ -165,9 +165,10 @@ scenario(
     await page.goto(`/w/1/knowledge/${encodeURIComponent(`${space.id}:beside.md`)}`)
     await page.getByRole('button', { name: 'Open beside' }).waitFor()
     const before = await panes()
+    const tabsBefore = (await tabNames(page)).length
     await page.getByRole('button', { name: 'Open beside' }).click()
     await page.waitForFunction((n) => document.querySelectorAll('.desk-pane').length > n, before)
-    assert.ok((await tabNames(page)).length > 2)
+    await page.waitForFunction((n) => document.querySelectorAll('[role=tab]').length === n + 1, tabsBefore)
     assert.ok(new URL(page.url()).pathname.includes('beside.md'))
 
     await page.setViewportSize({ width: 820, height: 1000 })
