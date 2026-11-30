@@ -173,8 +173,10 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       card_comment: 'A card of yours has a new comment',
       card_mention: 'You were mentioned in a comment',
       app_effect_failed: 'An app action needs your attention',
+      app_reminder: 'A reminder from one of your apps',
       app_schedule_failed: 'A scheduled app action needs your attention',
       integration_event: 'A payment needs an admin',
+      conversation_shared: 'A conversation was shared with you',
       changed: 'Something changed',
     },
   })
@@ -299,6 +301,29 @@ const item = (id: number, over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+test('a reminder from an app names the app and the record and opens the app', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(5, {
+            kind: 'app_reminder',
+            params: { app: 'Dues', title: 'Pay the rent' },
+            target: { section: 'apps', item: '3-9' },
+          }),
+        ],
+        more: false,
+        unread: 1,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  const links = within(list).getAllByRole('link')
+  expect(links.map((a) => a.textContent)).toEqual(['Unread: Reminder from Dues: Pay the rent'])
+  expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/apps/3-9'])
+})
+
 test('the inbox lists notifications, marks one read when it is opened, and all read together, with push unavailable', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/notifications': {
@@ -363,6 +388,37 @@ test("a due and an overdue card say the date in the reader's format, and lead to
     'Unread: Due Mar 31, 2026: Pay rent',
   ])
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/boards/3%3A4%3A2', '/w/1/boards/3%3A4%3A1'])
+})
+
+test('a shared conversation says who shared it, and leads to the conversation', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(2, {
+            kind: 'conversation_shared',
+            params: { title: 'Quarterly plan', owner: 'Ana' },
+            target: { section: 'conversations', item: '9' },
+          }),
+          item(1, {
+            kind: 'conversation_shared',
+            params: { title: '', owner: 'Bo' },
+            target: { section: 'conversations', item: '8' },
+          }),
+        ],
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  const links = within(list).getAllByRole('link')
+  expect(links.map((a) => a.textContent)).toEqual([
+    'Unread: Ana shared a conversation with you: Quarterly plan',
+    'Unread: Bo shared a conversation with you: Untitled',
+  ])
+  expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/1/conversations/9', '/w/1/conversations/8'])
 })
 
 test('the inbox pages older notifications in, and says when there are none', async () => {
@@ -671,6 +727,7 @@ const emailChoices = (over: Record<string, unknown> = {}) => ({
     card_due: 'off',
     card_overdue: 'off',
     app_effect_failed: 'off',
+    app_reminder: 'off',
     app_schedule_failed: 'off',
   },
   digest: { hour: 8, timezone: 'UTC', chosen: false },
@@ -731,6 +788,7 @@ test('every kind that can be mailed has a choice of its own, off until chosen', 
     card_due: 'A card of yours is due',
     card_overdue: 'A card of yours is overdue',
     app_effect_failed: 'An app action needs your attention',
+    app_reminder: 'A reminder from one of your apps',
     app_schedule_failed: 'A scheduled app action needs your attention',
   }
   for (const [kind, label] of Object.entries(labels)) {

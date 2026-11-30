@@ -530,7 +530,8 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
 
 - **Address.** A page and a `Link` move through `useNavigate()`, which is the place's own
   `navigate`, or the router's when there is no place; `usePlacePath()` is the place's path. Only the
-  shell, `App.tsx` and the notification sync use the router's `navigate` and `usePath` directly.
+  shell, the desk, `App.tsx` and the notification sync use the router's `navigate` and `usePath`
+  directly.
 - **Leave guards.** `useBeforeLeave` registers under its place (`null` when there is none), and a
   navigation or a Back asks the guards of the place the desk says is focused
   (`setFocusedPlace`). `beforeLeaving` (sign-out) and `navigateWholeApp` (a workspace switch, in
@@ -603,6 +604,78 @@ Opened with no connection, the run address of an app downloaded on this device o
 the offline view (the same local copy, queue and writer checks as the offline list), with the app's
 name as the page and the tab's title and the same "Open in taskto" link; "Back to the downloaded
 apps" shows the list. A run address of an app that isn't downloaded says so above the list.
+
+## The desk
+
+On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/`): one or more
+panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
+one page at a time (see "Phone and tablet" below); a screen that crosses the breakpoint asks every
+page's leave guard before the shell changes between the two, and keeps what it shows while a page
+holds unsaved work. The layout is the person's own, saved per workspace through
+the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
+
+- **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow
+  the writing direction, ending in groups of tabs) and the pure operations on it. Each returns the
+  layout unchanged, with a reason, when its result would break a limit the server checks too (6
+  panes, 20 tabs a pane, 60 in all, 3 levels, 2 to 4 children a split, sizes from 0.1 to 0.9).
+  Closing the last tab of a pane removes the pane and a split left with one child gives way to it;
+  the desk's only tab has no close button. A desk read from the server is used only if it
+  passes the same rules and every path is in the workspace; otherwise the address is shown as one
+  pane, and the stored one is left alone until the person changes something. A path longer than
+  the 512 bytes the server keeps is shown, and saved as its section's address.
+- **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
+  link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
+  exactly that path, which is activated and its pane focused; when that replaces the page another
+  pane shows, that page's guard is asked, after the focused page's, before the address changes
+  (the router asks for both, so Back that is refused is undone as any refused Back is: the entry,
+  the address and the focus stay as they were). Focusing a pane replaces the
+  address, so Back walks addresses, not focus; focus that lands in a dialog of a pane, such as a
+  guard's own question, is not a focus of the pane. A page in the focused pane navigates through the
+  router, so the leave guards ask; a page in another pane asks its own place's guard first, and so
+  does closing a tab; replacing a pane's active page (another tab, a new tab) asks that page's guard,
+  and splitting or closing a whole pane, which remounts the pages around it, asks every place's.
+  Only the active tab of each pane is mounted.
+- **Saving.** `useDesk` draws no page until the desk has arrived (or failed to, when the address is
+  shown as one pane), so no page of the desk is ever replaced by the saved layout. It saves 800 ms
+  after the last change, never before the desk has loaded and never after the session changed, one
+  request at a time: a change made while a save is in flight waits for it. Each request carries the
+  version the server last confirmed, and a reply never takes the version back (a stale one is
+  ignored). The one exception is the page being hidden, which sends the newest layout at once, as a
+  `keepalive` request, one version ahead of one still in flight; if that reaches the server first
+  and is refused, it is sent again after the other. A refused save is said and sent again with the
+  next change, never in a loop. When another browser saved first, its version is kept, and its
+  layout is adopted only after every page's guard agrees; nothing is sent over it until then
+  (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
+  empty is adopted as one pane. Every reply is for the workspace and session its request was made
+  in and is ignored after either changed, except that closing the desk of a workspace (a switch)
+  sends its last change to that workspace and nothing to the new one.
+- **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
+  on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
+  widening their column; six panes fit the narrowest wide screen.
+- **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
+  again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
+  pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").
+  On a phone the button is in the phone bar at the inline end (the bar's `trailing` slot, filled
+  by a portal); on a tablet it is in a slim bar at the top of the main area. It opens a drawer
+  from the inline end that lists every tab, grouped under "Pane 1", "Pane 2" in reading order,
+  each with its section's icon, a close button (only on a tab whose pane has another, so a pane is
+  never emptied and closed here: the narrow desk never changes the splits or their sizes) and the
+  shown one marked `aria-current`. Choosing a tab, or closing the shown one, shuts the drawer
+  first and then asks the shown page's guard, because a guard's question is drawn inside its page,
+  and the page is `inert` while the drawer is open; closing a tab that isn't shown asks nothing,
+  since its page isn't mounted. The drawer is a modal dialog (`Drawer`'s `modal`: `role="dialog"`,
+  `aria-modal`, and every other child of `<body>` inert while it is open, the app bar too, so Tab
+  and Shift+Tab never reach a covered control). It shuts at once when the screen turns wide, before the
+  breakpoint's leave guard asks. Focus goes back to the Tabs button when the drawer
+  closes. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
+  of the tablet's `max-width: 56.25rem`: a `min-width: 56.2501rem` would match at 900px in Chromium,
+  which rounds lengths to 1/64 px. Only
+  `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
+  were. The pages are not kept mounted across the breakpoint: the guard's question is what
+  protects unsaved work there.
+- **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
+  among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
+  by drag and drop come after this first part.
 
 ## The logo
 

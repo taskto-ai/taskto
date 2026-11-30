@@ -1,12 +1,14 @@
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { parseRunPath } from '../apps/route'
+import { Desk } from '../desk/Desk'
 import { setPreferences, useT } from '../i18n'
+import { useMediaQuery, WIDE } from '../media'
 import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
-import { navigate, parseRoute, type Route, routePath, usePath } from '../router'
+import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath } from '../router'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
@@ -123,6 +125,14 @@ function Frame({
   const sidebar = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const t = useT()
+  const wide = useMediaQuery(WIDE)
+  const [wideDesk, setWideDesk] = useState(wide)
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
+  const wideNow = useRef(wide)
+  wideNow.current = wide
+  useEffect(() => {
+    if (wide !== wideDesk) beforeLeaving(() => setWideDesk(wideNow.current))
+  }, [wide, wideDesk])
 
   const target = route && !special ? routePath(route) : null
   useEffect(() => {
@@ -185,12 +195,19 @@ function Frame({
   if (!route) return special ? special.page : <NoWorkspace me={me} onLogout={onLogout} onMe={onMe} />
 
   const workspace = me.workspaces.find((w) => w.id === route.workspace) ?? me.workspaces[0]
+  const desk = !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
       <Button className="ui-shell-skip" onClick={() => main.current?.focus()}>
         {t('shell.skipToContent')}
       </Button>
-      <PhoneBar drawer={drawer} onToggle={() => setDrawer((d) => !d)} menuButton={menuButton} t={t} />
+      <PhoneBar
+        drawer={drawer}
+        onToggle={() => setDrawer((d) => !d)}
+        menuButton={menuButton}
+        t={t}
+        trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" />}
+      />
       <Sidebar
         me={me}
         workspace={workspace}
@@ -206,12 +223,25 @@ function Frame({
         id={MAIN_ID}
         ref={main}
         tabIndex={-1}
-        className="ui-shell-main"
+        className={desk ? 'ui-shell-main desk-main' : 'ui-shell-main'}
         inert={drawer || undefined}
-        key={special ? path : `${workspace.id}/${route.section}`}
+        key={special ? path : desk ? `desk/${workspace.id}` : `${workspace.id}/${route.section}`}
       >
         <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
-          {special ? special.page : <SectionPage route={route} me={me} workspace={workspace} />}
+          {special ? (
+            special.page
+          ) : desk && target ? (
+            <Desk
+              me={me}
+              workspace={workspace}
+              path={target}
+              failed={<PageFailed />}
+              narrow={!wideDesk}
+              barSlot={barSlot}
+            />
+          ) : (
+            <SectionPage route={route} me={me} workspace={workspace} />
+          )}
         </ErrorBoundary>
       </main>
     </div>

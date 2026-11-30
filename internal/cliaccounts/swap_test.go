@@ -3,6 +3,7 @@ package cliaccounts
 import (
 	"context"
 	"sync/atomic"
+	"testing"
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
@@ -10,11 +11,20 @@ import (
 
 type swapWorker struct{ cur atomic.Pointer[Worker] }
 
+func (e *env) canSwap() bool { return e.swap == nil && !e.loginStarted.Load() }
+
 func (e *env) swappable() *swapWorker {
-	sw := &swapWorker{}
-	sw.use(LocalWorker(e.worker))
-	e.svc.worker = accountWorker{w: sw, s: e.svc}
-	return sw
+	e.t.Helper()
+	if e.swap != nil {
+		return e.swap
+	}
+	if !e.canSwap() {
+		e.t.Fatal("swappable replaces the service's worker, which a login's watcher reads without a lock: call it before the first login")
+	}
+	e.swap = &swapWorker{}
+	e.swap.use(LocalWorker(e.worker))
+	e.svc.worker = accountWorker{w: e.swap, s: e.svc}
+	return e.swap
 }
 
 func (s *swapWorker) use(w Worker) { s.cur.Store(&w) }
@@ -83,4 +93,23 @@ func (s *swapWorker) Permissions(ctx context.Context, a cliowner.Account, conver
 
 func (s *swapWorker) Answer(ctx context.Context, a cliowner.Account, conversation int64, id string, allow bool) error {
 	return s.w().Answer(ctx, a, conversation, id, allow)
+}
+
+func TestAWorkerIsSwappedOnlyBeforeTheFirstLogin(t *testing.T) {
+	e := newEnv(t, Local, nil)
+	if !e.canSwap() {
+		t.Fatal("a service nobody has logged in to can't be swapped")
+	}
+	first := e.swappable()
+	if e.swappable() != first {
+		t.Error("a second call made a second swap")
+	}
+	owner, _ := e.setup()
+	owner.connect(cliworker.Claude)
+	if e.canSwap() {
+		t.Error("a service with a login's watcher can still be swapped")
+	}
+	if e.swappable() != first {
+		t.Error("a call after a login made another swap")
+	}
 }

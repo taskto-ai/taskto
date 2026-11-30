@@ -1001,6 +1001,13 @@
     "skill_description_length": "A skill's description is 1 to {max} characters on one line.",
     "skill_body_length": "A skill's instructions are text of up to {max_kib} KiB, and not empty.",
     "too_many_skills": "At most {max} skills fit here: remove one first.",
+    "publication_not_found": "This link doesn't exist or has been withdrawn.",
+    "publication_invalid": "Only a Markdown document can be published, and its title is 1 to {max} characters on one line.",
+    "publication_public_off": "An admin has turned public links off for this workspace.",
+    "publication_no_public_url": "This server has no public address, so a link can't be made.",
+    "publication_too_large": "This document is too large to publish: the limit is {max} bytes.",
+    "publication_exists": "This document is already published.",
+    "publication_rate_limited": "Too many requests. Try again in a moment.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
     "space_archived": "This space is archived: it is read-only.",
@@ -1102,6 +1109,9 @@
     "conversation_title_invalid": "A title can have at most {max} characters, and no control characters.",
     "conversation_lost": "The agent no longer has this conversation's content. An operator can find out why in the server's log.",
     "conversation_no_model": "This conversation has no model: choose one.",
+    "conversation_read_only": "This conversation is shared with you to read. Only its owner can do that.",
+    "conversation_members_limit": "A conversation can be shared with at most {max} people.",
+    "conversation_member_not_found": "That person doesn't have this conversation shared with them.",
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
@@ -1113,6 +1123,7 @@
     "whiteboard_invalid": "That whiteboard isn't valid.",
     "whiteboard_limit": "The whiteboard is over its limits: 2000 shapes, 64 KiB of text or 1 MiB.",
     "whiteboard_rate_limited": "You are changing the whiteboard too fast: wait a moment.",
+    "whiteboard_cursor_rate_limited": "You are moving your pointer too fast: wait a moment.",
     "live_closed": "The server is shutting down: try again in a moment.",
     "cli_permission_not_found": "That question isn't waiting any more: it was answered, timed out, or its turn ended.",
     "browser_off": "The agent browser is off on this server.",
@@ -1159,6 +1170,9 @@
     "app_integration_kind_mismatch": "This integration can't be used for {kind}.",
     "app_integration_disabled": "This integration is switched off.",
     "app_integration_space_not_allowed": "This integration isn't allowed in the app's space yet.",
+    "app_data_source_unapproved": "An admin hasn't approved what this app reads from the data source \"{slot}\" in its current form. Ask an admin to approve it.",
+    "app_data_source_slot_unknown": "This draft doesn't declare a data source called \"{slot}\".",
+    "app_data_source_contract_changed": "The app changed since you read what it reads from the data source. Read it again and ask for that.",
     "base_url_invalid": "Enter an http or https URL of up to {max} characters, without a query or fragment.",
     "base_url_credentials": "The URL can't contain a user name or password: put the key in the API key field.",
     "base_url_insecure": "Use https: a key is only sent over plain http to this machine.",
@@ -1215,6 +1229,18 @@
     "dictation_server_busy": "The server is transcribing too many dictations at once: try again in a moment.",
     "dictation_failed": "The speech-to-text engine failed. The server's log has the details.",
     "dictation_timeout": "The transcription took too long. Try again, or with a shorter recording.",
+    "speech_name_invalid": "The model and the voice need 1 to {max} printable characters.",
+    "speech_key_required": "Enter the API key again to send it to another host.",
+    "speech_off": "Spoken replies are off in this workspace.",
+    "speech_local_off": "This server's local voice is off. A workspace admin can choose another engine in Settings.",
+    "speech_reply_not_found": "There is no text of that reply to read aloud.",
+    "speech_reply_too_long": "That reply is too long to read aloud.",
+    "speech_reply_changed": "The reply changed while it was being made into speech. Try again.",
+    "speech_settings_changed": "The spoken-reply settings changed while the reply was being made into speech. Try again.",
+    "speech_busy": "A reply is already being read to you. Wait for it to finish.",
+    "speech_server_busy": "The server is making too many replies into speech at once. Try again in a moment.",
+    "speech_failed": "The text-to-speech engine failed. The server's log has the details.",
+    "speech_timeout": "Making the speech took too long. Try again.",
     "audio_invalid": "The recording couldn't be read. Try again.",
     "audio_too_long": "The recording is longer than {minutes} minutes.",
     "audio_empty": "The recording is empty.",
@@ -1895,7 +1921,8 @@
         "square": "Square"
       },
       "kind": {
-        "payments": "Payments"
+        "payments": "Payments",
+        "files": "Files"
       },
       "mode": {
         "test": "Test mode",
@@ -1903,7 +1930,8 @@
       },
       "secret": {
         "api_key": "Secret key",
-        "webhook_secret": "Webhook signing secret"
+        "webhook_secret": "Webhook signing secret",
+        "client_secret": "Client secret"
       },
       "secretOf": {
         "square": {
@@ -1913,7 +1941,8 @@
       },
       "setting": {
         "environment": "Environment",
-        "location_id": "Location ID"
+        "location_id": "Location ID",
+        "client_id": "Client ID"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2230,6 +2259,9 @@
         "space_member_added": "Added to a shared space",
         "space_member_role_changed": "Role in a shared space changed",
         "space_member_removed": "Removed from a shared space",
+        "conversation_shared": "Conversation shared to read",
+        "conversation_share_changed": "Conversation sharing role changed",
+        "conversation_unshared": "Conversation no longer shared",
         "provider_account_created": "Model provider account added",
         "provider_account_updated": "Model provider account changed",
         "provider_account_removed": "Model provider account removed",
@@ -2240,6 +2272,7 @@
         "search_embeddings_changed": "Search embeddings changed",
         "search_consent_changed": "Search consent changed",
         "dictation_settings_changed": "Dictation settings changed",
+        "speech_settings_changed": "Spoken-reply settings changed",
         "integration_created": "Integration connected",
         "integration_updated": "Integration changed",
         "integration_removed": "Integration removed",
@@ -2248,13 +2281,21 @@
         "integration_spaces_changed": "Integration's spaces changed",
         "integration_spaces_kept": "Integration's spaces kept after an approval",
         "integration_new_link_allowed": "New payment link allowed after an unknown outcome",
+        "integration_event_retried": "Failed integration event retried",
         "app_integration_requested": "App's use of an integration requested",
         "app_integration_approved": "App's use of an integration approved",
         "app_integration_rejected": "App's use of an integration turned down",
         "app_integration_revoked": "App's use of an integration revoked",
+        "app_data_source_requested": "App's use of a data source requested",
+        "app_data_source_approved": "App's use of a data source approved",
+        "app_data_source_rejected": "App's use of a data source turned down",
+        "app_data_source_revoked": "App's use of a data source revoked",
         "skill_created": "Skill added",
         "skill_updated": "Skill changed",
         "skill_removed": "Skill removed",
+        "publication_created": "Document published to a link",
+        "publication_updated": "Published document updated",
+        "publication_revoked": "Published link revoked",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
@@ -2271,12 +2312,15 @@
         "workspace": "Workspace",
         "invite": "Invite",
         "space": "Shared space",
+        "conversation": "Conversation",
         "access_token": "Access token",
         "provider_account": "Model provider account",
         "shared_cli_account": "Shared CLI account",
         "integration": "Integration",
         "app_integration_approval": "App integration approval",
-        "skill": "Skill"
+        "app_data_source_approval": "App data source approval",
+        "skill": "Skill",
+        "publication": "Published link"
       },
       "details": {
         "account": "Account",
@@ -2330,14 +2374,20 @@
         "mode": "Mode",
         "webhook_secret_set": "Webhook secret set",
         "webhook_secret_changed": "Webhook secret changed",
+        "client_secret_set": "Client secret set",
+        "client_secret_changed": "Client secret changed",
         "app_id": "App number",
         "integration_id": "Integration number",
         "effect_id": "Payment number",
+        "event_id": "Event number",
         "space_allowed": "Space allowed too",
         "name": "Name",
-        "space_id": "Space number"
+        "space_id": "Space number",
+        "access": "Who can open it"
       },
       "values": {
+        "storage_usage": "Storage use",
+        "conversations": "Recent conversations",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",
@@ -2370,6 +2420,7 @@
         "max_amount": "Amount ceiling",
         "currencies": "Currencies",
         "webhook_secret": "Webhook secret",
+        "client_secret": "Client secret",
         "test": "Test",
         "live": "Live",
         "space": "Shared space",
@@ -2638,6 +2689,18 @@
       "offline": "Offline, the app's screens still open, but your conversations, documents and boards need the connection to the server."
     }
   },
+  "desk": {
+    "tabs": "Tabs",
+    "tabsButton_one": "Tabs, {count} open",
+    "tabsButton_other": "Tabs, {count} open",
+    "paneNumber": "Pane {n}",
+    "closeTab": "Close {title}",
+    "newTab": "New tab",
+    "resize": "Resize panes",
+    "split": "Split to the side",
+    "saveFailed": "Your desk layout could not be saved.",
+    "loadFailed": "Your saved desk could not be loaded."
+  },
   "shell": {
     "sections": {
       "conversations": "Conversations",
@@ -2898,6 +2961,25 @@
       "routine": "Routine"
     },
     "nothingArchived": "Nothing archived.",
+    "nothingShared": "Nobody has shared a conversation with you.",
+    "sharedWithMe": "Shared with me",
+    "sharedBy": "Shared by {owner}",
+    "sharedReadOnly": "Shared by {owner} · read only",
+    "untitledShort": "Untitled",
+    "share": {
+      "button": "Share",
+      "title": "Share this conversation",
+      "help": "People you add can read this conversation and watch the agent work, live. They can't write to it, stop it or change it. Only the people you pick can see it.",
+      "people": "People it is shared with",
+      "none": "It isn't shared with anyone.",
+      "person": "Add a person",
+      "choose": "Choose a member",
+      "add": "Share",
+      "noOthers": "There is no one else to add.",
+      "remove": "Stop sharing with {name}",
+      "removeLabel": "Remove",
+      "done": "Done"
+    },
     "none": "No conversations yet.",
     "noneHelp": "Start one with New, or ask the agent to build an app.",
     "pick": "Pick a conversation, or start a new one.",
@@ -2937,6 +3019,8 @@
     "tryAgain": "Try again",
     "continueOn": "Continue on…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "The other models couldn't be loaded: {reason}",
+    "continueModelsRetry": "Load the models again",
     "replyFailed": "The reply failed.",
     "changes": {
       "title": "Changed in this turn ({count})",
@@ -3403,8 +3487,10 @@
       "card_comment": "A card of yours has a new comment: {title}",
       "card_mention": "You were mentioned in a comment on a card: {title}",
       "app_effect_failed": "An action in {app} didn't finish and needs you to retry it",
+      "app_reminder": "Reminder from {app}: {title}",
       "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
+      "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see."
     },
     "push": {
@@ -3414,8 +3500,10 @@
       "card_comment": "A card of yours has a new comment",
       "card_mention": "You were mentioned in a comment",
       "app_effect_failed": "An app action needs your attention",
+      "app_reminder": "A reminder from one of your apps",
       "app_schedule_failed": "A scheduled app action needs your attention",
       "integration_event": "A payment needs an admin",
+      "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed"
     },
     "settings": {
@@ -3450,6 +3538,7 @@
         "card_due": "A card of yours is due",
         "card_overdue": "A card of yours is overdue",
         "app_effect_failed": "An app action needs your attention",
+        "app_reminder": "A reminder from one of your apps",
         "app_schedule_failed": "A scheduled app action needs your attention"
       },
       "emailOff": "Don't email me",
@@ -3482,6 +3571,15 @@
     },
     "noneHelp": "When a card is assigned to you, a comment mentions you or an app needs you, it shows here.",
     "in": "{where} ·"
+  },
+  "whiteboard": {
+    "presence": {
+      "label": "People on this whiteboard",
+      "here": "{name} is here",
+      "more": "{n} more",
+      "overflow": "+{n}",
+      "someone": "Someone"
+    }
   },
   "ui": {
     "loading": "Loading",
@@ -3529,6 +3627,8 @@
       "asLink": "As a link",
       "readOnly": "Read-only",
       "ringed": "Ringed",
+      "presence": "People on a board",
+      "cursors": "Pointers of others (the second one is idle)",
       "sizes": "Sizes",
       "shapes": "Shapes",
       "tones": "Tones",

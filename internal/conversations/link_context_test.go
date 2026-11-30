@@ -134,6 +134,43 @@ func TestALinkToAnotherUsersConversationIsSkippedLikeAMissingOne(t *testing.T) {
 	}
 }
 
+func TestAConversationSharedWithTheSenderToReadIsNeverAttached(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	reader := l.invite(owner, l.ws, "reader@example.com")
+	shared := l.withTranscript(owner, "Shared", "the owner's private CLI output")
+	l.shareWith(owner, l.ws, shared.ID, reader)
+	sharedAgent := shared.agentIDForTest(t, l.env)
+	current := reader.create(l.ws, nil)
+
+	var mu sync.Mutex
+	reads := 0
+	l.rt.mu.Lock()
+	l.rt.onMessages = func(conv int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		if conv == sharedAgent {
+			reads++
+		}
+	}
+	l.rt.mu.Unlock()
+
+	reply := l.send(reader, current, "see "+l.link(shared.ID))
+
+	want := []LinkSkip{{shared.ID, skipUnavailable}}
+	if fmt.Sprint(reply.Skipped) != fmt.Sprint(want) {
+		t.Fatalf("skipped = %+v, want %+v: a conversation the sender only reads is not theirs to attach", reply.Skipped, want)
+	}
+	in := l.lastInput(current)
+	if strings.Contains(in.Content, "private CLI output") || len(entryOf(t, in).Attached) != 0 {
+		t.Fatalf("a conversation shared to read reached the reader's agent unredacted: %q", in.Content)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if reads != 0 {
+		t.Fatalf("the shared conversation's transcript was read %d times for a reader's link", reads)
+	}
+}
+
 func TestNoTranscriptIsReadForAConversationTheSenderDoesNotOwn(t *testing.T) {
 	l, owner := newLinkEnv(t)
 	other := l.invite(owner, l.ws, "other@example.com")
@@ -352,5 +389,25 @@ func TestTheTypedTextMustFitBesideTheAttachments(t *testing.T) {
 	}
 	if in := l.lastInput(current); in.Content != typed || len(in.Entry.Data) > maxEntryData {
 		t.Fatalf("want the message as typed and an entry that fits, got %d bytes of entry", len(in.Entry.Data))
+	}
+}
+
+func TestTheProviderOfASendNeverPushesItsEntryPastTheLimit(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	earlier := l.withTranscript(owner, "Earlier", "some line")
+	current := owner.create(l.ws, nil)
+	provider := strings.Repeat("p", maxProviderName)
+	for n := 3400; n <= maxEntryData; n++ {
+		typed := strings.Repeat("a", n) + " " + l.link(earlier.ID)
+		_, data, _, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data, err = withProvider(data, provider); err != nil {
+			t.Fatal(err)
+		}
+		if len(data) > maxEntryData {
+			t.Fatalf("with %d typed bytes the entry is %d bytes, over %d", n, len(data), maxEntryData)
+		}
 	}
 }

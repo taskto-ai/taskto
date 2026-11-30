@@ -561,6 +561,9 @@ func (w *Worker) registerCensus(c Census, n int64) (int64, error) {
 	for i, b := range w.boots {
 		if b.Boot == c.Boot {
 			if i == len(w.boots)-1 {
+				if err := w.finishBootTail(b); err != nil {
+					return 0, err
+				}
 				return b.Seq, nil
 			}
 			return 0, ErrStaleBoot
@@ -619,12 +622,38 @@ func (w *Worker) register(boot string, seq int64, barring []string) error {
 	return w.writeLatest(latest)
 }
 
+func (w *Worker) finishBootTail(e bootEntry) error {
+	n, there, valid, err := w.readSeq(w.bootSeqFile())
+	if err != nil {
+		return err
+	}
+	if !there || !valid || n < e.Seq {
+		if err := writeDurably(w.stateDir(), w.bootSeqFile(), []byte(strconv.FormatInt(e.Seq, 10)+"\n")); err != nil {
+			return err
+		}
+	}
+	raw, have, err := readIfThere(w.latestBootFile())
+	if err != nil {
+		return err
+	}
+	var got bootEntry
+	if !have || json.Unmarshal(raw, &got) != nil || got != e {
+		return w.writeLatest(e)
+	}
+	return nil
+}
+
 func (w *Worker) deletionFence(a cliowner.Account) error {
 	if w.AuthorityLost() != "" {
 		return ErrAuthorityLost
 	}
 	w.bootsMu.Lock()
 	err := w.sameInstallation(a.Installation, false)
+	if err == nil && len(w.boots) > 0 {
+		if last := w.boots[len(w.boots)-1]; a.Boot == last.Boot {
+			err = w.finishBootTail(last)
+		}
+	}
 	w.bootsMu.Unlock()
 	if err != nil {
 		return err

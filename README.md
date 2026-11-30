@@ -62,7 +62,8 @@ step-by-step install on a fresh Ubuntu VM.
 | [docs/mcp.md](docs/mcp.md) | using it from your own agents (Claude Code, Codex, any MCP client) with an access token |
 | [docs/cli-workers.md](docs/cli-workers.md), [docs/account-switching.md](docs/account-switching.md), [docs/cli-tools.md](docs/cli-tools.md) | the official CLIs on users' own accounts, with taskto's tools |
 | [docs/agent-safety.md](docs/agent-safety.md), [docs/agent-browser.md](docs/agent-browser.md) | what agents may do, and the agent's browser |
-| [docs/dictation.md](docs/dictation.md), [docs/i18n.md](docs/i18n.md) | dictation, and languages |
+| [docs/paired-computers.md](docs/paired-computers.md) | pairing a person's own computer as a worker: threat model, tunnel and slices |
+| [docs/dictation.md](docs/dictation.md), [docs/speech.md](docs/speech.md), [docs/i18n.md](docs/i18n.md) | dictation, spoken replies, and languages |
 | [docs/credits.md](docs/credits.md) | third-party models and their licences |
 
 ## Development

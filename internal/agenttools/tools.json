@@ -1029,11 +1029,17 @@
   },
   {
     "name": "app_catalog",
-    "description": "What a personal app may be made of: the components and their props, the functions, the collection's field types, the actions, the rules (icons among them: SVG paths you write), and an example app. Read it before create_app or update_app.",
+    "description": "What a personal app may be made of: the components and their props, the functions, the collection's field types, the actions, the rules and example apps. Read it before create_app or update_app. The rules of features not every app uses (series and Chart, effects and reminders, contributions, Icon, photo, location, signature and barcode fields) are in topics: call again with that topic before using one.",
     "read_only": true,
     "input_schema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": ["capture", "contributions", "effects", "icons", "series"],
+          "description": "omit for the catalog; a topic's name returns only that feature's rules"
+        }
+      },
       "additionalProperties": false
     }
   },
@@ -1264,7 +1270,7 @@
               "items": {
                 "type": "object"
               },
-              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's rule on icons says the rest"
+              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's icons topic says the rest"
             },
             "screens": {
               "type": "array",
@@ -1609,6 +1615,42 @@
                   }
                 },
                 "required": ["kind", "group_by"],
+                "additionalProperties": false
+              }
+            },
+            "reminders": {
+              "type": "array",
+              "maxItems": 3,
+              "description": "reminders for the person who created a record (version 3 of the format): at a date field, and optionally a time field, the creator gets a notification in their inbox (and a push or an email if they chose those), in their own time zone. It reaches only the creator, only while they may still read the record, and a push never carries the record's data. A changed or deleted record moves or cancels its reminder",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a lowercase letter, then lowercase letters, digits or _; unique in the app"
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "the date field the reminder is set at"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "optional: a time field that gives the time of day. A record that leaves it empty is reminded at \"at\""
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "optional: the time of day, HH:MM, used when there is no time field or the record leaves it empty. Default 09:00"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "what the notification says, a template: {{field}} is a field of the collection, {{id}} the record's number, and there is nothing more to it. At most 200 characters"
+                  },
+                  "where": {
+                    "type": "object",
+                    "description": "remind only for records this rule holds of (the same rule as required_when), e.g. status is not done"
+                  }
+                },
+                "required": ["name", "date", "title"],
                 "additionalProperties": false
               }
             },
@@ -1802,7 +1844,7 @@
               "items": {
                 "type": "object"
               },
-              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's rule on icons says the rest"
+              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's icons topic says the rest"
             },
             "screens": {
               "type": "array",
@@ -2147,6 +2189,42 @@
                   }
                 },
                 "required": ["kind", "group_by"],
+                "additionalProperties": false
+              }
+            },
+            "reminders": {
+              "type": "array",
+              "maxItems": 3,
+              "description": "reminders for the person who created a record (version 3 of the format): at a date field, and optionally a time field, the creator gets a notification in their inbox (and a push or an email if they chose those), in their own time zone. It reaches only the creator, only while they may still read the record, and a push never carries the record's data. A changed or deleted record moves or cancels its reminder",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a lowercase letter, then lowercase letters, digits or _; unique in the app"
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "the date field the reminder is set at"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "optional: a time field that gives the time of day. A record that leaves it empty is reminded at \"at\""
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "optional: the time of day, HH:MM, used when there is no time field or the record leaves it empty. Default 09:00"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "what the notification says, a template: {{field}} is a field of the collection, {{id}} the record's number, and there is nothing more to it. At most 200 characters"
+                  },
+                  "where": {
+                    "type": "object",
+                    "description": "remind only for records this rule holds of (the same rule as required_when), e.g. status is not done"
+                  }
+                },
+                "required": ["name", "date", "title"],
                 "additionalProperties": false
               }
             },

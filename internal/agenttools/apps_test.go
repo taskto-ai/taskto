@@ -205,8 +205,134 @@ func TestAppCatalogFits(t *testing.T) {
 		t.Fatalf("app_catalog = %d %v", code, out)
 	}
 	raw, _ := json.Marshal(out)
-	if len(raw) > MaxResult/2 {
-		t.Fatalf("app_catalog is %d bytes: keep it well under the result bound", len(raw))
+	const headroom = 4 << 10
+	if len(raw) > MaxResult/2-headroom {
+		t.Fatalf("app_catalog is %d bytes: keep at least %d bytes under half the result bound, and move a feature's rules into a topic", len(raw), headroom)
+	}
+}
+
+func TestAppCatalogTopicsAreToolsThatFitAndAreDefined(t *testing.T) {
+	w := newWorld(t)
+	var schema struct {
+		Properties struct {
+			Topic struct {
+				Enum []string `json:"enum"`
+			} `json:"topic"`
+		} `json:"properties"`
+	}
+	for _, d := range Definitions() {
+		if d.Name == "app_catalog" {
+			if err := json.Unmarshal(d.InputSchema, &schema); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	names := apps.TopicNames()
+	if strings.Join(schema.Properties.Topic.Enum, ",") != strings.Join(names, ",") {
+		t.Fatalf("tools.json offers topics %v, the server has %v", schema.Properties.Topic.Enum, names)
+	}
+	for _, name := range names {
+		out := w.ok(w.aliceConv, "app_catalog", map[string]any{"topic": name})
+		rules, _ := out["rules"].([]any)
+		if out["topic"] != name || len(rules) == 0 {
+			t.Fatalf("app_catalog topic %s = %v", name, out)
+		}
+		raw, _ := json.Marshal(out)
+		if len(raw) > MaxResult/4 {
+			t.Errorf("app_catalog topic %s is %d bytes", name, len(raw))
+		}
+	}
+	core := w.ok(w.aliceConv, "app_catalog", map[string]any{})
+	if core["topic"] != nil || len(core["rules"].([]any)) == 0 {
+		t.Fatalf("an omitted topic = %v", core)
+	}
+	for _, topic := range []any{"nothing", "", nil, 0, false, []string{"series"}, map[string]any{}, "Series"} {
+		out := w.status(http.StatusBadRequest, w.aliceConv, "app_catalog", map[string]any{"topic": topic})
+		if !strings.Contains(out["error"].(string), strings.Join(names, ", ")) {
+			t.Fatalf("the refusal of topic %#v = %v", topic, out)
+		}
+	}
+}
+
+func TestAppCatalogRepliesCarryEachFactOnceWhereItBelongs(t *testing.T) {
+	w := newWorld(t)
+	replies := map[string]string{}
+	all := map[string]int{}
+	for _, topic := range append([]string{""}, apps.TopicNames()...) {
+		args := map[string]any{}
+		if topic != "" {
+			args["topic"] = topic
+		}
+		out := w.ok(w.aliceConv, "app_catalog", args)
+		var text strings.Builder
+		for _, rule := range out["rules"].([]any) {
+			text.WriteString(rule.(string))
+			text.WriteString("\n")
+		}
+		replies[topic] = text.String()
+	}
+	for _, fact := range []struct{ topic, text string }{
+		{"", `Text fields get a dictation button of their own; you do nothing for it.`},
+		{"", `Saving a definition (create_app, update_app) saves the app's DRAFT`},
+		{"", `Publishing checks the draft against the app's rows`},
+		{"", `Table lists the rows as a sortable table`},
+		{"", `Markdown {"text"} shows formatted text`},
+		{"series", `An average with no matching rows is null.`},
+		{"series", `Colours are the theme's; an app never sets them.`},
+		{"effects", `once each however often a request is repeated`},
+		{"effects", `reminders (optional, definition version 3, at most 3)`},
+		{"effects", `It reminds no one else and never repeats.`},
+		{"contributions", `so a contribution grants nothing.`},
+		{"icons", `A Button (or a Modal's trigger) that shows only an icon needs "accessibility": {"label": "<what it does>"} on it.`},
+		{"icons", `Only path data is accepted: it starts with M or m`},
+		{"capture", `You can read their ids and metadata (list_app_rows) but cannot upload, read or attach a picture.`},
+		{"capture", `A stored location or signature is evidence: the server refuses every later change or clearing of it`},
+		{"capture", `You can read these values (list_app_rows) but cannot capture them.`},
+	} {
+		for topic, text := range replies {
+			n := strings.Count(text, fact.text)
+			all[fact.text] += n
+			if topic == fact.topic && n != 1 {
+				t.Errorf("app_catalog %q carries %q %d times, not once", topic, fact.text, n)
+			}
+			if topic != fact.topic && n != 0 {
+				t.Errorf("app_catalog %q carries %q, which belongs to %q", topic, fact.text, fact.topic)
+			}
+		}
+		if all[fact.text] != 1 {
+			t.Errorf("%q is given %d times across the replies", fact.text, all[fact.text])
+		}
+	}
+}
+
+func TestAppCatalogKeepsWhatTheTopicsMoved(t *testing.T) {
+	w := newWorld(t)
+	ref := w.ok(w.aliceConv, "app_catalog", map[string]any{})
+	core, _ := json.Marshal(ref["rules"])
+	topics := ref["topics"].(map[string]any)
+	if len(topics) != len(apps.TopicNames()) {
+		t.Fatalf("the catalog lists topics %v", topics)
+	}
+	for marker, topic := range map[string]string{
+		`split_by`:            "series",
+		`create_card`:         "effects",
+		`reminders (optional`: "effects",
+		`widgets`:             "contributions",
+		`svgPath`:             "icons",
+		`PhotoInput`:          "capture",
+		`LocationInput`:       "capture",
+		`SignatureInput`:      "capture",
+		`BarcodeInput`:        "capture",
+		`max_files`:           "capture",
+	} {
+		if strings.Contains(string(core), marker) {
+			t.Errorf("the core rules still carry %s, which topic %s holds", marker, topic)
+		}
+		out := w.ok(w.aliceConv, "app_catalog", map[string]any{"topic": topic})
+		raw, _ := json.Marshal(out["rules"])
+		if !strings.Contains(string(raw), marker) {
+			t.Errorf("app_catalog topic %s lost %s", topic, marker)
+		}
 	}
 }
 

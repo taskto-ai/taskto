@@ -2,23 +2,13 @@ package cliaccounts
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 	"testing"
-
-	"taskto.ai/taskto/internal/db"
 )
 
 func TestRecordWorkerNotesEachKindOnce(t *testing.T) {
 	ctx := context.Background()
-	sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
-		t.Fatal(err)
-	}
+	sqlDB := openData(t, t.TempDir())
 	kinds := func() []string {
 		rows, err := sqlDB.QueryContext(ctx, `SELECT worker FROM cli_worker_history ORDER BY worker`)
 		if err != nil {

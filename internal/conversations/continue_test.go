@@ -348,9 +348,13 @@ func TestTheReplyOfAContinueNamesTheModelTheRuntimeAdmittedItOn(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
+	admitted := agentrt.ModelRef{Provider: "backup", ModelID: "b-2"}
+	e.rt.mu.Lock()
+	e.rt.admitsOn = &admitted
+	e.rt.mu.Unlock()
 	got := decode[SubmissionReply](t, owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7)))
-	if got.Model != (modelRef{Provider: "backup", ModelID: "b-1"}) {
-		t.Fatalf("the reply names %+v, want the model the run was admitted on", got.Model)
+	if got.Model != (modelRef{Provider: "backup", ModelID: "b-2"}) {
+		t.Fatalf("the reply names %+v, want the model the run was admitted on, not the one that was sent", got.Model)
 	}
 }
 

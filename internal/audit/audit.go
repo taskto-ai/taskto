@@ -77,7 +77,10 @@ var targetTables = map[string]string{
 	TargetIntegration:   "integrations",
 
 	TargetAppIntegration: "app_integration_approvals",
+	TargetAppDataSource:  "app_data_source_approvals",
+	TargetConversation:   "conversations",
 	TargetSkill:          "skills",
+	TargetPublication:    "publications",
 }
 
 func Record(ctx context.Context, x Execer, e Event) error {

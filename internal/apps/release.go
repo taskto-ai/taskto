@@ -296,6 +296,9 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 		if err := s.checkApprovals(ctx, tx, appID, checked); err != nil {
 			return err
 		}
+		if err := s.checkDataSourceApprovals(ctx, tx, appID, checked); err != nil {
+			return err
+		}
 		var base *Collection
 		if cur.liveDef != nil {
 			if sameDefinition(*cur.liveDef, checked) {
@@ -338,6 +341,9 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 			UPDATE apps SET definition = ?, live_release = ?, live_at = ?, draft_differs = 0,
 				version = version + 1, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?
 			WHERE id = ?`, string(raw), number, stamp, stamp, a.UserID, a.Agent, via(a), appID); err != nil {
+			return err
+		}
+		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
 			return err
 		}
 		if err := s.syncSchedules(ctx, tx, appID, a.UserID, true); err != nil {
@@ -394,6 +400,9 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 		if err := s.checkApprovals(ctx, tx, appID, *target.Definition); err != nil {
 			return err
 		}
+		if err := s.checkDataSourceApprovals(ctx, tx, appID, *target.Definition); err != nil {
+			return err
+		}
 		if cur.liveDef == nil || !sameCollection(cur.liveDef.Collection, target.Definition.Collection) {
 			if acc.ReadRecords != access.ScopeAll {
 				return forbidden(capReadRecords)
@@ -414,6 +423,9 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 			UPDATE apps SET live_release = ?, live_at = ?, draft_differs = ?,
 				version = version + 1, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?
 			WHERE id = ?`, target.Number, stamp, !sameDefinition(cur.draftDef, *target.Definition), stamp, a.UserID, a.Agent, via(a), appID); err != nil {
+			return err
+		}
+		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
 			return err
 		}
 		if err := s.syncSchedules(ctx, tx, appID, a.UserID, true); err != nil {

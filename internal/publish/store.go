@@ -1,0 +1,412 @@
+package publish
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/ratelimit"
+	"taskto.ai/taskto/internal/serverkey"
+)
+
+const (
+	KindDocument = "document"
+	PagePrefix   = "/p/"
+
+	MaxSnapshot = 1 << 20
+	MaxTitle    = 200
+	MaxSubject  = 1024
+
+	publicReads  = 120
+	tokenBytes   = 32
+	tokenPurpose = "publication token"
+)
+
+var (
+	ErrNotFound    = apierr.New(http.StatusNotFound, apierr.CodePublicationNotFound, "publication not found")
+	errPublicOff   = apierr.New(http.StatusForbidden, apierr.CodePublicationPublicOff, "public links are off for this workspace")
+	errNoPublicURL = apierr.New(http.StatusConflict, apierr.CodePublicationNoPublicURL, "the server has no public address, so a link can't be made")
+	errTooLarge    = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "the document is too large to publish", apierr.Params{"max": MaxSnapshot})
+	errExists      = apierr.New(http.StatusConflict, apierr.CodePublicationExists, "this document is already published")
+	errAdminOnly   = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+	errInvalid     = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and only a Markdown document can be published", apierr.Params{"max": MaxTitle})
+)
+
+type Publication struct {
+	ID        int64  `json:"id"`
+	SpaceID   int64  `json:"space_id"`
+	Kind      string `json:"kind"`
+	Subject   string `json:"subject"`
+	Title     string `json:"title"`
+	Access    string `json:"access"`
+	TokenHint string `json:"token_hint"`
+	CreatedBy *int64 `json:"created_by"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
+	Views     int64  `json:"views"`
+}
+
+type PublicationCreated struct {
+	Publication Publication `json:"publication"`
+	URL         string      `json:"url"`
+}
+
+type PublicationList struct {
+	Enabled      bool          `json:"enabled"`
+	Publications []Publication `json:"publications" apitypes:"nonnull"`
+}
+
+type WorkspacePublications struct {
+	PublicLinks  string        `json:"public_links"`
+	Publications []Publication `json:"publications" apitypes:"nonnull"`
+}
+
+type PublicPage struct {
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	Content   string `json:"content"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+type PublishRequest struct {
+	Kind    string `json:"kind"`
+	Subject string `json:"subject"`
+	Title   string `json:"title"`
+}
+
+type Service struct {
+	db        *sql.DB
+	spaces    *access.Checker
+	docs      *knowledge.Store
+	key       *serverkey.Key
+	publicURL string
+	reads     *ratelimit.Limiter
+}
+
+func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
+	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL,
+		reads: ratelimit.New(publicReads, time.Minute, time.Now)}
+}
+
+const columns = `id, space_id, kind, subject, title, access, token_hint, created_by, created_at, updated_at, views`
+
+const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+
+type scanner interface{ Scan(dest ...any) error }
+
+type rower interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func scan(row scanner, extra ...any) (p Publication, err error) {
+	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt, &p.Views}, extra...)...)
+	return p, err
+}
+
+func (s *Service) hash(token string) string {
+	return hex.EncodeToString(s.key.MAC(tokenPurpose, []byte(token)))
+}
+
+func (s *Service) link(token string) string { return s.publicURL + PagePrefix + token }
+
+func (s *Service) newToken() (token, hash string, sealed []byte, err error) {
+	raw := make([]byte, tokenBytes)
+	if _, err = rand.Read(raw); err != nil {
+		return
+	}
+	token = base64.RawURLEncoding.EncodeToString(raw)
+	hash = s.hash(token)
+	sealed, err = s.key.Seal([]byte(token), []byte(hash))
+	return
+}
+
+func (s *Service) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) mayWrite(ctx context.Context, tx *sql.Tx, actor int64, sp access.Space) error {
+	cur, err := s.spaces.CheckTx(ctx, tx, actor, sp.ID)
+	switch {
+	case err != nil:
+		return err
+	case cur.Generation != sp.Generation || cur.WorkspaceID != sp.WorkspaceID:
+		return access.ErrNotFound
+	case !cur.Access.Allows(access.Write):
+		return knowledge.ErrReadOnly
+	}
+	return nil
+}
+
+func publicLinks(ctx context.Context, q rower, workspace int64) (string, error) {
+	var on string
+	err := q.QueryRowContext(ctx, `SELECT public_links FROM workspaces WHERE id = ?`, workspace).Scan(&on)
+	return on, err
+}
+
+func (s *Service) writeSpace(ctx context.Context, actor int64, sp access.Space, publishing bool, fn func(tx *sql.Tx) error) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
+			return err
+		}
+		if publishing {
+			switch on, err := publicLinks(ctx, tx, sp.WorkspaceID); {
+			case err != nil:
+				return err
+			case on != "on":
+				return errPublicOff
+			}
+		}
+		return fn(tx)
+	})
+}
+
+const removalBoundary = `COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'document_removals'), 0)`
+
+func RemovalLog(db *sql.DB) func(sp access.Space, path string) error {
+	return func(sp access.Space, path string) error {
+		res, err := db.ExecContext(context.Background(), `INSERT INTO document_removals (space_id, space_generation, path)
+			SELECT id, generation, ? FROM spaces WHERE id = ? AND workspace_id = ? AND (? = 0 OR generation = ?)`,
+			path, sp.ID, sp.WorkspaceID, sp.Generation, sp.Generation)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return cmp.Or(err, knowledge.ErrSpaceRemoved)
+		}
+		return nil
+	}
+}
+
+func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (knowledge.Doc, error) {
+	if !knowledge.IsMarkdown(subject) {
+		return knowledge.Doc{}, errInvalid
+	}
+	doc, err := s.docs.ReadText(ctx, sp, subject, "", MaxSnapshot)
+	if err == nil && len(doc.Content) > MaxSnapshot {
+		err = errTooLarge
+	}
+	return doc, err
+}
+
+func cleanTitle(title, subject string) (string, error) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = subject[strings.LastIndexByte(subject, '/')+1:]
+	}
+	if n := utf8.RuneCountInString(title); n < 1 || n > MaxTitle || !utf8.ValidString(title) || strings.ContainsAny(title, "\r\n") {
+		return "", errInvalid
+	}
+	return title, nil
+}
+
+func (s *Service) record(ctx context.Context, tx *sql.Tx, actor int64, action string, p Publication, workspace int64) error {
+	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: actor, Action: action,
+		TargetType: audit.TargetPublication, Target: p.ID,
+		Details: audit.Details{"kind": p.Kind, "access": p.Access, "space_id": p.SpaceID}})
+}
+
+func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req PublishRequest) (PublicationCreated, error) {
+	if req.Kind != KindDocument || req.Subject == "" || len(req.Subject) > MaxSubject {
+		return PublicationCreated{}, errInvalid
+	}
+	title, err := cleanTitle(req.Title, req.Subject)
+	if err != nil {
+		return PublicationCreated{}, err
+	}
+	if s.publicURL == "" {
+		return PublicationCreated{}, errNoPublicURL
+	}
+	var boundary int64
+	if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
+		return PublicationCreated{}, err
+	}
+	snap, err := s.snapshot(ctx, sp, req.Subject)
+	if err != nil {
+		return PublicationCreated{}, err
+	}
+	token, hash, sealed, err := s.newToken()
+	if err != nil {
+		return PublicationCreated{}, err
+	}
+	var created Publication
+	err = s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
+		created, err = scan(tx.QueryRowContext(ctx, `
+			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
+			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor))
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return errExists
+			}
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
+			created.ID, string(snap.Content), snap.Version, boundary); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, actor, audit.PublicationCreated, created, sp.WorkspaceID)
+	})
+	if err != nil {
+		return PublicationCreated{}, err
+	}
+	return PublicationCreated{Publication: created, URL: s.link(token)}, nil
+}
+
+func live(ctx context.Context, q rower, id int64, sp access.Space, more string, into ...any) (Publication, error) {
+	p, err := scan(q.QueryRowContext(ctx, `SELECT `+columns+more+` FROM publications
+		WHERE id = ? AND workspace_id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`,
+		id, sp.WorkspaceID, sp.ID, sp.Generation), into...)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return p, err
+}
+
+func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id int64) error {
+	p, err := live(ctx, s.db, id, sp, "")
+	if err != nil {
+		return err
+	}
+	snap, err := s.snapshot(ctx, sp, p.Subject)
+	if err != nil {
+		return err
+	}
+	return s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
+			WHERE publication_id = ?
+			AND NOT EXISTS (SELECT 1 FROM document_removals r
+				WHERE r.space_id = ? AND r.space_generation = ? AND r.path = ? AND r.id > publication_snapshots.removal_seq)`,
+			string(snap.Content), snap.Version, id, sp.ID, sp.Generation, p.Subject)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE publications SET updated_at = `+now+` WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, actor, audit.PublicationUpdated, p, sp.WorkspaceID)
+	})
+}
+
+func mustAdmin(ctx context.Context, tx *sql.Tx, workspace, actor int64, otherwise error) error {
+	if role, member, err := auth.MemberRole(ctx, tx, workspace, actor); err != nil {
+		return err
+	} else if !member || role != auth.RoleAdmin {
+		return otherwise
+	}
+	return nil
+}
+
+func (s *Service) revoke(ctx context.Context, tx *sql.Tx, actor, workspace int64, scope string, args ...any) error {
+	p, err := scan(tx.QueryRowContext(ctx, `UPDATE publications SET revoked_at = `+now+`, revoked_by = ?, token_sealed = NULL
+		WHERE workspace_id = ? AND revoked_at IS NULL AND `+scope+` RETURNING `+columns,
+		append([]any{actor, workspace}, args...)...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM publication_snapshots WHERE publication_id = ?`, p.ID); err != nil {
+		return err
+	}
+	return s.record(ctx, tx, actor, audit.PublicationRevoked, p, workspace)
+}
+
+func (s *Service) Revoke(ctx context.Context, actor int64, sp access.Space, id int64) error {
+	return s.writeSpace(ctx, actor, sp, false, func(tx *sql.Tx) error {
+		return s.revoke(ctx, tx, actor, sp.WorkspaceID, `id = ? AND space_id = ? AND space_generation = ?`, id, sp.ID, sp.Generation)
+	})
+}
+
+func (s *Service) RevokeAny(ctx context.Context, actor, workspace, id int64) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if err := mustAdmin(ctx, tx, workspace, actor, errAdminOnly); err != nil {
+			return err
+		}
+		return s.revoke(ctx, tx, actor, workspace, `id = ? AND `+sharedLive, id)
+	})
+}
+
+const liveRows = `SELECT ` + columns + ` FROM publications WHERE workspace_id = ? AND revoked_at IS NULL AND `
+
+const sharedLive = `EXISTS (SELECT 1 FROM spaces s WHERE s.id = publications.space_id AND s.generation = publications.space_generation AND s.kind = 'shared')`
+
+func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id int64) (created PublicationCreated, err error) {
+	err = s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
+			return err
+		}
+		var hash string
+		var sealed []byte
+		p, err := live(ctx, tx, id, sp, `, token_hash, token_sealed`, &hash, &sealed)
+		if err != nil {
+			return err
+		}
+		if p.CreatedBy == nil || *p.CreatedBy != actor {
+			if err := mustAdmin(ctx, tx, sp.WorkspaceID, actor, ErrNotFound); err != nil {
+				return err
+			}
+		}
+		token, err := s.key.Open(sealed, []byte(hash))
+		if err != nil {
+			return err
+		}
+		created = PublicationCreated{Publication: p, URL: s.link(string(token))}
+		return nil
+	})
+	return created, err
+}
+
+func (s *Service) list(ctx context.Context, workspace int64, query string, args ...any) (on string, all []Publication, err error) {
+	if on, err = publicLinks(ctx, s.db, workspace); err != nil {
+		return "", nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query, append([]any{workspace}, args...)...)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	all = []Publication{}
+	for rows.Next() {
+		p, err := scan(rows)
+		if err != nil {
+			return "", nil, err
+		}
+		all = append(all, p)
+	}
+	return on, all, rows.Err()
+}
+
+func (s *Service) List(ctx context.Context, sp access.Space) (PublicationList, error) {
+	on, all, err := s.list(ctx, sp.WorkspaceID, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
+	return PublicationList{Enabled: s.publicURL != "" && on == "on", Publications: all}, err
+}
+
+func (s *Service) ListWorkspace(ctx context.Context, workspace int64) (WorkspacePublications, error) {
+	on, all, err := s.list(ctx, workspace, liveRows+sharedLive+` ORDER BY id`)
+	return WorkspacePublications{PublicLinks: on, Publications: all}, err
+}
