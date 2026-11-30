@@ -938,10 +938,9 @@ a workspace's admin can still pick a hosted API in Settings.
 - Read the model's licence first (<https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE>):
   it limits some uses.
 - A reply is made into speech by one process at a time, with a clean environment, killed after
-  60 seconds. The runtime reads the text only as a command-line argument, so another account on
-  the same host can read it from the process list while a job runs (about a second): on a host
-  shared with people you don't trust, mount `/proc` with `hidepid=2` (a container does not hide
-  its processes from the host's accounts, so this applies to the container install too).
+  60 seconds. The reply is written to a file in a private per-job directory (the directory and the
+  file are readable only by the server's user) and removed when the job ends. The process reads
+  that file. The reply is not on the command line of that process, or of any process it starts.
 
 ## Privacy and account deletion
 
