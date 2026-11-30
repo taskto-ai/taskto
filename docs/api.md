@@ -440,6 +440,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `dictation_local_no_build` | 503 | The local model `model` has no build for `platform` (also a `reason_code`, and the local state's `error_code`). |
 | `dictation_local_failed` | 503 | Downloading the local model failed; the next dictation tries again (also a `reason_code` and `error_code`). |
 | `dictation_local_unavailable` | 503 | The local model can't run on this server (also a `reason_code`). |
+| `speech_language_unsupported` | 422 | The local voice has none for `language`. |
+| `speech_local_not_downloaded` | 503 | The local voice isn't downloaded yet: it downloads on first play (also a `reason_code`). |
+| `speech_local_downloading` | 503 | The local voice is downloading, `percent` done (also a `reason_code`). |
+| `speech_local_no_build` | 503 | The local voice has no build for `platform` (also a `reason_code` and the local state's `error_code`). |
+| `speech_local_failed` | 503 | Downloading the local voice failed; the next play tries again (also a `reason_code` and `error_code`). |
 | `dictation_busy` | 429 | The caller is already dictating. |
 | `dictation_server_busy` | 429 | The server is transcribing too many dictations at once. |
 | `dictation_failed` | 502 | The speech-to-text engine failed; the log has the details. |
@@ -5563,14 +5568,17 @@ over 5 minutes.
 ## Spoken replies
 
 Text to speech for the agent's replies ([speech.md](speech.md)). The workspace's **engine** is
-`local` (the default, the server's own voice, not available yet: it answers `speech_local_off`),
+`local` (the default engine, the server's own voice, made by the `speech_local` setting, which the operator turns on: it is off by default and the answer is `speech_local_off`),
 `api` (a hosted OpenAI-compatible `POST {base_url}/audio/speech`, used only when an admin picks
 it) or `off`.
 
 ### `GET /api/workspaces/{workspace}/speech`
 
 Any member. The engine in use now (`""` when there is none, with `reason`, `reason_code` and
-), and the settings:
+`reason_params`), and the settings. With the `local` engine, `local` is the voice's state
+(`not_downloaded`, `downloading` with `progress`, `ready`, `failed` or `unavailable`, with
+`error`, `error_code` and `error_params`), `reason` says why it can't speak yet, and `credits`
+lists the voice's and runtime's licences:
 
 ```json
 {
@@ -5610,7 +5618,7 @@ yours to read, or in another workspace), `404` `speech_reply_not_found` (not an 
 with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
 reply changed while the voice was made) or `speech_settings_changed` (an admin changed the
 settings after the engine was chosen: nothing was sent to the old endpoint), `429` `speech_busy` (one per person) or
-`speech_server_busy` (4 at once), `503` `speech_off`, `speech_local_off` or `agent_off`,
+`speech_server_busy` (4 at once), `422` `speech_language_unsupported` (the local voice has none for that language, `language`), `503` `speech_off`, `speech_local_off`, `speech_local_not_downloaded`, `speech_local_downloading` (`percent`), `speech_local_no_build` (`platform`), `speech_local_failed` or `agent_off`,
 `502` `speech_failed` or `egress_refused`, `504` `speech_timeout`.
 
 ## Outgoing email

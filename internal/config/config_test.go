@@ -712,3 +712,19 @@ func TestAppDeletedRetentionMustBeDaysOrOff(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLocalVoiceIsOffUntilTheOperatorTurnsItOn(t *testing.T) {
+	if got := load(t, nil, nil).LocalSpeech(); got != "off" {
+		t.Fatalf("the local voice by default = %q", got)
+	}
+	file := writeConfig(t, `speech_local = "supertonic"`)
+	if got := load(t, []string{"-config", file}, nil).LocalSpeech(); got != "supertonic" {
+		t.Fatalf("from the file: %q", got)
+	}
+	if got := load(t, []string{"-config", file}, map[string]string{"TASKTO_SPEECH_LOCAL": "off"}).LocalSpeech(); got != "off" {
+		t.Fatalf("env over file: %q", got)
+	}
+	if _, err := Load([]string{"-speech-local", "piper"}, env(nil), io.Discard); err == nil {
+		t.Fatal("a voice nothing ships was accepted")
+	}
+}
