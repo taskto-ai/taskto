@@ -6,7 +6,15 @@ export const RESIZE_STEP = 0.05
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4
 
-type Drag = { pointer: number; from: number; first: number; length: number; sign: number }
+type Drag = {
+  pointer: number
+  from: number
+  first: number
+  length: number
+  sign: number
+  count: number
+  index: number
+}
 
 export function Resizer({
   axis,
@@ -69,6 +77,8 @@ export function Resizer({
       first: sizes[index],
       length,
       sign: axis === 'row' && rtl() ? -1 : 1,
+      count: sizes.length,
+      index,
     }
   }
 
@@ -76,6 +86,10 @@ export function Resizer({
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     const at = axis === 'row' ? e.clientX : e.clientY
+    if (sizes.length !== d.count || index !== d.index) {
+      drag.current = { ...d, from: at, first: sizes[index], count: sizes.length, index }
+      return
+    }
     setFirst(d.first + ((at - d.from) / d.length) * d.sign)
   }
 
