@@ -36,27 +36,29 @@ const (
 )
 
 var (
-	ErrNotFound    = apierr.New(http.StatusNotFound, apierr.CodePublicationNotFound, "publication not found")
-	errPublicOff   = apierr.New(http.StatusForbidden, apierr.CodePublicationPublicOff, "public links are off for this workspace")
-	errNoPublicURL = apierr.New(http.StatusConflict, apierr.CodePublicationNoPublicURL, "the server has no public address, so a link can't be made")
-	errTooLarge    = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "the document is too large to publish", apierr.Params{"max": MaxSnapshot})
-	errExists      = apierr.New(http.StatusConflict, apierr.CodePublicationExists, "this document is already published")
-	errAdminOnly   = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
-	errInvalid     = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and only a Markdown document can be published", apierr.Params{"max": MaxTitle})
+	ErrNotFound     = apierr.New(http.StatusNotFound, apierr.CodePublicationNotFound, "publication not found")
+	errPublicOff    = apierr.New(http.StatusForbidden, apierr.CodePublicationPublicOff, "public links are off for this workspace")
+	errNoPublicURL  = apierr.New(http.StatusConflict, apierr.CodePublicationNoPublicURL, "the server has no public address, so a link can't be made")
+	errTooLarge     = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "the document is too large to publish", apierr.Params{"max": MaxSnapshot})
+	errExists       = apierr.New(http.StatusConflict, apierr.CodePublicationExists, "this document is already published")
+	errAdminOnly    = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+	errNotPublisher = apierr.New(http.StatusForbidden, apierr.CodePublicationNotPublisher, "only the person who published it, or a workspace admin, can update this link")
+	errInvalid      = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and only a Markdown document can be published", apierr.Params{"max": MaxTitle})
 )
 
 type Publication struct {
-	ID        int64  `json:"id"`
-	SpaceID   int64  `json:"space_id"`
-	Kind      string `json:"kind"`
-	Subject   string `json:"subject"`
-	Title     string `json:"title"`
-	Access    string `json:"access"`
-	TokenHint string `json:"token_hint"`
-	CreatedBy *int64 `json:"created_by"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
-	Views     int64  `json:"views"`
+	ID            int64  `json:"id"`
+	SpaceID       int64  `json:"space_id"`
+	Kind          string `json:"kind"`
+	Subject       string `json:"subject"`
+	Title         string `json:"title"`
+	Access        string `json:"access"`
+	TokenHint     string `json:"token_hint"`
+	CreatedBy     *int64 `json:"created_by"`
+	CreatedByName string `json:"created_by_name"`
+	CreatedAt     string `json:"created_at"`
+	UpdatedAt     string `json:"updated_at"`
+	Views         int64  `json:"views"`
 }
 
 type PublicationCreated struct {
@@ -101,7 +103,8 @@ func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverk
 		reads: ratelimit.New(publicReads, time.Minute, time.Now)}
 }
 
-const columns = `id, space_id, kind, subject, title, access, token_hint, created_by, created_at, updated_at, views`
+const columns = `id, space_id, kind, subject, title, access, token_hint, created_by,
+	COALESCE((SELECT name FROM users WHERE users.id = publications.created_by), ''), created_at, updated_at, views`
 
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -112,7 +115,7 @@ type rower interface {
 }
 
 func scan(row scanner, extra ...any) (p Publication, err error) {
-	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt, &p.Views}, extra...)...)
+	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt, &p.Views}, extra...)...)
 	return p, err
 }
 
@@ -293,6 +296,9 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 		return err
 	}
 	return s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
+		if err := s.mustPublisher(ctx, tx, actor, sp, id); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
 			WHERE publication_id = ?
 			AND NOT EXISTS (SELECT 1 FROM document_removals r
@@ -309,6 +315,14 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 		}
 		return s.record(ctx, tx, actor, audit.PublicationUpdated, p, sp.WorkspaceID)
 	})
+}
+
+func (s *Service) mustPublisher(ctx context.Context, tx *sql.Tx, actor int64, sp access.Space, id int64) error {
+	p, err := live(ctx, tx, id, sp, "")
+	if err != nil || (p.CreatedBy != nil && *p.CreatedBy == actor) {
+		return err
+	}
+	return mustAdmin(ctx, tx, sp.WorkspaceID, actor, errNotPublisher)
 }
 
 func mustAdmin(ctx context.Context, tx *sql.Tx, workspace, actor int64, otherwise error) error {

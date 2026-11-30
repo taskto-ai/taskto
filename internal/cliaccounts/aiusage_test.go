@@ -83,7 +83,7 @@ func TestTheAIUsageSourceGivesEachViewerTheirOwnNumbersAndNoProviderText(t *test
 
 	read := func(user, workspace int64) map[string]any {
 		t.Helper()
-		got, err := sources.Read(context.Background(), datasource.Viewer{UserID: user, WorkspaceID: workspace}, datasource.AIUsage, append(outputs, "tokens_by_day"))
+		got, err := sources.Read(context.Background(), datasource.Viewer{UserID: user, WorkspaceID: workspace, Session: true}, datasource.AIUsage, append(outputs, "tokens_by_day"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +135,7 @@ func TestASharedAccountRateLimitedThroughTheProxyIsNotInTheAIUsageOutputs(t *tes
 	sources := datasource.Sources{AIUsage: e.svc.AIUsageSource()}
 	outputs := []string{"limit_5h_percent", "limit_week_percent", "limit_resets_at"}
 	for _, user := range []int64{e.owner.id, e.other.id} {
-		got, err := sources.Read(context.Background(), datasource.Viewer{UserID: user, WorkspaceID: e.ws}, datasource.AIUsage, outputs)
+		got, err := sources.Read(context.Background(), datasource.Viewer{UserID: user, WorkspaceID: e.ws, Session: true}, datasource.AIUsage, outputs)
 		if err != nil {
 			t.Fatal(err)
 		}

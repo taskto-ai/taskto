@@ -6,9 +6,9 @@ account. The link can be updated or withdrawn at any time. This is the first thi
 makes readable outside the workspace, so every rule below is checked on each read, not only when
 the link is made.
 
-This page describes what the server does today: publishing a document, through the API
-([docs/api.md](api.md#publishing)). The web app's dialog and page, password or team access and
-the publishing of app forms come after.
+This page describes what the server and the web app do today: publishing a document, through the
+API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Password or
+team access and the publishing of app forms come after.
 
 ## What is public
 
@@ -36,6 +36,10 @@ the publishing of app forms come after.
 - Publishing, updating and withdrawing need **write access to the space** (`access.Checker`), and
   are checked again inside the transaction that makes the change, so a person demoted a moment
   before is refused.
+- **Any writer of the space may withdraw a link; only the person who published it, or a workspace
+  admin, may update it** (`403 publication_not_publisher`, checked in the update's own transaction,
+  and nothing changes). A link is public text under the space's name, so the space's writers can end
+  it, but replacing what the publisher chose to show is the publisher's (or an admin's) to do.
 - Each workspace has a switch, **public links**, `off` by default, that an admin sets with
   `PATCH /api/workspaces/{workspace}` (`{"public_links": "on"}`). While it is `off`, nothing can
   be published or updated and **every existing link answers as if it did not exist**; turning it
@@ -117,3 +121,27 @@ transaction as the change, with the publication as target and `kind`, `access` a
 details: never the title, the document's name or the token. Turning the switch on or off is a
 `workspace_updated` event whose `fields` include `public_links` and whose `enabled` says which
 way. See [docs/audit.md](audit.md).
+
+## The web app
+
+- **Publish to a link** is in a Markdown document's **More actions** menu for someone who can write
+  its space. The dialog asks the server what is published each time it opens and after every
+  action (it keeps nothing in the browser): it publishes under a title, shows the link to copy,
+  **Update to the current text**, and **Withdraw** (after a question). When the document's link
+  was made by someone else, it says who published it (their name, never the link) and offers only
+  **Withdraw**. With the workspace's switch
+  off, or no public address on the server, it says so and publishes and updates nothing, but a link
+  already made can still be withdrawn.
+- **Settings → General → Public links** is the workspace switch, for admins. It shows what the
+  server holds and is read again after every change, a refused one included.
+- **Settings → Spaces → a shared space → Published pages** lists that space's links, with
+  **Withdraw**, for admins (the admin routes, which see shared spaces only).
+- **The public page** is at `/p/<token>`, outside the app's shell and its sign-in: `main.tsx`
+  draws it before the app starts, so it makes no request that carries a session, an account
+  header or a cookie (`credentials: 'omit'`), and it asks the server on every load
+  (`cache: 'no-store'`), again when the browser restores it from its back-forward cache. A link
+  that was withdrawn, ended or never existed shows one "This page isn't available" screen, as the
+  server's `404` says. The text is drawn by the app's one Markdown renderer, which never makes
+  HTML; a link to another document is plain text, a link to another site opens with
+  `rel="noopener noreferrer"`. It adapts to a phone's width and shows "Published with taskto.ai"
+  at the bottom.

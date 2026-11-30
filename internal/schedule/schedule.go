@@ -844,6 +844,23 @@ func (s *Service) holds(ctx context.Context, q DBTX, j Job, t time.Time) (holds 
 	return holds, err
 }
 
+func (s *Service) RearmRunning(ctx context.Context, q DBTX, userID int64, kind Kind, runAt time.Time) (live bool, err error) {
+	at := stamp(s.clock())
+	res, err := q.ExecContext(ctx, `
+		UPDATE scheduled_jobs SET state = 'pending', run_at = ?, attempts = 0, failed_runs = 0, retry_at = NULL, lease = lease + 1, lease_until = NULL,
+			revision = revision + 1, last_error = NULL, updated_at = ?
+		WHERE user_id = ? AND kind = ? AND state = 'running'`, stamp(runAt), at, userID, string(kind))
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return n > 0, err
+	}
+	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND state = 'pending')`,
+		userID, string(kind)).Scan(&live)
+	return live, err
+}
+
 func (s *Service) settle(ctx context.Context, j Job, fn func(tx *sql.Tx, t time.Time) error) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		t := s.clock()

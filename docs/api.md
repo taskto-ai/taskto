@@ -481,6 +481,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_no_public_url` | 409 | The server has no public address (`-public-url`), so no link can be made. |
 | `publication_too_large` | 413 | The document is over `max` bytes. |
 | `publication_exists` | 409 | The document has a live publication already. |
+| `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
 | `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute (`Retry-After`). |
 
 ### Sessions
@@ -1696,11 +1697,12 @@ A publication, as the routes below answer it:
 
 ```json
 {"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
- "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_at": "2026-11-29T10:00:00.000Z",
+ "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_by_name": "Dana", "created_at": "2026-11-29T10:00:00.000Z",
  "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
 ```
 
-`subject` is the document's path, `token_hint` the last four characters of the token. A reply never
+`subject` is the document's path, `token_hint` the last four characters of the token,
+`created_by_name` the publisher's name as it is now (empty when the account is gone). A reply never
 carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
@@ -1730,7 +1732,9 @@ the link. Anyone else, and a withdrawn publication, is `404 publication_not_foun
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications/{id}/update`
 
-Write access. Copies the document's current text into the snapshot under the same link and
+Write access, and the person who published it or a workspace admin (another writer is `403
+publication_not_publisher`, and nothing changes; the check is made in the update's own transaction,
+beside the write access and the removal boundary). Copies the document's current text into the snapshot under the same link and
 answers `204`; `403 publication_public_off`, `404 doc_not_found` (the document was removed or
 renamed: the old snapshot stays until the link is withdrawn), `404 publication_not_found` (also when
 the link was withdrawn while the document was read: no snapshot is written, and when the link has
@@ -1741,7 +1745,7 @@ a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-Write access. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+Write access: any writer of the space, not only the publisher. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
 It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`
@@ -3787,8 +3791,26 @@ moves itself). A reminder is made once for each time, however often the job is t
 A person has at most 1,000 jobs waiting or running. A sync of a whole app first cancels the jobs of
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
-starts to. A reminder that still finds the person at the limit is not scheduled until a later change
-of the record, the app, the person's time zone or their access syncs it again. When a person reads a
+starts to. A reminder that still finds the person at the limit is not left alone: the sync records
+that the person's app waits and starts a catch-up job for that person and workspace (one at most,
+with a pool of its own, so being at the limit never keeps it from starting), which every 15 minutes
+syncs the records of each waiting app again, with every check a sync makes (their access to each
+record, a disabled account, the live release), so a reminder is placed once a slot is free, with no
+change to its record, and never twice. The catch-up stops when nothing is waiting any more, and a
+reminder whose time has passed by then is not sent late. What waits is kept for each person,
+workspace and app, apart from the job, and that is all a catch-up knows of what is owed: every
+pass reads it again inside the transaction of each app, syncs that app and removes its wait in the
+same transaction only if nothing of it still waits, so a try that fails or runs out of time
+starts again where the waits are, and a wait recorded while a pass runs is never removed by it. A
+catch-up whose claim was taken over (a newer one replaced it) writes nothing. A catch-up serves
+its own workspace's waits first and then those of the person's other workspaces, because the
+person's server jobs can all be taken and the job of a workspace can't be queued; a failure in
+another workspace's wait is logged and never ends the run, so one workspace can't use up the
+others' tries, and a wait that is recorded while the jobs are all taken re-arms the running catch-up,
+so it is read again after the run settles. A catch-up of a disabled account does nothing, however
+late the account was disabled (it checks again in every transaction, so it never cancels or places
+a reminder of a disabled account), and enabling the account starts it again if reminders still
+wait. When a person reads a
 reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
 only if the record still has a valid date and the creator may still read the app there.
 
@@ -4018,14 +4040,20 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 ```
 
 `kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
-`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or
-`conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
 archived, each `{"id", "title", "updated_at", "created_at"}`), `count_open`, `count_archived` and
 `by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations)), or
 `ai_usage`, the viewer's own AI use: `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
 `output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and `limit_resets_at`
-([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them); `read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
-are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
+([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them), or
+`host_metrics`, whose values are listed in [data-sources.md](data-sources.md#host-metrics);
+`read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+are read-only. A kind's scope says whose data it is: `storage_usage`, `conversations` and `ai_usage` are the
+**viewer's own**; `host_metrics` (the server's CPU, memory, disk and network over the last hour, numbers and
+series only: [data-sources.md](data-sources.md#host-metrics)) is `operator`: only the server's operator, an
+admin of the setup workspace, can approve it (`403 operator_only` for any other admin, whose reject and
+revoke still work) and only the operator is given its values, the rest, and any request with an access token,
+see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their
   contract (`kind`, `scope`, the sorted `read` list), its `contract_hash`, and the `status` of that
@@ -4037,7 +4065,7 @@ are read-only and always the **viewer's own** data. See [data-sources.md](data-s
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
-  for anyone but a workspace admin, `404` for a request of another workspace, `409
+  for anyone but a workspace admin (and `403 operator_only` for `approve` of an operator-scoped kind, by anyone but the operator), `404` for a request of another workspace, `409
   app_integration_not_pending` or `app_integration_not_approved` when it isn't in the state the
   decision needs.
 - `GET …/apps/{app}/data-sources/values` (readers of the app; `?release=` as for the surface) gives
@@ -4958,7 +4986,10 @@ person's language.
 
 The 32 KiB is the layout's own size: a layout of exactly 32 KiB is accepted, one byte more is
 `desk_invalid` with `too_large`. The request's body, which wraps the layout in `version` and
-`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`. A save by id
+`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`, except where the
+first problem the server reads in it comes before the limit (a complete trailing token such as `"x"`
+followed by whitespace past the limit is `400 invalid_json`; see the order of checks under
+[Named desks](#named-desks), which every desk route follows). A save by id
 answers with the desk its own write stored.
 
 ### Named desks
@@ -4973,11 +5004,16 @@ choice of each device; the server keeps no "current desk". The main desk's id (o
 saved) and `main` are both refused by rename and delete with `400 desk_main`; for those two, every
 other id that is not the caller's desk in this workspace is `404 not_found`. The order route takes
 ids in its body and answers only `desk_order_invalid` for any that are not the caller's own named
-desks. The body is read once, in order, up to its limit, and the first problem decides the answer:
-a fault the reader meets before the limit (a syntax error, a field the route does not know, or
-anything but whitespace after the one value) is `400 invalid_json`, even when the whole body is also
-over its limit; a body whose one value is valid, or still unfinished when the limit is reached, and
-which is over its limit (including by whitespace alone) is `413 request_too_large`. Creating, renaming, deleting and
+desks. The body is read once, in order, up to its limit, and the first problem decides the answer.
+The server reads the one JSON value, then asks for one more token, which must be the end of the
+body. A fault the reader meets before the limit is `400 invalid_json`, even when the whole body is
+also over its limit: a syntax error, a field the route does not know, or a trailing token that the
+reader has read in full and that is not whitespace (for example `{"ids":[]} "x"` or
+`{"ids":[]} {}`, with any amount of whitespace after it). A size error met while the reader is
+still reading is `413 request_too_large`, and it wins over everything that comes later in the body:
+a value that is unfinished when the limit is reached, a trailing string or number that runs past the
+limit before it ends (for example `{"ids":[]}` followed by a quoted string of 4,096 characters,
+which is `413`, not `400`), and whitespace alone after a valid value. Creating, renaming, deleting and
 ordering desks are not audited, and a person's desks go with their membership.
 
 - `POST /api/workspaces/{workspace}/desks`: `{"name": "Acme", "layout": {...}}`. `layout` is

@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { type PublicPage as Page, readPublicPage } from '../api'
+import { useFormat, useT } from '../i18n'
+import { Markdown } from '../markdown'
+import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { Heading } from '../ui/Heading'
+import { Skeleton } from '../ui/Skeleton'
+import '../knowledge/prose.css'
+import './publish.css'
+
+type View =
+  | { state: 'loading' }
+  | { state: 'page'; page: Page }
+  | { state: 'gone' }
+  | { state: 'busy' }
+  | { state: 'error' }
+
+async function read(token: string, signal: AbortSignal): Promise<View> {
+  try {
+    const res = await readPublicPage(token, signal)
+    if (res.status === 404) return { state: 'gone' }
+    if (res.status === 429) return { state: 'busy' }
+    if (!res.ok) return { state: 'error' }
+    return { state: 'page', page: (await res.json()) as Page }
+  } catch {
+    return { state: 'error' }
+  }
+}
+
+export function PublicPageScreen({ token }: { token: string }) {
+  const t = useT()
+  const f = useFormat()
+  const [view, setView] = useState<View>({ state: 'loading' })
+  const running = useRef<AbortController | null>(null)
+  const load = useCallback(() => {
+    running.current?.abort()
+    const abort = new AbortController()
+    running.current = abort
+    setView({ state: 'loading' })
+    read(token, abort.signal).then((next) => {
+      if (!abort.signal.aborted) setView(next)
+    })
+  }, [token])
+  useEffect(() => {
+    load()
+    return () => running.current?.abort()
+  }, [load])
+  useEffect(() => {
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) load()
+    }
+    window.addEventListener('pageshow', restored)
+    return () => window.removeEventListener('pageshow', restored)
+  }, [load])
+  const title = view.state === 'page' ? view.page.title : t('publish.public.unavailable')
+  useEffect(() => {
+    document.title = title
+  }, [title])
+
+  return (
+    <main className="pub">
+      {view.state === 'loading' && (
+        <div className="pub-page" role="status" aria-label={t('publish.public.loading')}>
+          <Skeleton width="55%" height="var(--space-8)" />
+          {['100%', '92%', '96%', '70%'].map((width) => (
+            <Skeleton key={width} width={width} />
+          ))}
+        </div>
+      )}
+      {view.state === 'page' && (
+        <article className="pub-page">
+          <header className="pub-head">
+            <Heading level={1} size="display">
+              {view.page.title}
+            </Heading>
+            <p className="pub-meta">{t('publish.public.updated', { date: f.date(view.page.updated_at) })}</p>
+          </header>
+          <Markdown text={view.page.content} look="document" headingShift={1} />
+        </article>
+      )}
+      {view.state === 'gone' && (
+        <EmptyState level={1} title={t('publish.public.unavailable')}>
+          {t('errors.publication_not_found')}
+        </EmptyState>
+      )}
+      {(view.state === 'busy' || view.state === 'error') && (
+        <EmptyState
+          level={1}
+          title={t('publish.public.failed')}
+          actions={<Button onClick={load}>{t('app.tryAgain')}</Button>}
+        >
+          {view.state === 'busy' ? t('errors.publication_rate_limited') : t('publish.public.failedHelp')}
+        </EmptyState>
+      )}
+      <footer className="pub-footer">{t('publish.public.footer')}</footer>
+    </main>
+  )
+}

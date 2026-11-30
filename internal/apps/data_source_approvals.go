@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/datasource"
 )
 
 type DataSourceApproval struct {
@@ -283,6 +284,23 @@ var sourceDecisions = map[string]sourceDecision{
 	"revoke":  {ApprovalApproved, ApprovalRevoked, audit.AppDataSourceRevoked},
 }
 
+func requireOperatorToApprove(ctx context.Context, q queryer, r sourceRow, verb string, admin int64) error {
+	if verb != "approve" {
+		return nil
+	}
+	if spec, ok := datasource.Lookup(r.kind); !ok || spec.Scope != datasource.ScopeOperator {
+		return nil
+	}
+	operator, err := auth.IsOperatorIn(ctx, q, admin)
+	if err != nil {
+		return err
+	}
+	if !operator {
+		return apierr.New(http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can approve this data source")
+	}
+	return nil
+}
+
 func (s *Service) decideDataSource(ctx context.Context, workspace, admin, id int64, verb string) (DataSourceApproval, error) {
 	d := sourceDecisions[verb]
 	var out DataSourceApproval
@@ -295,6 +313,9 @@ func (s *Service) decideDataSource(ctx context.Context, workspace, admin, id int
 			return errApprovalNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := requireOperatorToApprove(ctx, tx, r, verb, admin); err != nil {
 			return err
 		}
 		if r.status != d.from {
