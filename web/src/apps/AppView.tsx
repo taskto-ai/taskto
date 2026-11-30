@@ -72,8 +72,13 @@ export function AppView({
     let applied = 0
     const ask = () => ++asked
     const apply = (messages: unknown[], at: number) => {
+      const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
+      const kept = at < applied && current !== undefined ? structuredClone(current) : undefined
       const errors = processor.processMessagesWithErrors(messages)
       if (errors.length > 0) throw new Error(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
+      if (kept !== undefined) {
+        processor.processMessages([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: kept } }])
+      }
       applied = Math.max(applied, at)
       if (live) setSurface(processor.model.surfacesMap.get(surfaceId) ?? null)
     }

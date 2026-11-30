@@ -265,6 +265,52 @@ test('a slow poll cannot overwrite a newer action response', async () => {
   expect(document.body.textContent).not.toContain('9')
 })
 
+test('an older action answer keeps its record changes but not its data source values after a newer poll', async () => {
+  let release: (m: unknown[]) => void = () => {}
+  let poll: (m: unknown[]) => void = () => {}
+  const first = opening({ usage: { used_mb: 1 } })
+  const withButton = [
+    ...first.slice(0, 1),
+    {
+      version: 'v0.9',
+      updateComponents: {
+        surfaceId: surface,
+        components: [
+          { id: 'root', component: 'Column', children: ['used', 'note', 'go'] },
+          { id: 'used', component: 'Stat', label: 'Used', value: { path: '/_sources/usage/used_mb' } },
+          { id: 'note', component: 'Text', text: { path: '/note' } },
+          { id: 'go-text', component: 'Text', text: 'Refresh' },
+          { id: 'go', component: 'Button', child: 'go-text', action: { event: { name: 'refresh' } } },
+        ],
+      },
+    },
+    first[2],
+  ]
+  const sources = vi.fn(() => new Promise<unknown[]>((r) => (poll = r)))
+  const t: AppTransport = {
+    load: async () => withButton,
+    act: () => new Promise<unknown[]>((r) => (release = r)),
+    sources,
+  }
+  show(t)
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await pass(50)
+  await pass(60_000)
+  expect(sources).toHaveBeenCalledTimes(1)
+  poll([values({ usage: { _unavailable: true } })])
+  await settle()
+  expect(document.body.textContent).toContain('—')
+  release([
+    values({ usage: { used_mb: 9 } }),
+    { version: 'v0.9', updateDataModel: { surfaceId: surface, path: '/note', value: 'Saved' } },
+  ])
+  await settle()
+  expect(document.body.textContent).toContain('Saved')
+  expect(document.body.textContent).toContain('—')
+  expect(document.body.textContent).not.toContain('9')
+})
+
 test('a poll that never answers is given up on, and the next one is asked', async () => {
   const sources = vi.fn(() => new Promise<unknown[]>(() => {}))
   show({ load: async () => opening({ usage: { used_mb: 1 } }), act: async () => [], sources })
