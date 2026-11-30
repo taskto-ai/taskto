@@ -576,10 +576,10 @@ scenario('a bar between two panes is on the edge between them and a drag or an a
   const at = await bar.boundingBox()
   assert.ok(Math.abs(at.x - edge) <= 2, `the bar is at ${at.x}, the second pane starts at ${edge}`)
   assert.ok(at.height > 100, `the bar is ${at.height} high`)
-  const beside = await page.evaluate(
-    ({ x, y }) => document.elementFromPoint(x, y)?.closest('.desk-resizer') != null,
-    { x: at.x + at.width / 2 + 6, y: at.y + at.height / 2 },
-  )
+  const beside = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.desk-resizer') != null, {
+    x: at.x + at.width / 2 + 6,
+    y: at.y + at.height / 2,
+  })
   assert.ok(beside, 'a press 6 px beside the line reaches the bar, not the pane')
 
   await bar.focus()
