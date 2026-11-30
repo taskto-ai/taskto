@@ -31,10 +31,12 @@ import (
 	"taskto.ai/taskto/internal/mcpserver"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 )
@@ -54,6 +56,7 @@ type Options struct {
 	Tools            *agenttools.Service
 	CLIAccounts      *cliaccounts.Service
 	Dictation        *dictation.Service
+	Speech           *speech.Service
 	Integrations     *integrations.Service
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
@@ -127,7 +130,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			opts.WhiteboardsReady(whiteboards)
 		}
 	}
-	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.ForQuota(opts.Quota)}
+	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations})}
 	if opts.Integrations != nil {
 		platform.Payments = opts.Integrations
 	}
@@ -182,6 +185,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Dictation != nil {
 		opts.Dictation.Routes(mux, accounts, spaces)
 	}
+	if opts.Speech != nil {
+		opts.Speech.Routes(mux, accounts)
+	}
 	if opts.Integrations != nil {
 		opts.Integrations.Routes(mux, accounts, spaces)
 		opts.Integrations.HookRoutes(mux)
@@ -205,6 +211,10 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		return nil, err
 	}
 	mux.Handle("/", web)
+	if kb != nil && opts.Auth.Key != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).Routes(mux, accounts, spaces, web)
+	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil
 }

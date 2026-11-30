@@ -663,6 +663,15 @@
             "quota_mb": "a cota de armazenamento, em MB",
             "used_percent": "a parte da cota que foi usada"
           }
+        },
+        "conversations": {
+          "name": "as conversas de cada pessoa com o agente",
+          "outputs": {
+            "recent": "as 20 conversas atualizadas mais recentemente que não estão arquivadas, com seus títulos e horários",
+            "count_open": "quantas conversas a pessoa tem que não estão arquivadas",
+            "count_archived": "quantas conversas a pessoa tem que estão arquivadas",
+            "by_day": "as conversas que a pessoa criou em cada dia nos últimos 30 dias"
+          }
         }
       }
     },
@@ -1032,6 +1041,13 @@
     "skill_description_length": "A descrição de uma habilidade tem de 1 a {max} caracteres em uma linha.",
     "skill_body_length": "As instruções de uma habilidade são um texto de até {max_kib} KiB, e não vazio.",
     "too_many_skills": "Cabem no máximo {max} habilidades aqui: remova uma primeiro.",
+    "publication_not_found": "Este link não existe ou foi retirado.",
+    "publication_invalid": "Só é possível publicar um documento Markdown, e o título tem de 1 a {max} caracteres em uma linha.",
+    "publication_public_off": "Um administrador desativou os links públicos neste espaço de trabalho.",
+    "publication_no_public_url": "Este servidor não tem endereço público, então não é possível criar um link.",
+    "publication_too_large": "Este documento é grande demais para publicar: o limite é de {max} bytes.",
+    "publication_exists": "Este documento já está publicado.",
+    "publication_rate_limited": "Muitas requisições. Tente de novo em instantes.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
     "space_archived": "Este espaço está arquivado: é somente leitura.",
@@ -1147,6 +1163,7 @@
     "whiteboard_invalid": "Esse quadro branco não é válido.",
     "whiteboard_limit": "O quadro branco passou dos limites: 2000 formas, 64 KiB de texto ou 1 MiB.",
     "whiteboard_rate_limited": "Você está alterando o quadro branco rápido demais: espere um instante.",
+    "whiteboard_cursor_rate_limited": "Você está movendo o ponteiro rápido demais: espere um instante.",
     "live_closed": "O servidor está sendo desligado: tente de novo daqui a pouco.",
     "cli_permission_not_found": "Essa pergunta não está mais esperando: já foi respondida, expirou ou a vez dela terminou.",
     "browser_off": "O navegador do agente está desligado neste servidor.",
@@ -1252,6 +1269,18 @@
     "dictation_server_busy": "O servidor está transcrevendo ditados demais ao mesmo tempo: tente de novo daqui a pouco.",
     "dictation_failed": "O mecanismo de fala para texto falhou. O log do servidor tem os detalhes.",
     "dictation_timeout": "A transcrição demorou demais. Tente de novo, ou com uma gravação mais curta.",
+    "speech_name_invalid": "O modelo e a voz precisam ter de 1 a {max} caracteres imprimíveis.",
+    "speech_key_required": "Informe a chave de API de novo para enviá-la a outro host.",
+    "speech_off": "As respostas faladas estão desligadas neste espaço de trabalho.",
+    "speech_local_off": "A voz local deste servidor está desligada. Um administrador do espaço de trabalho pode escolher outro mecanismo nas Configurações.",
+    "speech_reply_not_found": "Não há texto dessa resposta para ler em voz alta.",
+    "speech_reply_too_long": "Essa resposta é longa demais para ler em voz alta.",
+    "speech_reply_changed": "A resposta mudou enquanto virava fala. Tente de novo.",
+    "speech_settings_changed": "As configurações de resposta falada mudaram enquanto a resposta virava fala. Tente de novo.",
+    "speech_busy": "Uma resposta já está sendo lida para você. Espere terminar.",
+    "speech_server_busy": "O servidor está transformando respostas demais em fala ao mesmo tempo. Tente de novo em instantes.",
+    "speech_failed": "O mecanismo de texto para fala falhou. O log do servidor tem os detalhes.",
+    "speech_timeout": "Gerar a fala demorou demais. Tente de novo.",
     "audio_invalid": "Não foi possível ler a gravação. Tente de novo.",
     "audio_too_long": "A gravação passa de {minutes} minutos.",
     "audio_empty": "A gravação está vazia.",
@@ -1934,7 +1963,8 @@
         "square": "Square"
       },
       "kind": {
-        "payments": "Pagamentos"
+        "payments": "Pagamentos",
+        "files": "Arquivos"
       },
       "mode": {
         "test": "Modo de teste",
@@ -1942,7 +1972,8 @@
       },
       "secret": {
         "api_key": "Chave secreta",
-        "webhook_secret": "Segredo de assinatura do webhook"
+        "webhook_secret": "Segredo de assinatura do webhook",
+        "client_secret": "Segredo do cliente"
       },
       "secretOf": {
         "square": {
@@ -1952,7 +1983,8 @@
       },
       "setting": {
         "environment": "Ambiente",
-        "location_id": "ID do local"
+        "location_id": "ID do local",
+        "client_id": "ID do cliente"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2290,6 +2322,7 @@
         "search_embeddings_changed": "Embeddings da busca alterados",
         "search_consent_changed": "Consentimento da busca alterado",
         "dictation_settings_changed": "Configurações de ditado alteradas",
+        "speech_settings_changed": "Configurações de resposta falada alteradas",
         "integration_created": "Integração conectada",
         "integration_updated": "Integração alterada",
         "integration_removed": "Integração removida",
@@ -2310,6 +2343,9 @@
         "skill_created": "Habilidade adicionada",
         "skill_updated": "Habilidade alterada",
         "skill_removed": "Habilidade removida",
+        "publication_created": "Documento publicado em um link",
+        "publication_updated": "Documento publicado atualizado",
+        "publication_revoked": "Link publicado revogado",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
         "server_update_requested": "Atualização pedida",
@@ -2333,7 +2369,8 @@
         "conversation": "Conversa",
         "app_integration_approval": "Aprovação de integração de app",
         "app_data_source_approval": "Aprovação de fonte de dados de app",
-        "skill": "Habilidade"
+        "skill": "Habilidade",
+        "publication": "Link publicado"
       },
       "details": {
         "account": "Conta",
@@ -2387,16 +2424,20 @@
         "mode": "Modo",
         "webhook_secret_set": "Segredo do webhook definido",
         "webhook_secret_changed": "Segredo do webhook alterado",
+        "client_secret_set": "Segredo do cliente definido",
+        "client_secret_changed": "Segredo do cliente alterado",
         "app_id": "Número do app",
         "integration_id": "Número da integração",
         "effect_id": "Número do pagamento",
         "event_id": "Número do evento",
         "space_allowed": "Espaço também permitido",
         "name": "Nome",
-        "space_id": "Número do espaço"
+        "space_id": "Número do espaço",
+        "access": "Quem pode abrir"
       },
       "values": {
         "storage_usage": "Uso do armazenamento",
+        "conversations": "Conversas recentes",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",
@@ -2429,6 +2470,7 @@
         "max_amount": "Valor máximo",
         "currencies": "Moedas",
         "webhook_secret": "Segredo do webhook",
+        "client_secret": "Segredo do cliente",
         "test": "Teste",
         "live": "Real",
         "space": "Espaço compartilhado",
@@ -2711,6 +2753,10 @@
   },
   "desk": {
     "tabs": "Abas",
+    "tabsButton_one": "Abas, {count} aberta",
+    "tabsButton_many": "Abas, {count} abertas",
+    "tabsButton_other": "Abas, {count} abertas",
+    "paneNumber": "Painel {n}",
     "closeTab": "Fechar {title}",
     "newTab": "Nova aba",
     "resize": "Redimensionar painéis",
@@ -3600,6 +3646,15 @@
     "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui.",
     "in": "{where} ·"
   },
+  "whiteboard": {
+    "presence": {
+      "label": "Pessoas neste quadro branco",
+      "here": "{name} está aqui",
+      "more": "mais {n}",
+      "overflow": "+{n}",
+      "someone": "Alguém"
+    }
+  },
   "ui": {
     "loading": "Carregando",
     "requiredMark": "*",
@@ -3646,6 +3701,8 @@
       "asLink": "Como link",
       "readOnly": "Somente leitura",
       "ringed": "Com anel",
+      "presence": "Pessoas em um quadro",
+      "cursors": "Ponteiros dos outros (o segundo está parado)",
       "sizes": "Tamanhos",
       "shapes": "Formas",
       "tones": "Tons",

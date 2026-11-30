@@ -64,6 +64,7 @@ const (
 	SearchEmbeddingsChanged  = "search_embeddings_changed"
 	SearchConsentChanged     = "search_consent_changed"
 	DictationSettingsChanged = "dictation_settings_changed"
+	SpeechSettingsChanged    = "speech_settings_changed"
 
 	IntegrationCreated        = "integration_created"
 	IntegrationUpdated        = "integration_updated"
@@ -89,6 +90,10 @@ const (
 	SkillCreated = "skill_created"
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
+
+	PublicationCreated = "publication_created"
+	PublicationUpdated = "publication_updated"
+	PublicationRevoked = "publication_revoked"
 )
 
 const (
@@ -104,4 +109,5 @@ const (
 	TargetAppDataSource  = "app_data_source_approval"
 	TargetConversation   = "conversation"
 	TargetSkill          = "skill"
+	TargetPublication    = "publication"
 )

@@ -1,7 +1,7 @@
 # Data sources
 
-An app can show data that is not its own records: first the viewer's storage use and quota, later
-other usage and monitors. Like the [integrations](integrations.md), the app only **declares** a
+An app can show data that is not its own records: the viewer's storage use and quota, their own
+recent conversations with the agent, later other usage and monitors. Like the [integrations](integrations.md), the app only **declares** a
 slot of a **kind** and which of the kind's values it reads; a workspace admin approves exactly that,
 by hash, before the app can be published.
 
@@ -45,6 +45,31 @@ Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
 `quota_bytes` (`0` for no quota), `used_mb` and `quota_mb` (rounded to a tenth, for a screen to show
 with its number format) and `used_percent` (not present without a quota). A person with no private
 space in the workspace has no values.
+
+## Conversations
+
+`conversations` reads the viewer's own conversations with the agent in the workspace, by the same
+rules as the conversations list: the viewer must own them, still be a member of the workspace and not
+be disabled. A conversation shared with the viewer by someone else is never in it, and there is no
+value that holds a message, a model, who it is shared with or its CLI permissions.
+
+- `recent`: a list of the 20 most recently updated conversations that are not archived, newest
+  first, each `{"id", "title", "updated_at", "created_at"}` (`id` a number, the others text; the
+  times are UTC timestamps as the conversations API gives them). A title is text the person wrote:
+  it is only ever shown as text.
+- `count_open` and `count_archived`: how many conversations the viewer has, not archived and
+  archived.
+- `by_day`: a series, in the shape of the declared chart series (`x` and `series`), of the
+  conversations created per UTC day over the last 30 days up to today (archived ones included), one
+  line with no label.
+
+A Table binds the list with `"items": {"path": "/_sources/<slot>/recent"}`. Its `columns` and `sort`
+name fields of that list, not of the app's collection, a column is not typed by a field of the app's
+records that has the same name, and the slot must declare that it reads `recent`. The rows are not
+records, so the Table takes no `open`. A Chart binds `/_sources/<slot>/by_day`.
+
+Only the values a slot reads are asked of the conversations, and they are read again each time they
+are released: nothing is kept between two requests.
 
 ## In the web app
 

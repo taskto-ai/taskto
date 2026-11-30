@@ -759,8 +759,8 @@ export type Integration = {
   display_name: string
   mode: string
   settings: Record<string, string>
-  max_amount_minor: number
-  currencies: string[]
+  max_amount_minor?: number
+  currencies?: string[]
   secrets: Record<string, string>
   webhook_url: string | null
   webhook_url_changed: boolean
@@ -910,6 +910,37 @@ export type ProvidersChoice = {
 export type ProvidersModelChoice = {
   id: string
   name: string
+}
+
+export type PublicPage = {
+  kind: string
+  title: string
+  content: string
+  updated_at: string
+}
+
+export type PublicationCreated = {
+  publication: PublishPublication
+  url: string
+}
+
+export type PublicationList = {
+  enabled: boolean
+  publications: PublishPublication[]
+}
+
+export type PublishPublication = {
+  id: number
+  space_id: number
+  kind: string
+  subject: string
+  title: string
+  access: string
+  token_hint: string
+  created_by: number | null
+  created_at: string
+  updated_at: string
+  views: number
 }
 
 export type RecordVersion = {
@@ -1168,4 +1199,9 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+}
+
+export type WorkspacePublications = {
+  public_links: string
+  publications: PublishPublication[]
 }

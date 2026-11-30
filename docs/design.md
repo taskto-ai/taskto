@@ -609,8 +609,9 @@ apps" shows the list. A run address of an app that isn't downloaded says so abov
 
 On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/`): one or more
 panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
-the single page as before; a screen that crosses the breakpoint asks every page's leave guard
-before the shell changes between the two, and keeps what it shows while a page holds unsaved work. The layout is the person's own, saved per workspace through
+one page at a time (see "Phone and tablet" below); a screen that crosses the breakpoint asks every
+page's leave guard before the shell changes between the two, and keeps what it shows while a page
+holds unsaved work. The layout is the person's own, saved per workspace through
 the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
 
 - **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow
@@ -651,6 +652,27 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 - **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
   on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
   widening their column; six panes fit the narrowest wide screen.
+- **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
+  again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
+  pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").
+  On a phone the button is in the phone bar at the inline end (the bar's `trailing` slot, filled
+  by a portal); on a tablet it is in a slim bar at the top of the main area. It opens a drawer
+  from the inline end that lists every tab, grouped under "Pane 1", "Pane 2" in reading order,
+  each with its section's icon, a close button (only on a tab whose pane has another, so a pane is
+  never emptied and closed here: the narrow desk never changes the splits or their sizes) and the
+  shown one marked `aria-current`. Choosing a tab, or closing the shown one, shuts the drawer
+  first and then asks the shown page's guard, because a guard's question is drawn inside its page,
+  and the page is `inert` while the drawer is open; closing a tab that isn't shown asks nothing,
+  since its page isn't mounted. The drawer is a modal dialog (`Drawer`'s `modal`: `role="dialog"`,
+  `aria-modal`, and every other child of `<body>` inert while it is open, the app bar too, so Tab
+  and Shift+Tab never reach a covered control). It shuts at once when the screen turns wide, before the
+  breakpoint's leave guard asks. Focus goes back to the Tabs button when the drawer
+  closes. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
+  of the tablet's `max-width: 56.25rem`: a `min-width: 56.2501rem` would match at 900px in Chromium,
+  which rounds lengths to 1/64 px. Only
+  `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
+  were. The pages are not kept mounted across the breakpoint: the guard's question is what
+  protects unsaved work there.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
   among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
   by drag and drop come after this first part.

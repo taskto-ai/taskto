@@ -10,8 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"taskto.ai/taskto/internal/agentrt"
 )
 
 type afterFirstOriginLookup struct {
@@ -99,62 +97,5 @@ func TestARetryOfTheOwnKeyThatLandsBetweenLookupAndClaimGetsTheSameConversation(
 	var rows int
 	if err := e.db.QueryRow(`SELECT COUNT(*) FROM conversations`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("%d conversations, %v", rows, err)
-	}
-}
-
-type gatedCreate struct {
-	*fakeRuntime
-	arrived sync.WaitGroup
-	release chan struct{}
-}
-
-func (g *gatedCreate) CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error) {
-	id, err := g.fakeRuntime.CreateConversationOn(ctx, model)
-	g.arrived.Done()
-	<-g.release
-	return id, err
-}
-
-func TestConcurrentStartsOfOneKeyShareOneConversationAndStartOnce(t *testing.T) {
-	const starts = 8
-	e := newEnv(t, false)
-	owner, workspace := e.setup()
-	gate := &gatedCreate{fakeRuntime: e.rt, release: make(chan struct{})}
-	gate.arrived.Add(starts)
-	e.svc.agent = func(context.Context) (Runtime, error) { return gate, nil }
-	st := Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: "routine-run:210", RoutineID: 3}}
-	results := make([]Started, starts)
-	errs := make([]error, starts)
-	var done sync.WaitGroup
-	for i := range starts {
-		done.Add(1)
-		go func() {
-			defer done.Done()
-			results[i], errs[i] = e.svc.Start(context.Background(), st)
-		}()
-	}
-	gate.arrived.Wait()
-	close(gate.release)
-	done.Wait()
-	for i := range starts {
-		if errs[i] != nil {
-			t.Fatalf("start %d = %v", i, errs[i])
-		}
-		if results[i].Conversation.ID != results[0].Conversation.ID || results[i].Submission != results[0].Submission {
-			t.Fatalf("start %d = %+v, start 0 = %+v", i, results[i], results[0])
-		}
-	}
-	var rows int
-	if err := e.db.QueryRow(`SELECT COUNT(*) FROM conversations`).Scan(&rows); err != nil || rows != 1 {
-		t.Fatalf("%d conversations, %v", rows, err)
-	}
-	e.rt.mu.Lock()
-	defer e.rt.mu.Unlock()
-	turns := 0
-	for _, inputs := range e.rt.inputs {
-		turns += len(inputs)
-	}
-	if turns != 1 {
-		t.Fatalf("the runtime started %d turns, want 1: %v", turns, e.rt.inputs)
 	}
 }

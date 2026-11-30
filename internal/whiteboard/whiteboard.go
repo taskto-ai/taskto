@@ -55,6 +55,7 @@ type Service struct {
 	hub     *live.Hub
 	checker *access.Checker
 	limit   *ratelimit.Limiter
+	cursors *ratelimit.Limiter
 	opts    Options
 
 	loadMu sync.Mutex
@@ -96,7 +97,7 @@ func New(db *sql.DB, kb *knowledge.Store, hub *live.Hub, checker *access.Checker
 		}
 	}
 	s := &Service{db: db, kb: kb, hub: hub, checker: checker, opts: opts, open: map[key]*board{},
-		limit: ratelimit.New(rateBatches, rateWindow, opts.Now)}
+		limit: ratelimit.New(rateBatches, rateWindow, opts.Now), cursors: ratelimit.New(cursorRate, cursorWindow, opts.Now)}
 	kb.OnCommit(s.committed)
 	return s
 }

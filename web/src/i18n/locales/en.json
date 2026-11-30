@@ -658,6 +658,15 @@
             "quota_mb": "the storage quota, in MB",
             "used_percent": "the share of the quota used"
           }
+        },
+        "conversations": {
+          "name": "each person’s own conversations with the agent",
+          "outputs": {
+            "recent": "the 20 most recently updated conversations that are not archived, with their titles and times",
+            "count_open": "how many conversations they have that are not archived",
+            "count_archived": "how many conversations they have that are archived",
+            "by_day": "the conversations they created each day in the last 30 days"
+          }
         }
       }
     },
@@ -1025,6 +1034,13 @@
     "skill_description_length": "A skill's description is 1 to {max} characters on one line.",
     "skill_body_length": "A skill's instructions are text of up to {max_kib} KiB, and not empty.",
     "too_many_skills": "At most {max} skills fit here: remove one first.",
+    "publication_not_found": "This link doesn't exist or has been withdrawn.",
+    "publication_invalid": "Only a Markdown document can be published, and its title is 1 to {max} characters on one line.",
+    "publication_public_off": "An admin has turned public links off for this workspace.",
+    "publication_no_public_url": "This server has no public address, so a link can't be made.",
+    "publication_too_large": "This document is too large to publish: the limit is {max} bytes.",
+    "publication_exists": "This document is already published.",
+    "publication_rate_limited": "Too many requests. Try again in a moment.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
     "space_archived": "This space is archived: it is read-only.",
@@ -1140,6 +1156,7 @@
     "whiteboard_invalid": "That whiteboard isn't valid.",
     "whiteboard_limit": "The whiteboard is over its limits: 2000 shapes, 64 KiB of text or 1 MiB.",
     "whiteboard_rate_limited": "You are changing the whiteboard too fast: wait a moment.",
+    "whiteboard_cursor_rate_limited": "You are moving your pointer too fast: wait a moment.",
     "live_closed": "The server is shutting down: try again in a moment.",
     "cli_permission_not_found": "That question isn't waiting any more: it was answered, timed out, or its turn ended.",
     "browser_off": "The agent browser is off on this server.",
@@ -1245,6 +1262,18 @@
     "dictation_server_busy": "The server is transcribing too many dictations at once: try again in a moment.",
     "dictation_failed": "The speech-to-text engine failed. The server's log has the details.",
     "dictation_timeout": "The transcription took too long. Try again, or with a shorter recording.",
+    "speech_name_invalid": "The model and the voice need 1 to {max} printable characters.",
+    "speech_key_required": "Enter the API key again to send it to another host.",
+    "speech_off": "Spoken replies are off in this workspace.",
+    "speech_local_off": "This server's local voice is off. A workspace admin can choose another engine in Settings.",
+    "speech_reply_not_found": "There is no text of that reply to read aloud.",
+    "speech_reply_too_long": "That reply is too long to read aloud.",
+    "speech_reply_changed": "The reply changed while it was being made into speech. Try again.",
+    "speech_settings_changed": "The spoken-reply settings changed while the reply was being made into speech. Try again.",
+    "speech_busy": "A reply is already being read to you. Wait for it to finish.",
+    "speech_server_busy": "The server is making too many replies into speech at once. Try again in a moment.",
+    "speech_failed": "The text-to-speech engine failed. The server's log has the details.",
+    "speech_timeout": "Making the speech took too long. Try again.",
     "audio_invalid": "The recording couldn't be read. Try again.",
     "audio_too_long": "The recording is longer than {minutes} minutes.",
     "audio_empty": "The recording is empty.",
@@ -1925,7 +1954,8 @@
         "square": "Square"
       },
       "kind": {
-        "payments": "Payments"
+        "payments": "Payments",
+        "files": "Files"
       },
       "mode": {
         "test": "Test mode",
@@ -1933,7 +1963,8 @@
       },
       "secret": {
         "api_key": "Secret key",
-        "webhook_secret": "Webhook signing secret"
+        "webhook_secret": "Webhook signing secret",
+        "client_secret": "Client secret"
       },
       "secretOf": {
         "square": {
@@ -1943,7 +1974,8 @@
       },
       "setting": {
         "environment": "Environment",
-        "location_id": "Location ID"
+        "location_id": "Location ID",
+        "client_id": "Client ID"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2273,6 +2305,7 @@
         "search_embeddings_changed": "Search embeddings changed",
         "search_consent_changed": "Search consent changed",
         "dictation_settings_changed": "Dictation settings changed",
+        "speech_settings_changed": "Spoken-reply settings changed",
         "integration_created": "Integration connected",
         "integration_updated": "Integration changed",
         "integration_removed": "Integration removed",
@@ -2293,6 +2326,9 @@
         "skill_created": "Skill added",
         "skill_updated": "Skill changed",
         "skill_removed": "Skill removed",
+        "publication_created": "Document published to a link",
+        "publication_updated": "Published document updated",
+        "publication_revoked": "Published link revoked",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
@@ -2316,7 +2352,8 @@
         "integration": "Integration",
         "app_integration_approval": "App integration approval",
         "app_data_source_approval": "App data source approval",
-        "skill": "Skill"
+        "skill": "Skill",
+        "publication": "Published link"
       },
       "details": {
         "account": "Account",
@@ -2370,16 +2407,20 @@
         "mode": "Mode",
         "webhook_secret_set": "Webhook secret set",
         "webhook_secret_changed": "Webhook secret changed",
+        "client_secret_set": "Client secret set",
+        "client_secret_changed": "Client secret changed",
         "app_id": "App number",
         "integration_id": "Integration number",
         "effect_id": "Payment number",
         "event_id": "Event number",
         "space_allowed": "Space allowed too",
         "name": "Name",
-        "space_id": "Space number"
+        "space_id": "Space number",
+        "access": "Who can open it"
       },
       "values": {
         "storage_usage": "Storage use",
+        "conversations": "Recent conversations",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",
@@ -2412,6 +2453,7 @@
         "max_amount": "Amount ceiling",
         "currencies": "Currencies",
         "webhook_secret": "Webhook secret",
+        "client_secret": "Client secret",
         "test": "Test",
         "live": "Live",
         "space": "Shared space",
@@ -2693,6 +2735,9 @@
   },
   "desk": {
     "tabs": "Tabs",
+    "tabsButton_one": "Tabs, {count} open",
+    "tabsButton_other": "Tabs, {count} open",
+    "paneNumber": "Pane {n}",
     "closeTab": "Close {title}",
     "newTab": "New tab",
     "resize": "Resize panes",
@@ -3571,6 +3616,15 @@
     "noneHelp": "When a card is assigned to you, a comment mentions you or an app needs you, it shows here.",
     "in": "{where} ·"
   },
+  "whiteboard": {
+    "presence": {
+      "label": "People on this whiteboard",
+      "here": "{name} is here",
+      "more": "{n} more",
+      "overflow": "+{n}",
+      "someone": "Someone"
+    }
+  },
   "ui": {
     "loading": "Loading",
     "requiredMark": "*",
@@ -3617,6 +3671,8 @@
       "asLink": "As a link",
       "readOnly": "Read-only",
       "ringed": "Ringed",
+      "presence": "People on a board",
+      "cursors": "Pointers of others (the second one is idle)",
       "sizes": "Sizes",
       "shapes": "Shapes",
       "tones": "Tones",

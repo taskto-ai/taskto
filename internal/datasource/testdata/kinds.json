@@ -1,4 +1,10 @@
 {
+  "conversations": [
+    "by_day",
+    "count_archived",
+    "count_open",
+    "recent"
+  ],
   "storage_usage": [
     "quota_bytes",
     "quota_mb",

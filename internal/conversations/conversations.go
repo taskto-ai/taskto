@@ -66,6 +66,8 @@ type Service struct {
 	modelHolds map[int64]*modelHold
 	guards     map[int64]*guard
 
+	originGuards map[string]*originGuard
+
 	readyWait   time.Duration
 	modelWait   time.Duration
 	admitLimit  time.Duration
@@ -87,7 +89,7 @@ type Service struct {
 func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
-		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{},
+		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, originGuards: map[string]*originGuard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16,
 	}
@@ -272,6 +274,60 @@ func (s *Service) list(ctx context.Context, workspace, user int64, archived, sha
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+const maxRecent = 100
+
+func (s *Service) Recent(ctx context.Context, workspace, user int64, limit int) ([]Conversation, error) {
+	limit = min(limit, maxRecent)
+	if limit < 1 {
+		return []Conversation{}, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
+		WHERE `+reachWhere+` AND c.owner_id = ?1 AND c.archived_at IS NULL
+		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3`, user, workspace, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Conversation{}
+	for rows.Next() {
+		c, err := scanReach(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) Counts(ctx context.Context, workspace, user int64, since time.Time) (open, archived int, byDay map[string]int, err error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(c.archived_at IS NULL), 0), coalesce(sum(c.archived_at IS NOT NULL), 0)
+		`+reachFrom+` WHERE `+reachWhere+` AND c.owner_id = ?1`, user, workspace).Scan(&open, &archived); err != nil {
+		return 0, 0, nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT substr(c.created_at, 1, 10), count(*)
+		`+reachFrom+` WHERE `+reachWhere+` AND c.owner_id = ?1 AND c.created_at >= ?3
+		GROUP BY 1`, user, workspace, since.UTC().Format("2006-01-02"))
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	defer rows.Close()
+	byDay = map[string]int{}
+	for rows.Next() {
+		var day string
+		var n int
+		if err := rows.Scan(&day, &n); err != nil {
+			return 0, 0, nil, err
+		}
+		byDay[day] = n
+	}
+	return open, archived, byDay, rows.Err()
 }
 
 func (s *Service) insert(ctx context.Context, workspace, user, agentID int64, title string) (Conversation, error) {

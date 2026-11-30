@@ -376,7 +376,7 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if len(d.Series) > 0 {
 		uses2 = append(uses2, "series")
 	}
-	scope := &screenScope{actions: d.Actions, collection: out.Collection, screens: screens, copied: d.copied}
+	scope := &screenScope{actions: d.Actions, collection: out.Collection, screens: screens, sources: d.DataSources, copied: d.copied}
 	var requires []string
 	if len(d.Screens) > 0 {
 		if len(d.Components) > 0 {

@@ -25,7 +25,21 @@ var (
 		"this webhook secret is already used by another integration")
 	errBadCeiling = apierr.New(http.StatusBadRequest, apierr.CodeIntegrationLimitInvalid,
 		"max_amount_minor must be a whole number from 1 to the largest the server allows", apierr.Params{"max": MaxAmountMinor})
+	errNoLimits = apierr.New(http.StatusBadRequest, apierr.CodeIntegrationLimitInvalid,
+		"this provider moves no money: it has no amount limits")
 )
+
+const (
+	noMoneyCeiling  = 1
+	noMoneyCurrency = "XXX"
+)
+
+func checkOAuthEndpoints(p Provider, settings map[string]string) error {
+	if o, ok := p.(OAuthProvider); ok && !oauthEndpointsOwned(o, settings) {
+		return errUnknownProvider
+	}
+	return nil
+}
 
 func checkName(name string) error {
 	if len(name) > maxNameLen || !nameRe.MatchString(name) {
@@ -99,12 +113,12 @@ func newDraft(req createRequest) (draft, error) {
 			}
 		}
 	}
-	if err := checkCeiling(req.MaxAmountMinor); err != nil {
+	if err := checkOAuthEndpoints(p, settings); err != nil {
 		return draft{}, err
 	}
-	currencies, ok := normalizeCurrencies(req.Currencies)
-	if !ok {
-		return draft{}, errBadCurrencies
+	maxAmount, currencies, err := newLimits(p, req.MaxAmountMinor, req.Currencies)
+	if err != nil {
+		return draft{}, err
 	}
 	mode := p.Mode(settings, req.Secrets[SecretAPIKey])
 	if mode == "" {
@@ -112,6 +126,23 @@ func newDraft(req createRequest) (draft, error) {
 	}
 	return draft{
 		provider: p, name: req.Name, displayName: display, settings: settings, secrets: req.Secrets,
-		maxAmount: req.MaxAmountMinor, currencies: currencies, mode: mode,
+		maxAmount: maxAmount, currencies: currencies, mode: mode,
 	}, nil
+}
+
+func newLimits(p Provider, ceiling int64, currencies []string) (int64, []string, error) {
+	if !pays(p) {
+		if ceiling != 0 || len(currencies) != 0 {
+			return 0, nil, errNoLimits
+		}
+		return noMoneyCeiling, []string{noMoneyCurrency}, nil
+	}
+	if err := checkCeiling(ceiling); err != nil {
+		return 0, nil, err
+	}
+	list, ok := normalizeCurrencies(currencies)
+	if !ok {
+		return 0, nil, errBadCurrencies
+	}
+	return ceiling, list, nil
 }

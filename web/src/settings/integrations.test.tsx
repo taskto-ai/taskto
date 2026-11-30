@@ -116,6 +116,80 @@ test('an integration is listed by what it is, with its secrets only said to be s
   expect(screen.getByText(/Webhooks unavailable: set the server/)).toBeTruthy()
 })
 
+const filesProvider: IntegrationRegistry['providers'][number] = {
+  id: 'files_test',
+  kinds: ['files'],
+  secrets: [{ name: 'client_secret', required: true }],
+  settings: [{ name: 'client_id', options: [], required: true }],
+}
+
+const drive: Integration = {
+  id: 9,
+  provider: 'files_test',
+  kind: 'files',
+  name: 'drive',
+  display_name: 'Drive',
+  mode: 'live',
+  settings: { client_id: 'client-id-for-the-list' },
+  secrets: { client_secret: 'set' },
+  webhook_url: null,
+  webhook_url_changed: false,
+  disabled: false,
+  disabled_at: null,
+  spaces: [],
+  approval_spaces: [],
+  other_spaces: 0,
+  created_at: '2026-11-24T10:00:00.000Z',
+  updated_at: '2026-11-24T10:00:00.000Z',
+  last_event_at: null,
+}
+
+const withFiles = () => registry({ providers: [...registry().providers, filesProvider] })
+
+test('an OAuth client is listed by its client secret only: no limits, no webhook address, no polling', async () => {
+  fakeFetch(routes([drive], withFiles()))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  const row = await findRow('Drive')
+  expect(within(row).getByText(/files_test · Files · Live mode: real money/)).toBeTruthy()
+  expect(within(row).getByText('Client secret set')).toBeTruthy()
+  expect(within(row).queryByText(/per payment/)).toBeNull()
+  expect(within(row).queryByText(/webhooks are unavailable/)).toBeNull()
+  expect(within(row).queryByText(/Webhook address/)).toBeNull()
+})
+
+test('the form of a provider that moves no money has no limits, and sends none', async () => {
+  const calls = fakeFetch({
+    ...routes([], withFiles()),
+    'POST /api/workspaces/1/integrations': { status: 201, body: drive },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  expect(within(form).getByLabelText('Largest amount of one payment')).toBeTruthy()
+  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'files_test' } })
+  expect(within(form).queryByLabelText('Largest amount of one payment')).toBeNull()
+  expect(within(form).queryByRole('checkbox', { name: 'EUR' })).toBeNull()
+  fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'drive' } })
+  const id = `${'1234-'.repeat(20)}.apps.files.test`
+  const clientId = within(form).getByLabelText('Client ID') as HTMLInputElement
+  expect(clientId.maxLength).toBe(128)
+  fireEvent.change(clientId, { target: { value: id } })
+  fireEvent.change(within(form).getByLabelText('Client secret'), {
+    target: { value: 'fake-client-secret-for-the-form' },
+  })
+  const add = within(dialogOf(form)).getByRole('button', { name: 'Add' }) as HTMLButtonElement
+  expect(add.disabled).toBe(false)
+  fireEvent.click(add)
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/1/integrations')).toHaveLength(1))
+  expect(sent(calls, 'POST', '/api/workspaces/1/integrations')[0]).toEqual({
+    provider: 'files_test',
+    name: 'drive',
+    display_name: '',
+    settings: { client_id: id },
+    secrets: { client_secret: 'fake-client-secret-for-the-form' },
+  })
+})
+
 test('an amount is written with the server’s decimals, not the browser’s', async () => {
   fakeFetch(routes([{ ...shop, currencies: ['COP'], max_amount_minor: 500000 }]))
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
