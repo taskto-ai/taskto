@@ -525,6 +525,30 @@ func (l *lostRealAnswer) Submit(ctx context.Context, conversation int64, in agen
 	return submission, err
 }
 
+type gatedRealCreate struct {
+	Runtime
+	inside  atomic.Int64
+	release chan struct{}
+	once    sync.Once
+}
+
+func newGatedRealCreate(rt Runtime) *gatedRealCreate {
+	return &gatedRealCreate{Runtime: rt, release: make(chan struct{})}
+}
+
+func (g *gatedRealCreate) open() { g.once.Do(func() { close(g.release) }) }
+
+func (g *gatedRealCreate) CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error) {
+	g.inside.Add(1)
+	defer g.inside.Add(-1)
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	return g.Runtime.CreateConversationOn(ctx, model)
+}
+
 func realServerStart(t *testing.T, key string) (*env, *realAgent, Start) {
 	t.Helper()
 	a := startRealAgentAt(t, "before-write")
@@ -596,6 +620,9 @@ func TestRealAgentARetryAfterALostAnswerFindsTheSubmissionTheRuntimeMade(t *test
 func TestRealAgentConcurrentStartsOfOneKeyLeaveOneConversationWithOneTurn(t *testing.T) {
 	const starts = 8
 	e, a, st := realServerStart(t, "routine-run:303")
+	gate := newGatedRealCreate(Client(a.client))
+	t.Cleanup(gate.open)
+	e.svc.agent = func(context.Context) (Runtime, error) { return gate, nil }
 	begin := make(chan struct{})
 	results := make([]startResult, starts)
 	var done sync.WaitGroup
@@ -609,6 +636,10 @@ func TestRealAgentConcurrentStartsOfOneKeyLeaveOneConversationWithOneTurn(t *tes
 		}()
 	}
 	close(begin)
+	waitFor(t, "every start to be held at the runtime's creation or at the key's lock", func() bool {
+		return int(gate.inside.Load())+max(e.usersOfKey(st.Origin.Key)-1, 0) == starts
+	})
+	gate.open()
 	done.Wait()
 	for i, r := range results {
 		if r.err != nil {
