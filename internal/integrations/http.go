@@ -40,6 +40,8 @@ type Service struct {
 	afterCall       func() error
 	beforeSettle    func(objectID string)
 	beforeCall      func()
+	afterRefresh    func()
+	connLocks       connectionLocks
 
 	now            func() time.Time
 	hookIP, hookID *ratelimit.Limiter

@@ -1,0 +1,26 @@
+@layer screens {
+  .ui-schedules {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .ui-schedules-title {
+    margin: 0;
+  }
+
+  .ui-schedules-note {
+    margin: 0;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-schedule-line {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-schedule-line[data-tone="danger"] {
+    color: var(--color-danger);
+    font-weight: 500;
+  }
+}

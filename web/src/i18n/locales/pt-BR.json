@@ -141,6 +141,53 @@
       },
       "paymentLinkNoAmount": "Valor vindo do registro"
     },
+    "schedules": {
+      "title": "Roda sozinho",
+      "intro": "O que este app faz sozinho, num calendário. Quem pode publicá-lo pode pausar e retomar cada um.",
+      "list": "Agendamentos",
+      "next": "Próxima execução: {when}",
+      "last": "Última execução: {when}",
+      "never": "Ainda não rodou.",
+      "paused": "Pausado",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "pauseNamed": "Pausar o agendamento: {when}",
+      "resumeNamed": "Retomar o agendamento: {when}",
+      "resumeTitle": "Retomar este agendamento?",
+      "resumeNote": "A partir de agora ele roda como você, e só com o que você pode fazer. Se você perder o acesso ao app, ele para.",
+      "runner": "Roda como {name}",
+      "action": "Executa a ação “{action}”.",
+      "error": {
+        "access": "A última execução não aconteceu: quem a executa não pode mais adicionar registros aqui. Retome para executá-la como você.",
+        "invalid": "A última execução não conseguiu adicionar o registro: ele não cumpre as regras do app.",
+        "full": "A última execução não conseguiu adicionar o registro: o app está cheio.",
+        "limit": "Não foi planejado: quem o executa já tem agendamentos demais.",
+        "unknown": "A última execução falhou."
+      }
+    },
+    "schedule": {
+      "days": {
+        "mon": "segundas-feiras",
+        "tue": "terças-feiras",
+        "wed": "quartas-feiras",
+        "thu": "quintas-feiras",
+        "fri": "sextas-feiras",
+        "sat": "sábados",
+        "sun": "domingos"
+      },
+      "weekdays": "em dias úteis",
+      "onDays": "em {days}",
+      "everyDayAt": "Todos os dias às {time} ({zone})",
+      "weekdaysAt": "Todos os dias úteis às {time} ({zone})",
+      "daysAt": "Em {days}, às {time} ({zone})",
+      "everyHours_one": "A cada hora ({zone})",
+      "everyHours_other": "A cada {count} horas ({zone})",
+      "everyHours_many": "A cada {count} horas ({zone})",
+      "everyMinutes_one": "A cada minuto ({zone})",
+      "everyMinutes_other": "A cada {count} minutos ({zone})",
+      "everyMinutes_many": "A cada {count} minutos ({zone})",
+      "every": "{every}, {days}"
+    },
     "roles": {
       "open": "Papéis",
       "openNamed": "Papéis de {name}",
@@ -316,7 +363,10 @@
           "boardUnset": "um quadro que ainda não foi escolhido",
           "spaceHidden": "um espaço que você não vê",
           "spaceUnset": "um espaço que ainda não foi escolhido"
-        }
+        },
+        "scheduleIntro": "Ele também roda sozinho, sem ninguém apertar um botão:",
+        "schedule": "{when}: executa a ação “{action}”.",
+        "scheduleRunner": "Essas execuções acontecem como a pessoa que o publica, e só com o que ela pode fazer. Se ela perder o acesso, elas param."
       },
       "rule": {
         "eq": "{field} é {value}",
@@ -1152,6 +1202,8 @@
     "provider_model_invalid": "Cada ID de modelo precisa ter de 1 a {max} caracteres imprimíveis.",
     "too_many_providers": "Você pode ter no máximo {max} contas de provedor aqui: remova uma antes.",
     "integration_not_found": "Integração não encontrada.",
+    "integration_connection_not_found": "Esta conexão não existe.",
+    "integration_connection_expired": "O provedor não aceita mais esta conexão: conecte a conta de novo.",
     "integration_name_invalid": "O nome precisa ter de 1 a {max} caracteres: letras minúsculas, dígitos, '.', '_' ou '-', começando com letra ou dígito.",
     "integration_name_taken": "Já existe uma integração com esse nome.",
     "integration_display_name_invalid": "O nome de exibição pode ter até {max} caracteres imprimíveis.",
@@ -1327,6 +1379,7 @@
     "app_icon_label": "O ícone “{component}” está em um botão ou gatilho que só mostra ícones, então precisa de um nome: dê a ele um rótulo de acessibilidade.",
     "app_not_published": "Este app ainda não foi publicado: ele poderá ser aberto quando alguém com permissão para publicá-lo o fizer.",
     "app_release_not_found": "Essa versão do app não existe.",
+    "app_schedule_not_found": "Esse agendamento não está na versão publicada do app.",
     "app_release_outdated": "Esta tela é de uma versão antiga do app (versão {release}; a no ar é a {live}). Recarregue o app para continuar.",
     "app_release_incompatible": "Os dados do app não cabem nessa versão, então ele não pode voltar a ela. Campos que não cabem: {fields}.",
     "app_release_already_live": "Essa versão já é a que está no ar.",
@@ -2409,6 +2462,7 @@
         "webhook_secret_set": "Segredo do webhook definido",
         "webhook_secret_changed": "Segredo do webhook alterado",
         "client_secret_set": "Segredo do cliente definido",
+        "connections_removed": "Conexões removidas",
         "client_secret_changed": "Segredo do cliente alterado",
         "app_id": "Número do app",
         "integration_id": "Número da integração",

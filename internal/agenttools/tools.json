@@ -1256,7 +1256,7 @@
             "definition_version": {
               "type": "integer",
               "minimum": 1,
-              "description": "the version of the definition's format; leave it out for the current one, 3. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect"
+              "description": "the version of the definition's format; leave it out for the current one, 4. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules"
             },
             "requires": {
               "type": "array",
@@ -1651,6 +1651,64 @@
                   }
                 },
                 "required": ["name", "date", "title"],
+                "additionalProperties": false
+              }
+            },
+            "schedules": {
+              "type": "object",
+              "description": "what the app does on its own, on a calendar (version 4 of the format), by name (a lowercase letter, then lowercase letters, digits or _; at most 5). Each runs one of the app's insert actions with fixed values, as the person who publishes the release and only with what that person may do; people who may publish can pause and resume it later without a new release. \"every weekday at 9\" is days mon,tue,wed,thu,fri, at \"09:00\", in the user's own time_zone. The record it inserts must pass the collection's checks",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "the name of one of the app's insert actions"
+                  },
+                  "calendar": {
+                    "type": "object",
+                    "description": "either at (a time of day) or every_minutes (an interval), never both or neither",
+                    "properties": {
+                      "days": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                        },
+                        "description": "the days it runs; leave it out for every day"
+                      },
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "the time of day, HH:MM on a 24-hour clock, in time_zone"
+                      },
+                      "every_minutes": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 1440,
+                        "description": "an interval of at least an hour, counted from midnight in time_zone"
+                      },
+                      "time_zone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "an IANA time zone such as Europe/Lisbon, always named: use the user's own"
+                      }
+                    },
+                    "required": ["time_zone"],
+                    "additionalProperties": false
+                  },
+                  "values": {
+                    "type": "object",
+                    "description": "the value of each field the run sets, by field name, of the field's type; never a photo, signature or location, which only a person can capture"
+                  },
+                  "today_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "date fields that get the day of the run in the calendar's time zone; a field is here or in values, never both"
+                  }
+                },
+                "required": ["action", "calendar"],
                 "additionalProperties": false
               }
             },
@@ -1830,7 +1888,7 @@
             "definition_version": {
               "type": "integer",
               "minimum": 1,
-              "description": "the version of the definition's format; leave it out for the current one, 3. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect"
+              "description": "the version of the definition's format; leave it out for the current one, 4. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules"
             },
             "requires": {
               "type": "array",
@@ -2225,6 +2283,64 @@
                   }
                 },
                 "required": ["name", "date", "title"],
+                "additionalProperties": false
+              }
+            },
+            "schedules": {
+              "type": "object",
+              "description": "what the app does on its own, on a calendar (version 4 of the format), by name (a lowercase letter, then lowercase letters, digits or _; at most 5). Each runs one of the app's insert actions with fixed values, as the person who publishes the release and only with what that person may do; people who may publish can pause and resume it later without a new release. \"every weekday at 9\" is days mon,tue,wed,thu,fri, at \"09:00\", in the user's own time_zone. The record it inserts must pass the collection's checks",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "the name of one of the app's insert actions"
+                  },
+                  "calendar": {
+                    "type": "object",
+                    "description": "either at (a time of day) or every_minutes (an interval), never both or neither",
+                    "properties": {
+                      "days": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                        },
+                        "description": "the days it runs; leave it out for every day"
+                      },
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "the time of day, HH:MM on a 24-hour clock, in time_zone"
+                      },
+                      "every_minutes": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 1440,
+                        "description": "an interval of at least an hour, counted from midnight in time_zone"
+                      },
+                      "time_zone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "an IANA time zone such as Europe/Lisbon, always named: use the user's own"
+                      }
+                    },
+                    "required": ["time_zone"],
+                    "additionalProperties": false
+                  },
+                  "values": {
+                    "type": "object",
+                    "description": "the value of each field the run sets, by field name, of the field's type; never a photo, signature or location, which only a person can capture"
+                  },
+                  "today_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "date fields that get the day of the run in the calendar's time zone; a field is here or in values, never both"
+                  }
+                },
+                "required": ["action", "calendar"],
                 "additionalProperties": false
               }
             },

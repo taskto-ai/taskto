@@ -70,6 +70,26 @@ test('an app with effects lists each, and doesn’t say it reaches nothing else'
   expect(screen.queryByText(NOTHING_ELSE)).toBeNull()
 })
 
+test('a draft’s schedules are told as what runs on its own, as the person who publishes', () => {
+  const draft = inspections()
+  draft.schedules = {
+    morning: {
+      action: 'submit_inspection',
+      calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '09:00', time_zone: 'Europe/Lisbon' },
+    },
+  }
+  panel(draft)
+  expect(screen.getByText('It also runs on its own, with nobody pressing a button:')).toBeTruthy()
+  expect(screen.getByText('Every weekday at 09:00 (Lisbon): runs the “submit_inspection” action.')).toBeTruthy()
+  expect(screen.getByText(/These runs happen as the person who publishes it/)).toBeTruthy()
+})
+
+test('a draft with no schedules says nothing of running on its own', () => {
+  panel(inspections())
+  expect(screen.queryByText(/runs on its own/)).toBeNull()
+  expect(screen.queryByText(/These runs happen as/)).toBeNull()
+})
+
 test('a target the person can’t read is a space or board they can’t see', () => {
   panel(inspections(), [{ space_id: 7, board_id: 12 }])
   expect(screen.getByText('Creates a card on a board you can’t see, only when result is “fail”.')).toBeTruthy()

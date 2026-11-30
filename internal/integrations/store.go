@@ -476,7 +476,7 @@ func changedField(secret string) string {
 	return FieldProviderSecret
 }
 
-func updatedDetails(p Provider, provider, mode string, fields []string, changed map[string]bool) audit.Details {
+func updatedDetails(p Provider, provider, mode string, fields []string, changed map[string]bool, dropped int64) audit.Details {
 	details := audit.Details{"provider": provider, "mode": mode, "fields": fields}
 	if declaresSecret(p, SecretAPIKey) {
 		details["api_key_changed"] = changed[SecretAPIKey]
@@ -486,6 +486,7 @@ func updatedDetails(p Provider, provider, mode string, fields []string, changed 
 	}
 	if declaresSecret(p, SecretClientSecret) {
 		details["client_secret_changed"] = changed[SecretClientSecret]
+		details["connections_removed"] = dropped
 	}
 	return details
 }
@@ -616,6 +617,12 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 		}
+		var dropped int64
+		if oauth, ok := p.(OAuthProvider); ok && clientChanged(oauth, old.Settings, n.Settings, c.secrets) {
+			if dropped, err = s.dropConnections(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		fields := audit.Changed(changed)
 		if len(fields) > 0 {
 			settings, err := json.Marshal(n.Settings)
@@ -632,7 +639,7 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.IntegrationUpdated,
-				TargetType: audit.TargetIntegration, Target: id, Details: updatedDetails(p, old.Provider, n.Mode, fields, changed)}); err != nil {
+				TargetType: audit.TargetIntegration, Target: id, Details: updatedDetails(p, old.Provider, n.Mode, fields, changed, dropped)}); err != nil {
 				return err
 			}
 		}

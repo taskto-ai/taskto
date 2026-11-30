@@ -26,6 +26,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } from './AppIntegrations'
 import { useIsAdmin } from './admin'
 import { effectLines } from './effectLines'
+import { scheduleLines } from './scheduleLines'
 
 export function appError(e: unknown, name?: string): string {
   if (e instanceof ApiError) {
@@ -173,6 +174,7 @@ function Capabilities({ app }: { app: App }) {
   const kinds = new Set(Object.values(app.draft?.actions ?? {}).map((a) => a.kind))
   const changes = (Object.keys(CHANGES) as AppActionKind[]).filter((k) => kinds.has(k))
   const effects = effectLines(app, app.draft, f)
+  const schedules = scheduleLines(app.draft.schedules, f)
   return (
     <>
       {fields.length > 0 && (
@@ -205,6 +207,17 @@ function Capabilities({ app }: { app: App }) {
         </>
       ) : (
         <p className="apps-note">{t('apps.builder.can.nothingElse')}</p>
+      )}
+      {schedules.length > 0 && (
+        <>
+          <p>{t('apps.builder.can.scheduleIntro')}</p>
+          <ul className="apps-list">
+            {schedules.map(({ name, line }) => (
+              <li key={name}>{line}</li>
+            ))}
+          </ul>
+          <p className="apps-note">{t('apps.builder.can.scheduleRunner')}</p>
+        </>
       )}
     </>
   )
