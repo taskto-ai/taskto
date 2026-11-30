@@ -3,7 +3,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, api, type Me, type ProviderAccount } from '../api'
+import { ApiError, api, type Me, type ProviderAccount, type Workspace } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
@@ -39,17 +40,8 @@ const refused = { status: 403, body: { error: 'only admins', code: 'admin_only' 
 
 const reads = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path === '/api/me')
 
-function Holder({
-  first,
-  onMe,
-  publish,
-}: {
-  first: Me
-  onMe?: (me: Me) => void
-  publish?: { current: (me: Me) => void }
-}) {
+function Holder({ first, onMe }: { first: Me; onMe?: (me: Me) => void }) {
   const [me, setMe] = useState(first)
-  if (publish) publish.current = setMe
   return (
     <Shell
       me={me}
@@ -204,29 +196,6 @@ test('a read that lands after the session ended or another account signed in cha
   expect(screen.getByRole('navigation', { name: 'Sections' })).toBeTruthy()
 })
 
-test('an older answer does not overwrite a newer snapshot published while the read was in flight', async () => {
-  let release: () => void = () => undefined
-  const calls = fakeFetch({
-    ...quiet,
-    'PUT /api/workspaces/1/search/settings': refused,
-    'GET /api/me': async () => {
-      await new Promise<void>((resolve) => (release = resolve))
-      return { body: demoted }
-    },
-  })
-  const heard = vi.fn()
-  const publish = { current: (_me: Me) => undefined }
-  render(<Holder first={asAdmin} onMe={heard} publish={publish} />)
-  await screen.findByRole('navigation', { name: 'Sections' })
-  await refuseOnce()
-  await waitFor(() => expect(reads(calls)).toHaveLength(1))
-  const created = { ...asAdmin, workspaces: [...asAdmin.workspaces, { id: 9, name: 'Side project', role: 'admin' }] }
-  act(() => publish.current(created as Me))
-  await act(async () => release())
-  await act(async () => {})
-  expect(heard).not.toHaveBeenCalled()
-})
-
 test('a read that lands after the shell went away changes nothing', async () => {
   let release: () => void = () => undefined
   const calls = fakeFetch({
@@ -289,4 +258,127 @@ test('an answer for another user is not taken, and a failed read leaves the scre
   await waitFor(() => expect(reads(calls)).toHaveLength(2))
   await act(async () => {})
   expect(heard).not.toHaveBeenCalled()
+})
+
+const held = () => {
+  const waiting: ((answer: { status?: number; body: unknown }) => void)[] = []
+  const wait = () => new Promise<{ status?: number; body: unknown }>((resolve) => waiting.push(resolve))
+  return { waiting, wait }
+}
+
+const sessionOf = (me: Me, session: string): Me => ({ ...me, session })
+
+test.each([
+  ['the shared login moved to another login of the same account', 'login-a', 'login-b'],
+  ['the answer is for another login of the same account', 'login-b', 'login-a'],
+])('a read is not taken when %s', async (_name, answeredAs, markerAfter) => {
+  const gate = held()
+  const calls = fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'GET /api/me': () => gate.wait(),
+  })
+  const heard = vi.fn()
+  rememberLogin(1, 'login-a', 1)
+  render(<Holder first={sessionOf(asAdmin, 'login-a')} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce()
+  await waitFor(() => expect(reads(calls)).toHaveLength(1))
+  rememberLogin(1, markerAfter, 2)
+  await act(async () => gate.waiting[0]({ body: sessionOf(demoted, answeredAs) }))
+  await act(async () => {})
+  expect(heard).not.toHaveBeenCalled()
+})
+
+test('a read asks as the account the shell shows', async () => {
+  const calls = fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'GET /api/me': { body: demoted },
+  })
+  render(<Holder first={asAdmin} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce()
+  await waitFor(() => expect(reads(calls)).toHaveLength(1))
+  expect(reads(calls)[0].headers).toMatchObject({ 'x-taskto-expected-user': String(owner.id) })
+})
+
+const side: Workspace = { id: 9, name: 'Side project', role: 'admin' }
+const creator: Me = { ...asAdmin, can_create_workspace: true }
+const created = { workspace: side, ...creator, workspaces: [...creator.workspaces, side] }
+const demotedWithSide: Me = { ...creator, workspaces: [demoted.workspaces[0], creator.workspaces[1], side] }
+
+async function createWorkspace() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Workspace: Home' }))
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'New workspace' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New workspace' })
+  fireEvent.change(within(dialog).getByLabelText(/^Name of the new workspace/), { target: { value: 'Side project' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create workspace' }))
+}
+
+const roles = (heard: ReturnType<typeof vi.fn>) =>
+  (heard.mock.calls.at(-1)?.[0] as Me | undefined)?.workspaces.map((w) => `${w.id}:${w.role}`)
+
+test.each([
+  ['the creation answer comes first', true],
+  ['the role read comes first', false],
+])('a workspace created while a role read is in flight leaves the role of the read, %s', async (_name, createFirst) => {
+  const posts = held()
+  const gets = held()
+  let readsMade = 0
+  const calls = fakeFetch({
+    ...quiet,
+    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
+    'PUT /api/workspaces/1/search/settings': refused,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => {
+      readsMade += 1
+      return readsMade === 1 ? gets.wait() : Promise.resolve({ body: demotedWithSide })
+    },
+  })
+  const heard = vi.fn()
+  render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  const answerCreation = () => act(async () => posts.waiting[0]({ status: 201, body: created }))
+  const answerRead = () => act(async () => gets.waiting[0]({ body: { ...demoted, can_create_workspace: true } }))
+  if (createFirst) {
+    await answerCreation()
+    await answerRead()
+  } else {
+    await answerRead()
+    await answerCreation()
+  }
+  await act(async () => {})
+  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin']))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces')).toHaveLength(1)
+})
+
+test('a refusal in a second workspace while the read for the first is in flight is read after it', async () => {
+  const gets = held()
+  let readsMade = 0
+  const bothAdmin: Me = { ...asAdmin, workspaces: [asAdmin.workspaces[0], { id: 4, name: 'Team', role: 'admin' }] }
+  const calls = fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'PUT /api/workspaces/4/search/settings': refused,
+    'GET /api/me': () => {
+      readsMade += 1
+      return readsMade === 1 ? gets.wait() : Promise.resolve({ body: { ...bothAdmin, workspaces: demoted.workspaces } })
+    },
+  })
+  const heard = vi.fn()
+  render(<Holder first={bothAdmin} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce('/api/workspaces/1/search/settings')
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await refuseOnce('/api/workspaces/4/search/settings')
+  await act(async () =>
+    gets.waiting[0]({ body: { ...bothAdmin, workspaces: [demoted.workspaces[0], bothAdmin.workspaces[1]] } }),
+  )
+  await waitFor(() => expect(reads(calls)).toHaveLength(2))
+  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member']))
 })

@@ -531,9 +531,14 @@ gets a 403 for a change (not a read) to a workspace-level route, one outside a s
 as the `taskto:workspace-refused` event, and the shell (`useRoleRefresh`, once, not per page) reads
 `/api/me` again and takes the answer, so a person demoted while an admin tab is open loses its
 controls and the admin-only tabs. It reads only when the shell shows the person as an admin of that
-workspace, makes one read for refusals that arrive meanwhile, and drops an answer that lands after the
-session changed, for another user, after a newer snapshot of the person reached the shell (a new
-workspace, say), or after the shell is gone.
+workspace, as the account the shell shows (`forAccount`), and takes the answer only if it is for the
+same login (the answer's session and the browser's shared login both match the ones the shell holds),
+the same session, and the shell is still there. A refusal in another workspace that arrives while a
+read is in flight is read after it, one more read for each such workspace, and refusals the read
+already covers add none. The hook is also the only place that publishes a snapshot of the person to
+the shell: a workspace just created is added to what the shell holds with the roles the shell
+already knows kept (the creation's answer may be older than them), and a read in flight then is
+dropped and made again, since its answer may predate the new workspace.
 
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:

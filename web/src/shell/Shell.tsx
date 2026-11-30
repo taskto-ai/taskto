@@ -46,11 +46,11 @@ function rememberWorkspace(id: number) {
 }
 
 export function Shell({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
-  useRoleRefresh(me, onMe)
+  const publish = useRoleRefresh(me, onMe)
   return (
     <>
       <Toaster />
-      <ShellRoute me={me} onLogout={onLogout} onMe={onMe} />
+      <ShellRoute me={me} onLogout={onLogout} onMe={publish} />
     </>
   )
 }
