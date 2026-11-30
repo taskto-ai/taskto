@@ -81,10 +81,14 @@ are released: nothing is kept between two requests.
 - `tokens_today` and `tokens_30_days`, the input and output tokens added up for the same days.
 - `limit_5h_percent` and `limit_week_percent`, the highest share used, in tenths of a percent, of the
   5-hour windows and of the weekly windows (every `seven_day…` window, or one of 10080 minutes) among
-  the viewer's connected CLI accounts and the workspace's shared accounts they use (not when their
-  mode is own accounts only, and not while shared accounts are off). A window whose reset time has
+  the viewer's own connected CLI accounts. A percent is clamped to 0 to 100 before it is rounded, and
+  one that is not a number is not counted. A window whose reset time has
   passed is not counted, since its percent is no longer true, and a window with no percent counts as
   full only when the CLI said it was rejected. A value is absent when there is no such window.
+  The workspace's shared accounts are **not** in these values: their rate limits are API quotas, not
+  plan windows, and are left out. A viewer's own CLI accounts are not tied to one workspace, so
+  these three values are given only to a browser session: a request made with an access token gets
+  the token counts and none of them, from every route that releases the values.
 - `limit_resets_at`, an RFC 3339 time (UTC): the earliest reset among the windows counted at 80 % or
   more; absent when there is none.
 

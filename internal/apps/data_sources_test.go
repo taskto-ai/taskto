@@ -587,3 +587,59 @@ func TestAnUnapprovedAIUsageSlotReadsNothing(t *testing.T) {
 		t.Fatalf("values = %v, source read = %v", got, read)
 	}
 }
+
+func TestAnAccessTokenReadsTokenCountsButNoCLILimits(t *testing.T) {
+	x := newSourceWorld(t)
+	x.e.s.WithPlatform(Platform{Sources: datasource.Sources{
+		Now: func() time.Time { return time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) },
+		AIUsage: func(_ context.Context, _, userID int64, _, _ time.Time) (datasource.AIUsageData, error) {
+			return datasource.AIUsageData{
+				Days:   []datasource.AIUsageDay{{Day: "2026-11-29", Input: 40, Output: 2}},
+				Limits: []datasource.AIUsageLimit{{Window: "five_hour", UsedPercent: new(87.0), ResetsAt: new(time.Date(2026, 11, 29, 14, 0, 0, 0, time.UTC))}},
+			}, nil
+		},
+	}})
+	d := example(t)
+	d.DataSources = map[string]DataSourceSlot{"usage": {Kind: "ai_usage", Read: []string{"tokens_today", "limit_5h_percent", "limit_week_percent", "limit_resets_at"}}}
+	rec := x.alice.do(http.MethodPost, appsPath(x.shared, ""), map[string]any{"name": "AI usage", "definition": d})
+	expect(t, rec, http.StatusCreated)
+	app := decode[App](t, rec)
+	x.approved(app)
+	expect(t, x.publishTry(x.alice, x.shared, app), http.StatusOK)
+
+	token := Actor{UserID: x.alice.id, Agent: true, Via: "laptop"}
+	ctx := context.Background()
+	surface, err := x.e.s.surface(ctx, x.shared, token, app.ID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := x.e.s.sourceMessages(ctx, x.shared, token, app.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := x.e.s.keepSources(ctx, x.shared, token, app.ID, d, []Message{{"updateDataModel": map[string]any{"path": "/", "value": map[string]any{}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, msgs := range map[string][]Message{"surface": surface, "values": values, "action reply": kept} {
+		raw, _ := json.Marshal(msgs)
+		var round []map[string]any
+		if err := json.Unmarshal(raw, &round); err != nil {
+			t.Fatal(err)
+		}
+		slot := usage(t, sourcesOf(t, round))
+		if slot["tokens_today"] != float64(42) {
+			t.Errorf("%s: a token's counts are %v", name, slot)
+		}
+		for _, limit := range []string{"limit_5h_percent", "limit_week_percent", "limit_resets_at"} {
+			if _, ok := slot[limit]; ok {
+				t.Errorf("%s: a token read %s: %v", name, limit, slot)
+			}
+		}
+	}
+
+	session := usage(t, x.values(x.alice, x.shared, app))
+	if session["limit_5h_percent"] != 87.0 || session["limit_resets_at"] == nil {
+		t.Errorf("a browser session sees %v", session)
+	}
+}

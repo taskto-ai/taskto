@@ -49,6 +49,7 @@ func Kinds() []string {
 type Viewer struct {
 	UserID      int64
 	WorkspaceID int64
+	Token       bool
 }
 
 type Reader interface {

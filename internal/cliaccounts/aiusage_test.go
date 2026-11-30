@@ -5,11 +5,13 @@ package cliaccounts
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/usage"
 )
@@ -29,17 +31,9 @@ func (e *env) ownAccount(user int64, slot int, state, limits string) {
 	}
 }
 
-func (e *env) sharedLimits(ws int64, limits string) {
-	e.t.Helper()
-	if _, err := e.db.Exec(`INSERT INTO cli_shared_accounts (workspace_id, cli, label, base_url, limits) VALUES (?, 'codex', 'Company key', 'https://example.com', ?)`,
-		ws, limits); err != nil {
-		e.t.Fatal(err)
-	}
-}
-
-func percents(t *testing.T, e *env, ws, user int64) []float64 {
+func percents(t *testing.T, e *env, user int64) []float64 {
 	t.Helper()
-	limits, err := e.svc.LimitsOf(context.Background(), ws, user)
+	limits, err := e.svc.LimitsOf(context.Background(), user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,52 +54,11 @@ func TestLimitsOfAreTheViewersOwnConnectedAccountsOnly(t *testing.T) {
 	e.ownAccount(alice.id, 2, "reconnect", limitsJSON(12, soon))
 	e.ownAccount(alice.id, 3, "connected", "")
 	e.ownAccount(bob.id, 1, "connected", limitsJSON(77, soon))
-	if got := percents(t, e, ws, alice.id); !slices.Equal(got, []float64{11}) {
+	if got := percents(t, e, alice.id); !slices.Equal(got, []float64{11}) {
 		t.Errorf("alice's limits = %v", got)
 	}
-	if got := percents(t, e, ws, bob.id); !slices.Equal(got, []float64{77}) {
+	if got := percents(t, e, bob.id); !slices.Equal(got, []float64{77}) {
 		t.Errorf("bob's limits = %v", got)
-	}
-}
-
-func TestSharedLimitsAreOfTheViewersWorkspaceAndOnlyForAMemberWhoUsesThem(t *testing.T) {
-	e := newEnv(t, LocalUnsafe, nil)
-	alice, ws := e.setup()
-	bob := e.invite(alice, ws, "bob@example.com")
-	other := e.secondWorkspace(alice)
-	soon := time.Now().Add(time.Hour)
-	e.sharedLimits(ws, limitsJSON(55, soon))
-	e.sharedLimits(other, limitsJSON(66, soon))
-	e.ownAccount(alice.id, 1, "connected", limitsJSON(11, soon))
-
-	if got := percents(t, e, ws, alice.id); !slices.Equal(got, []float64{11, 55}) {
-		t.Errorf("a member's limits = %v", got)
-	}
-	if got := percents(t, e, other, alice.id); !slices.Equal(got, []float64{11, 66}) {
-		t.Errorf("the other workspace's limits = %v", got)
-	}
-	if got := percents(t, e, other, bob.id); len(got) != 0 {
-		t.Errorf("a person outside the workspace read its shared limits: %v", got)
-	}
-
-	if _, err := e.db.Exec(`INSERT INTO cli_member_modes (workspace_id, user_id, mode) VALUES (?, ?, 'own')`, ws, alice.id); err != nil {
-		t.Fatal(err)
-	}
-	if got := percents(t, e, ws, alice.id); !slices.Equal(got, []float64{11}) {
-		t.Errorf("a member who uses no shared account: %v", got)
-	}
-	if got := percents(t, e, ws, bob.id); !slices.Equal(got, []float64{55}) {
-		t.Errorf("bob's limits = %v", got)
-	}
-}
-
-func TestNoSharedLimitsWhileSharedAccountsAreOff(t *testing.T) {
-	e := newEnv(t, LocalUnsafe, nil)
-	alice, ws := e.setup()
-	e.sharedLimits(ws, limitsJSON(55, time.Now().Add(time.Hour)))
-	e.svc.shared = nil
-	if got := percents(t, e, ws, alice.id); len(got) != 0 {
-		t.Errorf("limits = %v", got)
 	}
 }
 
@@ -125,7 +78,6 @@ func TestTheAIUsageSourceGivesEachViewerTheirOwnNumbersAndNoProviderText(t *test
 	}
 	e.ownAccount(alice.id, 1, "connected", limitsJSON(41, soon))
 	e.ownAccount(bob.id, 1, "connected", limitsJSON(88, soon))
-	e.sharedLimits(ws, limitsJSON(20, soon))
 	sources := datasource.Sources{AIUsage: e.svc.AIUsageSource()}
 	outputs := []string{"tokens_today", "tokens_30_days", "limit_5h_percent", "limit_week_percent", "limit_resets_at"}
 
@@ -159,5 +111,40 @@ func TestTheAIUsageSourceGivesEachViewerTheirOwnNumbersAndNoProviderText(t *test
 	}
 	if got := read(bob.id, other); got["tokens_today"] != int64(0) {
 		t.Errorf("bob outside the workspace sees %v", got)
+	}
+}
+
+func TestASharedAccountRateLimitedThroughTheProxyIsNotInTheAIUsageOutputs(t *testing.T) {
+	e := newTurnEnv(t)
+	p := newProvider(t)
+	p.status = http.StatusTooManyRequests
+	a := e.owner.addShared(e.ws, cliworker.Codex, p.URL)
+	conv := e.conversation(e.owner)
+	token, err := e.svc.mintToken(proxyClaims{Account: a.ID, User: e.owner.id, Identity: e.acct(e.owner.id).Identity, Workspace: e.ws, Conversation: conv, Turn: "c1-usage"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := proxyCall(t, e, token, "/cli-proxy/v1/responses"); res.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("status = %d", res.StatusCode)
+	}
+	var stored string
+	if err := e.db.QueryRow(`SELECT limits FROM cli_shared_accounts WHERE id = ?`, a.ID).Scan(&stored); err != nil || stored == "" {
+		t.Fatalf("the proxy stored no limit: %q, %v", stored, err)
+	}
+
+	sources := datasource.Sources{AIUsage: e.svc.AIUsageSource()}
+	outputs := []string{"limit_5h_percent", "limit_week_percent", "limit_resets_at"}
+	for _, user := range []int64{e.owner.id, e.other.id} {
+		got, err := sources.Read(context.Background(), datasource.Viewer{UserID: user, WorkspaceID: e.ws}, datasource.AIUsage, outputs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 0 {
+			t.Errorf("user %d reads a shared account's limit: %v", user, got)
+		}
+	}
+	limits, err := e.svc.LimitsOf(context.Background(), e.owner.id)
+	if err != nil || len(limits) != 0 {
+		t.Errorf("LimitsOf = %v, %v", limits, err)
 	}
 }

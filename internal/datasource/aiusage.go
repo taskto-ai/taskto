@@ -82,7 +82,9 @@ func (s Sources) aiUsage(ctx context.Context, v Viewer) (map[string]any, error) 
 	}
 	out := map[string]any{}
 	tokensByDay(out, data.Days, from, today)
-	limitValues(out, data.Limits, now)
+	if !v.Token {
+		limitValues(out, data.Limits, now)
+	}
 	return out, nil
 }
 
@@ -171,8 +173,8 @@ func classify(l AIUsageLimit) (fiveHour, week bool) {
 
 func percentOf(l AIUsageLimit) (float64, bool) {
 	switch {
-	case l.UsedPercent != nil && !math.IsNaN(*l.UsedPercent) && *l.UsedPercent >= 0:
-		return *l.UsedPercent, true
+	case l.UsedPercent != nil && !math.IsNaN(*l.UsedPercent) && !math.IsInf(*l.UsedPercent, 0):
+		return math.Min(math.Max(*l.UsedPercent, 0), 100), true
 	case l.Rejected:
 		return rejectedAsPercent, true
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +190,50 @@ func TestAIUsageIsAViewerKindWithNoFreeText(t *testing.T) {
 		if strings.Contains(name, "detail") || strings.Contains(name, "label") || strings.Contains(name, "name") {
 			t.Errorf("output %s could carry free text", name)
 		}
+	}
+}
+
+func TestAPercentThatCannotBeRoundedAndEncodedIsClampedOrDropped(t *testing.T) {
+	huge, nan, inf, negative := 1e308, math.NaN(), math.Inf(1), -5.0
+	for _, c := range []struct {
+		name  string
+		limit AIUsageLimit
+		want  any
+	}{
+		{"huge", AIUsageLimit{Window: "five_hour", UsedPercent: &huge, ResetsAt: at(time.Hour)}, 100.0},
+		{"infinite", AIUsageLimit{Window: "five_hour", UsedPercent: &inf, ResetsAt: at(time.Hour)}, nil},
+		{"negative", AIUsageLimit{Window: "five_hour", UsedPercent: &negative, ResetsAt: at(time.Hour)}, 0.0},
+		{"not a number", AIUsageLimit{Window: "five_hour", UsedPercent: &nan, ResetsAt: at(time.Hour)}, nil},
+		{"not a number but rejected", AIUsageLimit{Window: "five_hour", UsedPercent: &nan, ResetsAt: at(time.Hour), Rejected: true}, 100.0},
+	} {
+		got := readUsage(t, usageSource(AIUsageData{Limits: []AIUsageLimit{c.limit}}, nil), "limit_5h_percent")
+		if _, err := json.Marshal(got); err != nil {
+			t.Errorf("%s: the values cannot be encoded: %v", c.name, err)
+		}
+		if got["limit_5h_percent"] != c.want {
+			t.Errorf("%s: limit_5h_percent = %v, want %v", c.name, got["limit_5h_percent"], c.want)
+		}
+	}
+}
+
+func TestAViewerWithAnAccessTokenGetsTokenCountsAndNoLimits(t *testing.T) {
+	s := usageSource(AIUsageData{
+		Days:   []AIUsageDay{{Day: "2026-11-29", Input: 4, Output: 1}},
+		Limits: []AIUsageLimit{{Window: "five_hour", UsedPercent: pct(95), ResetsAt: at(time.Hour)}},
+	}, nil)
+	outputs := []string{"tokens_today", "limit_5h_percent", "limit_week_percent", "limit_resets_at"}
+	got, err := s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7, Token: true}, AIUsage, outputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["tokens_today"] != int64(5) {
+		t.Errorf("a token's values = %v", got)
+	}
+	got, err = s.Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, AIUsage, outputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["limit_5h_percent"] != 95.0 {
+		t.Errorf("a session's values = %v", got)
 	}
 }
