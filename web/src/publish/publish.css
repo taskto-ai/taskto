@@ -19,13 +19,6 @@
     max-inline-size: var(--width-reading);
     min-inline-size: 0;
     margin-inline: auto;
-    overflow-wrap: anywhere;
-  }
-
-  .pub-page pre,
-  .pub-page table {
-    max-inline-size: 100%;
-    overflow-x: auto;
   }
 
   .pub > .ui-empty {
