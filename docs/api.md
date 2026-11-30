@@ -187,6 +187,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_icon_label` | 400 | The icon `component` is in a `Button` or a `Modal`'s trigger that shows only icons, none with an `accessibility.label` ([The definition](#the-definition), Icons). |
 | `app_not_published` | 409 | The app has no release yet: it is a draft, so it can't be launched or have its actions run. |
 | `app_release_not_found` | 404 | The app has no such release. |
+| `app_schedule_not_found` | 404 | The live release of the app doesn't declare a schedule with that name ([Schedules of an app](#schedules-of-an-app)). |
 | `app_release_outdated` | 409 | An action from release `release` that the live release `live` can't take; reload the app. |
 | `app_release_incompatible` | 409 | A rollback to a release the app's data doesn't fit; `fields` names the fields that don't. |
 | `app_release_already_live` | 409 | The release to roll back to is the live one. |
@@ -3835,6 +3836,31 @@ of its definition (version 4, strictly checked when saved; the release then `req
   a schedule that ended: publishing again does. The job's payload holds the app's ID and the
   schedule's name only; the values stay in the release.
 - Schedules use only their runner's rights, so they record no audit event of their own.
+- **Pausing.** A person who may publish the app can pause a schedule and resume it without a new
+  release. A paused schedule keeps its row (its name, its runner and how its last run ended) and
+  has no job. Nothing but resuming plans it again: publishing again, rolling back, archiving and
+  restoring, and moving the app all leave it paused (a release that no longer declares it removes
+  it, pause and all). A run that was already claimed when the pause came inserts nothing, because
+  the pause cancels its job in the same transaction that records it.
+
+`GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/schedules` lists the schedules of the
+**live** release, for anyone who may open the app, in name order: `{"schedules": [{"name", "action",
+"calendar", "runner"?, "next_run_at"?, "last_run_at"?, "paused_at"?, "last_error"?}]}`. The
+`calendar` is the release's, as in the definition. `next_run_at` is when the job is due, and is
+absent while the schedule is paused, archived or has no runner. `last_error` is `access`,
+`invalid`, `full` or `limit` (a short code, never text) and stays until the next run
+settles or the schedule is resumed. The release's `values` are never in the reply, and `runner`,
+the person it runs as, is given only to those who may design or publish the app. A session is
+needed: an access token gets `403 token_refused`.
+
+`POST …/apps/{app}/schedules/{name}/pause` and `…/resume`, both with `{}`, need the right to
+publish the app (`403 app_forbidden` otherwise, `404` to anyone who can't open the app), and
+answer `200` with the schedule as the list shows it, or `404 app_schedule_not_found` when the live
+release doesn't declare that name. Pausing a paused schedule, or resuming one that isn't paused,
+changes nothing. **Resuming makes the caller the runner**: the job is planned as them, with the
+checks a publish makes (they must be able to submit to the app, `403 app_forbidden`, and the
+record it would insert must pass the collection's checks, `400`), and the last error is cleared.
+Pausing and resuming record no audit event, like publishing.
 
 ### Integrations of an app
 

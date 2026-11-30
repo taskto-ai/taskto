@@ -130,10 +130,11 @@ func scheduleKey(appID int64, name string) string { return fmt.Sprintf("app:%d:%
 type storedSchedule struct {
 	runner   sql.NullInt64
 	calendar string
+	paused   bool
 }
 
 func storedSchedules(ctx context.Context, tx *sql.Tx, appID int64) (map[string]storedSchedule, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT name, runner_id, calendar FROM app_schedules WHERE app_id = ?`, appID)
+	rows, err := tx.QueryContext(ctx, `SELECT name, runner_id, calendar, paused_at IS NOT NULL FROM app_schedules WHERE app_id = ?`, appID)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +143,7 @@ func storedSchedules(ctx context.Context, tx *sql.Tx, appID int64) (map[string]s
 	for rows.Next() {
 		var name string
 		var st storedSchedule
-		if err := rows.Scan(&name, &st.runner, &st.calendar); err != nil {
+		if err := rows.Scan(&name, &st.runner, &st.calendar, &st.paused); err != nil {
 			return nil, err
 		}
 		out[name] = st
@@ -202,6 +203,12 @@ func (s *Service) syncSchedules(ctx context.Context, tx *sql.Tx, appID, runner i
 			if _, err := s.sched.Cancel(ctx, tx, old.runner.Int64, KindScheduledAction, scheduleKey(appID, name)); err != nil {
 				return err
 			}
+		}
+		if had && old.paused {
+			if _, err := s.sched.Cancel(ctx, tx, who, KindScheduledAction, scheduleKey(appID, name)); err != nil {
+				return err
+			}
+			continue
 		}
 		plan := scheduleSlot{app: appID, name: name, runner: who, space: spaceID, workspace: workspaceID, archived: archived.Valid,
 			unchanged: had && old.runner.Int64 == who && old.calendar == string(calendar), checkDates: checkDates}
