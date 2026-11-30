@@ -394,6 +394,7 @@ const (
 	CodeIntegrationEventGaveUp         Code = "integration_event_gave_up"
 	CodeIntegrationMessageNoApp        Code = "integration_message_no_app"
 	CodeIntegrationMessageRefused      Code = "integration_message_refused"
+	CodeIntegrationMessageAppFull      Code = "integration_message_app_full"
 	CodeWebhookRateLimited             Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                Code = "webhook_too_large"
 

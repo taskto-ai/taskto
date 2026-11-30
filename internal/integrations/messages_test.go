@@ -566,6 +566,18 @@ func TestAMessageWithNoAppOrARefusalEndsIgnoredWithItsCode(t *testing.T) {
 	}
 }
 
+func TestAFullAppEndsTheMessageFailedWithoutAnotherTry(t *testing.T) {
+	r := newMsgRig(t)
+	r.writer.fail = func(inbound.Write) error {
+		return &inbound.Terminal{Code: string(apierr.CodeIntegrationMessageAppFull)}
+	}
+	r.deliver("full")
+	r.drain()
+	if m := r.only(); m.State != "failed" || m.Code != string(apierr.CodeIntegrationMessageAppFull) || m.Attempts != 1 {
+		t.Fatalf("message = %+v", m)
+	}
+}
+
 func TestADisabledIntegrationsMessagesWaitUntilItIsEnabled(t *testing.T) {
 	r := newMsgRig(t)
 	r.deliver("m-1")

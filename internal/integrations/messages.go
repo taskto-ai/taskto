@@ -35,6 +35,7 @@ type storedMessage struct {
 	workspace   int64
 	attempts    int
 	lease       int64
+	received    time.Time
 	msg         inbound.Message
 }
 
@@ -201,17 +202,20 @@ func (s *Service) claimMessage(ctx context.Context) (m storedMessage, found bool
 				s.store.stamp(t.Add(eventLease)), id); err != nil {
 				return err
 			}
-			var occurred string
+			var occurred, received string
 			err = tx.QueryRowContext(ctx, `SELECT m.id, m.integration_id, i.workspace_id, m.attempts, m.lease, m.provider_message_id, m.channel,
 					m.thread_key, coalesce(m.from_address, ''), coalesce(m.from_name, ''), coalesce(m.subject, ''), coalesce(m.body, ''),
-					m.attachments, m.occurred_at
+					m.attachments, m.occurred_at, m.received_at
 				FROM integration_messages m JOIN integrations i ON i.id = m.integration_id WHERE m.id = ?`, id).
 				Scan(&m.id, &m.integration, &m.workspace, &m.attempts, &m.lease, &m.msg.ProviderID, &m.msg.Channel, &m.msg.ThreadKey,
-					&m.msg.FromAddress, &m.msg.FromName, &m.msg.Subject, &m.msg.Body, &m.msg.Attachments, &occurred)
+					&m.msg.FromAddress, &m.msg.FromName, &m.msg.Subject, &m.msg.Body, &m.msg.Attachments, &occurred, &received)
 			if err != nil {
 				return err
 			}
 			if m.msg.OccurredAt, err = time.Parse(timeFormat, occurred); err != nil {
+				return err
+			}
+			if m.received, err = time.Parse(timeFormat, received); err != nil {
 				return err
 			}
 			found = true
@@ -244,7 +248,7 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 	for i, target := range targets {
 		w := inbound.Write{
 			WorkspaceID: m.workspace, IntegrationID: m.integration, AppID: target.AppID, Slot: target.Slot,
-			MessageID: m.id, Message: m.msg,
+			MessageID: m.id, Message: m.msg, ReceivedAt: m.received,
 		}
 		last := i == len(targets)-1
 		w.Done = func(ctx context.Context, tx *sql.Tx, _ inbound.Result) error {
@@ -265,9 +269,12 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 			return nil
 		}
 		res, err := sink.writer.WriteMessage(ctx, w)
+		var term *inbound.Terminal
 		switch {
 		case errors.Is(err, inbound.ErrRefused):
 			refused = true
+		case errors.As(err, &term) && term.Code != "":
+			return false, Fail(apierr.Code(term.Code))
 		case err != nil:
 			return false, err
 		case res.Written:
@@ -275,7 +282,7 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 		}
 	}
 	switch {
-	case wrote:
+	case wrote || settled:
 		return settled, nil
 	case refused:
 		return false, Ignore(apierr.CodeIntegrationMessageRefused)
@@ -294,6 +301,8 @@ func (s *Service) settleMessage(ctx context.Context, m storedMessage, settled bo
 		return s.finishMessage(ctx, m, EventApplied, "", at)
 	case errors.As(cause, &ee) && ee.ignored:
 		return s.finishMessage(ctx, m, EventIgnored, ee.Code, at)
+	case errors.As(cause, &ee) && ee.failed:
+		return s.finishMessage(ctx, m, EventFailed, ee.Code, at)
 	}
 	slog.Warn("integrations: a message couldn't be handed to its apps", "message", m.id, "integration", m.integration, "attempt", m.attempts)
 	if m.attempts >= maxEventAttempts {

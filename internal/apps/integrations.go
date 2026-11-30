@@ -10,30 +10,46 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/currency"
+	"taskto.ai/taskto/internal/inbound"
 )
 
-const KindPayments = "payments"
+const (
+	KindPayments = "payments"
+	KindMessages = "messages"
+)
 
-var IntegrationKinds = []string{KindPayments}
+var IntegrationKinds = []string{KindPayments, KindMessages}
 
 const (
 	EventPaymentSucceeded = "payment.succeeded"
 	EventPaymentExpired   = "payment.expired"
 	EventPaymentFailed    = "payment.failed"
 	EventPaymentRefunded  = "payment.refunded"
+	EventMessageReceived  = "message.received"
 )
+
+const OperationReceive = "receive"
 
 var kindEvents = map[string][]string{
 	KindPayments: {EventPaymentSucceeded, EventPaymentExpired, EventPaymentFailed, EventPaymentRefunded},
+	KindMessages: {EventMessageReceived},
 }
 
 const (
-	SourceOccurredAt = "occurred_at"
-	SourcePaidAt     = "paid_at"
-	SourceAmount     = "amount"
-	SourceCurrency   = "currency"
-	SourceReceiptURL = "receipt_url"
-	SourcePaymentID  = "payment_id"
+	SourceOccurredAt      = "occurred_at"
+	SourcePaidAt          = "paid_at"
+	SourceAmount          = "amount"
+	SourceCurrency        = "currency"
+	SourceReceiptURL      = "receipt_url"
+	SourcePaymentID       = "payment_id"
+	SourceChannel         = "channel"
+	SourceFromAddress     = "from_address"
+	SourceFromName        = "from_name"
+	SourceSubject         = "subject"
+	SourceBody            = "body"
+	SourceThreadKey       = "thread_key"
+	SourceReceivedAt      = "received_at"
+	SourceAttachmentCount = "attachment_count"
 )
 
 type sourceSpec struct {
@@ -45,6 +61,12 @@ const (
 	minLinkLength      = 2048
 	minPaymentIDLength = 255
 	minTimestampLength = 40
+	minChannelLength   = 16
+	minAddressLength   = 320
+	minNameLength      = 200
+	minSubjectLength   = 998
+	minThreadLength    = 255
+	minBodyLength      = 1
 )
 
 func textOf(min int) func(Field) string {
@@ -56,19 +78,28 @@ func textOf(min int) func(Field) string {
 	}
 }
 
+func timestampFits(f Field) string {
+	if f.Type == TypeDate || (f.Type == TypeString && f.MaxLength >= minTimestampLength) {
+		return ""
+	}
+	return fmt.Sprintf("a date field, or a string field with max_length of at least %d", minTimestampLength)
+}
+
+func channelFits(f Field) string {
+	switch {
+	case f.Type == TypeString && f.MaxLength >= minChannelLength:
+		return ""
+	case f.Type == TypeChoice && len(f.Options) > 0 && !slices.ContainsFunc(f.Options, func(o string) bool {
+		return !slices.Contains(inbound.Channels, o)
+	}):
+		return ""
+	}
+	return fmt.Sprintf("a string field with max_length of at least %d, or a choice of %s", minChannelLength, strings.Join(inbound.Channels, ", "))
+}
+
 var sources = map[string]sourceSpec{
-	SourceOccurredAt: {events: kindEvents[KindPayments], fits: func(f Field) string {
-		if f.Type == TypeDate || (f.Type == TypeString && f.MaxLength >= minTimestampLength) {
-			return ""
-		}
-		return fmt.Sprintf("a date field, or a string field with max_length of at least %d", minTimestampLength)
-	}},
-	SourcePaidAt: {events: []string{EventPaymentSucceeded, EventPaymentRefunded}, fits: func(f Field) string {
-		if f.Type == TypeDate || (f.Type == TypeString && f.MaxLength >= minTimestampLength) {
-			return ""
-		}
-		return fmt.Sprintf("a date field, or a string field with max_length of at least %d", minTimestampLength)
-	}},
+	SourceOccurredAt: {events: append(append([]string{}, kindEvents[KindPayments]...), EventMessageReceived), fits: timestampFits},
+	SourcePaidAt:     {events: []string{EventPaymentSucceeded, EventPaymentRefunded}, fits: timestampFits},
 	SourceAmount: {events: kindEvents[KindPayments], fits: func(f Field) string {
 		if f.Type != TypeNumber {
 			return "a number field"
@@ -84,8 +115,21 @@ var sources = map[string]sourceSpec{
 		}
 		return "a string field, or a choice whose options are all currency codes"
 	}},
-	SourceReceiptURL: {events: []string{EventPaymentSucceeded, EventPaymentRefunded}, fits: textOf(minLinkLength)},
-	SourcePaymentID:  {events: kindEvents[KindPayments], fits: textOf(minPaymentIDLength)},
+	SourceReceiptURL:  {events: []string{EventPaymentSucceeded, EventPaymentRefunded}, fits: textOf(minLinkLength)},
+	SourcePaymentID:   {events: kindEvents[KindPayments], fits: textOf(minPaymentIDLength)},
+	SourceChannel:     {events: kindEvents[KindMessages], fits: channelFits},
+	SourceFromAddress: {events: kindEvents[KindMessages], fits: textOf(minAddressLength)},
+	SourceFromName:    {events: kindEvents[KindMessages], fits: textOf(minNameLength)},
+	SourceSubject:     {events: kindEvents[KindMessages], fits: textOf(minSubjectLength)},
+	SourceBody:        {events: kindEvents[KindMessages], fits: textOf(minBodyLength)},
+	SourceThreadKey:   {events: kindEvents[KindMessages], fits: textOf(minThreadLength)},
+	SourceReceivedAt:  {events: kindEvents[KindMessages], fits: timestampFits},
+	SourceAttachmentCount: {events: kindEvents[KindMessages], fits: func(f Field) string {
+		if f.Type != TypeNumber {
+			return "a number field"
+		}
+		return ""
+	}},
 }
 
 func Sources() []string { return sortedKeys(sources) }
@@ -218,8 +262,7 @@ func (d Definition) checkIntegrations(c Collection) (bool, error) {
 				return true, invalidf("actions: %q: effect %d: integration names %q, which the app doesn't declare under integrations (%s)",
 					name, i, e.Integration, strings.Join(sortedKeys(d.Integrations), ", "))
 			case slot.Kind != KindPayments:
-				return true, invalidf("actions: %q: effect %d: create_payment_link needs a slot of kind %q, and %q is of kind %q",
-					name, i, KindPayments, e.Integration, slot.Kind)
+				return true, invalidf("actions: %q: effect %d: an effect can't use a slot of kind %q", name, i, slot.Kind)
 			}
 			used[e.Integration] = true
 		}
@@ -274,6 +317,9 @@ func (h IntegrationHandler) check(c Collection, kind, event string, currencies [
 		return fmt.Errorf("set takes 1 to %d fields", maxHandlerSets)
 	}
 	if h.OnlyIf != nil {
+		if kind == KindMessages {
+			return fmt.Errorf("only_if isn't used for a message: there is no record yet")
+		}
 		if err := h.OnlyIf.check(c); err != nil {
 			return fmt.Errorf("only_if: %w", err)
 		}
@@ -363,17 +409,18 @@ func (e Effect) checkPaymentLink(c Collection) error {
 const contractVersion = 5
 
 type Contract struct {
-	Version    int               `json:"version"`
-	Kind       string            `json:"kind"`
-	Operations []string          `json:"operations" apitypes:"nonnull"`
-	Sends      []string          `json:"sends" apitypes:"nonnull"`
-	Currencies []string          `json:"currencies" apitypes:"nonnull"`
-	Events     []string          `json:"events" apitypes:"nonnull"`
-	Writes     []ContractWrite   `json:"writes" apitypes:"nonnull"`
-	OnlyIf     []ContractRule    `json:"only_if" apitypes:"nonnull"`
-	Links      []ContractLink    `json:"links" apitypes:"nonnull"`
-	Handlers   []ContractHandler `json:"handlers" apitypes:"nonnull"`
-	Fields     []ContractField   `json:"fields" apitypes:"nonnull"`
+	Version    int                `json:"version"`
+	Kind       string             `json:"kind"`
+	Operations []string           `json:"operations" apitypes:"nonnull"`
+	Sends      []string           `json:"sends" apitypes:"nonnull"`
+	Currencies []string           `json:"currencies" apitypes:"nonnull"`
+	Events     []string           `json:"events" apitypes:"nonnull"`
+	Writes     []ContractWrite    `json:"writes" apitypes:"nonnull"`
+	OnlyIf     []ContractRule     `json:"only_if" apitypes:"nonnull"`
+	Links      []ContractLink     `json:"links" apitypes:"nonnull"`
+	Handlers   []ContractHandler  `json:"handlers" apitypes:"nonnull"`
+	Fields     []ContractField    `json:"fields" apitypes:"nonnull"`
+	Truncates  []ContractTruncate `json:"truncates,omitempty"`
 }
 
 type ContractField struct {
@@ -420,6 +467,11 @@ type ContractWrite struct {
 	Field  string            `json:"field"`
 	Values []json.RawMessage `json:"values" apitypes:"json,nonnull"`
 	From   []string          `json:"from" apitypes:"nonnull"`
+}
+
+type ContractTruncate struct {
+	Field     string `json:"field"`
+	MaxLength int    `json:"max_length"`
 }
 
 type ContractRule struct {
@@ -572,6 +624,16 @@ func (d Definition) contract(slot string) Contract {
 		c.Fields = append(c.Fields, ContractField{Name: f.Name, Type: f.Type, Required: f.Required, RequiredWhen: f.RequiredWhen,
 			MaxLength: f.MaxLength, Min: f.Min, Max: f.Max, Options: sortedCopy(f.Options),
 			Format: f.Format, Editable: f.Editable, MaxFiles: f.MaxFiles, MaxBytes: f.MaxBytes})
+	}
+	if s.Kind == KindMessages {
+		c.Operations = []string{OperationReceive}
+		for _, w := range c.Writes {
+			f, ok := d.Collection.field(w.Field)
+			if !ok || f.Type != TypeString || !slices.Contains(w.From, SourceBody) || f.MaxLength >= inbound.MaxBody {
+				continue
+			}
+			c.Truncates = append(c.Truncates, ContractTruncate{Field: w.Field, MaxLength: f.MaxLength})
+		}
 	}
 	return c
 }

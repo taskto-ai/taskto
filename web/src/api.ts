@@ -794,6 +794,8 @@ export type ContractField = {
   max_files?: number
   max_bytes?: number
 }
+export type ContractTruncate = { field: string; max_length: number }
+
 export type IntegrationContract = {
   version: number
   kind: string
@@ -806,6 +808,7 @@ export type IntegrationContract = {
   links: ContractLink[]
   handlers: ContractHandler[]
   fields: ContractField[]
+  truncates?: ContractTruncate[]
 }
 
 export type ApprovalStatus = 'none' | 'requested' | 'approved' | 'rejected' | 'revoked'

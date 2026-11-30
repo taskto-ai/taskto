@@ -66,6 +66,7 @@
       "record": "Registro {id}",
       "revision": "Revisão {revision}",
       "changed": "Alterado {when} por {name}",
+      "received": "Recebido {when} por {name}",
       "deletedBy": "Excluído {when} por {name}",
       "yes": "sim",
       "no": "não",
@@ -853,7 +854,27 @@
           "maxFiles_other": "até {count} arquivos",
           "maxBytes": "cada um com até {size}"
         },
-        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela."
+        "limits": "Nada além disso: nenhum outro campo, nenhum endereço da web, nenhuma chave. Um administrador conecta a conta e define os limites dela.",
+        "messages": {
+          "intro": "Recebe mensagens do canal conectado e adiciona cada uma como um registro novo: {fields}.",
+          "fill": "{field} ← {source}",
+          "value": "{field} ← {value}",
+          "source": {
+            "channel": "o canal",
+            "from_address": "o endereço de quem enviou",
+            "from_name": "o nome de quem enviou",
+            "subject": "o assunto",
+            "body": "a mensagem",
+            "thread_key": "a conversa",
+            "received_at": "quando chegou",
+            "occurred_at": "quando foi enviada",
+            "attachment_count": "quantos arquivos ela tem"
+          },
+          "cut_one": "O texto em {field} com mais de {count} caractere é cortado.",
+          "cut_many": "O texto em {field} com mais de {count} caracteres é cortado.",
+          "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
+          "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app."
+        }
       }
     },
     "rendererFailed": "Não foi possível carregar esta tela: o código dela não chegou. Verifique sua conexão e tente de novo."
@@ -1295,6 +1316,7 @@
     "integration_event_gave_up": "Não foi possível aplicar o evento depois de várias tentativas.",
     "integration_message_no_app": "Chegou uma mensagem, mas nenhum app está conectado para receber mensagens desta integração. Nada foi guardado.",
     "integration_message_refused": "Chegou uma mensagem, mas os apps conectados a esta integração a recusaram. Nada foi guardado.",
+    "integration_message_app_full": "Chegou uma mensagem, mas o app já tem o máximo de registros que pode guardar. Nada novo foi guardado. Abra espaço e a próxima mensagem pode ser recebida.",
     "webhook_rate_limited": "Muitas solicitações: tente de novo mais tarde.",
     "webhook_too_large": "A solicitação é grande demais.",
     "app_integration_unapproved": "Um admin ainda não aprovou o que este app pede à integração \"{slot}\" na forma atual, ou a integração a que ela estava ligada foi desativada ou não é mais permitida neste espaço. Peça a um admin que aprove.",
