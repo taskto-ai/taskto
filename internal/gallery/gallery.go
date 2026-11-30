@@ -16,7 +16,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/apps"
@@ -30,6 +32,7 @@ const (
 	CodeRollback         = "gallery_rollback"
 	CodeExpired          = "gallery_expired"
 	CodeAppInvalid       = "gallery_app_invalid"
+	CodeRefreshRunning   = "gallery_refresh_running"
 	CatalogFormat        = 1
 	MaxCatalogBytes      = 1 << 20
 	MaxSignatureBytes    = 1 << 10
@@ -47,6 +50,8 @@ const (
 	appPathFormat        = "apps/%s-%d.json"
 	signatureKeyIDBytes  = 8
 )
+
+var StoredCodes = []string{CodeUnreachable, CodeSignatureInvalid, CodeCatalogInvalid, CodeRollback, CodeExpired, CodeAppInvalid}
 
 var (
 	idPattern       = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
@@ -99,6 +104,9 @@ type Service struct {
 	now         func() time.Time
 	interval    time.Duration
 	beforeStore func()
+	running     sync.Mutex
+	summaries   map[string]ListedApp
+	summaryMu   sync.Mutex
 
 	templateVersion int
 }
@@ -202,7 +210,25 @@ func (s *Service) Start(ctx context.Context) (stop func()) {
 	}
 }
 
+type Hook func(tx *sql.Tx, st State) error
+
 func (s *Service) Refresh(ctx context.Context) (State, error) {
+	return s.RefreshWith(ctx, nil)
+}
+
+func (s *Service) RefreshWith(ctx context.Context, inTx Hook) (State, error) {
+	if !s.running.TryLock() {
+		return State{}, fail(CodeRefreshRunning, nil, "a refresh is already running")
+	}
+	defer s.running.Unlock()
+	st, err := s.refresh(ctx, inTx)
+	if err != nil {
+		s.recordFailure(ctx, err)
+	}
+	return st, err
+}
+
+func (s *Service) refresh(ctx context.Context, inTx Hook) (State, error) {
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
 	raw, err := s.get(ctx, catalogFile, MaxCatalogBytes)
@@ -226,7 +252,7 @@ func (s *Service) Refresh(ctx context.Context) (State, error) {
 	if same, err := s.compare(ctx, s.db, cat.Sequence, hash); err != nil {
 		return State{}, err
 	} else if same {
-		return s.touch(ctx, hash)
+		return s.touch(ctx, hash, inTx)
 	}
 	list, err := s.fetchApps(ctx, cat)
 	if err != nil {
@@ -235,7 +261,56 @@ func (s *Service) Refresh(ctx context.Context) (State, error) {
 	if s.beforeStore != nil {
 		s.beforeStore()
 	}
-	return s.store(ctx, cat, hash, keyID, list)
+	return s.store(ctx, cat, hash, keyID, list, inTx)
+}
+
+func (s *Service) recordFailure(ctx context.Context, err error) {
+	code := CodeOf(err)
+	if ctx.Err() != nil || !slices.Contains(StoredCodes, code) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.mark(ctx, s.db, code); err != nil {
+		slog.Warn("app gallery: the last error could not be stored", "error", err)
+	}
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func (s *Service) mark(ctx context.Context, x execer, code string) error {
+	var stored any
+	if code != "" {
+		stored = code
+	}
+	_, err := x.ExecContext(ctx, `INSERT INTO gallery_refresh (id, attempted_at, error_code) VALUES (1, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET attempted_at = excluded.attempted_at, error_code = excluded.error_code`,
+		s.now().UTC().Format(timeLayout), stored)
+	return err
+}
+
+type Attempt struct {
+	At        time.Time
+	ErrorCode string
+}
+
+func (s *Service) LastAttempt(ctx context.Context) (Attempt, bool, error) {
+	var at string
+	var code sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT attempted_at, error_code FROM gallery_refresh WHERE id = 1`).Scan(&at, &code)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Attempt{}, false, nil
+	}
+	if err != nil {
+		return Attempt{}, false, err
+	}
+	when, err := time.Parse(timeLayout, at)
+	if err != nil {
+		return Attempt{}, false, err
+	}
+	return Attempt{At: when, ErrorCode: code.String}, true, nil
 }
 
 func (s *Service) fetchError(err error, tooLarge string) error {
@@ -439,15 +514,36 @@ func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash s
 	return sequence == stored && storedVersion == s.templateVersion, nil
 }
 
-func (s *Service) touch(ctx context.Context, hash string) (State, error) {
-	if _, err := s.db.ExecContext(ctx, `UPDATE gallery_state SET fetched_at = ? WHERE id = 1 AND catalog_sha256 = ?`, s.now().UTC().Format(timeLayout), hash); err != nil {
+func (s *Service) touch(ctx context.Context, hash string, inTx Hook) (State, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return State{}, err
 	}
-	st, _, err := s.State(ctx)
-	return st, err
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE gallery_state SET fetched_at = ? WHERE id = 1 AND catalog_sha256 = ?`, s.now().UTC().Format(timeLayout), hash); err != nil {
+		return State{}, err
+	}
+	st, _, err := s.stateOf(ctx, tx)
+	if err != nil {
+		return State{}, err
+	}
+	if err := s.finish(ctx, tx, st, inTx); err != nil {
+		return State{}, err
+	}
+	return st, tx.Commit()
 }
 
-func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list []App) (State, error) {
+func (s *Service) finish(ctx context.Context, tx *sql.Tx, st State, inTx Hook) error {
+	if err := s.mark(ctx, tx, ""); err != nil {
+		return err
+	}
+	if inTx != nil {
+		return inTx(tx, st)
+	}
+	return nil
+}
+
+func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list []App, inTx Hook) (State, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return State{}, err
@@ -479,16 +575,24 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		c.Sequence, hash, s.templateVersion, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout)); err != nil {
 		return State{}, err
 	}
+	st := State{Sequence: c.Sequence, CatalogSHA256: hash, KeyID: keyID, PublishedAt: c.publishedAt, ExpiresAt: c.expiresAt, FetchedAt: fetched}
+	if err := s.finish(ctx, tx, st, inTx); err != nil {
+		return State{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return State{}, err
 	}
-	return State{Sequence: c.Sequence, CatalogSHA256: hash, KeyID: keyID, PublishedAt: c.publishedAt, ExpiresAt: c.expiresAt, FetchedAt: fetched}, nil
+	return st, nil
 }
 
 func (s *Service) State(ctx context.Context) (State, bool, error) {
+	return s.stateOf(ctx, s.db)
+}
+
+func (s *Service) stateOf(ctx context.Context, q queryer) (State, bool, error) {
 	var st State
 	var published, expires, fetched string
-	err := s.db.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, key_id, published_at, expires_at, fetched_at FROM gallery_state WHERE id = 1`).
+	err := q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, key_id, published_at, expires_at, fetched_at FROM gallery_state WHERE id = 1`).
 		Scan(&st.Sequence, &st.CatalogSHA256, &st.KeyID, &published, &expires, &fetched)
 	if errors.Is(err, sql.ErrNoRows) {
 		return State{}, false, nil

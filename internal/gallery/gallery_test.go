@@ -632,7 +632,9 @@ func TestARefreshThatLosesToANewerCatalogWhileItRunsStoresNothing(t *testing.T) 
 	f.svc.beforeStore = func() {
 		f.svc.beforeStore = nil
 		f.publish(7, "crm", "stock")
-		f.mustRefresh()
+		if _, err := f.svc.refresh(context.Background(), nil); err != nil {
+			t.Error(err)
+		}
 	}
 	_, err := f.refresh()
 	if CodeOf(err) != CodeRollback {

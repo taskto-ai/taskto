@@ -5,8 +5,8 @@ someone else maintains: a CRM, a booking sheet, a stock list. The operator names
 address and the public key it is signed with. The server fetches the catalog, accepts it only if
 the signature holds and it is not older than what it already has, and keeps it.
 
-What this page describes is the catalog and what the server does with it. Listing the apps to
-members and installing them are separate steps that come after the server stores a catalog.
+What this page describes is the catalog and what the server does with it, and the two routes that
+show it. Installing an app from the gallery is a separate step that comes after.
 
 ## What the operator configures
 
@@ -74,8 +74,37 @@ Each app is listed once. `categories` are at most eight words of lowercase lette
 A signed index pins every app file by hash, so an app file cannot change without a new signed
 catalog, and a replayed older catalog or a catalog kept past its expiry is refused.
 
-The server refreshes at start and every 24 hours, one refresh at a time in the server process.
-A failed refresh is logged with its code and changes nothing.
+The server refreshes at start and every 24 hours. An operator can also refresh now, with one
+request. Only one refresh runs at a time in the server process: a request made while another runs
+is refused (`gallery_refresh_running`) and fetches nothing. A failed refresh is logged with its code,
+changes nothing, and its code is kept until the next refresh that works.
+
+## What members and operators see
+
+`GET /api/workspaces/{workspace}/app-gallery` lists the stored apps to every member
+([API](api.md#get-apiworkspacesworkspaceapp-gallery)). The catalog belongs to the server, not to a
+workspace: every workspace lists the same apps, and a request reads what is stored and never
+contacts the gallery. Each app comes as a summary like a bundled template's (name, description,
+recommended space, whether it needs a board, the capture kinds and widgets it has) with its
+categories and the kinds of outside service it will ask an admin to approve. The template itself,
+its hash and its path are not part of the reply.
+
+The status says how far to trust the list:
+
+| Status | Meaning |
+|---|---|
+| `off` | The server has no gallery. |
+| `ok` | A catalog is stored, has not expired, and the last refresh worked. |
+| `stale` | Nothing is stored yet, or the stored catalog has expired, or the last refresh failed over a stored catalog. The stored apps are still listed. |
+| `error` | The last refresh failed and nothing is stored. |
+
+Only the operator also receives the code of the last failed refresh (`last_error`), which is one
+of `gallery_unreachable`, `gallery_signature_invalid`, `gallery_catalog_invalid`,
+`gallery_rollback`, `gallery_expired` and `gallery_app_invalid`. `POST
+/api/workspaces/{workspace}/app-gallery/refresh` is the operator's alone and is recorded in the
+[audit log](audit.md) as `app_gallery_refreshed` with the catalog's sequence, once for each refresh
+that worked. If a stored app can no longer be read (a server upgrade changed the template format),
+it is left out of the list and the others are shown.
 
 ## What a gallery can never do
 

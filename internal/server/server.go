@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/export"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -58,6 +59,7 @@ type Options struct {
 	Dictation        *dictation.Service
 	Speech           *speech.Service
 	Integrations     *integrations.Service
+	Gallery          *gallery.Service
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
 	Quota            *quota.Service
@@ -161,6 +163,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	appsService.DataSourceRoutes(mux, accounts)
 	appsService.HomeRoutes(mux, accounts)
 	appsService.TemplateRoutes(mux, accounts)
+	gallery.Routes(mux, accounts, opts.Gallery)
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)
 	}
