@@ -22,7 +22,7 @@ test('the page is the title and the text the server sent, under the page title, 
   expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeTruthy()
   expect(screen.getByText('The plan.')).toBeTruthy()
   expect(screen.getByText('Published with taskto.ai')).toBeTruthy()
-  expect(document.title).toBe('Plan')
+  await waitFor(() => expect(document.title).toBe('Plan'))
 })
 
 test('the request is never cached and carries no credentials', async () => {
