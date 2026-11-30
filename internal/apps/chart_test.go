@@ -75,11 +75,18 @@ func TestTheCatalogReferenceTellsTheAgentHowToFeedAChart(t *testing.T) {
 			t.Errorf("Chart.%s = %q, want it to say %q", prop, chart[prop], want)
 		}
 	}
+	topic, ok := ReferenceTopic("series")
+	if !ok {
+		t.Fatal("app_catalog has no series topic")
+	}
 	found := false
-	for _, rule := range ref.Rules {
+	for _, rule := range topic.Rules {
 		found = found || strings.HasPrefix(rule, "Chart draws a declared series")
 	}
 	if !found {
-		t.Fatal("app_catalog's rules don't describe the Chart")
+		t.Fatal("app_catalog's series topic doesn't describe the Chart")
+	}
+	if !strings.Contains(ref.Topics["series"], "Chart") {
+		t.Fatalf("the catalog's topics don't send the agent to the series topic for the Chart: %v", ref.Topics)
 	}
 }
