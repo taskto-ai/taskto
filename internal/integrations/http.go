@@ -49,6 +49,7 @@ type Service struct {
 	messages       atomic.Pointer[messageSink]
 	wake           chan struct{}
 	messageWake    chan struct{}
+	messageTidy    <-chan time.Time
 	pollMu         sync.Mutex
 	polls          pollLimits
 }

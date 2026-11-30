@@ -77,12 +77,13 @@ type fakeWriter struct {
 	calls  []inbound.Write
 	before func(w inbound.Write)
 	fail   func(w inbound.Write) error
+	after  func(w inbound.Write)
 }
 
 func (f *fakeWriter) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Result, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, w)
-	before, fail := f.before, f.fail
+	before, fail, after := f.before, f.fail, f.after
 	f.mu.Unlock()
 	if before != nil {
 		before(w)
@@ -107,7 +108,13 @@ func (f *fakeWriter) WriteMessage(ctx context.Context, w inbound.Write) (inbound
 			return inbound.Result{}, err
 		}
 	}
-	return res, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return inbound.Result{}, err
+	}
+	if after != nil {
+		after(w)
+	}
+	return res, nil
 }
 
 func (f *fakeWriter) called() []inbound.Write {
@@ -762,4 +769,120 @@ func TestAnUpdatedProviderSecretIsSealedAndAuditedWithoutItsName(t *testing.T) {
 		t.Fatalf("audit = %+v", events)
 	}
 	expectCode(t, r.owner.do(http.MethodPatch, wsPath(r.ws, fmt.Sprintf("integrations/%d", r.in.ID)), map[string]any{"secrets": map[string]string{"stray_secret": fresh}}), http.StatusBadRequest, string(apierr.CodeBadRequest))
+}
+
+func (r *msgRig) lease() (lease int64, until sql.NullString, state string) {
+	r.t.Helper()
+	if err := r.db.QueryRow(`SELECT lease, lease_until, state FROM integration_messages`).Scan(&lease, &until, &state); err != nil {
+		r.t.Fatal(err)
+	}
+	return lease, until, state
+}
+
+func TestAMessageWhoseFifthTryDiedIsNeverOfferedASixthTime(t *testing.T) {
+	r := newMsgRig(t)
+	r.deliver("m-1")
+	ctx := context.Background()
+	for try := 1; try <= maxEventAttempts; try++ {
+		m, found, err := r.svc.claimMessage(ctx)
+		if err != nil || !found || m.attempts != try {
+			t.Fatalf("claim %d = %+v, %v, %v", try, m, found, err)
+		}
+		r.clock.Advance(eventLease + time.Second)
+	}
+	if m := r.only(); m.State != "running" || m.Attempts != maxEventAttempts {
+		t.Fatalf("after five dead tries = %+v", m)
+	}
+	if r.run() {
+		t.Fatal("a message with five tries was claimed again")
+	}
+	if calls := r.writer.called(); len(calls) != 0 {
+		t.Fatalf("a sixth try offered the message to %d apps", len(calls))
+	}
+	if m := r.only(); m.State != "failed" || m.Attempts != maxEventAttempts || m.Code != string(apierr.CodeIntegrationEventGaveUp) || m.Text != "" {
+		t.Fatalf("after the lease ran out on the fifth try = %+v", m)
+	}
+}
+
+func TestAProcessThatDiesRightAfterTheWriteCommitsLeavesTheMessageSettled(t *testing.T) {
+	r := newMsgRig(t)
+	r.deliver("m-1")
+	ctx, die := context.WithCancel(context.Background())
+	defer die()
+	r.writer.after = func(inbound.Write) { die() }
+	if ok, err := r.svc.runMessage(ctx, r.svc.messages.Load()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("the interrupted run = %v, %v", ok, err)
+	}
+	if n := r.written(); n != 1 {
+		t.Fatalf("the committed write left %d records", n)
+	}
+	if m := r.only(); m.State != "applied" || m.Text != "" {
+		t.Fatalf("a crash after the write left the message %+v", m)
+	}
+	r.clock.Advance(eventLease + time.Hour)
+	if r.run() {
+		t.Fatal("a written message was offered again after the crash")
+	}
+}
+
+func TestAStaleTriesRequeueLeavesTheCurrentTriesRowAlone(t *testing.T) {
+	r := newMsgRig(t)
+	r.deliver("m-1")
+	ctx := context.Background()
+	first, found, err := r.svc.claimMessage(ctx)
+	if err != nil || !found {
+		t.Fatalf("first claim = %+v, %v, %v", first, found, err)
+	}
+	r.clock.Advance(eventLease + time.Second)
+	second, found, err := r.svc.claimMessage(ctx)
+	if err != nil || !found || second.lease != 2 {
+		t.Fatalf("second claim = %+v, %v, %v", second, found, err)
+	}
+	_, heldUntil, _ := r.lease()
+	if !heldUntil.Valid {
+		t.Fatal("the current try has no lease deadline")
+	}
+	if err := r.svc.settleMessage(ctx, first, false, errors.New("the app is unavailable")); err != nil {
+		t.Fatal(err)
+	}
+	lease, until, state := r.lease()
+	if state != "running" || lease != 2 || until != heldUntil {
+		t.Fatalf("a stale try's requeue changed the current try's row: state %s, lease %d, until %v (was %v)", state, lease, until, heldUntil)
+	}
+	if m := r.only(); m.Code != "" || m.State != "running" {
+		t.Fatalf("a stale try's requeue left %+v", m)
+	}
+	r.clock.Advance(time.Hour)
+	if err := r.svc.finishMessage(ctx, second, EventApplied, "", r.store.stamp(r.clock.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if m := r.only(); m.State != "applied" {
+		t.Fatalf("the current try couldn't settle: %+v", m)
+	}
+}
+
+func TestTheRunningWorkerPurgesMessagesPastTheirRetention(t *testing.T) {
+	r := newMsgRig(t)
+	r.deliver("done")
+	r.drain()
+	if m := r.only(); m.State != "applied" {
+		t.Fatalf("before = %+v", m)
+	}
+	r.clock.Set(testprovider.DefaultStart.Add(keepEventsDone + 24*time.Hour))
+	tick := make(chan time.Time)
+	r.svc.messageTidy = tick
+	stop := r.svc.StartMessages(context.Background())
+	defer stop()
+	select {
+	case tick <- r.clock.Now():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the worker never listened for its tidy tick")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(r.rows()) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the running worker didn't purge: %+v", r.rows())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

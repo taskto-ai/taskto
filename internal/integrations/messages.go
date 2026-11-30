@@ -121,6 +121,10 @@ func (s *Service) StartMessages(ctx context.Context) (stop func()) {
 		defer poll.Stop()
 		tidy := time.NewTicker(time.Hour)
 		defer tidy.Stop()
+		tidyC := tidy.C
+		if s.messageTidy != nil {
+			tidyC = s.messageTidy
+		}
 		for {
 			s.drainMessages(ctx)
 			select {
@@ -128,7 +132,7 @@ func (s *Service) StartMessages(ctx context.Context) (stop func()) {
 				return
 			case <-poll.C:
 			case <-s.messageWake:
-			case <-tidy.C:
+			case <-tidyC:
 				if err := s.purgeMessages(ctx); err != nil && ctx.Err() == nil {
 					slog.Warn("integrations: purging old messages failed", "err", err)
 				}
