@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import { api, scenario, setUp } from '../support.mjs'
+
+const PLAN = '# Plan\n\nFirst copy, with [another document](other.md).\n\n'
+const WIDE = `${'unbroken'.repeat(30)}\n\n\`\`\`\n${'a very long line of code '.repeat(12)}\n\`\`\`\n`
+
+const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+
+scenario(
+  'a document is published to a link, read with no session at two widths, updated and withdrawn',
+  async (s) => {
+    const { page, context, browser, base } = s
+    await setUp(s)
+
+    await page.goto('/w/1/settings/general')
+    const toggle = page.getByRole('switch', { name: 'Allow public links' })
+    await toggle.click()
+    await page.waitForFunction(async () => {
+      const r = await fetch('/api/workspaces/1/publications')
+      return (await r.json()).public_links === 'on'
+    })
+    await page.waitForFunction(() => document.querySelector('[role=switch]')?.checked === true)
+
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const doc = `/api/workspaces/1/spaces/${space.id}`
+    const write = async (text) => {
+      const url = `${doc}/docs/plan.md`
+      const current = await context.request.get(url)
+      const base_version = current.ok() ? (await current.json()).version : undefined
+      await api(context, 'PUT', url, { content: text, base_version })
+    }
+    await write(PLAN + WIDE)
+
+    await page.getByRole('link', { name: 'Knowledge base' }).click()
+    await page
+      .getByRole('list', { name: 'Documents' })
+      .getByRole('button', { name: /^plan\.md/ })
+      .click()
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Publish to a link…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
+    await dialog.getByLabel('Title of the page').fill('Plan')
+    await dialog.getByRole('button', { name: 'Publish' }).click()
+    const link = await dialog.getByLabel('Link to the published page').inputValue()
+    assert.match(link, new RegExp(`^${base}/p/`))
+
+    const visitor = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })
+    const seen = await visitor.newPage()
+    const answer = await seen.goto(link)
+    assert.equal(answer.headers()['referrer-policy'], 'no-referrer')
+    assert.match(answer.headers()['x-robots-tag'], /noindex/)
+    await seen.getByRole('heading', { level: 1, name: 'Plan' }).waitFor()
+    await seen.getByText('First copy, with').waitFor()
+    assert.equal(await seen.locator('main a').count(), 0, 'a link to another document is plain text')
+    assert.equal(await seen.getByRole('navigation').count(), 0, 'no shell')
+    assert.equal(await seen.getByText('Published with taskto.ai').isVisible(), true)
+    assert.equal(await fits(seen), true, 'the page fits 1280px')
+    assert.deepEqual(await visitor.cookies(), [], 'the visitor has no session or cookie')
+
+    await seen.setViewportSize({ width: 390, height: 844 })
+    assert.equal(await fits(seen), true, 'the page fits 390px')
+    const footer = seen.getByText('Published with taskto.ai')
+    await footer.scrollIntoViewIfNeeded()
+    const box = await footer.boundingBox()
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'the footer is inside 390px')
+
+    await write(`${PLAN}Second copy.\n`)
+    await seen.reload()
+    await seen.getByText('First copy, with').waitFor()
+    assert.equal(await seen.getByText('Second copy.').count(), 0, 'an edit is not public until Update')
+    await dialog.getByRole('button', { name: 'Update to the current text' }).click()
+    await dialog.getByText(/^Published\. The copy was taken/).waitFor()
+    await seen.reload()
+    await seen.getByText('Second copy.').waitFor()
+
+    await dialog.getByRole('button', { name: 'Withdraw' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click()
+    await dialog.getByLabel('Title of the page').waitFor()
+    await seen.reload()
+    await seen.getByRole('heading', { level: 1, name: 'This page isn’t available' }).waitFor()
+    assert.equal(await seen.getByText('Second copy.').count(), 0)
+    await visitor.close()
+  },
+  { publicUrl: true },
+)

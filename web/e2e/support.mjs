@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -18,14 +19,37 @@ export const owner = {
   workspace: 'Home',
 }
 
-export async function startServer() {
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer()
+    probe.on('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address()
+      probe.close(() => resolve(port))
+    })
+  })
+}
+
+export async function startServer({ publicUrl = false } = {}) {
+  const addr = publicUrl ? `127.0.0.1:${await freePort()}` : '127.0.0.1:0'
   const dir = mkdtempSync(join(tmpdir(), 'tt-web-e2e-'))
   const bin = process.env.TASKTO_WEB_E2E_BIN || join(repo, 'bin/taskto')
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASKTO_')))
-  const server = spawn(bin, ['-addr', '127.0.0.1:0', '-data-dir', join(dir, 'data'), '-insecure-cookies'], {
-    env,
-    stdio: ['ignore', 'ignore', 'pipe'],
-  })
+  const server = spawn(
+    bin,
+    [
+      '-addr',
+      addr,
+      '-data-dir',
+      join(dir, 'data'),
+      '-insecure-cookies',
+      ...(publicUrl ? ['-public-url', `http://${addr}`] : []),
+    ],
+    {
+      env,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    },
+  )
   let logs = ''
   const listening = new Promise((resolve, reject) => {
     const giveUp = setTimeout(() => reject(new Error(`the server didn't start in a minute:\n${logs}`)), 60_000)
@@ -72,7 +96,7 @@ export async function startServer() {
 export function scenario(
   name,
   fn,
-  { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {} } = {},
+  { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {}, publicUrl = false } = {},
 ) {
   test(name, { timeout: 120_000 }, async (t) => {
     let browser
@@ -102,7 +126,7 @@ export function scenario(
         }
       }
     })
-    server = await startServer()
+    server = await startServer({ publicUrl })
     browser = await chromium.launch()
     context = await browser.newContext({ baseURL: server.base, viewport, hasTouch: touch, ...contextOptions })
     context.setDefaultTimeout(15_000)
@@ -110,7 +134,7 @@ export function scenario(
     const page = await context.newPage()
     page.on('console', (m) => m.type() === 'error' && messages.push(`console: ${m.text()}`))
     page.on('pageerror', (e) => messages.push(`pageerror: ${e.message}`))
-    await fn({ page, context, server, base: server.base, messages })
+    await fn({ page, context, browser, server, base: server.base, messages })
     await context.tracing.stop()
     passed = true
   })

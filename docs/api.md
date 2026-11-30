@@ -472,6 +472,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_no_public_url` | 409 | The server has no public address (`-public-url`), so no link can be made. |
 | `publication_too_large` | 413 | The document is over `max` bytes. |
 | `publication_exists` | 409 | The document has a live publication already. |
+| `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
 | `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute (`Retry-After`). |
 
 ### Sessions
@@ -1687,11 +1688,12 @@ A publication, as the routes below answer it:
 
 ```json
 {"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
- "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_at": "2026-11-29T10:00:00.000Z",
+ "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_by_name": "Dana", "created_at": "2026-11-29T10:00:00.000Z",
  "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
 ```
 
-`subject` is the document's path, `token_hint` the last four characters of the token. A reply never
+`subject` is the document's path, `token_hint` the last four characters of the token,
+`created_by_name` the publisher's name as it is now (empty when the account is gone). A reply never
 carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
@@ -1721,7 +1723,9 @@ the link. Anyone else, and a withdrawn publication, is `404 publication_not_foun
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications/{id}/update`
 
-Write access. Copies the document's current text into the snapshot under the same link and
+Write access, and the person who published it or a workspace admin (another writer is `403
+publication_not_publisher`, and nothing changes; the check is made in the update's own transaction,
+beside the write access and the removal boundary). Copies the document's current text into the snapshot under the same link and
 answers `204`; `403 publication_public_off`, `404 doc_not_found` (the document was removed or
 renamed: the old snapshot stays until the link is withdrawn), `404 publication_not_found` (also when
 the link was withdrawn while the document was read: no snapshot is written, and when the link has
@@ -1732,7 +1736,7 @@ a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-Write access. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+Write access: any writer of the space, not only the publisher. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
 It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`

@@ -144,7 +144,7 @@ test('one primary action on the screen, and a document heading with at most thre
     within(bar)
       .getAllByRole('menuitem')
       .map((m) => m.textContent),
-  ).toEqual(['Move', 'Delete'])
+  ).toEqual(['Publish to a link…', 'Move', 'Delete'])
   fireEvent.keyDown(within(bar).getByRole('menu'), { key: 'Escape' })
 
   fireEvent.click(within(article).getByRole('button', { name: 'Edit' }))
@@ -790,4 +790,40 @@ test('a link to the page of its own place is not intercepted, whatever the brows
   expect(seen).toEqual([false])
   expect(asked()).toBeNull()
   expect(at.navigate).not.toHaveBeenCalled()
+})
+
+test('Publish to a link is offered to a writer of a Markdown document, and opens the dialog for that document', async () => {
+  kb('write', { [`GET ${S}/publications`]: { body: { enabled: true, publications: [] } } })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: /^ideas\.md/ }))
+  const article = await screen.findByRole('article', { name: 'ideas.md' })
+  await within(article).findByRole('button', { name: 'Edit' })
+  fireEvent.click(within(article).getByRole('button', { name: 'More actions' }))
+  fireEvent.click(within(article).getByRole('menuitem', { name: 'Publish to a link…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
+  expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas.md')
+})
+
+test('a reader has no Publish, and neither does a file that is not Markdown', async () => {
+  kb('read')
+  const { unmount } = render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: /^ideas\.md/ }))
+  const article = await screen.findByRole('article', { name: 'ideas.md' })
+  await within(article).findByRole('button', { name: 'History' })
+  expect(within(article).queryByRole('button', { name: 'More actions' })).toBeNull()
+  unmount()
+  kb('write', {
+    [`GET ${S}/docs`]: { body: { docs: [doc('todo.txt')] } },
+    [`GET ${S}/docs/todo.txt`]: { body: { ...doc('todo.txt'), content: 'plain' } },
+  })
+  render(<KnowledgePage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: /^todo\.txt/ }))
+  const text = await screen.findByRole('article', { name: 'todo.txt' })
+  await within(text).findByRole('button', { name: 'History' })
+  fireEvent.click(within(text).getByRole('button', { name: 'More actions' }))
+  expect(
+    within(text)
+      .getAllByRole('menuitem')
+      .map((m) => m.textContent),
+  ).toEqual(['Move', 'Delete'])
 })
