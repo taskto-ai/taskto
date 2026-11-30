@@ -19,6 +19,7 @@ export function usePaletteSearch(
   } | null>(null)
 
   useEffect(() => {
+    setSettled(null)
     if (text.length < 2) return
     const ctrl = new AbortController()
     const timer = setTimeout(() => {

@@ -244,7 +244,7 @@ function Frame({
         onSearch={() => setPalette(true)}
       />
       {drawer && <div className="ui-shell-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
-      {palette && <Palette me={me} workspace={workspace} onClose={() => setPalette(false)} />}
+      {palette && <Palette key={workspace.id} me={me} workspace={workspace} onClose={() => setPalette(false)} />}
       <main
         id={MAIN_ID}
         ref={main}
