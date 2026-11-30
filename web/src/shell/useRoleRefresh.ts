@@ -2,64 +2,83 @@ import { useCallback, useEffect, useRef } from 'react'
 import { api, forAccount, type Me, WORKSPACE_REFUSED, type WorkspaceRefusal } from '../api'
 import { loginIsCurrent } from '../offline/pendingSignOut'
 import { sameSession } from '../session'
-import type { WorkspaceCreated } from './NewWorkspace'
+import type { StartWorkspace } from './NewWorkspace'
 
 const shownAsAdmin = (me: Me, workspace: number) => me.workspaces.find((w) => w.id === workspace)?.role === 'admin'
 
-export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): WorkspaceCreated | undefined {
+export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace | undefined {
   const latest = useRef(me)
   latest.current = me
   const deliver = useRef(onMe)
   deliver.current = onMe
-  const created = useRef<WorkspaceCreated>(() => undefined)
-  const publishCreated = useCallback<WorkspaceCreated>(
-    (snapshot, workspace) => created.current(snapshot, workspace),
-    [],
-  )
+  const begin = useRef<StartWorkspace>(() => () => undefined)
+  const start = useCallback<StartWorkspace>(() => begin.current(), [])
 
   useEffect(() => {
     let alive = true
     let reading = false
-    let stale = false
+    let again = false
+    let started = 0
+    let published = 0
     let covered = new Set<number>()
     let queued = new Set<number>()
+    let bound: () => boolean = () => false
 
-    const readOnce = async (): Promise<boolean> => {
+    const ticket = () => {
       const held = latest.current
-      const asked = held.user.id
       const same = sameSession()
-      stale = false
+      return {
+        n: ++started,
+        user: held.user.id,
+        session: held.session,
+        current: () => same() && loginIsCurrent(held.user.id, held.session),
+      }
+    }
+
+    const readOnce = async () => {
+      const mine = ticket()
       let next: Me
       try {
-        next = await api<Me>('/api/me', { headers: forAccount(asked) })
+        next = await api<Me>('/api/me', { headers: forAccount(mine.user) })
       } catch {
-        return false
+        return
       }
-      if (!alive || !same()) return false
-      if (stale) return true
-      if (next.user.id !== asked || next.session !== held.session || !loginIsCurrent(asked, held.session)) return false
-      if (JSON.stringify(next) === JSON.stringify(latest.current)) return false
+      if (!alive || !mine.current() || mine.n < published) return
+      if (next.user.id !== mine.user || next.session !== mine.session) return
+      if (JSON.stringify(next) === JSON.stringify(latest.current)) return
+      published = mine.n
       latest.current = next
       deliver.current?.(next)
-      return false
     }
+
+    const admitted = () => alive && bound() && loginIsCurrent(latest.current.user.id, latest.current.session)
 
     const run = async () => {
       reading = true
       try {
-        let again = true
-        while (alive && again) {
+        while (queued.size > 0 || again) {
+          if (!admitted()) {
+            queued = new Set()
+            again = false
+            return
+          }
           if (queued.size > 0) {
             covered = queued
             queued = new Set()
           }
-          again = await readOnce()
+          again = false
+          await readOnce()
           queued = new Set([...queued].filter((id) => shownAsAdmin(latest.current, id)))
-          again = again || queued.size > 0
         }
       } finally {
         reading = false
       }
+    }
+
+    const admit = (same: () => boolean) => {
+      if (reading) return
+      bound = same
+      void run()
     }
 
     const refused = (e: Event) => {
@@ -67,21 +86,31 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): WorkspaceCreate
       if (!deliver.current || !shownAsAdmin(latest.current, workspace)) return
       if (reading && covered.has(workspace)) return
       queued.add(workspace)
-      if (!reading) void run()
+      admit(sameSession())
     }
 
-    created.current = (snapshot, workspace) => {
-      const held = latest.current
-      if (snapshot.user.id !== held.user.id) return
-      const next: Me = {
-        ...snapshot,
-        workspaces: held.workspaces.some((known) => known.id === workspace.id)
-          ? held.workspaces
-          : [...held.workspaces, workspace],
+    begin.current = () => {
+      const mine = ticket()
+      const wasReading = reading
+      const startedBefore = started
+      return (snapshot, workspace) => {
+        if (!mine.current() || snapshot.user.id !== mine.user) return
+        const held = latest.current
+        if (mine.n > published) {
+          published = mine.n
+          latest.current = snapshot
+          deliver.current?.(snapshot)
+          if (wasReading || started !== startedBefore) {
+            again = true
+            admit(mine.current)
+          }
+          return
+        }
+        if (held.workspaces.some((known) => known.id === workspace.id)) return
+        const next: Me = { ...held, workspaces: [...held.workspaces, workspace] }
+        latest.current = next
+        deliver.current?.(next)
       }
-      stale = true
-      latest.current = next
-      deliver.current?.(next)
     }
 
     window.addEventListener(WORKSPACE_REFUSED, refused)
@@ -91,5 +120,5 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): WorkspaceCreate
     }
   }, [])
 
-  return onMe ? publishCreated : undefined
+  return onMe ? start : undefined
 }

@@ -535,10 +535,14 @@ workspace, as the account the shell shows (`forAccount`), and takes the answer o
 same login (the answer's session and the browser's shared login both match the ones the shell holds),
 the same session, and the shell is still there. A refusal in another workspace that arrives while a
 read is in flight is read after it, one more read for each such workspace, and refusals the read
-already covers add none. The hook is also the only place that publishes a snapshot of the person to
-the shell: a workspace just created is added, by its identity, to what the shell holds, which stays
-as it is (the creation's answer may be older, and a membership a newer read dropped must not
-come back), and a read in flight then is dropped and made again, since its answer may predate the new workspace.
+already covers add none; that follow-up never starts once the login or session that queued it has
+been replaced, and is skipped for a workspace the first answer already shows as a member's. The hook
+is also the only place that publishes a snapshot of the person to the shell, and it numbers every
+snapshot (each `/api/me` read and each workspace creation) when it starts. A snapshot is published only
+if it started after the last one published: the creation's own answer, when it is the newest started,
+is published whole, a demotion in it included; an older one is dropped, except that a workspace just
+created is still added, by its identity, to what the shell holds. When a creation overlapped a read, so
+which is fresher cannot be told, one more read follows to settle it.
 
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:

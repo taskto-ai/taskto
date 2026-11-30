@@ -5,13 +5,13 @@ import { navigateWholeApp, routePath, type Section } from '../router'
 import { Avatar } from '../ui/Avatar'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Tooltip } from '../ui/Tooltip'
-import { NewWorkspaceDialog, type WorkspaceCreated } from './NewWorkspace'
+import { NewWorkspaceDialog, type StartWorkspace } from './NewWorkspace'
 
 export interface WorkspaceSwitcherProps {
   me: Me
   workspace: Workspace
   section: Section
-  onMe?: WorkspaceCreated
+  onMe?: StartWorkspace
   t: T
 }
 

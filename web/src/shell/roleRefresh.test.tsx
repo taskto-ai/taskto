@@ -396,13 +396,102 @@ test('a creation answer does not bring back a membership that a newer read dropp
   const heard = vi.fn()
   render(<Holder first={creator} onMe={heard} />)
   await screen.findByRole('navigation', { name: 'Sections' })
-  await refuseOnce()
-  await waitFor(() => expect(gets.waiting).toHaveLength(1))
   await createWorkspace()
   await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
   await act(async () =>
     gets.waiting[0]({ body: { ...creator, workspaces: [{ id: 1, name: 'Home', role: 'member' }] } }),
   )
   await act(async () => posts.waiting[0]({ status: 201, body: created }))
   await waitFor(() => expect(roles(heard)).toEqual(['1:member', '9:admin']))
+})
+
+test('a workspace created with no other read pending takes its own answer, a demotion in it included', async () => {
+  const posts = held()
+  const calls = fakeFetch({
+    ...quiet,
+    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': { body: creator },
+  })
+  const heard = vi.fn()
+  render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: { ...created, workspaces: demotedWithSide.workspaces } }))
+  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin']))
+  expect(reads(calls)).toHaveLength(0)
+})
+
+const bothAdmin: Me = { ...asAdmin, workspaces: [asAdmin.workspaces[0], { id: 4, name: 'Team', role: 'admin' }] }
+const bothMembers: Me = { ...bothAdmin, workspaces: [demoted.workspaces[0], { id: 4, name: 'Team', role: 'member' }] }
+
+test('a queued refusal makes no read once a newer login of the same account has replaced the one it was queued under', async () => {
+  const gets = held()
+  const calls = fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'PUT /api/workspaces/4/search/settings': refused,
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  rememberLogin(1, 'login-a', 1)
+  render(<Holder first={sessionOf(bothAdmin, 'login-a')} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce('/api/workspaces/1/search/settings')
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await refuseOnce('/api/workspaces/4/search/settings')
+  rememberLogin(1, 'login-b', 2)
+  await act(async () => gets.waiting[0]({ body: sessionOf(bothAdmin, 'login-a') }))
+  await act(async () => {})
+  expect(reads(calls)).toHaveLength(1)
+  expect(heard).not.toHaveBeenCalled()
+})
+
+test('a refusal queued for a workspace the first answer already shows as a member makes no second read', async () => {
+  const gets = held()
+  const calls = fakeFetch({
+    ...quiet,
+    'PUT /api/workspaces/1/search/settings': refused,
+    'PUT /api/workspaces/4/search/settings': refused,
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  render(<Holder first={bothAdmin} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce('/api/workspaces/1/search/settings')
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await refuseOnce('/api/workspaces/4/search/settings')
+  await act(async () => gets.waiting[0]({ body: bothMembers }))
+  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member']))
+  await act(async () => {})
+  expect(reads(calls)).toHaveLength(1)
+})
+
+test('a read that started before a creation and lands after it does not take the created workspace away', async () => {
+  const posts = held()
+  const gets = held()
+  const calls = fakeFetch({
+    ...quiet,
+    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
+    'PUT /api/workspaces/1/search/settings': refused,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () => posts.waiting[0]({ status: 201, body: created }))
+  await act(async () => gets.waiting[0]({ body: { ...demoted, can_create_workspace: true } }))
+  await waitFor(() => expect(reads(calls)).toHaveLength(2))
+  expect(roles(heard)).toEqual(['1:admin', '4:member', '9:admin'])
+  await act(async () => gets.waiting[1]({ body: demotedWithSide }))
+  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member', '9:admin']))
+  expect(reads(calls)).toHaveLength(2)
 })

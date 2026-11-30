@@ -15,13 +15,15 @@ type Created = Me & { workspace: Workspace }
 
 export type WorkspaceCreated = (me: Me, workspace: Workspace) => void
 
+export type StartWorkspace = () => WorkspaceCreated
+
 const MAX_NAME = 100
 
 export interface NewWorkspaceDialogProps {
   open: boolean
   onClose: () => void
   user: number
-  onMe: WorkspaceCreated
+  onMe: StartWorkspace
 }
 
 const openWorkspace = (id: number) => navigateWholeApp(routePath({ workspace: id, section: 'conversations' }))
@@ -49,6 +51,7 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
     const mine = opening.current
     const still = () => opening.current === mine
     const session = sameSession()
+    const created = onMe()
     setBusy(true)
     setError(null)
     try {
@@ -58,7 +61,7 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
         body: { name: name.trim() },
       })
       if (!session()) return
-      onMe(me, workspace)
+      created(me, workspace)
       if (mounted.current && still()) {
         onClose()
         openWorkspace(workspace.id)
