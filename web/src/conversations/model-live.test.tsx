@@ -101,6 +101,25 @@ test('an older or failed read cannot undo a pick, while a newer successful read 
   await waitFor(() => expect(selected()).toBe(key('u')))
 })
 
+test('a read issued during a pending pick cannot hide the successful pick', async () => {
+  const save = deferred()
+  const stale = deferred()
+  let count = 0
+  const { streams } = setup(() => (++count === 3 ? stale.promise : { body: model('s') }), {
+    [`PUT ${base}/model`]: () => save.promise,
+  })
+  await screen.findByLabelText('Model')
+  fireEvent.change(screen.getByLabelText('Model'), { target: { value: key('t') } })
+  snapshot(streams.sources[0], 1)
+  await waitFor(() => expect(count).toBe(2))
+  snapshot(streams.sources[0], 2)
+  await waitFor(() => expect(count).toBe(3))
+  await act(async () => save.resolve({ body: model('t') }))
+  expect(selected()).toBe(key('t'))
+  await act(async () => stale.resolve({ body: model('s') }))
+  expect(selected()).toBe(key('t'))
+})
+
 test('a held mention read cannot replace a newer turn-end read', async () => {
   const held = deferred()
   let count = 0

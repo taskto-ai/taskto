@@ -104,29 +104,30 @@ export function ConversationView({
     [workspace],
   )
   const [picked, setPicked] = useState<{ base: string; model: ModelRef } | null>(null)
-  const ordering = useRef({ base, next: 0, shown: 0, pick: 0 })
-  if (ordering.current.base !== base) ordering.current = { base, next: 0, shown: 0, pick: 0 }
+  const ordering = useRef({ base, next: 0, shown: 0, changed: 0 })
+  if (ordering.current.base !== base) ordering.current = { base, next: 0, shown: 0, changed: 0 }
   const claimModel = () => {
     const order = ordering.current
     const mine = ++order.next
-    order.pick = mine
     const choose = (m: ModelRef) => {
-      if (ordering.current !== order || mine < order.shown) return false
-      order.shown = mine
+      if (ordering.current !== order || mine < order.changed) return false
+      order.changed = mine
+      order.shown = ++order.next
       setPicked({ base, model: m })
       return true
     }
     return choose
   }
-  const startRead = () => {
+  const startRead = (afterMention = true) => {
     const order = ordering.current
     const mine = ++order.next
     return () => {
-      if (ordering.current !== order || mine < order.shown || mine < order.pick) return
+      if (ordering.current !== order || mine < order.shown) return
       api<ModelRef>(`${base}/model`).then(
         (model) => {
-          if (ordering.current !== order || mine < order.shown || mine < order.pick) return
+          if (ordering.current !== order || mine < order.shown) return
           order.shown = mine
+          if (afterMention) order.changed = mine
           setPicked({ base, model })
         },
         () => {},
@@ -134,7 +135,7 @@ export function ConversationView({
     }
   }
   const readModel = useEffectEvent((forBase: string) => {
-    if (forBase === base) startRead()()
+    if (forBase === base) startRead(false)()
   })
   useEffect(() => {
     readModel(base)
