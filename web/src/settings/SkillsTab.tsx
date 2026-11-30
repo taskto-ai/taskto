@@ -12,6 +12,7 @@ import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
@@ -23,11 +24,27 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
     () => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces.filter((s) => s.kind === 'shared')),
     [workspace],
   )
+  const [gallery, setGallery] = useState(false)
+  const [revision, setRevision] = useState(0)
   return (
     <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
       <p className="settings-muted">{t('settings.skills.intro')}</p>
+      <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
+      {gallery && (
+        <SkillGallery
+          workspace={workspace}
+          admin={admin}
+          spaces={spaces.data ?? []}
+          onClose={() => setGallery(false)}
+          onInstalled={() => {
+            setRevision((n) => n + 1)
+            setGallery(false)
+          }}
+        />
+      )}
       <Section title={t('settings.skills.mine.title')} help={t('settings.skills.mine.help')}>
         <Skills
+          key={`mine-${revision}`}
           base={`/api/me/workspaces/${workspace}/skills`}
           manage
           name={t('settings.skills.mine.title')}
@@ -40,7 +57,7 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
         {spaces.data?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
         {spaces.data?.map((s) => (
           <Skills
-            key={s.id}
+            key={`${s.id}-${revision}`}
             base={`${ws(workspace)}/spaces/${s.id}/skills`}
             manage={s.access === 'write'}
             name={s.name}
@@ -51,6 +68,7 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
       </Section>
       <Section title={t('settings.skills.workspace.title')} help={t('settings.skills.workspace.help')}>
         <Skills
+          key={`workspace-${revision}`}
           base={`${ws(workspace)}/skills`}
           manage={admin}
           name={t('settings.skills.workspace.title')}
@@ -58,6 +76,77 @@ export function SkillsTab({ workspace, admin }: { workspace: number; admin: bool
         />
       </Section>
     </SettingsTab>
+  )
+}
+
+type GallerySkill = { id: string; version: number; title: string; description: string; categories: string[] }
+
+function SkillGallery({
+  workspace,
+  admin,
+  spaces,
+  onClose,
+  onInstalled,
+}: {
+  workspace: number
+  admin: boolean
+  spaces: Space[]
+  onClose: () => void
+  onInstalled: () => void
+}) {
+  const t = useT()
+  const list = useLoad(
+    () => api<{ skills: GallerySkill[] }>(`${ws(workspace)}/skill-gallery`).then((r) => r.skills),
+    [workspace],
+  )
+  const [target, setTarget] = useState('user')
+  const action = useAction()
+  const install = async (id: string) => {
+    const body = target.startsWith('space:') ? { scope: 'space', space_id: Number(target.slice(6)) } : { scope: target }
+    if (
+      await action.run(() =>
+        api(`${ws(workspace)}/skill-gallery/${encodeURIComponent(id)}/install`, { method: 'POST', body }),
+      )
+    )
+      onInstalled()
+  }
+  return (
+    <Dialog open title={t('settings.skills.gallery.title')} onClose={onClose}>
+      <Field label={t('settings.skills.gallery.installTo')}>
+        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="user">{t('settings.skills.gallery.me')}</option>
+          {spaces
+            .filter((s) => s.access === 'write')
+            .map((s) => (
+              <option key={s.id} value={`space:${s.id}`}>
+                {s.name}
+              </option>
+            ))}
+          {admin && <option value="workspace">{t('settings.skills.gallery.workspace')}</option>}
+        </Select>
+      </Field>
+      <Alert error={list.error ?? action.error} />
+      {!list.data && !list.error && <Loading />}
+      {list.data?.length === 0 && <p>{t('settings.skills.gallery.empty')}</p>}
+      {list.data && list.data.length > 0 && (
+        <Panel>
+          <Rows label={t('settings.skills.gallery.title')}>
+            {list.data.map((skill) => (
+              <Row
+                key={skill.id}
+                title={skill.title}
+                detail={skill.description}
+                actions={
+                  <Button size="sm" disabled={action.busy} onClick={() => install(skill.id)}>
+                    {t('settings.skills.gallery.install')}
+                  </Button>
+                }
+              />
+            ))}
+          </Rows>
+        </Panel>
+      )}
+    </Dialog>
   )
 }
 
@@ -141,7 +230,7 @@ function Skills({
               <Row
                 key={skill.id}
                 title={skill.title}
-                detail={`${skill.name} · ${skill.description}`}
+                detail={`${skill.name} · ${skill.description}${skill.origin.startsWith('gallery:') ? ` · ${t('settings.skills.gallery.origin', { origin: skill.origin.slice(8) })}` : ''}`}
                 status={!skill.enabled && <Badge tone="neutral">{t('settings.skills.off')}</Badge>}
                 actions={
                   manage ? (

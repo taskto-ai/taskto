@@ -336,3 +336,34 @@ func TestWithNoGalleryTheListIsOffAndARefreshIsRefused(t *testing.T) {
 		t.Fatalf("%d audit events", n)
 	}
 }
+
+func TestSkillGalleryInstallsCopiesWithScopePermissions(t *testing.T) {
+	feed := newGalleryFeed(t)
+	s := galleryStack(t, feed)
+	if _, err := s.db.Exec(`INSERT INTO gallery_skills (id,version,title,description,categories,body,sha256) VALUES ('sales-email',1,'Sales email','Write an email','[]','Write clearly',?)`, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/workspaces/%d/skill-gallery/sales-email/install", s.one)
+	install := func(cookie string, body map[string]any, want int) map[string]any {
+		t.Helper()
+		code, result := s.browser(cookie, http.MethodPost, path, body)
+		if code != want {
+			t.Fatalf("install = %d %v, want %d", code, result, want)
+		}
+		return result
+	}
+	first := install(s.bob.cookie, map[string]any{"scope": "user"}, 201)
+	second := install(s.bob.cookie, map[string]any{"scope": "user"}, 201)
+	if first["name"] != "sales-email" || second["name"] != "sales-email-2" || first["origin"] != "gallery:sales-email@1" {
+		t.Fatalf("copies: %v %v", first, second)
+	}
+	install(s.bob.cookie, map[string]any{"scope": "space", "space_id": s.team}, 201)
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')`, s.team, s.carol.id)
+	install(s.carol.cookie, map[string]any{"scope": "space", "space_id": s.team}, 403)
+	install(s.bob.cookie, map[string]any{"scope": "space", "space_id": s.secret}, 404)
+	install(s.bob.cookie, map[string]any{"scope": "workspace"}, 403)
+	install(s.alice.cookie, map[string]any{"scope": "workspace"}, 201)
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'skill_created' AND json_extract(details, '$.origin_gallery') = 1`); n != 2 {
+		t.Fatalf("gallery audit events = %d", n)
+	}
+}

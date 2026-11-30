@@ -1,4 +1,4 @@
-# App gallery
+# App and skill gallery
 
 Beyond the bundled [templates](templates.md), a server can show a gallery of ready-made apps that
 someone else maintains: a CRM, a booking sheet, a stock list. The operator names the gallery's
@@ -6,7 +6,7 @@ address and the public key it is signed with. The server fetches the catalog, ac
 the signature holds and it is not older than what it already has, and keeps it.
 
 What this page describes is the catalog and what the server does with it, and the two routes that
-show it. Installing an app from the gallery is a separate step that comes after.
+show it. Members can install gallery skills as editable copies.
 
 ## What the operator configures
 
@@ -31,7 +31,7 @@ URL, an `http` URL and a key that is not 32 bytes of base64 stop the server at s
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "sequence": 12,
   "published_at": "2026-12-01T00:00:00Z",
   "expires_at": "2027-03-01T00:00:00Z",
@@ -42,9 +42,21 @@ URL, an `http` URL and a key that is not 32 bytes of base64 stop the server at s
       "min_template_version": 1,
       "path": "apps/crm-1.json", "sha256": "<64 lowercase hex digits>", "size": 4096
     }
+  ],
+  "skills": [
+    { "id": "sales-email", "version": 1, "title": "Sales email",
+      "description": "Write a sales email", "categories": ["sales"],
+      "path": "skills/sales-email-1.md", "sha256": "<64 lowercase hex digits>", "size": 128 }
   ]
 }
 ```
+
+Format 1 catalogs remain supported and contain apps only. Format 2 also requires a `skills`
+array, with at most 200 entries. Each skill ID is a valid skill name (2–40 lowercase letters,
+digits and hyphens, starting with a letter); the path is exactly `skills/<id>-<version>.md`.
+Its file is Markdown without front matter, at most 32 KiB, and is checked against the signed
+size and hash before the entire catalog is replaced. Titles, descriptions and instructions must
+meet the same limits as a manually created skill.
 
 Every field is required and an unknown field is refused. At most 200 apps; `catalog.json` is at
 most 1 MiB, the signature 1 KiB and each app file 1 MiB. `path` is exactly `apps/<id>-<version>.json`.
@@ -131,3 +143,5 @@ they list the old and the new key, then drop the old one.
 
 The server does not accept, review or publish apps to a gallery. Submitting, reviewing and signing
 are the catalog maintainers' process, in their own repository and with their own key.
+
+Members can browse `GET /api/workspaces/{workspace}/skill-gallery` and install a copy with `POST /api/workspaces/{workspace}/skill-gallery/{id}/install`, selecting `user`, `space` (with `space_id`) or `workspace`. The usual skill permissions apply.
