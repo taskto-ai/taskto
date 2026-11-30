@@ -2,7 +2,6 @@ import { type FormEvent, useId, useRef, useState } from 'react'
 import { api, type PublicationCreated, type PublicationList } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { useMounted } from '../mounted'
 import { sameSession } from '../session'
 import { Alert, CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
@@ -29,7 +28,6 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
   )
   const action = useAction()
   const sending = useRef(false)
-  const mounted = useMounted()
   const [confirmDialog, confirm] = useConfirm()
   const enabled = list.data?.enabled === true
   const shown = list.data !== undefined && !list.error
@@ -40,7 +38,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
     const same = sameSession()
     try {
       await action.run(change)
-      if (mounted.current && same()) list.reload()
+      if (same()) list.reload()
     } finally {
       sending.current = false
     }

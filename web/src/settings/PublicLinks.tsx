@@ -1,7 +1,6 @@
 import { api, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { useMounted } from '../mounted'
 import { sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -14,11 +13,10 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
   const t = useT()
   const state = useLoad(() => api<WorkspacePublications>(publicationsPath(workspace)), [workspace])
   const action = useAction()
-  const mounted = useMounted()
   const set = async (on: boolean) => {
     const same = sameSession()
     await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_links: on ? 'on' : 'off' } }))
-    if (mounted.current && same()) state.reload()
+    if (same()) state.reload()
   }
   return (
     <Section title={t('settings.general.publicLinks.title')} help={t('settings.general.publicLinks.help')}>
@@ -47,7 +45,6 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
     [workspace, space],
   )
   const action = useAction()
-  const mounted = useMounted()
   const [confirmDialog, confirm] = useConfirm()
   const withdraw = async (p: Publication) => {
     const yes = await confirm({
@@ -59,7 +56,7 @@ export function SpacePublications({ workspace, space }: { workspace: number; spa
     if (!yes) return
     const same = sameSession()
     await action.run(() => api(`${publicationsPath(workspace)}/${p.id}`, { method: 'DELETE' }))
-    if (mounted.current && same()) list.reload()
+    if (same()) list.reload()
   }
   return (
     <Section title={t('settings.spaces.publications')} help={t('settings.spaces.publicationsHelp')} level={3}>
