@@ -4,17 +4,11 @@ const PREFIX = /^\/w\/(0|[1-9]\d*)\//
 
 function decodeSegment(segment: string): string | null {
   if (segment === '' || /[/\\?#]/.test(segment)) return null
-  let decoded = ''
-  for (let i = 0; i < segment.length; i++) {
-    const c = segment[i]
-    if (c !== '%') {
-      decoded += c
-      continue
-    }
-    const hex = segment.slice(i + 1, i + 3)
-    if (!/^[0-9A-Fa-f]{2}$/.test(hex)) return null
-    decoded += String.fromCharCode(Number.parseInt(hex, 16))
-    i += 2
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(segment)
+  } catch {
+    return null
   }
   if (decoded.includes('\\')) return null
   for (let i = 0; i < decoded.length; i++) {

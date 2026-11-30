@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const maxLayoutBytes = 32 * 1024
@@ -225,7 +226,7 @@ func decodeSegment(segment string) (string, bool) {
 		return "", false
 	}
 	decoded, err := url.PathUnescape(segment)
-	if err != nil || strings.Contains(decoded, `\`) {
+	if err != nil || !utf8.ValidString(decoded) || strings.Contains(decoded, `\`) {
 		return "", false
 	}
 	for _, r := range decoded {
