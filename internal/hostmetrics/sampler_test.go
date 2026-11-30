@@ -180,6 +180,29 @@ func TestAReadAfterTheSamplerRestedStartsAFreshHistory(t *testing.T) {
 	}
 }
 
+func TestAReadAfterTheIdleLimitButBeforeTheNextTickDoesNotGetTheOldHistory(t *testing.T) {
+	f := newFakes()
+	s := f.sampler(10)
+	defer s.Start(context.Background())()
+	if _, err := s.Snapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.fire(t, 3)
+	f.advance(16 * time.Minute)
+	snap, err := s.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.History) != 1 || snap.Latest.HasCPU || snap.Latest.HasNet {
+		t.Fatalf("a read after the idle limit got %d samples, latest %+v", len(snap.History), snap.Latest)
+	}
+	f.fire(t, 1)
+	after, _ := s.Snapshot(context.Background())
+	if len(after.History) != 2 || !after.Latest.HasCPU || after.Latest.NetRxPerSec != 100 {
+		t.Fatalf("the next tick: %d samples, latest %+v", len(after.History), after.Latest)
+	}
+}
+
 func TestAReadKeepsTheSamplerAwake(t *testing.T) {
 	f := newFakes()
 	s := f.sampler(10)

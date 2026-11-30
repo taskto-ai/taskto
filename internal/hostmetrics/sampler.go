@@ -160,7 +160,12 @@ func (s *Sampler) touch() ([]Sample, bool) {
 	if s.ctx == nil {
 		return nil, false
 	}
-	s.lastRead = s.now()
+	now := s.now()
+	if s.running && now.Sub(s.lastRead) >= s.idle {
+		s.ring, s.prev = nil, nil
+		s.sampleLocked()
+	}
+	s.lastRead = now
 	if !s.running && !s.unsupported && s.ctx.Err() == nil {
 		s.sampleLocked()
 		if !s.unsupported {
