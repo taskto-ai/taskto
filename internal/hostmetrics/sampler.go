@@ -3,6 +3,7 @@ package hostmetrics
 import (
 	"context"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 )
@@ -154,8 +155,6 @@ func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
 	if s.dir != "" {
 		if d, err := s.diskFlight.do(ctx, func() (Disk, error) { return s.disk(s.dir) }); err == nil {
 			out.Disk, out.HasDisk = d, true
-		} else if ctx.Err() != nil {
-			return Snapshot{}, ctx.Err()
 		}
 	}
 	if !out.HasLatest && !out.HasDisk {
@@ -165,11 +164,7 @@ func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
 }
 
 func recent(history []Sample, since time.Time) []Sample {
-	i := 0
-	for i < len(history) && history[i].At.Before(since) {
-		i++
-	}
-	return history[i:]
+	return history[sort.Search(len(history), func(i int) bool { return !history[i].At.Before(since) }):]
 }
 
 func (s *Sampler) touch(ctx context.Context) ([]Sample, bool, error) {

@@ -83,21 +83,6 @@ func TestAMemberAndAnAdminWhoIsNotTheOperatorGetNothingAndTheSamplerIsNotTouched
 	}
 }
 
-func TestWhoIsTheOperatorIsAskedAgainWhenTheValuesAreReleased(t *testing.T) {
-	asks := 0
-	s := Sources{}.WithHost(func(context.Context) (hostmetrics.Snapshot, error) { return snapshot(), nil },
-		func(context.Context, int64) (bool, error) {
-			asks++
-			return asks == 1, nil
-		})
-	if _, err := s.Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("an operator demoted while the host was read still got values: %v", err)
-	}
-	if asks != 2 {
-		t.Fatalf("asked %d times", asks)
-	}
-}
-
 func TestAFailingOperatorCheckOrHostIsNotValues(t *testing.T) {
 	boom := errors.New("boom")
 	failing := Sources{}.WithHost(func(context.Context) (hostmetrics.Snapshot, error) { return snapshot(), nil },

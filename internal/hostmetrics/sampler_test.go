@@ -402,8 +402,9 @@ func TestAStalledDiskReadDoesNotHoldACancelledRequest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	returns(t, "a snapshot with a stalled disk", func() {
-		if _, err := s.Snapshot(ctx); !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("error %v", err)
+		snap, err := s.Snapshot(ctx)
+		if err != nil || snap.HasDisk || !snap.HasLatest {
+			t.Errorf("snapshot %+v, error %v", snap, err)
 		}
 	})
 }

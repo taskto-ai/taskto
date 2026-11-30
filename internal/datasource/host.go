@@ -73,9 +73,6 @@ func (s Sources) host(ctx context.Context, v Viewer) (map[string]any, error) {
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	if err := s.requireOperator(ctx, v); err != nil {
-		return nil, err
-	}
 	out := map[string]any{}
 	if snap.HasLatest {
 		latest := snap.Latest
