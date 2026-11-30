@@ -726,6 +726,24 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   shut the drawer first and then ask the page's guard, as choosing a tab does, because the guard's
   question is drawn inside the page. Escape shuts the open menu, then the drawer, which gives
   the focus back to the Tabs button; a dialog's Escape and Cancel leave the drawer open.
+- **Opening beside.** A page can be opened in another pane instead of replacing the one the person
+  is on. On the wide desk, Shift+click (alone: Ctrl, Cmd and Alt keep the browser's own meaning) on
+  any in-app link, a plain click on a link the agent writes in the chat (only a page of the
+  conversation's own workspace on this origin is a link; other workspaces, other origins and
+  anything that is no page stay text or external) or on the chat's "Open the app", and the **Open
+  beside** button of a document, a card and a launched app, all do the same, through
+  `useOpenBeside` (the desk registers its handler in `desk/open.ts` while it is wide and loaded;
+  without it, Shift+click is the browser's and a chat link navigates in place, and the button is
+  not drawn). `openBeside` in `layout.ts` takes the first that fits: a tab of another pane with
+  exactly that path is activated (a duplicate in the source pane is not); else a tab opens in the
+  next pane in reading order; else the source pane splits at its inline end; else, when no pane can
+  be added, a tab opens in the source pane, which keeps its page as a tab. It never replaces what
+  the source pane shows, and when nothing fits the address navigates as a plain link does. Focus
+  stays in the source pane when the link was in a pane, so the person can keep typing in the chat,
+  and moves to the page that opened when the link was outside the desk (the sidebar, the pins), which
+  then also becomes the address. The leave guard of the page the change replaces is asked first (the
+  next pane's shown page, or an activated tab's pane's), and a split asks every page's, as a
+  split does anywhere; the page the link was in is never asked, because it stays.
 - **Moving tabs.** Every move is a pure operation in `layout.ts` (`moveTab`, `moveTabToSplit`,
   `neighbour`, `neighbourOnSide`, `closeOthers`) that returns the layout unchanged, with a reason,
   when its result would break a limit; `moves.tsx` runs them for the drag, the keyboard and the tab

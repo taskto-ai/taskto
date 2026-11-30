@@ -1,4 +1,4 @@
-import { parseRoute } from '../router'
+import { isRoutePath } from '../routePath'
 
 export const MAX_GROUPS = 6
 export const MAX_TABS = 60
@@ -72,7 +72,7 @@ function violation(l: Layout): Reason | null {
         seen.add(key)
       }
       if (!n.tabs.some((x) => x.id === n.active)) return 'active'
-      return n.tabs.some((x) => parseRoute(x.path) === null) ? 'invalid_path' : null
+      return n.tabs.some((x) => !isRoutePath(stored(x.path))) ? 'invalid_path' : null
     }
     if (n.children.length < MIN_CHILDREN || n.children.length > MAX_CHILDREN || n.sizes.length !== n.children.length) {
       return 'invalid_split'
@@ -96,8 +96,7 @@ export function readLayout(raw: unknown, workspace: number): Layout | null {
   try {
     const layout = raw as Layout
     if (layout.v !== 1 || violation(layout) !== null) return null
-    const own = `/w/${workspace}/`
-    return groupsOf(layout).every((g) => g.tabs.every((x) => x.path.startsWith(own))) ? layout : null
+    return groupsOf(layout).every((g) => g.tabs.every((x) => isRoutePath(x.path, workspace))) ? layout : null
   } catch {
     return null
   }
@@ -118,10 +117,10 @@ function freshIds(l: Layout, count: number): string[] {
 
 const MAX_PATH_BYTES = 512
 
-export const storable = (l: Layout): Layout =>
-  JSON.parse(JSON.stringify(l), (k, v) =>
-    k === 'path' && new TextEncoder().encode(v).length > MAX_PATH_BYTES ? v.split('/').slice(0, 4).join('/') : v,
-  )
+const stored = (path: string): string =>
+  new TextEncoder().encode(path).length > MAX_PATH_BYTES ? path.split('/').slice(0, 4).join('/') : path
+
+export const storable = (l: Layout): Layout => JSON.parse(JSON.stringify(l), (k, v) => (k === 'path' ? stored(v) : v))
 
 function newGroup(l: Layout, path: string): GroupNode {
   const [group, tab] = freshIds(l, 2)
@@ -390,4 +389,44 @@ export function closeOthers(l: Layout, tabId: string): Change {
   if (!found) return refuse(l, 'not_found')
   if (found.group.tabs.length === 1) return { layout: l }
   return { layout: withGroup(l, { ...found.group, tabs: [found.tab], active: tabId }, found.group.group) }
+}
+
+export type Beside =
+  | { kind: 'existing'; group: string; tab: string; replaces: string | null }
+  | { kind: 'next'; group: string; replaces: string }
+  | { kind: 'split'; group: string }
+  | { kind: 'inline'; group: string; replaces: string | null }
+
+export function besideAt(l: Layout, groupId: string, path: string, focusStays = false): Beside | null {
+  const groups = groupsOf(l)
+  const at = groups.findIndex((g) => g.group === groupId)
+  if (at < 0) return null
+  const existing = groups.find((g) => g.group !== groupId && g.tabs.some((x) => x.path === path))
+  if (existing) {
+    const tab = existing.tabs.find((x) => x.path === path) as Tab
+    const replaces = existing.active === tab.id ? null : existing.active
+    return { kind: 'existing', group: existing.group, tab: tab.id, replaces }
+  }
+  const next = groups.at(at + 1)
+  if (next && !openTab(l, next.group, path).reason) return { kind: 'next', group: next.group, replaces: next.active }
+  if (!splitGroup(l, groupId, path).reason) return { kind: 'split', group: groupId }
+  if (!openTab(l, groupId, path).reason)
+    return { kind: 'inline', group: groupId, replaces: focusStays ? null : groups[at].active }
+  return null
+}
+
+export function openBeside(l: Layout, groupId: string, path: string, focusStays: boolean): Change {
+  const at = besideAt(l, groupId, path, focusStays)
+  if (!at) return refuse(l, groupsOf(l).some((g) => g.group === groupId) ? 'too_many_tabs' : 'not_found')
+  const done =
+    at.kind === 'existing'
+      ? activate(l, at.tab)
+      : at.kind === 'split'
+        ? splitGroup(l, groupId, path)
+        : openTab(l, at.group, path)
+  if (!focusStays || done.reason) return done
+  const kept = at.kind === 'inline' ? groupsOf(l).find((g) => g.group === groupId) : undefined
+  const opened = kept ? groupsOf(done.layout).find((g) => g.group === groupId) : undefined
+  const layout = kept && opened ? withGroup(done.layout, { ...opened, active: kept.active }) : done.layout
+  return { layout: { ...layout, focus: groupId } }
 }

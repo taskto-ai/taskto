@@ -2805,6 +2805,7 @@
     "resize": "Redimensionar painéis",
     "splitSide": "Dividir ao lado",
     "splitBelow": "Dividir abaixo",
+    "openBeside": "Abrir ao lado",
     "saveFailed": "Não foi possível salvar o layout da sua mesa.",
     "loadFailed": "Não foi possível carregar a sua mesa salva.",
     "unavailable": "Essa mesa não está disponível, então a mesa principal foi aberta.",
