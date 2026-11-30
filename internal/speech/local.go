@@ -117,17 +117,18 @@ func (e *LocalEngine) fetch() {
 	e.state = LocalState{State: LocalReady}
 }
 
-func (e *LocalEngine) ready() bool {
+func (e *LocalEngine) notReady() error {
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.state.State != LocalReady {
-		return false
-	}
-	if !e.check.Ready(e.root(), e.files) {
+	if e.state.State == LocalReady && !e.check.Ready(e.root(), e.files) {
 		e.state = LocalState{State: LocalNotDownloaded}
-		return false
 	}
-	return true
+	ready := e.state.State == LocalReady
+	e.mu.Unlock()
+	if ready {
+		return nil
+	}
+	e.Warm()
+	return LocalReason(e.State())
 }
 
 func LocalReason(ls LocalState) *Unavailable {
@@ -155,15 +156,17 @@ func (e *LocalEngine) Speak(ctx context.Context, text string, opts Options) (Aud
 			Code:   apierr.CodeSpeechLanguageUnsupported, Params: apierr.Params{"language": lang},
 		}
 	}
-	if !e.ready() {
-		e.Warm()
-		return Audio{}, LocalReason(e.State())
+	if err := e.notReady(); err != nil {
+		return Audio{}, err
 	}
 	select {
 	case e.jobs <- struct{}{}:
 		defer func() { <-e.jobs }()
 	case <-ctx.Done():
 		return Audio{}, ctx.Err()
+	}
+	if err := e.notReady(); err != nil {
+		return Audio{}, err
 	}
 	if err := os.MkdirAll(e.dir, 0o700); err != nil {
 		return Audio{}, err

@@ -39,14 +39,10 @@ type capped struct {
 }
 
 func (c *capped) Write(p []byte) (int, error) {
-	if room := c.n - c.buf.Len(); room < len(p) {
-		c.cut = true
-		if room > 0 {
-			c.buf.Write(p[:room])
-		}
-		return len(p), nil
-	}
-	return c.buf.Write(p)
+	room := max(c.n-c.buf.Len(), 0)
+	c.buf.Write(p[:min(room, len(p))])
+	c.cut = c.cut || room < len(p)
+	return len(p), nil
 }
 
 func Supported() bool { return groupsSupported }

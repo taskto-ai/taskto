@@ -34,12 +34,11 @@ type File struct {
 	Hosts   []string
 }
 
-func Total(files []File) int64 {
-	var n int64
+func Total(files []File) (n int64) {
 	for _, f := range files {
 		n += f.Size
 	}
-	return n
+	return
 }
 
 func (f File) paths() []string {
@@ -71,8 +70,6 @@ func Fingerprint(files []File) string {
 }
 
 type Checker struct{ seen sync.Map }
-
-func Ready(root string, files []File) bool { return new(Checker).Ready(root, files) }
 
 func (c *Checker) Ready(root string, files []File) bool {
 	b, err := os.ReadFile(filepath.Clean(filepath.Join(root, ReadyFile)))

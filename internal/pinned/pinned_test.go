@@ -302,3 +302,5 @@ func TestTheEgressPolicyIsConsultedOnEveryConnectionOfADownload(t *testing.T) {
 		t.Fatalf("a listed host the policy allows: %v", err)
 	}
 }
+
+func Ready(root string, files []File) bool { return new(Checker).Ready(root, files) }

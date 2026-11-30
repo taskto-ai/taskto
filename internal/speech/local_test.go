@@ -227,7 +227,7 @@ func TestAFileThatDoesNotMatchItsPinIsNeverInstalled(t *testing.T) {
 	if _, err := os.Stat(l.root()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a failed download left an install: %v", err)
 	}
-	if pinned.Ready(l.root(), l.files) {
+	if new(pinned.Checker).Ready(l.root(), l.files) {
 		t.Fatal("a failed download reads as ready")
 	}
 	if _, err := os.Stat(l.root() + ".partial"); !errors.Is(err, os.ErrNotExist) {
@@ -296,6 +296,48 @@ func TestAnInstalledFileWithOtherBytesIsDownloadedAgainBeforeItRuns(t *testing.T
 			}
 		})
 	}
+}
+
+func TestAJobThatWaitedForTheVoiceChecksTheInstalledFilesAgainBeforeItRuns(t *testing.T) {
+	l := newLocalFixture(t)
+	l.ready()
+	first := make(chan error, 1)
+	go func() {
+		_, err := l.e.Speak(ctx, "slow", Options{Language: "en"})
+		first <- err
+	}()
+	for l.e.jobsInUse() == 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	second := make(chan error, 1)
+	go func() {
+		_, err := l.e.Speak(ctx, "second", Options{Language: "en"})
+		second <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	path := filepath.Join(l.root(), "voice.bin")
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", int(fi.Size()))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := fi.ModTime().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	err = <-second
+	if u, ok := unavailable(err); !ok || u.Code != apierr.CodeSpeechLocalDownloading {
+		t.Fatalf("the queued job ran after the model changed: err = %v", err)
+	}
+	if n := strings.Count(l.read("calls.log"), "call\n"); n != 1 {
+		t.Fatalf("calls = %d:\n%s", n, l.read("calls.log"))
+	}
+	l.wait(LocalReady)
 }
 
 func TestALanguageWithNoVoiceIsRefusedBeforeAnythingIsDownloaded(t *testing.T) {
