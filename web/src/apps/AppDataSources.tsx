@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { type App, api, type DataSourceSlotStatus, type DataSourceStatus, errorText } from '../api'
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -20,21 +20,20 @@ export function useDataSources(base: string, app: App) {
   )
   const { reload } = sources
   const waiting = sources.data?.slots.some((s) => s.status === 'requested') ?? false
-  const reread = useRef(false)
-  reread.current = sources.loading === true || sources.error !== null || waiting
+  const onReturn = useEffectEvent(() => {
+    const reread = sources.loading === true || sources.error !== null || waiting
+    if (document.visibilityState === 'hidden' || !reread) return
+    reload()
+  })
   useEffect(() => {
     if (!declares) return
-    const onReturn = () => {
-      if (document.visibilityState === 'hidden' || !reread.current) return
-      reload()
-    }
     window.addEventListener('focus', onReturn)
     document.addEventListener('visibilitychange', onReturn)
     return () => {
       window.removeEventListener('focus', onReturn)
       document.removeEventListener('visibilitychange', onReturn)
     }
-  }, [declares, reload])
+  }, [declares])
   return sources
 }
 
