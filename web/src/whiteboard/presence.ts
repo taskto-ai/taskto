@@ -5,7 +5,7 @@ export const CURSOR_EVERY_MS = 100
 
 export type Member = { user: number; name: string; color: LabelHue }
 export type Cursor = { user: number; x: number; y: number; at: number }
-export type PresenceState = { members: Member[]; cursors: Cursor[] }
+export type PresenceState = { members: Member[]; cursors: Cursor[]; arriving?: Member[] }
 export type PresenceEvent = { type: string; data?: unknown }
 
 export const EMPTY_PRESENCE: PresenceState = { members: [], cursors: [] }
@@ -27,7 +27,9 @@ export function reduce(state: PresenceState, event: PresenceEvent, me: number, n
   switch (event.type) {
     case 'presence': {
       const list = isRecord(data) && Array.isArray(data.members) ? data.members : []
-      const members = list.map(memberOf).filter((m): m is Member => m !== null)
+      const part = list.map(memberOf).filter((m): m is Member => m !== null)
+      if (isRecord(data) && data.last === false) return { ...state, arriving: [...(state.arriving ?? []), ...part] }
+      const members = [...(state.arriving ?? []), ...part]
       return { members, cursors: state.cursors.filter((c) => members.some((m) => m.user === c.user)) }
     }
     case 'join': {

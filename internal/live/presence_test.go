@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -309,24 +310,106 @@ func TestAPersonWhoIsExcludedNeverSeesAGapInTheNumbersTheyAreSent(t *testing.T) 
 	}
 }
 
+func (h *Hub) presentWith(t *testing.T, user int64, who json.RawMessage) *subscriber {
+	t.Helper()
+	s, err := h.subscribe(room, user, who, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.unsubscribe(s) })
+	h.announce(s)
+	return s
+}
+
+func listParts(t *testing.T, s *subscriber) (sizes []int, users []int64) {
+	t.Helper()
+	if ev := <-s.ch; ev.Type != TypeReady {
+		t.Fatalf("first event = %+v, want ready", ev)
+	}
+	for {
+		ev := <-s.ch
+		if ev.Type != TypePresence {
+			t.Fatalf("event = %+v, want a part of the presence list", ev)
+		}
+		var part struct {
+			Members []struct {
+				User int64 `json:"user"`
+			} `json:"members"`
+			Last *bool `json:"last"`
+		}
+		if err := json.Unmarshal(ev.Data, &part); err != nil || part.Last == nil {
+			t.Fatalf("part %s: %v", ev.Data, err)
+		}
+		sizes = append(sizes, len(ev.Data))
+		for _, m := range part.Members {
+			users = append(users, m.User)
+		}
+		if *part.Last {
+			return sizes, users
+		}
+		if len(s.ch) == 0 {
+			t.Fatal("the list is not marked complete and no part follows")
+		}
+	}
+}
+
 func TestEveryoneOnATopicIsInTheListANewcomerGetsHoweverManyThereAre(t *testing.T) {
 	h := New(Config{Buffer: 1024})
 	const here = 250
 	for user := int64(1); user <= here; user++ {
 		presentSub(t, h, user)
 	}
-	newcomer := presentSub(t, h, here+1)
-	<-newcomer.ch
-	ev := <-newcomer.ch
-	var list struct {
-		Members []struct {
-			User int64 `json:"user"`
-		} `json:"members"`
+	_, users := listParts(t, presentSub(t, h, here+1))
+	if len(users) != here+1 {
+		t.Fatalf("the newcomer was told of %d people, want all %d", len(users), here+1)
 	}
-	if err := json.Unmarshal(ev.Data, &list); err != nil || ev.Type != TypePresence {
-		t.Fatalf("event = %+v, %v", ev, err)
+}
+
+func TestAListOfPeopleWithLongDescriptionsIsSplitIntoEventsEachWithinTheLimit(t *testing.T) {
+	h := New(Config{Buffer: 1024})
+	const here = 140
+	describe := func(user int64) json.RawMessage {
+		head := `{"user":` + strconv.FormatInt(user, 10) + `,"name":"`
+		return json.RawMessage(head + strings.Repeat("n", 490-len(head)) + `"}`)
 	}
-	if len(list.Members) != here+1 {
-		t.Fatalf("the newcomer was told of %d people, want all %d", len(list.Members), here+1)
+	for user := int64(1); user <= here-1; user++ {
+		h.presentWith(t, user, describe(user))
+	}
+	sizes, users := listParts(t, h.presentWith(t, here, describe(here)))
+	if len(sizes) < 2 {
+		t.Fatalf("the list came in %d event, which is too few for %d people of nearly %d bytes", len(sizes), here, MaxWhoBytes)
+	}
+	for i, size := range sizes {
+		if size > MaxEventBytes {
+			t.Errorf("part %d is %d bytes, over the limit of %d", i, size, MaxEventBytes)
+		}
+	}
+	seen := map[int64]bool{}
+	for _, u := range users {
+		seen[u] = true
+	}
+	if len(users) != here || len(seen) != here {
+		t.Fatalf("the parts name %d people, %d of them different, want %d", len(users), len(seen), here)
+	}
+}
+
+func TestAListTooLongForTheStreamsBufferEndsTheNewcomersStreamWithAResync(t *testing.T) {
+	h := New(Config{Buffer: 1024})
+	long := func(user int64) json.RawMessage {
+		return json.RawMessage(`{"user":` + strconv.FormatInt(user, 10) + `,"name":"` + strings.Repeat("n", 480) + `"}`)
+	}
+	for user := int64(1); user <= 200; user++ {
+		h.presentWith(t, user, long(user))
+	}
+	h.cfg.Buffer = 2
+	s := h.presentWith(t, 201, long(201))
+	if ev := <-s.ch; ev.Type != TypeReady {
+		t.Fatalf("first event = %+v, want ready", ev)
+	}
+	if ev := <-s.ch; ev.Type != TypeResync {
+		t.Fatalf("second event = %+v, want a resync, not a part of the list", ev)
+	}
+	if h.Present(room, 201) {
+		t.Fatal("a stream that could not be given the whole list is present")
 	}
 }

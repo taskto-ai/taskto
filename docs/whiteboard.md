@@ -98,7 +98,11 @@ access again before it writes any event that carries data, and ends when access 
   person on every board (a stable hash of their id); `name` is their display name, up to 60
   characters (all of them: the list's per-person limit, 512 bytes, fits 60 characters of any kind),
   and is the only free text presence or pointers carry. The list names everyone on the board, however
-  many, so a person missing from it has left.
+  many, so a person missing from it has left. A long list comes as several `presence` events, in order,
+  each within the live stream's 64 KiB event limit and each with `"last":false` but the final one
+  (`"last":true`); the web app collects the parts and shows no one, nor draws a pointer, until the last
+  part has arrived, and a stream that fell behind before the list was in is cut with a `resync` and
+  asks again.
 - **Pointers.** `POST …/whiteboards/{path}/cursor` with `{"x":…,"y":…}` in board coordinates
   (within the same one million as shapes) is a `cursor` event `{"user":1,"x":…,"y":…}` for everyone
   here except the sender, on all of the sender's streams. It is not stored, not numbered (its stream

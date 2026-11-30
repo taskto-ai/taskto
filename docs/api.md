@@ -2074,8 +2074,9 @@ saved are not in it. The stream carries on from `seq` `N`. When the document is 
 is lost, or the server shuts down, the stream ends: open it again and read the snapshot again
 (a removed document is then `404`).
 
-The same stream says who is here: after `ready`, a `presence` event `{"members":[…]}` (each
-`{"user","name","color"}`), then `join` with one such member and `leave` with `{"user"}` as people
+The same stream says who is here: after `ready`, `presence` events `{"members":[…],"last":false}` (each
+member `{"user","name","color"}`; as many events as the list needs to stay within the event limit, the
+final one with `"last":true`, and no one is here until it has come), then `join` with one such member and `leave` with `{"user"}` as people
 come and go, and `cursor` events `{"user","x","y"}` with the pointers of the others, never your own.
 None of it is stored; [whiteboard.md](whiteboard.md#who-is-here-and-their-pointers) has the rules.
 These events carry no `seq` of the board and are not part of its order; on the stream, a `join` and a

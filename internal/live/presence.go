@@ -13,6 +13,10 @@ const (
 	TypeLeave    = "leave"
 
 	MaxWhoBytes = 512
+
+	partHead = `{"members":[`
+	partMore = `],"last":false}`
+	partLast = `],"last":true}`
 )
 
 func (h *Hub) announce(s *subscriber) {
@@ -24,13 +28,14 @@ func (h *Hub) announce(s *subscriber) {
 	}
 	first := !h.isPresent(ts, s.user)
 	s.present = true
-	list := h.presentList(ts)
-	select {
-	case s.ch <- Event{Seq: ts.seq, Type: TypePresence, Data: list}:
-	default:
+	parts := h.presentParts(ts)
+	if cap(s.ch)-len(s.ch) < len(parts) {
 		s.present = false
 		h.overflow(s, ts.seq)
 		return
+	}
+	for _, part := range parts {
+		s.ch <- Event{Seq: ts.seq, Type: TypePresence, Data: part}
 	}
 	if first {
 		h.fanOut(ts, TypeJoin, s.who, s.user)
@@ -57,7 +62,7 @@ func (h *Hub) isPresent(ts *topicState, user int64) bool {
 	return false
 }
 
-func (h *Hub) presentList(ts *topicState) json.RawMessage {
+func (h *Hub) presentParts(ts *topicState) []json.RawMessage {
 	seen := map[int64]*subscriber{}
 	for s := range ts.subs {
 		if s.present {
@@ -69,16 +74,27 @@ func (h *Hub) presentList(ts *topicState) json.RawMessage {
 		users = append(users, u)
 	}
 	slices.Sort(users)
+	var parts []json.RawMessage
 	var out bytes.Buffer
-	out.WriteString(`{"members":[`)
-	for i, u := range users {
-		if i > 0 {
+	out.WriteString(partHead)
+	count := 0
+	for _, u := range users {
+		who := seen[u].who
+		if count > 0 && out.Len()+1+len(who)+len(partMore) > MaxEventBytes {
+			out.WriteString(partMore)
+			parts = append(parts, bytes.Clone(out.Bytes()))
+			out.Reset()
+			out.WriteString(partHead)
+			count = 0
+		}
+		if count > 0 {
 			out.WriteByte(',')
 		}
-		out.Write(seen[u].who)
+		out.Write(who)
+		count++
 	}
-	out.WriteString(`]}`)
-	return out.Bytes()
+	out.WriteString(partLast)
+	return append(parts, bytes.Clone(out.Bytes()))
 }
 
 func (h *Hub) Present(topic Topic, user int64) bool {

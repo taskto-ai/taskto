@@ -25,6 +25,30 @@ describe('the presence reducer', () => {
     expect(left.members).toHaveLength(2)
   })
 
+  it('takes a list that arrives in parts as one, and knows no one until the last part', () => {
+    const cy = { user: 3, name: 'Cy', color: 'teal' }
+    const first = reduce(EMPTY_PRESENCE, { type: 'presence', data: { members: [ana, ben], last: false } }, 1, 0)
+    expect(first.members).toEqual([])
+    expect(reduce(first, { type: 'cursor', data: { user: 2, x: 5, y: 6 } }, 1, 10).cursors).toEqual([])
+    const second = reduce(first, { type: 'presence', data: { members: [cy], last: false } }, 1, 0)
+    expect(second.members).toEqual([])
+    const done = reduce(second, { type: 'presence', data: { members: [], last: true } }, 1, 0)
+    expect(done.members.map((m) => m.name)).toEqual(['Ana', 'Ben', 'Cy'])
+    expect(done.arriving).toBeUndefined()
+    expect(reduce(done, { type: 'cursor', data: { user: 3, x: 5, y: 6 } }, 1, 10).cursors).toHaveLength(1)
+  })
+
+  it('starts a new list from nothing after a resync cut the old one short', () => {
+    const cut = reduce(EMPTY_PRESENCE, { type: 'presence', data: { members: [ana], last: false } }, 1, 0)
+    const again = reduce(
+      reduce(cut, { type: 'resync' }, 1, 0),
+      { type: 'presence', data: { members: [ben], last: true } },
+      1,
+      0,
+    )
+    expect(again.members.map((m) => m.name)).toEqual(['Ben'])
+  })
+
   it("draws another member's cursor, never mine, and never a stranger's", () => {
     expect(reduce(here, { type: 'cursor', data: { user: 2, x: 5, y: 6 } }, 1, 10).cursors).toEqual([
       { user: 2, x: 5, y: 6, at: 10 },
@@ -115,6 +139,18 @@ describe('usePresence', () => {
     expect(view.result.current.now - view.result.current.cursors[0].at).toBe(0)
     send('leave', { user: 2 })
     expect(view.result.current.cursors).toEqual([])
+  })
+
+  it('shows no one until the last part of a list sent in parts has arrived, then all of them', () => {
+    const { view, send } = mount()
+    send('presence', { members: [ana], last: false })
+    send('cursor', { user: 2, x: 5, y: 6 })
+    expect(view.result.current.members).toEqual([])
+    expect(view.result.current.cursors).toEqual([])
+    send('presence', { members: [ben], last: true })
+    expect(view.result.current.members.map((m) => m.name)).toEqual(['Ana', 'Ben'])
+    send('cursor', { user: 2, x: 5, y: 6 })
+    expect(view.result.current.cursors).toHaveLength(1)
   })
 
   it('sends at most ten positions a second, the latest last', () => {
