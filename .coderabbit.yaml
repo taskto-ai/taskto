@@ -6,6 +6,9 @@
 # another review, whose new threads would block merging (conversations must be resolved).
 # A draft pull request isn't reviewed when it opens (`drafts: false`); comment
 # `@coderabbitai review` to request a review of one.
+# One independent review is the default (AGENTS.md, CONTRIBUTING.md). Verify routine
+# fixes with relevant checks; request targeted follow-up where needed. Request another
+# full review only for substantial changes after review or unresolved serious concerns.
 language: en-US
 reviews:
   profile: chill
