@@ -2981,7 +2981,13 @@
       "loading": "Carregando a prévia",
       "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
       "failed": "Não foi possível mostrar a prévia deste arquivo; baixe-o para abri-lo.",
-      "label": "Prévia de {name}"
+      "label": "Prévia de {name}",
+      "slide": "Slide {n}: {title}",
+      "untitled": "Sem título",
+      "notes": "Anotações",
+      "cover": "Capa",
+      "outlineNote": "O texto de cada slide; baixe o arquivo para ver o visual.",
+      "cut": "O restante desta apresentação fica de fora."
     },
     "conflict": "Ele pode ter mudado desde que você o abriu, ou o nome já está em uso.",
     "reload": "Recarregar",
