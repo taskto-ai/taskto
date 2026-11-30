@@ -69,7 +69,12 @@ test('an unpublished document is published under the typed title, and the link t
 })
 
 test("another document's publication in the same space is not this document's link", async () => {
-  server({ live: [pub({ id: 8, subject: 'notes/other.md', title: 'Other' })] })
+  server({
+    live: [
+      pub({ id: 8, subject: 'notes/other.md', title: 'Other' }),
+      pub({ id: 9, kind: 'app_form', subject: 'notes/plan.md' }),
+    ],
+  })
   open()
   expect(await screen.findByLabelText('Title of the page')).toBeTruthy()
   expect(screen.queryByLabelText('Link to the published page')).toBeNull()
