@@ -43,10 +43,12 @@ var credits = []Credit{
 
 func platform() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
+var githubAssets = []string{"release-assets.githubusercontent.com"}
+
 func sherpaRuntime(asset, sha string, size int64, lib string) pinned.File {
 	return pinned.File{
 		URL:    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-v2.0.2-" + asset + ".tar.bz2",
-		SHA256: sha, Size: size,
+		SHA256: sha, Size: size, Hosts: githubAssets,
 		Members: map[string]string{
 			"bin/sherpa-onnx-offline-tts": "bin/sherpa-onnx-offline-tts",
 			"lib/" + lib:                  "lib/" + lib,
@@ -62,7 +64,7 @@ func supertonicModel() pinned.File {
 	return pinned.File{
 		URL:    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/" + modelDir + ".tar.bz2",
 		SHA256: "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427", Size: 128774318,
-		Members: members,
+		Hosts: githubAssets, Members: members,
 	}
 }
 

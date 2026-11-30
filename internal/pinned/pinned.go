@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,8 +16,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"taskto.ai/taskto/internal/egress"
 )
 
 const ReadyFile = ".ready"
@@ -29,6 +31,7 @@ type File struct {
 	Size    int64
 	Dest    string
 	Members map[string]string
+	Hosts   []string
 }
 
 func Total(files []File) int64 {
@@ -67,27 +70,79 @@ func Fingerprint(files []File) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func Ready(root string, files []File) bool {
+type Checker struct{ seen sync.Map }
+
+func Ready(root string, files []File) bool { return new(Checker).Ready(root, files) }
+
+func (c *Checker) Ready(root string, files []File) bool {
 	b, err := os.ReadFile(filepath.Clean(filepath.Join(root, ReadyFile)))
-	if err != nil || strings.TrimSpace(string(b)) != Fingerprint(files) {
+	head, body, _ := strings.Cut(string(b), "\n")
+	if err != nil || head != Fingerprint(files) {
 		return false
 	}
+	want := 0
 	for _, f := range files {
-		for _, p := range f.paths() {
-			if fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil || !fi.Mode().IsRegular() {
-				return false
-			}
+		want += len(f.paths())
+	}
+	for line := range strings.Lines(body) {
+		var sha, p string
+		var size int64
+		if _, err := fmt.Sscan(line, &sha, &size, &p); err != nil || !c.holds(filepath.Join(root, filepath.FromSlash(p)), sha, size) {
+			return false
 		}
+		want--
+	}
+	return want == 0
+}
+
+func (c *Checker) holds(path, sha string, size int64) bool {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != size {
+		return false
+	}
+	stamp := fmt.Sprint(size, fi.ModTime().UnixNano())
+	if seen, _ := c.seen.Load(path); seen != stamp {
+		if got, n, err := sum(path); err != nil || got != sha || n != size {
+			return false
+		}
+		c.seen.Store(path, stamp)
 	}
 	return true
 }
 
-func Client() *http.Client {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.DialContext = (&net.Dialer{Timeout: 30 * time.Second}).DialContext
+func sum(path string) (string, int64, error) {
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	return hex.EncodeToString(h.Sum(nil)), n, err
+}
+
+func writeMarker(root string, files []File) error {
+	var b strings.Builder
+	b.WriteString(Fingerprint(files) + "\n")
+	for _, f := range files {
+		for _, p := range f.paths() {
+			sha, n, err := sum(filepath.Join(root, filepath.FromSlash(p)))
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&b, "%s %d %s\n", sha, n, p)
+		}
+	}
+	return writeFile(filepath.Join(root, ReadyFile), []byte(b.String()), 0o600)
+}
+
+func Client(policy egress.Policy) *http.Client {
+	t := policy.Transport(nil)
 	t.ResponseHeaderTimeout = time.Minute
 	return &http.Client{Transport: t}
 }
+
+var rename, writeFile = os.Rename, os.WriteFile
 
 func Install(ctx context.Context, client *http.Client, root string, files []File, done *atomic.Int64) error {
 	partial, old := root+".partial", root+".old"
@@ -103,16 +158,16 @@ func Install(ctx context.Context, client *http.Client, root string, files []File
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(partial, ReadyFile), []byte(Fingerprint(files)+"\n"), 0o600); err != nil {
+	if err := writeMarker(partial, files); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(old); err != nil {
 		return err
 	}
-	hadRoot := os.Rename(root, old) == nil
-	if err := os.Rename(partial, root); err != nil {
+	hadRoot := rename(root, old) == nil
+	if err := rename(partial, root); err != nil {
 		if hadRoot {
-			_ = os.Rename(old, root)
+			_ = rename(old, root)
 		}
 		return err
 	}
@@ -130,7 +185,15 @@ func fetch(ctx context.Context, client *http.Client, f File, dst string, done *a
 	if err != nil {
 		return err
 	}
-	resp, err := client.Do(req)
+	allowed := append([]string{req.URL.Hostname()}, f.Hosts...)
+	bound := *client
+	bound.CheckRedirect = func(next *http.Request, _ []*http.Request) error {
+		if !slices.Contains(allowed, next.URL.Hostname()) {
+			return fmt.Errorf("a redirect to %s leaves the pinned hosts", next.URL.Hostname())
+		}
+		return nil
+	}
+	resp, err := bound.Do(req)
 	if err != nil {
 		if ue := (*url.Error)(nil); errors.As(err, &ue) {
 			err = ue.Err
@@ -181,7 +244,7 @@ func place(from, to, dest string) error {
 	if err := os.Chmod(from, mode); err != nil {
 		return err
 	}
-	return os.Rename(from, to)
+	return rename(from, to)
 }
 
 func extract(r io.Reader, members map[string]string, dst string) error {

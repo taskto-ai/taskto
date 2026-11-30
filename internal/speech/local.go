@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/pinned"
 )
 
@@ -40,6 +41,7 @@ type LocalEngine struct {
 	client   *http.Client
 	platform string
 	total    int64
+	check    pinned.Checker
 
 	mu    sync.Mutex
 	state LocalState
@@ -47,8 +49,8 @@ type LocalEngine struct {
 	jobs  chan struct{}
 }
 
-func NewLocal(dir string) *LocalEngine {
-	return newLocal(filesFor(platform()), dir, platform(), pinned.Client())
+func NewLocal(dir string, policy egress.Policy) *LocalEngine {
+	return newLocal(filesFor(platform()), dir, platform(), pinned.Client(policy))
 }
 
 func newLocal(files []pinned.File, dir, platform string, client *http.Client) *LocalEngine {
@@ -62,7 +64,7 @@ func newLocal(files []pinned.File, dir, platform string, client *http.Client) *L
 			State: LocalUnavailable, Error: fmt.Sprintf("the local voice has no build for %s", platform),
 			ErrorCode: apierr.CodeSpeechLocalNoBuild, ErrorParams: apierr.Params{"platform": platform},
 		}
-	case pinned.Ready(e.root(), files):
+	case e.check.Ready(e.root(), files):
 		e.state = LocalState{State: LocalReady}
 	default:
 		e.state = LocalState{State: LocalNotDownloaded}
@@ -121,7 +123,7 @@ func (e *LocalEngine) ready() bool {
 	if e.state.State != LocalReady {
 		return false
 	}
-	if !pinned.Ready(e.root(), e.files) {
+	if !e.check.Ready(e.root(), e.files) {
 		e.state = LocalState{State: LocalNotDownloaded}
 		return false
 	}
@@ -185,7 +187,7 @@ func (e *LocalEngine) Speak(ctx context.Context, text string, opts Options) (Aud
 		"--lang=" + lang, "--num-steps=8", "--num-threads=2", "--print-args=false",
 		"--output-filename=" + out, "--", text,
 	}
-	if _, err := pinned.Run(ctx, pinned.Command{Argv: argv, Dir: work, Redact: text}); err != nil {
+	if _, err := pinned.Run(ctx, pinned.Command{Argv: argv, Dir: work}); err != nil {
 		return Audio{}, err
 	}
 	fi, err := os.Stat(out)

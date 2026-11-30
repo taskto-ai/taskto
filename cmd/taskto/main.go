@@ -528,9 +528,7 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
 	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
 	if cfg.LocalSpeech() != "off" {
-		local := speech.NewLocal(cfg.SpeechCacheDir())
-		c.Local = local
-		slog.Info("speech: local voice", "state", local.State().State, "dir", cfg.SpeechCacheDir())
+		c.Local = speech.NewLocal(cfg.SpeechCacheDir(), c.Egress)
 	}
 	return speech.New(c)
 }

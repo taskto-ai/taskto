@@ -907,7 +907,8 @@ process.stdout.write(JSON.stringify({ text: result.text }));
 ## Spoken replies
 
 The server's own voice for reading the agent's replies aloud ([speech.md](speech.md)) is
-`-speech-local` (`TASKTO_SPEECH_LOCAL`, `speech_local`): `supertonic` (the default) or `off`.
+`-speech-local` (`TASKTO_SPEECH_LOCAL`, `speech_local`): `off` (the default) or `supertonic`; the
+voice is yours to opt in to, once you have read its licence (below).
 Supertonic 3 (Supertone Inc., OpenRAIL-M, int8) runs on sherpa-onnx 2.0.2 (Apache-2.0) in 31
 languages, Portuguese and English included, on Linux x64 and arm64 and macOS arm64. With `off`,
 a workspace's admin can still pick a hosted API in Settings.
@@ -915,7 +916,13 @@ a workspace's admin can still pick a hosted API in Settings.
 - The runtime (about 30 MB) and the model (about 130 MB) are **not in the image**. The first
   play that needs them downloads them from GitHub, each file pinned to a release and checked
   against its sha256; a file that doesn't match is discarded, and until they are ready the
-  answer is "downloading" with its progress.
+  answer is "downloading" with its progress. The download goes through the workspace provider
+  egress policy (`-provider-egress-workspace`), so a restricted policy must allow `github.com` and
+  `release-assets.githubusercontent.com`. The installed files are checked again against their
+  recorded sha256 when the server starts and whenever one changes on disk, and a changed file is
+  downloaded again.
+- The server must not run as root: the voice's process is refused then (as the agent sidecar is),
+  and on Linux it starts with `no_new_privs`.
 - They are kept in `-speech-cache` (`TASKTO_SPEECH_CACHE`, default `<data>/cache/speech`),
   outside the knowledge base: a backup can leave that folder out. **Without internet**, copy it
   from a machine with the same operating system and architecture where the download ran (the

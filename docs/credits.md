@@ -28,8 +28,8 @@ page (Settings → About) shows the credits of whatever a workspace uses.
 - **Supertonic 3** by Supertone Inc., licensed under the
   [OpenRAIL-M License](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which
   limits some uses: <https://huggingface.co/Supertone/supertonic-3>. taskto.ai uses the int8
-  ONNX export that the sherpa-onnx project publishes. Used when `speech_local` is `supertonic`,
-  the default.
+  ONNX export that the sherpa-onnx project publishes. Used when the operator sets
+  `speech_local` to `supertonic` (it is off by default).
 - **sherpa-onnx** (above), the full build, runs it.
 
 ## Add-ons the operator installs

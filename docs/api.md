@@ -5463,7 +5463,7 @@ over 5 minutes.
 ## Spoken replies
 
 Text to speech for the agent's replies ([speech.md](speech.md)). The workspace's **engine** is
-`local` (the default, the server's own voice, made by the `speech_local` setting; `speech_local_off` when the operator turned it off),
+`local` (the default engine, the server's own voice, made by the `speech_local` setting, which the operator turns on: it is off by default and the answer is `speech_local_off`),
 `api` (a hosted OpenAI-compatible `POST {base_url}/audio/speech`, used only when an admin picks
 it) or `off`.
 

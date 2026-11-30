@@ -49,11 +49,6 @@ type Status struct {
 	Settings     SettingsReply `json:"settings"`
 }
 
-type localVoice interface {
-	State() LocalState
-	Credits() []Credit
-}
-
 func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error) {
 	st, err := s.load(ctx, workspaceID)
 	if err != nil {
@@ -75,7 +70,7 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error)
 		return reply, nil
 	}
 	reply.Engine = name
-	if lv, ok := s.local.(localVoice); ok && name == EngineLocal {
+	if lv, ok := s.local.(*LocalEngine); ok && name == EngineLocal {
 		ls := lv.State()
 		reply.Local, reply.Credits = &ls, lv.Credits()
 		if ls.State != LocalReady {

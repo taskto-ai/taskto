@@ -3,6 +3,7 @@ package config
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -472,15 +473,14 @@ var settings = []setting{
 	},
 	{
 		flag: "speech-local", env: "TASKTO_SPEECH_LOCAL", key: "speech_local",
-		usage: "the local voice for spoken replies, downloaded on first use: supertonic or off (default supertonic)",
+		usage: "the local voice for spoken replies, downloaded on first use: supertonic or off (default off)",
 		get:   func(c Config) string { return c.LocalSpeech() },
 		set: func(c *Config, v string) error {
-			switch v {
-			case "supertonic", "off":
-				c.SpeechLocal = v
-				return nil
+			if v != "supertonic" && v != "off" {
+				return fmt.Errorf("must be supertonic or off")
 			}
-			return fmt.Errorf("must be supertonic or off")
+			c.SpeechLocal = v
+			return nil
 		},
 	},
 	{
@@ -637,18 +637,10 @@ func (c Config) DictationCacheDir() string {
 	return filepath.Join(c.DataDir, "cache", "dictation")
 }
 
-func (c Config) LocalSpeech() string {
-	if c.SpeechLocal == "" {
-		return "supertonic"
-	}
-	return c.SpeechLocal
-}
+func (c Config) LocalSpeech() string { return cmp.Or(c.SpeechLocal, "off") }
 
 func (c Config) SpeechCacheDir() string {
-	if c.SpeechCache != "" {
-		return c.SpeechCache
-	}
-	return filepath.Join(c.DataDir, "cache", "speech")
+	return cmp.Or(c.SpeechCache, filepath.Join(c.DataDir, "cache", "speech"))
 }
 
 func (c Config) AddonsDirectory() string {

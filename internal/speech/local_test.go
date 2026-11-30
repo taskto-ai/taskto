@@ -263,6 +263,41 @@ func TestAnInstallThatLostAFileIsDownloadedAgainBeforeItRuns(t *testing.T) {
 	}
 }
 
+func TestAnInstalledFileWithOtherBytesIsDownloadedAgainBeforeItRuns(t *testing.T) {
+	for name, delta := range map[string]int{"shorter": -1, "same size": 0} {
+		t.Run(name, func(t *testing.T) {
+			l := newLocalFixture(t)
+			l.ready()
+			path := filepath.Join(l.root(), "bin", "sherpa-onnx-offline-tts")
+			fi, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ran := filepath.Join(t.TempDir(), "ran")
+			script := "#!/bin/sh\ntouch " + ran + "\n"
+			padding := strings.Repeat("#", int(fi.Size())+delta-len(script)-1) + "\n"
+			if err := os.WriteFile(path, []byte(script+padding), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			later := fi.ModTime().Add(time.Hour)
+			if err := os.Chtimes(path, later, later); err != nil {
+				t.Fatal(err)
+			}
+			_, err = l.e.Speak(ctx, "hello", Options{Language: "en"})
+			if u, ok := unavailable(err); !ok || u.Code != apierr.CodeSpeechLocalDownloading {
+				t.Fatalf("err = %v", err)
+			}
+			l.wait(LocalReady)
+			if _, err := l.e.Speak(ctx, "hello", Options{Language: "en"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(ran); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a changed runtime was run: %v", err)
+			}
+		})
+	}
+}
+
 func TestALanguageWithNoVoiceIsRefusedBeforeAnythingIsDownloaded(t *testing.T) {
 	l := newLocalFixture(t)
 	for _, tag := range []string{"zh-CN", "xx", "la"} {
@@ -376,7 +411,7 @@ func TestAFailureNeverCarriesTheReplyIntoTheError(t *testing.T) {
 	l.ready()
 	text := "fail this private sentence"
 	_, err := l.e.Speak(ctx, text, Options{Language: "en"})
-	if err == nil || !strings.Contains(err.Error(), "boom") || strings.Contains(err.Error(), "private sentence") {
+	if err == nil || !strings.Contains(err.Error(), "exit status 3") || strings.Contains(err.Error(), "boom") || strings.Contains(err.Error(), "private") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -406,7 +441,7 @@ func TestEveryPinnedPlatformNamesTheRuntimeAndTheModelByHash(t *testing.T) {
 			}
 		}
 	}
-	if filesFor("plan9/mips") != nil || len(NewLocal(t.TempDir()).Credits()) == 0 {
+	if filesFor("plan9/mips") != nil || len(NewLocal(t.TempDir(), egress.Any).Credits()) == 0 {
 		t.Fatal("an unknown platform has files, or the credits are empty")
 	}
 }
