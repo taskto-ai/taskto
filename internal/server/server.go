@@ -205,6 +205,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	mux.Handle("/", web)
 	if kb != nil && opts.Auth.Key != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
 		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).Routes(mux, accounts, spaces, web)
 	}
 

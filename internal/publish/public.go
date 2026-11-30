@@ -90,36 +90,30 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) Page(ctx context.Context, token string) (page PublicPage, id int64, err error) {
-	var source access.Space
-	var subject string
-	var taken int64
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		var space, creator int64
 		err := tx.QueryRowContext(ctx, `
-			SELECT p.id, p.space_id, p.created_by, p.kind, p.subject, p.title, n.content, n.taken_at, CAST(strftime('%s', n.taken_at) AS INTEGER)
+			SELECT p.id, p.space_id, p.created_by, p.kind, p.title, n.content, n.taken_at
 			FROM publications p
 			JOIN publication_snapshots n ON n.publication_id = p.id
 			JOIN workspaces w ON w.id = p.workspace_id
 			JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
-			WHERE p.token_hash = ? AND p.revoked_at IS NULL AND p.created_by IS NOT NULL AND (p.access != 'public' OR w.public_links = 'on')`, s.hash(token)).
-			Scan(&id, &space, &creator, &page.Kind, &subject, &page.Title, &page.Content, &page.UpdatedAt, &taken)
+			WHERE p.token_hash = ? AND p.revoked_at IS NULL AND p.created_by IS NOT NULL AND (p.access != 'public' OR w.public_links = 'on')
+			AND NOT EXISTS (SELECT 1 FROM document_removals r
+				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`, s.hash(token)).
+			Scan(&id, &space, &creator, &page.Kind, &page.Title, &page.Content, &page.UpdatedAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		if source, err = snap.CheckTx(ctx, tx, creator, space); errors.Is(err, access.ErrNotFound) {
+		if _, err = snap.CheckTx(ctx, tx, creator, space); errors.Is(err, access.ErrNotFound) {
 			return ErrNotFound
 		}
 		return err
 	})
 	if err != nil {
 		return PublicPage{}, 0, err
-	}
-	if gone, err := s.docs.RemovedSince(ctx, source, subject, taken); err != nil {
-		return PublicPage{}, 0, err
-	} else if gone {
-		return PublicPage{}, 0, ErrNotFound
 	}
 	return page, id, nil
 }

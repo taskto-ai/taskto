@@ -26,9 +26,19 @@ CREATE TABLE publications (
 CREATE UNIQUE INDEX publications_one_live ON publications (space_id, space_generation, kind, subject) WHERE revoked_at IS NULL;
 CREATE INDEX publications_by_workspace ON publications (workspace_id) WHERE revoked_at IS NULL;
 
+CREATE TABLE document_removals (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id         INTEGER NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+    space_generation INTEGER NOT NULL,
+    path             TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX document_removals_by_path ON document_removals (space_id, space_generation, path, id);
+
 CREATE TABLE publication_snapshots (
     publication_id INTEGER PRIMARY KEY REFERENCES publications (id) ON DELETE CASCADE,
     content        TEXT NOT NULL CHECK (length(CAST(content AS BLOB)) <= 1048576),
     source_version TEXT NOT NULL,
-    taken_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    taken_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    removal_seq    INTEGER NOT NULL
 ) STRICT;

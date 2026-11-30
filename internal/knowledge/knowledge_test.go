@@ -628,43 +628,52 @@ func TestChangeWithoutAuthorIsInvalid(t *testing.T) {
 	wantErr(t, err, ErrInvalid)
 }
 
-func TestRemovedSinceSeesAPathLeaveAndComeBack(t *testing.T) {
+func TestEveryRemovalOfAPathIsLoggedBeforeItsCommit(t *testing.T) {
 	s, _ := newStore(t, Options{})
 	sp := writable(1)
+	var logged []string
+	var refuse error
+	s.SetRemovalLog(func(got access.Space, path string) error {
+		if got != sp {
+			t.Errorf("logged for %+v", got)
+		}
+		logged = append(logged, path)
+		return refuse
+	})
 	put := func(name, content, base string) Result {
 		return must[Result](t)(s.Put(ctx, sp, name, []byte(content), base, alice, ""))
 	}
-	removed := func(name string, since int64) bool {
-		return must[bool](t)(s.RemovedSince(ctx, sp, name, since))
-	}
-	later := time.Now().Add(time.Hour).Unix()
-
-	if !removed("a.md", 0) {
-		t.Error("a path in a space with no history is not removed")
-	}
-	first := put("a.md", "one", "")
-	other := put("other.md", "x", "")
-	if removed("a.md", 0) {
-		t.Error("a path that was never removed is removed")
-	}
-	must[Result](t)(s.Delete(ctx, sp, "a.md", first.Doc.Version, alice, ""))
-	if !removed("a.md", 0) {
-		t.Error("a deleted path is not removed")
-	}
-	put("a.md", "one", "")
-	if !removed("a.md", 0) {
-		t.Error("a path deleted and written again, with the same text, is not removed since the start")
-	}
-	if removed("a.md", later) {
-		t.Error("a removal before the time asked about counts")
-	}
-	if removed("other.md", 0) {
-		t.Error("another path is removed")
+	a, b := put("a.md", "one", ""), put("b.md", "two", "")
+	put("dir/x.md", "x", "")
+	put("dir/sub/y.md", "y", "")
+	edited := put("a.md", "one again", a.Doc.Version)
+	restored := must[Result](t)(s.Restore(ctx, sp, "a.md", a.Commit, edited.Doc.Version, alice, ""))
+	must[Removed](t)(s.RemoveOldVersions(ctx, sp, "a.md", restored.Doc.Version, alice))
+	if len(logged) != 0 {
+		t.Fatalf("writes, a restore and removing old versions logged %v", logged)
 	}
 
-	moved := must[Result](t)(s.Move(ctx, sp, "other.md", "moved.md", other.Doc.Version, alice, ""))
-	must[Result](t)(s.Move(ctx, sp, "moved.md", "other.md", moved.Doc.Version, alice, ""))
-	if !removed("other.md", 0) {
-		t.Error("a path moved away and back is not removed")
+	refuse = errors.New("the log is down")
+	_, err := s.Delete(ctx, sp, "b.md", b.Doc.Version, alice, "")
+	wantErr(t, err, refuse)
+	if _, err := s.Read(ctx, sp, "b.md", ""); err != nil {
+		t.Fatalf("a removal that could not be logged was committed: %v", err)
+	}
+	logged, refuse = nil, nil
+
+	must[Result](t)(s.Delete(ctx, sp, "b.md", b.Doc.Version, alice, ""))
+	if want := []string{"b.md"}; !slices.Equal(logged, want) {
+		t.Fatalf("a delete logged %v, want %v", logged, want)
+	}
+	logged = nil
+	must[Result](t)(s.Move(ctx, sp, "a.md", "c.md", must[Doc](t)(s.Read(ctx, sp, "a.md", "")).Version, alice, ""))
+	if want := []string{"a.md"}; !slices.Equal(logged, want) {
+		t.Fatalf("a move logged %v, want %v", logged, want)
+	}
+	logged = nil
+	must[Result](t)(s.Move(ctx, sp, "dir", "other", "", alice, ""))
+	slices.Sort(logged)
+	if want := []string{"dir/sub/y.md", "dir/x.md"}; !slices.Equal(logged, want) {
+		t.Fatalf("a folder's move logged %v, want %v", logged, want)
 	}
 }

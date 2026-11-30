@@ -24,7 +24,7 @@ the publishing of app forms come after.
   bring it back, and an update of the link is refused the same way. To publish the new document,
   withdraw the old link and publish again.
 - **Only that text.** The public page is read from the `publications` and
-  `publication_snapshots` tables and nothing else: not the space's files or history, not another
+  `publication_snapshots` tables (and the removal rows above) and nothing else: not the space's files or history, not another
   document, not the space's name, not who wrote it. Its reply is the kind, the title, the text and
   when the copy was taken.
 - **Markdown documents only**, up to 1 MiB of text. Pictures and attachments are not part of a
@@ -64,19 +64,21 @@ answers only when all of these hold:
 3. The workspace's switch is `on`.
 4. The person who published it is still an enabled member of the workspace who can read the
    space.
-5. The document has stayed at the path it was published from. The server asks the knowledge
-   base (`knowledge.Store.RemovedSince`) whether that path is a file in the space's current tree
-   and whether any commit since the copy was taken (counted from the second it was taken, so a
-   removal in the same second counts) removed it; if the path is absent now, or was ever removed
-   since, the link has ended. It reads the space's git history from the newest commit back and
-   stops at the first one older than the copy, so the work is the commits since the copy, and it
-   never writes the repository or reads the document: the reply is still the stored snapshot. It
-   is a check at read time, not a withdrawal when the document is deleted or moved, because every
-   way a document can go (the app, an agent, a restore, git outside the server) then ends the link
-   at once, with no hook that a crash or a new code path could miss, and nothing to undo. Removing
-   the old versions of a document rewrites history but never removes the path from the current
-   tree, so it doesn't end the link. It is the one step of a read that is not in the database's
-   snapshot: a document deleted a moment after the check is read as it was.
+5. The document has not been removed from the path it was published from since the copy was
+   taken. Every delete and every move of a file (a rename, a move into a folder, a move of a
+   folder that holds it) goes through `internal/knowledge`, which in the same operation, before
+   the commit, writes a row `(id, space_id, space_generation, path)` to `document_removals`
+   (migration 0080; `id` is `AUTOINCREMENT`, so it only goes up and is never given twice, and the
+   rows follow their space, `ON DELETE CASCADE`). A publication keeps `removal_seq` with its copy,
+   the highest `id` at the moment before the document was read; a read, in the same database
+   snapshot as every other check, refuses the link when a row of its space, generation and path
+   has a higher `id`. Nothing reads git history or a commit's date, which a commit made outside
+   the server can set to anything, and a read does no work that grows with the history. If the row
+   can't be written the delete or move fails and nothing is committed; if the commit then fails,
+   the row stays, and the link ends although the document stayed (it fails closed). Removing the
+   old versions of a document rewrites history but removes no current path, so it writes no row
+   and doesn't end the link. A removal in another space, at another path, or in an older
+   generation of the same space id never counts.
 
 In every other case, and for a token that was never made, is malformed or was withdrawn, the
 answer is the same `404 publication_not_found`. Nothing says which case it was.

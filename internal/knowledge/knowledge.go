@@ -141,6 +141,8 @@ type Store struct {
 	spaceExists func(sp access.Space) (bool, error)
 
 	beforeLock func(sp access.Space)
+
+	removed func(sp access.Space, path string) error
 }
 
 type spaceState struct {
@@ -170,12 +172,14 @@ func New(dataDir string, opts Options) *Store {
 	if opts.MaxUnversionedSize <= 0 {
 		opts.MaxUnversionedSize = DefaultMaxUnversionedSize
 	}
-	return &Store{dataDir: dataDir, opts: opts, spaces: map[int64]*spaceState{}}
+	return &Store{dataDir: dataDir, opts: opts, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }}
 }
 
 func (s *Store) MaxFileSize() int64 { return s.opts.MaxFileSize }
 
 func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.spaceExists = exists }
+
+func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) { s.removed = record }
 
 func (s *Store) admit(st *spaceState, sp access.Space) error {
 	if st.removed && (st.removedGen == 0 || sp.Generation == 0 || sp.Generation == st.removedGen) {
@@ -332,41 +336,6 @@ func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, 
 		return nil
 	})
 	return doc, err
-}
-
-func (s *Store) RemovedSince(_ context.Context, sp access.Space, name string, since int64) (bool, error) {
-	if err := checkPath(name); err != nil {
-		return false, err
-	}
-	removed := true
-	err := s.read(sp, func(r *repo) error {
-		c, err := r.head()
-		if err != nil {
-			return err
-		}
-		cur, err := r.blobAt(c, name)
-		if err != nil {
-			return err
-		}
-		removed = cur.IsZero()
-		for c != nil && !removed && c.Author.When.Unix() >= since {
-			parent, err := r.parent(c)
-			if err != nil {
-				return err
-			}
-			prev, err := r.blobAt(parent, name)
-			if err != nil {
-				return err
-			}
-			removed = cur.IsZero() && !prev.IsZero()
-			c, cur = parent, prev
-		}
-		return nil
-	})
-	if errors.Is(err, errNoRepo) || errors.Is(err, access.ErrNotFound) {
-		err = nil
-	}
-	return removed, err
 }
 
 func (s *Store) Put(_ context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
@@ -689,6 +658,13 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 				}
 			}
 		}
+		for _, e := range edits {
+			if e.hash.IsZero() {
+				if err := s.removed(sp, e.name); err != nil {
+					return err
+				}
+			}
+		}
 		commit, err := r.change(head, edits, by, orDefault(message, "Move "+from+" to "+to))
 		if rewrite {
 			commit = r.afterChange(sp, commit, err)
@@ -742,6 +718,9 @@ func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by
 			}
 		}
 		r.collect = !IsMarkdown(name)
+		if err := s.removed(sp, name); err != nil {
+			return err
+		}
 		commit, err := r.change(head, []edit{{name: name}}, by, orDefault(message, "Delete "+name))
 		res = Result{Commit: commit}
 		return err

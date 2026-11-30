@@ -180,6 +180,20 @@ func (s *Service) writeSpace(ctx context.Context, actor int64, sp access.Space, 
 	})
 }
 
+const removalBoundary = `COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'document_removals'), 0)`
+
+func RemovalLog(db *sql.DB) func(sp access.Space, path string) error {
+	return func(sp access.Space, path string) error {
+		res, err := db.ExecContext(context.Background(), `INSERT INTO document_removals (space_id, space_generation, path)
+			SELECT id, generation, ? FROM spaces WHERE id = ? AND workspace_id = ? AND (? = 0 OR generation = ?)`,
+			path, sp.ID, sp.WorkspaceID, sp.Generation, sp.Generation)
+		if n, _ := res.RowsAffected(); err == nil && n != 1 {
+			err = knowledge.ErrSpaceRemoved
+		}
+		return err
+	}
+}
+
 func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (knowledge.Doc, error) {
 	if !knowledge.IsMarkdown(subject) {
 		return knowledge.Doc{}, errInvalid
@@ -219,6 +233,10 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	if s.publicURL == "" {
 		return PublicationCreated{}, errNoPublicURL
 	}
+	var boundary int64
+	if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
+		return PublicationCreated{}, err
+	}
 	snap, err := s.snapshot(ctx, sp, req.Subject)
 	if err != nil {
 		return PublicationCreated{}, err
@@ -239,8 +257,8 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			}
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version) VALUES (?, ?, ?)`,
-			created.ID, string(snap.Content), snap.Version); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
+			created.ID, string(snap.Content), snap.Version, boundary); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, actor, audit.PublicationCreated, created, sp.WorkspaceID)
@@ -262,8 +280,7 @@ func live(ctx context.Context, q rower, id int64, sp access.Space, more string, 
 }
 
 func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id int64) error {
-	var taken int64
-	p, err := live(ctx, s.db, id, sp, `, (SELECT CAST(strftime('%s', taken_at) AS INTEGER) FROM publication_snapshots WHERE publication_id = publications.id)`, &taken)
+	p, err := live(ctx, s.db, id, sp, "")
 	if err != nil {
 		return err
 	}
@@ -271,22 +288,19 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 	if err != nil {
 		return err
 	}
-	if gone, err := s.docs.RemovedSince(ctx, sp, p.Subject, taken); err != nil {
-		return err
-	} else if gone {
-		return ErrNotFound
-	}
 	return s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE publications SET updated_at = `+now+`
-			WHERE id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`, id, sp.ID, sp.Generation)
+		res, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`, removal_seq = `+removalBoundary+`
+			WHERE publication_id = ?
+			AND NOT EXISTS (SELECT 1 FROM document_removals r
+				WHERE r.space_id = ? AND r.space_generation = ? AND r.path = ? AND r.id > publication_snapshots.removal_seq)`,
+			string(snap.Content), snap.Version, id, sp.ID, sp.Generation, p.Subject)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrNotFound
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`
-			WHERE publication_id = ?`, string(snap.Content), snap.Version, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE publications SET updated_at = `+now+` WHERE id = ?`, id); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, actor, audit.PublicationUpdated, p, sp.WorkspaceID)

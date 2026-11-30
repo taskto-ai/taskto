@@ -685,7 +685,7 @@ func TestARevokedPublicationIsGoneEvenIfASnapshotRemains(t *testing.T) {
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
 	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
 	s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil)
-	s.exec(`INSERT INTO publication_snapshots (publication_id, content, source_version) VALUES (?, 'left behind', 'v')`, p.id)
+	s.exec(`INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, 'left behind', 'v', 0)`, p.id)
 	s.gone(p.token)
 }
 
@@ -801,6 +801,81 @@ func TestRemovingOldVersionsDoesNotEndTheLink(t *testing.T) {
 	}
 	if got := s.content(p.token); got != "second" {
 		t.Fatalf("after the old versions were removed: %q", got)
+	}
+}
+
+func (s *stack) remove(cookie string, ws, space int64, name string) {
+	s.t.Helper()
+	base := fmt.Sprint(s.version(cookie, ws, space, name))
+	if code, body := s.browser(cookie, http.MethodDelete, s.docs(ws, space)+"/"+name+"?base_version="+base, nil); code >= 300 {
+		s.t.Fatalf("delete %s = %d %v", name, code, body)
+	}
+}
+
+func (s *stack) update(p published) int {
+	s.t.Helper()
+	code, _ := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil)
+	return code
+}
+
+func TestADocumentRemovedAndWrittenAgainBeforeTheCopyKeepsItsLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+	s.remove(s.bob.cookie, s.one, s.team, "a.md")
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "second")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if got := s.content(p.token); got != "second" {
+		t.Fatalf("the link shows %q", got)
+	}
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "third")
+	if code := s.update(p); code != http.StatusNoContent {
+		t.Fatalf("update = %d", code)
+	}
+	if got := s.content(p.token); got != "third" {
+		t.Fatalf("after an update the link shows %q", got)
+	}
+}
+
+func TestARemovalElsewhereDoesNotTouchTheLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.put(s.bob.cookie, s.one, s.team, "b.md", "other")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.put(s.alice.cookie, s.one, s.alice.private, "a.md", "private")
+	s.remove(s.alice.cookie, s.one, s.alice.private, "a.md")
+	s.remove(s.bob.cookie, s.one, s.team, "b.md")
+	s.exec(`INSERT INTO document_removals (space_id, space_generation, path) SELECT id, generation + 1, 'a.md' FROM spaces WHERE id = ?`, s.team)
+	if n := s.scalar(`SELECT count(*) FROM document_removals`); n != 3 {
+		t.Fatalf("%d removals recorded, want 3", n)
+	}
+	if got := s.content(p.token); got != "text" {
+		t.Fatalf("the link shows %q", got)
+	}
+	if code := s.update(p); code != http.StatusNoContent {
+		t.Fatalf("update = %d", code)
+	}
+	s.exec(`DELETE FROM spaces WHERE id = ?`, s.alice.private)
+	if n := s.scalar(`SELECT count(*) FROM document_removals`); n != 2 {
+		t.Fatalf("%d removals left after a space went, want 2", n)
+	}
+}
+
+func TestAnUpdateCannotMoveTheBoundaryPastAnEndedLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() {
+		s.remove(s.bob.cookie, s.one, s.team, "a.md")
+		s.put(s.bob.cookie, s.one, s.team, "a.md", "second")
+	}))
+	s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "publication_not_found")
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	if code := s.update(p); code != http.StatusNotFound {
+		t.Fatalf("a second update = %d", code)
+	}
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	if n := s.auditCount("publication_updated"); n != 0 {
+		t.Fatalf("%d update events", n)
 	}
 }
 

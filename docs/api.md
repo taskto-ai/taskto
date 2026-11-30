@@ -1715,6 +1715,8 @@ renamed: the old snapshot stays until the link is withdrawn), `404 publication_n
 the link was withdrawn while the document was read: no snapshot is written, and when the link has
 ended because its document was removed or moved after the copy was taken, even though another
 document has been written at that path since: an ended link is never brought back by an update).
+The removal check and the move of the copy's boundary are made in the update's own transaction, so
+a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
