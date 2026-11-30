@@ -39,9 +39,55 @@ by hash, before the app can be published.
 Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
 [api.md](api.md#data-sources-of-an-app).
 
+## Who sees what, by scope
+
+- `viewer`: the values are the viewer's own and any workspace admin decides.
+- `operator`: the values are the server's own, not one person's. The **operator** is an admin of the
+  setup workspace (`auth.Service.IsOperator`). Only the operator can **approve** such a slot: an admin
+  of another workspace who tries gets `403 operator_only`, and nothing is recorded. Turning a request
+  down and revoking an approval stay with any admin of the app's workspace, since they only take
+  access away. The values are released only to the operator, whoever built the app or approved it and
+  whatever role anyone has in its space: a member, or an admin who is not the operator, sees
+  `{"_unavailable": true}`. The check is made when the values are read, before anything is read from
+  the host, and again right before they are released, so an operator demoted while a read is in
+  flight gets nothing.
+
 ## Storage usage
 
 `storage_usage` reads the viewer's private space, as the usage view does: `used_bytes`,
 `quota_bytes` (`0` for no quota), `used_mb` and `quota_mb` (rounded to a tenth, for a screen to show
 with its number format) and `used_percent` (not present without a quota). A person with no private
 space in the workspace has no values.
+
+## Host metrics
+
+`host_metrics` is the server's CPU, memory, disk and network over the last hour, for a server
+monitor app. Its scope is `operator`. It needs nothing configured and no privilege: it reads text
+files of `/proc` and the data directory's filesystem as the server's own user, so no mount,
+capability or Docker access is added.
+
+What each figure is depends on where the server runs:
+
+| Figure | On Linux in a container | On a plain Linux host | Elsewhere (macOS, development) |
+|---|---|---|---|
+| `cpu_percent`, `load_1m` | the **host's** CPU: `/proc/stat` and `/proc/loadavg` are not namespaced | the host's | absent |
+| `memory_*` | the **host's** memory (`MemTotal` and `MemAvailable`; used is the difference) | the host's | absent |
+| `disk_*` | the filesystem that holds the data directory (the data volume) | the same | the same |
+| `network_last_hour` | the **server container's own** interfaces (its network namespace), not the host's: every interface but the loopback, summed | the host's interfaces | absent |
+
+A true view of the host's network, or of other containers, would need a host-side writer that
+puts a status file into a read-only mount, as the updater does; this kind does not do that.
+
+Values: `cpu_percent`, `memory_percent`, `disk_percent` (one decimal), `load_1m`, the used and total
+of memory and disk in bytes and in GiB (`memory_used_gb`, `disk_total_gb`…, one decimal), and the
+series `cpu_last_hour`, `memory_last_hour` (percent) and `network_last_hour` (`rx` and `tx`, bytes per
+second): the shape of the app chart's data, one point per minute keyed `HH:MM` in UTC, the mean of
+that minute's samples, a gap where there is no rate. A value that cannot be read is not present.
+Nothing else about the host leaves: no interface, path, host name or process.
+
+The server samples `/proc` every 15 seconds into a ring of 240 samples (one hour), in memory only.
+It starts at the first read after the server starts, stops after 15 minutes without one and forgets
+its samples then, so an install that never uses it does nothing. CPU and network rates come from the
+difference between two samples; a counter that went backwards is skipped. The first read after a
+rest has no CPU or network yet. Memory is the whole host's, so inside a container it may be more than
+the container's own limit.

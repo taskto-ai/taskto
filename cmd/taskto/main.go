@@ -36,6 +36,7 @@ import (
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -244,7 +245,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
 	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
-	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc, Sources: datasource.ForQuota(quotas)}).WithDeletedRetention(cfg.AppDeletedRetention())
+	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
+	stopHostMetrics := hostSampler.Start(ctx)
+	defer stopHostMetrics()
+	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc, Sources: datasource.ForQuota(quotas).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB))}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
 		return err
@@ -395,6 +399,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		UpdateStatusDir:  cfg.UpdateStatusDir,
 		UpdateRequestDir: cfg.UpdateRequestDir,
 		Quota:            quotas,
+		HostMetrics:      hostSampler,
 		Mail:             mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) { whiteboards = svc },
 		AppsReady: func(svc *apps.Service) {

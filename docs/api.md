@@ -3853,10 +3853,14 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 "data_sources": {"usage": {"kind": "storage_usage", "read": ["used_mb", "quota_mb", "used_percent"]}}
 ```
 
-`kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
+`kind` is `storage_usage` or `host_metrics` (see below), whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
 `used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `read` is 1 to 16
 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
-are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
+are read-only. A kind's scope says whose data it is: `storage_usage` is the **viewer's own**;
+`host_metrics` (the server's CPU, memory, disk and network over the last hour, numbers and series
+only) is `operator`: only the server's operator, an admin of the setup workspace, can approve it
+(`403 operator_only` for any other admin, whose reject and revoke still work) and only the operator
+is given its values, the rest see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their
   contract (`kind`, `scope`, the sorted `read` list), its `contract_hash`, and the `status` of that
@@ -3868,7 +3872,7 @@ are read-only and always the **viewer's own** data. See [data-sources.md](data-s
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
-  for anyone but a workspace admin, `404` for a request of another workspace, `409
+  for anyone but a workspace admin (and `403 operator_only` for `approve` of an operator-scoped kind, by anyone but the operator), `404` for a request of another workspace, `409
   app_integration_not_pending` or `app_integration_not_approved` when it isn't in the state the
   decision needs.
 - `GET …/apps/{app}/data-sources/values` (readers of the app; `?release=` as for the surface) gives

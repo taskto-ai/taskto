@@ -20,7 +20,7 @@ type Spec struct {
 }
 
 func Specs() map[Kind]Spec {
-	return map[Kind]Spec{StorageUsage: storageSpec}
+	return map[Kind]Spec{StorageUsage: storageSpec, HostMetrics: hostSpec}
 }
 
 func Lookup(kind string) (Spec, bool) {
@@ -47,7 +47,9 @@ type Reader interface {
 }
 
 type Sources struct {
-	Storage StorageFunc
+	Storage  StorageFunc
+	Host     HostFunc
+	Operator OperatorFunc
 }
 
 func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string) (map[string]any, error) {
@@ -65,6 +67,8 @@ func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string
 	switch kind {
 	case StorageUsage:
 		all, err = s.storage(ctx, v)
+	case HostMetrics:
+		all, err = s.host(ctx, v)
 	}
 	if err != nil {
 		return nil, err
