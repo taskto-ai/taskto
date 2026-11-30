@@ -180,3 +180,35 @@ func TestASampleOlderThanTheWindowIsDroppedWhenAnotherIsStored(t *testing.T) {
 		}
 	})
 }
+
+func TestALoopThatRestsDoesNotLetItsExitStopTheLoopOfARead(t *testing.T) {
+	f := newFakes()
+	s := f.sampler(10)
+	var loops atomic.Int32
+	exiting := make(chan struct{})
+	var once atomic.Bool
+	s.ticker = func(time.Duration) (<-chan time.Time, func()) {
+		loops.Add(1)
+		return f.tick, func() {
+			if once.CompareAndSwap(false, true) {
+				_, _ = s.Snapshot(context.Background())
+				close(exiting)
+			}
+		}
+	}
+	defer s.Start(context.Background())()
+	if _, err := s.Snapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(DefaultIdle)
+	f.tick <- f.clock()
+	<-exiting
+	waitFor(t, "the loop to rest", func() bool { return !s.Active() })
+	if _, err := s.Snapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := loops.Load(); n != 2 {
+		t.Fatalf("%d loops were started, want 2: a read during the exit of one started a replacement that the exit then marked as stopped", n)
+	}
+}

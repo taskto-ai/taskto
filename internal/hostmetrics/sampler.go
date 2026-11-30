@@ -202,12 +202,12 @@ func (s *Sampler) touch(ctx context.Context) (bool, error) {
 func (s *Sampler) run(ctx context.Context) {
 	defer s.wg.Done()
 	tick, stopTicker := s.ticker(s.interval)
-	defer stopTicker()
 	defer func() {
 		s.mu.Lock()
 		s.running = false
 		s.mu.Unlock()
 	}()
+	defer stopTicker()
 	for {
 		select {
 		case <-ctx.Done():
@@ -223,7 +223,6 @@ func (s *Sampler) run(ctx context.Context) {
 func (s *Sampler) sampleOrRest(ctx context.Context) bool {
 	s.mu.Lock()
 	if s.now().Sub(s.lastRead) >= s.idle || s.unsupported {
-		s.running = false
 		s.resetLocked()
 		s.mu.Unlock()
 		return false
