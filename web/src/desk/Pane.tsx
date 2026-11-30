@@ -8,6 +8,7 @@ import { SectionPage } from '../shell/SectionPage'
 import {
   activate,
   type Change,
+  closeOthers,
   closeTab,
   focusGroup,
   type GroupNode,
@@ -16,9 +17,8 @@ import {
   openTab,
   splitGroup,
 } from './layout'
-import { panelDomId, TabStrip, tabDomId } from './TabStrip'
-
-const SELECTED_TAB = '.desk-pane[data-focused="true"] [role="tab"][aria-selected="true"]'
+import type { DeskMoves } from './moves'
+import { panelDomId, SELECTED_TAB, TabStrip, tabDomId } from './TabStrip'
 
 export type Titles = Record<string, { path: string; title: string }>
 
@@ -40,6 +40,7 @@ export function Pane({
   titles,
   setTitle,
   change,
+  moves,
   failed,
 }: {
   group: GroupNode
@@ -50,6 +51,7 @@ export function Pane({
   titles: Titles
   setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
+  moves: DeskMoves
   failed: ReactNode
 }) {
   const t = useT()
@@ -73,21 +75,30 @@ export function Pane({
   const take = (e: { target: EventTarget }) =>
     !(e.target as Element).closest('dialog') && change((l) => focusGroup(l, group.group))
 
+  const { drag } = moves
+  const zone = drag.hover?.group === group.group && typeof drag.hover.at === 'string' ? drag.hover : null
+
   return (
     <section
       className="desk-pane"
       data-place={active.id}
       data-focused={focused}
+      data-dragging={drag.dragging}
+      data-crowded={moves.crowded}
       aria-label={titleOf(active.id, active.path)}
       tabIndex={-1}
       onPointerDownCapture={take}
       onFocusCapture={take}
+      onDragOver={(e) => drag.overBody(e, group.group)}
+      onDrop={(e) => drag.dropOnBody(e, group.group)}
+      onDragLeave={drag.leave}
     >
       <TabStrip
         group={group.group}
         tabs={group.tabs.map((x) => ({ id: x.id, title: titleOf(x.id, x.path) }))}
         active={active.id}
         closable={closable}
+        moves={moves}
         onActivate={(id) => id !== active.id && askPlace(active.id, () => change((l) => activate(l, id)))}
         onClose={(id) =>
           askPlace(id, () => {
@@ -95,6 +106,14 @@ export function Pane({
             requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
           })
         }
+        onCloseOthers={(id) => {
+          const go = () => {
+            change((l) => closeOthers(l, id))
+            requestAnimationFrame(() => document.getElementById(tabDomId(id))?.focus())
+          }
+          if (id === active.id) go()
+          else askPlace(active.id, go)
+        }}
         onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
         onSplit={(axis) => change((l) => splitGroup(l, group.group, home, axis))}
       />
@@ -109,6 +128,14 @@ export function Pane({
           </ErrorBoundary>
         </PlaceContext.Provider>
       </div>
+      {zone && zone.at !== 'end' && (
+        <div
+          className="desk-drop-zone"
+          aria-hidden="true"
+          data-zone={zone.at}
+          data-refused={zone.refused || undefined}
+        />
+      )}
     </section>
   )
 }

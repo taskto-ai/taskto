@@ -231,8 +231,16 @@ function askEach(places: (string | null)[], go: () => void) {
   next(places)
 }
 
-export function beforeLeaving(go: () => void) {
-  askEach([...askers.keys()], go)
+export function beforeLeaving(go: () => void, closing?: () => (string | null)[]) {
+  const asked = new Set(askers.keys())
+  if (!closing) return askEach([...asked], go)
+  const settle = () => {
+    const more = closing().filter((place) => !asked.has(place))
+    if (more.length === 0) return go()
+    for (const place of more) asked.add(place)
+    askEach(more, settle)
+  }
+  askEach([...asked], settle)
 }
 
 export function askPlace(id: string | null, go: () => void) {
