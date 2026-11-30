@@ -33,20 +33,19 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 func decodeBody(w http.ResponseWriter, r *http.Request, into any, limit int64) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(into); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeRequestTooLarge, "request is too large")
-			return false
+	err := dec.Decode(into)
+	if err == nil {
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
+			return true
 		}
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+	}
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeRequestTooLarge, "request is too large")
 		return false
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return false
-	}
-	return true
+	apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+	return false
 }
 
 func writeNamedError(w http.ResponseWriter, r *http.Request, err error) {

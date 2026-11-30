@@ -4830,8 +4830,11 @@ can use the same name. Within one person and workspace a name is trimmed, 1 to 6
 control character, and unique **ignoring case** (`Acme` and `acme` are the same name; boards and
 apps are not held to this, and the stored spelling is the one given). Which desk is open is a
 choice of each device; the server keeps no "current desk". The main desk's id (once it has been
-saved) and `main` are both refused by the routes below with `400 desk_main`; every other id that is
-not the caller's desk in this workspace is `404 not_found`. Creating, renaming, deleting and
+saved) and `main` are both refused by rename and delete with `400 desk_main`; for those two, every
+other id that is not the caller's desk in this workspace is `404 not_found`. The order route takes
+ids in its body and answers only `desk_order_invalid` for any that are not the caller's own named
+desks. A request body over its limit is `413 request_too_large`, including when the excess is only
+whitespace after a value that fits. Creating, renaming, deleting and
 ordering desks are not audited, and a person's desks go with their membership.
 
 - `POST /api/workspaces/{workspace}/desks`: `{"name": "Acme", "layout": {...}}`. `layout` is
@@ -4847,7 +4850,8 @@ ordering desks are not audited, and a person's desks go with their membership.
   another desk.
 - `PUT /api/workspaces/{workspace}/desks/order`: `{"ids": [3, 1, 2]}`, the person's named desks
   (never the main desk) each exactly once; anything else is `400 desk_order_invalid` and changes
-  nothing. `200` with the list, as `GET …/desks` answers it.
+  nothing. `ids` is required and must be an array: `{}`, `null` and `{"ids": null}` are
+  `desk_order_invalid` too, and `{"ids": []}` is accepted only when the person has no named desks. `200` with the list, as `GET …/desks` answers it.
 
 ## Integrations
 

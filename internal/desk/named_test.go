@@ -117,22 +117,34 @@ func TestTheLimitAndNamesAreKeptWhenCreatesRace(t *testing.T) {
 	if made != MaxNamedDesks || refused != 10 || deskRows(t, sqlDB, `name <> ''`) != MaxNamedDesks {
 		t.Fatalf("made %d, refused %d", made, refused)
 	}
-	var same sync.WaitGroup
-	wins := 0
+}
+
+func TestRacingCreatesOfOneNameInDifferentCasesMakeExactlyOneDesk(t *testing.T) {
+	sqlDB, service := deskService(t)
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	wins, taken := 0, 0
 	for _, name := range []string{"Same", "same", "SAME", "sAmE"} {
-		same.Add(1)
+		wg.Add(1)
 		go func() {
-			defer same.Done()
-			if _, err := service.Create(ctx, 1, 1, name, nil); err == nil {
-				mu.Lock()
+			defer wg.Done()
+			_, err := service.Create(ctx, 1, 1, name, nil)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
 				wins++
-				mu.Unlock()
+			case errors.Is(err, ErrNameTaken):
+				taken++
+			default:
+				t.Errorf("create %q: %v", name, err)
 			}
 		}()
 	}
-	same.Wait()
-	if wins > 1 {
-		t.Fatalf("%d desks with one name", wins)
+	wg.Wait()
+	if wins != 1 || taken != 3 || deskRows(t, sqlDB, `name <> ''`) != 1 {
+		t.Fatalf("wins %d, taken %d", wins, taken)
 	}
 }
 
@@ -299,6 +311,13 @@ func TestAnOrderMustBeAPermutationOfTheNamedDesks(t *testing.T) {
 	}
 	if deskRows(t, sqlDB, `name = '' AND position <> 0`) != 0 {
 		t.Fatal("the main desk was given a position")
+	}
+}
+
+func TestAnOrderWithoutAnIDsListIsRefusedEvenWithNoNamedDesks(t *testing.T) {
+	_, service := deskService(t)
+	if _, err := service.Order(context.Background(), 1, 1, nil); !errors.Is(err, ErrOrder) {
+		t.Fatalf("err = %v", err)
 	}
 }
 

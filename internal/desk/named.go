@@ -210,6 +210,9 @@ func (s *Service) Delete(ctx context.Context, workspaceID, userID, id int64) err
 }
 
 func (s *Service) Order(ctx context.Context, workspaceID, userID int64, ids []int64) (DeskList, error) {
+	if ids == nil {
+		return DeskList{}, ErrOrder
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return DeskList{}, err

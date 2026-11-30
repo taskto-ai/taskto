@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -168,10 +170,10 @@ func TestNobodyElseSeesOrChangesANamedDesk(t *testing.T) {
 	refused("rename", code, body)
 	code, body = s.browser(s.bob.cookie, http.MethodDelete, deskPath(s.one, acme, ""), nil)
 	refused("delete", code, body)
-	if code, body := s.browser(s.bob.cookie, http.MethodPut, desksPath(s.one)+"/order", map[string]any{"ids": []string{mine, acme}}); code == http.StatusOK {
+	if code, body := s.browser(s.bob.cookie, http.MethodPut, desksPath(s.one)+"/order", map[string]any{"ids": []json.Number{json.Number(mine), json.Number(acme)}}); code != http.StatusBadRequest || body["code"] != "desk_order_invalid" {
 		t.Fatalf("order with alice's id = %d %v", code, body)
 	}
-	if code, body := s.browser(s.bob.cookie, http.MethodPut, desksPath(s.one)+"/order", map[string]any{"ids": []string{acme}}); code != http.StatusBadRequest {
+	if code, body := s.browser(s.bob.cookie, http.MethodPut, desksPath(s.one)+"/order", map[string]any{"ids": []json.Number{json.Number(acme)}}); code != http.StatusBadRequest || body["code"] != "desk_order_invalid" {
 		t.Fatalf("order of only alice's id = %d %v", code, body)
 	}
 	if before() != was {
@@ -192,7 +194,7 @@ func TestADeskIDOfOneWorkspaceIsNotFoundUnderAnother(t *testing.T) {
 	if code, body = s.browser(s.alice.cookie, http.MethodDelete, deskPath(s.two, acme, ""), nil); code != http.StatusNotFound {
 		t.Fatalf("delete = %d %v", code, body)
 	}
-	if code, body = s.browser(s.alice.cookie, http.MethodPut, desksPath(s.two)+"/order", map[string]any{"ids": []string{acme}}); code != http.StatusBadRequest {
+	if code, body = s.browser(s.alice.cookie, http.MethodPut, desksPath(s.two)+"/order", map[string]any{"ids": []json.Number{json.Number(acme)}}); code != http.StatusBadRequest || body["code"] != "desk_order_invalid" {
 		t.Fatalf("order = %d %v", code, body)
 	}
 	if s.scalar(`SELECT count(*) FROM desks WHERE id = ? AND workspace_id = ? AND name = 'Acme' AND version = 1`, acme, s.one) != 1 {
@@ -270,5 +272,47 @@ func TestNamedDeskWritesAreRefusedFromAnotherSite(t *testing.T) {
 	}
 	if s.scalar(`SELECT count(*) FROM desks WHERE name = 'Acme' AND version = 1`) != 1 || s.scalar(`SELECT count(*) FROM desks`) != 1 {
 		t.Fatal("a cross-site request changed the desks")
+	}
+}
+
+func (s *stack) rawDeskBody(method, path, body string) (int, map[string]any) {
+	s.t.Helper()
+	rec := s.request(method, path, nil, sameOrigin(s.alice.cookie), func(r *http.Request) {
+		r.Body = io.NopCloser(strings.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("Content-Type", "application/json")
+	})
+	return rec.Code, decode(rec)
+}
+
+func TestTheOrderNeedsAnIDsArrayEvenWhenThereAreNoDesks(t *testing.T) {
+	s := newStack(t)
+	path := desksPath(s.one) + "/order"
+	for _, body := range []string{`{}`, `null`, `{"ids":null}`} {
+		if code, out := s.rawDeskBody(http.MethodPut, path, body); code != http.StatusBadRequest || out["code"] != "desk_order_invalid" {
+			t.Fatalf("order %s = %d %v", body, code, out)
+		}
+	}
+	if code, out := s.rawDeskBody(http.MethodPut, path, `{"ids":[]}`); code != http.StatusOK || len(out["desks"].([]any)) != 1 {
+		t.Fatalf("an empty order of no desks = %d %v", code, out)
+	}
+}
+
+func TestABodyOverTheLimitIs413EvenWhenOnlyWhitespaceFollowsAValueThatFits(t *testing.T) {
+	s := newStack(t)
+	acme, _ := s.namedDesk(s.alice.cookie, s.one, "Acme", nil)
+	for _, r := range []struct {
+		method, path, body string
+	}{
+		{http.MethodPut, desksPath(s.one) + "/order", `{"ids":[` + acme + `]}`},
+		{http.MethodPatch, deskPath(s.one, acme, ""), `{"version":1,"name":"Moved"}`},
+		{http.MethodPost, desksPath(s.one), `{"name":"Another"}`},
+	} {
+		if code, out := s.rawDeskBody(r.method, r.path, r.body+strings.Repeat(" ", 1<<16)); code != http.StatusRequestEntityTooLarge || out["code"] != "request_too_large" {
+			t.Fatalf("%s %s with a long tail = %d %v", r.method, r.path, code, out)
+		}
+	}
+	if s.scalar(`SELECT count(*) FROM desks WHERE name = 'Acme' AND version = 1`) != 1 || s.scalar(`SELECT count(*) FROM desks`) != 1 {
+		t.Fatal("a refused body changed the desks")
 	}
 }
