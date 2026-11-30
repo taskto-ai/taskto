@@ -395,6 +395,72 @@ test('a failed call lists nothing, even when its text reads like a result', () =
   ])
 })
 
+test('a CLI turn lists the taskto changes it kept, and ignores an entry that is not a change', () => {
+  const t = transcript({
+    entries: [
+      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'write it' }] },
+      {
+        id: 2,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'claude' } }],
+          },
+          {
+            role: 'toolResult',
+            toolCallId: 'c',
+            toolName: 'cli_turn',
+            content: [{ type: 'text', text: 'Done' }],
+            details: {
+              changes: [
+                { kind: 'doc', space: 3, path: 'notes/a.md', change: 'created' },
+                { kind: 'file', space: 3, path: 'local.txt', change: 'edited' },
+                { kind: 'card', space: 3, board: 4, card: 9, title: 'Call the bank', change: 'created' },
+                { kind: 'board', space: 3, board: 4, title: 'Plans', change: 'edited' },
+                { kind: 'doc', space: 0, path: 'x.md', change: 'created' },
+                { kind: 'doc', change: 'created', space: 3 },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  })
+  expect([...turnChanges(t.messages)]).toEqual([
+    [
+      '2.0',
+      [
+        { kind: 'doc', space: 3, path: 'notes/a.md', change: 'created' },
+        { kind: 'card', space: 3, board: 4, card: 9, title: 'Call the bank', change: 'created' },
+        { kind: 'board', space: 3, board: 4, name: 'Plans', change: 'edited' },
+      ],
+    ],
+  ])
+  const bare = transcript({
+    entries: [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'codex' } }],
+          },
+          {
+            role: 'toolResult',
+            toolCallId: 'c',
+            toolName: 'cli_turn',
+            content: [],
+            details: { transcript: 'edited a.txt' },
+          },
+        ],
+      },
+    ],
+  })
+  expect([...turnChanges(bare.messages)]).toEqual([])
+})
+
 test('a result for a call the transcript has not seen is not given to another call', () => {
   const t = transcript(write({ role: 'toolResult', toolCallId: 'other', toolName: 'write_doc', ...saved }))
   expect(t.messages.flatMap((m) => m.tools).map((u) => u.changed)).toEqual([undefined])

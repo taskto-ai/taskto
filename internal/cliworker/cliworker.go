@@ -89,12 +89,13 @@ type Event struct {
 }
 
 type Tool struct {
-	ID     string    `json:"id,omitempty"`
-	Name   string    `json:"name"`
-	Input  string    `json:"input,omitempty"`
-	Status string    `json:"status"`
-	Output string    `json:"output,omitempty"`
-	Saved  *SavedApp `json:"saved,omitempty"`
+	ID      string    `json:"id,omitempty"`
+	Name    string    `json:"name"`
+	Input   string    `json:"input,omitempty"`
+	Status  string    `json:"status"`
+	Output  string    `json:"output,omitempty"`
+	Saved   *SavedApp `json:"saved,omitempty"`
+	Changed *Changed  `json:"changed,omitempty"`
 }
 
 type SavedApp struct {

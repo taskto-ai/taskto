@@ -178,6 +178,14 @@ from there; each CLI's form of the name is accepted, as above) and sends them in
 `apps`, and the web app launches or links the last one. What the CLI's own answer said plays no
 part.
 
+What the turn changed through taskto's tools is listed with the answer, the same way a built-in
+agent's turn is. The worker reads each finished, successful call of those tools (the same names as
+above; a file the CLI edited in its working directory is not one) and puts one change on the tool
+event as `changed`: the kind of thing, what happened to it, and its ids, path and title. The call's
+input and the answer's body stay out of it. The sidecar checks each change, keeps the last one for
+each thing, and puts at most 50 of them on the `cli_turn` result's details as `changes`. The web
+app adds those to the turn's change list.
+
 The CLI is told, by the tool's result and the endpoint's instructions, to end its turn after
 `browser_help`. It doesn't ask the owner's permission first, unlike the other browser tools
 that aren't read-only: it changes nothing but which tab is in front, and asks the user to act,

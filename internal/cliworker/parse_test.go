@@ -373,3 +373,54 @@ func TestParseSavedApps(t *testing.T) {
 		}
 	}
 }
+
+func TestParseWriteDocChanged(t *testing.T) {
+	answer := `{"commit":"c","doc":{"path":"notes/a.md"}}`
+	input := `{"space_id":3,"path":"notes/a.md","content":"secret-body"}`
+	quote := func(s string) string {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	want := Changed{Kind: "doc", Change: "created", Space: 3, Path: "notes/a.md"}
+	claude := []string{
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__taskto__write_doc","input":` + input + `}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":` + quote(answer) + `}]}}`,
+	}
+	codex := []string{
+		`{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"taskto","tool":"write_doc","arguments":` + input + `,"status":"completed","result":{"content":[{"type":"text","text":` + quote(answer) + `}]}}}`,
+	}
+	fileEdit := []string{
+		`{"type":"item.completed","item":{"id":"i2","type":"file_change","changes":[{"path":"notes/a.md","kind":"update"}],"status":"completed"}}`,
+	}
+	for _, c := range []struct {
+		name string
+		cli  CLI
+		line []string
+		want *Changed
+	}{
+		{"Claude", Claude, claude, &want},
+		{"Codex", Codex, codex, &want},
+		{"Codex file edit", Codex, fileEdit, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var got []*Changed
+			p := newParser(c.cli, func(e Event) {
+				if e.Type == EventTool && e.Tool.Status != "in_progress" {
+					got = append(got, e.Tool.Changed)
+				}
+			})
+			for _, line := range c.line {
+				p.line([]byte(line))
+			}
+			if len(got) != 1 || (c.want == nil) != (got[0] == nil) || (c.want != nil && *got[0] != *c.want) {
+				t.Fatalf("changed = %+v, want %+v", got, c.want)
+			}
+			if c.want != nil && strings.Contains(mustJSON(t, got[0]), "secret") {
+				t.Fatalf("change holds the tool body: %+v", got[0])
+			}
+		})
+	}
+}
