@@ -135,7 +135,7 @@ test('switching after the guards agree opens the other desk at its focused tab a
   const calls = await mount('/w/1/boards')
   pick('Acme', 'menuitemradio')
   await waitFor(() => expect(pages()).toEqual(['apps']))
-  expect(window.location.pathname).toBe('/w/1/apps')
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
   expect(switcher().textContent).toContain('Acme')
   expect(named(calls, 'GET', '/api/workspaces/1/desks/7')).toHaveLength(1)
@@ -147,7 +147,7 @@ test('the main desk is the one opened when nothing is remembered, and picking it
   pick('Main desk', 'menuitemradio')
   await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
-  expect(window.location.pathname).toBe('/w/1/boards')
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards'))
 })
 
 test('a remembered desk that no longer exists falls back to the main desk and forgets it', async () => {
@@ -320,7 +320,7 @@ test('deleting the open desk asks first, deletes it and falls back to the main d
   await waitFor(() => expect(switcher().textContent).toContain('Main desk'))
   expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1)
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
-  expect(window.location.pathname).toBe('/w/1/boards')
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards'))
 })
 
 test('cancelling the delete question deletes nothing', async () => {
