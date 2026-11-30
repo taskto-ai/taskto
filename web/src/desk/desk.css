@@ -239,6 +239,7 @@
     margin: 0;
     border: 0;
     background: transparent;
+    overflow: visible;
   }
 
   .desk-resizer[data-axis="row"] {
