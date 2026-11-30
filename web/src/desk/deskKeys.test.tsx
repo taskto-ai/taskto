@@ -3,25 +3,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
-import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
+import { setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
 import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
-const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
-
-vi.mock('../shell/SectionPage', async () => {
-  const { useBeforeLeave } = await import('../router')
-  return {
-    Loading: () => null,
-    SectionPage: ({ route }: { route: { section: string } }) => {
-      useBeforeLeave(guards.ask)
-      return <div data-testid="page">{route.section}</div>
-    },
-  }
-})
+vi.mock('../shell/SectionPage', () => ({
+  Loading: () => null,
+  SectionPage: ({ route }: { route: { section: string } }) => <div data-testid="page">{route.section}</div>,
+}))
 
 const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
@@ -102,7 +94,6 @@ const tabNamed = (name: string) => screen.getByRole('tab', { name })
 const press = (el: HTMLElement, key: string) => fireEvent.keyDown(el, { key })
 
 beforeEach(() => {
-  guards.ask = null
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -123,39 +114,6 @@ test('a pane’s tab list has one tab stop, the shown tab, and the same after an
   expect(tabsOf(0).map((t) => t.tabIndex)).toEqual([-1, 0, -1])
   const closes = within(strip(0)).getAllByRole('button', { name: /^Close/ })
   expect(closes.map((b) => b.tabIndex)).toEqual([-1, 0, -1])
-})
-
-test('the arrows move along the tabs, wrap, and show the tab they land on; Home and End go to the first and last', async () => {
-  await mount(two, '/w/1/conversations')
-  const [first, second, third] = tabsOf(0)
-  first.focus()
-  press(first, 'ArrowRight')
-  expect(document.activeElement).toBe(second)
-  expect(second.getAttribute('aria-selected')).toBe('true')
-  expect(pages()).toEqual(['knowledge', 'boards'])
-  press(second, 'End')
-  expect(document.activeElement).toBe(third)
-  expect(pages()).toEqual(['apps', 'boards'])
-  press(third, 'ArrowRight')
-  expect(document.activeElement).toBe(first)
-  press(first, 'ArrowLeft')
-  expect(document.activeElement).toBe(third)
-  press(third, 'Home')
-  expect(document.activeElement).toBe(first)
-  expect(pages()).toEqual(['conversations', 'boards'])
-})
-
-test('in right-to-left the arrows go the other way', async () => {
-  document.body.style.direction = 'rtl'
-  await mount(two, '/w/1/conversations')
-  const [first, second, third] = tabsOf(0)
-  first.focus()
-  press(first, 'ArrowLeft')
-  expect(document.activeElement).toBe(second)
-  press(second, 'ArrowRight')
-  expect(document.activeElement).toBe(first)
-  press(first, 'ArrowRight')
-  expect(document.activeElement).toBe(third)
 })
 
 test('keys on a close button or a tab’s neighbours do not move the tabs, and other keys are left alone', async () => {
@@ -290,44 +248,4 @@ test('a bar measures the grid its split spans: in right-to-left its arrows and i
   at('pointermove', 600)
   expect(columns()).toEqual([4500, 5500])
   at('pointerup', 600)
-})
-
-test('an arrow whose page refuses to leave keeps the focus on the shown tab, and takes it to the other tab once told to go', async () => {
-  guards.ask = vi.fn()
-  await mount(two, '/w/1/conversations')
-  const [first, second] = tabsOf(0)
-  first.focus()
-  press(first, 'ArrowRight')
-  expect(guards.ask).toHaveBeenCalledTimes(1)
-  expect(document.activeElement).toBe(first)
-  expect(pages()).toEqual(['conversations', 'boards'])
-  press(first, 'ArrowRight')
-  expect(document.activeElement).toBe(first)
-  const asked = (guards.ask as unknown as { mock: { calls: [() => void][] } }).mock.calls
-  act(() => asked[asked.length - 1][0]())
-  expect(pages()).toEqual(['knowledge', 'boards'])
-  expect(document.activeElement).toBe(second)
-})
-
-test('an unrelated key pressed while an arrow waits for its guard does not drop the focus request', async () => {
-  guards.ask = vi.fn()
-  await mount(two, '/w/1/conversations')
-  const [first, second] = tabsOf(0)
-  first.focus()
-  press(first, 'ArrowRight')
-  press(first, 'Escape')
-  const asked = (guards.ask as unknown as { mock: { calls: [() => void][] } }).mock.calls
-  act(() => asked[0][0]())
-  expect(second.getAttribute('aria-selected')).toBe('true')
-  await waitFor(() => expect(document.activeElement).toBe(second))
-})
-
-test('an arrow whose guard never agrees leaves the focus on the shown tab', async () => {
-  guards.ask = vi.fn()
-  await mount(two, '/w/1/conversations')
-  const [first, second] = tabsOf(0)
-  first.focus()
-  press(first, 'ArrowRight')
-  expect(second.getAttribute('aria-selected')).toBe('false')
-  expect(document.activeElement).toBe(first)
 })

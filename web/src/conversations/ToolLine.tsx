@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'rea
 import { CLI_PRODUCTS } from '../api'
 import { appPath } from '../apps/route'
 import { type T, useT } from '../i18n'
-import { Link } from '../router'
+import { Link, useOpenBeside } from '../router'
 import { Icon } from '../ui/Icon'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
@@ -16,6 +16,7 @@ const AppPreview = lazy(() => {
 
 export function ToolLine({ tool, workspace, launched }: { tool: ToolUse; workspace: number; launched: boolean }) {
   const t = useT()
+  const { beside } = useOpenBeside()
   const line = (
     <>
       {tool.running ? <Spinner size="sm" /> : <Icon name="check" size={14} className="ui-chat-tool-check" />}
@@ -32,7 +33,15 @@ export function ToolLine({ tool, workspace, launched }: { tool: ToolUse; workspa
           {tool.app && !launched && (
             <>
               <span aria-hidden="true">{'·'}</span>
-              <Link className="ui-chat-tool-link" href={appPath(workspace, tool.app.space, tool.app.app)}>
+              <Link
+                className="ui-chat-tool-link"
+                href={appPath(workspace, tool.app.space, tool.app.app)}
+                onClick={(e) => {
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !tool.app) return
+                  e.preventDefault()
+                  beside(appPath(workspace, tool.app.space, tool.app.app))
+                }}
+              >
                 {t('conversations.openApp')}
               </Link>
             </>

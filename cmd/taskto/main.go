@@ -238,9 +238,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := boardSvc.EnableReminders(scheduler); err != nil {
 		return err
 	}
-	if err := boardSvc.ReconcileReminders(ctx); err != nil {
-		return err
-	}
 	integrationStore := integrations.NewStore(sqlDB, key)
 	if err := integrationStore.BackfillFingerprints(ctx); err != nil {
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
@@ -252,6 +249,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
+		return err
+	}
+	if err := boardSvc.ReconcileReminders(ctx); err != nil {
+		return err
+	}
+	if err := appSvc.ReconcileReminderResyncs(ctx); err != nil {
 		return err
 	}
 	if err := appSvc.EnableSchedules(scheduler); err != nil {
@@ -371,7 +374,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
-	stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	stopIntegrationMessages := integrationSvc.StartMessages(ctx)
+	defer stopIntegrationMessages()
+	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
 	if err != nil {
 		return err
 	}
@@ -396,8 +401,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:      cliAccounts,
 		Browser:          browsers,
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
-		Speech:           speech.New(speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: convs}),
+		Speech:           speechService(cfg, sqlDB, key, convs),
 		Integrations:     integrationSvc,
+		Gallery:          gallerySvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
 		UpdateRequestDir: cfg.UpdateRequestDir,
@@ -528,6 +534,14 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 	s := providers.New(store, feed)
 	s.SetEgress(e)
 	return s
+}
+
+func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
+	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
+	if cfg.LocalSpeech() != "off" {
+		c.Local = speech.NewLocal(cfg.SpeechCacheDir(), c.Egress)
+	}
+	return speech.New(c)
 }
 
 func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *knowledge.Store) *dictation.Service {

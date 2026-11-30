@@ -96,6 +96,15 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `update_channel_off` | 409 | The updater's channel is off (`TASKTO_UPDATE_CHANNEL=off`): nothing runs by itself, and "Update now" is refused. |
 | `update_request_pending` | 409 | An update was requested and the host hasn't taken the request yet. |
 | `update_running` | 409 | The updater is changing the install now. |
+| `gallery_off` | 409 | The server has no app gallery configured (`app_gallery_url`), so there is nothing to refresh. |
+| `gallery_refresh_running` | 409 | A refresh of the gallery is already running, the scheduled one or an operator's. |
+| `gallery_listing_changing` | 503 | The gallery's catalog was replaced during each of four reads of the listing, so no consistent list could be answered; `Retry-After: 1`. Try again. |
+| `gallery_unreachable` | 502 | The gallery's catalog, signature or one of its apps could not be read. The stored catalog stays. |
+| `gallery_signature_invalid` | 422 | No key this server trusts signed the catalog. Nothing is stored. |
+| `gallery_catalog_invalid` | 422 | The catalog is not valid: its format, sequence, times, entries or size. Nothing is stored. |
+| `gallery_rollback` | 422 | The catalog's sequence is lower than the stored one, or equal to it with other content. Nothing is stored. |
+| `gallery_expired` | 422 | The catalog's `expires_at` has passed. Nothing is stored. |
+| `gallery_app_invalid` | 422 | An app file is not the one the signed catalog pins, or fails the template check. Nothing is stored. |
 | `workspace_name_length` | 400 | A workspace's name must have 1 to `max` characters. |
 | `password_too_short` | 400 | The password has fewer than `min` characters. |
 | `password_too_long` | 400 | The password has more than `max` bytes. |
@@ -187,6 +196,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_icon_label` | 400 | The icon `component` is in a `Button` or a `Modal`'s trigger that shows only icons, none with an `accessibility.label` ([The definition](#the-definition), Icons). |
 | `app_not_published` | 409 | The app has no release yet: it is a draft, so it can't be launched or have its actions run. |
 | `app_release_not_found` | 404 | The app has no such release. |
+| `app_schedule_not_found` | 404 | The live release of the app doesn't declare a schedule with that name ([Schedules of an app](#schedules-of-an-app)). |
 | `app_release_outdated` | 409 | An action from release `release` that the live release `live` can't take; reload the app. |
 | `app_release_incompatible` | 409 | A rollback to a release the app's data doesn't fit; `fields` names the fields that don't. |
 | `app_release_already_live` | 409 | The release to roll back to is the live one. |
@@ -368,6 +378,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `provider_model_invalid` | 400 | A model's ID must be 1 to `max` printable characters. |
 | `too_many_providers` | 409 | The workspace, or the user, has `max` provider accounts. |
 | `integration_not_found` | 404 | No such integration in the workspace. |
+| `integration_connection_not_found` | 404 | The person has no connection to this integration in this workspace (also: it is disabled, or the person is no longer a member). |
+| `integration_connection_expired` | 409 | The provider no longer accepts the person's connection: they connect the account again. |
 | `integration_name_invalid` | 400 | An integration's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit. |
 | `integration_name_taken` | 409 | An integration with this name exists in the workspace. |
 | `integration_display_name_invalid` | 400 | An integration's display name may have up to `max` printable characters. |
@@ -383,6 +395,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `too_many_integrations` | 409 | The workspace has `max` integrations. |
 | `integration_in_use` | 409 | Something still names the integration (an approval of an app): disable it instead. |
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
+| `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
+| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -437,6 +451,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `dictation_local_no_build` | 503 | The local model `model` has no build for `platform` (also a `reason_code`, and the local state's `error_code`). |
 | `dictation_local_failed` | 503 | Downloading the local model failed; the next dictation tries again (also a `reason_code` and `error_code`). |
 | `dictation_local_unavailable` | 503 | The local model can't run on this server (also a `reason_code`). |
+| `speech_language_unsupported` | 422 | The local voice has none for `language`. |
+| `speech_local_not_downloaded` | 503 | The local voice isn't downloaded yet: it downloads on first play (also a `reason_code`). |
+| `speech_local_downloading` | 503 | The local voice is downloading, `percent` done (also a `reason_code`). |
+| `speech_local_no_build` | 503 | The local voice has no build for `platform` (also a `reason_code` and the local state's `error_code`). |
+| `speech_local_failed` | 503 | Downloading the local voice failed; the next play tries again (also a `reason_code` and `error_code`). |
 | `dictation_busy` | 429 | The caller is already dictating. |
 | `dictation_server_busy` | 429 | The server is transcribing too many dictations at once. |
 | `dictation_failed` | 502 | The speech-to-text engine failed; the log has the details. |
@@ -1210,7 +1229,7 @@ stays disabled). When the period ends, the scheduler runs the **purge**, once, a
 - their unfinished uploads of photos in shared apps, with the files (a photo already on a record
   stays with the record);
 - their access tokens, sessions, push subscriptions, notification settings and email ledger,
-  two-factor data, single sign-on identities, reset links, and the invitations to their address;
+  two-factor data, single sign-on identities, their connections to OAuth integrations (with the tokens sealed in them), reset links, and the invitations to their address;
 - the account itself, with its name and email.
 
 **What stays: what they made for others.** Everything in a shared space stays, and the audit log
@@ -3673,6 +3692,39 @@ Members. `{"templates": [{"id", "version", "name", "description", "recommended_s
 server's own and the same for everyone; `captures` are the kinds of field that use the phone's
 camera, position, a signature pad or a scanner.
 
+#### `GET /api/workspaces/{workspace}/app-gallery`
+
+Members. The apps of the signed gallery catalog this server stores ([docs/gallery.md](gallery.md)),
+as summaries: `{"apps": [{"id", "version", "name", "description", "recommended_space", "categories":
+["…"], "needs_board", "captures": […], "roles"?: {…}, "widgets": […], "integrations": ["payments"]}],
+"status": "off"|"ok"|"stale"|"error", "sequence", "fetched_at": …|null, "expires_at": …|null,
+"last_error"?: "gallery_…"}`. The fields of an app are those of an app template, plus
+`categories` (the catalog's) and `integrations` (the kinds of outside service the app will ask an
+admin to approve). The catalog belongs to the server, so every workspace lists the same apps.
+The request reads what is stored and never contacts the gallery, and nothing is installed. A reply
+is always one catalog's state with that catalog's apps: when the catalog is replaced during each
+of four reads, the answer is `503 gallery_listing_changing` with `Retry-After: 1`, never a mix.
+
+`status` is `off` when the server has no gallery (`apps` is empty), `ok` when a catalog is stored,
+has not expired and the last refresh worked, `error` when the last refresh failed and nothing is
+stored, and `stale` otherwise: nothing stored yet, the stored catalog has expired, or the last
+refresh failed over a stored one (its apps are still listed). `last_error` is one of the gallery's
+codes (`gallery_unreachable`, `gallery_signature_invalid`, `gallery_catalog_invalid`,
+`gallery_rollback`, `gallery_expired`, `gallery_app_invalid`) and only the operator receives it; it
+goes away with the next refresh that works.
+
+#### `POST /api/workspaces/{workspace}/app-gallery/refresh`
+
+The server's operator only (`403 operator_only` for anyone else), a session, no body. Fetches the
+catalog now, with every check of [docs/gallery.md](gallery.md), and answers `200` with the same
+reply as the listing. One refresh runs at a time, the scheduled one included: another asked while
+it runs is `409 gallery_refresh_running` and fetches nothing. `409 gallery_off` without a gallery.
+A refusal is `502 gallery_unreachable` or `422` with `gallery_signature_invalid`,
+`gallery_catalog_invalid`, `gallery_rollback`, `gallery_expired` or `gallery_app_invalid`, and the
+stored catalog stays. Each refresh that works is one [audit event](audit.md), `app_gallery_refreshed`
+with the catalog's `sequence`, written in the transaction that stores the result; a refused or
+failed one records none.
+
 #### `POST /api/workspaces/{workspace}/spaces/{space}/app-templates/{template}/install`
 
 Writers of the space. `{"name"?, "board"?: {"space_id", "board_id"}}`: installs the template as a
@@ -3750,7 +3802,8 @@ A person has at most 1,000 jobs waiting or running. A sync of a whole app first 
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
 starts to. A reminder that still finds the person at the limit is not left alone: the sync records
-that the person's app waits and starts a catch-up job for that person and workspace (one at most,
+that the person's app waits (in a foreground sync as well as in each batch of the job that works off
+a grant change's or an account enable's re-sync) and starts a catch-up job for that person and workspace (one at most,
 with a pool of its own, so being at the limit never keeps it from starting), which every 15 minutes
 syncs the records of each waiting app again, with every check a sync makes (their access to each
 record, a disabled account, the live release), so a reminder is placed once a slot is free, with no
@@ -3833,6 +3886,31 @@ of its definition (version 4, strictly checked when saved; the release then `req
   a schedule that ended: publishing again does. The job's payload holds the app's ID and the
   schedule's name only; the values stay in the release.
 - Schedules use only their runner's rights, so they record no audit event of their own.
+- **Pausing.** A person who may publish the app can pause a schedule and resume it without a new
+  release. A paused schedule keeps its row (its name, its runner and how its last run ended) and
+  has no job. Nothing but resuming plans it again: publishing again, rolling back, archiving and
+  restoring, and moving the app all leave it paused (a release that no longer declares it removes
+  it, pause and all). A run that was already claimed when the pause came inserts nothing, because
+  the pause cancels its job in the same transaction that records it.
+
+`GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/schedules` lists the schedules of the
+**live** release, for anyone who may open the app, in name order: `{"schedules": [{"name", "action",
+"calendar", "runner"?, "next_run_at"?, "last_run_at"?, "paused_at"?, "last_error"?}]}`. The
+`calendar` is the release's, as in the definition. `next_run_at` is when the job is due, and is
+absent while the schedule is paused, archived or has no runner. `last_error` is `access`,
+`invalid`, `full` or `limit` (a short code, never text) and stays until the next run
+settles or the schedule is resumed. The release's `values` are never in the reply, and `runner`,
+the person it runs as, is given only to those who may design or publish the app. A session is
+needed: an access token gets `403 token_refused`.
+
+`POST …/apps/{app}/schedules/{name}/pause` and `…/resume`, both with `{}`, need the right to
+publish the app (`403 app_forbidden` otherwise, `404` to anyone who can't open the app), and
+answer `200` with the schedule as the list shows it, or `404 app_schedule_not_found` when the live
+release doesn't declare that name. Pausing a paused schedule, or resuming one that isn't paused,
+changes nothing. **Resuming makes the caller the runner**: the job is planned as them, with the
+checks a publish makes (they must be able to submit to the app, `403 app_forbidden`, and the
+record it would insert must pass the collection's checks, `400`), and the last error is cleared.
+Pausing and resuming record no audit event, like publishing.
 
 ### Integrations of an app
 
@@ -5535,14 +5613,17 @@ over 5 minutes.
 ## Spoken replies
 
 Text to speech for the agent's replies ([speech.md](speech.md)). The workspace's **engine** is
-`local` (the default, the server's own voice, not available yet: it answers `speech_local_off`),
+`local` (the default engine, the server's own voice, made by the `speech_local` setting, which the operator turns on: it is off by default and the answer is `speech_local_off`),
 `api` (a hosted OpenAI-compatible `POST {base_url}/audio/speech`, used only when an admin picks
 it) or `off`.
 
 ### `GET /api/workspaces/{workspace}/speech`
 
 Any member. The engine in use now (`""` when there is none, with `reason`, `reason_code` and
-), and the settings:
+`reason_params`), and the settings. With the `local` engine, `local` is the voice's state
+(`not_downloaded`, `downloading` with `progress`, `ready`, `failed` or `unavailable`, with
+`error`, `error_code` and `error_params`), `reason` says why it can't speak yet, and `credits`
+lists the voice's and runtime's licences:
 
 ```json
 {
@@ -5582,7 +5663,7 @@ yours to read, or in another workspace), `404` `speech_reply_not_found` (not an 
 with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
 reply changed while the voice was made) or `speech_settings_changed` (an admin changed the
 settings after the engine was chosen: nothing was sent to the old endpoint), `429` `speech_busy` (one per person) or
-`speech_server_busy` (4 at once), `503` `speech_off`, `speech_local_off` or `agent_off`,
+`speech_server_busy` (4 at once), `422` `speech_language_unsupported` (the local voice has none for that language, `language`), `503` `speech_off`, `speech_local_off`, `speech_local_not_downloaded`, `speech_local_downloading` (`percent`), `speech_local_no_build` (`platform`), `speech_local_failed` or `agent_off`,
 `502` `speech_failed` or `egress_refused`, `504` `speech_timeout`.
 
 ## Outgoing email

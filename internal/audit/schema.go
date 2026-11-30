@@ -79,7 +79,7 @@ var (
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
-	integrationKinds     = oneOf("payments", "files")
+	integrationKinds     = oneOf("payments", "files", "messages")
 	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage", "host_metrics")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
@@ -143,6 +143,7 @@ var schemas = map[string]map[string]kind{
 	ConversationUnshared:     {"user_id": number},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
+	AppGalleryRefreshed:   {"sequence": number},
 
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
@@ -173,8 +174,9 @@ var schemas = map[string]map[string]kind{
 	},
 	IntegrationUpdated: {
 		"provider": integrationProviders, "mode": integrationModes,
-		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret", "client_secret"),
+		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret", "client_secret", "provider_secret"),
 		"api_key_changed": boolean, "webhook_secret_changed": boolean, "client_secret_changed": boolean,
+		"connections_removed": number,
 	},
 	IntegrationRemoved:        {"provider": integrationProviders, "kind": integrationKinds},
 	IntegrationDisabled:       {"provider": integrationProviders},

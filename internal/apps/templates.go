@@ -108,6 +108,21 @@ func ParseTemplate(raw []byte) (Template, error) {
 	return t, nil
 }
 
+func SummarizeTemplate(raw []byte) (TemplateInfo, []string, error) {
+	t, err := ParseTemplate(raw)
+	if err != nil {
+		return TemplateInfo{}, nil, err
+	}
+	kinds := []string{}
+	for _, name := range sortedKeys(t.Definition.Integrations) {
+		if kind := t.Definition.Integrations[name].Kind; !slices.Contains(kinds, kind) {
+			kinds = append(kinds, kind)
+		}
+	}
+	sort.Strings(kinds)
+	return t.info(), kinds, nil
+}
+
 func (t *Template) check() error {
 	if t.TemplateVersion != TemplateVersion {
 		return fmt.Errorf("template_version is %d: this server reads %d", t.TemplateVersion, TemplateVersion)

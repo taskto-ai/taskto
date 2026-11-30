@@ -139,3 +139,31 @@ func TestTheServersJobTakesNoneOfThePersonsRoom(t *testing.T) {
 		})
 	}
 }
+
+const reservedKind Kind = "test.reserved"
+
+func TestAReservedKindHasRoomWhenTheServersPoolIsFullAndTakesNoneOfIt(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	if err := w.s.RegisterServer(serverKind, func(context.Context, Job) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.RegisterReserved(reservedKind, func(context.Context, Job) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	reserved := Job{Kind: reservedKind, UserID: w.alice, WorkspaceID: w.ws, DedupeKey: "all", RunAt: w.clock.now().Add(time.Hour)}
+	w.fillKind(serverKind, MaxServerPerUser)
+	if _, err := w.s.Schedule(ctx, w.db, w.serverJob("past the pool")); !errors.Is(err, ErrTooMany) {
+		t.Fatalf("a server job past the full pool = %v, want ErrTooMany", err)
+	}
+	if created, err := w.s.Reschedule(ctx, w.db, reserved); err != nil || !created {
+		t.Fatalf("the reserved job with the server pool full = %v, %v; want created", created, err)
+	}
+	exec(t, w.db, `DELETE FROM scheduled_jobs WHERE kind = ? AND dedupe_key = 'fill1'`, string(serverKind))
+	if !w.schedule(w.serverJob("freed")) {
+		t.Fatal("the reserved job took a slot of the server pool")
+	}
+	if _, err := w.s.Schedule(ctx, w.db, w.serverJob("past again")); !errors.Is(err, ErrTooMany) {
+		t.Fatalf("a server job past the refilled pool = %v, want ErrTooMany", err)
+	}
+}

@@ -471,7 +471,7 @@ func TestOAuthClientChangesAreAudited(t *testing.T) {
 	}
 	u := updated[0]
 	if fmt.Sprint(u.Details["fields"]) != "[client_secret settings]" || u.Details["client_secret_changed"] != true ||
-		u.Details["provider"] != testFilesProvider || len(u.Details) != 4 {
+		u.Details["provider"] != testFilesProvider || u.Details["connections_removed"] != float64(0) || len(u.Details) != 5 {
 		t.Fatalf("updated = %+v", u)
 	}
 	expect(t, owner.do(http.MethodPatch, one, map[string]any{"display_name": "Drive a"}), http.StatusOK)

@@ -7,21 +7,62 @@ through the egress policy ([docs/api.md](api.md#spoken-replies) has the routes).
 
 ## What is built
 
-The server side: the settings, the hosted engine, the synthesis route and its limits. The
-play button on messages, the "Voice" settings tab and the server's own voices (the `local`
-engine below) are the next changes; until the local engine exists, a workspace on the
-default `local` engine answers `speech_local_off`, and an admin can pick `api` or `off`.
+The server side: the settings, the hosted engine, the local engine, the synthesis route and its
+limits. The play button on messages, the "Voice" settings tab and reading long replies in
+pieces are the next changes.
 
 ## Engines
 
-- **`local`**, the default: a voice made on the server, so nothing leaves it. Needs the
-  operator's `speech_local` setting and a downloaded voice, never committed to the repository
-  or the image.
+- **`local`**, the default engine of a workspace: a voice made on the server, so nothing leaves
+  it. It exists only when the operator opts in: the `speech_local` setting is `off` by default
+  (the voice's weights have a licence that limits some uses, which is the operator's to accept)
+  and `supertonic` turns it on. With `off` there is no local engine and a workspace on it
+  answers `speech_local_off`, until an admin picks another engine. See
+  [The local voice](#the-local-voice).
 - **`api`**: a hosted API that speaks OpenAI's `POST {base_url}/audio/speech`, with the
   workspace's key. Used only when an admin picks it: setting a key doesn't switch to it.
   The request holds `model`, `voice`, `input` and `response_format: "wav"`, and an answer that
   isn't WAV audio, or is over 32 MiB, is refused.
 - **`off`**: no spoken replies in the workspace.
+
+## The local voice
+
+`sherpa-onnx-offline-tts` 2.0.2 (Apache-2.0, with ONNX Runtime, MIT) runs Supertonic 3 (Supertone
+Inc., int8, 128 MB): one model, one voice, 31 languages, among them English and Portuguese. Both
+are downloaded on first use, never in the repository or the image, into `speech_cache` (default
+`<data>/cache/speech`), each pinned to a release URL and a sha256 (`internal/speech/manifest.go`).
+Nothing but those pinned URLs is ever fetched: no setting, text or reply picks one. The download
+goes through the egress policy of the workspace's provider endpoints
+(`-provider-egress-workspace`): every connection is checked, a restricted policy has to allow
+`github.com` and `release-assets.githubusercontent.com`, and a redirect is followed only to a host
+the manifest names for that file (the release's own host and GitHub's asset host), so a pinned
+URL can't send the download anywhere else.
+
+- **Why not Piper voices.** The first plan was Piper voices. sherpa-onnx 2.0 dropped the
+  espeak-ng phonemizer that they need (`--vits-data-dir` is ignored), so the runtime can't speak
+  them; Supertonic needs no phonemizer and no GPL data.
+- **Licence.** The weights are under OpenRAIL-M, which limits some uses; the operator should read
+  it (it is in the credits, and the file is kept beside the model). The code is MIT.
+- **Language.** The reply's language (the person's, unless the request names one) picks the
+  voice's language by its first subtag. A language the model has none for is `422`
+  `speech_language_unsupported`, before anything is downloaded.
+- **States.** `not_downloaded`, `downloading`, `ready`, `failed` and `unavailable` (no build for
+  this platform: Linux x64 and arm64 and macOS arm64 have one). The first play starts the
+  download and answers `503` `speech_local_downloading` with the percent; a failed download is
+  tried again by the next play. An install is ready only when its marker, written last, matches
+  the pinned layout. The marker holds the size and sha256 of every installed file, taken from the
+  archives after their pinned hashes matched. Before the files are used, each is checked against
+  it: its size and sha256 once per process start, and again whenever its size or modification time
+  changes. A file that is missing or doesn't match puts the install back to `not_downloaded`, is
+  downloaded again and is never run.
+- **The process.** One job at a time (a waiting one ends with its request), as a child process in its
+  own group with a clean environment and its own temporary directory, killed at the 60 second
+  bound. It is never started by a server running as root (the same rule as the agent sidecar and
+  the local CLI workers: run the server as an ordinary user, as the container image does), and on
+  Linux it starts with `no_new_privs`. The reply goes after `--`, so no text can be an option; it is a command-line argument, the
+  only way the runtime takes text, so [install.md](install.md#spoken-replies) says how to hide it on a shared host. Its audio must be WAV and
+  at most 32 MiB. A failure is reported as the runtime's name and its exit status only: its error output is
+  discarded, because it can quote the reply, so it is in no error and no log.
 
 ## What is sent to an engine
 

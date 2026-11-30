@@ -40,10 +40,13 @@ type SettingsReply struct {
 }
 
 type Status struct {
-	Engine     string        `json:"engine"`
-	Reason     string        `json:"reason,omitempty"`
-	ReasonCode apierr.Code   `json:"reason_code,omitempty"`
-	Settings   SettingsReply `json:"settings"`
+	Engine       string        `json:"engine"`
+	Reason       string        `json:"reason,omitempty"`
+	ReasonCode   apierr.Code   `json:"reason_code,omitempty"`
+	ReasonParams apierr.Params `json:"reason_params,omitempty"`
+	Local        *LocalState   `json:"local,omitempty"`
+	Credits      []Credit      `json:"credits,omitempty"`
+	Settings     SettingsReply `json:"settings"`
 }
 
 func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error) {
@@ -63,10 +66,18 @@ func (s *Service) status(ctx context.Context, workspaceID int64) (Status, error)
 	}
 	name, _, err := s.engine(workspaceID, st)
 	if u, ok := unavailable(err); ok {
-		reply.Reason, reply.ReasonCode = u.Reason, u.Code
+		reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params
 		return reply, nil
 	}
 	reply.Engine = name
+	if lv, ok := s.local.(*LocalEngine); ok && name == EngineLocal {
+		ls := lv.State()
+		reply.Local, reply.Credits = &ls, lv.Credits()
+		if ls.State != LocalReady {
+			u := LocalReason(ls)
+			reply.Reason, reply.ReasonCode, reply.ReasonParams = u.Reason, u.Code, u.Params
+		}
+	}
 	return reply, err
 }
 
@@ -308,6 +319,14 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if r.Context().Err() != nil {
+			return
+		}
+		if un, ok := unavailable(err); ok {
+			status := http.StatusServiceUnavailable
+			if un.Code == apierr.CodeSpeechLanguageUnsupported {
+				status = http.StatusUnprocessableEntity
+			}
+			apierr.Write(w, status, un.Code, un.Reason, un.Params)
 			return
 		}
 		slog.Warn("speech: synthesis failed", "workspace", m.WorkspaceID, "engine", engineName, "err", err)

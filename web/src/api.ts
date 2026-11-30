@@ -352,7 +352,26 @@ export type AppDraft = DefinitionNeeds & {
   collection?: { fields: AppField[] }
   actions?: Record<string, { kind: AppActionKind; effects?: DraftEffect[] }>
   integrations?: Record<string, { kind: string }>
+  data_sources?: Record<string, { kind: string; read: string[] | null }>
+  schedules?: Record<string, DraftSchedule>
 }
+
+export type ScheduleCalendar = { days?: string[]; at?: string; every_minutes?: number; time_zone: string }
+
+export type DraftSchedule = { action: string; calendar: ScheduleCalendar }
+
+export type AppSchedule = {
+  name: string
+  action: string
+  calendar: ScheduleCalendar
+  runner?: RecordAuthor
+  next_run_at?: string
+  last_run_at?: string
+  paused_at?: string
+  last_error?: string
+}
+
+export type AppSchedules = { schedules: AppSchedule[] }
 
 export type DraftEffect = {
   kind: EffectKind
@@ -827,6 +846,37 @@ export type IntegrationApproval = {
 }
 export type SpaceGrant = 'none' | 'approval' | 'settings'
 export type IntegrationApprovalList = { approvals: IntegrationApproval[]; next_cursor: string | null }
+
+export type DataSourceContract = { version: number; kind: string; scope: string; read: string[] }
+
+export type DataSourceSlotStatus = {
+  slot: string
+  kind: string
+  contract: DataSourceContract
+  contract_hash: string
+  status: ApprovalStatus
+  approval_id: number | null
+}
+export type DataSourceStatus = { slots: DataSourceSlotStatus[] }
+
+export type DataSourceApproval = {
+  id: number
+  app_id: number
+  app_name: string
+  space_id: number
+  space_name: string
+  space_kind: string
+  slot: string
+  kind: string
+  contract: DataSourceContract
+  contract_hash: string
+  status: ApprovalStatus
+  requested_by: RecordAuthor | null
+  requested_at: string
+  decided_by: RecordAuthor | null
+  decided_at: string | null
+}
+export type DataSourceApprovalList = { approvals: DataSourceApproval[] }
 
 export type IntegrationEventState = 'pending' | 'running' | 'applied' | 'ignored' | 'failed'
 export type IntegrationEvent = {

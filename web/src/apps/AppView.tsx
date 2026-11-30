@@ -12,6 +12,7 @@ import { EffectPreview } from './AppEffects'
 import { appsCatalog, unsupportedBy } from './catalog'
 import { fieldLabels, keepLabelsLinked } from './labels'
 import { AppFilesContext } from './PhotoInput'
+import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
 import { TextDictation, workspaceOf } from './TextDictation'
 import './AppLoading.css'
@@ -67,9 +68,18 @@ export function AppView({
 
   const startSurface = (surfaceId: string) => {
     let live = true
-    const apply = (messages: unknown[]) => {
+    let asked = 0
+    let applied = 0
+    const ask = () => ++asked
+    const apply = (messages: unknown[], at: number) => {
+      const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
+      const kept = at < applied && current !== undefined ? structuredClone(current) : undefined
       const errors = processor.processMessagesWithErrors(messages)
       if (errors.length > 0) throw new Error(translate('apps.invalidScreen', { error: JSON.stringify(errors[0]) }))
+      if (kept !== undefined) {
+        processor.processMessages([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: kept } }])
+      }
+      applied = Math.max(applied, at)
       if (live) setSurface(processor.model.surfacesMap.get(surfaceId) ?? null)
     }
     const withRevision = (action: ActionPayload): ActionPayload => {
@@ -93,9 +103,10 @@ export function AppView({
               return
             }
             const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
+            const at = ask()
             const answer = await transportRef.current.act(pressed)
             if (!s.ok()) return
-            apply(answer)
+            apply(answer, at)
             setError(null)
             setSimulated(transportRef.current.simulate ? await transportRef.current.simulate(pressed) : null)
             onActionRef.current?.()
@@ -104,7 +115,8 @@ export function AppView({
             setSimulated(null)
             if (e instanceof ApiError && (e.code === RECORD_CONFLICT || e.code === 'offline_record_changed')) {
               try {
-                apply(await transportRef.current.load())
+                const at = ask()
+                apply(await transportRef.current.load(), at)
               } catch {}
             }
             const open = processor.model.surfacesMap.get(surfaceId)
@@ -118,12 +130,35 @@ export function AppView({
         }),
       { validationConfig: STRICT_VALIDATION },
     )
+    let stopPolling = () => {}
+    const startPolling = () => {
+      const sources = transportRef.current.sources
+      const slots = sourceSlots(processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY))
+      if (!live || !sources || slots.length === 0) return
+      const unavailable = Object.fromEntries(slots.map((slot) => [slot, { _unavailable: true }]))
+      let polledAt = 0
+      stopPolling = pollSources({
+        load: () => {
+          polledAt = ask()
+          return sources()
+        },
+        apply: (messages) => live && polledAt >= applied && apply(messages, polledAt),
+        refused: () =>
+          live &&
+          apply([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: unavailable } }], polledAt),
+      })
+    }
+    const opened = ask()
     transportRef.current
       .load()
-      .then(apply)
+      .then((messages) => {
+        apply(messages, opened)
+        startPolling()
+      })
       .catch((e: unknown) => live && setError(errorText(e)))
     return () => {
       live = false
+      stopPolling()
     }
   }
 

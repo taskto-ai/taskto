@@ -90,6 +90,29 @@ export type AppEffectList = {
   failed: number
 }
 
+export type AppGalleryApp = {
+  id: string
+  version: number
+  name: string
+  description: string
+  recommended_space: string
+  categories: string[]
+  needs_board: boolean
+  captures: string[]
+  roles?: AppsTemplateRoles
+  widgets: string[]
+  integrations: string[]
+}
+
+export type AppGalleryList = {
+  apps: AppGalleryApp[]
+  status: string
+  sequence: number
+  fetched_at: string | null
+  expires_at: string | null
+  last_error?: string
+}
+
 export type AppIntegrationApproval = {
   id: number
   app_id: number
@@ -144,6 +167,21 @@ export type AppRelease = {
   live: boolean
   live_since?: string
   definition?: AppsDefinition
+}
+
+export type AppSchedule = {
+  name: string
+  action: string
+  calendar: ScheduleCalendar
+  runner?: AppsAuthor
+  next_run_at?: string
+  last_run_at?: string
+  paused_at?: string
+  last_error?: string
+}
+
+export type AppSchedules = {
+  schedules: AppSchedule[]
 }
 
 export type AppTemplate = {

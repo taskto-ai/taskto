@@ -177,6 +177,9 @@ func (s *Service) EnableReminders(sch *schedule.Service) error {
 	if err := sch.Register(KindRecordReminder, s.remindRecord); err != nil {
 		return err
 	}
+	if err := sch.RegisterReserved(KindReminderResync, s.resyncReminders); err != nil {
+		return err
+	}
 	if err := sch.RegisterServer(KindReminderCatchUp, s.catchUpReminders); err != nil {
 		return err
 	}
@@ -251,51 +254,64 @@ func (s *Service) syncRecordReminders(ctx context.Context, tx *sql.Tx, appID, ro
 }
 
 func (s *Service) syncAppReminders(ctx context.Context, tx *sql.Tx, appID, forUser int64) error {
-	sc, err := s.syncAppRows(ctx, tx, appID, forUser)
+	sc, _, _, err := s.syncAppRows(ctx, tx, appID, forUser, 0, 0)
 	if err != nil || sc == nil {
 		return err
 	}
 	return s.waitForCatchUp(ctx, tx, sc)
 }
 
-func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser int64) (*reminderScope, error) {
+func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, after int64, limit int) (sc *reminderScope, last int64, n int, err error) {
 	if s.sched == nil {
-		return nil, nil
+		return nil, 0, 0, nil
 	}
 	sc, found, err := s.reminderScopeOf(ctx, tx, appID)
 	if err != nil || !found {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	var keep []string
 	for _, r := range sc.def.Reminders {
 		keep = append(keep, fmt.Sprintf("app:%d:row:*:%s", appID, r.Name))
 	}
-	if err := s.sched.CancelMatching(ctx, tx, forUser, KindRecordReminder, fmt.Sprintf("app:%d:row:*", appID), keep...); err != nil || keep == nil {
-		return nil, err
+	if after == 0 {
+		if err := s.sched.CancelMatching(ctx, tx, forUser, KindRecordReminder, fmt.Sprintf("app:%d:row:*", appID), keep...); err != nil {
+			return nil, 0, 0, err
+		}
 	}
-	query := `SELECT id FROM app_rows WHERE app_id = ? AND deleted_at IS NULL AND created_by IS NOT NULL`
-	args := []any{appID}
+	if keep == nil {
+		return sc, 0, 0, nil
+	}
+	query := `SELECT id FROM app_rows WHERE app_id = ? AND id > ? AND deleted_at IS NULL AND created_by IS NOT NULL`
+	args := []any{appID, after}
 	if forUser != 0 {
 		query += ` AND created_by = ?`
 		args = append(args, forUser)
 	}
-	ids, err := scanIDs(ctx, tx, query+` ORDER BY id`, args...)
+	query += ` ORDER BY id`
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	ids, err := scanIDs(ctx, tx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	for _, id := range ids {
 		if err := s.syncRowReminders(ctx, tx, sc, id); err != nil {
-			return nil, err
+			return nil, 0, 0, err
 		}
 	}
 	retry := sc.skipped
 	sc.skipped = nil
 	for _, skip := range retry {
 		if err := s.syncRowReminders(ctx, tx, sc, skip.row); err != nil {
-			return nil, err
+			return nil, 0, 0, err
 		}
 	}
-	return sc, nil
+	if len(ids) > 0 {
+		last = ids[len(ids)-1]
+	}
+	return sc, last, len(ids), nil
 }
 
 func (s *Service) waitForCatchUp(ctx context.Context, tx *sql.Tx, sc *reminderScope) error {
@@ -360,10 +376,6 @@ func (s *Service) SyncWorkspaceMemberReminders(ctx context.Context, tx *sql.Tx, 
 	return s.syncUserApps(ctx, tx, `
 		SELECT DISTINCT r.app_id FROM app_rows r JOIN apps a ON a.id = r.app_id JOIN spaces sp ON sp.id = a.space_id
 		WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL ORDER BY r.app_id`, userID, workspaceID, userID)
-}
-
-func (s *Service) SyncAppGrantReminders(ctx context.Context, tx *sql.Tx, _, appID int64) error {
-	return s.syncAppReminders(ctx, tx, appID, 0)
 }
 
 func (s *Service) SyncUserReminders(ctx context.Context, tx *sql.Tx, userID int64) error {

@@ -307,6 +307,10 @@ refunds it at Stripe.
   ([OAuth clients](#oauth-clients)). No provider is registered yet and nobody can connect an
   account through it: people's own connections come in a later change.
 
+- **Messages** (kind `messages`): a verified delivery of a messaging provider is stored once as
+  normalized messages and a worker hands each to the apps connected to the integration
+  ([Messages](#messages)). No provider is registered yet and no app is connected to one yet.
+
 - **Slots in an app's definition**, the **contract** the server works out from them and the
   **approval** by an admin of that contract's hash, which a publish and a rollback need
   ([Apps and approval](#apps-and-approval)).
@@ -397,7 +401,7 @@ validated in Go.
 Some providers (a file store, a mailbox) can only be reached with OAuth. The admin registers the
 workspace's OAuth client for such a provider once, as an integration of a kind that isn't
 `payments`; each person will then connect their own account to it, so that what they see through
-TaskTo is what that account may see. Only the first half exists: the client.
+TaskTo is what that account may see. The client and the storage of connections exist ([OAuth connections](#oauth-connections)).
 
 - The provider is a registry entry of kind `files` that implements `OAuthProvider`: the two
   addresses of its authorization and token endpoints are constants of the adapter, and each must be
@@ -419,6 +423,94 @@ TaskTo is what that account may see. Only the first half exists: the client.
   like an address that doesn't exist, and nothing is stored.
 - Every change is audited with the same actions as any integration. The details say only that the
   client secret was set or changed.
+
+## Messages
+
+An integration of the kind `messages` brings what people send to the business (an email, a
+WhatsApp or Instagram message) into taskto. It moves no money, so it has no limits and its
+view shows none ([OAuth clients](#oauth-clients) explains the placeholder limits the schema
+keeps for such an integration). This part is the provider-independent half: the adapters
+that read each channel and the apps' side that writes a record come after it.
+
+**The route.** A messages provider implements `MessageReceiver`: the same `VerifyWebhook` as a
+payments provider, and `NormalizeMessages`, which turns the verified body into closed, typed
+`inbound.Message`s (channel, the provider's message id and thread key, sender address and name,
+subject, text, number of attachments, time). The route is the same as for payments
+([Webhooks and the public URL](#webhooks-and-the-public-url)): limits before any lookup, the
+signature verified over the raw bytes before anything is parsed, one `404` for every refusal
+and nothing stored for one. After the signature, each message is checked (UTF-8, lengths in
+bytes, the closed channel list, no control characters); one that fails is skipped and counted in
+a log line with the integration's id, and a delivery of more than 100 messages is refused with
+`webhook_too_large`, so a provider retries it in smaller parts. The accepted messages are
+stored in one transaction that also checks again that the integration is still enabled, in the
+same mode and with the same webhook secrets as when the signature was verified.
+
+**The queue.** `integration_messages` keeps each message once per integration and provider
+message id: a replayed delivery adds no row. The raw body is never stored. The sender's
+address and name, the subject and the text are kept only while the message is `pending` or
+`running`; when it ends (`applied`, `ignored` or `failed`) they are set to `NULL`, and the
+schema refuses a finished row that still has them, so the text lives in the record an app made
+from it and nowhere else. What is left of a finished message (ids, state, time, a code) is
+deleted 30 days after it arrived, or 90 days when it failed. A message of an integration that stays
+disabled waits with its text until the integration is enabled again or removed. A replay of a provider's delivery
+after that is stored as new, which is why providers' retry windows are shorter.
+
+**The worker.** `StartMessages` takes at most 100 messages in a pass and then wakes itself, so the
+hourly purge always gets its turn. It takes a message with a lease (two minutes), tries it up to five
+times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` after that. A
+worker that lost its lease can't settle the message. Messages of a disabled integration are not
+taken: they wait, and run when it is enabled again. The worker asks `inbound.Targets` for the
+apps connected to the integration, for the integration's own workspace only, and calls
+`inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
+the transaction that makes its record: for every target but the last it only checks that this
+try still holds the message's lease, and for the last it also ends the message. Each `Done`
+rejects only its own transaction: a target that lost the lease, or whose integration was removed,
+writes nothing, but a record an earlier target had already committed stays. A retry then calls
+the earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
+A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
+every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
+Until apps implement `Targets` and `Writer`, no app is connected, so every message ends that
+way.
+
+**What is not logged.** A log line of this path carries ids and counts only: never a message's
+address, name, subject or text.
+
+## OAuth connections
+
+A person's connection to an OAuth integration is theirs alone: it is a row of
+`integration_connections` (the integration, the person, the provider's id of the account, the
+label they read, the scopes, a state of `active` or `refresh_failed`) and a row of
+`integration_connection_tokens` (one sealed value). Only the storage and the Go entry point exist
+so far: nothing yet lets a person make one by signing in at the provider, and no route lists them.
+
+- The tokens (access, refresh, type) are one JSON value sealed with the server key under data
+  that names the workspace, the integration (its row id and public id), the person, the
+  connection and the word `tokens`. A value copied to another person's or another connection's
+  row, or to another workspace or integration, doesn't open. No route returns a token, an
+  administrator included; the admin's reply holds no connection.
+- `Service.TokenFor(ctx, workspace, integration, user)` is the only way in Go to a person's token.
+  It answers (as `integration_connection_not_found`, `404`, for everything below) only for the
+  person whose connection it is, in the workspace and for the integration it was made for: another
+  person, an administrator who isn't that person, another integration, another workspace, a person
+  who is no longer a member, a disabled account and a disabled integration get nothing.
+- The returned `oauth2.TokenSource` renews an access token that ends within thirty seconds, one at
+  a time per connection (a wait ends with the caller's context), at the provider's token address
+  through the egress policy, with the workspace's client. The renewed tokens replace the old ones
+  only if the connection is still the very one that was renewed: a connection that was removed,
+  made again or ended while the provider answered is never overwritten. A renewal the caller
+  gave up on after the provider answered is still stored, because the provider may have replaced
+  the refresh token. `invalid_grant` marks the connection `refresh_failed` and answers
+  `integration_connection_expired` (`409`) from then on, with no further call to the provider,
+  until the person connects again; any other failure of the provider is `502`
+  (`integration_provider_refused` or `integration_provider_unreachable`) and leaves the
+  connection as it was. An error never carries a token, the client secret or what the provider
+  said.
+- A connection ends with what made it possible: the person's account deletion (the purge deletes
+  the user, which deletes the rows), leaving the workspace (a trigger, whatever code ends the
+  membership), the integration's removal, and the admin's change of the client: a new client id, a
+  new client secret, or settings that move the provider's hosts end every person's connection to
+  that integration, in the same transaction, because a token belongs to the client that asked for
+  it. The `integration_updated` event says how many (`connections_removed`), never whose.
 
 ## Who may do what
 

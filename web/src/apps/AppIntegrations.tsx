@@ -4,6 +4,7 @@ import {
   type App,
   type ApprovalStatus,
   api,
+  type DataSourceSlotStatus,
   errorText,
   type Integration,
   type IntegrationApproval,
@@ -25,6 +26,8 @@ import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { ContractSummary } from './ContractSummary'
+import { DataSourceSummary } from './DataSourceSummary'
+import { approveSlot, ContractChanged, isContractChange } from './dataSourceApproval'
 import './Integrations.css'
 
 export function useSlots(base: string, app: App) {
@@ -162,6 +165,7 @@ export function ApproveAndPublishDialog({
   base,
   space,
   slots,
+  sources = [],
   onClose,
   onApproval,
   onApproved,
@@ -172,6 +176,7 @@ export function ApproveAndPublishDialog({
   base: string
   space: Space
   slots: SlotStatus[]
+  sources?: DataSourceSlotStatus[]
   onClose: () => void
   onApproval: (slot: string) => void
   onApproved: (done: string[]) => Promise<string | null>
@@ -199,8 +204,9 @@ export function ApproveAndPublishDialog({
     const id = chosen[s.slot] ?? (options.length === 1 ? String(options[0].id) : '')
     return options.find((i) => String(i.id) === id)
   }
-  const nothingLeft = slots.length === 0
-  const ready = list.data !== undefined && !nothingLeft && slots.every((s) => pick(s) !== undefined)
+  const nothingLeft = slots.length === 0 && sources.length === 0
+  const ready =
+    !nothingLeft && (slots.length === 0 || list.data !== undefined) && slots.every((s) => pick(s) !== undefined)
   const allowing = slots.filter((s) => {
     const i = pick(s)
     return i !== undefined && !i.spaces.includes(space.id)
@@ -211,6 +217,12 @@ export function ApproveAndPublishDialog({
     setError(null)
     const approved = [...done]
     try {
+      for (const s of sources) {
+        await approveSlot(workspace, base, s)
+        approved.push(s.slot)
+        onApproval(s.slot)
+        setDone([...approved])
+      }
       for (const s of slots) {
         const integration = pick(s)
         if (!integration) return
@@ -236,8 +248,10 @@ export function ApproveAndPublishDialog({
     } catch (e) {
       if (!alive.current) return
       if (
-        e instanceof ApiError &&
-        (e.code === 'app_integration_contract_changed' || e.code === 'app_integration_slot_unknown')
+        e instanceof ContractChanged ||
+        isContractChange(e) ||
+        (e instanceof ApiError &&
+          (e.code === 'app_integration_contract_changed' || e.code === 'app_integration_slot_unknown'))
       ) {
         onContractChanged(approved)
         return
@@ -272,6 +286,14 @@ export function ApproveAndPublishDialog({
       <div className="apps-stack">
         {list.error && <Notice tone="danger">{list.error}</Notice>}
         {nothingLeft && !busy && <Notice tone="neutral">{t('apps.integrations.approve.nothingLeft')}</Notice>}
+        {sources.map((s) => (
+          <section key={s.slot} className="apps-slot" aria-label={t('apps.dataSources.slotNamed', { slot: s.slot })}>
+            <Heading level={3} size="subsection">
+              {t('apps.dataSources.slotNamed', { slot: s.slot })}
+            </Heading>
+            <DataSourceSummary contract={s.contract} />
+          </section>
+        ))}
         {slots.map((s) => (
           <section key={s.slot} className="apps-slot" aria-label={t('apps.integrations.slotNamed', { slot: s.slot })}>
             <Heading level={3} size="subsection">

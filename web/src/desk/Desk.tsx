@@ -1,9 +1,24 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
-import { navigate, parseRoute, setFocusedPlace } from '../router'
+import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
 import { Loading } from '../shell/SectionPage'
-import { activate, barsOf, findTabByPath, focusedTab, gridOf, groupsOf, navigateTab, resize, tabCount } from './layout'
+import {
+  activate,
+  barsOf,
+  besideAt,
+  findTabByPath,
+  focusedTab,
+  gridOf,
+  groupsOf,
+  type Layout,
+  navigateTab,
+  openBeside,
+  resize,
+  tabCount,
+} from './layout'
+import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
+import { setBesideHandler } from './open'
 import { Pane, type Titles } from './Pane'
 import { Resizer } from './Resizer'
 import { useDesk } from './useDesk'
@@ -31,10 +46,13 @@ export function Desk({
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
     [],
   )
+  const moves = useDeskMoves({ layout, change, titles, enabled: ready && !narrow })
   const [landedOnRoute] = useState(() => parseRoute(window.location.pathname) !== null)
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
   const focusedPath = focused?.path ?? path
+  const current = useRef<Layout>(layout)
+  current.current = layout
   const seen = useRef<{ url: string | null; focus: string | null; ready: boolean }>({
     url: null,
     focus: null,
@@ -48,6 +66,26 @@ export function Desk({
     })
     return () => setFocusedPlace(null)
   }, [focusedId, layout])
+
+  useEffect(() => {
+    if (narrow || !ready) return
+    setBesideHandler((to, focusStays) => {
+      const from = current.current.focus
+      const at = besideAt(current.current, from, to, focusStays)
+      if (!at) return navigate(to)
+      const replaced = at.kind === 'split' ? null : at.replaces
+      const ask =
+        at.kind === 'split'
+          ? beforeLeaving
+          : replaced === null
+            ? (go: () => void) => go()
+            : (go: () => void) => askPlace(replaced, go)
+      ask(() => {
+        if (change((l) => openBeside(l, from, to, focusStays))) navigate(to)
+      })
+    })
+    return () => setBesideHandler(null)
+  }, [narrow, ready, change])
 
   useEffect(() => {
     const s = seen.current
@@ -118,6 +156,7 @@ export function Desk({
               titles={titles}
               setTitle={setTitle}
               change={change}
+              moves={moves}
               failed={failed}
             />
           </div>
@@ -140,6 +179,7 @@ export function Desk({
           />
         </div>
       ))}
+      {moves.live}
     </div>
   )
 }

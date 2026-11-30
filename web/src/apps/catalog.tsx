@@ -1,6 +1,7 @@
 import { createComponentImplementation, useSignalValue } from '@a2ui/react/v0_9'
 import { basicCatalog, Catalog, CommonSchemas } from '@a2ui/web_core/v0_9'
 import { z } from 'zod'
+import { t as translate } from '../i18n'
 import { Markdown as MarkdownText } from '../markdown'
 import { BarcodeField } from './BarcodeInput'
 import { ChartComponent } from './Chart'
@@ -16,6 +17,8 @@ import { TableComponent } from './TableView'
 
 export const APPS_CATALOG_ID = 'https://taskto.ai/catalogs/apps/v1.json'
 
+const NO_VALUE = '—'
+
 const StatApi = {
   name: 'Stat',
   schema: z
@@ -29,7 +32,15 @@ const StatApi = {
 const Stat = createComponentImplementation(StatApi, ({ props }) => (
   <dl className="ui-stat">
     <dt className="ui-stat-label">{props.label}</dt>
-    <dd className="ui-stat-value">{props.value}</dd>
+    <dd className="ui-stat-value">
+      {props.value !== undefined && props.value !== null && props.value !== '' ? (
+        props.value
+      ) : (
+        <span role="img" aria-label={translate('apps.dataSources.unavailable')}>
+          {NO_VALUE}
+        </span>
+      )}
+    </dd>
   </dl>
 ))
 

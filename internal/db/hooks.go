@@ -15,6 +15,7 @@ type Hooks struct {
 	mu          sync.Mutex
 	beforeBegin func()
 	before      map[string]func()
+	observe     func(query string)
 }
 
 func (h *Hooks) BeforeBegin(fn func()) {
@@ -30,6 +31,21 @@ func (h *Hooks) BeforeQuery(fragment string, fn func()) {
 		h.before = map[string]func(){}
 	}
 	h.before[fragment] = fn
+}
+
+func (h *Hooks) Observe(fn func(query string)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.observe = fn
+}
+
+func (h *Hooks) seen(query string) {
+	h.mu.Lock()
+	fn := h.observe
+	h.mu.Unlock()
+	if fn != nil {
+		fn(query)
+	}
 }
 
 func (h *Hooks) takeBegin() func() {
@@ -97,6 +113,7 @@ func (c *hookedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 }
 
 func (c *hookedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	c.h.seen(query)
 	if fn := c.h.takeQuery(query); fn != nil {
 		fn()
 	}
@@ -104,6 +121,7 @@ func (c *hookedConn) ExecContext(ctx context.Context, query string, args []drive
 }
 
 func (c *hookedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.h.seen(query)
 	if fn := c.h.takeQuery(query); fn != nil {
 		fn()
 	}

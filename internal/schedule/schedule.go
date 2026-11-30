@@ -131,6 +131,7 @@ type Service struct {
 	mu       sync.Mutex
 	handlers map[Kind]Handler
 	server   map[Kind]bool
+	reserved map[Kind]bool
 	frozen   bool
 	kinds    []Kind
 	wake     chan struct{}
@@ -141,7 +142,7 @@ func New(sqlDB *sql.DB, checker *access.Checker, opts Options) *Service {
 		db: sqlDB, access: checker, clock: opts.Clock,
 		poll: opts.Poll, lease: opts.Lease, timeout: opts.Timeout, maxAttempts: opts.MaxAttempts,
 		batch: opts.Batch, tidyEvery: opts.TidyEvery, stopWait: opts.StopWait,
-		handlers: map[Kind]Handler{}, server: map[Kind]bool{}, wake: make(chan struct{}, 1),
+		handlers: map[Kind]Handler{}, server: map[Kind]bool{}, reserved: map[Kind]bool{}, wake: make(chan struct{}, 1),
 	}
 	if s.clock == nil {
 		s.clock = time.Now
@@ -196,6 +197,16 @@ func (s *Service) RegisterServer(kind Kind, h Handler) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.server[kind] = true
+	return nil
+}
+
+func (s *Service) RegisterReserved(kind Kind, h Handler) error {
+	if err := s.RegisterServer(kind, h); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reserved[kind] = true
 	return nil
 }
 
@@ -301,22 +312,32 @@ const activeCount = `(SELECT count(*) FROM scheduled_jobs WHERE user_id = %s AND
 func (s *Service) pool(kind Kind) (cond string, args []any, bound int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	server := make([]string, 0, len(s.server))
-	for k := range s.server {
-		server = append(server, string(k))
-	}
-	slices.Sort(server)
-	if len(server) == 0 {
+	if len(s.server) == 0 {
 		return "", nil, MaxPerUser
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?, ", len(server)), ", ")
-	for _, k := range server {
-		args = append(args, k)
+	var all, reserved, shared []string
+	for k := range s.server {
+		all = append(all, string(k))
+		if s.reserved[k] {
+			reserved = append(reserved, string(k))
+		} else {
+			shared = append(shared, string(k))
+		}
 	}
-	if s.server[kind] {
-		return " AND kind IN (" + marks + ")", args, MaxServerPerUser
+	in := func(kinds []string, not string) string {
+		slices.Sort(kinds)
+		for _, k := range kinds {
+			args = append(args, k)
+		}
+		return " AND kind" + not + " IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(kinds)), ", ") + ")"
 	}
-	return " AND kind NOT IN (" + marks + ")", args, MaxPerUser
+	switch {
+	case s.reserved[kind]:
+		return in(reserved, ""), args, MaxServerPerUser
+	case s.server[kind]:
+		return in(shared, ""), args, MaxServerPerUser
+	}
+	return in(all, " NOT"), args, MaxPerUser
 }
 
 const insertColumns = `kind, user_id, workspace_id, space_id, dedupe_key, payload, run_at, every_seconds, created_at, updated_at`

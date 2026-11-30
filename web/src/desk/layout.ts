@@ -1,4 +1,4 @@
-import { parseRoute } from '../router'
+import { isRoutePath } from '../routePath'
 
 export const MAX_GROUPS = 6
 export const MAX_TABS = 60
@@ -72,7 +72,7 @@ function violation(l: Layout): Reason | null {
         seen.add(key)
       }
       if (!n.tabs.some((x) => x.id === n.active)) return 'active'
-      return n.tabs.some((x) => parseRoute(x.path) === null) ? 'invalid_path' : null
+      return n.tabs.some((x) => !isRoutePath(stored(x.path))) ? 'invalid_path' : null
     }
     if (n.children.length < MIN_CHILDREN || n.children.length > MAX_CHILDREN || n.sizes.length !== n.children.length) {
       return 'invalid_split'
@@ -99,8 +99,7 @@ export function readLayout(raw: unknown, workspace: number): Layout | null {
   try {
     const layout = raw as Layout
     if (layout.v !== 1 || violation(layout) !== null) return null
-    const own = `/w/${workspace}/`
-    return groupsOf(layout).every((g) => g.tabs.every((x) => x.path.startsWith(own))) ? layout : null
+    return groupsOf(layout).every((g) => g.tabs.every((x) => isRoutePath(x.path, workspace))) ? layout : null
   } catch {
     return null
   }
@@ -121,10 +120,10 @@ function freshIds(l: Layout, count: number): string[] {
 
 const MAX_PATH_BYTES = 512
 
-export const storable = (l: Layout): Layout =>
-  JSON.parse(JSON.stringify(l), (k, v) =>
-    k === 'path' && new TextEncoder().encode(v).length > MAX_PATH_BYTES ? v.split('/').slice(0, 4).join('/') : v,
-  )
+const stored = (path: string): string =>
+  new TextEncoder().encode(path).length > MAX_PATH_BYTES ? path.split('/').slice(0, 4).join('/') : path
+
+export const storable = (l: Layout): Layout => JSON.parse(JSON.stringify(l), (k, v) => (k === 'path' ? stored(v) : v))
 
 function newGroup(l: Layout, path: string): GroupNode {
   const [group, tab] = freshIds(l, 2)
@@ -348,21 +347,153 @@ export function barsOf(l: Layout): Bar[] {
   return bars
 }
 
-export function splitGroup(l: Layout, groupId: string, path: string, axis: SplitNode['split'] = 'row'): Change {
-  if (!groupsOf(l).some((g) => g.group === groupId)) return refuse(l, 'not_found')
-  const added = newGroup(l, path)
-  const visit: Visit = (n) => {
+export type Side = 'inline-start' | 'inline-end' | 'block-start' | 'block-end'
+export type Step = 'previous' | 'next'
+
+const axisOf = (side: Side): SplitNode['split'] => (side.startsWith('inline') ? 'row' : 'column')
+const comesFirst = (side: Side) => side.endsWith('start')
+
+function beside(root: LayoutNode | null, groupId: string, added: GroupNode, side: Side): LayoutNode | null {
+  if (!root) return null
+  const axis = axisOf(side)
+  const first = comesFirst(side)
+  return edit(root, (n) => {
     if (isGroup(n)) {
-      return n.group === groupId ? { split: axis, sizes: [0.5, 0.5], children: [n, added] } : undefined
+      return n.group === groupId
+        ? { split: axis, sizes: [0.5, 0.5], children: first ? [added, n] : [n, added] }
+        : undefined
     }
     const at = n.children.findIndex((c) => isGroup(c) && c.group === groupId)
     if (at < 0 || n.split !== axis || n.children.length >= MAX_CHILDREN) return undefined
     const children = [...n.children]
-    children.splice(at + 1, 0, added)
+    children.splice(first ? at : at + 1, 0, added)
     const sizes = [...n.sizes]
     sizes.splice(at, 1, n.sizes[at] / 2, n.sizes[at] / 2)
     return { ...n, children, sizes }
+  })
+}
+
+export function splitGroup(l: Layout, groupId: string, path: string, axis: SplitNode['split'] = 'row'): Change {
+  if (!groupsOf(l).some((g) => g.group === groupId)) return refuse(l, 'not_found')
+  const added = newGroup(l, path)
+  const side: Side = axis === 'row' ? 'inline-end' : 'block-end'
+  return commit(l, { ...l, focus: added.group, root: beside(l.root, groupId, added, side) })
+}
+
+function without(l: Layout, found: NonNullable<ReturnType<typeof locate>>): Layout {
+  const { group, tab } = found
+  if (group.tabs.length === 1) {
+    const root = l.root ? edit(l.root, (n) => (isGroup(n) && n.group === group.group ? null : undefined)) : null
+    return { ...l, root }
   }
-  const root = l.root ? edit(l.root, visit) : null
-  return commit(l, { ...l, focus: added.group, root })
+  const at = group.tabs.findIndex((x) => x.id === tab.id)
+  const tabs = group.tabs.filter((x) => x.id !== tab.id)
+  const active = group.active === tab.id ? tabs[Math.min(at, tabs.length - 1)].id : group.active
+  return withGroup(l, { ...group, tabs, active })
+}
+
+export function moveTab(l: Layout, tabId: string, toGroupId: string, index?: number): Change {
+  const from = locate(l, tabId)
+  const to = groupsOf(l).find((g) => g.group === toGroupId)
+  if (!from || !to) return refuse(l, 'not_found')
+  const before = from.group.group === toGroupId ? to.tabs.findIndex((x) => x.id === tabId) : -1
+  const others = to.tabs.filter((x) => x.id !== tabId)
+  const at =
+    index === undefined
+      ? others.length
+      : Math.max(0, Math.min(others.length, index - (before >= 0 && before < index ? 1 : 0)))
+  const tabs = [...others.slice(0, at), from.tab, ...others.slice(at)]
+  if (before >= 0) {
+    const unchanged = tabs.every((x, i) => x.id === to.tabs[i].id)
+    return unchanged ? { layout: l } : commit(l, withGroup(l, { ...to, tabs }))
+  }
+  return commit(l, withGroup(without(l, from), { ...to, tabs, active: tabId }, toGroupId))
+}
+
+export function moveTabToSplit(l: Layout, tabId: string, toGroupId: string, side: Side): Change {
+  const from = locate(l, tabId)
+  if (!from || !groupsOf(l).some((g) => g.group === toGroupId)) return refuse(l, 'not_found')
+  if (from.group.tabs.length === 1 && from.group.group === toGroupId) return { layout: l }
+  const [group] = freshIds(l, 1)
+  const added: GroupNode = { group, active: tabId, tabs: [from.tab] }
+  return commit(l, { ...l, focus: group, root: beside(without(l, from).root, toGroupId, added, side) })
+}
+
+export function neighbour(l: Layout, groupId: string, step: Step): GroupNode | null {
+  const all = groupsOf(l)
+  const at = all.findIndex((g) => g.group === groupId)
+  return at < 0 ? null : (all[at + (step === 'next' ? 1 : -1)] ?? null)
+}
+
+function entry(n: LayoutNode, axis: SplitNode['split'], forward: boolean): GroupNode {
+  if (isGroup(n)) return n
+  return entry(n.children[n.split === axis && !forward ? n.children.length - 1 : 0], axis, forward)
+}
+
+function across(
+  n: LayoutNode,
+  groupId: string,
+  axis: SplitNode['split'],
+  forward: boolean,
+): { holds: boolean; to: GroupNode | null } {
+  if (isGroup(n)) return { holds: n.group === groupId, to: null }
+  for (let i = 0; i < n.children.length; i++) {
+    const inner = across(n.children[i], groupId, axis, forward)
+    if (!inner.holds) continue
+    if (inner.to || n.split !== axis) return inner
+    const next = n.children[i + (forward ? 1 : -1)]
+    return { holds: true, to: next ? entry(next, axis, forward) : null }
+  }
+  return { holds: false, to: null }
+}
+
+export function neighbourOnSide(l: Layout, groupId: string, side: Side): GroupNode | null {
+  return l.root ? across(l.root, groupId, axisOf(side), !comesFirst(side)).to : null
+}
+
+export function closeOthers(l: Layout, tabId: string): Change {
+  const found = locate(l, tabId)
+  if (!found) return refuse(l, 'not_found')
+  if (found.group.tabs.length === 1) return { layout: l }
+  return { layout: withGroup(l, { ...found.group, tabs: [found.tab], active: tabId }, found.group.group) }
+}
+
+export type Beside =
+  | { kind: 'existing'; group: string; tab: string; replaces: string | null }
+  | { kind: 'next'; group: string; replaces: string }
+  | { kind: 'split'; group: string }
+  | { kind: 'inline'; group: string; replaces: string | null }
+
+export function besideAt(l: Layout, groupId: string, path: string, focusStays = false): Beside | null {
+  const groups = groupsOf(l)
+  const at = groups.findIndex((g) => g.group === groupId)
+  if (at < 0) return null
+  const existing = groups.find((g) => g.group !== groupId && g.tabs.some((x) => x.path === path))
+  if (existing) {
+    const tab = existing.tabs.find((x) => x.path === path) as Tab
+    const replaces = existing.active === tab.id ? null : existing.active
+    return { kind: 'existing', group: existing.group, tab: tab.id, replaces }
+  }
+  const next = groups.at(at + 1)
+  if (next && !openTab(l, next.group, path).reason) return { kind: 'next', group: next.group, replaces: next.active }
+  if (!splitGroup(l, groupId, path).reason) return { kind: 'split', group: groupId }
+  if (!openTab(l, groupId, path).reason)
+    return { kind: 'inline', group: groupId, replaces: focusStays ? null : groups[at].active }
+  return null
+}
+
+export function openBeside(l: Layout, groupId: string, path: string, focusStays: boolean): Change {
+  const at = besideAt(l, groupId, path, focusStays)
+  if (!at) return refuse(l, groupsOf(l).some((g) => g.group === groupId) ? 'too_many_tabs' : 'not_found')
+  const done =
+    at.kind === 'existing'
+      ? activate(l, at.tab)
+      : at.kind === 'split'
+        ? splitGroup(l, groupId, path)
+        : openTab(l, at.group, path)
+  if (!focusStays || done.reason) return done
+  const kept = at.kind === 'inline' ? groupsOf(l).find((g) => g.group === groupId) : undefined
+  const opened = kept ? groupsOf(done.layout).find((g) => g.group === groupId) : undefined
+  const layout = kept && opened ? withGroup(done.layout, { ...opened, active: kept.active }) : done.layout
+  return { layout: { ...layout, focus: groupId } }
 }

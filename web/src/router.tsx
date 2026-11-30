@@ -5,9 +5,12 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
 } from 'react'
+import { besideHandler, type Opener, useBesideAvailable } from './desk/open'
+import { isRoutePath } from './routePath'
 
 const listeners = new Set<() => void>()
 
@@ -231,8 +234,16 @@ function askEach(places: (string | null)[], go: () => void) {
   next(places)
 }
 
-export function beforeLeaving(go: () => void) {
-  askEach([...askers.keys()], go)
+export function beforeLeaving(go: () => void, closing?: () => (string | null)[]) {
+  const asked = new Set(askers.keys())
+  if (!closing) return askEach([...asked], go)
+  const settle = () => {
+    const more = closing().filter((place) => !asked.has(place))
+    if (more.length === 0) return go()
+    for (const place of more) asked.add(place)
+    askEach(more, settle)
+  }
+  askEach([...asked], settle)
 }
 
 export function askPlace(id: string | null, go: () => void) {
@@ -279,6 +290,34 @@ export function usePath(): string {
 
 export function useNavigate(): Place['navigate'] {
   return useContext(PlaceContext)?.navigate ?? navigate
+}
+
+export function useOpenBeside(): Opener {
+  const available = useBesideAvailable()
+  const inPane = useContext(PlaceContext) !== null
+  const go = useNavigate()
+  return useMemo(
+    () => ({
+      available,
+      beside: (path: string) => {
+        const open = besideHandler()
+        if (open) open(path, inPane)
+        else go(path)
+      },
+    }),
+    [available, inPane, go],
+  )
+}
+
+export function inAppPath(href: string, workspace: number): string | null {
+  let url: URL
+  try {
+    url = new URL(href, window.location.origin)
+  } catch {
+    return null
+  }
+  if (url.origin !== window.location.origin) return null
+  return isRoutePath(url.pathname, workspace) ? url.pathname : null
 }
 
 export function usePlaceTitle(title: string | null) {
@@ -349,11 +388,14 @@ export function routePath(r: Route): string {
 
 export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   const go = useNavigate()
+  const { beside, available } = useOpenBeside()
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e)
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.shiftKey && !available) return
     e.preventDefault()
-    go(href)
+    if (e.shiftKey) beside(href)
+    else go(href)
   }
   return <a href={href} onClick={click} {...rest} />
 }

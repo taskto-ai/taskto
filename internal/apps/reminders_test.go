@@ -82,8 +82,8 @@ func newRemindFX(t *testing.T, reminders ...Reminder) *remindFX {
 	w.e.s.access.OnMemberAdded(w.e.s.SyncSpaceMemberReminders)
 	w.e.accounts.OnMemberAdded(w.e.s.SyncWorkspaceMemberReminders)
 	w.e.accounts.OnTimeZoneChanged(w.e.s.SyncUserReminders)
-	w.e.accounts.OnMemberEnabled(w.e.s.SyncUserReminders)
-	w.e.s.access.OnAppGrantsChanged(w.e.s.SyncAppGrantReminders)
+	w.e.accounts.OnMemberEnabled(w.e.s.RequestUserReminderResync)
+	w.e.s.access.OnAppGrantsChanged(w.e.s.RequestAppReminderResync)
 	w.e.addMember(w.owner, w.shared, w.mallory, access.RoleEditor)
 	f := &remindFX{world: w, clock: clock, sch: sch}
 	rec := w.alice.do(http.MethodPost, appsPath(w.shared, ""), map[string]any{"name": "Dues", "definition": remindDefinition(reminders...)})
@@ -151,6 +151,11 @@ func (f *remindFX) wantNoJob(u *user, id int64, name string) {
 func (f *remindFX) run(to time.Time) {
 	f.e.t.Helper()
 	f.clock.set(to)
+	f.sch.RunDue(context.Background())
+}
+
+func (f *remindFX) resync() {
+	f.e.t.Helper()
 	f.sch.RunDue(context.Background())
 }
 

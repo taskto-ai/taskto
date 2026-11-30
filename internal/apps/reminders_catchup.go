@@ -60,7 +60,7 @@ func (s *Service) catchUpNext(ctx context.Context, job schedule.Job, tried map[c
 			return nil
 		}
 		tried[wait] = true
-		sc, err := s.syncAppRows(ctx, tx, wait.app, job.UserID)
+		sc, _, _, err := s.syncAppRows(ctx, tx, wait.app, job.UserID, 0, 0)
 		if err != nil || sc != nil && len(sc.skipped) > 0 {
 			return err
 		}

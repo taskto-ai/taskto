@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/export"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -59,6 +60,7 @@ type Options struct {
 	Dictation        *dictation.Service
 	Speech           *speech.Service
 	Integrations     *integrations.Service
+	Gallery          *gallery.Service
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
 	Quota            *quota.Service
@@ -152,8 +154,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		spaces.OnMemberAdded(appsService.SyncSpaceMemberReminders)
 		accounts.OnMemberAdded(appsService.SyncWorkspaceMemberReminders)
 		accounts.OnTimeZoneChanged(appsService.SyncUserReminders)
-		accounts.OnMemberEnabled(appsService.SyncUserReminders)
-		spaces.OnAppGrantsChanged(appsService.SyncAppGrantReminders)
+		accounts.OnMemberEnabled(appsService.RequestUserReminderResync)
+		spaces.OnAppGrantsChanged(appsService.RequestAppReminderResync)
 	}
 	if opts.Notifications != nil {
 		opts.Notifications.WithReminderSource(appsService)
@@ -163,6 +165,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	appsService.DataSourceRoutes(mux, accounts)
 	appsService.HomeRoutes(mux, accounts)
 	appsService.TemplateRoutes(mux, accounts)
+	gallery.Routes(mux, accounts, opts.Gallery)
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)
 	}

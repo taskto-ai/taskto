@@ -11,7 +11,24 @@ async function savedTabs(context, count) {
   assert.fail(`the desk never held ${count} tabs`)
 }
 
+async function savedSplit(context) {
+  for (let i = 0; i < 40; i++) {
+    const { layout } = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    if (layout?.root?.split === 'row' && layout.root.children.length === 2) return true
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return false
+}
+
 const tabNames = async (page) => (await page.getByRole('tab').allTextContents()).map((t) => t.trim())
+
+async function tabsAre(page, names) {
+  await page.waitForFunction((expected) => {
+    const seen = [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim())
+    return seen.length === expected.length && seen.every((name, i) => [].concat(expected[i]).includes(name))
+  }, names)
+  return tabNames(page)
+}
 
 scenario(
   'the desk keeps its panes and tabs across a reload and another browser, and is each person’s own',
@@ -28,9 +45,7 @@ scenario(
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
     assert.equal(await page.locator('.desk-pane').count(), 2)
-    const built = await tabNames(page)
-    assert.equal(built.length, 3)
-    assert.equal(built[1], 'Knowledge base')
+    const built = await tabsAre(page, [['Boards', 'Personal'], 'Knowledge base', 'General'])
     await savedTabs(context, 3)
     const address = new URL(page.url()).pathname
     assert.equal(address, '/w/1/settings')
@@ -38,8 +53,8 @@ scenario(
     await page.reload()
     await page.getByRole('tablist', { name: 'Tabs' }).first().waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
-    const reloaded = ['Boards', built[1], built[2]]
-    assert.deepEqual(await tabNames(page), reloaded)
+    const reloaded = ['Boards', ...built.slice(1)]
+    assert.deepEqual(await tabsAre(page, reloaded), reloaded)
     assert.equal(new URL(page.url()).pathname, address)
 
     await nav.getByRole('link', { name: 'Apps', exact: true }).click()
@@ -51,9 +66,11 @@ scenario(
     assert.deepEqual((await tabNames(page)).slice(0, 2), reloaded.slice(0, 2))
     await page.goBack()
     await page.waitForFunction(() => location.pathname === '/w/1/settings')
-    assert.deepEqual(await tabNames(page), reloaded)
+    assert.deepEqual(await tabsAre(page, reloaded), reloaded)
+    const activated = answered(page, 200)
     await page.getByRole('tab', { name: 'Boards', exact: true }).click()
     await page.waitForFunction(() => location.pathname.startsWith('/w/1/boards'))
+    await activated
 
     const again = await page
       .context()
@@ -66,9 +83,7 @@ scenario(
     await second.getByRole('button', { name: 'Log in' }).click()
     await second.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     assert.equal(await second.locator('.desk-pane').count(), 2)
-    const seen = await tabNames(second)
-    assert.ok(['Boards', 'Personal'].includes(seen[0]), seen[0])
-    assert.deepEqual(seen.slice(1), reloaded.slice(1))
+    assert.deepEqual(await tabsAre(second, ['Personal', ...built.slice(1)]), ['Personal', ...built.slice(1)])
 
     const invite = await api(context, 'POST', '/api/workspaces/1/invites', { email: 'bob@example.com', role: 'member' })
     const bob = await page
@@ -81,6 +96,40 @@ scenario(
     await theirs.getByRole('tablist', { name: 'Tabs' }).waitFor()
     assert.equal(await theirs.locator('.desk-pane').count(), 1)
     assert.deepEqual(await tabNames(theirs), ['Home'])
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
+
+scenario(
+  'dragging a tab onto the end edge of its pane splits it there, and the split survives a reload',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    await page.getByRole('button', { name: 'New tab' }).click()
+    await nav.getByRole('link', { name: 'Boards', exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 2)
+    await savedTabs(context, 2)
+    assert.equal(await page.locator('.desk-pane').count(), 1)
+
+    const moved = (await tabNames(page))[1]
+    const pane = page.locator('.desk-pane')
+    const box = await pane.boundingBox()
+    await page
+      .getByRole('tab')
+      .nth(1)
+      .dragTo(pane, { targetPosition: { x: box.width - 12, y: box.height / 2 } })
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    assert.ok(await savedSplit(context))
+
+    await page.reload()
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    assert.equal(await page.locator('.desk-pane').nth(0).getByRole('tab').count(), 1)
+    const second = page.locator('.desk-pane').nth(1).getByRole('tab')
+    assert.equal(await second.count(), 1)
+    assert.equal((await second.textContent()).trim(), moved)
   },
   { viewport: { width: 1440, height: 900 } },
 )
@@ -109,7 +158,9 @@ scenario(
       const bad = []
       for (const pane of document.querySelectorAll('.desk-pane')) {
         const box = pane.getBoundingClientRect()
-        for (const el of pane.querySelectorAll('.desk-strip [role=tab], .desk-strip button')) {
+        for (const el of pane.querySelectorAll(
+          '.desk-strip [role=tab], .desk-strip button:not(.desk-tab-menu-hidden)',
+        )) {
           const r = el.getBoundingClientRect()
           const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName
           if (r.width < 44 || r.height < 44) bad.push(`${name} is ${r.width}x${r.height}`)
@@ -121,6 +172,28 @@ scenario(
       return bad
     })
     assert.deepEqual(failures, [])
+    const menus = page.getByRole('button', { name: /^Actions for/ })
+    assert.equal(await menus.count(), 6)
+    await menus.first().tap({ timeout: 2000 })
+    await page.getByRole('menuitem', { name: 'Split to the side' }).waitFor()
+    assert.equal(await page.getByRole('menuitem', { name: 'Split to the side' }).getAttribute('aria-disabled'), 'true')
+    assert.equal(
+      await page.getByRole('menuitem', { name: 'Move to the next pane' }).getAttribute('aria-disabled'),
+      null,
+    )
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'New tab' }).first().tap()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 7)
+    const tucked = await page.evaluate(() =>
+      [...document.querySelectorAll('.desk-tab-menu-hidden')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { width: r.width, tabIndex: el.tabIndex, opacity: getComputedStyle(el).opacity }
+      }),
+    )
+    assert.equal(tucked.length, 1)
+    assert.ok(tucked[0].width <= 2, `a tucked away tab menu button is ${tucked[0].width} px wide`)
+    assert.equal(tucked[0].tabIndex, -1)
+    assert.equal(tucked[0].opacity, '0')
   },
   { viewport: { width: 901, height: 768 }, touch: true },
 )
@@ -136,6 +209,48 @@ scenario('closing a tab from the keyboard leaves the focus on a tab, not on the 
   await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1)
   await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab')
 })
+
+scenario(
+  'Shift+click and the Open beside button open a page in another pane and leave the page they came from',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const written = await context.request.fetch(`/api/workspaces/1/spaces/${space.id}/docs/beside.md`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      data: Buffer.from('# Beside\n'),
+    })
+    assert.ok(written.ok())
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    const panes = () => page.locator('.desk-pane').count()
+
+    await nav.getByRole('link', { name: 'Boards', exact: true }).click({ modifiers: ['Shift'] })
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    await page.waitForFunction(() => location.pathname.startsWith('/w/1/boards'))
+    assert.equal(await page.locator('.desk-pane[data-focused="true"]').count(), 1)
+    assert.equal(await page.locator('.desk-pane').nth(1).getAttribute('data-focused'), 'true')
+    assert.equal(await tabNames(page).then((t) => t[0]), 'Home')
+
+    await page.goto(`/w/1/knowledge/${encodeURIComponent(`${space.id}:beside.md`)}`)
+    await page.getByRole('button', { name: 'Open beside' }).waitFor()
+    const before = await panes()
+    const tabsBefore = (await tabNames(page)).length
+    await page.getByRole('button', { name: 'Open beside' }).click()
+    await page.waitForFunction((n) => document.querySelectorAll('.desk-pane').length > n, before)
+    await page.waitForFunction((n) => document.querySelectorAll('[role=tab]').length === n + 1, tabsBefore)
+    assert.ok(new URL(page.url()).pathname.includes('beside.md'))
+
+    await page.setViewportSize({ width: 820, height: 1000 })
+    await page.getByRole('main').getByRole('heading', { level: 1 }).first().waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tablist]').length === 0)
+    assert.equal(await page.getByRole('button', { name: 'Open beside' }).count(), 0)
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
 
 const desk = '/api/workspaces/1/desks/main'
 const at = (name) => `/w/1/${name}`
@@ -482,4 +597,35 @@ scenario('a bar between two panes is on the edge between them and a drag or an a
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
   assert.fail('the new sizes were never saved')
+})
+
+scenario('a tab’s name is read only once its page has reported its title', async (s) => {
+  const { page } = s
+  await seed(
+    s,
+    alone(
+      group('ga', 'ta', [
+        ['ta', 'boards'],
+        ['tb', 'knowledge'],
+      ]),
+    ),
+  )
+  const held = pause()
+  await page.route('**/api/workspaces/1/spaces/*/boards', async (route) => {
+    await held.wait
+    await route.continue()
+  })
+  await page.goto(at('boards'))
+  await place(page, 'ta').waitFor()
+  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  let answered = false
+  const names = tabsAre(page, ['Personal', 'Knowledge base']).then((seen) => {
+    answered = true
+    return seen
+  })
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(answered, false)
+  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  held.release()
+  assert.deepEqual(await names, ['Personal', 'Knowledge base'])
 })

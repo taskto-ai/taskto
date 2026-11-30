@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/notifications"
@@ -71,6 +72,8 @@ func Roots() []Root {
 		root[apps.EffectView]("AppEffect"),
 		root[apps.EffectList]("AppEffectList"),
 		root[apps.EffectTarget]("EffectTarget"),
+		root[apps.AppSchedule]("AppSchedule"),
+		root[apps.AppSchedules]("AppSchedules"),
 		root[apps.OfflineApp]("OfflineApp"),
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
@@ -79,6 +82,8 @@ func Roots() []Root {
 		root[apps.DataSourceApproval]("AppDataSourceApproval"),
 		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
 		root[apps.TemplateInfo]("AppTemplate"),
+		root[gallery.Listing]("AppGalleryList"),
+		root[gallery.ListedApp]("AppGalleryApp"),
 		root[apps.Widget]("Widget"),
 		root[apps.Pin]("Pin"),
 		root[apps.HomeItem]("HomeItem"),
