@@ -13,16 +13,21 @@ async function savedTabs(context, count) {
 
 const tabNames = async (page) => (await page.getByRole('tab').allTextContents()).map((t) => t.trim())
 
-async function tabsAre(page, names, from = 0) {
-  await page.waitForFunction(
-    ([expected, start]) => {
-      const seen = [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim()).slice(start)
-      return seen.length === expected.length && seen.every((name, i) => name === expected[i])
-    },
-    [names, from],
-  )
-  return (await tabNames(page)).slice(from)
+async function tabsAre(page, names) {
+  await page.waitForFunction((expected) => {
+    const seen = [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim())
+    return seen.length === expected.length && seen.every((name, i) => [].concat(expected[i]).includes(name))
+  }, names)
+  return tabNames(page)
 }
+
+const firstTabHasItsTitle = (page) =>
+  page.waitForFunction(() => {
+    const pane = document.querySelector('.desk-pane')
+    const tab = pane?.querySelector('[role=tab]')
+    const heading = pane?.querySelector('.desk-panel h1')
+    return Boolean(tab && heading && tab.textContent?.trim() === heading.textContent?.trim())
+  })
 
 scenario(
   'the desk keeps its panes and tabs across a reload and another browser, and is each person’s own',
@@ -39,7 +44,7 @@ scenario(
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
     assert.equal(await page.locator('.desk-pane').count(), 2)
-    const built = ['Boards', ...(await tabsAre(page, ['Knowledge base', 'General'], 1))]
+    const built = await tabsAre(page, [['Boards', 'Personal'], 'Knowledge base', 'General'])
     await savedTabs(context, 3)
     const address = new URL(page.url()).pathname
     assert.equal(address, '/w/1/settings')
@@ -47,8 +52,8 @@ scenario(
     await page.reload()
     await page.getByRole('tablist', { name: 'Tabs' }).first().waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
-    const reloaded = ['Boards', built[1], built[2]]
-    assert.deepEqual(await tabsAre(page, reloaded.slice(1), 1), reloaded.slice(1))
+    const reloaded = ['Boards', ...built.slice(1)]
+    assert.deepEqual(await tabsAre(page, reloaded), reloaded)
     assert.equal(new URL(page.url()).pathname, address)
 
     await nav.getByRole('link', { name: 'Apps', exact: true }).click()
@@ -57,12 +62,14 @@ scenario(
       (was) => document.querySelectorAll('[role=tab]')[2]?.textContent?.trim() !== was,
       built[2],
     )
-    assert.deepEqual((await tabNames(page)).slice(1, 2), reloaded.slice(1, 2))
+    assert.deepEqual((await tabNames(page)).slice(0, 2), reloaded.slice(0, 2))
     await page.goBack()
     await page.waitForFunction(() => location.pathname === '/w/1/settings')
-    assert.deepEqual(await tabsAre(page, reloaded.slice(1), 1), reloaded.slice(1))
+    assert.deepEqual(await tabsAre(page, reloaded), reloaded)
+    const activated = answered(page, 200)
     await page.getByRole('tab', { name: 'Boards', exact: true }).click()
     await page.waitForFunction(() => location.pathname.startsWith('/w/1/boards'))
+    await activated
 
     const again = await page
       .context()
@@ -75,9 +82,8 @@ scenario(
     await second.getByRole('button', { name: 'Log in' }).click()
     await second.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     assert.equal(await second.locator('.desk-pane').count(), 2)
-    assert.deepEqual(await tabsAre(second, reloaded.slice(1), 1), reloaded.slice(1))
-    const first = (await tabNames(second))[0]
-    assert.ok(['Boards', 'Personal'].includes(first), first)
+    await firstTabHasItsTitle(second)
+    assert.deepEqual(await tabsAre(second, ['Personal', ...built.slice(1)]), ['Personal', ...built.slice(1)])
 
     const invite = await api(context, 'POST', '/api/workspaces/1/invites', { email: 'bob@example.com', role: 'member' })
     const bob = await page
@@ -453,4 +459,35 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   assert.equal(await asking(page).count(), 0)
   assert.equal(await editor(page).inputValue(), 'unsaved draft')
   assert.deepEqual(await api(context, 'GET', desk), winner)
+})
+
+scenario('a tab’s name is read only once its page has reported its title', async (s) => {
+  const { page } = s
+  await seed(
+    s,
+    alone(
+      group('ga', 'ta', [
+        ['ta', 'boards'],
+        ['tb', 'knowledge'],
+      ]),
+    ),
+  )
+  const held = pause()
+  await page.route('**/api/workspaces/1/spaces/*/boards', async (route) => {
+    await held.wait
+    await route.continue()
+  })
+  await page.goto(at('boards'))
+  await place(page, 'ta').waitFor()
+  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  let answered = false
+  const names = tabsAre(page, ['Personal', 'Knowledge base']).then((seen) => {
+    answered = true
+    return seen
+  })
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(answered, false)
+  assert.deepEqual(await tabNames(page), ['Boards', 'Knowledge base'])
+  held.release()
+  assert.deepEqual(await names, ['Personal', 'Knowledge base'])
 })

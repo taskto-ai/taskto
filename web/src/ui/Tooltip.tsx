@@ -86,12 +86,23 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
   const isEmpty = useRef(empty)
   isEmpty.current = empty
 
-  const show = useCallback((delay: number) => {
-    clearTimeout(timer.current)
-    if (isEmpty.current) return
-    if (delay === 0) setOpen(true)
-    else timer.current = setTimeout(() => setOpen(true), delay)
+  const underModal = useCallback(() => {
+    const top = topModal()
+    return top !== null && !top.contains(anchor.current)
   }, [])
+
+  const show = useCallback(
+    (delay: number) => {
+      clearTimeout(timer.current)
+      if (isEmpty.current) return
+      const reveal = () => {
+        if (!underModal()) setOpen(true)
+      }
+      if (delay === 0) reveal()
+      else timer.current = setTimeout(reveal, delay)
+    },
+    [underModal],
+  )
   const hide = useCallback((delay: number) => {
     clearTimeout(timer.current)
     if (delay === 0) setOpen(false)
@@ -125,12 +136,10 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
   }, [open, hide])
 
   useEffect(() => {
-    if (!open) return
     return onModalChange(() => {
-      const top = topModal()
-      if (top && !top.contains(anchor.current)) hide(0)
+      if (underModal()) hide(0)
     })
-  }, [open, hide])
+  }, [underModal, hide])
 
   useLayoutEffect(() => {
     const el = tip.current
