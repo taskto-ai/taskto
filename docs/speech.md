@@ -59,9 +59,12 @@ URL can't send the download anywhere else.
   own group with a clean environment and its own temporary directory, killed at the 60 second
   bound. It is never started by a server running as root (the same rule as the agent sidecar and
   the local CLI workers: run the server as an ordinary user, as the container image does), and on
-  Linux it starts with `no_new_privs`. The reply goes after `--`, so no text can be an option; it is a command-line argument, the
-  only way the runtime takes text, so [install.md](install.md#spoken-replies) says how to hide it on a shared host. Its audio must be WAV and
-  at most 32 MiB. A failure is reported as the runtime's name and its exit status only: its error output is
+  Linux it starts with `no_new_privs`. The reply is written into that directory as a file only the
+  server's user can read, and the file is removed when the job ends. The child reads the file and calls
+  the pinned sherpa-onnx library. The reply is not an argument of that process, or of any process it
+  starts: the library's own command-line program reads text only from its arguments, so it is not the
+  process that speaks. Its audio must be WAV and
+  at most 32 MiB. A failure is the child's exit status only: its error output is
   discarded, because it can quote the reply, so it is in no error and no log.
 
 ## What is sent to an engine
