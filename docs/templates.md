@@ -1,6 +1,6 @@
 # App templates
 
-Four starter apps come with the server. A template is only a **definition** (the same JSON as
+Five starter apps come with the server. A template is only a **definition** (the same JSON as
 any app's, checked by the same catalog): installing one makes a new app of your own in the space
 you choose, as a draft, with no records, photos or history, and nobody's roles but the ones the
 template names for you. Nothing is live until you try the draft and publish it, the ordinary way.
@@ -25,7 +25,7 @@ definition on a 24 by 24 view box ([docs/api.md](api.md#the-definition), Icons),
 decoration beside a label, so they need no name of their own. Version 2 of each template added
 them; an app installed from version 1 has none, and keeps working as it was.
 
-## The four templates
+## The five templates
 
 ### Expense tracker (for your private space)
 
@@ -109,6 +109,31 @@ Such a change reaches new installs, and apps whose definition is updated to the 
 release then asks for a new approval); an app installed before keeps its own definition and its
 approval, and doesn't change by itself.
 
+### My usage (for your private space)
+
+Your storage against your quota, the tokens you used today and over the last 30 days, how close
+your own CLI accounts are to their 5-hour and weekly limits, and when the next limit that is
+already high resets. A chart draws input and output tokens, stacked, for each of the last 30 days.
+A **Notes** tab is a short list for what you changed. A **Home widget** opens the dashboard, and
+the app offers a navigation pin.
+
+It declares two slots and nothing else: `storage` of the kind `storage_usage` (used, quota and
+percent) and `ai` of the kind `ai_usage` (the daily series, today's tokens, the 30-day total, the
+two limit percents and the reset time) ([data-sources.md](data-sources.md)). It holds no query, no
+address and no one's id, which the server fills in from whoever opened the app. So:
+
+- **Installing it binds nothing.** The draft opens with both slots unapproved. Until a workspace
+  admin has approved both, the app can't be published; the builder's preview works at once, on
+  sample data, and never reads anyone's storage or tokens. Approving one slot is not enough.
+- **A copy is the same.** Installing it twice, or a second person installing their own, gives apps
+  with no approval and no notes, each asking for its own approval.
+- **The numbers are only the viewer's.** Storage is that person's private space. Tokens are that
+  person's own turns in this workspace. The limits are that person's own CLI accounts, never a
+  shared account's and never another member's. Whoever built or approved the app does not change
+  whose numbers it shows.
+- The roles are the space's own: the template gives nobody an app role, so a private space, where
+  only you open it, is where it belongs.
+
 ## Duplicate as template
 
 On the Apps page, **Duplicate as template** copies an app's **definition** into a new app of a
@@ -147,6 +172,10 @@ shared space). A new user can do all of this with no setup beyond an account:
 5. **Invoicing** needs a payments account, so it is tried by hand with the provider's test mode, as
    [integrations.md](integrations.md#trying-an-integration-by-hand) says; without one you can install
    it, try the preview and see that publishing asks for an admin's approval.
+6. **My usage** in your private space: install it and see that publishing asks for an admin's
+   approval of both of the things it reads. Approve both (an admin who may publish does it in one
+   step), publish, and check the storage, the token counts, the limit percents and the chart are
+   yours. A second member who installs their own copy sees their numbers.
 
 What needs a **real device**: the camera (receipt photos, and scanning the equipment tag), the
 position and the signature pad's touch drawing. In a desktop browser the photo comes from a file,

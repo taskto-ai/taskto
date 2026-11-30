@@ -1,0 +1,118 @@
+{
+  "template_version": 1,
+  "id": "usage-dashboard",
+  "version": 1,
+  "name": "My usage",
+  "description": "See the storage you use against your quota, the tokens you used today and over the last 30 days, and how close your own CLI accounts are to their limits. An admin approves what it reads before you can publish it.",
+  "recommended_space": "private",
+  "definition": {
+    "screens": [
+      {
+        "name": "dashboard",
+        "root": "dash-root",
+        "components": [
+          { "id": "dash-root", "component": "Column", "children": ["dash-head", "dash-tabs"] },
+          { "id": "dash-title", "component": "Text", "text": "My usage", "variant": "h2" },
+          { "id": "dash-icon", "component": "Icon", "name": { "svgPath": "M4 20V10h4v10zm6 0V4h4v16zm6 0v-7h4v7z" } },
+          { "id": "dash-head", "component": "Row", "align": "center", "children": ["dash-icon", "dash-title"] },
+          {
+            "id": "dash-tabs",
+            "component": "Tabs",
+            "tabs": [
+              { "title": "Usage", "child": "usage" },
+              { "title": "Notes", "child": "notes" }
+            ]
+          },
+          { "id": "usage", "component": "Column", "children": ["storage-stats", "token-stats", "limit-stats", "tokens-chart"] },
+          { "id": "storage-stats", "component": "Row", "children": ["used-mb", "quota-mb", "used-percent"] },
+          {
+            "id": "used-mb",
+            "component": "Stat",
+            "label": "Storage used (MB)",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/storage/used_mb" }, "decimals": 1 } }
+          },
+          {
+            "id": "quota-mb",
+            "component": "Stat",
+            "label": "Quota (MB)",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/storage/quota_mb" }, "decimals": 1 } }
+          },
+          {
+            "id": "used-percent",
+            "component": "Stat",
+            "label": "Storage used (%)",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/storage/used_percent" }, "decimals": 1 } }
+          },
+          { "id": "token-stats", "component": "Row", "children": ["tokens-today", "tokens-30"] },
+          {
+            "id": "tokens-today",
+            "component": "Stat",
+            "label": "Tokens today",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/ai/tokens_today" }, "grouping": true } }
+          },
+          {
+            "id": "tokens-30",
+            "component": "Stat",
+            "label": "Tokens, 30 days",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/ai/tokens_30_days" }, "grouping": true } }
+          },
+          { "id": "limit-stats", "component": "Row", "children": ["limit-5h", "limit-week", "limit-resets"] },
+          {
+            "id": "limit-5h",
+            "component": "Stat",
+            "label": "5-hour limit (%)",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/ai/limit_5h_percent" }, "decimals": 1 } }
+          },
+          {
+            "id": "limit-week",
+            "component": "Stat",
+            "label": "Weekly limit (%)",
+            "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/ai/limit_week_percent" }, "decimals": 1 } }
+          },
+          { "id": "limit-resets", "component": "Stat", "label": "Limit resets", "value": { "path": "/_sources/ai/limit_resets_at" } },
+          {
+            "id": "tokens-chart",
+            "component": "Chart",
+            "variant": "area",
+            "stacked": true,
+            "label": "Tokens by day",
+            "unit": "tokens",
+            "data": { "path": "/_sources/ai/tokens_by_day" }
+          },
+          { "id": "notes", "component": "Column", "children": ["note-text", "note-add", "note-items"] },
+          { "id": "note-text", "component": "TextField", "label": "Note", "variant": "longText", "value": { "path": "/draft/text" } },
+          { "id": "note-add-label", "component": "Text", "text": "Add note" },
+          { "id": "note-add-icon", "component": "Icon", "name": { "svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z" } },
+          { "id": "note-add-content", "component": "Row", "align": "center", "children": ["note-add-icon", "note-add-label"] },
+          {
+            "id": "note-add",
+            "component": "Button",
+            "variant": "primary",
+            "child": "note-add-content",
+            "action": { "event": { "name": "add_note", "context": { "text": { "path": "/draft/text" } } } }
+          },
+          { "id": "note-items", "component": "List", "children": { "componentId": "note", "path": "/items" } },
+          { "id": "note", "component": "Text", "text": { "path": "text" } }
+        ]
+      }
+    ],
+    "entry": "dashboard",
+    "collection": {
+      "fields": [{ "name": "text", "type": "string", "required": true, "max_length": 500 }]
+    },
+    "actions": {
+      "add_note": { "kind": "insert" }
+    },
+    "data_sources": {
+      "storage": { "kind": "storage_usage", "read": ["used_mb", "quota_mb", "used_percent"] },
+      "ai": {
+        "kind": "ai_usage",
+        "read": ["tokens_by_day", "tokens_today", "tokens_30_days", "limit_5h_percent", "limit_week_percent", "limit_resets_at"]
+      }
+    },
+    "contributions": {
+      "widgets": [{ "id": "usage", "title": "My usage", "kind": "screen", "size": "large", "screen": "dashboard" }],
+      "pin": { "label": "My usage", "screen": "dashboard" }
+    }
+  }
+}

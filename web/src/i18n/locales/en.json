@@ -638,6 +638,10 @@
         "invoicing": {
           "name": "Invoicing",
           "description": "Keep your invoices, send one with a payment link, and see it marked paid (or refunded) when the payment arrives. It needs an admin to connect a payments account and approve the app."
+        },
+        "usage_dashboard": {
+          "name": "My usage",
+          "description": "See the storage you use against your quota, the tokens you used today and over the last 30 days, and how close your own CLI accounts are to their limits. An admin approves what it reads before you can publish it."
         }
       }
     },

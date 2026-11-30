@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/datasource"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func templatesPath(ws int64) string { return fmt.Sprintf("/api/workspaces/%d/app-templates", ws) }
@@ -78,7 +81,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 			t.Errorf("%s offers no Home widget", tpl.ID)
 		}
 	}
-	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing" {
+	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing,usage-dashboard" {
 		t.Fatalf("templates = %v", ids)
 	}
 	infos, _ := TemplateInfos()
@@ -148,7 +151,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 4 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 5 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
@@ -892,4 +895,140 @@ func TestTheExpenseDetailShowsTheCategoryByItsLabel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, `"_labels":{"category":"Food"}`) {
 		t.Fatalf("the record opened has no label: %s", body)
 	}
+}
+
+func TestTheUsageDashboardNeedsApprovalAndShowsOwnNumbers(t *testing.T) {
+	w := newWorld(t)
+	w.e.s.WithPlatform(Platform{Sources: datasource.Sources{Storage: func(_ context.Context, _, userID int64) (quota.SpaceUsage, bool, error) {
+		return quota.SpaceUsage{Total: userID * megabyte, Limit: 100 * megabyte}, true, nil
+	}}})
+	tpl := bundledTemplate(t, "usage-dashboard")
+	if tpl.RecommendedSpace != "private" || tpl.Roles != nil {
+		t.Fatalf("space %s, roles %+v", tpl.RecommendedSpace, tpl.Roles)
+	}
+	storage, ai := tpl.Definition.DataSources["storage"], tpl.Definition.DataSources["ai"]
+	if storage.Kind != "storage_usage" || !slices.Equal(storage.Read, []string{"used_mb", "quota_mb", "used_percent"}) {
+		t.Fatalf("storage = %+v", storage)
+	}
+	if ai.Kind != "ai_usage" || !slices.Equal(ai.Read, []string{"tokens_by_day", "tokens_today", "tokens_30_days", "limit_5h_percent", "limit_week_percent", "limit_resets_at"}) {
+		t.Fatalf("ai = %+v", ai)
+	}
+	widget := tpl.Definition.Contributions.Widgets[0]
+	if widget.Kind != WidgetKindScreen || widget.Screen != "dashboard" || tpl.Definition.Contributions.Pin == nil {
+		t.Fatalf("contributions = %+v", tpl.Definition.Contributions)
+	}
+	if !usageChartBound(t, tpl.Definition) {
+		t.Fatal("the dashboard has no area chart over the viewer's tokens by day")
+	}
+
+	alice := w.mustInstall(w.alice, w.alicePrivate, "usage-dashboard", nil)
+	if w.tableCount("app_data_source_approvals") != 0 {
+		t.Fatal("installing recorded an approval")
+	}
+	if slots := usageSlots(t, w.alice, w.alicePrivate, alice); len(slots) != 2 || slots["storage"] != ApprovalNone || slots["ai"] != ApprovalNone {
+		t.Fatalf("slots after install = %v", slots)
+	}
+	expectCode(t, publishDraft(t, w.alice, w.alicePrivate, alice), http.StatusConflict, "app_data_source_unapproved")
+	approveUsageSlot(t, w, w.alice, w.alicePrivate, alice, "storage")
+	expectCode(t, publishDraft(t, w.alice, w.alicePrivate, alice), http.StatusConflict, "app_data_source_unapproved")
+	approveUsageSlot(t, w, w.alice, w.alicePrivate, alice, "ai")
+	expect(t, publishDraft(t, w.alice, w.alicePrivate, alice), http.StatusOK)
+	if got := usedMB(t, w.alice, w.alicePrivate, alice); got != float64(w.alice.id) {
+		t.Fatalf("the first install shows used_mb %v, want %v", got, w.alice.id)
+	}
+
+	bob := w.mustInstall(w.bob, w.bobPrivate, "usage-dashboard", nil)
+	if slots := usageSlots(t, w.bob, w.bobPrivate, bob); slots["storage"] != ApprovalNone || slots["ai"] != ApprovalNone {
+		t.Fatalf("the second install inherited an approval: %v", slots)
+	}
+	expectCode(t, publishDraft(t, w.bob, w.bobPrivate, bob), http.StatusConflict, "app_data_source_unapproved")
+	approveUsageSlot(t, w, w.bob, w.bobPrivate, bob, "")
+	expect(t, publishDraft(t, w.bob, w.bobPrivate, bob), http.StatusOK)
+	if got := usedMB(t, w.bob, w.bobPrivate, bob); got != float64(w.bob.id) {
+		t.Fatalf("the second install shows used_mb %v, want %v", got, w.bob.id)
+	}
+}
+
+func bundledTemplate(t *testing.T, id string) Template {
+	t.Helper()
+	all, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tpl := range all {
+		if tpl.ID == id {
+			return tpl
+		}
+	}
+	t.Fatalf("no %s template", id)
+	return Template{}
+}
+
+func usageChartBound(t *testing.T, def Definition) bool {
+	t.Helper()
+	for _, screen := range def.Screens {
+		for _, raw := range screen.Components {
+			var c struct {
+				Component string `json:"component"`
+				Variant   string `json:"variant"`
+				Stacked   bool   `json:"stacked"`
+				Data      struct {
+					Path string `json:"path"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &c); err != nil {
+				t.Fatal(err)
+			}
+			if c.Component == "Chart" && c.Variant == "area" && c.Stacked && c.Data.Path == "/_sources/ai/tokens_by_day" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func usageSlots(t *testing.T, u *user, s access.Space, a App) map[string]string {
+	t.Helper()
+	rec := u.do(http.MethodGet, appPath(s, a.ID, "/data-sources"), nil)
+	expect(t, rec, http.StatusOK)
+	out := map[string]string{}
+	for _, slot := range decode[DataSourceStatus](t, rec).Slots {
+		out[slot.Slot] = slot.Status
+	}
+	return out
+}
+
+func approveUsageSlot(t *testing.T, w *world, u *user, s access.Space, a App, only string) {
+	t.Helper()
+	rec := u.do(http.MethodGet, appPath(s, a.ID, "/data-sources"), nil)
+	expect(t, rec, http.StatusOK)
+	for _, slot := range decode[DataSourceStatus](t, rec).Slots {
+		if slot.Status == ApprovalApproved || (only != "" && slot.Slot != only) {
+			continue
+		}
+		asked := u.do(http.MethodPost, appPath(s, a.ID, "/data-sources/"+slot.Slot+"/request"), map[string]any{"contract_hash": slot.ContractHash})
+		expect(t, asked, http.StatusOK)
+		expect(t, w.owner.do(http.MethodPost, fmt.Sprintf("/api/workspaces/%d/data-source-approvals/%d/approve", w.ws, decode[DataSourceApproval](t, asked).ID), map[string]any{}), http.StatusOK)
+	}
+}
+
+func publishDraft(t *testing.T, u *user, s access.Space, a App) *httptest.ResponseRecorder {
+	t.Helper()
+	cur := decode[App](t, u.do(http.MethodGet, appPath(s, a.ID, ""), nil))
+	return u.do(http.MethodPost, appPath(s, a.ID, "/publish"), map[string]any{"version": cur.Version, "acknowledge": []SchemaChange{}})
+}
+
+func usedMB(t *testing.T, u *user, s access.Space, a App) float64 {
+	t.Helper()
+	rec := u.do(http.MethodGet, appPath(s, a.ID, "/surface"), nil)
+	expect(t, rec, http.StatusOK)
+	slot, ok := sourcesOf(t, decode[[]map[string]any](t, rec))["storage"].(map[string]any)
+	if !ok {
+		t.Fatalf("no storage slot in %s", rec.Body)
+	}
+	n, ok := slot["used_mb"].(float64)
+	if !ok {
+		t.Fatalf("used_mb = %#v", slot["used_mb"])
+	}
+	return n
 }
