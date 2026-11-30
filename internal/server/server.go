@@ -130,7 +130,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			opts.WhiteboardsReady(whiteboards)
 		}
 	}
-	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations})}
+	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations, AIUsage: opts.CLIAccounts.AIUsageSource()})}
 	if opts.Integrations != nil {
 		platform.Payments = opts.Integrations
 	}

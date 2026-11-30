@@ -15,6 +15,7 @@ type Kind string
 const (
 	StorageUsage  Kind = "storage_usage"
 	Conversations Kind = "conversations"
+	AIUsage       Kind = "ai_usage"
 )
 
 const ScopeViewer = "viewer"
@@ -28,7 +29,7 @@ type Spec struct {
 }
 
 func Specs() map[Kind]Spec {
-	return map[Kind]Spec{StorageUsage: storageSpec, Conversations: conversationsSpec}
+	return map[Kind]Spec{StorageUsage: storageSpec, Conversations: conversationsSpec, AIUsage: aiUsageSpec}
 }
 
 func Lookup(kind string) (Spec, bool) {
@@ -48,6 +49,7 @@ func Kinds() []string {
 type Viewer struct {
 	UserID      int64
 	WorkspaceID int64
+	Token       bool
 }
 
 type Reader interface {
@@ -57,12 +59,14 @@ type Reader interface {
 type Sources struct {
 	Storage       StorageFunc
 	Conversations ConversationReader
+	AIUsage       AIUsageFunc
 	Now           func() time.Time
 }
 
 type Services struct {
 	Quota         *quota.Service
 	Conversations *conversations.Service
+	AIUsage       AIUsageFunc
 }
 
 func For(s Services) Sources {
@@ -73,6 +77,7 @@ func For(s Services) Sources {
 	if s.Conversations != nil {
 		out.Conversations = s.Conversations
 	}
+	out.AIUsage = s.AIUsage
 	return out
 }
 
@@ -100,6 +105,8 @@ func (s Sources) Read(ctx context.Context, v Viewer, kind Kind, outputs []string
 		all, err = s.storage(ctx, v)
 	case Conversations:
 		all, err = s.conversations(ctx, v, outputs)
+	case AIUsage:
+		all, err = s.aiUsage(ctx, v)
 	}
 	if err != nil {
 		return nil, err

@@ -2405,6 +2405,7 @@
       "values": {
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",
+        "ai_usage": "Uso de IA",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",

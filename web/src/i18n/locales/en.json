@@ -2388,6 +2388,7 @@
       "values": {
         "storage_usage": "Storage use",
         "conversations": "Recent conversations",
+        "ai_usage": "AI usage",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",

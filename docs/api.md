@@ -3974,8 +3974,10 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 `used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or
 `conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
 archived, each `{"id", "title", "updated_at", "created_at"}`), `count_open`, `count_archived` and
-`by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations));
-`read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+`by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations)), or
+`ai_usage`, the viewer's own AI use: `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
+`output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and `limit_resets_at`
+([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them); `read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
 are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their

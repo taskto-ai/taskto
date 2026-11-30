@@ -70,3 +70,28 @@ records, so the Table takes no `open`. A Chart binds `/_sources/<slot>/by_day`.
 
 Only the values a slot reads are asked of the conversations, and they are read again each time they
 are released: nothing is kept between two requests.
+
+## AI usage
+
+`ai_usage` (scope `viewer`) is the viewer's own use of the agent and of their CLI accounts in the workspace the app is in. Its values:
+
+- `tokens_by_day`, a series (`x` has one point per day, `series` the two lines `input` and `output`,
+  each line a number per day, `0` for a day with no turns): the last 30 **UTC** days ending today, from
+  the daily token counts the server keeps for each person and workspace. The lines' labels are their keys, for the screen to translate.
+- `tokens_today` and `tokens_30_days`, the input and output tokens added up for the same days.
+- `limit_5h_percent` and `limit_week_percent`, the highest share used, in tenths of a percent, of the
+  5-hour windows and of the weekly windows (every `seven_day…` window, or one of 10080 minutes) among
+  the viewer's own connected CLI accounts. A percent is clamped to 0 to 100 before it is rounded, and
+  one that is not a number is not counted. A window whose reset time has
+  passed is not counted, since its percent is no longer true, and a window with no percent counts as
+  full only when the CLI said it was rejected. A value is absent when there is no such window.
+  The workspace's shared accounts are **not** in these values: their rate limits are API quotas, not
+  plan windows, and are left out. A viewer's own CLI accounts are not tied to one workspace, so
+  these three values are given only to a browser session: a request made with an access token gets
+  the token counts and none of them, from every route that releases the values.
+- `limit_resets_at`, an RFC 3339 time (UTC): the earliest reset among the windows counted at 80 % or
+  more; absent when there is none.
+
+It never shows another person's numbers, an account's label, its name, or any text a provider sent
+with a limit (`detail`): the reader is given numbers only. Money is out of scope. Days are cut at
+midnight UTC, not in the viewer's time zone.
