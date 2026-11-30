@@ -20,14 +20,13 @@ export function TabStrip({
   tabs: { id: string; title: string }[]
   active: string
   closable: boolean
-  onActivate: (id: string) => void
+  onActivate: (id: string, confirmed?: () => void) => void
   onClose: (id: string) => void
   onNew: () => void
   onSplit: () => void
 }) {
   const t = useT()
   const list = useRef<HTMLDivElement>(null)
-  const root = useRef<HTMLDivElement>(null)
   const wanted = useRef<string | null>(null)
 
   const keyDown = (e: KeyboardEvent) => {
@@ -42,29 +41,22 @@ export function TabStrip({
     else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) to = (from - 1 + buttons.length) % buttons.length
     else if (e.key === 'Home') to = 0
     else if (e.key === 'End') to = buttons.length - 1
-    wanted.current = to < 0 ? null : tabs[to].id
     if (to < 0) return
     e.preventDefault()
-    onActivate(tabs[to].id)
+    const id = tabs[to].id
+    onActivate(id, () => {
+      wanted.current = id
+    })
   }
 
   useEffect(() => {
-    const leave = (e: FocusEvent) => {
-      const pane = root.current?.parentElement
-      if (pane && e.target instanceof Node && !pane.contains(e.target)) wanted.current = null
-    }
-    document.addEventListener('focusin', leave)
-    return () => document.removeEventListener('focusin', leave)
-  }, [])
-
-  useEffect(() => {
-    if (wanted.current !== active) return
+    const asked = wanted.current
     wanted.current = null
-    document.getElementById(tabDomId(active))?.focus()
+    if (asked === active) document.getElementById(tabDomId(active))?.focus()
   }, [active])
 
   return (
-    <div ref={root} className="desk-strip">
+    <div className="desk-strip">
       <div ref={list} className="desk-tabs" role="tablist" aria-label={t('desk.tabs')} onKeyDown={keyDown}>
         {tabs.map((tab) => {
           const selected = tab.id === active

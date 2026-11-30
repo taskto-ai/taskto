@@ -92,7 +92,13 @@ export function Pane({
         tabs={group.tabs.map((x) => ({ id: x.id, title: titleOf(x.id, x.path) }))}
         active={active.id}
         closable={closable}
-        onActivate={(id) => id !== active.id && askPlace(active.id, () => change((l) => activate(l, id)))}
+        onActivate={(id, confirmed) =>
+          id !== active.id &&
+          askPlace(active.id, () => {
+            confirmed?.()
+            change((l) => activate(l, id))
+          })
+        }
         onClose={(id) =>
           (group.tabs.length === 1 ? beforeLeaving : (go: () => void) => askPlace(id, go))(() => {
             change((l) => closeTab(l, id))

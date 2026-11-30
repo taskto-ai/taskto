@@ -307,7 +307,7 @@ test('an arrow whose page refuses to leave keeps the focus on the shown tab, and
   expect(document.activeElement).toBe(second)
 })
 
-test('a refused arrow does not take the focus later when that tab is shown another way', async () => {
+test('an unrelated key pressed while an arrow waits for its guard does not drop the focus request', async () => {
   guards.ask = vi.fn()
   await mount(two, '/w/1/conversations')
   const [first, second] = tabsOf(0)
@@ -317,5 +317,15 @@ test('a refused arrow does not take the focus later when that tab is shown anoth
   const asked = (guards.ask as unknown as { mock: { calls: [() => void][] } }).mock.calls
   act(() => asked[0][0]())
   expect(second.getAttribute('aria-selected')).toBe('true')
-  expect(document.activeElement).not.toBe(second)
+  await waitFor(() => expect(document.activeElement).toBe(second))
+})
+
+test('an arrow whose guard never agrees leaves the focus on the shown tab', async () => {
+  guards.ask = vi.fn()
+  await mount(two, '/w/1/conversations')
+  const [first, second] = tabsOf(0)
+  first.focus()
+  press(first, 'ArrowRight')
+  expect(second.getAttribute('aria-selected')).toBe('false')
+  expect(document.activeElement).toBe(first)
 })
