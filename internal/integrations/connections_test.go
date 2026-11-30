@@ -774,13 +774,12 @@ func TestARenewalThatTheCallerCancelledAfterTheProviderAnsweredIsStillStored(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := src.Token()
-	if err != nil || got == nil {
-		t.Fatalf("token = %v, %v", got, err)
+	if got, err := src.Token(); got != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("a caller that gave up got %v, %v", got, err)
 	}
 	p.e.svc.afterRefresh = nil
 	kept, err := p.token(p.ws, p.integration.ID, p.a)
-	if err != nil || kept.AccessToken != got.AccessToken || p.ts.calls() != 1 {
+	if err != nil || !strings.HasPrefix(kept.AccessToken, "access-1-") || p.ts.calls() != 1 {
 		t.Fatalf("the rotated tokens were lost: %v, %v, %d calls", kept, err, p.ts.calls())
 	}
 }
@@ -836,4 +835,42 @@ func TestAConnectionOfSomeoneWhoLeftIsRefusedEvenIfNothingRemovedIt(t *testing.T
 		t.Fatalf("a token for a person who isn't a member: %v", got.AccessToken)
 	}
 	wantCode(t, err, apierr.CodeIntegrationConnectionNotFound)
+}
+
+func TestARenewalThatEndsAfterTheIntegrationOrTheAccountWasDisabledHandsOutNothingAndKeepsTheRotatedTokens(t *testing.T) {
+	cases := map[string][2]string{
+		"the integration was disabled": {`UPDATE integrations SET disabled_at = '2026-11-29T00:00:00.000Z' WHERE id = ?`,
+			`UPDATE integrations SET disabled_at = NULL WHERE id = ?`},
+		"the account was disabled": {`UPDATE users SET disabled_at = '2026-11-29T00:00:00.000Z' WHERE id = ?`,
+			`UPDATE users SET disabled_at = NULL WHERE id = ?`},
+	}
+	for name, sql := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := newPeople(t)
+			p.connect(p.a, tokenOf("old", connectionNow.Add(-time.Minute)))
+			target := p.integration.ID
+			if strings.Contains(sql[0], "users") {
+				target = p.a.id
+			}
+			p.e.svc.afterRefresh = func() {
+				if _, err := p.e.db.Exec(sql[0], target); err != nil {
+					t.Error(err)
+				}
+			}
+			got, err := p.token(p.ws, p.integration.ID, p.a)
+			if got != nil {
+				t.Fatalf("a token was handed out after %s: %v", name, got.AccessToken)
+			}
+			wantCode(t, err, apierr.CodeIntegrationConnectionNotFound)
+
+			p.e.svc.afterRefresh = nil
+			if _, err := p.e.db.Exec(sql[1], target); err != nil {
+				t.Fatal(err)
+			}
+			kept, err := p.token(p.ws, p.integration.ID, p.a)
+			if err != nil || !strings.HasPrefix(kept.AccessToken, "access-1-") || p.ts.calls() != 1 {
+				t.Fatalf("the rotated tokens were lost: %v, %v, %d calls", kept, err, p.ts.calls())
+			}
+		})
+	}
 }

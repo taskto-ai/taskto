@@ -324,5 +324,8 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 	if err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh); err != nil {
 		return nil, err
 	}
+	if _, err := s.store.connectionOf(ctx, s.store.db, c.ref.workspace, c.ref.id, user); err != nil {
+		return nil, err
+	}
 	return fresh, nil
 }
