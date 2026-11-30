@@ -3,6 +3,7 @@ import type { Me, Workspace } from '../api'
 import { navigate, parseRoute, setFocusedPlace } from '../router'
 import { Loading } from '../shell/SectionPage'
 import { activate, findTabByPath, focusedTab, gridOf, groupsOf, navigateTab, tabCount } from './layout'
+import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { Pane, type Titles } from './Pane'
 import { useDesk } from './useDesk'
@@ -29,6 +30,7 @@ export function Desk({
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
     [],
   )
+  const moves = useDeskMoves({ layout, change, titles, enabled: ready && !narrow })
   const [landedOnRoute] = useState(() => parseRoute(window.location.pathname) !== null)
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
@@ -112,11 +114,13 @@ export function Desk({
               titles={titles}
               setTitle={setTitle}
               change={change}
+              moves={moves}
               failed={failed}
             />
           </div>
         )
       })}
+      {moves.live}
     </div>
   )
 }
