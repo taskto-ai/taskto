@@ -3,17 +3,25 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
-import { setFocusedPlace, usePath } from '../router'
+import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
 import { beginSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
 import { Desk } from './Desk'
 import { SAVE_DELAY_MS } from './useDesk'
 
-vi.mock('../shell/SectionPage', () => ({
-  Loading: () => null,
-  SectionPage: ({ route }: { route: { section: string } }) => <div data-testid="page">{route.section}</div>,
-}))
+const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
+
+vi.mock('../shell/SectionPage', async () => {
+  const { useBeforeLeave } = await import('../router')
+  return {
+    Loading: () => null,
+    SectionPage: ({ route }: { route: { section: string } }) => {
+      useBeforeLeave(guards.ask)
+      return <div data-testid="page">{route.section}</div>
+    },
+  }
+})
 
 const me: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
@@ -94,6 +102,7 @@ const tabNamed = (name: string) => screen.getByRole('tab', { name })
 const press = (el: HTMLElement, key: string) => fireEvent.keyDown(el, { key })
 
 beforeEach(() => {
+  guards.ask = null
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -279,4 +288,34 @@ test('a bar measures the split it sits in: in right-to-left its arrows and its d
   at('pointermove', 600)
   expect(grown()).toEqual(['0.45', '0.55'])
   at('pointerup', 600)
+})
+
+test('an arrow whose page refuses to leave keeps the focus on the shown tab, and takes it to the other tab once told to go', async () => {
+  guards.ask = vi.fn()
+  await mount(two, '/w/1/conversations')
+  const [first, second] = tabsOf(0)
+  first.focus()
+  press(first, 'ArrowRight')
+  expect(guards.ask).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(first)
+  expect(pages()).toEqual(['conversations', 'boards'])
+  press(first, 'ArrowRight')
+  expect(document.activeElement).toBe(first)
+  const asked = (guards.ask as unknown as { mock: { calls: [() => void][] } }).mock.calls
+  act(() => asked[asked.length - 1][0]())
+  expect(pages()).toEqual(['knowledge', 'boards'])
+  expect(document.activeElement).toBe(second)
+})
+
+test('a refused arrow does not take the focus later when that tab is shown another way', async () => {
+  guards.ask = vi.fn()
+  await mount(two, '/w/1/conversations')
+  const [first, second] = tabsOf(0)
+  first.focus()
+  press(first, 'ArrowRight')
+  press(first, 'Escape')
+  const asked = (guards.ask as unknown as { mock: { calls: [() => void][] } }).mock.calls
+  act(() => asked[0][0]())
+  expect(second.getAttribute('aria-selected')).toBe('true')
+  expect(document.activeElement).not.toBe(second)
 })

@@ -228,3 +228,13 @@ test('a bar lets the page scroll along it and never takes every touch', () => {
     ['.desk-resizer[data-axis="column"]', 'pan-x'],
   ])
 })
+
+test('a drag keeps the other bars’ changes made while it runs, and moves only its own pair', () => {
+  capturing()
+  const resized = vi.fn()
+  const { rerender } = render(<Bar sizes={[0.25, 0.25, 0.25, 0.25]} onResize={resized} />)
+  pointer('pointerdown', { x: 500 })
+  rerender(<Bar sizes={[0.25, 0.25, 0.3, 0.2]} onResize={resized} />)
+  pointer('pointermove', { x: 550 })
+  expect(resized.mock.calls.map((c) => c[0])).toEqual([[0.3, 0.2, 0.3, 0.2]])
+})

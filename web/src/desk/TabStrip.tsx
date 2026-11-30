@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef } from 'react'
+import { type KeyboardEvent, useEffect, useRef } from 'react'
 import { useT } from '../i18n'
 import { IconButton } from '../ui/IconButton'
 import '../ui/Tabs.css'
@@ -27,6 +27,7 @@ export function TabStrip({
 }) {
   const t = useT()
   const list = useRef<HTMLDivElement>(null)
+  const wanted = useRef<string | null>(null)
 
   const keyDown = (e: KeyboardEvent) => {
     const el = list.current
@@ -40,11 +41,17 @@ export function TabStrip({
     else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) to = (from - 1 + buttons.length) % buttons.length
     else if (e.key === 'Home') to = 0
     else if (e.key === 'End') to = buttons.length - 1
+    wanted.current = to < 0 ? null : tabs[to].id
     if (to < 0) return
     e.preventDefault()
-    buttons[to].focus()
     onActivate(tabs[to].id)
   }
+
+  useEffect(() => {
+    if (wanted.current !== active) return
+    wanted.current = null
+    document.getElementById(tabDomId(active))?.focus()
+  }, [active])
 
   return (
     <div className="desk-strip">
@@ -61,7 +68,10 @@ export function TabStrip({
                 aria-controls={selected ? panelDomId(group) : undefined}
                 tabIndex={selected ? 0 : -1}
                 className="ui-tab desk-tab-button"
-                onClick={() => onActivate(tab.id)}
+                onClick={() => {
+                  wanted.current = null
+                  onActivate(tab.id)
+                }}
               >
                 <span className="ui-tab-label">{tab.title}</span>
               </button>

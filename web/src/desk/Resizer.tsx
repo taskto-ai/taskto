@@ -6,7 +6,7 @@ export const RESIZE_STEP = 0.05
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4
 
-type Drag = { pointer: number; from: number; sizes: number[]; length: number; sign: number }
+type Drag = { pointer: number; from: number; first: number; length: number; sign: number }
 
 export function Resizer({
   axis,
@@ -28,10 +28,10 @@ export function Resizer({
   const hi = Math.min(MAX_SIZE, pair - MIN_SIZE)
   const rtl = () => container.current !== null && getComputedStyle(container.current).direction === 'rtl'
 
-  const setFirst = (first: number, base: number[]) => {
+  const setFirst = (first: number) => {
     const value = round(Math.min(hi, Math.max(lo, first)))
     if (value === sizes[index]) return
-    const next = [...base]
+    const next = [...sizes]
     next[index] = value
     next[index + 1] = round(pair - value)
     onResize(next)
@@ -41,10 +41,10 @@ export function Resizer({
     const forward = axis === 'row' ? (rtl() ? 'ArrowLeft' : 'ArrowRight') : 'ArrowDown'
     const back = axis === 'row' ? (rtl() ? 'ArrowRight' : 'ArrowLeft') : 'ArrowUp'
     const first = sizes[index]
-    if (e.key === forward) setFirst(first + RESIZE_STEP, sizes)
-    else if (e.key === back) setFirst(first - RESIZE_STEP, sizes)
-    else if (e.key === 'Home') setFirst(lo, sizes)
-    else if (e.key === 'End') setFirst(hi, sizes)
+    if (e.key === forward) setFirst(first + RESIZE_STEP)
+    else if (e.key === back) setFirst(first - RESIZE_STEP)
+    else if (e.key === 'Home') setFirst(lo)
+    else if (e.key === 'End') setFirst(hi)
     else return
     e.preventDefault()
   }
@@ -58,7 +58,7 @@ export function Resizer({
     drag.current = {
       pointer: e.pointerId,
       from: axis === 'row' ? e.clientX : e.clientY,
-      sizes,
+      first: sizes[index],
       length,
       sign: axis === 'row' && rtl() ? -1 : 1,
     }
@@ -68,7 +68,7 @@ export function Resizer({
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     const at = axis === 'row' ? e.clientX : e.clientY
-    setFirst(d.sizes[index] + ((at - d.from) / d.length) * d.sign, d.sizes)
+    setFirst(d.first + ((at - d.from) / d.length) * d.sign)
   }
 
   const end = (e: PointerEvent<HTMLElement>) => {
