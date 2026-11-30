@@ -17,6 +17,7 @@ import {
   purgeWorkersAtOnce,
   purgeWorkersStarted,
   runPurge,
+  SLICE_MS,
   SLICE_PAGES,
   SLICE_STEPS,
   type SliceTiming,
@@ -183,13 +184,13 @@ describe('runPurge', () => {
 
   const largeAccount = (_gate: Quiet) => largeFixture()
 
-  const largeFixture = () => {
+  const largeFixture = (tasks = 150_000) => {
     const { writer, reader } = fixture()
     reader.exec('COMMIT')
     const task = writer.prepare("INSERT INTO tasks (id, conversation_id, record) VALUES (?, 1, '{}')")
     const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
     writer.exec('BEGIN')
-    for (let id = 1_000_000; id < 1_150_000; id++) {
+    for (let id = 1_000_000; id < 1_000_000 + tasks; id++) {
       task.run(id)
       record.run(id)
     }
@@ -1180,6 +1181,29 @@ describe('runPurge', () => {
     }
   }, 60_000)
 
+  it('ends a transaction when its time is up, by the clock it is given', () => {
+    const { writer, reader } = largeFixture(5_000)
+    try {
+      const quarter = SLICE_MS / 4
+      let ticks = 0
+      const steps: number[] = []
+      const stop = new Error('stopped')
+      expect(() =>
+        purgeRecords(path, 1, 10_000, {
+          now: () => quarter * ticks++,
+          slice: (_, timing) => steps.push(timing.steps),
+          afterSlice: () => {
+            if (steps.length === 5) throw stop
+          },
+        }),
+      ).toThrow(stop)
+      expect(steps).toEqual([3, 3, 3, 3, 3])
+    } finally {
+      reader.close()
+      writer.close()
+    }
+  })
+
   it('keeps every transaction small on a very large account, and carries on after a stop', () => {
     const { writer, reader } = largeFixture()
     const left = () =>
@@ -1191,6 +1215,7 @@ describe('runPurge', () => {
     let remaining = total
     let count = 0
     const observe = (afterSlice?: () => void) => ({
+      now: () => 0,
       slice: (_: number, timing: SliceTiming) => timings.push(timing),
       afterSlice: () => {
         const now = left()
@@ -1227,6 +1252,7 @@ describe('runPurge', () => {
       })
       measured(`very large account, retried: ${seen}`)
       expect(timings.length, seen).toBeGreaterThanOrEqual(10)
+      expect(timings.length, seen).toBeLessThanOrEqual(200)
       expect(
         most((t) => t.steps),
         seen,
