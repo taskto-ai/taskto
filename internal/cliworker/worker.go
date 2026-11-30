@@ -71,6 +71,7 @@ type Worker struct {
 	volumeLock           *os.File
 	bootsMu              sync.Mutex
 	boots                []bootEntry
+	barred               []string
 	bootSeq              int64
 	authorityLost        string
 	installation         string
