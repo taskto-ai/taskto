@@ -54,7 +54,7 @@ describe('truncateWal', () => {
 
   const steady = () => {
     let clock = 0
-    const seen = { measured: 0, paused: 0, clock: () => clock }
+    const seen = { measured: 0, paused: 0, reads: 0, clock: () => clock }
     return {
       seen,
       hooks: {
@@ -62,7 +62,10 @@ describe('truncateWal', () => {
           seen.measured++
           return { left: run(), ms: 0 }
         },
-        now: () => clock,
+        now: () => {
+          seen.reads++
+          return clock
+        },
         pause: (ms: number) => {
           seen.paused++
           clock += ms
@@ -80,6 +83,7 @@ describe('truncateWal', () => {
       expect(held.seen.measured).toBeGreaterThan(0)
       expect(held.seen.paused).toBeGreaterThan(0)
       expect(held.seen.clock()).toBeGreaterThan(0)
+      expect(held.seen.reads).toBeGreaterThan(held.seen.paused)
       reader.exec('COMMIT')
       const free = steady()
       truncateWalAt(path, 100, free.hooks)
