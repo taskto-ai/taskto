@@ -60,6 +60,7 @@ export const AUDIT_ACTIONS = [
   'search_embeddings_changed',
   'search_consent_changed',
   'dictation_settings_changed',
+  'speech_settings_changed',
   'integration_created',
   'integration_updated',
   'integration_removed',

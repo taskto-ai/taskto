@@ -165,6 +165,7 @@ var schemas = map[string]map[string]kind{
 		"engine": tag, "language": tag, "base_host": host, "api_key_changed": boolean, "api_key_set": boolean,
 		"notice_confirmed": boolean,
 	},
+	SpeechSettingsChanged: {"engine": tag, "base_host": host, "api_key_changed": boolean, "api_key_set": boolean},
 
 	IntegrationCreated: {
 		"provider": integrationProviders, "kind": integrationKinds, "mode": integrationModes,

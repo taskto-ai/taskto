@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 )
@@ -391,6 +392,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:      cliAccounts,
 		Browser:          browsers,
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
+		Speech:           speech.New(speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: convs}),
 		Integrations:     integrationSvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
