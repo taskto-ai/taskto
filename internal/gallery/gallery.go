@@ -33,6 +33,7 @@ const (
 	CodeExpired          = "gallery_expired"
 	CodeAppInvalid       = "gallery_app_invalid"
 	CodeRefreshRunning   = "gallery_refresh_running"
+	CodeListingChanging  = "gallery_listing_changing"
 	CatalogFormat        = 1
 	MaxCatalogBytes      = 1 << 20
 	MaxSignatureBytes    = 1 << 10

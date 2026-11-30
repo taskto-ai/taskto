@@ -983,6 +983,7 @@
     "update_running": "Uma atualização está em andamento. Esta página a acompanha.",
     "gallery_off": "Este servidor não tem uma galeria de apps configurada.",
     "gallery_refresh_running": "A galeria já está sendo atualizada. Tente de novo em instantes.",
+    "gallery_listing_changing": "A galeria estava sendo substituída enquanto era lida. Tente de novo em instantes.",
     "gallery_unreachable": "Não foi possível alcançar ou ler a galeria. Os apps já guardados continuam.",
     "gallery_signature_invalid": "O catálogo da galeria não está assinado por uma chave em que este servidor confia, então foi recusado.",
     "gallery_catalog_invalid": "O catálogo da galeria não está no formato que este servidor lê, então foi recusado.",

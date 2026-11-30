@@ -98,6 +98,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `update_running` | 409 | The updater is changing the install now. |
 | `gallery_off` | 409 | The server has no app gallery configured (`app_gallery_url`), so there is nothing to refresh. |
 | `gallery_refresh_running` | 409 | A refresh of the gallery is already running, the scheduled one or an operator's. |
+| `gallery_listing_changing` | 503 | The gallery's catalog was replaced during each of four reads of the listing, so no consistent list could be answered; `Retry-After: 1`. Try again. |
 | `gallery_unreachable` | 502 | The gallery's catalog, signature or one of its apps could not be read. The stored catalog stays. |
 | `gallery_signature_invalid` | 422 | No key this server trusts signed the catalog. Nothing is stored. |
 | `gallery_catalog_invalid` | 422 | The catalog is not valid: its format, sequence, times, entries or size. Nothing is stored. |
@@ -3686,7 +3687,9 @@ as summaries: `{"apps": [{"id", "version", "name", "description", "recommended_s
 "last_error"?: "gallery_…"}`. The fields of an app are those of an app template, plus
 `categories` (the catalog's) and `integrations` (the kinds of outside service the app will ask an
 admin to approve). The catalog belongs to the server, so every workspace lists the same apps.
-The request reads what is stored and never contacts the gallery, and nothing is installed.
+The request reads what is stored and never contacts the gallery, and nothing is installed. A reply
+is always one catalog's state with that catalog's apps: when the catalog is replaced during each
+of four reads, the answer is `503 gallery_listing_changing` with `Retry-After: 1`, never a mix.
 
 `status` is `off` when the server has no gallery (`apps` is empty), `ok` when a catalog is stored,
 has not expired and the last refresh worked, `error` when the last refresh failed and nothing is

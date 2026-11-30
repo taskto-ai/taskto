@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
 	"sync"
@@ -230,6 +232,52 @@ func TestAListingNeverMixesTheStateOfOneCatalogWithTheAppsOfAnother(t *testing.T
 		}
 	}
 	f.wantListing(StatusOK, 2, "", "crm", "stock")
+}
+
+func TestAListingDoesNotReturnAMixedSnapshotAfterFourRetries(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	sequence := int64(1)
+	attempts := 0
+	f.svc.betweenReads = func() {
+		attempts++
+		sequence++
+		f.publish(sequence, fmt.Sprintf("app-%d", sequence))
+		if _, err := f.svc.refresh(context.Background(), nil); err != nil {
+			t.Error(err)
+		}
+	}
+	got, err := f.svc.Listing(context.Background(), true)
+	if CodeOf(err) != CodeListingChanging {
+		t.Fatalf("listing = %+v, err = %v: a catalog replaced during every attempt must be answered with %s, never with one catalog's state and another's apps", got, err, CodeListingChanging)
+	}
+	if attempts != snapshotTries {
+		t.Fatalf("read %d times, want %d", attempts, snapshotTries)
+	}
+	if len(got.Apps) != 0 || got.Sequence != 0 {
+		t.Fatalf("listing = %+v: an error carries no part of a snapshot", got)
+	}
+
+	f.svc.betweenReads = nil
+	f.wantListing(StatusOK, sequence, "", fmt.Sprintf("app-%d", sequence))
+
+	rec := httptest.NewRecorder()
+	f.svc.betweenReads = func() {
+		sequence++
+		f.publish(sequence, fmt.Sprintf("app-%d", sequence))
+		if _, err := f.svc.refresh(context.Background(), nil); err != nil {
+			t.Error(err)
+		}
+	}
+	routes{svc: f.svc}.reply(rec, httptest.NewRequest(http.MethodGet, "/", nil), false)
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusServiceUnavailable || body["code"] != CodeListingChanging || rec.Header().Get("Retry-After") == "" || body["apps"] != nil {
+		t.Fatalf("reply = %d %s %v, want 503 %s with Retry-After and no apps", rec.Code, rec.Body, rec.Header(), CodeListingChanging)
+	}
 }
 
 func TestACatalogThatOnlyChangesCategoriesChangesTheListedCategories(t *testing.T) {

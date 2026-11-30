@@ -110,6 +110,11 @@ func (rt routes) refresh(w http.ResponseWriter, r *http.Request) {
 
 func (rt routes) reply(w http.ResponseWriter, r *http.Request, operator bool) {
 	out, err := rt.listing(r.Context(), operator)
+	if CodeOf(err) == CodeListingChanging {
+		w.Header().Set("Retry-After", "1")
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeGalleryListingChanging, "the gallery was being replaced, try again")
+		return
+	}
 	if err != nil {
 		slog.Error("app gallery: listing", "err", err)
 		apierr.Internal(w)
@@ -152,8 +157,11 @@ func (s *Service) Listing(ctx context.Context, operator bool) (Listing, error) {
 		if err != nil {
 			return Listing{}, err
 		}
-		if again.Sequence == st.Sequence && again.CatalogSHA256 == st.CatalogSHA256 && again.FetchedAt.Equal(st.FetchedAt) || try == snapshotTries-1 {
+		if again.Sequence == st.Sequence && again.CatalogSHA256 == st.CatalogSHA256 && again.FetchedAt.Equal(st.FetchedAt) {
 			break
+		}
+		if try == snapshotTries-1 {
+			return Listing{}, fail(CodeListingChanging, nil, "the catalog was replaced during each of %d reads", snapshotTries)
 		}
 	}
 	out := Listing{Apps: []ListedApp{}, Status: StatusStale}

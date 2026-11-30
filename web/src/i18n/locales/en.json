@@ -976,6 +976,7 @@
     "update_running": "An update is running now. This page follows it.",
     "gallery_off": "This server has no app gallery configured.",
     "gallery_refresh_running": "The gallery is being refreshed already. Try again in a moment.",
+    "gallery_listing_changing": "The gallery was being replaced while it was read. Try again in a moment.",
     "gallery_unreachable": "The gallery could not be reached or read. The apps already stored stay.",
     "gallery_signature_invalid": "The gallery's catalog is not signed by a key this server trusts, so it was refused.",
     "gallery_catalog_invalid": "The gallery's catalog is not in the format this server reads, so it was refused.",

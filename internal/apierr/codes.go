@@ -394,6 +394,7 @@ const (
 
 	CodeGalleryOff              Code = "gallery_off"
 	CodeGalleryRefreshRunning   Code = "gallery_refresh_running"
+	CodeGalleryListingChanging  Code = "gallery_listing_changing"
 	CodeGalleryUnreachable      Code = "gallery_unreachable"
 	CodeGallerySignatureInvalid Code = "gallery_signature_invalid"
 	CodeGalleryCatalogInvalid   Code = "gallery_catalog_invalid"
