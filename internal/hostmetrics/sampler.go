@@ -84,7 +84,7 @@ type Sampler struct {
 
 func New(o Options) *Sampler {
 	s := &Sampler{dir: o.Dir, read: o.Read, disk: o.Disk, now: o.Now, ticker: o.Ticker,
-		interval: cmp.Or(o.Interval, DefaultInterval), idle: cmp.Or(o.Idle, DefaultIdle), capacity: cmp.Or(o.Capacity, DefaultCapacity)}
+		interval: cmp.Or(max(o.Interval, 0), DefaultInterval), idle: cmp.Or(max(o.Idle, 0), DefaultIdle), capacity: cmp.Or(max(o.Capacity, 0), DefaultCapacity)}
 	if s.read == nil {
 		s.read = systemReading
 	}
@@ -152,7 +152,7 @@ func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
 	s.mu.Unlock()
 	now := s.now()
 	out.History = recent(history, now.Add(-HistoryWindow))
-	if n := len(history); lastOK && n > 0 && now.Sub(history[n-1].At) <= staleIntervals*s.interval {
+	if n := len(history); lastOK && n > 0 && now.Sub(history[n-1].At) < staleIntervals*s.interval {
 		out.Latest, out.HasLatest = history[n-1], true
 	}
 	if !out.HasLatest && !out.HasDisk {
@@ -204,8 +204,12 @@ func (s *Sampler) run(ctx context.Context) {
 	tick, stopTicker := s.ticker(s.interval)
 	defer func() {
 		s.mu.Lock()
-		s.running = false
-		s.mu.Unlock()
+		defer s.mu.Unlock()
+		s.running = ctx.Err() == nil && !s.unsupported && s.now().Sub(s.lastRead) < s.idle
+		if s.running {
+			s.wg.Add(1)
+			go s.run(ctx)
+		}
 	}()
 	defer stopTicker()
 	for {
@@ -287,7 +291,7 @@ func (s *Sampler) appendLocked(at time.Time, r Reading) {
 	if over := len(s.ring) - s.capacity; over > 0 {
 		s.ring = append([]Sample(nil), s.ring[over:]...)
 	}
-	s.ring = recent(s.ring, at.Add(-HistoryWindow))
+	s.ring = recent(s.ring, s.now().Add(-HistoryWindow))
 }
 
 type flight[T any] struct {

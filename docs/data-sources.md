@@ -147,8 +147,7 @@ It starts at the first read after the server starts, stops after 15 minutes with
 its samples then, so an install that never uses it does nothing. CPU and network rates come from the
 difference between two samples; a counter that went backwards is skipped. The first read after a
 rest has no CPU or network yet. A reading is given as the current one only when the latest read succeeded and is
-less than three intervals old, and the series hold nothing older than an hour, checked when a sample
-is stored and again after the disk read that a request waits for. Each read belongs to a generation
+strictly less than three intervals old (a sample exactly three old is not current), and the series hold nothing older than an hour, checked against the clock at the moment a sample is stored (however long its read took) and again after the disk read that a request waits for. A loop that rests while a request arrives is replaced by that request's own wake-up, so one request is enough to keep sampling. A non-positive interval, idle time or capacity means the default. Each read belongs to a generation
 that a rest or a wake-up starts anew: a read that began in an earlier generation is dropped, so it
 can't put a pre-rest sample into the new history or give the next tick a baseline across the gap. The reads
 of `/proc` and of the disk run outside the sampler's lock, one at a time, and a request waits for

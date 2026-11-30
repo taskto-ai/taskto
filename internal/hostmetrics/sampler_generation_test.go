@@ -203,12 +203,83 @@ func TestALoopThatRestsDoesNotLetItsExitStopTheLoopOfARead(t *testing.T) {
 	f.advance(DefaultIdle)
 	f.tick <- f.clock()
 	<-exiting
-	waitFor(t, "the loop to rest", func() bool { return !s.Active() })
+	waitFor(t, "the replacement loop", func() bool { return loops.Load() == 2 && s.Active() })
+	time.Sleep(50 * time.Millisecond)
+	if n := loops.Load(); n != 2 || !s.Active() {
+		t.Fatalf("%d loops were started, active %v, want 2 and active: the one read during the exit must leave a single running replacement", n, s.Active())
+	}
+	reads := f.readCount()
+	f.fire(t, 1)
+	if f.readCount() <= reads {
+		t.Fatal("periodic sampling did not continue after the one request that woke the sampler during the loop's exit")
+	}
+}
+
+func TestNonPositiveOptionsUseTheDefaultsAndNeverPanic(t *testing.T) {
+	for _, v := range []int{0, -1} {
+		f := newFakes()
+		s := New(Options{Dir: "/data", Read: f.read, Now: f.clock, Disk: func(string) (Disk, error) { return Disk{}, nil },
+			Ticker:   func(time.Duration) (<-chan time.Time, func()) { return f.tick, func() {} },
+			Interval: time.Duration(v), Idle: time.Duration(v), Capacity: v})
+		if s.interval != DefaultInterval || s.idle != DefaultIdle || s.capacity != DefaultCapacity {
+			t.Fatalf("option %d: interval %v, idle %v, capacity %d", v, s.interval, s.idle, s.capacity)
+		}
+		stop := s.Start(context.Background())
+		if _, err := s.Snapshot(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		f.fire(t, 1)
+		snap, err := s.Snapshot(context.Background())
+		if err != nil || len(snap.History) != 2 {
+			t.Fatalf("option %d: history %+v, error %v", v, snap.History, err)
+		}
+		stop()
+	}
+}
+
+func TestAReadThatStalledPastTheWindowStoresNothingExpired(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakes()
+		s := f.sampler(240)
+		s.idle = 24 * time.Hour
+		defer s.Start(t.Context())()
+		if _, err := s.Snapshot(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		release := f.stall()
+		defer release()
+		f.advance(DefaultInterval)
+		f.tick <- f.clock()
+		synctest.Wait()
+		f.advance(HistoryWindow + 4*time.Minute)
+		release()
+		synctest.Wait()
+		s.mu.Lock()
+		stored := append([]Sample(nil), s.ring...)
+		s.mu.Unlock()
+		if len(stored) != 0 {
+			t.Fatalf("the ring holds %d samples older than the window: %+v", len(stored), stored)
+		}
+	})
+}
+
+func TestASampleIsCurrentOnlyWhileStrictlyYoungerThanThreeIntervals(t *testing.T) {
+	f := newFakes()
+	s := f.sampler(10)
+	defer s.Start(context.Background())()
 	if _, err := s.Snapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
-	if n := loops.Load(); n != 2 {
-		t.Fatalf("%d loops were started, want 2: a read during the exit of one started a replacement that the exit then marked as stopped", n)
+	limit := staleIntervals * s.interval
+	f.advance(limit - time.Nanosecond)
+	for _, c := range []struct {
+		step    time.Duration
+		current bool
+	}{{0, true}, {time.Nanosecond, false}, {time.Nanosecond, false}} {
+		f.advance(c.step)
+		snap, err := s.Snapshot(context.Background())
+		if err != nil || snap.HasLatest != c.current {
+			t.Fatalf("a sample %v old: current %v, want %v, error %v", limit-time.Nanosecond+c.step, snap.HasLatest, c.current, err)
+		}
 	}
 }
