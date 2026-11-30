@@ -92,6 +92,13 @@ func oauthEndpointsOwned(p OAuthProvider, settings map[string]string) bool {
 	return true
 }
 
+func clientChanged(p OAuthProvider, old, now map[string]string, secrets map[string]string) bool {
+	if _, set := secrets[SecretClientSecret]; set {
+		return true
+	}
+	return old[SettingClientID] != now[SettingClientID] || !slices.Equal(p.Hosts(old), p.Hosts(now))
+}
+
 func Providers() []Provider { return slices.Clone(registry) }
 
 func Lookup(id string) Provider {

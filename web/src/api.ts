@@ -353,7 +353,25 @@ export type AppDraft = DefinitionNeeds & {
   actions?: Record<string, { kind: AppActionKind; effects?: DraftEffect[] }>
   integrations?: Record<string, { kind: string }>
   data_sources?: Record<string, { kind: string; read: string[] | null }>
+  schedules?: Record<string, DraftSchedule>
 }
+
+export type ScheduleCalendar = { days?: string[]; at?: string; every_minutes?: number; time_zone: string }
+
+export type DraftSchedule = { action: string; calendar: ScheduleCalendar }
+
+export type AppSchedule = {
+  name: string
+  action: string
+  calendar: ScheduleCalendar
+  runner?: RecordAuthor
+  next_run_at?: string
+  last_run_at?: string
+  paused_at?: string
+  last_error?: string
+}
+
+export type AppSchedules = { schedules: AppSchedule[] }
 
 export type DraftEffect = {
   kind: EffectKind
