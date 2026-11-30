@@ -1736,8 +1736,11 @@ No session, no CSRF (a read): the one route a person with no account calls. `{"k
 "title", "content", "updated_at"}`, with `Cache-Control: no-store`, `X-Robots-Tag: noindex,
 nofollow` and `Referrer-Policy: no-referrer`, and never a cookie. Every case in which the link
 doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
-publisher gone) is the same `404 publication_not_found`. `429 publication_rate_limited` (120 reads
-a minute per client address, unknown tokens included) carries `Retry-After`. The page the web app
+publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
+publication_rate_limited` (120 reads a minute per client address, unknown tokens included, and 120
+per token whoever asks) carries `Retry-After`. **The one write of this `GET`:** a successful read
+adds one to the publication's view count, in a separate statement that may fail without failing
+the read; no other state changes. The page the web app
 serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ## Audit log

@@ -17,6 +17,10 @@ the publishing of app forms come after.
   the page until someone writes to `POST …/publications/{id}/update`, which copies the text again
   under the same link. A draft, or a secret pasted into the document after publishing, is not
   public by itself, and a space admin removing the document's old versions cannot break a link.
+- **The link lives while its document does.** Deleting the document, or moving it to another
+  path, ends its link: the page answers as if it had never existed. (Owner's decision,
+  2026-11-29.) The link belongs to the document at the path it was published from, so a new
+  document written at that same path brings the old link back, with the copy it held.
 - **Only that text.** The public page is read from the `publications` and
   `publication_snapshots` tables and nothing else: not the space's files or history, not another
   document, not the space's name, not who wrote it. Its reply is the kind, the title, the text and
@@ -58,6 +62,14 @@ answers only when all of these hold:
 3. The workspace's switch is `on`.
 4. The person who published it is still an enabled member of the workspace who can read the
    space.
+5. The document still exists at the path it was published from, in that space. The server asks
+   the knowledge base only whether that path is a file in the space's current tree; it never
+   reads the document to answer, and the reply is still the stored snapshot. This is a check at
+   read time, not a withdrawal when the document is deleted or moved, because every way a
+   document can go (the app, an agent, a restore, git outside the server) then ends the link at
+   once, with no hook that a crash or a new code path could miss, and nothing to undo. It is
+   the one step of a read that is not in the database's snapshot: a document deleted a moment
+   after the check is read as it was.
 
 In every other case, and for a token that was never made, is malformed or was withdrawn, the
 answer is the same `404 publication_not_found`. Nothing says which case it was.
@@ -67,7 +79,9 @@ answer is the same `404 publication_not_found`. Nothing says which case it was.
 Withdrawing a link (`DELETE …/publications/{id}`, or an admin's `DELETE
 /api/workspaces/{workspace}/publications/{id}`) sets `revoked_at`, deletes the snapshot and the
 sealed link and keeps the row, so the audit log can still point at it. It takes effect at the
-next read. A document can have one live link at a time; withdrawing it and publishing again makes
+next read. Seeing the link again (`GET …/publications/{id}`) is for the person who published it or a
+workspace admin, and is decided in the same read snapshot that opens the sealed copy, so a person
+demoted a moment before does not get it. A document can have one live link at a time; withdrawing it and publishing again makes
 a new, different token. A space that is archived cannot be written, so its links are withdrawn by
 an admin; they answer `404` while it is archived anyway.
 
@@ -78,8 +92,14 @@ The public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow
 session cookie is answered as one that does not. The page at `/p/<token>` that the web app serves
 has the last two headers too, so a link inside a published document cannot carry the token to
 another site in a `Referer`. Each client address may read 120 times a minute, unknown tokens
-included (`429 publication_rate_limited`, with `Retry-After`). A read also counts a view in a
-separate write that may fail without failing the read.
+included, and each token (by its keyed hash, whoever asks) 120 times a minute
+(`429 publication_rate_limited`, with `Retry-After`). A read also counts a view in a separate
+write that may fail without failing the read.
+
+**The view counter is the one write a public `GET` may make** (owner's decision, 2026-11-29):
+the public page is sessionless, so the count is the only record of whether a link is read. It is
+a single `UPDATE` of `views` after the answer is decided, only for a read that succeeded, and
+nothing else in that `GET` writes.
 
 ## Audit
 

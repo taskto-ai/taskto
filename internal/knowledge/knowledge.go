@@ -334,6 +334,29 @@ func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, 
 	return doc, err
 }
 
+func (s *Store) Exists(_ context.Context, sp access.Space, name string) (bool, error) {
+	if err := checkPath(name); err != nil {
+		return false, err
+	}
+	found := false
+	err := s.read(sp, func(r *repo) error {
+		c, err := r.head()
+		if err != nil {
+			return err
+		}
+		e, err := r.entryAt(c, name)
+		found = err == nil && e.Mode != filemode.Dir
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	})
+	if errors.Is(err, errNoRepo) {
+		err = nil
+	}
+	return found, err
+}
+
 func (s *Store) Put(_ context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
 	if err := s.checkWrite(sp, name, content, by, message); err != nil {
 		return Result{}, err

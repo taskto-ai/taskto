@@ -708,23 +708,64 @@ func TestAccessTokensDoNotPublish(t *testing.T) {
 	}
 }
 
-func TestASnapshotOutlivesItsDocument(t *testing.T) {
+func (s *stack) version(cookie string, ws, space int64, name string) any {
+	s.t.Helper()
+	code, doc := s.browser(cookie, http.MethodGet, s.docs(ws, space)+"/"+name, nil)
+	if code != http.StatusOK {
+		s.t.Fatalf("read %s = %d %v", name, code, doc)
+	}
+	return doc["version"]
+}
+
+func (s *stack) wantSameAnswerAsAnUnknownLink(token string) {
+	s.t.Helper()
+	unknown := s.read("never-made-" + token[:10])
+	got := s.read(token)
+	if got.Code != http.StatusNotFound || got.Code != unknown.Code || got.Body.String() != unknown.Body.String() {
+		s.t.Errorf("the link answers %d %s, an unknown one %d %s", got.Code, got.Body, unknown.Code, unknown.Body)
+	}
+}
+
+func TestDeletingTheDocumentEndsItsLink(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
 	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
-	code, doc := s.browser(s.bob.cookie, http.MethodGet, s.docs(s.one, s.team)+"/a.md", nil)
-	if code != http.StatusOK {
-		t.Fatalf("read = %d", code)
-	}
-	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.docs(s.one, s.team)+"/a.md?base_version="+fmt.Sprint(doc["version"]), nil); code >= 300 {
+	base := fmt.Sprint(s.version(s.bob.cookie, s.one, s.team, "a.md"))
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.docs(s.one, s.team)+"/a.md?base_version="+base, nil); code >= 300 {
 		t.Fatalf("delete = %d %v", code, body)
 	}
-	if got := s.content(p.token); got != "text" {
-		t.Fatalf("after the document was deleted: %q", got)
-	}
+	s.wantSameAnswerAsAnUnknownLink(p.token)
 	s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "doc_not_found")
-	if got := s.content(p.token); got != "text" {
-		t.Fatalf("after a failed update: %q", got)
+	s.wantSameAnswerAsAnUnknownLink(p.token)
+	if n := s.scalar(`SELECT views FROM publications WHERE id = ?`, p.id); n != 0 {
+		t.Errorf("a link that answered 404 counted %d views", n)
+	}
+}
+
+func TestMovingTheDocumentEndsItsLink(t *testing.T) {
+	for name, to := range map[string]string{"renamed": "b.md", "into a folder": "archive/a.md"} {
+		t.Run(name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			if code, body := s.browser(s.bob.cookie, http.MethodPatch, s.docs(s.one, s.team)+"/a.md", map[string]any{"to": to, "base_version": s.version(s.bob.cookie, s.one, s.team, "a.md")}); code != http.StatusOK {
+				t.Fatalf("move = %d %v", code, body)
+			}
+			s.wantSameAnswerAsAnUnknownLink(p.token)
+		})
+	}
+}
+
+func TestRemovingOldVersionsDoesNotEndTheLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "second")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	if code, body := s.browser(s.alice.cookie, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/spaces/%d/history/a.md", s.one, s.team), nil); code >= 300 {
+		t.Fatalf("remove old versions = %d %v", code, body)
+	}
+	if got := s.content(p.token); got != "second" {
+		t.Fatalf("after the old versions were removed: %q", got)
 	}
 }
 
@@ -782,5 +823,106 @@ func TestAnAdminDemotedAfterAdmissionCannotChangeTheWorkspaceSwitch(t *testing.T
 	}
 	if s.auditCount("workspace_updated") != events {
 		t.Fatal("a refused change recorded an event")
+	}
+}
+
+func TestNoWorkspaceStartsWithPublicLinksOn(t *testing.T) {
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newStackWith(t, func(o *Options) {
+		o.Auth.Key = key
+		o.Auth.PublicURL = publicOrigin
+	})
+	if n := s.scalar(`SELECT count(*) FROM workspaces WHERE public_links <> 'off'`); n != 0 {
+		t.Fatalf("%d workspaces start with public links on", n)
+	}
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	code, body := s.publish(s.bob.cookie, s.one, s.team, "a.md")
+	if code != http.StatusForbidden || body["code"] != "publication_public_off" {
+		t.Fatalf("publish in a workspace nobody switched on = %d %v", code, body)
+	}
+}
+
+func TestATokenLongerThanAnyMadeIsRefusedWithoutALookup(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	looked := false
+	look := func() { looked = true }
+	s.hooks.BeforeQuery("FROM publications p", look)
+	s.gone("not-made-but-short")
+	if !looked {
+		t.Fatal("a short unknown token was not looked up, so this test can't see a lookup")
+	}
+	looked = false
+	s.hooks.BeforeQuery("FROM publications p", look)
+	s.gone(strings.Repeat("a", 65))
+	if looked {
+		t.Fatal("a token longer than any made was looked up")
+	}
+}
+
+func TestThePublicReadIsLimitedPerTokenWhoeverAsks(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	from := func(i int) func(*http.Request) {
+		return func(r *http.Request) { r.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", i+1) }
+	}
+	for i := range 120 {
+		if rec := s.read(p.token, from(i)); rec.Code != http.StatusOK {
+			t.Fatalf("read %d = %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	rec := s.read(p.token, from(120))
+	if rec.Code != http.StatusTooManyRequests || decode(rec)["code"] != "publication_rate_limited" || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("the 121st read of one token from another address = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.read("another-token", from(121)); rec.Code != http.StatusNotFound {
+		t.Fatalf("another token from a new address = %d", rec.Code)
+	}
+}
+
+func TestAnAdminDemotedAfterAdmissionDoesNotGetTheSealedLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.hooks.BeforeBegin(s.once(func() { s.demote(s.alice.id) }))
+	code, body := s.browser(s.alice.cookie, http.MethodGet, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil)
+	if code < 400 || strings.Contains(fmt.Sprint(body), p.token) {
+		t.Fatalf("an admin demoted just before the secret was read got %d %v", code, body)
+	}
+}
+
+func TestARefusedRequestNeverReachesThePublishingService(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')`, s.team, s.carol.id)
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+	all := fmt.Sprintf("/api/workspaces/%d", s.one)
+
+	for name, tc := range map[string]struct {
+		cookie, method, path string
+		body                 any
+		code                 string
+	}{
+		"a viewer publishing":    {s.carol.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "a.md"}, "space_read_only"},
+		"a viewer reading it":    {s.carol.cookie, http.MethodGet, one, nil, "space_read_only"},
+		"a viewer updating":      {s.carol.cookie, http.MethodPost, one + "/update", nil, "space_read_only"},
+		"a viewer withdrawing":   {s.carol.cookie, http.MethodDelete, one, nil, "space_read_only"},
+		"a member listing all":   {s.bob.cookie, http.MethodGet, all + "/publications", nil, "admin_only"},
+		"a member withdrawing":   {s.bob.cookie, http.MethodDelete, all + "/publications/" + fmt.Sprint(p.id), nil, "admin_only"},
+		"a member of the switch": {s.bob.cookie, http.MethodPatch, all, map[string]any{"public_links": "off"}, "admin_only"},
+	} {
+		ran := false
+		s.hooks.BeforeBegin(func() { ran = true })
+		s.refused(tc.cookie, tc.method, tc.path, tc.body, http.StatusForbidden, tc.code)
+		if ran {
+			t.Errorf("%s: a transaction began, so the request got past admission", name)
+		}
+	}
+	if s.content(p.token) != "text" || s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND public_links = 'on'`, s.one) != 1 {
+		t.Fatal("a refused request changed something")
 	}
 }

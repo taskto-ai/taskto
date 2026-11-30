@@ -52,14 +52,29 @@ func client(r *http.Request) string {
 	return host
 }
 
+func validToken(token string) bool { return token != "" && len(token) <= maxTokenLength }
+
+func tooManyReads(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(max(1, int((wait+time.Second-1)/time.Second))))
+	apierr.Write(w, http.StatusTooManyRequests, apierr.CodePublicationRateLimited, "too many requests")
+}
+
 func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 	harden(w)
 	if ok, wait := s.reads.Take(client(r)); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(max(1, int((wait+time.Second-1)/time.Second))))
-		apierr.Write(w, http.StatusTooManyRequests, apierr.CodePublicationRateLimited, "too many requests")
+		tooManyReads(w, wait)
 		return
 	}
-	page, id, err := s.Page(r.Context(), r.PathValue("token"))
+	token := r.PathValue("token")
+	if !validToken(token) {
+		apierr.WriteError(w, ErrNotFound)
+		return
+	}
+	if ok, wait := s.tokenReads.Take(s.hash(token)); !ok {
+		tooManyReads(w, wait)
+		return
+	}
+	page, id, err := s.Page(r.Context(), token)
 	if errors.Is(err, ErrNotFound) {
 		apierr.WriteError(w, ErrNotFound)
 		return
@@ -78,20 +93,22 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) Page(ctx context.Context, token string) (page PublicPage, id int64, err error) {
-	if token == "" || len(token) > maxTokenLength {
+	if !validToken(token) {
 		return PublicPage{}, 0, ErrNotFound
 	}
+	var source access.Space
+	var subject string
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		var space, generation, workspace int64
 		var creator *int64
 		var publicLinks, accessMode string
 		row := tx.QueryRowContext(ctx, `
-			SELECT p.id, p.space_id, p.space_generation, p.workspace_id, p.created_by, p.kind, p.title, p.access, w.public_links, n.content, n.taken_at
+			SELECT p.id, p.space_id, p.space_generation, p.workspace_id, p.created_by, p.kind, p.subject, p.title, p.access, w.public_links, n.content, n.taken_at
 			FROM publications p
 			JOIN publication_snapshots n ON n.publication_id = p.id
 			JOIN workspaces w ON w.id = p.workspace_id
 			WHERE p.token_hash = ? AND p.revoked_at IS NULL`, s.hash(token))
-		switch err := row.Scan(&id, &space, &generation, &workspace, &creator, &page.Kind, &page.Title, &accessMode, &publicLinks, &page.Content, &page.UpdatedAt); {
+		switch err := row.Scan(&id, &space, &generation, &workspace, &creator, &page.Kind, &subject, &page.Title, &accessMode, &publicLinks, &page.Content, &page.UpdatedAt); {
 		case errors.Is(err, sql.ErrNoRows):
 			return ErrNotFound
 		case err != nil:
@@ -109,8 +126,16 @@ func (s *Service) Page(ctx context.Context, token string) (page PublicPage, id i
 		case sp.Generation != generation || sp.WorkspaceID != workspace || sp.ArchivedAt != nil:
 			return ErrNotFound
 		}
+		source = sp
 		return nil
 	})
+	if err != nil {
+		return PublicPage{}, 0, err
+	}
+	there, err := s.docs.Exists(ctx, source, subject)
+	if errors.Is(err, access.ErrNotFound) || (err == nil && !there) {
+		return PublicPage{}, 0, ErrNotFound
+	}
 	if err != nil {
 		return PublicPage{}, 0, err
 	}

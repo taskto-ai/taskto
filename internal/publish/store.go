@@ -31,6 +31,7 @@ const (
 	MaxSubject  = 1024
 
 	publicReads  = 120
+	tokenReads   = 120
 	tokenBytes   = 32
 	tokenPurpose = "publication token"
 )
@@ -89,17 +90,18 @@ type PublishRequest struct {
 }
 
 type Service struct {
-	db        *sql.DB
-	spaces    *access.Checker
-	docs      *knowledge.Store
-	key       *serverkey.Key
-	publicURL string
-	reads     *ratelimit.Limiter
+	db         *sql.DB
+	spaces     *access.Checker
+	docs       *knowledge.Store
+	key        *serverkey.Key
+	publicURL  string
+	reads      *ratelimit.Limiter
+	tokenReads *ratelimit.Limiter
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
 	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL,
-		reads: ratelimit.New(publicReads, time.Minute, time.Now)}
+		reads: ratelimit.New(publicReads, time.Minute, time.Now), tokenReads: ratelimit.New(tokenReads, time.Minute, time.Now)}
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by, created_at, updated_at, views`
@@ -335,29 +337,40 @@ func (s *Service) RevokeAny(ctx context.Context, actor, workspace, id int64) err
 
 const sharedLive = `EXISTS (SELECT 1 FROM spaces s WHERE s.id = publications.space_id AND s.generation = publications.space_generation AND s.kind = 'shared')`
 
-func (s *Service) Detail(ctx context.Context, actor int64, admin bool, sp access.Space, id int64) (PublicationCreated, error) {
-	var hash string
-	var sealed []byte
-	p, err := scan(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM publications
-		WHERE id = ? AND workspace_id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`,
-		id, sp.WorkspaceID, sp.ID, sp.Generation))
-	if errors.Is(err, sql.ErrNoRows) {
-		return PublicationCreated{}, ErrNotFound
-	}
-	if err != nil {
-		return PublicationCreated{}, err
-	}
-	if (p.CreatedBy == nil || *p.CreatedBy != actor) && !admin {
-		return PublicationCreated{}, ErrNotFound
-	}
-	if err := s.db.QueryRowContext(ctx, `SELECT token_hash, token_sealed FROM publications WHERE id = ?`, id).Scan(&hash, &sealed); err != nil {
-		return PublicationCreated{}, err
-	}
-	token, err := s.key.Open(sealed, []byte(hash))
-	if err != nil {
-		return PublicationCreated{}, err
-	}
-	return PublicationCreated{Publication: p, URL: s.link(string(token))}, nil
+func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id int64) (created PublicationCreated, err error) {
+	err = s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
+			return err
+		}
+		p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM publications
+			WHERE id = ? AND workspace_id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`,
+			id, sp.WorkspaceID, sp.ID, sp.Generation))
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if p.CreatedBy == nil || *p.CreatedBy != actor {
+			if role, member, err := auth.MemberRole(ctx, tx, sp.WorkspaceID, actor); err != nil {
+				return err
+			} else if !member || role != auth.RoleAdmin {
+				return ErrNotFound
+			}
+		}
+		var hash string
+		var sealed []byte
+		if err := tx.QueryRowContext(ctx, `SELECT token_hash, token_sealed FROM publications WHERE id = ?`, id).Scan(&hash, &sealed); err != nil {
+			return err
+		}
+		token, err := s.key.Open(sealed, []byte(hash))
+		if err != nil {
+			return err
+		}
+		created = PublicationCreated{Publication: p, URL: s.link(string(token))}
+		return nil
+	})
+	return created, err
 }
 
 func (s *Service) collect(ctx context.Context, query string, args ...any) ([]Publication, error) {

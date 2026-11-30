@@ -60,8 +60,7 @@ func (s *Service) handlePublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleDetail(w http.ResponseWriter, r *http.Request) {
-	m, _ := auth.MembershipFrom(r.Context())
-	got, err := s.Detail(r.Context(), caller(r), m.Role == auth.RoleAdmin, spaceOf(r), publicationID(r))
+	got, err := s.Detail(r.Context(), caller(r), spaceOf(r), publicationID(r))
 	reply(w, r, http.StatusOK, got, err)
 }
 
