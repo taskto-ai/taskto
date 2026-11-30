@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -187,10 +188,13 @@ func RemovalLog(db *sql.DB) func(sp access.Space, path string) error {
 		res, err := db.ExecContext(context.Background(), `INSERT INTO document_removals (space_id, space_generation, path)
 			SELECT id, generation, ? FROM spaces WHERE id = ? AND workspace_id = ? AND (? = 0 OR generation = ?)`,
 			path, sp.ID, sp.WorkspaceID, sp.Generation, sp.Generation)
-		if n, _ := res.RowsAffected(); err == nil && n != 1 {
-			err = knowledge.ErrSpaceRemoved
+		if err != nil {
+			return err
 		}
-		return err
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return cmp.Or(err, knowledge.ErrSpaceRemoved)
+		}
+		return nil
 	}
 }
 
