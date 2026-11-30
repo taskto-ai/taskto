@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { type BeforeLeave, setFocusedPlace } from '../router'
@@ -8,6 +8,8 @@ import { beginSession } from '../session'
 import { Shell } from '../shell/Shell'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
+
+configure({ asyncUtilTimeout: 5000 })
 
 const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
 

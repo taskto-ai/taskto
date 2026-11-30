@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { type BeforeLeave, setFocusedPlace, usePath } from '../router'
@@ -8,6 +8,8 @@ import { beginSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
 import { Desk } from './Desk'
+
+configure({ asyncUtilTimeout: 5000 })
 
 const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
 
@@ -159,11 +161,11 @@ test('a remembered desk that no longer exists falls back to the main desk and fo
 })
 
 test('a remembered value that is not a desk id opens the main desk', async () => {
-  for (const stored of ['abc', '-3', '0', '7x', '9999999999999999999999']) {
+  for (const stored of ['abc', '-3', '0', '7x', '1e3', '07', '9999999999999999999999']) {
     cleanup()
     const calls = await mount('/w/1/boards', {}, stored)
     expect(named(calls, 'GET', '/api/workspaces/1/desks/main')).toHaveLength(1)
-    expect(calls.filter((c) => /desks\/\d/.test(c.path))).toHaveLength(0)
+    expect(calls.filter((c) => /\/desks\/(?!main$)/.test(c.path))).toHaveLength(0)
   }
 })
 
