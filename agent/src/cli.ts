@@ -155,25 +155,10 @@ function keptChange(value: unknown): CliChange | undefined {
   return out
 }
 
-function changeIdentity(c: CliChange): string {
-  switch (c.kind) {
-    case 'doc':
-      return `doc:${c.space}:${c.path}`
-    case 'card':
-      return `card:${c.space}:${c.board}:${c.card}`
-    case 'board':
-      return `board:${c.space}:${c.board}`
-    case 'app':
-      return `app:${c.space}:${c.app}`
-    default:
-      return `record:${c.space}:${c.app}:${c.record}`
-  }
-}
-
 export class Helps {
   private help?: Help
   private apps = new Map<string, SavedApp>()
-  private changeByKey = new Map<string, CliChange>()
+  private mutations: CliChange[] = []
   see(tool: NonNullable<CliEvent['tool']>): void {
     const { saved } = tool
     if (
@@ -186,7 +171,10 @@ export class Helps {
       this.apps.set(tool.id ?? `${this.apps.size}`, { space: saved.space, app: saved.app })
     }
     const changed = keptChange(tool.changed)
-    if (changed) this.changeByKey.set(changeIdentity(changed), changed)
+    if (changed) {
+      if (this.mutations.length === MAX_CHANGES) this.mutations.shift()
+      this.mutations.push(changed)
+    }
     if (tool.status !== 'in_progress') return
     this.help = helpOf(tool) ?? this.help
   }
@@ -197,7 +185,7 @@ export class Helps {
     return [...this.apps.values()]
   }
   changes(): CliChange[] {
-    return [...this.changeByKey.values()]
+    return [...this.mutations]
   }
 }
 
@@ -690,7 +678,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           try {
             connected = await waitForLogin(access.capability, cli, signal)
           } catch (error) {
-            if (error instanceof HttpRefusal) return result(error.message, rec.text(), true)
+            if (error instanceof HttpRefusal)
+              return result(error.message, rec.text(), true, helps.latest(), helps.savedApps(), helps.changes())
             throw error
           }
           if (!connected) {
@@ -698,6 +687,9 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               `${PRODUCT[cli]} wasn't signed in again within a day: sign in, then send your message again`,
               rec.text(),
               true,
+              helps.latest(),
+              helps.savedApps(),
+              helps.changes(),
             )
           }
           api.output(`✓ ${PRODUCT[cli]} is signed in again: continuing.\n`)

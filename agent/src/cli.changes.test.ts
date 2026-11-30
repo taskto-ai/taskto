@@ -27,7 +27,7 @@ describe('what a CLI turn changed in taskto', () => {
     expect(JSON.stringify(kept)).not.toContain('secret')
   })
 
-  it('keeps the last change of each thing, caps the list at 50, and omits an empty list', () => {
+  it('retains ordered mutations, caps the list at 50, and omits an empty list', () => {
     const helps = new Helps()
     for (let i = 0; i < MAX_CHANGES + 1; i++) {
       helps.see({ name: 'write', status: 'completed', changed: doc(`n${i}.md`) })
@@ -36,7 +36,8 @@ describe('what a CLI turn changed in taskto', () => {
     const changes = (result('ok', '', false, undefined, [], helps.changes()).details as { changes: CliChange[] })
       .changes
     expect(changes).toHaveLength(MAX_CHANGES)
-    expect(changes[0]).toEqual(doc('n1.md'))
+    expect(changes[0]).toEqual(doc('n2.md'))
+    expect(changes.at(-2)).toEqual(doc('n50.md'))
     expect(changes.at(-1)).toEqual(doc('n50.md', 'edited'))
     const empty = result('ok', 'hi', false, { reason: 'other', message: 'look' }, [{ space: 1, app: 2 }])
     expect(empty.details).toEqual({
