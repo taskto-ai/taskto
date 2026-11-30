@@ -66,7 +66,7 @@ function surface(rows: unknown[] = items, board: Record<string, unknown> = {}, f
 function app(
   messages: unknown[],
   sent: ActionPayload[] = [],
-  act: (action: ActionPayload) => Promise<unknown> = async () => [],
+  act: (action: ActionPayload) => Promise<unknown[]> = async () => [],
 ) {
   return (
     <AppView
