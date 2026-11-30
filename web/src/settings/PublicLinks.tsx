@@ -26,7 +26,7 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
         <Switch
           label={t('settings.general.publicLinks.label')}
           checked={state.data.public_links === 'on'}
-          disabled={action.busy || state.loading}
+          disabled={action.busy}
           onChange={(e) => set(e.target.checked)}
         />
       )}

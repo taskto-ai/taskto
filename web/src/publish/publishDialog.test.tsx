@@ -68,6 +68,13 @@ test('an unpublished document is published under the typed title, and the link t
   })
 })
 
+test("another document's publication in the same space is not this document's link", async () => {
+  server({ live: [pub({ id: 8, subject: 'notes/other.md', title: 'Other' })] })
+  open()
+  expect(await screen.findByLabelText('Title of the page')).toBeTruthy()
+  expect(screen.queryByLabelText('Link to the published page')).toBeNull()
+})
+
 test('Enter pressed twice with the first answer on its way sends one publication', async () => {
   let release: () => void = () => {}
   const state = { live: [] as Publication[] }
