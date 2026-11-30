@@ -20,15 +20,19 @@ func (s *Service) appSpace(ctx context.Context, c *call, spaceID int64) error {
 
 func (s *Service) appCatalog(_ context.Context, _ *call, args json.RawMessage) (any, error) {
 	var a struct {
-		Topic string `json:"topic"`
+		Topic json.RawMessage `json:"topic"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	if a.Topic == "" {
+	if a.Topic == nil {
 		return apps.Reference()
 	}
-	topic, ok := apps.ReferenceTopic(a.Topic)
+	var name string
+	if err := json.Unmarshal(a.Topic, &name); err != nil {
+		return nil, invalidf("topic must be one of %s", strings.Join(apps.TopicNames(), ", "))
+	}
+	topic, ok := apps.ReferenceTopic(name)
 	if !ok {
 		return nil, invalidf("topic must be one of %s", strings.Join(apps.TopicNames(), ", "))
 	}

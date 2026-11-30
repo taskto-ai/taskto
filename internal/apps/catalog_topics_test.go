@@ -47,26 +47,33 @@ func TestEveryRuleOfTheCatalogIsReachableThroughAppCatalog(t *testing.T) {
 		}
 		reached[name] = topic.Rules
 	}
-	total := 0
+	found := map[string]int{}
+	texts := map[string]string{}
 	for topic, list := range reached {
 		for _, rule := range list {
-			total++
-			matched := ""
+			if other, ok := texts[rule]; ok {
+				t.Errorf("a rule is given twice, through topics %q and %q: %.60s", other, topic, rule)
+			}
+			texts[rule] = topic
+			var matched []string
 			for prefix, want := range where {
 				if strings.HasPrefix(rule, prefix) {
-					matched = prefix
+					matched = append(matched, prefix)
+					found[prefix]++
 					if want != topic {
 						t.Errorf("%q is reached through topic %q, the table says %q", prefix, topic, want)
 					}
 				}
 			}
-			if matched == "" {
-				t.Errorf("a rule the table doesn't list is reached through topic %q: %.60s", topic, rule)
+			if len(matched) != 1 {
+				t.Errorf("a rule matches %d entries of the table (%v), through topic %q: %.60s", len(matched), matched, topic, rule)
 			}
 		}
 	}
-	if total != len(where) {
-		t.Errorf("the catalog has %d rules and the table lists %d", total, len(where))
+	for prefix := range where {
+		if found[prefix] != 1 {
+			t.Errorf("%q is found %d times across the core and the topics, not once", prefix, found[prefix])
+		}
 	}
 }
 
