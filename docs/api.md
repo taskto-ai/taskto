@@ -3644,8 +3644,14 @@ moves itself). A reminder is made once for each time, however often the job is t
 A person has at most 1,000 jobs waiting or running. A sync of a whole app first cancels the jobs of
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
-starts to. A reminder that still finds the person at the limit is not scheduled until a later change
-of the record, the app, the person's time zone or their access syncs it again. When a person reads a
+starts to. A reminder that still finds the person at the limit is not left alone: the sync starts
+a catch-up job for that person and workspace (one at most, with a pool of its own, so being at the
+limit never keeps it from starting), which every 15 minutes syncs the person's records in that
+workspace again, with every check a sync makes (their access to each record, a disabled account,
+the live release), so a reminder is placed once a slot is free, with no change to its record, and
+never twice. The catch-up stops when nothing is waiting any more, and a reminder whose time has
+passed by then is not sent late. A catch-up of a disabled account does nothing, and enabling the
+account starts it again if reminders still wait. When a person reads a
 reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
 only if the record still has a valid date and the creator may still read the app there.
 
