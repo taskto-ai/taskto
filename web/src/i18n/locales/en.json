@@ -1464,6 +1464,11 @@
         "sent": "Test email sent to {email}. If it doesn't arrive, look in the spam folder, and at the server's mail log.",
         "on": "Set up",
         "offBadge": "Off"
+      },
+      "publicLinks": {
+        "title": "Public links",
+        "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
+        "label": "Allow public links"
       }
     },
     "twoFactor": {
@@ -1620,7 +1625,11 @@
       "offlineDownloads": "Allow offline downloads",
       "offlineHelp": "Members can keep this space’s apps and records on their devices to use without a connection. Turn it off for sensitive data: new downloads are refused, and a device removes its copy the next time it connects.",
       "noneHelp": "Make one above for a team or a project, then add its members.",
-      "manage": "Manage"
+      "manage": "Manage",
+      "publications": "Published pages",
+      "publicationsHelp": "Documents of this space that anyone with the link can read.",
+      "noPublications": "Nothing from this space is published.",
+      "publicationDetail": "{path} · {views} views · updated {date}"
     },
     "sessions": {
       "title": "Active sessions",
@@ -2806,7 +2815,8 @@
       "empty": "This document is empty.",
       "download": "Download",
       "backToResults": "Back to the results",
-      "separator": "/"
+      "separator": "/",
+      "publish": "Publish to a link…"
     },
     "editor": {
       "label": "Edit the document",
@@ -2893,6 +2903,28 @@
     "tree": {
       "count_one": "{count} document",
       "count_other": "{count} documents"
+    }
+  },
+  "publish": {
+    "title": "Publish to a link",
+    "off": "Public links are off, or this server has no public address, so nothing can be published or updated. An admin turns public links on in Settings, under General. Links made earlier don’t work until then.",
+    "snapshot": "Anyone with the link can read a copy of this document as it is now, with no account. Later edits don’t reach the page until you press Update.",
+    "pageTitle": "Title of the page",
+    "publish": "Publish",
+    "live": "Published. The copy was taken {date}.",
+    "link": "Link to the published page",
+    "views": "Views: {count}",
+    "update": "Update to the current text",
+    "withdraw": "Withdraw",
+    "withdrawQuestion": "Withdraw this link?",
+    "withdrawHelp": "The page stops working for everyone who has the link, and the link can’t be brought back. Publishing the document again makes a new link.",
+    "public": {
+      "unavailable": "This page isn’t available",
+      "loading": "Loading the page",
+      "updated": "Updated {date}",
+      "failed": "The page didn’t load",
+      "failedHelp": "Something went wrong while loading it. Try again in a moment.",
+      "footer": "Published with taskto.ai"
     }
   },
   "search": {

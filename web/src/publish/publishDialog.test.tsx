@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Publication } from '../api'
+import { beginSession, endSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import { PublishDialog } from './PublishDialog'
+
+afterEach(() => {
+  cleanup()
+  endSession()
+  vi.unstubAllGlobals()
+})
+
+const BASE = '/api/workspaces/1/spaces/3'
+const LINK = 'https://docs.example.test/p/link-value'
+const pub = (over: Partial<Publication> = {}): Publication => ({
+  id: 7,
+  space_id: 3,
+  kind: 'document',
+  subject: 'notes/plan.md',
+  title: 'Plan',
+  access: 'public',
+  token_hint: 'abcd',
+  created_by: 1,
+  created_at: '2026-11-29T10:00:00Z',
+  updated_at: '2026-11-29T10:00:00Z',
+  views: 4,
+  ...over,
+})
+
+function server(state: { live: Publication[]; enabled?: boolean }, extra: Parameters<typeof fakeFetch>[0] = {}) {
+  return fakeFetch({
+    [`GET ${BASE}/publications`]: () => ({ body: { enabled: state.enabled ?? true, publications: state.live } }),
+    [`GET ${BASE}/publications/7`]: () => ({ body: { publication: pub(), url: LINK } }),
+    [`POST ${BASE}/publications`]: (call) => {
+      const { subject, title } = call.body as { subject: string; title: string }
+      state.live = [pub({ subject, title })]
+      return { status: 201, body: { publication: state.live[0], url: LINK } }
+    },
+    [`POST ${BASE}/publications/7/update`]: () => ({ status: 204 }),
+    [`DELETE ${BASE}/publications/7`]: () => {
+      state.live = []
+      return { status: 204 }
+    },
+    ...extra,
+  })
+}
+
+const open = () => render(<PublishDialog base={BASE} path="notes/plan.md" onClose={() => {}} />)
+const listReads = (calls: { method: string; path: string }[]) =>
+  calls.filter((c) => c.method === 'GET' && c.path === `${BASE}/publications`).length
+
+test('an unpublished document is published under the typed title, and the link the server made is shown', async () => {
+  const calls = server({ live: [] })
+  open()
+  const title = (await screen.findByLabelText('Title of the page')) as HTMLInputElement
+  expect(title.value).toBe('plan.md')
+  fireEvent.change(title, { target: { value: ' The plan ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  const link = (await screen.findByLabelText('Link to the published page')) as HTMLInputElement
+  expect(link.value).toBe(LINK)
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    kind: 'document',
+    subject: 'notes/plan.md',
+    title: 'The plan',
+  })
+})
+
+test('Enter pressed twice with the first answer on its way sends one publication', async () => {
+  let release: () => void = () => {}
+  const state = { live: [] as Publication[] }
+  const calls = server(state, {
+    [`POST ${BASE}/publications`]: () =>
+      new Promise((resolve) => {
+        release = () => {
+          state.live = [pub()]
+          resolve({ status: 201, body: { publication: pub(), url: LINK } })
+        }
+      }),
+  })
+  open()
+  const form = (await screen.findByLabelText('Title of the page')).closest('form') as HTMLFormElement
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+  release()
+  await screen.findByLabelText('Link to the published page')
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})
+
+test('with public links off nothing is published or updated, and a link already made can still be withdrawn', async () => {
+  server({ live: [], enabled: false })
+  const { unmount } = open()
+  await screen.findByText(/Public links are off/)
+  expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true)
+  unmount()
+  server({ live: [pub()], enabled: false })
+  open()
+  await screen.findByLabelText('Link to the published page')
+  expect(screen.getByRole('button', { name: 'Update to the current text' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Withdraw' }).hasAttribute('disabled')).toBe(false)
+})
+
+test('update asks the server for a new copy and shows the time it answers', async () => {
+  const state = { live: [pub()] }
+  const calls = server(state)
+  open()
+  await screen.findByLabelText('Link to the published page')
+  state.live = [pub({ updated_at: '2026-11-30T12:00:00Z' })]
+  fireEvent.click(screen.getByRole('button', { name: 'Update to the current text' }))
+  await waitFor(() => expect(screen.getByText(/Nov 30, 2026/)).toBeTruthy())
+  expect(calls.some((c) => c.method === 'POST' && c.path === `${BASE}/publications/7/update`)).toBe(true)
+})
+
+test('withdrawing asks first; Cancel sends nothing, Withdraw deletes and the dialog shows what the server holds', async () => {
+  const calls = server({ live: [pub()] })
+  open()
+  await screen.findByLabelText('Link to the published page')
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+  const ask = await screen.findByRole('alertdialog')
+  fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }))
+  await screen.findByLabelText('Title of the page')
+  expect(screen.queryByLabelText('Link to the published page')).toBeNull()
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
+
+test('a refusal is shown in words and the dialog reads the server again', async () => {
+  const calls = server(
+    { live: [] },
+    {
+      [`POST ${BASE}/publications`]: () => ({
+        status: 409,
+        body: { error: 'x', code: 'publication_exists' },
+      }),
+    },
+  )
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  expect(await screen.findByText('This document is already published.')).toBeTruthy()
+  await waitFor(() => expect(listReads(calls)).toBe(2))
+  expect(screen.getByText('This document is already published.')).toBeTruthy()
+})
+
+test('an answer that arrives after the dialog was closed starts nothing', async () => {
+  let release: () => void = () => {}
+  const calls = server(
+    { live: [] },
+    {
+      [`POST ${BASE}/publications`]: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: 201, body: { publication: pub(), url: LINK } })
+        }),
+    },
+  )
+  const { unmount } = open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  unmount()
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(listReads(calls)).toBe(1)
+})
+
+test('an answer that arrives after the session ended starts nothing', async () => {
+  beginSession(1)
+  let release: () => void = () => {}
+  const calls = server(
+    { live: [] },
+    {
+      [`POST ${BASE}/publications`]: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: 201, body: { publication: pub(), url: LINK } })
+        }),
+    },
+  )
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  endSession()
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(listReads(calls)).toBe(1)
+})

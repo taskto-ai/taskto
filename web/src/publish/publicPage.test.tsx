@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { fakeFetch } from '../test/fakes'
+import { PublicPageScreen } from './PublicPage'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const PATH = '/api/public/p/token-one'
+const page = (content: string, title = 'Plan') => ({
+  body: { kind: 'document', title, content, updated_at: '2026-11-29T10:00:00Z' },
+})
+
+test('the page is the title and the text the server sent, under the page title, with the footer', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('# Heading\n\nThe plan.') })
+  render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Plan' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeTruthy()
+  expect(screen.getByText('The plan.')).toBeTruthy()
+  expect(screen.getByText('Published with taskto.ai')).toBeTruthy()
+  expect(document.title).toBe('Plan')
+})
+
+test('the request is never cached and carries no credentials', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('Text') })
+  render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Text')
+  const init = vi.mocked(fetch).mock.calls[0][1]
+  expect(init?.cache).toBe('no-store')
+  expect(init?.credentials).toBe('omit')
+  expect(init?.referrerPolicy).toBe('no-referrer')
+  expect(new Headers(init?.headers).has('X-Taskto-Expected-User')).toBe(false)
+})
+
+test('links to other documents are plain text, markup is text, and only the Markdown renderer draws the page', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: page(
+      'See [the other](other.md) and [site](https://example.com/x).\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))',
+    ),
+  })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  await screen.findByText(/See/)
+  const anchors = [...container.querySelectorAll('a')]
+  expect(anchors.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/x'])
+  expect(anchors[0].getAttribute('rel')).toContain('noreferrer')
+  expect(container.querySelector('script')).toBeNull()
+  expect(container.textContent).toContain('<script>alert(1)</script>')
+})
+
+test('a link that is withdrawn or ended says so, with no trace of the text', async () => {
+  fakeFetch({ [`GET ${PATH}`]: { status: 404, body: { error: 'x', code: 'publication_not_found' } } })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'This page isn’t available' })).toBeTruthy()
+  expect(screen.getByText("This link doesn't exist or has been withdrawn.")).toBeTruthy()
+  expect(container.querySelector('article')).toBeNull()
+})
+
+test('a page restored from the back-forward cache asks the server again and shows its new answer, not the old text', async () => {
+  let withdrawn = false
+  fakeFetch({
+    [`GET ${PATH}`]: () =>
+      withdrawn ? { status: 404, body: { code: 'publication_not_found' } } : page('Old secret text'),
+  })
+  render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Old secret text')
+  withdrawn = true
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  })
+  await waitFor(() => expect(screen.queryByText('Old secret text')).toBeNull())
+  expect(await screen.findByRole('heading', { level: 1, name: 'This page isn’t available' })).toBeTruthy()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test('a pageshow that is not from the cache asks nothing', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('Text') })
+  render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Text')
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+  })
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test('too many reads and a failed load can be tried again', async () => {
+  let n = 0
+  fakeFetch({
+    [`GET ${PATH}`]: () => {
+      n += 1
+      return n === 1 ? { status: 429, body: { code: 'publication_rate_limited' } } : page('Back')
+    },
+  })
+  render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByText('Too many requests. Try again in a moment.')).toBeTruthy()
+  act(() => screen.getByRole('button', { name: 'Try again' }).click())
+  expect(await screen.findByText('Back')).toBeTruthy()
+})
+
+test('an answer of an older request never replaces a newer one', async () => {
+  const held: (() => void)[] = []
+  let n = 0
+  fakeFetch({
+    [`GET ${PATH}`]: () => {
+      n += 1
+      const mine = n
+      return new Promise((resolve) => {
+        held.push(() => resolve(page(mine === 1 ? 'First answer' : 'Second answer')))
+      })
+    },
+  })
+  render(<PublicPageScreen token="token-one" />)
+  await waitFor(() => expect(held).toHaveLength(1))
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  })
+  await waitFor(() => expect(held).toHaveLength(2))
+  held[1]()
+  await screen.findByText('Second answer')
+  held[0]()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText('First answer')).toBeNull()
+  expect(screen.getByText('Second answer')).toBeTruthy()
+})

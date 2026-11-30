@@ -1471,6 +1471,11 @@
         "sent": "E-mail de teste enviado para {email}. Se não chegar, olhe a caixa de spam e o log de e-mail do servidor.",
         "on": "Configurado",
         "offBadge": "Desligado"
+      },
+      "publicLinks": {
+        "title": "Links públicos",
+        "help": "Permite que quem pode escrever em um espaço publique um documento em um link que qualquer pessoa lê sem conta. Precisa do endereço público do servidor.",
+        "label": "Permitir links públicos"
       }
     },
     "twoFactor": {
@@ -1628,7 +1633,11 @@
       "offlineDownloads": "Permitir downloads offline",
       "offlineHelp": "Os membros podem manter os apps e registros deste espaço nos próprios dispositivos para usar sem conexão. Desative para dados sensíveis: novos downloads são recusados, e o dispositivo remove a cópia na próxima vez que se conectar.",
       "noneHelp": "Crie um acima para uma equipe ou um projeto e adicione os membros.",
-      "manage": "Gerenciar"
+      "manage": "Gerenciar",
+      "publications": "Páginas publicadas",
+      "publicationsHelp": "Documentos deste espaço que qualquer pessoa com o link pode ler.",
+      "noPublications": "Nada deste espaço está publicado.",
+      "publicationDetail": "{path} · {views} visualizações · atualizado em {date}"
     },
     "sessions": {
       "title": "Sessões ativas",
@@ -2825,7 +2834,8 @@
       "empty": "Este documento está vazio.",
       "download": "Baixar",
       "backToResults": "Voltar aos resultados",
-      "separator": "/"
+      "separator": "/",
+      "publish": "Publicar em um link…"
     },
     "editor": {
       "label": "Editar o documento",
@@ -2915,6 +2925,28 @@
       "count_one": "{count} documento",
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
+    }
+  },
+  "publish": {
+    "title": "Publicar em um link",
+    "off": "Os links públicos estão desativados, ou este servidor não tem endereço público, então nada pode ser publicado nem atualizado. Um administrador ativa os links públicos em Configurações, em Geral. Os links criados antes não funcionam até lá.",
+    "snapshot": "Qualquer pessoa com o link lê, sem conta, uma cópia deste documento como ele está agora. Edições posteriores só chegam à página quando você toca em Atualizar.",
+    "pageTitle": "Título da página",
+    "publish": "Publicar",
+    "live": "Publicado. A cópia foi tirada em {date}.",
+    "link": "Link da página publicada",
+    "views": "Visualizações: {count}",
+    "update": "Atualizar com o texto atual",
+    "withdraw": "Retirar",
+    "withdrawQuestion": "Retirar este link?",
+    "withdrawHelp": "A página deixa de funcionar para todos que têm o link, e o link não pode ser recuperado. Publicar o documento de novo cria um link novo.",
+    "public": {
+      "unavailable": "Esta página não está disponível",
+      "loading": "Carregando a página",
+      "updated": "Atualizado em {date}",
+      "failed": "A página não carregou",
+      "failedHelp": "Algo deu errado ao carregá-la. Tente de novo em instantes.",
+      "footer": "Publicado com taskto.ai"
     }
   },
   "search": {
