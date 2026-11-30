@@ -240,6 +240,7 @@ export type AppsContract = {
   links: AppsContractLink[]
   handlers: AppsContractHandler[]
   fields: AppsContractField[]
+  truncates?: AppsContractTruncate[]
 }
 
 export type AppsContractField = {
@@ -285,6 +286,11 @@ export type AppsContractSet = {
   field: string
   value?: unknown
   from?: string
+}
+
+export type AppsContractTruncate = {
+  field: string
+  max_length: number
 }
 
 export type AppsContractWrite = {

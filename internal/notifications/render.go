@@ -105,10 +105,17 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		return params, Target{Section: "boards", Item: item}, true, nil
 	case KindIntegrationEvent:
 		var name string
-		err := r.s.db.QueryRowContext(ctx, `SELECT i.display_name FROM integration_events e
-			JOIN integrations i ON i.id = e.integration_id
-			JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
-			WHERE e.id = ? AND i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Event, n.ref.Integration, n.workspaceID).Scan(&name)
+		var err error
+		if n.ref.Message != 0 {
+			err = r.s.db.QueryRowContext(ctx, `SELECT i.display_name FROM integrations i
+				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
+				WHERE i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Integration, n.workspaceID).Scan(&name)
+		} else {
+			err = r.s.db.QueryRowContext(ctx, `SELECT i.display_name FROM integration_events e
+				JOIN integrations i ON i.id = e.integration_id
+				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
+				WHERE e.id = ? AND i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Event, n.ref.Integration, n.workspaceID).Scan(&name)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, Target{}, false, nil
 		}

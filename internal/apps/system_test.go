@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -245,6 +246,43 @@ func TestSystemWriteAndRevisionsKeepConflictsWorking(t *testing.T) {
 	}
 	if got := operations(decode[History](t, w.history(w.alice, s, a, id))); got != "4:update 3:update 2:update 1:insert" {
 		t.Fatalf("history = %q", got)
+	}
+}
+
+func TestSystemInsertRecordsTheIntegrationAndNotAPerson(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.editable(w.alice, s)
+	ctx := context.Background()
+	var id int64
+	err := w.e.s.write(ctx, func(tx *sql.Tx) error {
+		var err error
+		id, err = w.e.s.systemInsertTx(ctx, tx, SystemInsertWrite{
+			Actor: testSystem, SpaceID: s.ID, AppID: a.ID, Action: "message.received",
+		}, func(Definition) (map[string]any, []string, error) {
+			return map[string]any{"description": "from outside", "amount": 4.0}, []string{"description", "amount"}, nil
+		})
+		return err
+	})
+	if err != nil || id == 0 {
+		t.Fatal(err)
+	}
+	h := decode[History](t, w.history(w.alice, s, a, id))
+	if len(h.History) != 1 || h.History[0].Operation != "insert" || h.History[0].By == nil || h.History[0].By.System == nil ||
+		*h.History[0].By.System != (SystemAuthor{Kind: "integration", ID: 7}) || h.History[0].By.ID != 0 {
+		t.Fatalf("history = %+v", h.History)
+	}
+	var actor sql.NullInt64
+	var actorSystem, createdSystem string
+	var createdBy sql.NullInt64
+	if err := w.e.db.QueryRow(`SELECT actor, actor_system FROM app_row_history WHERE row_id = ?`, id).Scan(&actor, &actorSystem); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.e.db.QueryRow(`SELECT created_by, created_system FROM app_rows WHERE id = ?`, id).Scan(&createdBy, &createdSystem); err != nil {
+		t.Fatal(err)
+	}
+	if actor.Valid || createdBy.Valid || actorSystem != "integration:7" || createdSystem != "integration:7" {
+		t.Fatalf("actor %v %s, created %v %s", actor, actorSystem, createdBy, createdSystem)
 	}
 }
 
