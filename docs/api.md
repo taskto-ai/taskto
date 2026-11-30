@@ -3745,8 +3745,26 @@ moves itself). A reminder is made once for each time, however often the job is t
 A person has at most 1,000 jobs waiting or running. A sync of a whole app first cancels the jobs of
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
-starts to. A reminder that still finds the person at the limit is not scheduled until a later change
-of the record, the app, the person's time zone or their access syncs it again. When a person reads a
+starts to. A reminder that still finds the person at the limit is not left alone: the sync records
+that the person's app waits and starts a catch-up job for that person and workspace (one at most,
+with a pool of its own, so being at the limit never keeps it from starting), which every 15 minutes
+syncs the records of each waiting app again, with every check a sync makes (their access to each
+record, a disabled account, the live release), so a reminder is placed once a slot is free, with no
+change to its record, and never twice. The catch-up stops when nothing is waiting any more, and a
+reminder whose time has passed by then is not sent late. What waits is kept for each person,
+workspace and app, apart from the job, and that is all a catch-up knows of what is owed: every
+pass reads it again inside the transaction of each app, syncs that app and removes its wait in the
+same transaction only if nothing of it still waits, so a try that fails or runs out of time
+starts again where the waits are, and a wait recorded while a pass runs is never removed by it. A
+catch-up whose claim was taken over (a newer one replaced it) writes nothing. A catch-up serves
+its own workspace's waits first and then those of the person's other workspaces, because the
+person's server jobs can all be taken and the job of a workspace can't be queued; a failure in
+another workspace's wait is logged and never ends the run, so one workspace can't use up the
+others' tries, and a wait that is recorded while the jobs are all taken re-arms the running catch-up,
+so it is read again after the run settles. A catch-up of a disabled account does nothing, however
+late the account was disabled (it checks again in every transaction, so it never cancels or places
+a reminder of a disabled account), and enabling the account starts it again if reminders still
+wait. When a person reads a
 reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
 only if the record still has a valid date and the creator may still read the app there.
 
@@ -4916,7 +4934,10 @@ person's language.
 
 The 32 KiB is the layout's own size: a layout of exactly 32 KiB is accepted, one byte more is
 `desk_invalid` with `too_large`. The request's body, which wraps the layout in `version` and
-`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`. A save by id
+`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`, except where the
+first problem the server reads in it comes before the limit (a complete trailing token such as `"x"`
+followed by whitespace past the limit is `400 invalid_json`; see the order of checks under
+[Named desks](#named-desks), which every desk route follows). A save by id
 answers with the desk its own write stored.
 
 ### Named desks
@@ -4931,11 +4952,16 @@ choice of each device; the server keeps no "current desk". The main desk's id (o
 saved) and `main` are both refused by rename and delete with `400 desk_main`; for those two, every
 other id that is not the caller's desk in this workspace is `404 not_found`. The order route takes
 ids in its body and answers only `desk_order_invalid` for any that are not the caller's own named
-desks. The body is read once, in order, up to its limit, and the first problem decides the answer:
-a fault the reader meets before the limit (a syntax error, a field the route does not know, or
-anything but whitespace after the one value) is `400 invalid_json`, even when the whole body is also
-over its limit; a body whose one value is valid, or still unfinished when the limit is reached, and
-which is over its limit (including by whitespace alone) is `413 request_too_large`. Creating, renaming, deleting and
+desks. The body is read once, in order, up to its limit, and the first problem decides the answer.
+The server reads the one JSON value, then asks for one more token, which must be the end of the
+body. A fault the reader meets before the limit is `400 invalid_json`, even when the whole body is
+also over its limit: a syntax error, a field the route does not know, or a trailing token that the
+reader has read in full and that is not whitespace (for example `{"ids":[]} "x"` or
+`{"ids":[]} {}`, with any amount of whitespace after it). A size error met while the reader is
+still reading is `413 request_too_large`, and it wins over everything that comes later in the body:
+a value that is unfinished when the limit is reached, a trailing string or number that runs past the
+limit before it ends (for example `{"ids":[]}` followed by a quoted string of 4,096 characters,
+which is `413`, not `400`), and whitespace alone after a valid value. Creating, renaming, deleting and
 ordering desks are not audited, and a person's desks go with their membership.
 
 - `POST /api/workspaces/{workspace}/desks`: `{"name": "Acme", "layout": {...}}`. `layout` is

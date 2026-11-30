@@ -74,6 +74,11 @@ the job fails.
   `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en.json` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
 - Wait for what the person would see (`waitFor()`, a `getByText`), never for a fixed time.
+- A click that makes a page navigate again, to the address it is already at, is a navigation
+  `waitForURL` has already seen: it returns at once on the old document, and the next
+  `evaluate` fails with "Execution context was destroyed" when the new one commits. Start
+  waiting for the page's `framenavigated` before the click, then for its `load` after it
+  (`reopenInWindow` in `apps.e2e.mjs`).
 - Check what the server stored through the API (`api(context, …)` uses the browser's own session),
   not only what the screen shows.
 - Keep one scenario to a few seconds: they run on every pull request, and the CI job's budget is

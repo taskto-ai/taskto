@@ -4,22 +4,26 @@
     overflow: hidden;
   }
 
-  .desk-split {
-    display: flex;
+  .desk-grid {
+    display: grid;
     flex: 1 1 0;
-    gap: var(--line-thin);
-    background: var(--color-border);
+    overflow: auto;
+    min-inline-size: 0;
     min-block-size: 0;
-  }
-
-  .desk-split[data-axis="column"] {
-    flex-direction: column;
   }
 
   .desk-cell {
     display: flex;
-    flex-basis: 0;
+    min-inline-size: calc(5.5rem + 2 * var(--space-2));
     min-block-size: 0;
+  }
+
+  .desk-cell[data-after-x="true"] {
+    border-inline-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .desk-cell[data-after-y="true"] {
+    border-block-start: var(--line-thin) solid var(--color-border);
   }
 
   .desk-pane {
@@ -146,6 +150,7 @@
 
   .desk-strip-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 

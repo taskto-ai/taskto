@@ -89,7 +89,7 @@ export function TabStrip({
   onClose: (id: string) => void
   onCloseOthers: (id: string) => void
   onNew: () => void
-  onSplit: () => void
+  onSplit: (axis: 'row' | 'column') => void
 }) {
   const t = useT()
   const { drag } = moves
@@ -195,7 +195,8 @@ export function TabStrip({
       </div>
       <div className="desk-strip-actions">
         <IconButton icon="plus" size="sm" label={t('desk.newTab')} onClick={onNew} />
-        <IconButton icon="boards" size="sm" label={t('desk.split')} onClick={onSplit} />
+        <IconButton icon="boards" size="sm" label={t('desk.splitSide')} onClick={() => onSplit('row')} />
+        <IconButton icon="rows" size="sm" label={t('desk.splitBelow')} onClick={() => onSplit('column')} />
       </div>
     </div>
   )
