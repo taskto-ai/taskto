@@ -692,6 +692,71 @@
       "title": "Tirar {name} do ar?",
       "body": "Ninguém poderá abri-lo até que alguém que possa publicá-lo o restaure. Os registros são mantidos."
     },
+    "dataSources": {
+      "title": "Dados que este app lê",
+      "intro": "Este app lê estes valores, sempre os de quem o abre. Um administrador precisa aprovar exatamente o que está listado antes que ele possa ser publicado, e mudar qualquer coisa exige uma nova aprovação. Para mudar o que ele lê, peça ao agente na conversa.",
+      "slotNamed": "Dados “{slot}”",
+      "reads": "Lê {what} e pode mostrar {values}.",
+      "unavailable": "Indisponível",
+      "waiting": "Um administrador verá este pedido em Configurações, em Aprovações de integrações, em Fontes de dados. A publicação espera a resposta dele.",
+      "openQueue": "Abrir as aprovações para decidir",
+      "scope": {
+        "viewer": "Somente os dados de cada pessoa: quem abre o app vê os seus, nunca os de outra pessoa.",
+        "operator": "Dados do servidor inteiro, mostrados apenas a quem administra este servidor. Qualquer outra pessoa que abrir o app vê isso como indisponível."
+      },
+      "kinds": {
+        "storage_usage": {
+          "name": "o uso de armazenamento e a cota de cada pessoa",
+          "outputs": {
+            "used_bytes": "o armazenamento usado, em bytes",
+            "quota_bytes": "a cota de armazenamento, em bytes (0 significa sem limite)",
+            "used_mb": "o armazenamento usado, em MB",
+            "quota_mb": "a cota de armazenamento, em MB",
+            "used_percent": "a parte da cota que foi usada"
+          }
+        },
+        "conversations": {
+          "name": "as conversas de cada pessoa com o agente",
+          "outputs": {
+            "recent": "as 20 conversas atualizadas mais recentemente que não estão arquivadas, com seus títulos e horários",
+            "count_open": "quantas conversas a pessoa tem que não estão arquivadas",
+            "count_archived": "quantas conversas a pessoa tem que estão arquivadas",
+            "by_day": "as conversas que a pessoa criou em cada dia nos últimos 30 dias"
+          }
+        },
+        "ai_usage": {
+          "name": "o uso que cada pessoa faz do agente e de suas contas de CLI",
+          "outputs": {
+            "tokens_by_day": "os tokens de entrada e de saída que a pessoa usou em cada dia nos últimos 30 dias",
+            "tokens_today": "os tokens que a pessoa usou hoje, de entrada e de saída",
+            "tokens_30_days": "os tokens que a pessoa usou nos últimos 30 dias, de entrada e de saída",
+            "limit_5h_percent": "a parte usada do limite de 5 horas das contas de CLI da pessoa",
+            "limit_week_percent": "a parte usada do limite semanal das contas de CLI da pessoa",
+            "limit_resets_at": "quando os limites perto de acabar são renovados"
+          }
+        },
+        "host_metrics": {
+          "name": "a CPU, a memória, o disco e a rede do servidor na última hora, para quem administra o servidor",
+          "outputs": {
+            "cpu_percent": "a CPU em uso, em porcentagem",
+            "memory_used_bytes": "a memória usada, em bytes",
+            "memory_total_bytes": "a memória total, em bytes",
+            "disk_used_bytes": "o espaço de disco usado, em bytes",
+            "disk_total_bytes": "o espaço de disco total, em bytes",
+            "load_1m": "a carga média no último minuto",
+            "memory_percent": "a parte da memória que está em uso",
+            "disk_percent": "a parte do disco que está em uso",
+            "memory_used_gb": "a memória usada, em GiB",
+            "memory_total_gb": "a memória total, em GiB",
+            "disk_used_gb": "o espaço de disco usado, em GiB",
+            "disk_total_gb": "o espaço de disco total, em GiB",
+            "cpu_last_hour": "a CPU em uso na última hora",
+            "memory_last_hour": "a memória em uso na última hora",
+            "network_last_hour": "o tráfego de rede recebido e enviado na última hora"
+          }
+        }
+      }
+    },
     "integrations": {
       "title": "Serviços externos",
       "intro": "Este app pede algo a estes serviços externos. Um administrador precisa aprovar exatamente o que está listado antes de ele ser publicado, e qualquer mudança exige uma nova aprovação. Para mudar o que ele pede, peça ao agente na conversa.",
@@ -2764,7 +2829,18 @@
       "revokeLive": "É o que a versão publicada pede. Ela deixa de usar a integração na hora, embora continue no ar, e não pode ser publicada nem restaurada até ser aprovada de novo.",
       "revokeSpace": "Se nenhuma outra aprovação precisar dele, {space} também deixa de ser permitido para a integração, a menos que seja mantido nos espaços da integração.",
       "allowSpaceTemporary": "Aprovar também permite a integração nesse espaço, enquanto esta aprovação durar. Não é um espaço que você gerencia, então ele não pode ser mantido depois que a aprovação terminar.",
-      "revokeSpaceTemporary": "Se nenhuma outra aprovação precisar dele, esse espaço também deixa de ser permitido para a integração. Não é um espaço que você gerencia, então ele não pode ser mantido."
+      "revokeSpaceTemporary": "Se nenhuma outra aprovação precisar dele, esse espaço também deixa de ser permitido para a integração. Não é um espaço que você gerencia, então ele não pode ser mantido.",
+      "queue": "Mostrar aprovações de",
+      "queues": {
+        "integrations": "Serviços externos",
+        "sources": "Fontes de dados"
+      },
+      "dataSources": {
+        "intro": "Aqui os apps pedem para ler dados, como o uso de armazenamento de uma pessoa. Você vê em palavras simples o que o app lê, quem pediu e onde, e nunca o app nem os registros dele. Quem abre o app vê sempre apenas os próprios valores.",
+        "dialogDetail": "Dados {slot} em {space}. Pedido por {who}, {when}.",
+        "hash": "Aprova exatamente este contrato: {hash}",
+        "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo."
+      }
     }
   },
   "pwa": {

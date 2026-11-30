@@ -685,6 +685,71 @@
       "title": "Take {name} offline?",
       "body": "Nobody can open it until someone who may publish it restores it. Its records are kept."
     },
+    "dataSources": {
+      "title": "Data this app reads",
+      "intro": "This app reads these values, and always the viewer’s own. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.",
+      "slotNamed": "Data “{slot}”",
+      "reads": "Reads {what}, and can show {values}.",
+      "unavailable": "Not available",
+      "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
+      "openQueue": "Open the approvals to decide",
+      "scope": {
+        "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
+        "operator": "Server-wide data, shown only to people who run this server. Anyone else who opens the app sees it as not available."
+      },
+      "kinds": {
+        "storage_usage": {
+          "name": "each person’s storage use and quota",
+          "outputs": {
+            "used_bytes": "the storage used, in bytes",
+            "quota_bytes": "the storage quota, in bytes (0 means no limit)",
+            "used_mb": "the storage used, in MB",
+            "quota_mb": "the storage quota, in MB",
+            "used_percent": "the share of the quota used"
+          }
+        },
+        "conversations": {
+          "name": "each person’s own conversations with the agent",
+          "outputs": {
+            "recent": "the 20 most recently updated conversations that are not archived, with their titles and times",
+            "count_open": "how many conversations they have that are not archived",
+            "count_archived": "how many conversations they have that are archived",
+            "by_day": "the conversations they created each day in the last 30 days"
+          }
+        },
+        "ai_usage": {
+          "name": "each person’s own use of the agent and of their CLI accounts",
+          "outputs": {
+            "tokens_by_day": "the input and output tokens they used each day in the last 30 days",
+            "tokens_today": "the tokens they used today, input and output",
+            "tokens_30_days": "the tokens they used in the last 30 days, input and output",
+            "limit_5h_percent": "the share used of the 5-hour limit of their CLI accounts",
+            "limit_week_percent": "the share used of the weekly limit of their CLI accounts",
+            "limit_resets_at": "when the limits they are close to reset"
+          }
+        },
+        "host_metrics": {
+          "name": "the server’s CPU, memory, disk and network over the last hour, for people who run the server",
+          "outputs": {
+            "cpu_percent": "the CPU in use, as a percent",
+            "memory_used_bytes": "the memory used, in bytes",
+            "memory_total_bytes": "the total memory, in bytes",
+            "disk_used_bytes": "the disk space used, in bytes",
+            "disk_total_bytes": "the total disk space, in bytes",
+            "load_1m": "the load average over the last minute",
+            "memory_percent": "the share of memory used",
+            "disk_percent": "the share of the disk used",
+            "memory_used_gb": "the memory used, in GiB",
+            "memory_total_gb": "the total memory, in GiB",
+            "disk_used_gb": "the disk space used, in GiB",
+            "disk_total_gb": "the total disk space, in GiB",
+            "cpu_last_hour": "the CPU in use over the last hour",
+            "memory_last_hour": "the memory in use over the last hour",
+            "network_last_hour": "the network traffic received and sent over the last hour"
+          }
+        }
+      }
+    },
     "integrations": {
       "title": "Outside services",
       "intro": "This app asks these outside services for something. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it asks, ask the agent in the conversation.",
@@ -2744,7 +2809,18 @@
       "revokeLive": "This is what the live release asks. It stops using the integration at once, though it stays online, and it can’t be published or rolled back to until it is approved again.",
       "revokeSpace": "If no other approval needs it, {space} also stops being allowed for the integration, unless it is kept in the integration’s spaces.",
       "allowSpaceTemporary": "Approving also allows the integration in that space, for as long as this approval lasts. It isn’t a space you manage, so it can’t be kept after the approval ends.",
-      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept."
+      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept.",
+      "queue": "Show approvals for",
+      "queues": {
+        "integrations": "Outside services",
+        "sources": "Data sources"
+      },
+      "dataSources": {
+        "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
+        "dialogDetail": "Data {slot} in {space}. Asked by {who}, {when}.",
+        "hash": "Approves exactly this contract: {hash}",
+        "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
+      }
     }
   },
   "pwa": {

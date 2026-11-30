@@ -154,3 +154,31 @@ of `/proc` and of the disk run outside the sampler's lock, one at a time, and a 
 them only as long as its own context lives, so a stalled filesystem holds neither a cancelled request
 nor the sampler's stop. Memory is the whole host's, so inside a container it may be more than
 the container's own limit.
+
+## In the web app
+
+- **Publish panel.** An app that declares data sources has a "Data this app reads" part beside "Outside
+  services" (`web/src/apps/AppDataSources.tsx`). Each slot says in words what it reads (the labels are
+  under `apps.dataSources.kinds.<kind>` in both languages, and a test checks that every kind and value
+  the server lists, in `internal/datasource/testdata/kinds.json`, has one), that it is only each
+  person's own data, and where its approval stands. A publisher who may publish asks for approval,
+  naming the hash of the contract they read; a changed draft is a `409`, and the slots are read again.
+  Publishing is not offered while a slot has no approved request, and a failed or refused read of the
+  slots keeps it closed.
+- **Approve and publish.** An admin who may publish the app approves and publishes in one step: for each
+  slot the request (unless one waits), then the approval, then the publish, in that order. A request
+  that answers another contract's hash is never approved. The same dialog also approves the app's
+  outside services, if it has any.
+- **The queue.** Settings, Integration approvals, has a switch between outside services and data
+  sources. The data sources queue lists requests by state with the app, the space (a private space only
+  as "private"), who asked and when, and the contract in words with its exact hash. An admin approves,
+  turns down or revokes there; a request that is no longer in the state the decision needs is said and
+  the list read again. Members have no such tab.
+- **Values.** An open app asks the values route again every minute while its page is visible, and at
+  once when it becomes visible again. Each answer replaces `/_sources` whole, so a slot that stopped
+  being approved draws as unavailable at the next refresh, and an answer the server refuses marks every
+  slot unavailable. Nothing is kept from an earlier answer, a poll never overlaps itself, and it stops
+  when the app is closed or the session changes. A network failure keeps what is shown and says
+  nothing. A `Stat` bound to a value the server did not send, such as a slot that is
+  `{"_unavailable": true}`, shows "—", never zero. Widgets, draft previews and the offline copy have no
+  values and are not refreshed.
