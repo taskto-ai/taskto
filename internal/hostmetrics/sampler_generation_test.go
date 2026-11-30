@@ -229,12 +229,55 @@ func TestNonPositiveOptionsUseTheDefaultsAndNeverPanic(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.fire(t, 1)
+		waitFor(t, "the tick's sample to be stored", func() bool {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return len(s.ring) == 2
+		})
 		snap, err := s.Snapshot(context.Background())
 		if err != nil || len(snap.History) != 2 {
 			t.Fatalf("option %d: history %+v, error %v", v, snap.History, err)
 		}
 		stop()
 	}
+}
+
+func TestAPeriodicReadThatIsUnsupportedEndsTheLoopAndStartsNoReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakes()
+		s := f.sampler(10)
+		var loops atomic.Int32
+		s.ticker = func(time.Duration) (<-chan time.Time, func()) {
+			loops.Add(1)
+			return f.tick, func() {}
+		}
+		defer s.Start(t.Context())()
+		if _, err := s.Snapshot(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if n := loops.Load(); n != 1 || !s.Active() {
+			t.Fatalf("%d loops, active %v after the first read, want 1 and active", n, s.Active())
+		}
+		f.mu.Lock()
+		f.err = ErrUnsupported
+		f.mu.Unlock()
+		f.advance(DefaultInterval)
+		f.tick <- f.clock()
+		synctest.Wait()
+		if n := loops.Load(); n != 1 || s.Active() {
+			t.Fatalf("%d loops, active %v after the periodic read was unsupported, want 1 and inactive", n, s.Active())
+		}
+		reads := f.readCount()
+		snap, err := s.Snapshot(t.Context())
+		if err != nil || !snap.HasDisk {
+			t.Fatalf("snapshot %+v, error %v", snap, err)
+		}
+		synctest.Wait()
+		if n := loops.Load(); n != 1 || s.Active() || f.readCount() != reads {
+			t.Fatalf("a read after that started a loop: %d loops, active %v, reads %d, want %d", n, s.Active(), f.readCount(), reads)
+		}
+	})
 }
 
 func TestAReadThatStalledPastTheWindowStoresNothingExpired(t *testing.T) {
@@ -270,7 +313,10 @@ func TestASampleIsCurrentOnlyWhileStrictlyYoungerThanThreeIntervals(t *testing.T
 	if _, err := s.Snapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	limit := staleIntervals * s.interval
+	if s.interval != 15*time.Second {
+		t.Fatalf("the interval is %v, the boundary below is written for 15 seconds", s.interval)
+	}
+	limit := 45 * time.Second
 	f.advance(limit - time.Nanosecond)
 	for _, c := range []struct {
 		step    time.Duration
