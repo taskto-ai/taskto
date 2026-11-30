@@ -2985,7 +2985,13 @@
       "loading": "Loading the preview",
       "tooLarge": "This file is over {size}, so it isn't previewed. Download it to open it.",
       "failed": "This file can't be previewed; download it to open it.",
-      "label": "Preview of {name}"
+      "label": "Preview of {name}",
+      "slide": "Slide {n}: {title}",
+      "untitled": "Untitled",
+      "notes": "Notes",
+      "cover": "Cover",
+      "outlineNote": "Text of each slide; download the file to see the design",
+      "cut": "The rest of this deck is left out."
     },
     "conflict": "It may have changed since you opened it, or the name is taken.",
     "reload": "Reload",

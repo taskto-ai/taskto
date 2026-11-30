@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiBytes, forAccount } from '../../api'
 import { useFormat, useT } from '../../i18n'
 import { sameSession, sessionUser } from '../../session'
 import { Notice } from '../../ui/Notice'
 import { Skeleton } from '../../ui/Skeleton'
+import { isSlides } from '../docs'
 import { renderDocx } from './docx'
 import { PreviewFrame } from './PreviewFrame'
+import { readDeck, renderDeck } from './pptx'
 import './preview.css'
 
 export const MAX_PREVIEW_BYTES = 20 * 1000 * 1000
@@ -24,12 +26,19 @@ export function FilePreview({ src, name, size }: FilePreviewProps) {
   const tooLarge = size > MAX_PREVIEW_BYTES
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [drawn, setDrawn] = useState(false)
+  const covers = useRef<string[] | null>([])
 
   useEffect(() => {
+    covers.current = []
+    const release = () => {
+      const held = covers.current ?? []
+      covers.current = null
+      for (const url of held) URL.revokeObjectURL(url)
+    }
     setDrawn(false)
     if (tooLarge) {
       setState({ phase: 'tooLarge' })
-      return
+      return release
     }
     setState({ phase: 'loading' })
     const controller = new AbortController()
@@ -43,7 +52,10 @@ export function FilePreview({ src, name, size }: FilePreviewProps) {
       .catch(() => {
         if (!controller.signal.aborted && same()) setState({ phase: 'failed' })
       })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      release()
+    }
   }, [src, tooLarge])
 
   if (state.phase === 'tooLarge') {
@@ -63,7 +75,28 @@ export function FilePreview({ src, name, size }: FilePreviewProps) {
         <PreviewFrame
           key={src}
           title={t('knowledge.preview.label', { name })}
-          render={(body) => renderDocx(bytes, body)}
+          render={(body) => {
+            if (!isSlides(name)) return renderDocx(bytes, body)
+            return readDeck(bytes).then((deck) => {
+              renderDeck(
+                deck,
+                body,
+                name,
+                {
+                  slide: (n, title) => t('knowledge.preview.slide', { n, title }),
+                  untitled: t('knowledge.preview.untitled'),
+                  notes: t('knowledge.preview.notes'),
+                  cover: t('knowledge.preview.cover'),
+                  outline: t('knowledge.preview.outlineNote'),
+                  cut: t('knowledge.preview.cut'),
+                },
+                (url) => {
+                  if (covers.current) covers.current.push(url)
+                  else URL.revokeObjectURL(url)
+                },
+              )
+            })
+          }}
           onRendered={() => setDrawn(true)}
           onFailed={() => setState({ phase: 'failed' })}
           hidden={!drawn}

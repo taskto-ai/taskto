@@ -205,7 +205,9 @@ nothing, and in which a click on a link opens only an `http` or `https` address,
 no opener. `allow-same-origin` without `allow-scripts` is what lets the app write into the frame
 while nothing inside can run. Files over 20 MB, and files the library can't read, show a notice
 and keep the Download link. The code is `web/src/knowledge/preview/`; other formats join it by
-adding a renderer.
+adding a renderer. A PowerPoint file (`.pptx`) uses that same frame and those same limits, and shows
+the file's cover picture when it has one plus a read-only outline of each slide's title, bullets and
+speaker notes; `.ppt` and `.odp` stay download-only, and the slides are not drawn as they look.
 
 ## Integrations with outside services
 

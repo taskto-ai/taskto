@@ -128,6 +128,93 @@ scenario('a Word file is previewed in its sandboxed frame, and so is an older ve
   )
 })
 
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+async function slidesFile() {
+  const zip = new JSZip()
+  const p = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+  const a = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+  const r = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const pkg = 'http://schemas.openxmlformats.org/package/2006/relationships'
+  const slide = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide'
+  const notes = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide'
+  const one = (title, bullet) =>
+    `<?xml version="1.0" encoding="UTF-8"?><pxx:sld xmlns:pxx="${p}" xmlns:dml="${a}"><pxx:cSld><pxx:spTree><pxx:sp><pxx:nvSpPr><pxx:nvPr><pxx:ph type="title"/></pxx:nvPr></pxx:nvSpPr><pxx:txBody><dml:p><dml:r><dml:t>${title}</dml:t></dml:r></dml:p></pxx:txBody></pxx:sp><pxx:sp><pxx:nvSpPr><pxx:nvPr><pxx:ph type="body"/></pxx:nvPr></pxx:nvSpPr><pxx:txBody><dml:p><dml:r><dml:t>${bullet}</dml:t></dml:r></dml:p></pxx:txBody></pxx:sp></pxx:spTree></pxx:cSld></pxx:sld>`
+  zip.file('docProps/thumbnail.png', PNG)
+  zip.file('ppt/slides/slide2.xml', one('Opening', 'Ship the outline'))
+  zip.file('ppt/slides/slide1.xml', one('Close', 'Questions'))
+  zip.file(
+    'ppt/slides/_rels/slide2.xml.rels',
+    `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${pkg}"><Relationship Id="n1" Type="${notes}" Target="../notesSlides/notesSlide2.xml"/></Relationships>`,
+  )
+  zip.file(
+    'ppt/notesSlides/notesSlide2.xml',
+    `<?xml version="1.0" encoding="UTF-8"?><pxx:notes xmlns:pxx="${p}" xmlns:dml="${a}"><pxx:cSld><pxx:spTree><pxx:sp><pxx:nvSpPr><pxx:nvPr><pxx:ph type="body"/></pxx:nvPr></pxx:nvSpPr><pxx:txBody><dml:p><dml:r><dml:t>Say this aloud</dml:t></dml:r></dml:p></pxx:txBody></pxx:sp></pxx:spTree></pxx:cSld></pxx:notes>`,
+  )
+  zip.file(
+    'ppt/presentation.xml',
+    `<?xml version="1.0" encoding="UTF-8"?><pxx:presentation xmlns:pxx="${p}" xmlns:rel="${r}"><pxx:sldIdLst><pxx:sldId id="256" rel:id="rId2"/><pxx:sldId id="257" rel:id="rId3"/></pxx:sldIdLst></pxx:presentation>`,
+  )
+  zip.file(
+    'ppt/_rels/presentation.xml.rels',
+    `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${pkg}"><Relationship Id="rId3" Type="${slide}" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="${slide}" Target="slides/slide2.xml"/></Relationships>`,
+  )
+  return zip.generateAsync({ type: 'nodebuffer' })
+}
+
+scenario('a PowerPoint file shows its cover and each slide’s text, and older formats stay download-only', async (s) => {
+  const { page, context, messages } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((x) => x.kind === 'private')
+  const put = async (name, bytes) => {
+    const path = `/api/workspaces/1/spaces/${space.id}/docs/${name}`
+    const res = await context.request.fetch(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      data: bytes,
+    })
+    assert.ok(res.ok(), `PUT ${path}: ${res.status()} ${await res.text()}`)
+  }
+  await put('plan.pptx', await slidesFile())
+  await put('legacy.ppt', Buffer.from('not a deck'))
+  await put('legacy.odp', Buffer.from('not a deck'))
+
+  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page
+    .getByRole('list', { name: 'Documents' })
+    .getByRole('button', { name: /^plan\.pptx/ })
+    .click()
+  const frame = page.getByTitle('Preview of plan.pptx')
+  await frame.waitFor()
+  assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin')
+  const inside = page.frameLocator('iframe[title="Preview of plan.pptx"]')
+  await inside.getByText('Slide 1: Opening', { exact: true }).waitFor()
+  await inside.getByText('Ship the outline', { exact: true }).waitFor()
+  await inside.getByText('Slide 2: Close', { exact: true }).waitFor()
+  await inside.getByText('Notes', { exact: true }).click()
+  await inside.getByText('Say this aloud', { exact: true }).waitFor()
+  await inside.getByRole('img', { name: 'plan.pptx' }).waitFor()
+  assert.equal(await inside.locator('script').count(), 0)
+  await page.getByRole('link', { name: 'Download' }).waitFor()
+
+  for (const name of ['legacy.ppt', 'legacy.odp']) {
+    await page
+      .getByRole('list', { name: 'Documents' })
+      .getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')}`) })
+      .click()
+    await page.getByRole('link', { name: 'Download' }).waitFor()
+    assert.equal(await page.getByTitle(`Preview of ${name}`).count(), 0)
+  }
+  assert.deepEqual(
+    messages.filter((m) => !m.includes('Blocked script execution in')),
+    [],
+  )
+})
+
 scenario('a Word preview stays inside the page at phone widths and in both writing directions', async (s) => {
   const { page, context } = s
   await setUp(s)
