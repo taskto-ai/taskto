@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/publish"
+	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/updatestatus"
@@ -106,6 +107,11 @@ func Roots() []Root {
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
+
+		root[routines.Routine]("Routine"),
+		root[routines.Run]("RoutineRun"),
+		root[routines.RoutineList]("RoutineList"),
+		root[routines.RunList]("RoutineRuns"),
 
 		root[publish.PublicationCreated]("PublicationCreated"),
 		root[publish.PublicationList]("PublicationList"),
