@@ -71,7 +71,17 @@
     min-inline-size: 5.5rem;
   }
 
-  .desk-pane[data-crowded="true"] .desk-tab-menu {
+  @media (pointer: coarse) {
+    .desk-pane[data-crowded="true"] .desk-tab[data-selected] {
+      flex-wrap: wrap;
+    }
+
+    .desk-pane[data-crowded="true"] .desk-tab[data-selected] .desk-tab-button.ui-tab {
+      min-inline-size: var(--control-touch);
+    }
+  }
+
+  .desk-tab-menu-hidden {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;

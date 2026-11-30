@@ -152,7 +152,9 @@ scenario(
       const bad = []
       for (const pane of document.querySelectorAll('.desk-pane')) {
         const box = pane.getBoundingClientRect()
-        for (const el of pane.querySelectorAll('.desk-strip [role=tab], .desk-strip button:not(.desk-tab-menu)')) {
+        for (const el of pane.querySelectorAll(
+          '.desk-strip [role=tab], .desk-strip button:not(.desk-tab-menu-hidden)',
+        )) {
           const r = el.getBoundingClientRect()
           const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName
           if (r.width < 44 || r.height < 44) bad.push(`${name} is ${r.width}x${r.height}`)
@@ -164,25 +166,28 @@ scenario(
       return bad
     })
     assert.deepEqual(failures, [])
-    const menus = await page.evaluate(() =>
-      [...document.querySelectorAll('.desk-tab-menu')].map((el) => {
-        const r = el.getBoundingClientRect()
-        return { width: r.width, tabIndex: el.tabIndex, opacity: getComputedStyle(el).opacity }
-      }),
-    )
-    assert.equal(menus.length, 6)
-    for (const m of menus) {
-      assert.ok(m.width <= 2, `a hidden tab menu button is ${m.width} px wide`)
-      assert.equal(m.tabIndex, -1)
-      assert.equal(m.opacity, '0')
-    }
-    await page.getByRole('tab').first().click({ button: 'right' })
+    const menus = page.getByRole('button', { name: /^Actions for/ })
+    assert.equal(await menus.count(), 6)
+    await menus.first().tap({ timeout: 2000 })
     await page.getByRole('menuitem', { name: 'Split to the side' }).waitFor()
     assert.equal(await page.getByRole('menuitem', { name: 'Split to the side' }).getAttribute('aria-disabled'), 'true')
     assert.equal(
       await page.getByRole('menuitem', { name: 'Move to the next pane' }).getAttribute('aria-disabled'),
       null,
     )
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'New tab' }).first().tap()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 7)
+    const tucked = await page.evaluate(() =>
+      [...document.querySelectorAll('.desk-tab-menu-hidden')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { width: r.width, tabIndex: el.tabIndex, opacity: getComputedStyle(el).opacity }
+      }),
+    )
+    assert.equal(tucked.length, 1)
+    assert.ok(tucked[0].width <= 2, `a tucked away tab menu button is ${tucked[0].width} px wide`)
+    assert.equal(tucked[0].tabIndex, -1)
+    assert.equal(tucked[0].opacity, '0')
   },
   { viewport: { width: 901, height: 768 }, touch: true },
 )

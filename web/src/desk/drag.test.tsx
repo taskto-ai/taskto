@@ -169,6 +169,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  Reflect.deleteProperty(window, 'matchMedia')
   vi.useRealTimers()
   vi.restoreAllMocks()
   setFocusedPlace(null)
@@ -239,6 +240,21 @@ test('reordering the tabs of another pane leaves that pane’s shown tab alone',
   expect(order(layout)[1]).toEqual(['td', 'tc'])
   expect(groupsOf(layout)[1].active).toBe('tc')
   expect(screen.getAllByTestId('page')[1].textContent).toBe('boards')
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  expect(panes()[0].dataset.focused).toBe('true')
+  expect(panes()[1].dataset.focused).toBe('false')
+  expect(layout.focus).toBe('ga')
+})
+
+test('a reorder from the keyboard in the focused pane keeps the focus on the moved tab', async () => {
+  const calls = await mount(pair)
+  tab('Knowledge base').focus()
+  await menuOf('Knowledge base')
+  pick('Move earlier in this pane')
+  await frame()
+  expect(order(await saved(calls))[0]).toEqual(['tb', 'ta'])
+  expect(document.activeElement).toBe(tab('Knowledge base'))
+  expect(panes()[0].dataset.focused).toBe('true')
 })
 
 test('dropping on the empty end of a strip appends the tab', async () => {
@@ -342,6 +358,7 @@ test('Alt+Shift+Arrow moves the focused tab to the neighbouring pane, announces 
   const calls = await mount(lone)
   tab('Knowledge base').focus()
   fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  await frame()
   expect(status()).toBe('Knowledge base moved to pane 2 of 2')
   expect(document.activeElement).toBe(tab('Knowledge base'))
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
@@ -350,6 +367,7 @@ test('Alt+Shift+Arrow moves the focused tab to the neighbouring pane, announces 
 test('with no pane on that side the tab splits its pane, and Up and Down split into rows', async () => {
   const calls = await mount(single)
   fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowDown', altKey: true, shiftKey: true })
+  await frame()
   expect(status()).toBe('Knowledge base moved to pane 2 of 2')
   const layout = await saved(calls)
   expect((layout.root as { split: string }).split).toBe('column')
@@ -359,11 +377,13 @@ test('with no pane on that side the tab splits its pane, and Up and Down split i
 test('in a right-to-left desk ArrowLeft is the way to the end side and ArrowRight to the start side', async () => {
   const calls = await mount(lone, true)
   fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  await frame()
   expect(status()).toBe('Knowledge base moved to pane 2 of 2')
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
   cleanup()
   const again = await mount(lone, true)
   fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  await frame()
   expect(status()).toBe('Knowledge base moved to pane 1 of 3')
   expect(order(await saved(again))).toEqual([['tb'], ['ta'], ['tc']])
 })
@@ -372,6 +392,7 @@ test('a keyboard move that would break a limit is refused out loud, asks no page
   guards.ask = vi.fn()
   const calls = await mount(crowded)
   fireEvent.keyDown(tab('Apps'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  await frame()
   expect(status()).toBe('That tab can’t go there: the pane is full, or the desk has as many panes as it can hold.')
   await settle()
   expect(puts(calls)).toHaveLength(0)
@@ -379,34 +400,44 @@ test('a keyboard move that would break a limit is refused out loud, asks no page
 })
 
 function watchStatus() {
-  const observer = new MutationObserver(() => {})
-  observer.observe(screen.getByRole('status'), { childList: true, characterData: true, subtree: true })
-  return () => observer.takeRecords().length
+  const seen: string[] = []
+  const region = screen.getByRole('status')
+  const observer = new MutationObserver(() => seen.push(region.textContent ?? ''))
+  observer.observe(region, { childList: true, characterData: true, subtree: true })
+  return seen
 }
 
-test('the same move announced twice changes the live region twice, so it is heard twice', async () => {
+const MOVED = 'Knowledge base moved to pane 1 of 2'
+
+test('the same move announced twice empties the live region between the two, so it is heard twice', async () => {
   await mount(pair)
-  const changes = watchStatus()
+  const seen = watchStatus()
   const first = grab('Knowledge base')
   aim(wrapper('Conversations'), 'dragOver', first)
   aim(wrapper('Conversations'), 'drop', first)
-  expect(status()).toBe('Knowledge base moved to pane 1 of 2')
-  expect(changes()).toBeGreaterThan(0)
+  await frame()
+  expect(status()).toBe(MOVED)
   const second = grab('Knowledge base')
   aim(stripOf('Knowledge base'), 'dragOver', second)
   aim(stripOf('Knowledge base'), 'drop', second)
-  expect(status()).toBe('Knowledge base moved to pane 1 of 2')
-  expect(changes()).toBeGreaterThan(0)
+  expect(status()).toBe('')
+  await frame()
+  expect(status()).toBe(MOVED)
+  expect(seen).toEqual([MOVED, '', MOVED])
 })
 
-test('the same refusal said twice changes the live region twice', async () => {
+test('the same refusal said twice empties the live region between the two', async () => {
   await mount(crowded)
-  const changes = watchStatus()
+  const seen = watchStatus()
+  const refusal = 'That tab can’t go there: the pane is full, or the desk has as many panes as it can hold.'
   fireEvent.keyDown(tab('Apps'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
-  expect(changes()).toBeGreaterThan(0)
+  await frame()
+  expect(status()).toBe(refusal)
   fireEvent.keyDown(tab('Apps'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
-  expect(status()).toMatch(/^That tab can’t go there/)
-  expect(changes()).toBeGreaterThan(0)
+  expect(status()).toBe('')
+  await frame()
+  expect(status()).toBe(refusal)
+  expect(seen).toEqual([refusal, '', refusal])
 })
 
 test('arrow keys move focus between the tabs of a pane, mirrored when right to left, without activating them', async () => {
@@ -500,6 +531,7 @@ test('a tab’s menu moves it to the next or previous pane, and says when there 
   expect(screen.getByRole('menuitem', { name: 'Move to the previous pane' }).getAttribute('aria-disabled')).toBe('true')
   expect(screen.getByText(/Alt\+Shift\+arrow keys move the tab/)).toBeTruthy()
   pick('Move to the next pane')
+  await frame()
   expect(status()).toBe('Knowledge base moved to pane 2 of 2')
   expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'tb']])
 })
@@ -566,6 +598,43 @@ test('with five panes the tab menu is still there for the context menu, and the 
   const keys = await mount(five)
   fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
   expect(order(await saved(keys))[1]).toEqual(['tb', 't1'])
+})
+
+const menuButton = (name: string) => screen.getByRole('button', { name: `Actions for ${name}` })
+
+function pointer(coarse: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: coarse && query === '(pointer: coarse)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  })
+}
+
+test('with five panes a touch screen keeps the shown tab’s menu button, and the other tabs’ stay out of the way', async () => {
+  pointer(true)
+  const calls = await mount(five)
+  expect(panes()[0].dataset.crowded).toBe('true')
+  for (const shown of ['Conversations', 'Boards', 'Apps', 'Settings', 'Home']) {
+    expect(menuButton(shown).tabIndex).toBe(0)
+    expect(menuButton(shown).classList.contains('desk-tab-menu-hidden')).toBe(false)
+  }
+  expect(menuButton('Knowledge base').tabIndex).toBe(-1)
+  expect(menuButton('Knowledge base').classList.contains('desk-tab-menu-hidden')).toBe(true)
+  await menuOf('Boards')
+  pick('Move to the previous pane')
+  expect(order(await saved(calls))).toEqual([['ta', 't1', 'tb'], ['tc'], ['td'], ['te']])
+})
+
+test('with five panes and a mouse every menu button is out of the way', async () => {
+  pointer(false)
+  await mount(five)
+  for (const name of ['Conversations', 'Knowledge base', 'Boards', 'Apps', 'Settings', 'Home']) {
+    expect(menuButton(name).tabIndex).toBe(-1)
+    expect(menuButton(name).classList.contains('desk-tab-menu-hidden')).toBe(true)
+  }
 })
 
 test('at the pane limit every split a drag can make is in the menu, and each is disabled when it would break the limit', async () => {

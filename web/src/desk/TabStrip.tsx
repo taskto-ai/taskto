@@ -94,6 +94,7 @@ export function TabStrip({
   const t = useT()
   const { drag } = moves
   const hover = drag.hover?.group === group ? drag.hover : null
+  const tuckedAway = (selected: boolean) => moves.crowded && !(moves.touch && selected)
   const mark = (at: number | 'end') => (hover?.at === at ? (at === 'end' ? 'end' : 'before') : undefined)
 
   const keyDown = (e: KeyboardEvent<HTMLButtonElement>, id: string, index: number) => {
@@ -132,6 +133,7 @@ export function TabStrip({
               className="desk-tab"
               role="presentation"
               draggable={closable}
+              data-selected={selected || undefined}
               data-drop={mark(i)}
               data-refused={hover?.at === i && hover.refused ? true : undefined}
               onDragStart={(e) => drag.start(e, tab.id)}
@@ -160,9 +162,11 @@ export function TabStrip({
                       icon="chevron-down"
                       size="sm"
                       label={t('desk.tabMenu', { title: tab.title })}
-                      className="desk-tab-menu"
-                      tabIndex={moves.crowded ? -1 : undefined}
-                      onFocus={moves.crowded ? () => document.getElementById(tabDomId(tab.id))?.focus() : undefined}
+                      className={tuckedAway(selected) ? 'desk-tab-menu desk-tab-menu-hidden' : 'desk-tab-menu'}
+                      tabIndex={tuckedAway(selected) ? -1 : undefined}
+                      onFocus={
+                        tuckedAway(selected) ? () => document.getElementById(tabDomId(tab.id))?.focus() : undefined
+                      }
                     />
                     <MenuList>
                       <TabMenuItems

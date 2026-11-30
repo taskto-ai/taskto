@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
+import { COARSE, useMediaQuery } from '../media'
 import { beforeLeaving } from '../router'
 import { modalOpen } from '../ui/layers'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -26,6 +27,8 @@ export type Target =
   | { kind: 'edge'; side: Side }
 
 const CROWDED = 5
+
+const ANNOUNCE_GAP_MS = 40
 
 export type Verdict = 'ok' | 'refused' | 'none'
 
@@ -70,8 +73,14 @@ export function useDeskMoves({
   enabled: boolean
 }) {
   const t = useT()
-  const [said, setSaid] = useState({ text: '', n: 0 })
-  const say = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), [])
+  const [said, setSaid] = useState('')
+  const speaking = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const say = useCallback((text: string) => {
+    clearTimeout(speaking.current)
+    setSaid('')
+    speaking.current = setTimeout(() => setSaid(text), ANNOUNCE_GAP_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(speaking.current), [])
   const latest = useRef({ layout, titles })
   const refocus = useRef<string | null>(null)
   latest.current = { layout, titles }
@@ -85,6 +94,7 @@ export function useDeskMoves({
       if (result === 'refused') return say(t('desk.dropRefused'))
       if (result === 'none') return
       const reordering = target.kind === 'pane' && holder(now, tab)?.group === target.group
+      const elsewhere = reordering && now.focus !== target.group
       const go = () => {
         const done: { layout?: Layout } = {}
         change((l) => {
@@ -104,7 +114,7 @@ export function useDeskMoves({
             count: at.length,
           }),
         )
-        refocus.current = tab
+        if (!elsewhere) refocus.current = tab
       }
       if (reordering) go()
       else beforeLeaving(go)
@@ -144,13 +154,14 @@ export function useDeskMoves({
 
   const live = (
     <div role="status" aria-live="polite">
-      <VisuallyHidden key={said.n}>{said.text}</VisuallyHidden>
+      <VisuallyHidden>{said}</VisuallyHidden>
     </div>
   )
 
   const crowded = groupsOf(layout).length >= CROWDED
+  const touch = useMediaQuery(COARSE)
 
-  return { move, check, drag, live, crowded }
+  return { move, check, drag, live, crowded, touch }
 }
 
 export type DeskMoves = ReturnType<typeof useDeskMoves>
