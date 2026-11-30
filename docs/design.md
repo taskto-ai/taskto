@@ -543,8 +543,11 @@ from the creation's reply but the new workspace's id and name; once the server h
 the hook for one fresh read, started after the answer (after the read already in flight, if one is,
 which may have read before the workspace was committed), and moves to the new workspace only when
 that read shows it and the login that started the creation is still the browser's. When the login was
-replaced or the shell is gone it does nothing at all, and when the read fails or does not show the
-workspace it says the workspace was made, closes the dialog and leaves the person where they are.
+replaced or the shell is gone it does nothing at all. When the read succeeds but does not show the
+workspace, it says the workspace was made, closes the dialog and offers to open it. Once the server has
+answered the creation, the dialog never sends it again: when the read fails it closes at once with the
+plain notice that the workspace was made, with no Open action, leaves the person where they are and
+leaves the roles to the shell's next read, so a second click cannot make a second workspace.
 
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:

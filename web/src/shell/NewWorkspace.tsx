@@ -61,11 +61,18 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
         body: { name: name.trim() },
       })
       if (!session()) return
-      const settled = await created(workspace)
+      let settled: Awaited<ReturnType<WorkspaceCreated>> | 'unread'
+      try {
+        settled = await created(workspace)
+      } catch {
+        settled = 'unread'
+      }
       if (settled === 'dropped') return
       const here = mounted.current && still()
       if (here) onClose()
-      if (here && settled === 'shown') {
+      if (settled === 'unread') {
+        toast({ message: t('shell.workspaceCreated', { name: workspace.name }), tone: 'success' })
+      } else if (here && settled === 'shown') {
         openWorkspace(workspace.id)
       } else {
         toast({
