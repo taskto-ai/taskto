@@ -117,6 +117,7 @@ func TestACreatorWhoRegainsTheAppBeforeTheNewDateIsRemindedThen(t *testing.T) {
 	f.wantNoJob(f.alice, id, "due")
 
 	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, full...), grant(f.mallory.id, access.AppDataManager))
+	f.resync()
 	f.wantJob(f.alice, id, "due", utc(2030, time.January, 8, 9, 0))
 	f.run(utc(2030, time.January, 8, 9, 0))
 	if n := len(f.notices(f.alice)); n != 1 {
@@ -136,6 +137,7 @@ func TestACreatorWhoIsEnabledAgainBeforeTheNewDateIsRemindedThen(t *testing.T) {
 	f.wantNoJob(f.alice, id, "due")
 
 	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
+	f.resync()
 	f.wantJob(f.alice, id, "due", utc(2030, time.January, 8, 9, 0))
 	f.run(utc(2030, time.January, 8, 9, 0))
 	if n := len(f.notices(f.alice)); n != 1 {

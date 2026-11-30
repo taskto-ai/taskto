@@ -211,6 +211,7 @@ func TestTheServerWiresAppRemindersToTheSchedulerTheHooksAndTheInbox(t *testing.
 		t.Fatalf("%d jobs for a creator who lost the app's data, want 0", n)
 	}
 	setGrants(allRoles...)
+	s.sched.RunDue(context.Background())
 	if n := inApp(); n != 1 {
 		t.Fatalf("%d jobs for a creator who got the app's data back, want 1", n)
 	}
@@ -226,6 +227,7 @@ func TestTheServerWiresAppRemindersToTheSchedulerTheHooksAndTheInbox(t *testing.
 	if code, body := s.browser(s.alice.cookie, http.MethodPost, disable+"enable", nil); code != http.StatusNoContent {
 		t.Fatalf("enable = %d %v", code, body)
 	}
+	s.sched.RunDue(context.Background())
 	if n := inApp(); n != 1 {
 		t.Fatalf("%d jobs for a member who was enabled again, want 1", n)
 	}

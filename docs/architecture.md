@@ -353,10 +353,21 @@ no extra process); it has no feature of its own.
   the person who created it, keyed by app, record and reminder name and holding only those IDs. The
   jobs are made, moved and cancelled in the transaction of every write of a record
   (`apps.Service.syncRecordReminders`: an action, a system write, a restore) and of what changes
-  who is reminded or when (`syncAppReminders`: a release, a rollback, an app archived or moved, an
-  app's roles changed (`access.Checker.OnAppGrantsChanged`) and an account enabled again
-  (`auth.Service.OnMemberEnabled`); the same hooks as the boards' for a space archived, a member
-  added and a time zone changed). A sync first cancels the jobs of reminders the live release no
+  who is reminded or when (`syncAppReminders`: a release, a rollback, an app archived or moved; the
+  same hooks as the boards' for a space archived, a member added and a time zone changed). An app's
+  roles changed (`access.Checker.OnAppGrantsChanged`) and an account enabled again
+  (`auth.Service.OnMemberEnabled`) can mean thousands of records, so their hooks do no such work in
+  the transaction of the change: they write a request (`app_reminder_resyncs`, one row for the app
+  or for the person in a workspace) and queue one `app.reminder-resync` job for the workspace, a
+  server job, so a burst of changes shares one job and none is refused for want of room. Because the
+  request is written with the change, a change that is rolled back leaves none and one that commits
+  always has it. The job does the same sync in batches of 200 records, each in a transaction of
+  its own that asks for access as it is then and moves the request's cursor with it, so a restart
+  goes on where the last batch stopped and a new change of the same app or person starts the walk
+  again; the request goes with the last batch. A request that fails is kept and the others go on;
+  a run that ends with work left queues itself again. The reminders of a person whose access was
+  just given or taken are placed or cancelled when the job runs, a few seconds after the commit;
+  until then the handler's own checks decide, as they do for every reminder. A sync first cancels the jobs of reminders the live release no
   longer declares (`Service.CancelMatching`), so they never hold the slot of their replacements, and
   an app that moves has the space of its unchanged jobs changed in place (`Service.Relocate`, which
   keeps the occurrence: a job that was claimed or awaits a retry is told once). The wall-clock time
