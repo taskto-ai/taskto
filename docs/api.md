@@ -3800,7 +3800,8 @@ A person has at most 1,000 jobs waiting or running. A sync of a whole app first 
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
 starts to. A reminder that still finds the person at the limit is not left alone: the sync records
-that the person's app waits and starts a catch-up job for that person and workspace (one at most,
+that the person's app waits (in a foreground sync as well as in each batch of the job that works off
+a grant change's or an account enable's re-sync) and starts a catch-up job for that person and workspace (one at most,
 with a pool of its own, so being at the limit never keeps it from starting), which every 15 minutes
 syncs the records of each waiting app again, with every check a sync makes (their access to each
 record, a disabled account, the live release), so a reminder is placed once a slot is free, with no
