@@ -128,6 +128,10 @@
     background: var(--color-accent-edge);
   }
 
+  .desk-tab:first-child[data-drop="before"]::before {
+    inset-inline-start: 0;
+  }
+
   .desk-tab[data-drop="before"][data-refused]::before {
     background: var(--color-danger);
   }
