@@ -7,6 +7,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import {
   type Change,
   focusGroup,
+  type GroupNode,
   groupsOf,
   type Layout,
   moveTab,
@@ -53,6 +54,17 @@ export function plan(l: Layout, tab: string, target: Target): Change {
   }
 }
 
+const shown = (g: GroupNode) => (g.tabs.find((x) => x.id === g.active) ?? g.tabs[0]).id
+
+export function closedBy(l: Layout, tab: string, target: Target): string[] {
+  const { layout, reason } = plan(l, tab, target)
+  if (reason) return []
+  const stays = new Set(groupsOf(layout).map((g) => `${g.group}/${shown(g)}`))
+  return groupsOf(l)
+    .filter((g) => !stays.has(`${g.group}/${shown(g)}`))
+    .map(shown)
+}
+
 export function verdict(l: Layout, tab: string, target: Target): Verdict {
   const { layout, reason } = plan(l, tab, target)
   return reason ? 'refused' : layout === l ? 'none' : 'ok'
@@ -75,12 +87,36 @@ export function useDeskMoves({
   const t = useT()
   const [said, setSaid] = useState('')
   const speaking = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const say = useCallback((text: string) => {
-    clearTimeout(speaking.current)
+  const queued = useRef<string[]>([])
+  const clearing = useRef(false)
+  const clearThenSpeak = useCallback(() => {
+    clearing.current = true
     setSaid('')
-    speaking.current = setTimeout(() => setSaid(text), ANNOUNCE_GAP_MS)
+    speaking.current = setTimeout(() => {
+      clearing.current = false
+      const text = queued.current.shift()
+      if (text === undefined) return
+      setSaid(text)
+      if (queued.current.length > 0) speaking.current = setTimeout(clearThenSpeak, ANNOUNCE_GAP_MS)
+    }, ANNOUNCE_GAP_MS)
   }, [])
-  useEffect(() => () => clearTimeout(speaking.current), [])
+  const say = useCallback(
+    (text: string) => {
+      queued.current.push(text)
+      if (clearing.current) return
+      clearTimeout(speaking.current)
+      clearThenSpeak()
+    },
+    [clearThenSpeak],
+  )
+  useEffect(
+    () => () => {
+      clearTimeout(speaking.current)
+      queued.current = []
+      clearing.current = false
+    },
+    [],
+  )
   const latest = useRef({ layout, titles })
   const refocus = useRef<string | null>(null)
   latest.current = { layout, titles }
@@ -117,7 +153,7 @@ export function useDeskMoves({
         if (!elsewhere) refocus.current = tab
       }
       if (reordering) go()
-      else beforeLeaving(go)
+      else beforeLeaving(go, () => closedBy(latest.current.layout, tab, target))
     },
     [change, say, t],
   )
@@ -152,11 +188,7 @@ export function useDeskMoves({
     return () => document.removeEventListener('keydown', onKey)
   }, [enabled, change])
 
-  const live = (
-    <div role="status" aria-live="polite">
-      <VisuallyHidden>{said}</VisuallyHidden>
-    </div>
-  )
+  const live = <VisuallyHidden status>{said}</VisuallyHidden>
 
   const crowded = groupsOf(layout).length >= CROWDED
   const touch = useMediaQuery(COARSE)

@@ -88,7 +88,6 @@ export function Desk({
   const grid = gridOf(layout)
   const closable = tabCount(layout) > 1
   return (
-    <>
     <div
       className="desk-grid"
       style={{
@@ -121,8 +120,7 @@ export function Desk({
           </div>
         )
       })}
+      {moves.live}
     </div>
-    {moves.live}
-    </>
   )
 }

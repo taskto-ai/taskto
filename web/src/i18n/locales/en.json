@@ -2711,7 +2711,6 @@
     "movePrevious": "Move to the previous pane",
     "moveEarlier": "Move earlier in this pane",
     "moveLater": "Move later in this pane",
-    "splitSide": "Split to the side",
     "splitOtherSide": "Split to the other side",
     "splitDown": "Split downwards",
     "splitUp": "Split upwards",

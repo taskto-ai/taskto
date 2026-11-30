@@ -720,11 +720,15 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   pointer, so a page that takes drops (a frame) can't swallow it. Reordering inside a pane only
   changes the order: the pane's shown tab and the focused pane stay as they were, so no page is
   remounted and none is asked; any move between panes or into a new pane asks every page's leave
-  guard first, because the pages around it remount. The tab keeps its identity, becomes the active
+  guard first, because the pages around it remount. The move waits for each answer, and when it
+  is let go it is planned again on the layout of that moment: every page it would now close that
+  was not asked yet (one opened while it waited) is asked, until none is left, and any one
+  refusing cancels the move, so a draft that began during the wait is never closed unasked. The tab keeps its identity, becomes the active
   tab of its new pane and that pane is focused; focus goes back to the moved tab, and a polite live
   region says where it went ("Boards moved to pane 2 of 3") or that it can't go there, every time:
-  the region is emptied first and the sentence is put back 40 ms later, so the same words twice are
-  two separate updates and are heard twice. A reorder inside a pane that isn't the focused one
+  each sentence is queued, and the region is emptied before each and the sentence put back 40 ms
+  later, so two moves inside that gap (key repeat) are both said, in order, and the same words
+  twice are two separate updates and are heard twice. A reorder inside a pane that isn't the focused one
   doesn't move DOM focus there (that would focus the pane and replace the address); a move from
   the keyboard happens in the focused pane, so focus stays on the moved tab. The saved layout is
   the desk's usual save.

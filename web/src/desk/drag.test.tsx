@@ -12,15 +12,23 @@ import { groupsOf, type Layout } from './layout'
 import { SAVE_DELAY_MS } from './useDesk'
 import { TAB_TYPE, zoneAt } from './useTabDrag'
 
-const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
+const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null, by: {} as Record<string, BeforeLeave> }))
 
 vi.mock('../shell/SectionPage', async () => {
   const { useBeforeLeave } = await import('../router')
+  const React = await import('react')
   return {
     Loading: () => null,
     SectionPage: ({ route }: { route: { section: string } }) => {
-      useBeforeLeave(guards.ask)
-      return <div data-testid="page">{route.section}</div>
+      const { useState } = React
+      const [draft, setDraft] = useState('')
+      useBeforeLeave(guards.by[route.section] ?? guards.ask)
+      return (
+        <div data-testid="page">
+          {route.section}
+          <input aria-label={`${route.section} draft`} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        </div>
+      )
     },
   }
 })
@@ -153,6 +161,7 @@ const status = () => screen.getByRole('status').textContent
 
 beforeEach(() => {
   guards.ask = null
+  guards.by = {}
   beginSession(1)
   localStorage.clear()
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -354,6 +363,49 @@ test('a move between panes asks the pages’ guards first and waits for their an
   expect(within(panes()[0]).getAllByRole('tab')).toHaveLength(1)
 })
 
+const draftBox = (section: string) => screen.getByLabelText(`${section} draft`) as HTMLInputElement
+const draftKept = (section: string) =>
+  (screen.queryByLabelText(`${section} draft`) as HTMLInputElement | null)?.value ?? null
+
+type Held = { mock: { calls: [() => void][] } }
+
+test('a waiting move asks again the page a later change put in its way, and a refusal keeps that page’s draft', async () => {
+  const conversations = vi.fn()
+  const apps = vi.fn()
+  guards.by = { conversations, apps }
+  const calls = await mount(pair)
+  const dt = grab('Knowledge base')
+  aim(stripOf('Apps'), 'dragOver', dt)
+  aim(stripOf('Apps'), 'drop', dt)
+  expect(conversations).toHaveBeenCalledTimes(1)
+  fireEvent.click(tab('Apps'))
+  fireEvent.change(draftBox('apps'), { target: { value: 'unsaved draft' } })
+  act(() => (conversations as unknown as Held).mock.calls[0][0]())
+  expect({ asked: apps.mock.calls.length, draft: draftKept('apps') }).toEqual({
+    asked: 1,
+    draft: 'unsaved draft',
+  })
+  expect(order(await saved(calls))).toEqual([
+    ['ta', 'tb'],
+    ['tc', 'td'],
+  ])
+})
+
+test('a waiting move that every asked page agrees to asks each page once and then moves', async () => {
+  const conversations = vi.fn()
+  const apps = vi.fn((go: () => void) => go())
+  guards.by = { conversations, apps }
+  const calls = await mount(pair)
+  const dt = grab('Knowledge base')
+  aim(stripOf('Apps'), 'dragOver', dt)
+  aim(stripOf('Apps'), 'drop', dt)
+  fireEvent.click(tab('Apps'))
+  act(() => (conversations as unknown as Held).mock.calls[0][0]())
+  expect(conversations).toHaveBeenCalledTimes(1)
+  expect(apps).toHaveBeenCalledTimes(1)
+  expect(order(await saved(calls))).toEqual([['ta'], ['tc', 'td', 'tb']])
+})
+
 test('Alt+Shift+Arrow moves the focused tab to the neighbouring pane, announces it and keeps focus on it', async () => {
   const calls = await mount(lone)
   tab('Knowledge base').focus()
@@ -438,6 +490,25 @@ test('the same refusal said twice empties the live region between the two', asyn
   await frame()
   expect(status()).toBe(refusal)
   expect(seen).toEqual([refusal, '', refusal])
+})
+
+const threePanes = deskWith(
+  pane('ga', ['ta', 'conversations'], ['tb', 'knowledge']),
+  pane('gb', ['tc', 'boards']),
+  pane('gc', ['td', 'apps']),
+)
+
+test('two moves inside the announcement gap are both announced, in order', async () => {
+  await mount(threePanes)
+  const seen = watchStatus()
+  tab('Knowledge base').focus()
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true, repeat: true })
+  await frame()
+  await frame()
+  await frame()
+  expect(seen.filter(Boolean)).toEqual(['Knowledge base moved to pane 2 of 3', 'Knowledge base moved to pane 3 of 3'])
+  expect(status()).toBe('Knowledge base moved to pane 3 of 3')
 })
 
 test('arrow keys move focus between the tabs of a pane, mirrored when right to left, without activating them', async () => {
