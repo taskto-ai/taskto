@@ -37,6 +37,13 @@
     "offlineNamed": "{name} está fora do ar: não pode ser aberto.",
     "openInApps": "Abrir em Apps",
     "openNamedInApps": "Abrir {name} em Apps",
+    "kanban": {
+      "none": "Sem {field}",
+      "moveTo": "Mover para {column}",
+      "count": "{count}",
+      "open": "Abrir {title}",
+      "moving": "Movendo"
+    },
     "table": {
       "yes": "Sim",
       "no": "Não",

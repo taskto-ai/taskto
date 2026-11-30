@@ -1,6 +1,64 @@
 import assert from 'node:assert/strict'
 import { addExpense, api, installExpenseTracker, owner, scenario, setUp } from '../support.mjs'
 
+const kanbanDefinition = {
+  components: [
+    {
+      id: 'root',
+      component: 'Kanban',
+      items: { path: '/items' },
+      field: 'status',
+      title: 'title',
+      label: 'Deals',
+      move: 'set_status',
+    },
+  ],
+  collection: {
+    fields: [
+      { name: 'title', type: 'string', required: true, max_length: 100 },
+      {
+        name: 'status',
+        type: 'choice',
+        required: true,
+        options: ['open', 'done'],
+        option_labels: { open: 'Open', done: 'Done' },
+      },
+    ],
+  },
+  actions: {
+    add: { kind: 'insert' },
+    set_status: { kind: 'update' },
+  },
+}
+
+scenario('a kanban card moved with the menu stays moved after a reload', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((item) => item.kind === 'private')
+  const base = `/api/workspaces/1/spaces/${space.id}/apps`
+  const created = await api(context, 'POST', base, { name: 'Deals', definition: kanbanDefinition })
+  await api(context, 'POST', `${base}/${created.id}/publish`, { version: created.version, acknowledge: [] })
+  const app = `${base}/${created.id}`
+  await api(context, 'POST', `${app}/actions`, {
+    name: 'add',
+    surfaceId: `app-${created.id}`,
+    sourceComponentId: 'root',
+    timestamp: new Date().toISOString(),
+    context: { title: 'Call the bank', status: 'open' },
+  })
+  await page.goto(`/w/1/apps/${space.id}-${created.id}`)
+  const open = page.getByRole('list', { name: /^Open/ })
+  await open.getByText('Call the bank').waitFor()
+  await open.getByRole('button', { name: 'Move to Call the bank' }).click()
+  await page.getByRole('menuitem', { name: 'Move to Done' }).click()
+  await page.getByRole('list', { name: /^Done/ }).getByText('Call the bank').waitFor()
+  await page.reload()
+  await page.getByRole('list', { name: /^Done/ }).getByText('Call the bank').waitFor()
+  const { records } = await api(context, 'GET', `${app}/records`)
+  assert.equal(records[0].data.status, 'done')
+})
+
 scenario('a template is installed, published, and a record is added to it', async (s) => {
   const { page, context } = s
   await setUp(s)

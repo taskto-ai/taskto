@@ -399,6 +399,26 @@
       "path": "/",
       "surfaceId": "app-1",
       "value": {
+        "_fields": {
+          "category": {
+            "editable": false,
+            "options": [
+              {
+                "label": "work",
+                "value": "work"
+              },
+              {
+                "label": "home",
+                "value": "home"
+              },
+              {
+                "label": "other",
+                "value": "other"
+              }
+            ],
+            "required": true
+          }
+        },
         "draft": {},
         "items": [
           {

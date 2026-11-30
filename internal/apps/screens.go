@@ -156,17 +156,30 @@ func (d Definition) withColumnTypesIn(raw json.RawMessage) json.RawMessage {
 	var head struct {
 		Component string `json:"component"`
 	}
-	if json.Unmarshal(raw, &head) != nil || head.Component != "Table" {
+	if json.Unmarshal(raw, &head) != nil || (head.Component != "Table" && head.Component != "Kanban") {
 		return raw
 	}
 	obj, err := decodeObject(raw)
 	if err != nil {
 		return raw
 	}
-	if items, _ := obj["items"].(map[string]any); strings.HasPrefix(fmt.Sprint(items["path"]), "/"+SourcesKey+"/") {
+	if head.Component == "Table" {
+		if items, _ := obj["items"].(map[string]any); strings.HasPrefix(fmt.Sprint(items["path"]), "/"+SourcesKey+"/") {
+			return raw
+		}
+		d.annotateColumns(obj, "columns")
+	} else {
+		d.annotateColumns(obj, "details")
+	}
+	typed, err := json.Marshal(obj)
+	if err != nil {
 		return raw
 	}
-	columns, _ := obj["columns"].([]any)
+	return typed
+}
+
+func (d Definition) annotateColumns(obj map[string]any, key string) {
+	columns, _ := obj[key].([]any)
 	for _, c := range columns {
 		column, ok := c.(map[string]any)
 		if !ok {
@@ -177,11 +190,6 @@ func (d Definition) withColumnTypesIn(raw json.RawMessage) json.RawMessage {
 			column["type"] = f.Type
 		}
 	}
-	typed, err := json.Marshal(obj)
-	if err != nil {
-		return raw
-	}
-	return typed
 }
 
 func Opened(surfaceID, screen string, record map[string]any) []Message {

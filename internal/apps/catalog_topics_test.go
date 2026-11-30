@@ -27,6 +27,7 @@ func TestEveryRuleOfTheCatalogIsReachableThroughAppCatalog(t *testing.T) {
 		"Publishing checks the draft":    "",
 		"Records: list_app_actions":      "",
 		"Table lists the rows":           "",
+		"Kanban shows the rows":          "",
 		"Topics: the rules of features":  "",
 		"Image, Video, AudioPlayer":      "",
 		"MarkdownInput {":                "",

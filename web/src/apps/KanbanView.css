@@ -1,0 +1,78 @@
+@layer screens {
+  .ui-app-kanban {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-3);
+    overflow-inline: auto;
+    min-inline-size: 0;
+    padding-block-end: var(--space-2);
+  }
+
+  .ui-app-kanban-column {
+    flex: 0 0 16rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-inline-size: 16rem;
+    padding: var(--space-2);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-sunken);
+  }
+
+  .ui-app-kanban-column[data-over] {
+    border-color: var(--color-border-strong);
+  }
+
+  .ui-app-kanban-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font: var(--type-small);
+  }
+
+  .ui-app-kanban-count {
+    color: var(--color-text-muted);
+  }
+
+  .ui-app-kanban-cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-block-size: 2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ui-app-kanban-card {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+  }
+
+  .ui-app-kanban-card[aria-busy="true"] {
+    opacity: 0.7;
+  }
+
+  .ui-app-kanban-title {
+    margin: 0;
+    font: var(--type-ui-strong);
+  }
+
+  .ui-app-kanban-detail {
+    margin: 0;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-app-kanban-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+}

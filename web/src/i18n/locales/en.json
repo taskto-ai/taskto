@@ -36,6 +36,13 @@
     "offlineNamed": "{name} is offline: it can’t be launched.",
     "openInApps": "Open in Apps",
     "openNamedInApps": "Open {name} in Apps",
+    "kanban": {
+      "none": "No {field}",
+      "moveTo": "Move to {column}",
+      "count": "{count}",
+      "open": "Open {title}",
+      "moving": "Moving"
+    },
     "table": {
       "yes": "Yes",
       "no": "No",
