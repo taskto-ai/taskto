@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from 'react'
 import type { Me, Workspace } from '../api'
 import { type T, useT } from '../i18n'
-import { askPlace, beforeLeaving, navigate, type Place, PlaceContext, parseRoute } from '../router'
+import { askPlace, navigate, type Place, PlaceContext, parseRoute } from '../router'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_LABEL } from '../shell/nav'
 import { SectionPage } from '../shell/SectionPage'
@@ -100,13 +100,13 @@ export function Pane({
           })
         }
         onClose={(id) =>
-          (group.tabs.length === 1 ? beforeLeaving : (go: () => void) => askPlace(id, go))(() => {
+          askPlace(id, () => {
             change((l) => closeTab(l, id))
             requestAnimationFrame(() => document.querySelector<HTMLElement>(SELECTED_TAB)?.focus())
           })
         }
         onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
-        onSplit={() => beforeLeaving(() => change((l) => splitGroup(l, group.group, home)))}
+        onSplit={(axis) => change((l) => splitGroup(l, group.group, home, axis))}
       />
       <div className="desk-panel" role="tabpanel" id={panelDomId(group.group)} aria-labelledby={tabDomId(active.id)}>
         <PlaceContext.Provider value={place}>

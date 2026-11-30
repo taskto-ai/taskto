@@ -4,21 +4,26 @@
     overflow: hidden;
   }
 
-  .desk-split {
-    display: flex;
+  .desk-grid {
+    display: grid;
     flex: 1 1 0;
+    overflow: auto;
     min-inline-size: 0;
     min-block-size: 0;
   }
 
-  .desk-split[data-axis="column"] {
-    flex-direction: column;
-  }
-
   .desk-cell {
     display: flex;
-    flex-basis: 0;
+    min-inline-size: calc(5.5rem + 2 * var(--space-2));
     min-block-size: 0;
+  }
+
+  .desk-cell[data-after-x="true"] {
+    border-inline-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .desk-cell[data-after-y="true"] {
+    border-block-start: var(--line-thin) solid var(--color-border);
   }
 
   .desk-pane {
@@ -82,6 +87,7 @@
 
   .desk-strip-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 
@@ -93,21 +99,41 @@
     overflow-y: auto;
   }
 
-  .desk-resizer {
+  .desk-bar {
     position: relative;
-    flex: none;
+    z-index: 1;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .desk-bar[data-axis="row"] {
+    justify-self: start;
+    inline-size: 0;
+  }
+
+  .desk-bar[data-axis="column"] {
+    align-self: start;
+    block-size: 0;
+  }
+
+  .desk-resizer {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
     margin: 0;
     border: 0;
-    background: var(--color-border);
+    background: transparent;
   }
 
   .desk-resizer[data-axis="row"] {
+    inset-block-end: 0;
     inline-size: var(--line-thin);
     cursor: col-resize;
     touch-action: pan-y;
   }
 
   .desk-resizer[data-axis="column"] {
+    inset-inline-end: 0;
     block-size: var(--line-thin);
     cursor: row-resize;
     touch-action: pan-x;

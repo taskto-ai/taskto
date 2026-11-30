@@ -15,6 +15,7 @@ function Bar({
   index = 0,
   direction,
   length = 1000,
+  extent = 1,
   onResize,
 }: {
   axis?: 'row' | 'column'
@@ -22,6 +23,7 @@ function Bar({
   index?: number
   direction?: 'rtl'
   length?: number
+  extent?: number
   onResize: (sizes: number[]) => void
 }): ReactNode {
   const box = useRef<HTMLDivElement>(null)
@@ -36,7 +38,7 @@ function Bar({
       }}
       style={{ direction }}
     >
-      <Resizer axis={axis} sizes={sizes} index={index} container={box} onResize={onResize} />
+      <Resizer axis={axis} sizes={sizes} index={index} container={box} extent={extent} onResize={onResize} />
     </div>
   )
 }
@@ -191,6 +193,15 @@ test('dragging captures the pointer, moves by the container’s length and stops
   resized.mockClear()
   pointer('pointermove', { x: 700, id: 7 })
   expect(resized).not.toHaveBeenCalled()
+})
+
+test('a drag in a split that spans part of the container moves by that part of its length', () => {
+  capturing()
+  const resized = vi.fn()
+  render(<Bar length={1000} extent={0.5} onResize={resized} />)
+  pointer('pointerdown', { x: 500 })
+  pointer('pointermove', { x: 600 })
+  expect(resized.mock.calls.map((c) => c[0])).toEqual([[0.7, 0.3]])
 })
 
 test('a drag in a column follows the vertical position and the container’s height', () => {

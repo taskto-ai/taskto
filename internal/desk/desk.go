@@ -185,10 +185,18 @@ func getMainWith(ctx context.Context, q queryer, workspaceID, userID int64) (Des
 	return d, err
 }
 
+func (s *Service) stamp() string {
+	return s.now().UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
 func (s *Service) getByID(ctx context.Context, workspaceID, userID, id int64) (Desk, error) {
+	return getByIDWith(ctx, s.db, workspaceID, userID, id)
+}
+
+func getByIDWith(ctx context.Context, q queryer, workspaceID, userID, id int64) (Desk, error) {
 	var d Desk
 	var raw string
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, layout, version, updated_at FROM desks
+	err := q.QueryRowContext(ctx, `SELECT id, name, layout, version, updated_at FROM desks
 		WHERE id = ? AND user_id = ? AND workspace_id = ?`, id, userID, workspaceID).Scan(&d.ID, &d.Name, &raw, &d.Version, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Desk{}, ErrNotFound

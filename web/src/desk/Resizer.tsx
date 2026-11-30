@@ -13,12 +13,14 @@ export function Resizer({
   sizes,
   index,
   container,
+  extent,
   onResize,
 }: {
   axis: 'row' | 'column'
   sizes: number[]
   index: number
   container: RefObject<HTMLElement | null>
+  extent: number
   onResize: (sizes: number[]) => void
 }) {
   const t = useT()
@@ -53,7 +55,8 @@ export function Resizer({
   const down = (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return
     const box = container.current?.getBoundingClientRect()
-    const length = axis === 'row' ? box?.width : box?.height
+    const size = axis === 'row' ? box?.width : box?.height
+    const length = size ? size * extent : 0
     if (!length) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     drag.current = {

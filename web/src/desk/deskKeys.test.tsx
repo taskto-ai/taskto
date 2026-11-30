@@ -212,6 +212,11 @@ test('a split has a bar between its panes, none for a lone pane, and a nested sp
   ])
 })
 
+const tracksOf = (template: string | undefined) => [...(template ?? '').matchAll(/(\d+)fr/g)].map((m) => Number(m[1]))
+const grid = () => document.querySelector<HTMLElement>('.desk-grid') as HTMLElement
+const columns = () => tracksOf(grid().style.gridTemplateColumns)
+const rows = () => tracksOf(grid().style.gridTemplateRows)
+
 test('a bar changes the sizes of its own split only, draws them at once and saves them once', async () => {
   const calls = await mount(nested, '/w/1/conversations')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -220,8 +225,8 @@ test('a bar changes the sizes of its own split only, draws them at once and save
   fireEvent.keyDown(inner, { key: 'ArrowDown' })
   expect(inner.getAttribute('aria-valuenow')).toBe('60')
   expect(outer.getAttribute('aria-valuenow')).toBe('40')
-  const grown = [...document.querySelectorAll<HTMLElement>('.desk-cell')].map((c) => c.style.flexGrow)
-  expect(grown).toEqual(['0.4', '0.6', '0.6', '0.4'])
+  expect(columns()).toEqual([4000, 6000])
+  expect(rows()).toEqual([6000, 4000])
   await act(async () => {
     vi.advanceTimersByTime(SAVE_DELAY_MS)
   })
@@ -258,26 +263,23 @@ const three = {
   },
 }
 
-const grown = () => [...document.querySelectorAll<HTMLElement>('.desk-cell')].map((c) => c.style.flexGrow)
-
 test('each bar of a split of three moves the border between its own two panes and no other', async () => {
   await mount(three, '/w/1/conversations')
   const [first, second] = screen.getAllByRole('separator')
   expect([first, second].map((s) => s.getAttribute('aria-valuenow'))).toEqual(['20', '30'])
   fireEvent.keyDown(second, { key: 'ArrowRight' })
-  expect(grown()).toEqual(['0.2', '0.35', '0.45'])
+  expect(columns()).toEqual([2000, 3500, 4500])
   fireEvent.keyDown(first, { key: 'ArrowRight' })
-  expect(grown()).toEqual(['0.25', '0.3', '0.45'])
+  expect(columns()).toEqual([2500, 3000, 4500])
 })
 
-test('a bar measures the split it sits in: in right-to-left its arrows and its drag go the other way', async () => {
+test('a bar measures the grid its split spans: in right-to-left its arrows and its drag go the other way', async () => {
   document.body.style.direction = 'rtl'
   await mount(two, '/w/1/conversations')
-  const split = document.querySelector<HTMLElement>('.desk-split') as HTMLElement
-  split.getBoundingClientRect = () => ({ width: 1000, height: 500 }) as DOMRect
+  grid().getBoundingClientRect = () => ({ width: 1000, height: 500 }) as DOMRect
   const bar = screen.getByRole('separator')
   fireEvent.keyDown(bar, { key: 'ArrowLeft' })
-  expect(grown()).toEqual(['0.55', '0.45'])
+  expect(columns()).toEqual([5500, 4500])
   Object.assign(HTMLElement.prototype, { setPointerCapture: () => undefined, releasePointerCapture: () => undefined })
   const at = (type: string, x: number) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 })
@@ -286,7 +288,7 @@ test('a bar measures the split it sits in: in right-to-left its arrows and its d
   }
   at('pointerdown', 500)
   at('pointermove', 600)
-  expect(grown()).toEqual(['0.45', '0.55'])
+  expect(columns()).toEqual([4500, 5500])
   at('pointerup', 600)
 })
 

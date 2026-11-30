@@ -1,11 +1,13 @@
 import { expect, test } from 'vitest'
 import {
   activate,
+  barsOf,
   closeTab,
   findTabByPath,
   focusedTab,
   focusGroup,
   type GroupNode,
+  gridOf,
   groupsOf,
   isGroup,
   type Layout,
@@ -17,6 +19,7 @@ import {
   navigateTab,
   openTab,
   readLayout,
+  type SplitNode,
   single,
   splitGroup,
   storable,
@@ -218,4 +221,89 @@ test('a path longer than the server keeps is stored as its section, and a layout
   expect(paths(stored)).toEqual([[p('knowledge'), p('boards')], [p('apps')]])
   expect(paths(l)[0][0]).toBe(p(long))
   expect(storable(twoPanes())).toEqual(twoPanes())
+})
+
+test('splitting below puts the new pane under the one split, and a split of another axis wraps only that pane', () => {
+  const start = desk(row([0.5, 0.5], group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])), 'ga')
+  const below = splitGroup(start, 'ga', p('boards'), 'column').layout
+  const root = below.root as SplitNode
+  const first = root.children[0] as SplitNode
+  expect(root.split).toBe('row')
+  expect(first.split).toBe('column')
+  expect(first.children.map((c) => (c as GroupNode).group)[0]).toBe('ga')
+  expect(first.sizes).toEqual([0.5, 0.5])
+  expect(root.children[1]).toBe(start.root && (start.root as SplitNode).children[1])
+  expect(below.focus).toBe((first.children[1] as GroupNode).group)
+  const again = splitGroup(below, below.focus, p('apps'), 'column').layout
+  expect(((again.root as SplitNode).children[0] as SplitNode).children).toHaveLength(3)
+})
+
+test('the grid gives each pane the tracks between the edges of the splits around it', () => {
+  const column: LayoutNode = {
+    split: 'column',
+    sizes: [0.25, 0.75],
+    children: [group('gb', ['tb', 'home']), group('gc', ['tc', 'home'])],
+  }
+  const grid = gridOf(desk(row([0.4, 0.6], group('ga', ['ta', 'home']), column), 'ga'))
+  expect(grid.columns).toEqual([4000, 6000])
+  expect(grid.rows).toEqual([2500, 7500])
+  expect(grid.cells.ga).toEqual({ column: [1, 2], row: [1, 3] })
+  expect(grid.cells.gb).toEqual({ column: [2, 3], row: [1, 2] })
+  expect(grid.cells.gc).toEqual({ column: [2, 3], row: [2, 3] })
+})
+
+test('panes of splits that do not line up share a grid that spans both', () => {
+  const left: LayoutNode = {
+    split: 'column',
+    sizes: [0.5, 0.5],
+    children: [group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])],
+  }
+  const right: LayoutNode = {
+    split: 'column',
+    sizes: [0.25, 0.75],
+    children: [group('gc', ['tc', 'home']), group('gd', ['td', 'home'])],
+  }
+  const grid = gridOf(desk(row([0.5, 0.5], left, right), 'ga'))
+  expect(grid.rows).toEqual([2500, 2500, 5000])
+  expect(grid.cells.ga.row).toEqual([1, 3])
+  expect(grid.cells.gb.row).toEqual([3, 4])
+  expect(grid.cells.gc.row).toEqual([1, 2])
+  expect(grid.cells.gd.row).toEqual([2, 4])
+})
+
+test('each bar sits on the edge between two children and spans only the split it belongs to', () => {
+  const left: LayoutNode = {
+    split: 'column',
+    sizes: [0.5, 0.5],
+    children: [group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])],
+  }
+  const right: LayoutNode = {
+    split: 'column',
+    sizes: [0.25, 0.75],
+    children: [group('gc', ['tc', 'home']), group('gd', ['td', 'home'])],
+  }
+  const bars = barsOf(desk(row([0.5, 0.5], left, right), 'ga'))
+  expect(bars.map((b) => [b.path, b.axis, b.index])).toEqual([
+    [[0], 'column', 0],
+    [[], 'row', 0],
+    [[1], 'column', 0],
+  ])
+  expect(bars[0]).toMatchObject({ column: [1, 2], row: [3, 4], extent: 1 })
+  expect(bars[1]).toMatchObject({ column: [2, 3], row: [1, 4], extent: 1 })
+  expect(bars[2]).toMatchObject({ column: [2, 3], row: [2, 3], extent: 1 })
+  const beside = barsOf(
+    desk(
+      row(
+        [0.5, 0.5],
+        row([0.4, 0.6], group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])),
+        group('gc', ['tc', 'home']),
+      ),
+      'ga',
+    ),
+  )
+  expect(beside.map((b) => [b.path, b.extent])).toEqual([
+    [[0], 0.5],
+    [[], 1],
+  ])
+  expect(barsOf(desk(group('ga', ['ta', 'home']), 'ga'))).toEqual([])
 })

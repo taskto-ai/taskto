@@ -1346,6 +1346,11 @@
     "home_order_invalid": "Essa ordem não é feita de itens seus.",
     "home_defaults_shared": "Padrões existem só para os apps de espaços compartilhados.",
     "desk_changed": "Alguém alterou esta mesa enquanto isso: recarregue e tente de novo.",
+    "desk_name_invalid": "O nome de uma mesa precisa ter de 1 a {max} caracteres e nenhuma quebra de linha.",
+    "desk_name_taken": "Você já tem uma mesa com esse nome.",
+    "desk_limit": "Você pode ter no máximo {max} mesas com nome.",
+    "desk_main": "A mesa principal não pode ser renomeada nem excluída.",
+    "desk_order_invalid": "Essa ordem não é feita das suas próprias mesas. Recarregue e tente de novo.",
     "desk_invalid": "Não foi possível salvar este layout da mesa: {reason}.",
     "desk_invalid_reason": {
       "active": "a aba ativa de um grupo não é uma das suas abas",
@@ -2717,7 +2722,8 @@
     "closeTab": "Fechar {title}",
     "newTab": "Nova aba",
     "resize": "Redimensionar painéis",
-    "split": "Dividir ao lado",
+    "splitSide": "Dividir ao lado",
+    "splitBelow": "Dividir abaixo",
     "saveFailed": "Não foi possível salvar o layout da sua mesa.",
     "loadFailed": "Não foi possível carregar a sua mesa salva."
   },
