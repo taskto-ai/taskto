@@ -187,8 +187,30 @@ export function useBeforeLeave(ask: BeforeLeave | null) {
       const i = held.lastIndexOf(mine)
       if (i >= 0) held.splice(i, 1)
       if (held.length === 0) askers.delete(place)
+      releaseWaiters()
     }
   }, [on, place])
+}
+
+const waiters = new Set<() => void>()
+
+function releaseWaiters() {
+  if (askers.size > 0) return
+  for (const run of [...waiters]) {
+    waiters.delete(run)
+    run()
+  }
+}
+
+export function whenNoGuards(run: () => void): () => void {
+  if (askers.size === 0) {
+    run()
+    return () => undefined
+  }
+  waiters.add(run)
+  return () => {
+    waiters.delete(run)
+  }
 }
 
 function askEach(places: (string | null)[], go: () => void) {

@@ -2717,7 +2717,8 @@
     "closeTab": "Fechar {title}",
     "newTab": "Nova aba",
     "resize": "Redimensionar painéis",
-    "split": "Dividir ao lado",
+    "splitSide": "Dividir ao lado",
+    "splitBelow": "Dividir abaixo",
     "saveFailed": "Não foi possível salvar o layout da sua mesa.",
     "loadFailed": "Não foi possível carregar a sua mesa salva."
   },
