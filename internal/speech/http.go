@@ -302,12 +302,10 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	if s.beforeCall != nil {
 		s.beforeCall()
 	}
-	if !s.settingsStillHold(r.Context(), w, r, m.WorkspaceID, st) {
+	audio, held, err := s.speakUnderSettings(w, r, m.WorkspaceID, st, engine, text, language)
+	if !held {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.deadline)
-	defer cancel()
-	audio, err := engine.Speak(ctx, text, Options{Language: language})
 	if err != nil {
 		if r.Context().Err() != nil {
 			return
@@ -338,8 +336,23 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(audio.Bytes)
 }
 
+func (s *Service) speakUnderSettings(w http.ResponseWriter, r *http.Request, workspaceID int64, built settings, engine Engine, text, language string) (Audio, bool, error) {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	if !s.settingsStillHold(r.Context(), w, r, workspaceID, built) {
+		return Audio{}, false, nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), s.deadline)
+	defer cancel()
+	audio, err := engine.Speak(ctx, text, Options{Language: language})
+	return audio, true, err
+}
+
 func (s *Service) settingsStillHold(ctx context.Context, w http.ResponseWriter, r *http.Request, workspaceID int64, built settings) bool {
 	current, err := s.load(ctx, workspaceID)
+	if s.afterSettingsRead != nil {
+		s.afterSettingsRead()
+	}
 	if err != nil {
 		serverError(w, r, err)
 		return false

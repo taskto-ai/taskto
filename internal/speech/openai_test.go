@@ -102,6 +102,7 @@ func TestOnlyWellFormedRIFFChunksAreWAV(t *testing.T) {
 		"a short fmt":                        riff(chunk("fmt ", 8, make([]byte, 8)), chunk("data", 4, make([]byte, 4))),
 		"a zero sample rate":                 riff(chunk("fmt ", 16, make([]byte, 16)), chunk("data", 4, make([]byte, 4))),
 		"a half chunk header at the end":     riff(chunk("fmt ", 16, format()), chunk("data", 4, make([]byte, 4)), []byte("LIS")),
+		"an odd chunk without its pad byte":  riff(chunk("fmt ", 16, format()), chunk("data", 4, make([]byte, 4)), chunk("LIST", 1, []byte{1})),
 		"two fmt chunks":                     riff(chunk("fmt ", 16, format()), chunk("fmt ", 16, format()), chunk("data", 4, make([]byte, 4))),
 	}
 	for name, b := range cases {

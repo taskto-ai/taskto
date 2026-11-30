@@ -71,7 +71,8 @@ func isWAV(b []byte) bool {
 		}
 		id, size := string(rest[0:4]), uint64(binary.LittleEndian.Uint32(rest[4:8]))
 		rest = rest[8:]
-		if size > uint64(len(rest)) {
+		padded := size + size&1
+		if padded > uint64(len(rest)) {
 			return false
 		}
 		switch id {
@@ -86,7 +87,7 @@ func isWAV(b []byte) bool {
 			}
 			haveData = true
 		}
-		rest = rest[min(size+size&1, uint64(len(rest))):]
+		rest = rest[padded:]
 	}
 	return haveData
 }

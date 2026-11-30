@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -765,5 +766,90 @@ func TestSettingsChangedBeforeTheCallSendNothingToTheOldEndpoint(t *testing.T) {
 				t.Fatal("a server slot is still held")
 			}
 		})
+	}
+}
+
+func TestTheFinalSettingsReadCannotBeRaced(t *testing.T) {
+	e := newEnv(t, egress.Policy{})
+	owner, ws := e.setup()
+	e.replies.allow(1, owner.id, true)
+	e.useAPI(owner, ws)
+	var patchReturned atomic.Bool
+	var returnedAtCall atomic.Bool
+	e.api.mu.Lock()
+	e.api.onCall = func() { returnedAtCall.Store(patchReturned.Load()) }
+	e.api.mu.Unlock()
+	patched := make(chan *httptest.ResponseRecorder, 1)
+	var once sync.Once
+	e.svc.afterSettingsRead = func() {
+		once.Do(func() {
+			go func() {
+				rec := owner.do(http.MethodPatch, route(ws, ""), map[string]any{"api": map[string]any{"model": "tts-other"}})
+				patchReturned.Store(true)
+				patched <- rec
+			}()
+			deadline := time.Now().Add(300 * time.Millisecond)
+			for !patchReturned.Load() && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
+	}
+	rec := owner.do(http.MethodPost, route(ws, "synthesis"), ask(1))
+	switch rec.Code {
+	case http.StatusOK:
+		if e.api.calls() != 1 {
+			t.Fatalf("the old endpoint got %d requests", e.api.calls())
+		}
+	case http.StatusConflict:
+		if e.api.calls() != 0 {
+			t.Fatalf("a refused synthesis still reached the old endpoint %d times", e.api.calls())
+		}
+	default:
+		t.Fatalf("status = %d, want 200 or 409; body %s", rec.Code, rec.Body.String())
+	}
+	if returnedAtCall.Load() {
+		t.Fatal("the old endpoint was called after the settings update had returned")
+	}
+	select {
+	case rec := <-patched:
+		expect(t, rec, http.StatusOK)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the settings update never returned")
+	}
+}
+
+func TestAnUpdateDuringAHeldCallReturnsWithinTheCallsBound(t *testing.T) {
+	e := newEnv(t, egress.Policy{}, func(c *Config) {
+		c.ClientTimeout, c.SynthesisTimeout = time.Hour, 300*time.Millisecond
+	})
+	owner, ws := e.setup()
+	e.replies.allow(1, owner.id, true)
+	e.useAPI(owner, ws)
+	e.api.mu.Lock()
+	e.api.entered, e.api.hold = make(chan struct{}, 1), make(chan struct{})
+	e.api.mu.Unlock()
+	t.Cleanup(func() { close(e.api.hold) })
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answered <- owner.do(http.MethodPost, route(ws, "synthesis"), ask(1)) }()
+	select {
+	case <-e.api.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the call never reached the endpoint")
+	}
+	patched := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		patched <- owner.do(http.MethodPatch, route(ws, ""), map[string]any{"api": map[string]any{"model": "tts-other"}})
+	}()
+	select {
+	case rec := <-patched:
+		expect(t, rec, http.StatusOK)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the settings update was still waiting long after the call's bound")
+	}
+	select {
+	case rec := <-answered:
+		expect(t, rec, http.StatusGatewayTimeout)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the held call never ended")
 	}
 }

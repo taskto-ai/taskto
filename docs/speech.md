@@ -33,8 +33,11 @@ no audio if access ended or the reply changed meanwhile. The settings are read a
 before the engine is called and compared in full (engine, endpoint, model, voice, key) with
 what the engine was built from: if an admin changed them, nothing is sent to the old endpoint,
 and the answer is `speech_off` (or `speech_local_off`) when speech is now off, otherwise
-`409` `speech_settings_changed`. Only the agent's own words are read,
-never a tool's output.
+`409` `speech_settings_changed`. That read and the engine call after it
+happen under a lock that a settings change takes too, so a change waits for the replies being
+made under the old settings (up to 60 seconds, the bound on one reply) and nothing reaches the
+old endpoint once the change has returned. A request still reading its body holds nothing.
+Only the agent's own words are read, never a tool's output.
 
 The text is made plain first: Markdown marks are dropped, links and images keep their words,
 and a code block becomes "code omitted" in the person's language. A reply that is longer

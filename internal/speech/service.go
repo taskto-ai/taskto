@@ -43,10 +43,12 @@ type Service struct {
 	busy       chan struct{}
 	deadline   time.Duration
 	beforeCall func()
-	settingsMu sync.Mutex
+	settingsMu sync.RWMutex
 	users      sync.Map
 	resolve    egress.Resolver
 	language   func(r *http.Request, browser string) string
+
+	afterSettingsRead func()
 }
 
 func New(o Config) *Service {
