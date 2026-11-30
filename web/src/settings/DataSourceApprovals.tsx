@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DataSourceApproval, type DataSourceApprovalList, errorText, ws } from '../api'
 import { ApprovalBadge } from '../apps/AppIntegrations'
 import { DataSourceSummary } from '../apps/DataSourceSummary'
@@ -11,7 +11,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { Loading, SettingsTab } from './parts'
+import { Loading } from './parts'
 import './Approvals.css'
 
 type Filter = 'requested' | 'approved' | 'rejected' | 'revoked'
@@ -19,7 +19,7 @@ const FILTERS: Filter[] = ['requested', 'approved', 'rejected', 'revoked']
 
 const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
 
-export function DataSourceApprovals({ workspace, switcher }: { workspace: number; switcher: ReactNode }) {
+export function DataSourceApprovals({ workspace }: { workspace: number }) {
   const t = useT()
   const f = useFormat()
   const [filter, setFilter] = useState<Filter>('requested')
@@ -54,8 +54,7 @@ export function DataSourceApprovals({ workspace, switcher }: { workspace: number
   }
 
   return (
-    <SettingsTab title={t('settings.approvals.title')} help={t('settings.approvals.dataSources.intro')}>
-      {switcher}
+    <>
       <div className="approvals-filters">
         <SegmentedControl<Filter>
           label={t('settings.approvals.filter')}
@@ -115,7 +114,7 @@ export function DataSourceApprovals({ workspace, switcher }: { workspace: number
           onStale={stale}
         />
       )}
-    </SettingsTab>
+    </>
   )
 }
 

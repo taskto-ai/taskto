@@ -248,7 +248,7 @@ export function PublishPanel({
   const waitingOn = [...blocked, ...sourcesToApprove].map((s) => s.slot)
   const gated =
     (declares && (blocked.length > 0 || slots.data === undefined)) ||
-    (readsSources && (sourcesToApprove.length > 0 || sources.data === undefined))
+    (readsSources && (sourcesToApprove.length > 0 || sources.data === undefined || sources.error !== null))
   const [approving, setApproving] = useState<number | null>(null)
   const [reviewed, setReviewed] = useState<number | null>(null)
   const confirming = reviewed !== null

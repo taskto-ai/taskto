@@ -247,6 +247,25 @@ test('a publish the server refuses for an unapproved slot reads the slots again'
   await waitFor(() => expect(reads(calls)).toBeGreaterThan(before))
 })
 
+test('a re-read of the slots that fails closes publishing even though the last answer said approved', async () => {
+  let broken = false
+  fakeFetch({
+    'GET /api/x/data-sources': () =>
+      broken
+        ? { status: 500, body: { error: 'boom', code: 'internal' } }
+        : status(slot({ status: 'approved', approval_id: 4 })),
+    'POST /api/x/publish': () => {
+      broken = true
+      return { status: 409, body: { error: 'x', code: 'app_data_source_unapproved' } }
+    },
+  })
+  panel(appOf(), true)
+  fireEvent.click(await screen.findByRole('button', { name: /Review/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Publish/ }))
+  await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
+  expect(screen.queryByRole('button', { name: /Review|^Publish/ })).toBeNull()
+})
+
 test('an admin who may not publish the app is offered no approve and publish', async () => {
   const calls = fakeFetch({ 'GET /api/x/data-sources': status(slot()) })
   panel(appOf({ access: { ...access, publish: false } } as Partial<App>), true)

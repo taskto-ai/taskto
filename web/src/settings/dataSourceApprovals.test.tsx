@@ -75,6 +75,23 @@ test('the queue opens on outside services and asks for no data source until the 
   expect(calls.filter((c) => c.path.includes('data-source-approvals')).length).toBeGreaterThan(0)
 })
 
+test('switching queues keeps the switch itself in place, so a keyboard user stays on it in both directions', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/integration-approvals?status=requested': { body: { approvals: [], next_cursor: null } },
+    ...listed('requested'),
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
+  const sources = await screen.findByRole('radio', { name: 'Data sources' })
+  const services = screen.getByRole('radio', { name: 'Outside services' })
+  fireEvent.click(sources)
+  await screen.findByText('No requests are waiting.')
+  expect(screen.getByRole('radio', { name: 'Data sources' })).toBe(sources)
+  fireEvent.click(services)
+  await screen.findByText('No requests are waiting.')
+  expect(screen.getByRole('radio', { name: 'Outside services' })).toBe(services)
+  expect((services as HTMLInputElement).checked).toBe(true)
+})
+
 test('a request is listed by app, space, requester and date, and a private space is only said to be private', async () => {
   fakeFetch({ ...listed('requested', approval(), approval({ id: 5, space_kind: 'private', space_name: 'Alice' })) })
   await openDataSources()

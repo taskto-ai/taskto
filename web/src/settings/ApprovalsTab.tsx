@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -40,24 +40,32 @@ type Queue = 'integrations' | 'sources'
 export function ApprovalsTab({ workspace }: { workspace: number }) {
   const t = useT()
   const [queue, setQueue] = useState<Queue>('integrations')
-  const switcher = (
-    <div className="approvals-filters">
-      <SegmentedControl<Queue>
-        label={t('settings.approvals.queue')}
-        value={queue}
-        onChange={setQueue}
-        options={[
-          { value: 'integrations', label: t('settings.approvals.queues.integrations') },
-          { value: 'sources', label: t('settings.approvals.queues.sources') },
-        ]}
-      />
-    </div>
+  return (
+    <SettingsTab
+      title={t('settings.approvals.title')}
+      help={t(queue === 'sources' ? 'settings.approvals.dataSources.intro' : 'settings.approvals.intro')}
+    >
+      <div className="approvals-filters">
+        <SegmentedControl<Queue>
+          label={t('settings.approvals.queue')}
+          value={queue}
+          onChange={setQueue}
+          options={[
+            { value: 'integrations', label: t('settings.approvals.queues.integrations') },
+            { value: 'sources', label: t('settings.approvals.queues.sources') },
+          ]}
+        />
+      </div>
+      {queue === 'sources' ? (
+        <DataSourceApprovals workspace={workspace} />
+      ) : (
+        <IntegrationApprovals workspace={workspace} />
+      )}
+    </SettingsTab>
   )
-  if (queue === 'sources') return <DataSourceApprovals workspace={workspace} switcher={switcher} />
-  return <IntegrationApprovals workspace={workspace} switcher={switcher} />
 }
 
-function IntegrationApprovals({ workspace, switcher }: { workspace: number; switcher: ReactNode }) {
+function IntegrationApprovals({ workspace }: { workspace: number }) {
   const t = useT()
   const f = useFormat()
   const [filter, setFilter] = useState<Filter>('requested')
@@ -109,8 +117,7 @@ function IntegrationApprovals({ workspace, switcher }: { workspace: number; swit
   }
 
   return (
-    <SettingsTab title={t('settings.approvals.title')} help={t('settings.approvals.intro')}>
-      {switcher}
+    <>
       <div className="approvals-filters">
         <SegmentedControl<Filter>
           label={t('settings.approvals.filter')}
@@ -177,7 +184,7 @@ function IntegrationApprovals({ workspace, switcher }: { workspace: number; swit
           onStale={stale}
         />
       )}
-    </SettingsTab>
+    </>
   )
 }
 
