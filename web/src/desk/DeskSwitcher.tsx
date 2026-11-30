@@ -1,7 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
-  api,
   type DeskList,
   type DeskOrder,
   type Desk as DeskReply,
@@ -11,7 +10,7 @@ import {
 } from '../api'
 import { useT } from '../i18n'
 import { beforeLeaving } from '../router'
-import { sameLogin, sameSession } from '../session'
+import { SessionEnded, sameLogin, sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
@@ -21,6 +20,7 @@ import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
+import { deskApi, failure } from './deskApi'
 import type { Layout } from './layout'
 
 export const MAX_NAME = 60
@@ -43,33 +43,47 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   const [same] = useState(sameSession)
   const alive = useRef(false)
   const loading = useRef(false)
+  const again = useRef(false)
+  const renames = useRef(0)
+  const dialogs = useRef(0)
   const [list, setList] = useState<DeskSummary[] | null>(null)
-  const seen = useRef(name)
   const current = useRef(name)
   current.current = name
   const [remote, setRemote] = useState<{ from: string; value: string } | null>(null)
-  const [dialog, setDialog] = useState<Dialogs>(null)
+  const [dialog, showDialog] = useState<Dialogs>(null)
+  const setDialog = (next: Dialogs) => {
+    dialogs.current += 1
+    showDialog(next)
+  }
   const base = `/api/workspaces/${workspace}/desks`
 
   const live = useCallback(() => alive.current && same(), [same])
 
+  const reloadRef = useRef<() => void>(() => {})
   const reload = useCallback(() => {
-    if (loading.current) return
+    if (loading.current) {
+      again.current = true
+      return
+    }
     loading.current = true
-    api<DeskList>(base)
+    const asked = renames.current
+    deskApi<DeskList>(base)
       .then((reply) => {
-        if (!live()) return
+        if (!live() || renames.current !== asked) return
         setList(reply.desks)
         const entry = desk === 0 ? undefined : reply.desks.find((d) => d.id === desk)?.name
-        if (entry === undefined || entry === seen.current) return
-        seen.current = entry
-        setRemote({ from: current.current, value: entry })
+        if (entry === undefined) return
+        setRemote(entry === current.current ? null : { from: current.current, value: entry })
       })
       .catch(() => {})
       .finally(() => {
         loading.current = false
+        if (!again.current) return
+        again.current = false
+        if (alive.current) reloadRef.current()
       })
   }, [base, desk, live])
+  reloadRef.current = reload
 
   useEffect(() => {
     alive.current = true
@@ -92,34 +106,37 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
 
   const created = (body: NewDesk, begin: () => void): Promise<string | null> =>
     new Promise((resolve) => {
-      const ok = started()
+      const shown = dialogs.current
+      const mine = started()
+      const ok = () => mine() && dialogs.current === shown
       leave(ok, async () => {
         begin()
         try {
-          const made = await api<DeskReply>(base, { method: 'POST', body })
-          if (ok()) {
+          const made = await deskApi<DeskReply>(base, { method: 'POST', body })
+          if (live()) {
             setDialog(null)
             reload()
             choose(made.id)
           }
           resolve(null)
         } catch (e) {
-          resolve(ok() ? errorText(e) : null)
+          resolve(failure(e, live(), errorText))
         }
       })
     })
 
   const renamed = async (next: string, begin: () => void): Promise<string | null> => {
-    const ok = started()
     begin()
     try {
-      await rename(next)
-      if (!ok()) return null
+      const saved = await rename(next)
+      if (!live()) return null
+      current.current = saved.name
+      renames.current += 1
       setDialog(null)
       reload()
       return null
     } catch (e) {
-      return ok() ? errorText(e) : null
+      return failure(e, live(), errorText)
     }
   }
 
@@ -128,10 +145,10 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
     const ok = started()
     leave(ok, async () => {
       try {
-        await api(`${base}/${desk}`, { method: 'DELETE' })
+        await deskApi(`${base}/${desk}`, { method: 'DELETE' })
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) {
-          if (ok()) toast({ tone: 'danger', message: errorText(e) })
+          if (live() && !(e instanceof SessionEnded)) toast({ tone: 'danger', message: errorText(e) })
           return
         }
       }
@@ -140,15 +157,14 @@ export function useDeskSwitcher({ workspace, desk, name, copy, rename, choose, l
   }
 
   const saveOrder = async (ids: number[]): Promise<string | null> => {
-    const ok = started()
     try {
-      await api<DeskList>(`${base}/order`, { method: 'PUT', body: { ids } satisfies DeskOrder })
-      if (!ok()) return null
+      await deskApi<DeskList>(`${base}/order`, { method: 'PUT', body: { ids } satisfies DeskOrder })
+      if (!live()) return null
       setDialog(null)
       reload()
       return null
     } catch (e) {
-      if (!ok()) return null
+      if (!live() || e instanceof SessionEnded) return null
       reload()
       return errorText(e)
     }
