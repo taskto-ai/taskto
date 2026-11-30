@@ -97,9 +97,30 @@ func parseChildArgs(args []string) (childOpts, bool) {
 }
 
 func execRuntime(opts childOpts) int {
-	argv := append([]string{opts.runtime}, opts.args...)
+	if !scriptRuntime(opts.runtime) {
+		return 1
+	}
+	argv := []string{opts.runtime}
+	for _, a := range opts.args {
+		key, _, ok := strings.Cut(a, "=")
+		if ok && (key == "--runtime" || key == "--lib") {
+			continue
+		}
+		argv = append(argv, a)
+	}
 	if err := syscall.Exec(opts.runtime, argv, os.Environ()); err != nil {
 		return 1
 	}
 	return 1
+}
+
+func scriptRuntime(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var magic [2]byte
+	n, err := f.Read(magic[:])
+	return err == nil && n == 2 && string(magic[:]) == "#!"
 }

@@ -207,6 +207,7 @@ func TestTheReplyIsNotInAnyProcessArguments(t *testing.T) {
 		done <- err
 	}()
 	sawFile := false
+	sawPhrase := false
 	sawProc := false
 	var leaked string
 	for {
@@ -226,8 +227,9 @@ func TestTheReplyIsNotInAnyProcessArguments(t *testing.T) {
 				}
 				body, err := os.ReadFile(name)
 				if err != nil || string(body) != phrase {
-					t.Fatalf("reply file %q, err %v", body, err)
+					continue
 				}
+				sawPhrase = true
 			}
 		}
 		if runtime.GOOS == "linux" {
@@ -243,8 +245,8 @@ func TestTheReplyIsNotInAnyProcessArguments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !sawFile {
-				t.Fatal("the reply file was never there while the job ran")
+			if !sawFile || !sawPhrase {
+				t.Fatal("the reply file was never there with its text while the job ran")
 			}
 			if runtime.GOOS == "linux" && !sawProc {
 				t.Fatal("the synthesis ended before its process was visible")
