@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { api, errorText, forAccount, type Me, type Workspace } from '../api'
+import { api, errorText, forAccount, type Workspace } from '../api'
 import { useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { navigateWholeApp, routePath } from '../router'
@@ -11,7 +11,11 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
 
-type Created = Me & { workspace: Workspace }
+type Created = { workspace: Workspace }
+
+export type WorkspaceCreated = (workspace: Workspace) => Promise<'shown' | 'unseen' | 'dropped'>
+
+export type StartWorkspace = () => WorkspaceCreated
 
 const MAX_NAME = 100
 
@@ -19,7 +23,7 @@ export interface NewWorkspaceDialogProps {
   open: boolean
   onClose: () => void
   user: number
-  onMe: (me: Me) => void
+  onMe: StartWorkspace
 }
 
 const openWorkspace = (id: number) => navigateWholeApp(routePath({ workspace: id, section: 'conversations' }))
@@ -47,18 +51,28 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
     const mine = opening.current
     const still = () => opening.current === mine
     const session = sameSession()
+    const created = onMe()
     setBusy(true)
     setError(null)
     try {
-      const { workspace, ...me } = await api<Created>('/api/workspaces', {
+      const { workspace } = await api<Created>('/api/workspaces', {
         method: 'POST',
         headers: forAccount(user),
         body: { name: name.trim() },
       })
       if (!session()) return
-      onMe(me)
-      if (mounted.current && still()) {
-        onClose()
+      let settled: Awaited<ReturnType<WorkspaceCreated>> | 'unread'
+      try {
+        settled = await created(workspace)
+      } catch {
+        settled = 'unread'
+      }
+      if (settled === 'dropped') return
+      const here = mounted.current && still()
+      if (here) onClose()
+      if (settled === 'unread') {
+        toast({ message: t('shell.workspaceCreated', { name: workspace.name }), tone: 'success' })
+      } else if (here && settled === 'shown') {
         openWorkspace(workspace.id)
       } else {
         toast({

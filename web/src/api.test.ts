@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, test, vi } from 'vitest'
-import { ACCESS_LOST, ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST } from './api'
+import { ACCESS_LOST, ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST, WORKSPACE_REFUSED } from './api'
 import { setPreferences } from './i18n'
 import { fakeFetch } from './test/fakes'
 
@@ -78,6 +78,33 @@ test('only a 404 that says the space or the workspace is gone tells the open pag
     expect(heard).toHaveLength(2)
   } finally {
     window.removeEventListener(ACCESS_LOST, listen)
+  }
+})
+
+test('only a refused change to a workspace-level route tells the shell to read the caller again', async () => {
+  const heard: Array<{ workspace: number }> = []
+  const listen = (e: Event) => heard.push((e as CustomEvent<{ workspace: number }>).detail)
+  window.addEventListener(WORKSPACE_REFUSED, listen)
+  try {
+    const refuse = async (method: string, path: string, status = 403) => {
+      fakeFetch({ [`${method} ${path}`]: { status, body: { error: 'no', code: 'admin_only' } } })
+      await expect(api(path, { method, body: {} })).rejects.toBeInstanceOf(ApiError)
+    }
+    await refuse('PUT', '/api/workspaces/7/search/settings')
+    await refuse('POST', '/api/workspaces/7/skills')
+    await refuse('PATCH', '/api/workspaces/8')
+    await refuse('DELETE', '/api/workspaces/7/providers/3?force=1')
+    expect(heard).toEqual([{ workspace: 7 }, { workspace: 7 }, { workspace: 8 }, { workspace: 7 }])
+    heard.length = 0
+    await refuse('GET', '/api/workspaces/7/audit')
+    await refuse('PUT', '/api/workspaces/7/spaces/2/files/a.md')
+    await refuse('POST', '/api/me/providers')
+    await refuse('POST', '/api/workspaces', 403)
+    await refuse('PUT', '/api/workspaces/7/search/settings', 400)
+    await refuse('PUT', '/api/workspaces/7/search/settings', 404)
+    expect(heard).toEqual([])
+  } finally {
+    window.removeEventListener(WORKSPACE_REFUSED, listen)
   }
 })
 

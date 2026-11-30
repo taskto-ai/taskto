@@ -525,6 +525,30 @@ foot, Settings and the account (avatar, name and email), whose menu has the them
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
+The role a page offers controls by is the one in the shell's workspace list, read at sign-in. The
+server's 403 stays the only guard; the shell only keeps what it offers in step with it. When `api()`
+gets a 403 for a change (not a read) to a workspace-level route, one outside a space, it announces it
+as the `taskto:workspace-refused` event, and the shell (`useRoleRefresh`, once, not per page) reads
+`/api/me` again and takes the answer, so a person demoted while an admin tab is open loses its
+controls and the admin-only tabs. It reads only when the shell shows the person as an admin of that
+workspace, as the account the shell shows (`forAccount`), and takes the answer only if it is for the
+same login (the answer's session and the browser's shared login both match the ones the shell holds),
+the same session, and the shell is still there. A refusal in another workspace that arrives while a
+read is in flight is read after it, one more read for each such workspace, and refusals the read
+already covers add none; that follow-up never starts once the login or session that queued it has
+been replaced, and is skipped for a workspace the first answer already shows as a member's. The hook
+is also the only place that publishes a snapshot of the person to the shell: reads run one at a time,
+so the newest started is the newest taken. The new-workspace dialog publishes nothing and takes nothing
+from the creation's reply but the new workspace's id and name; once the server has answered, it asks
+the hook for one fresh read, started after the answer (after the read already in flight, if one is,
+which may have read before the workspace was committed), and moves to the new workspace only when
+that read shows it and the login that started the creation is still the browser's. When the login was
+replaced or the shell is gone it does nothing at all. When the read succeeds but does not show the
+workspace, it says the workspace was made, closes the dialog and offers to open it. Once the server has
+answered the creation, the dialog never sends it again: when the read fails it closes at once with the
+plain notice that the workspace was made, with no Open action, leaves the person where they are and
+leaves the roles to the shell's next read, so a second click cannot make a second workspace.
+
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:
 
