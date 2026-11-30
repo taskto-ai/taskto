@@ -18,3 +18,15 @@ CREATE TABLE app_reminder_resyncs (
 CREATE UNIQUE INDEX app_reminder_resyncs_by_app ON app_reminder_resyncs (app_id) WHERE app_id IS NOT NULL;
 CREATE UNIQUE INDEX app_reminder_resyncs_by_user ON app_reminder_resyncs (workspace_id, user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX app_reminder_resyncs_by_workspace ON app_reminder_resyncs (workspace_id, id);
+
+-- The job that does this work is the server's, and doesn't depend on the person who asked for it:
+-- a job that goes when that person leaves the workspace (the trigger of migration 0050) would strand
+-- the requests above until another change in the workspace queued a new one. Those jobs stay, as the
+-- purge of an account does.
+DROP TRIGGER memberships_drop_jobs;
+CREATE TRIGGER memberships_drop_jobs
+AFTER DELETE ON memberships
+BEGIN
+    DELETE FROM scheduled_jobs
+    WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id AND kind NOT IN ('account.purge', 'app.reminder-resync');
+END;

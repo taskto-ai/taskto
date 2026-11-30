@@ -364,7 +364,10 @@ no extra process); it has no feature of its own.
   always has it. The job does the same sync in batches of 200 records, each in a transaction of
   its own that asks for access as it is then and moves the request's cursor with it, so a restart
   goes on where the last batch stopped and a new change of the same app or person starts the walk
-  again; the request goes with the last batch. A request that fails is kept and the others go on;
+  again; the request goes with the last batch. The job is the server's: it stays when the person
+  who queued it leaves the workspace (the membership trigger spares it, as it does the purge of an
+  account), and the server queues one for any request that has none when it starts
+  (`apps.Service.ReconcileReminderResyncs`). A request that fails is kept and the others go on;
   a run that ends with work left queues itself again. The reminders of a person whose access was
   just given or taken are placed or cancelled when the job runs, a few seconds after the commit;
   until then the handler's own checks decide, as they do for every reminder. A sync first cancels the jobs of reminders the live release no

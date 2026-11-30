@@ -249,6 +249,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := appSvc.EnableReminders(scheduler); err != nil {
 		return err
 	}
+	if err := appSvc.ReconcileReminderResyncs(ctx); err != nil {
+		return err
+	}
 	if err := appSvc.EnableSchedules(scheduler); err != nil {
 		return err
 	}

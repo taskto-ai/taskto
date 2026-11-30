@@ -369,3 +369,75 @@ func TestManyGrantChangesInARowShareOneJobAndNoneIsRefusedForWantOfRoom(t *testi
 		t.Fatalf("%d requests left after the job", f.pendingResyncs())
 	}
 }
+
+func (f *remindFX) secondApp() App {
+	f.e.t.Helper()
+	rec := f.alice.do(http.MethodPost, appsPath(f.shared, ""), map[string]any{"name": "More dues", "definition": remindDefinition(dueRemindDefinition())})
+	expect(f.e.t, rec, http.StatusCreated)
+	return f.publish(f.alice, f.shared, decode[App](f.e.t, rec))
+}
+
+func TestAPersonsWalkThatMovesToAnotherAppStartsItsRowsAtTheBeginning(t *testing.T) {
+	f := newRemindFX(t, dueRemindDefinition())
+	second := f.secondApp()
+	f.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
+		INSERT INTO app_rows (app_id, data, created_by, updated_by)
+		SELECT ?, json_object('title', 'r' || i, 'due', '2030-01-05'), ?, ? FROM n`, second.ID, f.alice.id, f.alice.id)
+	f.sql(`INSERT INTO app_reminder_resyncs (workspace_id, user_id, app_after, row_after) VALUES (?, ?, ?, 1000000)`, f.ws, f.alice.id, f.app.ID)
+	if _, err := f.sch.Schedule(context.Background(), f.e.db, schedule.Job{Kind: KindReminderResync, UserID: f.alice.id, WorkspaceID: f.ws,
+		DedupeKey: resyncKey(f.ws), RunAt: f.clock.now()}); err != nil {
+		t.Fatal(err)
+	}
+
+	f.resync()
+	got := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND user_id = ? AND dedupe_key LIKE ?`,
+		string(KindRecordReminder), f.alice.id, fmt.Sprintf("app:%d:row:%%", second.ID))
+	if got != 4 {
+		t.Fatalf("%d reminders of the second app, want its 4: the row cursor of the first app was carried over", got)
+	}
+}
+
+func TestAResyncGoesOnAfterThePersonWhoAskedForItLeftTheWorkspace(t *testing.T) {
+	f := newRemindFX(t, dueRemindDefinition())
+	f.restrict()
+	f.bulk(f.mallory, 3, "2030-01-05")
+	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager), grant(f.mallory.id, access.AppDataManager))
+	expect(t, f.owner.do(http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/members/%d", f.ws, f.alice.id), nil), http.StatusNoContent)
+	if f.resyncJobs() != 1 {
+		t.Fatalf("%d resync jobs after the person who queued it left, want it kept", f.resyncJobs())
+	}
+
+	f.resync()
+	if n := f.reminderJobs(f.mallory); n != 3 {
+		t.Fatalf("%d reminders after the job, want 3", n)
+	}
+	if f.pendingResyncs() != 0 {
+		t.Fatal("the request outlived its work")
+	}
+}
+
+func TestARequestWithNoJobGetsOneWhenTheServerStarts(t *testing.T) {
+	f := newRemindFX(t, dueRemindDefinition())
+	f.restrict()
+	f.bulk(f.alice, 3, "2030-01-05")
+	f.regain()
+	f.sql(`DELETE FROM scheduled_jobs WHERE kind = ?`, string(KindReminderResync))
+	if f.resyncJobs() != 0 || f.pendingResyncs() != 1 {
+		t.Fatalf("%d jobs and %d requests, want a request alone", f.resyncJobs(), f.pendingResyncs())
+	}
+
+	s := f.restart()
+	if err := s.ReconcileReminderResyncs(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReconcileReminderResyncs(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if f.resyncJobs() != 1 {
+		t.Fatalf("%d jobs after starting twice, want exactly one", f.resyncJobs())
+	}
+	f.resync()
+	if n := f.reminderJobs(f.alice); n != 3 || f.pendingResyncs() != 0 {
+		t.Fatalf("%d reminders and %d requests left, want 3 and none", n, f.pendingResyncs())
+	}
+}

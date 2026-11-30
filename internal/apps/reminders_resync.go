@@ -65,6 +65,48 @@ func (s *Service) RequestUserReminderResync(ctx context.Context, tx *sql.Tx, use
 	return nil
 }
 
+func (s *Service) ReconcileReminderResyncs(ctx context.Context) error {
+	if s.sched == nil {
+		return nil
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		type waiting struct{ workspace, owner int64 }
+		rows, err := tx.QueryContext(ctx, `
+			SELECT r.workspace_id, (
+				SELECT m.user_id FROM memberships m WHERE m.workspace_id = r.workspace_id
+				ORDER BY m.role = 'admin' DESC, m.created_at, m.user_id LIMIT 1)
+			FROM (SELECT DISTINCT workspace_id FROM app_reminder_resyncs) r
+			WHERE NOT EXISTS (
+				SELECT 1 FROM scheduled_jobs j
+				WHERE j.kind = ? AND j.workspace_id = r.workspace_id AND j.state IN ('pending', 'running'))`, string(KindReminderResync))
+		if err != nil {
+			return err
+		}
+		var queue []waiting
+		for rows.Next() {
+			var w waiting
+			var owner sql.NullInt64
+			if err := rows.Scan(&w.workspace, &owner); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			if owner.Valid {
+				w.owner = owner.Int64
+				queue = append(queue, w)
+			}
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
+		for _, w := range queue {
+			if err := s.queueReminderResync(ctx, tx, w.owner, w.workspace); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 type resyncStep struct {
 	id   int64
 	done bool
@@ -134,6 +176,9 @@ func (s *Service) resyncBatch(ctx context.Context, tx *sql.Tx, workspaceID, from
 	if userID.Valid {
 		if app, err = nextReminderApp(ctx, tx, workspaceID, forUser, appAfter); err != nil {
 			return step, err
+		}
+		if app != appAfter {
+			rowAfter = 0
 		}
 	}
 	var (
