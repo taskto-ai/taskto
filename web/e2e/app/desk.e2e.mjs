@@ -173,6 +173,7 @@ scenario(
 
     await page.setViewportSize({ width: 820, height: 1000 })
     await page.getByRole('main').getByRole('heading', { level: 1 }).first().waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tablist]').length === 0)
     assert.equal(await page.getByRole('button', { name: 'Open beside' }).count(), 0)
   },
   { viewport: { width: 1440, height: 900 } },
