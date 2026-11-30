@@ -4833,7 +4833,7 @@ An integration looks like this:
 }
 ```
 
-- **`provider`**: a registry id, `stripe` or `square`. It can't change.
+- **`provider`**: a registry id (`stripe` or `square` today). It can't change.
 - **`name`**: 1–40 characters of `a-z 0-9 . _ -`, starting with a letter or digit, unique per
   workspace. It can't change. **`display_name`**: up to 100 printable characters; defaults to
   `name`.
@@ -4846,8 +4846,11 @@ An integration looks like this:
 - **`max_amount_minor`**: the admin's ceiling for one payment, a whole number from 1 to
   1 000 000 000 000, in the smallest unit of the currency. **`currencies`**: 1 to 20 distinct
   ISO 4217 codes from the server's closed list ([`integration-providers`](#get-apiworkspacesworkspaceintegration-providers)).
-  An app's definition never sets either.
-- **`secrets`**: **write-only**. Each of `api_key` and `webhook_secret` is `"set"` or
+  An app's definition never sets either. Both are only for a provider whose kinds include
+  `payments`: an integration of any other provider (`files`) has neither in its reply, and a
+  request that sends either is refused with `integration_limit_invalid`.
+- **`secrets`**: **write-only**. Each secret the provider declares (`api_key` and
+  `webhook_secret` for a payments provider, `client_secret` for an OAuth client) is `"set"` or
   `"not set"`, never the value. A secret is sent in `secrets` on create or `PATCH`, of the shape
   the provider's own have and at most 258 characters (a Stripe publishable key `pk_…` is
   refused as an API key, with `integration_secret_invalid`); a value that doesn't fit is
@@ -4856,7 +4859,8 @@ An integration looks like this:
   events for a day (for the provider's own rotation overlap).
 - **`webhook_url`**: the address to register at the provider for its events
   ([`POST /hooks/{public_id}`](#post-hookspublic_id)), `null` when the server has no
-  `-public-url`: webhooks are then unavailable. It holds a random 128-bit id and no secret, and
+  `-public-url`: webhooks are then unavailable, and always `null` for a provider with no
+  `webhook_secret` (an OAuth client receives nothing there). It holds a random 128-bit id and no secret, and
   is made from the current `-public-url` each time, so it follows a change of it. The
   integration's `webhook_secret` is what verifies what arrives there. `last_event_at` is when the
   last verified event came.
@@ -4892,8 +4896,8 @@ Admin only. `{"integrations": [integration, …]}`, oldest first.
 ### `POST /api/workspaces/{workspace}/integrations`
 
 Admin only. `provider`, `name`, `secrets` (with the provider's required ones), `settings`
-(the provider's required ones), `max_amount_minor` and `currencies` are required;
-`display_name` is optional. Unknown fields are refused. `201` with the integration; `400` for
+(the provider's required ones) are required, and so are `max_amount_minor` and `currencies` for a
+payments provider (and refused for any other); `display_name` is optional. Unknown fields are refused. `201` with the integration; `400` for
 an invalid field (`integration_provider_unknown`, `integration_name_invalid`,
 `integration_secret_required`, `integration_secret_invalid`, `integration_setting_invalid`,
 `integration_limit_invalid`, `integration_currency_invalid`); `409` if the name is taken, the

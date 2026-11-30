@@ -1901,7 +1901,8 @@
         "square": "Square"
       },
       "kind": {
-        "payments": "Payments"
+        "payments": "Payments",
+        "files": "Files"
       },
       "mode": {
         "test": "Test mode",
@@ -1909,7 +1910,8 @@
       },
       "secret": {
         "api_key": "Secret key",
-        "webhook_secret": "Webhook signing secret"
+        "webhook_secret": "Webhook signing secret",
+        "client_secret": "Client secret"
       },
       "secretOf": {
         "square": {
@@ -1919,7 +1921,8 @@
       },
       "setting": {
         "environment": "Environment",
-        "location_id": "Location ID"
+        "location_id": "Location ID",
+        "client_id": "Client ID"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2346,6 +2349,8 @@
         "mode": "Mode",
         "webhook_secret_set": "Webhook secret set",
         "webhook_secret_changed": "Webhook secret changed",
+        "client_secret_set": "Client secret set",
+        "client_secret_changed": "Client secret changed",
         "app_id": "App number",
         "integration_id": "Integration number",
         "effect_id": "Payment number",
@@ -2389,6 +2394,7 @@
         "max_amount": "Amount ceiling",
         "currencies": "Currencies",
         "webhook_secret": "Webhook secret",
+        "client_secret": "Client secret",
         "test": "Test",
         "live": "Live",
         "space": "Shared space",
