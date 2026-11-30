@@ -199,6 +199,9 @@ var schemas = map[string]map[string]kind{
 	AppDataSourceRejected:  {"kind": dataSourceKinds, "app_id": number},
 	AppDataSourceRevoked:   {"kind": dataSourceKinds, "app_id": number},
 
+	AppAgentConsentGranted: {"app_id": number},
+	AppAgentConsentRevoked: {"app_id": number},
+
 	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},

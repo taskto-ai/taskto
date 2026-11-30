@@ -57,6 +57,9 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET "+apps+"/{app}/schedules", read(s.handleSchedules))
 	mux.Handle("POST "+apps+"/{app}/schedules/{name}/pause", write(s.handlePauseSchedule(true)))
 	mux.Handle("POST "+apps+"/{app}/schedules/{name}/resume", write(s.handlePauseSchedule(false)))
+	mux.Handle("GET "+apps+"/{app}/agent-consent", read(s.handleAgentConsent))
+	mux.Handle("PUT "+apps+"/{app}/agent-consent", write(s.handleGrantAgentConsent))
+	mux.Handle("DELETE "+apps+"/{app}/agent-consent", read(s.handleRevokeAgentConsent))
 	mux.Handle("GET "+apps+"/{app}/data-sources", read(s.appHandler(func(req request, r *http.Request) (any, error) {
 		return s.dataSourceStatus(r.Context(), req.space, req.actor, req.app)
 	})))

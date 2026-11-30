@@ -78,6 +78,8 @@ export const AUDIT_ACTIONS = [
   'app_data_source_approved',
   'app_data_source_rejected',
   'app_data_source_revoked',
+  'app_agent_consent_granted',
+  'app_agent_consent_revoked',
   'skill_created',
   'skill_updated',
   'skill_removed',

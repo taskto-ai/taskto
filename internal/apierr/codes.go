@@ -152,6 +152,7 @@ const (
 	CodeAppEffectRecordGone   Code = "app_effect_record_gone"
 	CodeAppEffectGaveUp       Code = "app_effect_gave_up"
 	CodeAppEffectSpaceChanged Code = "app_effect_space_changed"
+	CodeAppAgentModelCLI      Code = "app_agent_model_cli"
 
 	CodeAppQueryCursor    Code = "app_query_cursor"
 	CodeAppQueryField     Code = "app_query_field"

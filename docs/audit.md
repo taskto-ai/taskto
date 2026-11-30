@@ -106,6 +106,8 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `app_data_source_approved` | an admin approves a contract | the workspace | app data source approval | `kind`, `app_id` |
 | `app_data_source_rejected` | an admin turns a request down | the workspace | app data source approval | `kind`, `app_id` |
 | `app_data_source_revoked` | an admin withdraws an approval | the workspace | app data source approval | `kind`, `app_id` |
+| `app_agent_consent_granted` | a person lets an app start agent turns for them, or changes the model (the consent is the caller's own) | the workspace | the person | `app_id` (never the model's name) |
+| `app_agent_consent_revoked` | a person withdraws that consent (revoking one that doesn't exist records nothing) | the workspace | the person | `app_id` |
 | `skill_created`, `skill_updated`, `skill_removed` | a skill of a shared space or of the workspace is made, changed or removed ([skills](skills.md)): they change what the agent is told for other people. A person's own skills, which change nobody else's access, record nothing | the skill's | skill | `scope` (`space` or `workspace`), `space_id` (a space's), `name`; `fields` on an update (`name`, `title`, `description`, `body`, `enabled`: which changed, never the text) |
 | `publication_created`, `publication_updated`, `publication_revoked` | a document is published to a link, its snapshot taken again, or the link withdrawn, by a writer of the space or an admin ([publishing](publishing.md)): they make text readable outside the workspace, or stop that | the publication's | publication | `kind` (`document`), `access` (`public`), `space_id`; never the title, the document's name or the link |
 
