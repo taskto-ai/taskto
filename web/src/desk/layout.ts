@@ -298,6 +298,7 @@ export function gridOf(l: Layout): Grid {
 }
 
 export type Bar = {
+  key: string
   path: number[]
   axis: SplitNode['split']
   index: number
@@ -306,6 +307,8 @@ export type Bar = {
   column: Span
   row: Span
 }
+
+const leavesOf = (n: LayoutNode): string => (isGroup(n) ? n.group : n.children.map(leavesOf).join(','))
 
 export function barsOf(l: Layout): Bar[] {
   const grid = gridOf(l)
@@ -327,6 +330,7 @@ export function barsOf(l: Layout): Bar[] {
       if (i > 0) {
         const edge = row ? line(across, x) : line(down, y)
         bars.push({
+          key: `${leavesOf(n.children[i - 1])}|${leavesOf(child)}`,
           path,
           axis: n.split,
           index: i - 1,

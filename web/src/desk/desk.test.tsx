@@ -1097,3 +1097,111 @@ test('a conflict the pages refused adopts the server’s layout once they hold n
   await wait(SAVE_DELAY_MS)
   expect((puts(calls)[1].body as { version: number }).version).toBe(7)
 })
+
+function dragging() {
+  Object.assign(HTMLElement.prototype, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() })
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 1000,
+    height: 1000,
+    left: 0,
+    top: 0,
+    right: 1000,
+    bottom: 1000,
+    x: 0,
+    y: 0,
+  } as DOMRect)
+  return (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 })
+    Object.defineProperty(event, 'pointerId', { value: 1 })
+    fireEvent(screen.getByRole('separator'), event)
+  }
+}
+
+const shown = () => Number(screen.getByRole('separator').getAttribute('aria-valuenow'))
+
+const rival = {
+  v: 1,
+  focus: 'gx',
+  root: {
+    split: 'row',
+    sizes: [0.3, 0.7],
+    children: [
+      { group: 'gx', active: 'tx', tabs: [{ id: 'tx', path: '/w/1/apps' }] },
+      { group: 'gy', active: 'ty', tabs: [{ id: 'ty', path: '/w/1/boards' }] },
+    ],
+  },
+}
+
+const resized = { ...two, root: { ...two.root, sizes: [0.3, 0.7] } }
+
+async function settle() {
+  for (let i = 0; i < 10; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setImmediate(resolve))
+    })
+  }
+}
+
+async function dragThenConflict(winner: unknown) {
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  const pointer = dragging()
+  remote.state.layout = winner
+  remote.state.version = 7
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  pointer('pointerdown', 500)
+  pointer('pointermove', 550)
+  await wait(SAVE_DELAY_MS)
+  await settle()
+  expect(shown()).toBe(30)
+  expect(puts(calls)).toHaveLength(1)
+  pointer('pointermove', 600)
+  await wait(SAVE_DELAY_MS * 3)
+  return { calls, remote }
+}
+
+test('a drag in progress when another browser’s different pair is adopted changes and saves nothing', async () => {
+  const { calls, remote } = await dragThenConflict(rival)
+  expect(shown()).toBe(30)
+  expect(puts(calls)).toHaveLength(1)
+  expect(remote.state.layout).toEqual(rival)
+})
+
+test('a drag in progress when another browser’s layout of the same panes is adopted changes and saves nothing', async () => {
+  const { calls, remote } = await dragThenConflict(resized)
+  expect(shown()).toBe(30)
+  expect(puts(calls)).toHaveLength(1)
+  expect(remote.state.layout).toEqual(resized)
+})
+
+test('a bar that now stands between other panes is a new bar, and the drag that began on the old one does not move it', async () => {
+  const three = {
+    v: 1,
+    focus: 'ga',
+    root: {
+      split: 'row',
+      sizes: [0.25, 0.25, 0.5],
+      children: [
+        { group: 'ga', active: 'ta', tabs: [{ id: 'ta', path: '/w/1/conversations' }] },
+        { group: 'gb', active: 'tb', tabs: [{ id: 'tb', path: '/w/1/knowledge' }] },
+        { group: 'gc', active: 'tc', tabs: [{ id: 'tc', path: '/w/1/boards' }] },
+      ],
+    },
+  }
+  await mount(three, '/w/1/conversations')
+  dragging()
+  const bars = () => screen.getAllByRole('separator')
+  const at = (n: number, type: 'pointerdown' | 'pointermove', x: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 })
+    Object.defineProperty(event, 'pointerId', { value: 1 })
+    fireEvent(bars()[n], event)
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  at(0, 'pointerdown', 500)
+  at(0, 'pointermove', 550)
+  fireEvent.click(screen.getByRole('button', { name: 'Close Conversations' }))
+  expect(bars()).toHaveLength(1)
+  const before = bars()[0].getAttribute('aria-valuenow')
+  at(0, 'pointermove', 650)
+  expect(bars()[0].getAttribute('aria-valuenow')).toBe(before)
+})

@@ -11,6 +11,7 @@ export const SAVE_DELAY_MS = 800
 export type DeskState = {
   layout: Layout
   ready: boolean
+  replaced: number
   change: (fn: (l: Layout) => Change) => Reason | undefined
 }
 
@@ -21,6 +22,7 @@ export function useDesk(workspace: number, path: string): DeskState {
   const [same] = useState(sameSession)
   const [layout, setLayout] = useState<Layout>(() => single(path))
   const [ready, setReady] = useState(false)
+  const [replaced, setReplaced] = useState(0)
   const latest = useRef(layout)
   const isLoaded = useRef(false)
   const version = useRef(0)
@@ -37,6 +39,14 @@ export function useDesk(workspace: number, path: string): DeskState {
     latest.current = next
     setLayout(next)
   }, [])
+
+  const install = useCallback(
+    (next: Layout) => {
+      show(next)
+      setReplaced((n) => n + 1)
+    },
+    [show],
+  )
 
   const ok = useCallback(() => alive.current && same(), [same])
 
@@ -64,7 +74,7 @@ export function useDesk(workspace: number, path: string): DeskState {
             if (!ok()) return
             const adopt = () => {
               if (!ok() || !held.current) return
-              show(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
+              install(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
               dirty.current = false
               held.current = false
             }
@@ -84,7 +94,7 @@ export function useDesk(workspace: number, path: string): DeskState {
           else flushRef.current(false)
         })
     },
-    [base, ok, path, same, show, workspace],
+    [base, install, ok, path, same, workspace],
   )
   flushRef.current = flush
 
@@ -96,7 +106,7 @@ export function useDesk(workspace: number, path: string): DeskState {
         if (!ok()) return
         version.current = desk.version
         const saved = readLayout(desk.layout, workspace)
-        if (saved?.root) show(saved)
+        if (saved?.root) install(saved)
         isLoaded.current = true
         setReady(true)
       })
@@ -118,7 +128,7 @@ export function useDesk(workspace: number, path: string): DeskState {
       clearTimeout(timer.current)
       isLoaded.current = false
     }
-  }, [base, ok, show, workspace])
+  }, [base, install, ok, workspace])
 
   const change = useCallback(
     (fn: (l: Layout) => Change): Reason | undefined => {
@@ -134,5 +144,5 @@ export function useDesk(workspace: number, path: string): DeskState {
     [show],
   )
 
-  return { layout, ready, change }
+  return { layout, ready, replaced, change }
 }

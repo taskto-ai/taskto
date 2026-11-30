@@ -24,7 +24,7 @@ export function Desk({
   narrow?: boolean
   barSlot?: HTMLElement | null
 }) {
-  const { layout, ready, change } = useDesk(workspace.id, path)
+  const { layout, ready, replaced, change } = useDesk(workspace.id, path)
   const box = useRef<HTMLDivElement>(null)
   const [titles, setTitles] = useState<Titles>({})
   const setTitle = useCallback(
@@ -125,7 +125,7 @@ export function Desk({
       })}
       {barsOf(layout).map((bar) => (
         <div
-          key={`${bar.path.join('.')}/${bar.index}`}
+          key={`${replaced}/${bar.key}`}
           className="desk-bar"
           data-axis={bar.axis}
           style={{ gridColumn: `${bar.column[0]} / ${bar.column[1]}`, gridRow: `${bar.row[0]} / ${bar.row[1]}` }}
