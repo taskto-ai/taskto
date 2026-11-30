@@ -39,6 +39,7 @@ func TestAGalleryNeedsItsURLAndKeyTogether(t *testing.T) {
 		"http":                    {"TASKTO_APP_GALLERY_URL": "http://gallery.example.org/apps", "TASKTO_APP_GALLERY_KEY": key},
 		"credentials":             {"TASKTO_APP_GALLERY_URL": "https://" + userinfo + "@gallery.example.org/apps", "TASKTO_APP_GALLERY_KEY": key},
 		"a query":                 {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org/apps?x=1", "TASKTO_APP_GALLERY_KEY": key},
+		"an empty query":          {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org/apps?", "TASKTO_APP_GALLERY_KEY": key},
 		"a fragment":              {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org/apps#x", "TASKTO_APP_GALLERY_KEY": key},
 		"no host":                 {"TASKTO_APP_GALLERY_URL": "https:///apps", "TASKTO_APP_GALLERY_KEY": key},
 		"a key that isn't base64": {"TASKTO_APP_GALLERY_URL": "https://gallery.example.org", "TASKTO_APP_GALLERY_KEY": "%%%"},

@@ -60,7 +60,9 @@ Each app is listed once. `categories` are at most eight words of lowercase lette
 3. It decodes the catalog strictly (`gallery_catalog_invalid`) and refuses one whose
    `expires_at` has passed (`gallery_expired`).
 4. It refuses a catalog whose `sequence` is lower than the stored one, or equal to it with other
-   content (`gallery_rollback`). The same catalog again only notes the time of the fetch.
+   content (`gallery_rollback`). The same catalog again only notes the time of the fetch,
+   unless this server reads newer templates than when the catalog was stored (after an upgrade):
+   then the apps it left out are looked at again.
 5. It downloads each app, skipping apps whose `min_template_version` is above what this server
    reads. The file must be exactly `size` bytes with the pinned `sha256`, must pass the same strict
    check as a bundled template (including the definition check, which refuses URLs and code), and its

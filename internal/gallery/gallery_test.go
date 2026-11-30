@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -120,7 +121,11 @@ func newFixture(t *testing.T) *fixture {
 }
 
 func (f *fixture) client(policy egress.Policy) *http.Client {
-	c := NewClient(policy)
+	return f.clientWithTimeout(policy, requestTimeout)
+}
+
+func (f *fixture) clientWithTimeout(policy egress.Policy, timeout time.Duration) *http.Client {
+	c := newClient(policy, timeout)
 	c.Transport.(*http.Transport).TLSClientConfig = f.srv.Client().Transport.(*http.Transport).TLSClientConfig
 	return c
 }
@@ -302,9 +307,13 @@ func TestASignatureThatDoesNotHoldStoresNothingAndKeepsTheOldCatalog(t *testing.
 		"a truncated sig": func(f *fixture, raw []byte) {
 			f.set(signatureFile, []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(f.priv, raw)[:32])))
 		},
-		"not base64":       func(f *fixture, raw []byte) { f.set(signatureFile, []byte("%%% not a signature")) },
-		"a missing sig":    func(f *fixture, raw []byte) { f.mu.Lock(); delete(f.files, signatureFile); f.mu.Unlock() },
-		"an oversize sig":  func(f *fixture, raw []byte) { f.set(signatureFile, bytes.Repeat([]byte("A"), MaxSignatureBytes+1)) },
+		"not base64":      func(f *fixture, raw []byte) { f.set(signatureFile, []byte("%%% not a signature")) },
+		"a missing sig":   func(f *fixture, raw []byte) { f.mu.Lock(); delete(f.files, signatureFile); f.mu.Unlock() },
+		"an oversize sig": func(f *fixture, raw []byte) { f.set(signatureFile, bytes.Repeat([]byte("A"), MaxSignatureBytes+1)) },
+		"a good sig padded past its limit": func(f *fixture, raw []byte) {
+			good := base64.StdEncoding.EncodeToString(ed25519.Sign(f.priv, raw)) + "\n"
+			f.set(signatureFile, append([]byte(good), bytes.Repeat([]byte(" "), MaxSignatureBytes+1-len(good))...))
+		},
 		"the signed bytes": func(f *fixture, raw []byte) { f.set(catalogFile, append(bytes.Clone(raw), ' ')) },
 	}
 	for name, tamper := range cases {
@@ -399,6 +408,7 @@ func TestOneBadAppRefusesTheWholeCatalog(t *testing.T) {
 			f.pin(c, 1, changedTemplate(f.t, "stock", func(d map[string]any) { d["version"] = 2 }))
 		},
 		"another name":              func(f *fixture, c *catalog) { c.Apps[1].Name = "Another name" },
+		"another description":       func(f *fixture, c *catalog) { c.Apps[1].Description = "Another description" },
 		"another recommended space": func(f *fixture, c *catalog) { c.Apps[1].RecommendedSpace = "private" },
 		"an app too large": func(f *fixture, c *catalog) {
 			f.set("apps/stock-1.json", bytes.Repeat([]byte(" "), MaxAppBytes+1))
@@ -418,6 +428,21 @@ func TestOneBadAppRefusesTheWholeCatalog(t *testing.T) {
 	}
 }
 
+func TestAnAppOverTheFetchLimitIsRefusedAsTooLargeNotAsAnotherFile(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	c := f.build(2, "crm", "stock")
+	c.Apps[1].Size = MaxAppBytes
+	f.set("apps/stock-1.json", bytes.Repeat([]byte(" "), MaxAppBytes+1))
+	f.sign(c)
+	_, err := f.refresh()
+	if CodeOf(err) != CodeAppInvalid || !errors.Is(err, errTooLarge) {
+		t.Fatalf("refresh = %v, want an app refused for its size before it was read whole", err)
+	}
+	f.wantStored(1, "crm")
+}
+
 func (f *fixture) pin(c *catalog, index int, raw []byte) {
 	sum := sha256.Sum256(raw)
 	c.Apps[index].SHA256, c.Apps[index].Size = hex.EncodeToString(sum[:]), int64(len(raw))
@@ -426,18 +451,38 @@ func (f *fixture) pin(c *catalog, index int, raw []byte) {
 
 func TestACatalogThatIsNotWellFormedIsRefused(t *testing.T) {
 	cases := map[string]func(c *catalog){
-		"another format":     func(c *catalog) { c.Format = 2 },
-		"no sequence":        func(c *catalog) { c.Sequence = 0 },
-		"a path elsewhere":   func(c *catalog) { c.Apps[0].Path = "../crm-1.json" },
-		"a path of another":  func(c *catalog) { c.Apps[0].Path = "apps/stock-1.json" },
-		"a duplicate app":    func(c *catalog) { c.Apps = append(c.Apps, c.Apps[0]) },
-		"a bad hash":         func(c *catalog) { c.Apps[0].SHA256 = strings.ToUpper(c.Apps[0].SHA256) },
-		"a zero size":        func(c *catalog) { c.Apps[0].Size = 0 },
-		"a bad category":     func(c *catalog) { c.Apps[0].Categories = []string{"Not OK"} },
-		"expiry before date": func(c *catalog) { c.ExpiresAt = c.PublishedAt },
-		"no min version":     func(c *catalog) { c.Apps[0].MinTemplateVersion = 0 },
-		"no categories":      func(c *catalog) { c.Apps[0].Categories = nil },
-		"no apps array":      func(c *catalog) { c.Apps = nil },
+		"another format":                 func(c *catalog) { c.Format = 2 },
+		"no sequence":                    func(c *catalog) { c.Sequence = 0 },
+		"a path elsewhere":               func(c *catalog) { c.Apps[0].Path = "../crm-1.json" },
+		"a path of another":              func(c *catalog) { c.Apps[0].Path = "apps/stock-1.json" },
+		"a duplicate app":                func(c *catalog) { c.Apps = append(c.Apps, c.Apps[0]) },
+		"a bad hash":                     func(c *catalog) { c.Apps[0].SHA256 = strings.ToUpper(c.Apps[0].SHA256) },
+		"a zero size":                    func(c *catalog) { c.Apps[0].Size = 0 },
+		"a bad category":                 func(c *catalog) { c.Apps[0].Categories = []string{"Not OK"} },
+		"expiry before date":             func(c *catalog) { c.ExpiresAt = c.PublishedAt },
+		"no min version":                 func(c *catalog) { c.Apps[0].MinTemplateVersion = 0 },
+		"no categories":                  func(c *catalog) { c.Apps[0].Categories = nil },
+		"no apps array":                  func(c *catalog) { c.Apps = nil },
+		"a sequence past 2^53":           func(c *catalog) { c.Sequence = maxSequence + 1 },
+		"a published_at that is no time": func(c *catalog) { c.PublishedAt = "yesterday" },
+		"an id that is not lowercase": func(c *catalog) {
+			c.Apps[0].ID = "Crm"
+			c.Apps[0].Path = "apps/Crm-1.json"
+		},
+		"a version of zero": func(c *catalog) {
+			c.Apps[0].Version = 0
+			c.Apps[0].Path = "apps/crm-0.json"
+		},
+		"an empty name":                  func(c *catalog) { c.Apps[0].Name = " " },
+		"an empty description":           func(c *catalog) { c.Apps[0].Description = " " },
+		"another recommended space":      func(c *catalog) { c.Apps[0].RecommendedSpace = "everyone" },
+		"a declared size past the limit": func(c *catalog) { c.Apps[0].Size = MaxAppBytes + 1 },
+		"more categories than the limit": func(c *catalog) {
+			c.Apps[0].Categories = nil
+			for i := 0; i <= MaxCategories; i++ {
+				c.Apps[0].Categories = append(c.Apps[0].Categories, fmt.Sprintf("cat-%d", i))
+			}
+		},
 	}
 	for name, tamper := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -456,6 +501,16 @@ func TestACatalogThatIsNotWellFormedIsRefused(t *testing.T) {
 			ids[i] = fmt.Sprintf("app-%d", i)
 		}
 		f.sign(f.build(1, ids...))
+		f.wantRefused(CodeCatalogInvalid)
+		f.wantStored(0)
+	})
+	t.Run("a second JSON value", func(t *testing.T) {
+		f := newFixture(t)
+		valid, err := json.Marshal(f.build(1, "crm"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.signRaw(append(valid, []byte(" {}")...), f.priv)
 		f.wantRefused(CodeCatalogInvalid)
 		f.wantStored(0)
 	})
@@ -504,6 +559,23 @@ func TestAnAppThatNeedsANewerTemplateVersionIsLeftOutNotDownloaded(t *testing.T)
 	f.wantStored(1, "crm")
 	if f.requests("apps/stock-1.json") != 0 {
 		t.Fatal("the app that needs a newer template version was downloaded")
+	}
+}
+
+func TestReviewSameCatalogIsReconsideredAfterTemplateVersionUpgrade(t *testing.T) {
+	f := newFixture(t)
+	c := f.build(1, "crm", "stock")
+	c.Apps[1].MinTemplateVersion = f.svc.templateVersion + 1
+	f.sign(c)
+	f.mustRefresh()
+	f.wantStored(1, "crm")
+	f.svc.templateVersion++
+	f.mustRefresh()
+	f.wantStored(1, "crm", "stock")
+	asked := f.requests("apps/stock-1.json")
+	f.mustRefresh()
+	if f.requests("apps/stock-1.json") != asked {
+		t.Fatal("the unchanged catalog was downloaded again")
 	}
 }
 
@@ -627,8 +699,9 @@ func TestTheRefresherFetchesAgainOnItsIntervalAndNotAfterStop(t *testing.T) {
 	t.Cleanup(stop)
 	f.awaitRequests(catalogFile, 3)
 	stop()
+	time.Sleep(50 * time.Millisecond)
 	after := f.requests(catalogFile)
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if f.requests(catalogFile) != after {
 		t.Fatal("the refresher ran after stop")
 	}
@@ -704,6 +777,34 @@ func TestStopWaitsForARefreshThatIsRunning(t *testing.T) {
 	}
 }
 
+func TestTheRequestTimeoutEndsAFetchThatNeverAnswers(t *testing.T) {
+	if got := NewClient(egress.Any).Timeout; got != 30*time.Second {
+		t.Fatalf("the client's timeout = %v, want 30s", got)
+	}
+	f := newFixture(t)
+	release := make(chan struct{})
+	held := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(held.Close)
+	t.Cleanup(func() { close(release) })
+	client := held.Client()
+	timed := newClient(egress.Any, 50*time.Millisecond)
+	timed.Transport = client.Transport
+	svc, err := New(f.db, Options{URL: held.URL, Keys: []ed25519.PublicKey{f.pub}, Client: timed, Now: func() time.Time { return f.now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := svc.Refresh(ctx); CodeOf(err) != CodeUnreachable || ctx.Err() != nil {
+		t.Fatalf("refresh = %v, context = %v: the client's own timeout should have ended the request", err, ctx.Err())
+	}
+}
+
 func TestANewServiceRefusesWhatTheConfigurationRefuses(t *testing.T) {
 	d := openDB(t)
 	pub, _ := newKey(t)
@@ -714,6 +815,7 @@ func TestANewServiceRefusesWhatTheConfigurationRefuses(t *testing.T) {
 		"http":           {URL: "http://example.org/g", Keys: []ed25519.PublicKey{pub}, Client: client},
 		"credentials":    {URL: "https://" + strings.Join([]string{"someone", "else"}, ":") + "@example.org/g", Keys: []ed25519.PublicKey{pub}, Client: client},
 		"a query":        {URL: "https://example.org/g?a=b", Keys: []ed25519.PublicKey{pub}, Client: client},
+		"a fragment":     {URL: "https://example.org/g#x", Keys: []ed25519.PublicKey{pub}, Client: client},
 		"no key":         {URL: "https://example.org/g", Client: client},
 		"three keys":     {URL: "https://example.org/g", Keys: []ed25519.PublicKey{pub, pub2, pub3}, Client: client},
 		"a short key":    {URL: "https://example.org/g", Keys: []ed25519.PublicKey{pub[:16]}, Client: client},

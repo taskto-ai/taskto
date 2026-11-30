@@ -2,6 +2,7 @@ CREATE TABLE gallery_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     sequence INTEGER NOT NULL CHECK (sequence >= 1),
     catalog_sha256 TEXT NOT NULL CHECK (length(catalog_sha256) = 64),
+    template_version INTEGER NOT NULL CHECK (template_version >= 1),
     key_id TEXT NOT NULL CHECK (length(key_id) = 16),
     published_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,

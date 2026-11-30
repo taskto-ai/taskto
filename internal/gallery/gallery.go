@@ -99,6 +99,8 @@ type Service struct {
 	now         func() time.Time
 	interval    time.Duration
 	beforeStore func()
+
+	templateVersion int
 }
 
 type State struct {
@@ -143,7 +145,11 @@ type entry struct {
 }
 
 func NewClient(policy egress.Policy) *http.Client {
-	return policy.Client(requestTimeout)
+	return newClient(policy, requestTimeout)
+}
+
+func newClient(policy egress.Policy, timeout time.Duration) *http.Client {
+	return policy.Client(timeout)
 }
 
 func New(db *sql.DB, opts Options) (*Service, error) {
@@ -162,7 +168,7 @@ func New(db *sql.DB, opts Options) (*Service, error) {
 	if opts.Client == nil {
 		return nil, errors.New("gallery: a client is required")
 	}
-	s := &Service{db: db, base: strings.TrimRight(opts.URL, "/"), keys: opts.Keys, client: opts.Client, now: opts.Now, interval: opts.Interval}
+	s := &Service{db: db, base: strings.TrimRight(opts.URL, "/"), keys: opts.Keys, client: opts.Client, now: opts.Now, interval: opts.Interval, templateVersion: apps.TemplateVersion}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -374,7 +380,7 @@ func (e entry) check() error {
 func (s *Service) fetchApps(ctx context.Context, c parsed) ([]App, error) {
 	var out []App
 	for _, e := range c.Apps {
-		if e.MinTemplateVersion > apps.TemplateVersion {
+		if e.MinTemplateVersion > s.templateVersion {
 			continue
 		}
 		raw, err := s.get(ctx, e.Path, MaxAppBytes)
@@ -418,7 +424,8 @@ type queryer interface {
 func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash string) (same bool, err error) {
 	var stored int64
 	var storedHash string
-	err = q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256 FROM gallery_state WHERE id = 1`).Scan(&stored, &storedHash)
+	var storedVersion int
+	err = q.QueryRowContext(ctx, `SELECT sequence, catalog_sha256, template_version FROM gallery_state WHERE id = 1`).Scan(&stored, &storedHash, &storedVersion)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return false, nil
@@ -429,7 +436,7 @@ func (s *Service) compare(ctx context.Context, q queryer, sequence int64, hash s
 	case sequence == stored && storedHash != hash:
 		return false, fail(CodeRollback, nil, "another catalog has the stored sequence %d", stored)
 	}
-	return sequence == stored, nil
+	return sequence == stored && storedVersion == s.templateVersion, nil
 }
 
 func (s *Service) touch(ctx context.Context, hash string) (State, error) {
@@ -466,10 +473,10 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		}
 	}
 	fetched := s.now().UTC()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_state (id, sequence, catalog_sha256, key_id, published_at, expires_at, fetched_at) VALUES (1, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET sequence = excluded.sequence, catalog_sha256 = excluded.catalog_sha256, key_id = excluded.key_id,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_state (id, sequence, catalog_sha256, template_version, key_id, published_at, expires_at, fetched_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET sequence = excluded.sequence, catalog_sha256 = excluded.catalog_sha256, template_version = excluded.template_version, key_id = excluded.key_id,
 		published_at = excluded.published_at, expires_at = excluded.expires_at, fetched_at = excluded.fetched_at`,
-		c.Sequence, hash, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout)); err != nil {
+		c.Sequence, hash, s.templateVersion, keyID, c.publishedAt.Format(timeLayout), c.expiresAt.Format(timeLayout), fetched.Format(timeLayout)); err != nil {
 		return State{}, err
 	}
 	if err := tx.Commit(); err != nil {
