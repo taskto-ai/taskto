@@ -28,7 +28,7 @@ func newAroundCatchUpFX(t *testing.T, before, after func(*remindFX, schedule.Job
 	if err := sch.Register(KindRecordReminder, w.e.s.remindRecord); err != nil {
 		t.Fatal(err)
 	}
-	err := sch.RegisterServer(KindReminderCatchUp, func(ctx context.Context, job schedule.Job) error {
+	err := sch.RegisterReserved(KindReminderCatchUp, func(ctx context.Context, job schedule.Job) error {
 		if before != nil {
 			before(f, job)
 		}
@@ -96,14 +96,7 @@ func (f *remindFX) wantPlaced(u *user, a catchUpApp, id int64, placed bool) {
 
 func (f *remindFX) catchUpIn(u *user, workspaceID int64) (schedule.Job, bool) {
 	f.e.t.Helper()
-	j, err := f.sch.Find(context.Background(), f.e.db, u.id, KindReminderCatchUp, reminderCatchUpKey(workspaceID))
-	if errors.Is(err, schedule.ErrNotFound) {
-		return schedule.Job{}, false
-	}
-	if err != nil {
-		f.e.t.Fatal(err)
-	}
-	return j, true
+	return f.catchUp(u)
 }
 
 func (f *remindFX) waits(u *user) int {
@@ -168,7 +161,7 @@ func TestACatchUpRetriedAfterAFailureKeepsWhatItFinishedAndWalksNoAppAgain(t *te
 	placed, _ := f.jobIn(f.alice, first, a1)
 
 	f.sql(`DROP TRIGGER poison`)
-	f.run(start.Add(reminderCatchUpEvery + time.Minute))
+	f.run(start.Add(2 * reminderCatchUpEvery))
 	f.wantPlaced(f.alice, second, b1, true)
 	if again, _ := f.jobIn(f.alice, first, a1); again.ID != placed.ID || again.Revision != placed.Revision {
 		t.Fatalf("the finished app was walked again: before %+v, after %+v", placed, again)
@@ -203,7 +196,7 @@ func TestARetryNeverForgetsAWaitCreatedInAnAppItHadAlreadyFinished(t *testing.T)
 	f.sql(`DROP TRIGGER poison`)
 	f.freeSlots(f.alice, 3)
 	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key GLOB 'top-*'`, f.alice.id, string(KindRecordReminder))
-	f.run(start.Add(reminderCatchUpEvery + time.Minute))
+	f.run(start.Add(2 * reminderCatchUpEvery))
 	f.wantPlaced(f.alice, first, a2, true)
 	f.wantPlaced(f.alice, second, b1, true)
 	if f.waits(f.alice) != 0 {
@@ -212,10 +205,11 @@ func TestARetryNeverForgetsAWaitCreatedInAnAppItHadAlreadyFinished(t *testing.T)
 }
 
 func TestACatchUpWhoseClaimWasSupersededWritesNothing(t *testing.T) {
-	var late int64
+	bumped := false
 	f := newHookedCatchUpFX(t, func(f *remindFX, job schedule.Job) {
-		if late == 0 {
-			late = f.insertIn(f.alice, catchUpApp{space: f.shared, app: f.app}, f.dueRow("late", 9))
+		if !bumped {
+			bumped = true
+			f.sql(`UPDATE scheduled_jobs SET lease = lease + 1 WHERE id = ?`, job.ID)
 			f.freeSlots(f.alice, 1)
 		}
 	})
@@ -226,12 +220,8 @@ func TestACatchUpWhoseClaimWasSupersededWritesNothing(t *testing.T) {
 
 	f.run(start.Add(reminderCatchUpEvery))
 	f.wantPlaced(f.alice, mine, first, false)
-	f.wantPlaced(f.alice, mine, late, false)
-	if j, ok := f.catchUpIn(f.alice, f.ws); !ok || j.State != schedule.StatePending {
-		t.Fatalf("catch-up = %+v (found %v), want the new one that replaced it waiting", j, ok)
-	}
 
-	f.run(start.Add(2 * reminderCatchUpEvery))
+	f.run(start.Add(reminderCatchUpEvery + 2*time.Minute))
 	f.wantPlaced(f.alice, mine, first, true)
 }
 
@@ -267,13 +257,8 @@ func TestAPersonInTwoWorkspacesHasACatchUpInEachAndBothPlaceTheirReminders(t *te
 	f.fill(f.alice, schedule.MaxPerUser)
 	a := f.insertIn(f.alice, here, f.dueRow("here", 5))
 	b := f.insertIn(f.alice, there, f.dueRow("there", 6))
-	if n := f.jobCount(f.alice, KindReminderCatchUp); n != 2 {
-		t.Fatalf("%d catch-up jobs for a person waiting in two workspaces, want one in each", n)
-	}
-	for _, ws := range []int64{f.ws, f.other} {
-		if _, ok := f.catchUpIn(f.alice, ws); !ok {
-			t.Fatalf("no catch-up in workspace %d", ws)
-		}
+	if n := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindReminderCatchUp)); n != 1 {
+		t.Fatalf("%d catch-up jobs for waits in two workspaces, want the one sweep", n)
 	}
 
 	f.freeSlots(f.alice, 2)
@@ -301,8 +286,8 @@ func TestAWaitThatCouldNotQueueItsCatchUpIsServedByAnotherCatchUpOfThePerson(t *
 		}
 	}
 	b := f.insertIn(f.alice, there, f.dueRow("there", 6))
-	if _, ok := f.catchUpIn(f.alice, f.other); ok {
-		t.Fatal("the second workspace has a catch-up though the person's server jobs were all taken")
+	if n := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindReminderCatchUp)); n != 1 {
+		t.Fatalf("%d catch-up jobs while the server pool is full, want the one sweep", n)
 	}
 	if f.waits(f.alice) != 2 {
 		t.Fatalf("%d waits, want one for each workspace though only one catch-up could be queued", f.waits(f.alice))
@@ -326,7 +311,6 @@ func TestAWaitRecordedWhileACatchUpRunsIsServedByThatRun(t *testing.T) {
 	a := f.insertIn(f.alice, here, f.dueRow("here", 5))
 	b := f.insertIn(f.alice, there, f.dueRow("there", 6))
 	f.sql(`DELETE FROM app_reminder_catch_ups WHERE app_id = ?`, there.app.ID)
-	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, f.alice.id, string(KindReminderCatchUp), reminderCatchUpKey(f.other))
 	f.sql(fmt.Sprintf(`CREATE TRIGGER late AFTER DELETE ON app_reminder_catch_ups WHEN OLD.app_id = %d
 		BEGIN INSERT INTO app_reminder_catch_ups (user_id, workspace_id, app_id) VALUES (%d, %d, %d); END`,
 		here.app.ID, f.alice.id, f.other, there.app.ID))
@@ -368,9 +352,6 @@ func TestAWaitRecordedAfterTheCatchUpsLastCheckAndBeforeItSettlesIsStillServed(t
 
 	f.run(start.Add(reminderCatchUpEvery))
 	f.wantPlaced(f.alice, there, b, false)
-	if _, ok := f.catchUpIn(f.alice, f.other); ok {
-		t.Fatal("the second workspace has a catch-up though the person's server jobs were all taken")
-	}
 	if j, ok := f.catchUpIn(f.alice, f.ws); !ok || j.State != schedule.StatePending || !j.RunAt.Equal(start.Add(2*reminderCatchUpEvery)) {
 		t.Fatalf("catch-up = %+v (found %v), want the run that was settling re-armed for %v", j, ok, start.Add(2*reminderCatchUpEvery))
 	}
@@ -391,7 +372,6 @@ func TestOneFailingWorkspaceDoesNotSpendTheOtherWorkspacesAttempts(t *testing.T)
 	f.fill(f.alice, schedule.MaxPerUser)
 	a := f.insertIn(f.alice, here, f.dueRow("here", 5))
 	b := f.insertIn(f.alice, there, f.dueRow("there", 6))
-	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, f.alice.id, string(KindReminderCatchUp), reminderCatchUpKey(f.other))
 	f.poisonWaitOf(there)
 	f.freeSlots(f.alice, 2)
 
@@ -413,24 +393,83 @@ func TestOneFailingWorkspaceDoesNotSpendTheOtherWorkspacesAttempts(t *testing.T)
 	}
 }
 
-func TestACatchUpServesItsOwnWorkspaceBeforeTheOthers(t *testing.T) {
+func TestACatchUpWithOneFreeSlotPlacesTheEarlierWorkspaceFirst(t *testing.T) {
 	f := newHookedCatchUpFX(t, nil)
 	start := f.clock.now()
 	here := catchUpApp{space: f.shared, app: f.app}
 	there := f.inSecondWorkspace(f.alice)
-	other := f.other
-	mine, theirs := here, there
-	if f.other > f.ws {
-		other = f.ws
-		mine, theirs = there, here
+	first, second := here, there
+	if there.space.WorkspaceID < here.space.WorkspaceID {
+		first, second = there, here
 	}
 	f.fill(f.alice, schedule.MaxPerUser)
-	m := f.insertIn(f.alice, mine, f.dueRow("mine", 5))
-	o := f.insertIn(f.alice, theirs, f.dueRow("theirs", 6))
-	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, f.alice.id, string(KindReminderCatchUp), reminderCatchUpKey(other))
+	placed := f.insertIn(f.alice, first, f.dueRow("first", 5))
+	waiting := f.insertIn(f.alice, second, f.dueRow("second", 6))
 	f.freeSlots(f.alice, 1)
 
 	f.run(start.Add(reminderCatchUpEvery))
-	f.wantPlaced(f.alice, mine, m, true)
-	f.wantPlaced(f.alice, theirs, o, false)
+	f.wantPlaced(f.alice, first, placed, true)
+	f.wantPlaced(f.alice, second, waiting, false)
+}
+
+func TestRemovingTheMembershipThatCarriedTheLastCatchUpStillPlacesTheOtherWorkspace(t *testing.T) {
+	f := catchUpFX(t)
+	start := f.clock.now()
+	if err := f.sch.RegisterServer(kindTestFiller, func(context.Context, schedule.Job) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	here := f.addApp(f.owner, f.shared)
+	f.fill(f.owner, schedule.MaxPerUser)
+	if id := f.insertIn(f.owner, here, f.dueRow("here", 5)); id == 0 {
+		t.Fatal("the waiting record was not stored")
+	}
+	for i := 0; ; i++ {
+		_, err := f.sch.Schedule(context.Background(), f.e.db, schedule.Job{
+			Kind: kindTestFiller, UserID: f.owner.id, WorkspaceID: f.ws,
+			DedupeKey: fmt.Sprintf("server-filler-%d", i), RunAt: utc(2031, time.January, 5, 9, 0),
+		})
+		if errors.Is(err, schedule.ErrTooMany) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("server filler %d: %v", i, err)
+		}
+	}
+	f.sql(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, f.other, f.owner.id)
+	f.e.addMember(f.stranger, f.otherShared, f.owner, access.RoleEditor)
+	there := f.addApp(f.owner, f.otherShared)
+	missed := f.insertIn(f.owner, there, f.dueRow("there", 6))
+	f.wantPlaced(f.owner, there, missed, false)
+	f.sql(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, f.ws, f.owner.id)
+	if f.waits(f.owner) != 1 {
+		t.Fatalf("%d waits after leaving the workspace of the last live catch-up, want the one in the workspace still held", f.waits(f.owner))
+	}
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantPlaced(f.owner, there, missed, true)
+}
+
+func TestAReminderStillWaitingAfterServerJobsHaveFailedIsPlacedWithinOneInterval(t *testing.T) {
+	f := catchUpFX(t)
+	start := f.clock.now()
+	if err := f.sch.RegisterServer(kindTestFiller, func(context.Context, schedule.Job) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for i := range schedule.MaxServerPerUser {
+		if _, err := f.sch.Schedule(context.Background(), f.e.db, schedule.Job{
+			Kind: kindTestFiller, UserID: f.alice.id, WorkspaceID: f.ws,
+			DedupeKey: fmt.Sprintf("server-filler-%d", i), RunAt: utc(2031, time.January, 5, 9, 0),
+		}); err != nil {
+			t.Fatalf("server filler %d: %v", i, err)
+		}
+	}
+	f.fill(f.alice, schedule.MaxPerUser)
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.wantNoJob(f.alice, id, "due")
+	f.sql(`UPDATE scheduled_jobs SET state = 'failed', attempts = 5, done_at = updated_at WHERE user_id = ? AND kind = ?`,
+		f.alice.id, string(kindTestFiller))
+	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`,
+		f.alice.id, string(kindTestFiller), "server-filler-0")
+	f.freeSlots(f.alice, 1)
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantJob(f.alice, id, "due", utc(2030, time.January, 5, 9, 0))
 }

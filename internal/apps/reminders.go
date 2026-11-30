@@ -23,9 +23,7 @@ const KindReminderCatchUp schedule.Kind = "app.reminder-catch-up"
 
 const reminderCatchUpEvery = 15 * time.Minute
 
-func reminderCatchUpKey(workspaceID int64) string {
-	return fmt.Sprintf("catch-up:%d", workspaceID)
-}
+const reminderCatchUpKey = "sweep"
 
 const RemindersCapability = "app.reminders"
 
@@ -180,11 +178,11 @@ func (s *Service) EnableReminders(sch *schedule.Service) error {
 	if err := sch.RegisterReserved(KindReminderResync, s.resyncReminders); err != nil {
 		return err
 	}
-	if err := sch.RegisterServer(KindReminderCatchUp, s.catchUpReminders); err != nil {
+	if err := sch.RegisterReserved(KindReminderCatchUp, s.catchUpReminders); err != nil {
 		return err
 	}
 	s.sched = sch
-	return nil
+	return s.ReconcileReminderCatchUps(context.Background())
 }
 
 type reminderScope struct {
@@ -333,30 +331,38 @@ func (s *Service) keepCatchingUp(ctx context.Context, tx *sql.Tx, userID, worksp
 		userID, workspaceID, appID); err != nil {
 		return err
 	}
-	return s.armCatchUp(ctx, tx, userID, workspaceID)
+	return s.ensureCatchUpSweep(ctx, tx)
 }
 
-func (s *Service) armCatchUp(ctx context.Context, tx *sql.Tx, userID, workspaceID int64) error {
-	key := reminderCatchUpKey(workspaceID)
-	switch existing, err := s.sched.Find(ctx, tx, userID, KindReminderCatchUp, key); {
-	case err == nil && existing.State == schedule.StatePending:
+func (s *Service) ReconcileReminderCatchUps(ctx context.Context) error {
+	if s.sched == nil {
+		return nil
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		return s.ensureCatchUpSweep(ctx, tx)
+	})
+}
+
+func (s *Service) ensureCatchUpSweep(ctx context.Context, tx *sql.Tx) error {
+	var owner, workspace sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT min(id) FROM users), (SELECT min(id) FROM workspaces)`).Scan(&owner, &workspace); err != nil {
+		return err
+	}
+	if !owner.Valid || !workspace.Valid {
+		return nil
+	}
+	switch existing, err := s.sched.Find(ctx, tx, owner.Int64, KindReminderCatchUp, reminderCatchUpKey); {
+	case err == nil && (existing.State == schedule.StatePending || existing.State == schedule.StateRunning):
 		return nil
 	case err != nil && !errors.Is(err, schedule.ErrNotFound):
 		return err
 	}
 	_, err := s.sched.Reschedule(ctx, tx, schedule.Job{
-		Kind: KindReminderCatchUp, UserID: userID, WorkspaceID: workspaceID,
-		DedupeKey: key, RunAt: s.sched.Now().Add(reminderCatchUpEvery),
+		Kind: KindReminderCatchUp, UserID: owner.Int64, WorkspaceID: workspace.Int64,
+		DedupeKey: reminderCatchUpKey, RunAt: s.sched.Now().Add(reminderCatchUpEvery), Every: reminderCatchUpEvery,
 	})
-	if errors.Is(err, schedule.ErrTooMany) {
-		live, err := s.sched.RearmRunning(ctx, tx, userID, KindReminderCatchUp, s.sched.Now().Add(reminderCatchUpEvery))
-		if err == nil && !live {
-			slog.Warn("apps: no catch-up job could be queued and none of the person's is live", "user", userID, "workspace", workspaceID)
-		}
-		return err
-	}
-	if errors.Is(err, schedule.ErrInvalid) || errors.Is(err, schedule.ErrUnknownKind) {
-		slog.Warn("apps: no catch-up job could be queued", "user", userID, "workspace", workspaceID, "err", err)
+	if errors.Is(err, schedule.ErrTooMany) || errors.Is(err, schedule.ErrInvalid) || errors.Is(err, schedule.ErrUnknownKind) {
+		slog.Warn("apps: the reminder catch-up sweep could not be queued", "err", err)
 		return nil
 	}
 	return err

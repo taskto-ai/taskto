@@ -384,7 +384,16 @@ no extra process); it has no feature of its own.
   not tried again (`retry_ms`, a minute on the scheduler's clock, so it has one try per minute
   however much other work keeps the job running), and after five tries is set aside, and the others
   go on; a run that ends with work left queues itself again, for the earliest time a request is
-  due. The reminders of a person whose access was
+  due. A reminder that finds the person already at the limit of waiting jobs is recorded
+  (`app_reminder_catch_ups`, one row for the person, the workspace and the app) and placed later by
+  one periodic `app.reminder-catch-up` job of the server, every 15 minutes, owned by the account
+  with the lowest id and kept in the workspace with the lowest id. It is reserved, so a full pool of
+  the person's other server jobs cannot keep it from running, and the membership trigger spares it,
+  as it does the re-sync. Removing its owner hands it to the next account, and removing its
+  workspace hands it to the next workspace, both in that transaction; a start queues it again if the
+  row is missing or is not waiting to run (`apps.Service.ReconcileReminderCatchUps`). Each pass reads the
+  waits again, syncs one app per transaction and removes that wait only when nothing of the app
+  still needs a slot, and a failure of one app is logged without ending the pass. The reminders of a person whose access was
   just given or taken are placed or cancelled when the job runs, a few seconds after the commit;
   until then the handler's own checks decide, as they do for every reminder. A sync first cancels the jobs of reminders the live release no
   longer declares (`Service.CancelMatching`), so they never hold the slot of their replacements, and

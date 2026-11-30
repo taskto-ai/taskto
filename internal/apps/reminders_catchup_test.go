@@ -13,7 +13,11 @@ import (
 
 func (f *remindFX) catchUp(u *user) (schedule.Job, bool) {
 	f.e.t.Helper()
-	j, err := f.sch.Find(context.Background(), f.e.db, u.id, KindReminderCatchUp, reminderCatchUpKey(f.ws))
+	var owner int64
+	if err := f.e.db.QueryRow(`SELECT min(id) FROM users`).Scan(&owner); err != nil {
+		f.e.t.Fatal(err)
+	}
+	j, err := f.sch.Find(context.Background(), f.e.db, owner, KindReminderCatchUp, reminderCatchUpKey)
 	if errors.Is(err, schedule.ErrNotFound) {
 		return schedule.Job{}, false
 	}
@@ -33,8 +37,8 @@ func (f *remindFX) wantCatchUp(u *user, state string, at time.Time) {
 
 func (f *remindFX) wantNoCatchUp(u *user) {
 	f.e.t.Helper()
-	if j, ok := f.catchUp(u); ok && j.State == schedule.StatePending {
-		f.e.t.Fatalf("user %d has a catch-up waiting at %v", u.id, j.RunAt)
+	if n := f.waits(u); n != 0 {
+		f.e.t.Fatalf("user %d still has %d apps waiting for a reminder", u.id, n)
 	}
 }
 
@@ -78,9 +82,7 @@ func TestAReminderSkippedAtTheLimitIsPlacedByTheCatchUpOnceASlotFrees(t *testing
 
 	f.run(start.Add(2 * reminderCatchUpEvery))
 	f.wantJob(f.alice, id, "due", utc(2030, time.January, 5, 9, 0))
-	if j, _ := f.catchUp(f.alice); j.State != schedule.StateDone {
-		t.Fatalf("catch-up = %+v, want it done once nothing waits", j)
-	}
+	f.wantNoCatchUp(f.alice)
 
 	f.run(utc(2030, time.January, 5, 9, 0))
 	if n := len(f.notices(f.alice)); n != 1 {
@@ -94,8 +96,11 @@ func TestTheCatchUpHasItsOwnSlotWhenThePersonIsAtTheLimit(t *testing.T) {
 	for i := range 3 {
 		f.insert(f.alice, map[string]any{"title": fmt.Sprint(i), "due": "2030-01-05"})
 	}
-	if n := f.jobCount(f.alice, KindReminderCatchUp); n != 1 {
-		t.Fatalf("%d catch-up jobs for three skipped reminders, want one", n)
+	if n := f.jobCount(f.alice, KindReminderCatchUp); n != 0 {
+		t.Fatalf("%d catch-up jobs of the person, want none: the sweep is the server's", n)
+	}
+	if n := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindReminderCatchUp)); n != 1 {
+		t.Fatalf("%d catch-up sweeps, want one", n)
 	}
 	if n := f.jobCount(f.alice, KindRecordReminder); n != schedule.MaxPerUser {
 		t.Fatalf("%d reminder jobs, want the limit %d", n, schedule.MaxPerUser)
@@ -134,9 +139,13 @@ func TestACatchUpKeepsTryingWhileAnyReminderWaitsAndPlacesEachOnce(t *testing.T)
 		t.Fatalf("the first reminder's job was placed again: before %+v, after %+v", placed, again)
 	}
 
+	sweep, ok := f.catchUp(f.alice)
+	if !ok {
+		t.Fatal("the sweep is missing")
+	}
 	if _, err := f.sch.Reschedule(context.Background(), f.e.db, schedule.Job{
-		Kind: KindReminderCatchUp, UserID: f.alice.id, WorkspaceID: f.ws,
-		DedupeKey: reminderCatchUpKey(f.ws), RunAt: start.Add(3 * reminderCatchUpEvery),
+		Kind: KindReminderCatchUp, UserID: sweep.UserID, WorkspaceID: sweep.WorkspaceID,
+		DedupeKey: reminderCatchUpKey, RunAt: start.Add(3 * reminderCatchUpEvery), Every: reminderCatchUpEvery,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -219,11 +228,15 @@ func TestTheCatchUpOfADisabledPersonChangesNothingAndAnEnableStartsItAgain(t *te
 	f.run(start.Add(reminderCatchUpEvery))
 	f.wantJob(f.alice, placed, "due", utc(2030, time.January, 5, 9, 0))
 	f.wantNoJob(f.alice, waiting, "due")
-	f.wantNoCatchUp(f.alice)
+	if f.waits(f.alice) != 1 {
+		t.Fatalf("%d waits, want the one kept while the account is disabled", f.waits(f.alice))
+	}
 
 	f.fill(f.alice, schedule.MaxPerUser-1)
 	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
-	f.wantNoCatchUp(f.alice)
+	if f.waits(f.alice) != 1 {
+		t.Fatalf("%d waits after enabling, want the one the sweep left", f.waits(f.alice))
+	}
 	f.resync()
 	f.wantNoJob(f.alice, waiting, "due")
 	f.wantCatchUp(f.alice, schedule.StatePending, start.Add(2*reminderCatchUpEvery))
@@ -241,9 +254,12 @@ func TestACatchUpOfOnePersonDoesNotTouchAnotherPersonsWaitingReminders(t *testin
 	theirs := f.insert(f.mallory, map[string]any{"title": "tax", "due": "2030-01-06"})
 	f.wantCatchUp(f.alice, schedule.StatePending, start.Add(reminderCatchUpEvery))
 	f.wantCatchUp(f.mallory, schedule.StatePending, start.Add(reminderCatchUpEvery))
+	if n := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindReminderCatchUp)); n != 1 {
+		t.Fatalf("%d catch-up jobs, want the one sweep", n)
+	}
 	for _, other := range []*user{f.owner, f.bob} {
-		if _, ok := f.catchUp(other); ok {
-			t.Fatalf("user %d has a catch-up though none of their reminders waits", other.id)
+		if f.waits(other) != 0 {
+			t.Fatalf("user %d has a wait though none of their reminders was skipped", other.id)
 		}
 	}
 
