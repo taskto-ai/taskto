@@ -1019,3 +1019,50 @@ test('a desk list asked for before this browser renamed the desk does not undo t
   fireEvent.click(switcher())
   expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Main desk', 'Acme Inc', 'Launch'])
 })
+
+test('a layout save whose reply arrives after another session began is dropped: nothing is sent again, asked or said, and its version is not kept', async () => {
+  guards.ask = vi.fn((go: () => void) => go())
+  const { held, release } = gate()
+  const calls = await mount(
+    '/w/1/apps',
+    {
+      'PUT /api/workspaces/1/desks/7/layout': async () => {
+        await held
+        return { body: deskOf(7, 'Acme', acme, 9) }
+      },
+      'PATCH /api/workspaces/1/desks/7': (call: Call) => ({
+        body: deskOf(7, (call.body as { name: string }).name, acme, 10),
+      }),
+    },
+    '7',
+  )
+  await waitFor(() => expect(switcher().textContent).toContain('Acme'))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+  })
+  expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
+  fireEvent.click(screen.getAllByRole('button', { name: 'New tab' })[0])
+  act(() => beginSession(2))
+  const asked = (guards.ask as ReturnType<typeof vi.fn>).mock.calls.length
+  release()
+  await act(async () => {})
+  await act(async () => {
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2)
+  })
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await act(async () => {})
+  expect(named(calls, 'PUT', '/api/workspaces/1/desks/7/layout')).toHaveLength(1)
+  expect(guards.ask).toHaveBeenCalledTimes(asked)
+  expect(screen.queryByText('Your desk layout could not be saved.')).toBeNull()
+  vi.useRealTimers()
+  pick('Rename this desk')
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')).toHaveLength(1))
+  expect(named(calls, 'PATCH', '/api/workspaces/1/desks/7')[0].body).toEqual({ version: 5, name: 'Acme Inc' })
+})
