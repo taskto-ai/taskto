@@ -309,19 +309,44 @@ func TestARunClaimedBeforeThePauseInsertsNothing(t *testing.T) {
 	s.noJob(a, s.alice.id)
 }
 
+func TestReviewScheduleListRechecksAccessBeforeReturning(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	s.grantIn(a, s.alice.id, string(access.AppBuilder), string(access.AppPublisher), string(access.AppUser))
+	viewer := s.editor("Viewer")
+	s.grantIn(a, viewer.id, string(access.AppReader))
+	s.e.dbHooks.BeforeQuery("WHERE a.id = ? AND a.space_id = ?", func() {
+		s.exec(`DELETE FROM app_roles WHERE app_id = ? AND user_id = ?`, a.ID, viewer.id)
+	})
+	rec := s.schedulesOf(viewer, a, s.shared)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 after access was revoked before the schedule was read; body %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestAScheduleTheLiveReleaseDoesNotDeclareIsNotFound(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
+	wrote := false
+	s.e.dbHooks.BeforeQuery("UPDATE app_schedules SET paused_at", func() { wrote = true })
 	missing := appPath(s.shared, a.ID, "/schedules/nope/pause")
 	rec := s.alice.do(http.MethodPost, missing, map[string]any{})
 	if rec.Code != http.StatusNotFound || errorCode(t, rec) != "app_schedule_not_found" {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
 	}
+	if wrote {
+		t.Fatal("a pause of a schedule the app does not have wrote a row")
+	}
 	rec = s.alice.do(http.MethodPatch, appPath(s.shared, a.ID, ""), map[string]any{"version": s.current(s.alice, s.shared, a).Version, "definition": example(t)})
 	expect(t, rec, http.StatusOK)
 	s.publish(s.alice, s.shared, decode[App](t, rec))
+	wrote = false
+	s.e.dbHooks.BeforeQuery("UPDATE app_schedules SET paused_at", func() { wrote = true })
 	if rec := s.pause(s.alice, a, "pause"); rec.Code != http.StatusNotFound || errorCode(t, rec) != "app_schedule_not_found" {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
+	}
+	if wrote {
+		t.Fatal("a pause of a schedule the live release does not declare wrote a row")
 	}
 	if got := decode[AppSchedules](t, s.schedulesOf(s.alice, a, s.shared)); len(got.Schedules) != 0 {
 		t.Fatalf("schedules = %+v, want none", got.Schedules)

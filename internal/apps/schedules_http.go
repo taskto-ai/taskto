@@ -81,7 +81,19 @@ func (s *Service) listSchedules(ctx context.Context, sp access.Space, a Actor, a
 		}
 		out.Schedules = append(out.Schedules, view)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return AppSchedules{}, err
+	}
+	now, err := s.appAccess(ctx, a, sp.ID, appID)
+	if err != nil {
+		return AppSchedules{}, err
+	}
+	if !reviews(now) {
+		for i := range out.Schedules {
+			out.Schedules[i].Runner = nil
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) nextScheduledRun(ctx context.Context, spaceID, appID int64, name string, runner int64) (*string, error) {
