@@ -349,9 +349,10 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 		raw     string
 		creator sql.NullInt64
 		deleted sql.NullString
+		edited  string
 	)
-	err := tx.QueryRowContext(ctx, `SELECT data, created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, sc.appID).
-		Scan(&raw, &creator, &deleted)
+	err := tx.QueryRowContext(ctx, `SELECT data, created_by, deleted_at, updated_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, sc.appID).
+		Scan(&raw, &creator, &deleted, &edited)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !creator.Valid {
 		return nil
 	}
@@ -371,8 +372,14 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 	}
 	var loc *time.Location
 	now := s.sched.Now()
-	if !sc.cutoff.IsZero() && sc.cutoff.Before(now) {
-		now = sc.cutoff
+	if !sc.cutoff.IsZero() {
+		eligible := sc.cutoff
+		if at, err := time.Parse(timeFormat, edited); err == nil && at.After(eligible) {
+			eligible = at
+		}
+		if eligible.Before(now) {
+			now = eligible
+		}
 	}
 	for _, r := range sc.def.Reminders {
 		key := reminderKey(sc.appID, rowID, r.Name)

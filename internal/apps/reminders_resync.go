@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
+	"log/slog"
 	"time"
 
 	"taskto.ai/taskto/internal/schedule"
@@ -17,16 +17,22 @@ const resyncKey = "all"
 var (
 	resyncBatchRows  = 200
 	resyncRunBatches = 25
+	resyncTries      = 5
+	resyncRetryAfter = time.Minute
 )
 
 func (s *Service) queueReminderResync(ctx context.Context, tx *sql.Tx, workspaceID int64) error {
+	return s.queueReminderResyncAt(ctx, tx, workspaceID, s.sched.Now())
+}
+
+func (s *Service) queueReminderResyncAt(ctx context.Context, tx *sql.Tx, workspaceID int64, at time.Time) error {
 	var owner int64
 	if err := tx.QueryRowContext(ctx, `SELECT min(id) FROM users`).Scan(&owner); err != nil {
 		return err
 	}
 	_, err := s.sched.Reschedule(ctx, tx, schedule.Job{
 		Kind: KindReminderResync, UserID: owner, WorkspaceID: workspaceID,
-		DedupeKey: resyncKey, RunAt: s.sched.Now(),
+		DedupeKey: resyncKey, RunAt: at,
 	})
 	return err
 }
@@ -42,8 +48,8 @@ func (s *Service) RequestAppReminderResync(ctx context.Context, tx *sql.Tx, _, a
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO app_reminder_resyncs (workspace_id, app_id, requested_ms) VALUES (?, ?, ?)
 		ON CONFLICT (app_id) WHERE app_id IS NOT NULL DO UPDATE SET
-			workspace_id = excluded.workspace_id, app_after = 0, row_after = 0,
-			requested_ms = min(requested_ms, excluded.requested_ms)`,
+			workspace_id = excluded.workspace_id, app_after = 0, row_after = 0, failures = 0,
+			requested_ms = max(requested_ms, excluded.requested_ms)`,
 		sc.workspaceID, appID, s.sched.Now().UnixMilli()); err != nil {
 		return err
 	}
@@ -62,7 +68,7 @@ func (s *Service) RequestUserReminderResync(ctx context.Context, tx *sql.Tx, use
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO app_reminder_resyncs (workspace_id, user_id, requested_ms) VALUES (?, ?, ?)
 			ON CONFLICT (workspace_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET
-				app_after = 0, row_after = 0, requested_ms = min(requested_ms, excluded.requested_ms)`,
+				app_after = 0, row_after = 0, failures = 0, requested_ms = max(requested_ms, excluded.requested_ms)`,
 			workspaceID, userID, s.sched.Now().UnixMilli()); err != nil {
 			return err
 		}
@@ -96,7 +102,7 @@ type resyncStep struct {
 }
 
 func (s *Service) resyncReminders(ctx context.Context, job schedule.Job) error {
-	var failed error
+	failed := false
 	cursor := int64(0)
 	for range resyncRunBatches {
 		if err := ctx.Err(); err != nil {
@@ -124,21 +130,47 @@ func (s *Service) resyncReminders(ctx context.Context, job schedule.Job) error {
 		case err != nil && step.id == 0:
 			return err
 		case err != nil:
-			failed = errors.Join(failed, fmt.Errorf("reminder resync %d: %w", step.id, err))
+			failed = true
 			cursor = step.id + 1
+			if err := s.failResync(ctx, job, step.id, err); err != nil {
+				return err
+			}
 		case step.id == 0:
-			return failed
+			if failed {
+				return s.continueReminderResync(ctx, job, resyncRetryAfter)
+			}
+			return nil
 		case step.done:
 			cursor = step.id + 1
 		}
 	}
-	if failed != nil {
-		return failed
-	}
-	return s.continueReminderResync(ctx, job)
+	return s.continueReminderResync(ctx, job, 0)
 }
 
-func (s *Service) continueReminderResync(ctx context.Context, job schedule.Job) error {
+func (s *Service) failResync(ctx context.Context, job schedule.Job, id int64, cause error) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if holds, err := s.sched.Holds(ctx, tx, job); err != nil || !holds {
+			return err
+		}
+		var tries int
+		err := tx.QueryRowContext(ctx, `UPDATE app_reminder_resyncs SET failures = failures + 1 WHERE id = ? RETURNING failures`, id).Scan(&tries)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if tries < resyncTries {
+			slog.Warn("apps: a reminder re-sync failed and will be tried again", "request", id, "tries", tries, "err", cause)
+			return nil
+		}
+		slog.Error("apps: a reminder re-sync was set aside after its tries", "request", id, "tries", tries, "err", cause)
+		_, err = tx.ExecContext(ctx, `DELETE FROM app_reminder_resyncs WHERE id = ?`, id)
+		return err
+	})
+}
+
+func (s *Service) continueReminderResync(ctx context.Context, job schedule.Job, after time.Duration) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if holds, err := s.sched.Holds(ctx, tx, job); err != nil || !holds {
 			return err
@@ -147,7 +179,7 @@ func (s *Service) continueReminderResync(ctx context.Context, job schedule.Job) 
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_reminder_resyncs)`).Scan(&pending); err != nil || !pending {
 			return err
 		}
-		return s.queueReminderResync(ctx, tx, job.WorkspaceID)
+		return s.queueReminderResyncAt(ctx, tx, job.WorkspaceID, s.sched.Now().Add(after))
 	})
 }
 

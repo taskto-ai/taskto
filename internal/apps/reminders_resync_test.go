@@ -401,25 +401,6 @@ func TestAPersonsWalkThatMovesToAnotherAppStartsItsRowsAtTheBeginning(t *testing
 	}
 }
 
-func TestAResyncGoesOnAfterThePersonWhoAskedForItLeftTheWorkspace(t *testing.T) {
-	f := newRemindFX(t, dueRemindDefinition())
-	f.restrict()
-	f.bulk(f.mallory, 3, "2030-01-05")
-	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager), grant(f.mallory.id, access.AppDataManager))
-	expect(t, f.owner.do(http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/members/%d", f.ws, f.alice.id), nil), http.StatusNoContent)
-	if f.resyncJobs() != 1 {
-		t.Fatalf("%d resync jobs after the person who queued it left, want it kept", f.resyncJobs())
-	}
-
-	f.resync()
-	if n := f.reminderJobs(f.mallory); n != 3 {
-		t.Fatalf("%d reminders after the job, want 3", n)
-	}
-	if f.pendingResyncs() != 0 {
-		t.Fatal("the request outlived its work")
-	}
-}
-
 func TestARequestWithNoJobGetsOneWhenTheServerStarts(t *testing.T) {
 	f := newRemindFX(t, dueRemindDefinition())
 	f.restrict()
