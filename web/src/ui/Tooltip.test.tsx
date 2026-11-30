@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { IconButton } from './IconButton'
+import { modalClosed, modalOpened } from './layers'
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS, Tooltip } from './Tooltip'
 
 beforeEach(() => {
@@ -249,6 +250,38 @@ describe('Tooltip', () => {
     })
     expect(isOpen()).toBe(false)
     expect(key.defaultPrevented).toBe(true)
+  })
+
+  test('one under a modal that opens closes, so the first Escape reaches the modal', () => {
+    const b = setup()
+    fireEvent.pointerEnter(b, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(OPEN_DELAY_MS))
+    expect(isOpen()).toBe(true)
+    const modal = document.body.appendChild(document.createElement('dialog'))
+    act(() => modalOpened(modal))
+    expect(isOpen()).toBe(false)
+    const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    act(() => {
+      modal.dispatchEvent(key)
+    })
+    expect(key.defaultPrevented).toBe(false)
+    act(() => modalClosed(modal))
+  })
+
+  test('one inside the modal that opens stays', () => {
+    const modal = document.body.appendChild(document.createElement('dialog'))
+    const { container } = render(
+      <Tooltip content="Copies the link">
+        <button type="button">Share</button>
+      </Tooltip>,
+      { container: modal },
+    )
+    const b = container.querySelector('button') as HTMLButtonElement
+    fireEvent.pointerEnter(b, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(OPEN_DELAY_MS))
+    act(() => modalOpened(modal))
+    expect(isOpen()).toBe(true)
+    act(() => modalClosed(modal))
   })
 
   test('one a stylesheet hides leaves the Escape to what is under it', () => {

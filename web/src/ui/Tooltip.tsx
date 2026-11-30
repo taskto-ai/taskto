@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { focusVisible, listenForInput } from './focusInput'
+import { onModalChange, topModal } from './layers'
 import './Tooltip.css'
 
 export const OPEN_DELAY_MS = 400
@@ -121,6 +122,14 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
     }
     document.addEventListener('keydown', key, true)
     return () => document.removeEventListener('keydown', key, true)
+  }, [open, hide])
+
+  useEffect(() => {
+    if (!open) return
+    return onModalChange(() => {
+      const top = topModal()
+      if (top && !top.contains(anchor.current)) hide(0)
+    })
   }, [open, hide])
 
   useLayoutEffect(() => {
