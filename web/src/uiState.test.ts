@@ -180,3 +180,13 @@ test("forgetting an account's drafts removes its unsent notes too", () => {
   forgetDraftsOf(1)
   expect(readState(key as string)).toBeNull()
 })
+
+test("forgetting an account's drafts forgets the desk it chose in each workspace, and no one else's", () => {
+  writeState('taskto:desk:1:1', '7')
+  writeState('taskto:desk:1:2', '8')
+  writeState('taskto:desk:2:1', '9')
+  forgetDraftsOf(1)
+  expect(readState('taskto:desk:1:1')).toBeNull()
+  expect(readState('taskto:desk:1:2')).toBeNull()
+  expect(readState('taskto:desk:2:1')).toBe('9')
+})

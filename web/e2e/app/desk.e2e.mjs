@@ -101,6 +101,71 @@ scenario(
 )
 
 scenario(
+  'a named desk saved from the open layout comes back with the same tabs in another browser, and the main desk is its own',
+  async (s) => {
+    const { page, context, base } = s
+    await setUp(s)
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    await nav.getByRole('link', { name: 'Boards', exact: true }).click()
+    await page.getByRole('button', { name: 'New tab' }).click()
+    await nav.getByRole('link', { name: 'Knowledge base', exact: true }).click()
+    await savedTabs(context, 2)
+    const built = await tabNames(page)
+    assert.equal(built.length, 2)
+
+    const switcher = (p) => p.locator('.desk-bar button').first()
+    await switcher(page).click()
+    await page.getByRole('menuitem', { name: 'Save this layout as a new desk' }).click()
+    await page.getByRole('textbox', { name: 'Desk name' }).fill('Acme')
+    await page.getByRole('button', { name: 'Create' }).click()
+    await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Acme'))
+    const copy = await tabNames(page)
+    assert.equal(copy.length, built.length)
+    assert.ok(['Boards', built[0]].includes(copy[0]), copy[0])
+    assert.deepEqual(copy.slice(1), built.slice(1))
+
+    await switcher(page).click()
+    await page.getByRole('menuitemradio', { name: 'Main desk' }).click()
+    await page.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    await page.getByRole('button', { name: 'Close Knowledge base' }).click()
+    await savedTabs(context, 1)
+    assert.equal((await tabNames(page)).length, 1)
+
+    const again = await page
+      .context()
+      .browser()
+      .newContext({ baseURL: base, viewport: { width: 1440, height: 900 } })
+    const second = await again.newPage()
+    await second.goto('/')
+    await second.getByLabel('Email').fill(owner.email)
+    await second.getByLabel('Password', { exact: true }).fill(owner.password)
+    await second.getByRole('button', { name: 'Log in' }).click()
+    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    assert.equal((await tabNames(second)).length, 1)
+    await switcher(second).click()
+    await second.getByRole('menuitemradio', { name: 'Acme' }).click()
+    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Acme'))
+    const seen = await tabNames(second)
+    assert.equal(seen.length, built.length)
+    assert.ok(['Boards', built[0]].includes(seen[0]), seen[0])
+    assert.deepEqual(seen.slice(1), built.slice(1))
+
+    await switcher(second).click()
+    await second.getByRole('menuitem', { name: 'Delete this desk' }).click()
+    await second.getByRole('alertdialog').getByRole('button', { name: 'Delete this desk' }).click()
+    await second.waitForFunction(() => document.querySelector('.desk-bar button')?.textContent?.includes('Main desk'))
+    const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
+    assert.deepEqual(
+      desks.map((d) => d.name),
+      [''],
+    )
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
+
+scenario(
   'dragging a tab onto the end edge of its pane splits it there, and the split survives a reload',
   async (s) => {
     const { page, context } = s
@@ -560,6 +625,123 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   assert.equal(await editor(page).inputValue(), 'unsaved draft')
   assert.deepEqual(await api(context, 'GET', desk), winner)
 })
+
+for (const [width, height] of [
+  [390, 844],
+  [820, 1180],
+]) {
+  scenario(
+    `at ${width}px the Tabs list holds the desk switcher: it switches desks, makes one in a dialog that works, and keeps its focus rules`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height })
+      const acme = await api(context, 'POST', '/api/workspaces/1/desks', {
+        name: 'Acme',
+        layout: { v: 1, focus: 'g', root: { group: 'g', active: 't', tabs: [{ id: 't', path: '/w/1/boards' }] } },
+      })
+      await page.goto('/w/1/home')
+      const button = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
+      await button.waitFor()
+      await button.focus()
+      await page.keyboard.press('Enter')
+      const list = page.getByRole('dialog', { name: 'Tabs' })
+      await list.waitFor()
+      const switcher = list.getByRole('button', { name: /^Desk: / })
+      assert.match(await switcher.textContent(), /Main desk/)
+      await page.waitForFunction(
+        ([w]) => {
+          const r = [...document.querySelectorAll('[role="dialog"] button')]
+            .find((b) => b.textContent?.includes('Main desk'))
+            ?.getBoundingClientRect()
+          return r !== undefined && r.left >= 0 && r.right <= w
+        },
+        [width],
+      )
+
+      await switcher.click()
+      const menu = page.getByRole('menu', { name: 'Your desks' })
+      await menu.waitFor()
+      await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'detached' })
+      await list.waitFor()
+      assert.equal(await switcher.evaluate((el) => el === document.activeElement), true, 'the menu gave the focus back')
+
+      await switcher.click()
+      await page.getByRole('menuitem', { name: 'New empty desk' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New desk' })
+      await dialog.waitFor()
+      await dialog.getByRole('textbox', { name: 'Desk name' }).fill('Launch')
+      await page.keyboard.press('Tab')
+      assert.equal(await dialog.evaluate((el) => el.contains(document.activeElement)), true, 'Tab stays in the dialog')
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await list.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).waitFor()
+      const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
+      assert.deepEqual(
+        desks.map((d) => d.name),
+        ['', 'Acme', 'Launch'],
+      )
+
+      await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).click()
+      await list.getByRole('button', { name: /^Desk: Launch/ }).click()
+      await page.getByRole('menuitemradio', { name: 'Acme' }).click()
+      await list.waitFor({ state: 'detached' })
+      await page.waitForURL(/\/w\/1\/boards/)
+      assert.equal(await page.evaluate(() => localStorage.getItem(`taskto:desk:1:1`)), String(acme.id))
+    },
+  )
+}
+
+const longName = 'W'.repeat(60)
+
+for (const [width, height] of [
+  [320, 640],
+  [390, 844],
+  [1280, 900],
+]) {
+  for (const direction of ['ltr', 'rtl']) {
+    scenario(
+      `at ${width}px, ${direction}, with a 20px root font, a 60-character desk name stays inside the switcher’s trigger and the page`,
+      async (s) => {
+        const { page, context } = s
+        await setUp(s)
+        const long = await api(context, 'POST', '/api/workspaces/1/desks', { name: longName })
+        await page.setViewportSize({ width, height })
+        await page.goto(`/w/1/home?desk=${long.id}`)
+        await page.addStyleTag({ content: 'html { font-size: 20px; }' })
+        await page.evaluate((dir) => {
+          document.documentElement.dir = dir
+        }, direction)
+        const tabs = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
+        if (width < 1280) {
+          await tabs.waitFor()
+          await tabs.click()
+        }
+        const trigger = page.getByRole('button', { name: new RegExp(`^Desk: ${longName}`) })
+        await trigger.waitFor()
+        await page.waitForFunction(() => document.getAnimations().length === 0)
+        const box = await trigger.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const icon = el.querySelector('svg')?.getBoundingClientRect()
+          return {
+            left: r.left,
+            right: r.right,
+            iconLeft: icon?.left,
+            iconRight: icon?.right,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            text: el.textContent,
+          }
+        })
+        assert.ok(box.left >= 0 && box.right <= width, `the trigger lies in the viewport: ${JSON.stringify(box)}`)
+        assert.ok(box.iconLeft >= 0 && box.iconRight <= width, `the indicator is visible: ${JSON.stringify(box)}`)
+        assert.ok(box.iconLeft >= box.left && box.iconRight <= box.right, 'the indicator is inside the trigger')
+        assert.ok(box.overflow <= 0, `the page does not scroll sideways: ${JSON.stringify(box)}`)
+        assert.ok(box.text.includes(longName), 'the whole name stays in the accessible text')
+      },
+    )
+  }
+}
 
 scenario('a bar between two panes is on the edge between them and a drag or an arrow resizes them', async (s) => {
   const { page, context } = s

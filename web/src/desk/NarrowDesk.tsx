@@ -12,6 +12,7 @@ import { Drawer } from '../ui/Drawer'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Row, Rows } from '../ui/Rows'
+import { DeskDialogs, DeskMenu, type SwitcherArgs, useDeskSwitcher } from './DeskSwitcher'
 import { activate, closeTab, groupsOf, type Layout, tabCount } from './layout'
 import { type ChangeFn, type Titles, tabTitle } from './Pane'
 
@@ -24,6 +25,7 @@ export function NarrowDesk({
   change,
   failed,
   barSlot,
+  switcher,
 }: {
   layout: Layout
   me: Me
@@ -33,6 +35,7 @@ export function NarrowDesk({
   change: ChangeFn
   failed: ReactNode
   barSlot: HTMLElement | null
+  switcher: Omit<SwitcherArgs, 'leaving'>
 }) {
   const t = useT()
   const phone = useMediaQuery(PHONE)
@@ -41,6 +44,7 @@ export function NarrowDesk({
   const opener = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(false)
+  const desks = useDeskSwitcher({ ...switcher, leaving: () => setOpen(false) })
   const groups = groupsOf(layout)
   const group = groups.find((g) => g.group === layout.focus) ?? groups[0]
   const active = group.tabs.find((x) => x.id === group.active) ?? group.tabs[0]
@@ -123,6 +127,9 @@ export function NarrowDesk({
         </div>
       </section>
       <Drawer modal open={open} onClose={() => setOpen(false)} title={t('desk.tabs')}>
+        <div className="desk-narrow-switcher">
+          <DeskMenu switcher={desks} />
+        </div>
         <div ref={list} className="desk-narrow-list">
           {groups.map((g, i) => (
             <div key={g.group} className="desk-narrow-group">
@@ -156,6 +163,7 @@ export function NarrowDesk({
           ))}
         </div>
       </Drawer>
+      {createPortal(<DeskDialogs switcher={desks} />, document.body)}
     </div>
   )
 }

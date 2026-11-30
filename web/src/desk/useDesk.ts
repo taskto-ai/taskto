@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DeskChanged, type Desk as DeskReply } from '../api'
 import { useT } from '../i18n'
 import { beforeLeaving, whenNoGuards } from '../router'
-import { sameSession } from '../session'
+import { SessionEnded, sameLogin, sameSession } from '../session'
 import { toast } from '../ui/Toast'
+import { deskApi, deskLoad } from './deskApi'
 import { type Change, focusedTab, type Layout, type Reason, readLayout, single, storable } from './layout'
 
 export const SAVE_DELAY_MS = 800
@@ -11,17 +12,23 @@ export const SAVE_DELAY_MS = 800
 export type DeskState = {
   layout: Layout
   ready: boolean
+  missing: boolean
+  name: string
   replaced: number
   change: (fn: (l: Layout) => Change) => Reason | undefined
+  copy: () => Layout
+  rename: (name: string) => Promise<DeskReply>
 }
 
-export function useDesk(workspace: number, path: string): DeskState {
+export function useDesk(workspace: number, path: string, desk = 0): DeskState {
   const t = useT()
   const say = useRef(t)
   say.current = t
   const [same] = useState(sameSession)
   const [layout, setLayout] = useState<Layout>(() => single(path))
   const [ready, setReady] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const [name, setName] = useState('')
   const [replaced, setReplaced] = useState(0)
   const latest = useRef(layout)
   const isLoaded = useRef(false)
@@ -33,7 +40,7 @@ export function useDesk(workspace: number, path: string): DeskState {
   const alive = useRef(false)
   const flushRef = useRef<(keepalive: boolean) => void>(() => {})
   const unwait = useRef<() => void>(() => {})
-  const base = `/api/workspaces/${workspace}/desks/main`
+  const base = `/api/workspaces/${workspace}/desks/${desk === 0 ? 'main' : desk}`
 
   const show = useCallback((next: Layout) => {
     latest.current = next
@@ -58,20 +65,21 @@ export function useDesk(workspace: number, path: string): DeskState {
       inflight.current += 1
       dirty.current = false
       let retry = true
+      const mine = sameLogin()
       api<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
         .then((saved) => {
           if (same()) version.current = Math.max(version.current, saved.version)
         })
         .catch((e: unknown) => {
-          if (!same()) return
+          if (!mine()) return
+          dirty.current = true
           if (e instanceof ApiError && e.code === 'desk_changed') {
             const current = (e.body as DeskChanged).current
             version.current = Math.max(version.current, current.version)
-            dirty.current = true
             const theirs = readLayout(current.layout, workspace)
             if (inflight.current > 1 || !theirs) return
             held.current = true
-            if (!ok()) return
+            if (!alive.current) return
             const adopt = () => {
               if (!ok() || !held.current) return
               install(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
@@ -84,7 +92,10 @@ export function useDesk(workspace: number, path: string): DeskState {
             return
           }
           retry = false
-          dirty.current = true
+          if (desk !== 0 && e instanceof ApiError && e.status === 404) {
+            if (alive.current) setMissing(true)
+            return
+          }
           if (alive.current) toast({ tone: 'danger', message: say.current('desk.saveFailed') })
         })
         .finally(() => {
@@ -94,24 +105,29 @@ export function useDesk(workspace: number, path: string): DeskState {
           else flushRef.current(false)
         })
     },
-    [base, install, ok, path, same, workspace],
+    [base, desk, install, ok, path, same, workspace],
   )
   flushRef.current = flush
 
   useEffect(() => {
     alive.current = true
     const controller = new AbortController()
-    api<DeskReply>(base, { signal: controller.signal })
-      .then((desk) => {
-        if (!ok()) return
-        version.current = desk.version
-        const saved = readLayout(desk.layout, workspace)
+    deskLoad<DeskReply>(base, { signal: controller.signal }, () => !controller.signal.aborted && same())
+      .then((loaded) => {
+        if (!alive.current) return
+        version.current = loaded.version
+        setName(loaded.name)
+        const saved = readLayout(loaded.layout, workspace)
         if (saved?.root) install(saved)
         isLoaded.current = true
         setReady(true)
       })
       .catch((e: unknown) => {
-        if (!ok() || controller.signal.aborted) return
+        if (!alive.current || controller.signal.aborted || e instanceof SessionEnded) return
+        if (desk !== 0 && e instanceof ApiError && e.status === 404) {
+          setMissing(true)
+          return
+        }
         setReady(true)
         if (e instanceof ApiError || e instanceof TypeError) {
           toast({ tone: 'danger', message: say.current('desk.loadFailed') })
@@ -128,7 +144,7 @@ export function useDesk(workspace: number, path: string): DeskState {
       clearTimeout(timer.current)
       isLoaded.current = false
     }
-  }, [base, install, ok, workspace])
+  }, [base, desk, install, same, workspace])
 
   const change = useCallback(
     (fn: (l: Layout) => Change): Reason | undefined => {
@@ -144,5 +160,23 @@ export function useDesk(workspace: number, path: string): DeskState {
     [show],
   )
 
-  return { layout, ready, replaced, change }
+  const copy = useCallback(() => storable(latest.current), [])
+
+  const rename = useCallback(
+    async (next: string): Promise<DeskReply> => {
+      const send = (at: number) => deskApi<DeskReply>(base, { method: 'PATCH', body: { version: at, name: next } })
+      let saved: DeskReply
+      try {
+        saved = await send(version.current)
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'desk_changed' || !alive.current) throw e
+        saved = await send((e.body as DeskChanged).current.version)
+      }
+      if (alive.current) setName(saved.name)
+      return saved
+    },
+    [base],
+  )
+
+  return { layout, ready, missing, name, replaced, change, copy, rename }
 }

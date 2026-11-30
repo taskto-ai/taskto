@@ -1,4 +1,5 @@
 import { signInSubmitted } from './auth/deleted'
+import { browserLogin } from './offline/pendingSignOut'
 
 let generation = 0
 let user: number | null = null
@@ -40,6 +41,12 @@ export function onSessionChange(fn: () => void): () => void {
 export function sameSession(): () => boolean {
   const at = generation
   return () => generation === at
+}
+
+export function sameLogin(): () => boolean {
+  const same = sameSession()
+  const at = browserLogin()?.session ?? ''
+  return () => same() && (browserLogin()?.session ?? '') === at
 }
 
 export class SessionEnded extends Error {

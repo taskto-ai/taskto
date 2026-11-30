@@ -79,7 +79,7 @@ export function forgetDraftsOf(user: number): void {
     setOperationUser(null)
   }
   forgetOperationsOf(user)
-  const kinds = ['builder', 'builder-pane', 'builder-start', 'message', 'note']
+  const kinds = ['builder', 'builder-pane', 'builder-start', 'message', 'note', 'desk']
   const prefixes = kinds.map((k) => `taskto:${k}:${user}:`)
   try {
     const keys: string[] = []

@@ -215,19 +215,19 @@
     overflow-y: auto;
   }
 
-  .desk-bar {
+  .desk-resize-bar {
     position: relative;
     z-index: var(--z-sticky);
     min-inline-size: 0;
     min-block-size: 0;
   }
 
-  .desk-bar[data-axis="row"] {
+  .desk-resize-bar[data-axis="row"] {
     justify-self: start;
     inline-size: 0;
   }
 
-  .desk-bar[data-axis="column"] {
+  .desk-resize-bar[data-axis="column"] {
     align-self: start;
     block-size: 0;
   }
@@ -309,6 +309,12 @@
     color: var(--color-text-muted);
   }
 
+  .desk-narrow-switcher {
+    display: flex;
+    min-inline-size: 0;
+    margin-block-end: var(--space-4);
+  }
+
   .desk-narrow-list {
     display: grid;
     gap: var(--space-4);
@@ -323,5 +329,68 @@
     margin: 0;
     font: var(--type-ui-strong);
     color: var(--color-text-muted);
+  }
+
+  .desk-root {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .desk-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-inline-size: 0;
+    padding-inline: var(--space-2);
+    padding-block: var(--space-1);
+    border-block-end: var(--line-thin) solid var(--color-border);
+    background: var(--color-bg-sunken);
+  }
+
+  .desk-menu {
+    display: flex;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .desk-bar .ui-menu,
+  .desk-bar .ui-button,
+  .desk-bar .ui-menu-button-text,
+  .desk-narrow-switcher .ui-menu,
+  .desk-narrow-switcher .ui-button,
+  .desk-narrow-switcher .ui-menu-button-text {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .desk-bar .ui-menu-button-value,
+  .desk-narrow-switcher .ui-menu-button-value {
+    overflow: hidden;
+    max-inline-size: var(--width-menu-max);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desk-order {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .desk-order-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .desk-order-name {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 }

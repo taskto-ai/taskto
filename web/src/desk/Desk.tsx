@@ -1,7 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
+import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
+import { sameSession } from '../session'
 import { Loading } from '../shell/SectionPage'
+import { toast } from '../ui/Toast'
+import { readState, writeState } from '../uiState'
+import { DeskSwitcher } from './DeskSwitcher'
 import {
   activate,
   barsOf,
@@ -24,30 +29,75 @@ import { Resizer } from './Resizer'
 import { useDesk } from './useDesk'
 import './desk.css'
 
-export function Desk({
+const deskChoiceKey = (user: number, workspace: number) => `taskto:desk:${user}:${workspace}`
+
+const DESK_PARAM = 'desk'
+
+function parseDesk(value: string | null): number {
+  const id = value !== null && /^[1-9][0-9]{0,15}$/.test(value) ? Number(value) : 0
+  return Number.isSafeInteger(id) ? id : 0
+}
+
+function chosenDesk(key: string): { id: number; linked: boolean } {
+  const params = new URLSearchParams(window.location.search)
+  const linked = params.get(DESK_PARAM)
+  if (linked === null) return { id: parseDesk(readState(key)), linked: false }
+  const id = parseDesk(linked)
+  writeState(key, id === 0 ? null : String(id))
+  params.delete(DESK_PARAM)
+  const rest = params.toString()
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`,
+  )
+  return { id, linked: true }
+}
+
+function DeskView({
   me,
   workspace,
   path,
   failed,
-  narrow = false,
-  barSlot = null,
+  desk,
+  landed,
+  linked,
+  choose,
+  narrow,
+  barSlot,
 }: {
   me: Me
   workspace: Workspace
   path: string
   failed: ReactNode
-  narrow?: boolean
-  barSlot?: HTMLElement | null
+  desk: number
+  landed: boolean
+  linked: boolean
+  choose: (id: number, landed?: boolean) => void
+  narrow: boolean
+  barSlot: HTMLElement | null
 }) {
-  const { layout, ready, replaced, change } = useDesk(workspace.id, path)
+  const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
+  const [same] = useState(sameSession)
+  const t = useT()
+  const say = useRef(t)
+  say.current = t
+  useEffect(() => {
+    if (!missing) return
+    if (!ready) {
+      if (linked) toast({ tone: 'danger', message: say.current('desk.unavailable') })
+      return choose(0, landed)
+    }
+    beforeLeaving(() => same() && choose(0, landed))
+  }, [missing, ready, choose, landed, linked, same])
   const [titles, setTitles] = useState<Titles>({})
   const setTitle = useCallback(
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
     [],
   )
   const moves = useDeskMoves({ layout, change, titles, enabled: ready && !narrow })
-  const [landedOnRoute] = useState(() => parseRoute(window.location.pathname) !== null)
+  const [landedOnRoute] = useState(() => landed && parseRoute(window.location.pathname) !== null)
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
   const focusedPath = focused?.path ?? path
@@ -109,6 +159,7 @@ export function Desk({
 
   if (!ready) return <Loading />
   if (!layout.root) return null
+  const switcher = { workspace: workspace.id, desk, name, copy, rename, choose }
   if (narrow) {
     return (
       <NarrowDesk
@@ -120,6 +171,7 @@ export function Desk({
         change={change}
         failed={failed}
         barSlot={barSlot}
+        switcher={switcher}
       />
     )
   }
@@ -127,7 +179,7 @@ export function Desk({
   const closable = tabCount(layout) > 1
   const groups = groupsOf(layout)
   const multi = groups.length > 1
-  return (
+  const board = (
     <div
       ref={box}
       className="desk-grid"
@@ -165,7 +217,7 @@ export function Desk({
       {barsOf(layout).map((bar) => (
         <div
           key={`${replaced}/${bar.key}`}
-          className="desk-bar"
+          className="desk-resize-bar"
           data-axis={bar.axis}
           style={{ gridColumn: `${bar.column[0]} / ${bar.column[1]}`, gridRow: `${bar.row[0]} / ${bar.row[1]}` }}
         >
@@ -181,5 +233,54 @@ export function Desk({
       ))}
       {moves.live}
     </div>
+  )
+  return (
+    <div className="desk-root">
+      <div className="desk-bar">
+        <DeskSwitcher {...switcher} />
+      </div>
+      {board}
+    </div>
+  )
+}
+
+export function Desk({
+  me,
+  workspace,
+  path,
+  failed,
+  narrow = false,
+  barSlot = null,
+}: {
+  me: Me
+  workspace: Workspace
+  path: string
+  failed: ReactNode
+  narrow?: boolean
+  barSlot?: HTMLElement | null
+}) {
+  const key = deskChoiceKey(me.user.id, workspace.id)
+  const [open, setOpen] = useState(() => ({ ...chosenDesk(key), landed: true }))
+  const choose = useCallback(
+    (id: number, landed = false) => {
+      writeState(key, id === 0 ? null : String(id))
+      setOpen({ id, landed, linked: false })
+    },
+    [key],
+  )
+  return (
+    <DeskView
+      key={open.id}
+      me={me}
+      workspace={workspace}
+      path={path}
+      failed={failed}
+      desk={open.id}
+      landed={open.landed}
+      linked={open.linked}
+      choose={choose}
+      narrow={narrow}
+      barSlot={barSlot}
+    />
   )
 }
