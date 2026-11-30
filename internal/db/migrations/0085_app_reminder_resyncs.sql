@@ -3,14 +3,12 @@
 -- change, so it exists exactly when the change does; one job of the scheduler for the whole
 -- server does the work after the commit, in batches, and the cursor says where the last batch
 -- stopped so a restart resumes there. A new request for the same app or person starts the walk
--- again from the beginning. requested_ms is when the last change was made (the latest of the
--- requests merged into this one): a reminder that fell due after it, and after the record's own last
--- edit, and before the work ran is still owed, as it was when the change placed its reminders
--- itself; one that fell due before a change that made it eligible never was. A request goes with its app, its person or
--- its workspace; the work is derived from what is stored when it runs, so a request that outlives a
--- change does nothing wrong. A request whose work fails is counted (failures) and, after a few
--- tries, set aside, so one request that cannot be done never uses up the retries of the shared job
--- and leaves the requests of other workspaces waiting.
+-- again from the beginning. A request goes with its app, its person or its workspace; the work is
+-- derived from what is stored when it runs, so a request that outlives a change does nothing wrong.
+-- A request whose work fails is counted (failures) and, after a few tries, set aside, so one request
+-- that cannot be done never uses up the retries of the shared job and leaves the requests of other
+-- workspaces waiting; retry_ms is the time before which it is not tried again (milliseconds on the
+-- scheduler's clock), so however much other work the job has, a request has one try per interval.
 CREATE TABLE app_reminder_resyncs (
     id           INTEGER PRIMARY KEY,
     workspace_id INTEGER NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
@@ -19,7 +17,7 @@ CREATE TABLE app_reminder_resyncs (
     app_after    INTEGER NOT NULL DEFAULT 0,
     row_after    INTEGER NOT NULL DEFAULT 0,
     failures     INTEGER NOT NULL DEFAULT 0,
-    requested_ms INTEGER NOT NULL,
+    retry_ms     INTEGER NOT NULL DEFAULT 0,
     CHECK ((app_id IS NULL) <> (user_id IS NULL))
 ) STRICT;
 

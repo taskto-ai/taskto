@@ -182,7 +182,6 @@ type reminderScope struct {
 	dormant                     bool
 	readers                     map[int64]bool
 	skipped                     []int64
-	cutoff                      time.Time
 }
 
 func (s *Service) reminderScopeOf(ctx context.Context, tx *sql.Tx, appID int64) (*reminderScope, bool, error) {
@@ -237,11 +236,11 @@ func (s *Service) syncRecordReminders(ctx context.Context, tx *sql.Tx, appID, ro
 }
 
 func (s *Service) syncAppReminders(ctx context.Context, tx *sql.Tx, appID, forUser int64) error {
-	_, _, err := s.syncAppRows(ctx, tx, appID, forUser, 0, 0, time.Time{})
+	_, _, err := s.syncAppRows(ctx, tx, appID, forUser, 0, 0)
 	return err
 }
 
-func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, after int64, limit int, cutoff time.Time) (last int64, n int, err error) {
+func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, after int64, limit int) (last int64, n int, err error) {
 	if s.sched == nil {
 		return 0, 0, nil
 	}
@@ -249,7 +248,6 @@ func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, a
 	if err != nil || !found {
 		return 0, 0, err
 	}
-	sc.cutoff = cutoff
 	var keep []string
 	for _, r := range sc.def.Reminders {
 		keep = append(keep, fmt.Sprintf("app:%d:row:*:%s", appID, r.Name))
@@ -349,10 +347,9 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 		raw     string
 		creator sql.NullInt64
 		deleted sql.NullString
-		edited  string
 	)
-	err := tx.QueryRowContext(ctx, `SELECT data, created_by, deleted_at, updated_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, sc.appID).
-		Scan(&raw, &creator, &deleted, &edited)
+	err := tx.QueryRowContext(ctx, `SELECT data, created_by, deleted_at FROM app_rows WHERE id = ? AND app_id = ?`, rowID, sc.appID).
+		Scan(&raw, &creator, &deleted)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !creator.Valid {
 		return nil
 	}
@@ -372,15 +369,6 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 	}
 	var loc *time.Location
 	now := s.sched.Now()
-	if !sc.cutoff.IsZero() {
-		eligible := sc.cutoff
-		if at, err := time.Parse(timeFormat, edited); err == nil && at.After(eligible) {
-			eligible = at
-		}
-		if eligible.Before(now) {
-			now = eligible
-		}
-	}
 	for _, r := range sc.def.Reminders {
 		key := reminderKey(sc.appID, rowID, r.Name)
 		var at time.Time

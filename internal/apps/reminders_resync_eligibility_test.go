@@ -9,70 +9,6 @@ import (
 	"taskto.ai/taskto/internal/access"
 )
 
-func TestAReminderMadeEligibleOnlyAfterItsDeadlineIsNotSentWhenAccessCameBackLate(t *testing.T) {
-	f := newRemindFX(t, dueRemindDefinition())
-	f.regain()
-	f.resync()
-	row := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
-	due := utc(2030, time.January, 8, 9, 0)
-	f.clock.set(due.Add(-time.Second))
-	f.restrict()
-	f.edit(f.mallory, row, map[string]any{"due": "2030-01-08"})
-	f.wantNoJob(f.alice, row, "due")
-
-	f.clock.set(due.Add(time.Second))
-	f.regain()
-	f.resync()
-	if got := len(f.notices(f.alice)); got != 0 {
-		t.Fatalf("%d notices after read access came back after the due time, want 0 as on main", got)
-	}
-}
-
-func TestAReminderMadeEligibleOnlyAfterItsDeadlineIsNotSentWhenTheCreatorWasEnabledLate(t *testing.T) {
-	f := newRemindFX(t, dueRemindDefinition())
-	f.regain()
-	f.resync()
-	row := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
-	due := utc(2030, time.January, 8, 9, 0)
-	member := fmt.Sprintf("/api/workspaces/%d/members/%d/", f.ws, f.alice.id)
-	f.clock.set(due.Add(-time.Second))
-	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
-	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
-	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
-	f.edit(f.mallory, row, map[string]any{"due": "2030-01-08"})
-	f.wantNoJob(f.alice, row, "due")
-
-	f.clock.set(due.Add(time.Second))
-	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
-	f.resync()
-	if got := len(f.notices(f.alice)); got != 0 {
-		t.Fatalf("%d notices after the creator was enabled after the due time, want 0 as on main", got)
-	}
-}
-
-func TestAReminderForADateGivenToTheRecordAfterItsDeadlineIsNotSentByTheResync(t *testing.T) {
-	f := newRemindFX(t, dueRemindDefinition())
-	f.regain()
-	f.resync()
-	row := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
-	f.restrict()
-	f.resync()
-	due := utc(2030, time.January, 8, 9, 0)
-
-	f.clock.set(due.Add(-time.Second))
-	f.regain()
-
-	f.clock.set(due.Add(time.Second))
-	f.edit(f.mallory, row, map[string]any{"due": "2030-01-08"})
-	f.sql(`UPDATE app_rows SET updated_at = ? WHERE id = ?`, f.clock.now().Format(timeFormat), row)
-	f.wantNoJob(f.alice, row, "due")
-	f.resync()
-	if got := len(f.notices(f.alice)); got != 0 {
-		t.Fatalf("%d notices for a date that was already past when it was given to the record, want 0 as on main", got)
-	}
-	f.wantNoJob(f.alice, row, "due")
-}
-
 func TestOneRequestThatCannotBeDoneNeitherUsesUpTheSharedJobsTriesNorStrandsAnotherWorkspace(t *testing.T) {
 	oldRun := resyncRunBatches
 	resyncRunBatches = 3
@@ -109,6 +45,50 @@ func TestOneRequestThatCannotBeDoneNeitherUsesUpTheSharedJobsTriesNorStrandsAnot
 	}
 	if n := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND state = 'failed'`, string(KindReminderResync)); n != 0 {
 		t.Fatalf("%d failed resync jobs, want none: a failing request is counted by itself", n)
+	}
+}
+
+func TestAFailingRequestHasOneTryPerIntervalHoweverMuchOtherWorkKeepsTheJobRunning(t *testing.T) {
+	oldRun := resyncRunBatches
+	resyncRunBatches = 2
+	t.Cleanup(func() { resyncRunBatches = oldRun })
+	r := dueRemindDefinition()
+	f := newRemindFX(t, r)
+	f.regain()
+	f.resync()
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.restrict()
+	f.resync()
+	f.wantNoJob(f.alice, id, "due")
+	var definition string
+	if err := f.e.db.QueryRow(`SELECT definition FROM apps WHERE id = ?`, f.app.ID).Scan(&definition); err != nil {
+		t.Fatal(err)
+	}
+
+	f.regain()
+	f.sql(`UPDATE apps SET definition = '{"components":"unreadable"}' WHERE id = ?`, f.app.ID)
+	for range 8 {
+		app := f.createFrom(f.alice, f.shared, remindDefinition(r))
+		f.sql(`INSERT INTO app_rows (app_id, data, created_by, updated_by)
+			VALUES (?, '{"title":"one","due":"2030-01-05"}', ?, ?)`, app.ID, f.mallory.id, f.mallory.id)
+	}
+	member := fmt.Sprintf("/api/workspaces/%d/members/%d/", f.ws, f.mallory.id)
+	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
+	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
+
+	f.resync()
+	if n := f.count(`SELECT coalesce(max(failures), 5) FROM app_reminder_resyncs`); n != 1 {
+		t.Fatalf("the failing request was tried %d times in one poll with the same clock, want 1", n)
+	}
+	if n := f.pendingResyncs(); n != 1 {
+		t.Fatalf("%d requests left after the walk of the others, want the failing one only", n)
+	}
+
+	f.sql(`UPDATE apps SET definition = ? WHERE id = ?`, definition, f.app.ID)
+	f.run(f.clock.now().Add(resyncRetryAfter))
+	f.wantJob(f.alice, id, "due", utc(2030, time.January, 5, 9, 0))
+	if f.pendingResyncs() != 0 {
+		t.Fatalf("%d requests left after the repaired retry, want none", f.pendingResyncs())
 	}
 }
 

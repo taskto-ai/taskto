@@ -309,7 +309,7 @@ func TestAnAppThatCannotBeReadDoesNotStopTheResyncOfTheOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.sql(`UPDATE app_reminder_resyncs SET id = id + 1000 WHERE app_id = ?`, f.app.ID)
-	f.sql(`INSERT INTO app_reminder_resyncs (id, workspace_id, app_id, requested_ms) VALUES (1, ?, ?, ?)`, f.ws, broken.ID, f.clock.now().UnixMilli())
+	f.sql(`INSERT INTO app_reminder_resyncs (id, workspace_id, app_id) VALUES (1, ?, ?)`, f.ws, broken.ID)
 
 	f.resync()
 	if n := f.reminderJobs(f.alice); n != 3 {
@@ -336,7 +336,7 @@ func TestARemovedAppTakesItsRequestWithIt(t *testing.T) {
 func TestTheOneJobWorksOffTheRequestsOfEveryWorkspaceEachWithinItsOwn(t *testing.T) {
 	f := newRemindFX(t, dueRemindDefinition())
 	theirs := f.create(f.stranger, f.otherShared, "Theirs")
-	f.sql(`INSERT INTO app_reminder_resyncs (workspace_id, app_id, requested_ms) VALUES (?, ?, ?)`, f.other, theirs.ID, f.clock.now().UnixMilli())
+	f.sql(`INSERT INTO app_reminder_resyncs (workspace_id, app_id) VALUES (?, ?)`, f.other, theirs.ID)
 	f.restrict()
 	f.bulk(f.alice, 2, "2030-01-05")
 	f.resync()
@@ -384,8 +384,8 @@ func TestAPersonsWalkThatMovesToAnotherAppStartsItsRowsAtTheBeginning(t *testing
 	f.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
 		INSERT INTO app_rows (app_id, data, created_by, updated_by)
 		SELECT ?, json_object('title', 'r' || i, 'due', '2030-01-05'), ?, ? FROM n`, second.ID, f.alice.id, f.alice.id)
-	f.sql(`INSERT INTO app_reminder_resyncs (workspace_id, user_id, app_after, row_after, requested_ms) VALUES (?, ?, ?, 1000000, ?)`,
-		f.ws, f.alice.id, f.app.ID, f.clock.now().UnixMilli())
+	f.sql(`INSERT INTO app_reminder_resyncs (workspace_id, user_id, app_after, row_after) VALUES (?, ?, ?, 1000000)`,
+		f.ws, f.alice.id, f.app.ID)
 	err := f.e.s.write(context.Background(), func(tx *sql.Tx) error {
 		return f.e.s.queueReminderResync(context.Background(), tx, f.ws)
 	})

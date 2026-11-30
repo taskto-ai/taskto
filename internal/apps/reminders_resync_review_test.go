@@ -27,29 +27,26 @@ func (f *remindFX) purgeAccount(id int64) {
 	f.sql(`DELETE FROM users WHERE id = ?`, id)
 }
 
-func TestAReminderThatFellDueBetweenTheGrantChangeAndTheResyncStillFiresOnce(t *testing.T) {
+func TestAReminderAlreadyDueWhenTheGrantResyncRunsIsNotSentByIt(t *testing.T) {
 	f := newRemindFX(t, dueRemindDefinition())
 	f.regain()
 	f.resync()
 	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
 	f.restrict()
 	f.resync()
-	f.wantNoJob(f.alice, id, "due")
 	f.edit(f.mallory, id, map[string]any{"due": "2030-01-08"})
 
 	f.regain()
 	f.clock.set(utc(2030, time.January, 8, 9, 1))
 	f.resync()
-	if n := len(f.notices(f.alice)); n != 1 {
-		t.Fatalf("%d notices for a reminder that fell due while the resync waited, want the 1 that main sends", n)
-	}
+	f.wantNoJob(f.alice, id, "due")
 	f.resync()
-	if n := len(f.notices(f.alice)); n != 1 {
-		t.Fatalf("%d notices after another poll, want the occurrence told once", n)
+	if n := len(f.notices(f.alice)); n != 0 {
+		t.Fatalf("%d notices for a reminder that was already due when the re-sync ran, want none", n)
 	}
 }
 
-func TestAReminderThatFellDueBetweenTheEnableAndTheResyncStillFiresOnce(t *testing.T) {
+func TestAReminderAlreadyDueWhenTheEnableResyncRunsIsNotSentByIt(t *testing.T) {
 	f := newRemindFX(t, dueRemindDefinition())
 	f.regain()
 	f.resync()
@@ -61,26 +58,77 @@ func TestAReminderThatFellDueBetweenTheEnableAndTheResyncStillFiresOnce(t *testi
 	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
 	f.clock.set(utc(2030, time.January, 8, 9, 1))
 	f.resync()
-	if n := len(f.notices(f.alice)); n != 1 {
-		t.Fatalf("%d notices for a reminder that fell due while the resync waited, want the 1 that main sends", n)
+	f.wantNoJob(f.alice, id, "due")
+	if n := len(f.notices(f.alice)); n != 0 {
+		t.Fatalf("%d notices for a reminder that was already due when the re-sync ran, want none", n)
 	}
 }
 
-func TestAReminderThatFellDueBeforeTheChangeIsNotPlacedByTheResync(t *testing.T) {
+func TestALaterGrantOrEditNeverSuppressesAReminderThatIsStillToCome(t *testing.T) {
 	f := newRemindFX(t, dueRemindDefinition())
 	f.regain()
 	f.resync()
 	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
 	f.restrict()
 	f.resync()
-	f.clock.set(utc(2030, time.January, 8, 9, 1))
 	f.edit(f.mallory, id, map[string]any{"due": "2030-01-08"})
+	due := utc(2030, time.January, 8, 9, 0)
 
+	f.clock.set(due.Add(-time.Hour))
+	f.regain()
+	f.clock.set(due.Add(-30 * time.Minute))
+	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager), grant(f.mallory.id, access.AppDataManager, access.AppBuilder))
+	f.edit(f.mallory, id, map[string]any{"title": "rent, again"})
+	f.clock.set(due.Add(-10 * time.Minute))
+	f.resync()
+	f.wantJob(f.alice, id, "due", due)
+
+	f.run(due.Add(time.Minute))
+	if n := len(f.notices(f.alice)); n != 1 {
+		t.Fatalf("%d notices for a reminder still to come when the re-sync ran, want 1", n)
+	}
+}
+
+func TestAReminderMadeEligibleBeforeItsDeadlineButResyncedAfterItIsNotSentWhateverChangedInBetween(t *testing.T) {
+	f := newRemindFX(t, dueRemindDefinition())
 	f.regain()
 	f.resync()
-	f.wantNoJob(f.alice, id, "due")
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.restrict()
+	f.resync()
+	f.edit(f.mallory, id, map[string]any{"due": "2030-01-08"})
+	due := utc(2030, time.January, 8, 9, 0)
+
+	f.clock.set(due.Add(-time.Second))
+	f.regain()
+	f.clock.set(due.Add(time.Second))
+	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager), grant(f.mallory.id, access.AppDataManager, access.AppBuilder))
+	f.resync()
 	if n := len(f.notices(f.alice)); n != 0 {
-		t.Fatalf("%d notices for a reminder already past when the change was made, want none", n)
+		t.Fatalf("%d notices from a re-sync that ran after the deadline, want none", n)
+	}
+}
+
+func TestAnEnableAndALateGrantOfTheAppAreNotSentByAResyncThatRunsAfterTheDeadline(t *testing.T) {
+	f := newRemindFX(t, dueRemindDefinition())
+	f.regain()
+	f.resync()
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.mustSetRoles(f.alice, f.shared, f.app, grant(f.alice.id, access.AppBuilder), grant(f.mallory.id, access.AppDataManager, access.AppBuilder))
+	f.resync()
+	f.edit(f.mallory, id, map[string]any{"due": "2030-01-08"})
+	due := utc(2030, time.January, 8, 9, 0)
+	member := fmt.Sprintf("/api/workspaces/%d/members/%d/", f.ws, f.alice.id)
+	expect(t, f.owner.do(http.MethodPost, member+"disable", nil), http.StatusNoContent)
+
+	f.clock.set(due.Add(-time.Second))
+	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
+	f.clock.set(due.Add(time.Second))
+	full := []access.AppRole{access.AppBuilder, access.AppPublisher, access.AppDataManager}
+	f.mustSetRoles(f.mallory, f.shared, f.app, grant(f.alice.id, full...), grant(f.mallory.id, access.AppDataManager, access.AppBuilder))
+	f.resync()
+	if n := len(f.notices(f.alice)); n != 0 {
+		t.Fatalf("%d notices from a re-sync that ran after the deadline, want none", n)
 	}
 }
 
