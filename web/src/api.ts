@@ -509,6 +509,9 @@ export type DeskSummary = { id: number; name: string; updated_at: string }
 export type DeskList = { desks: DeskSummary[] }
 export type DeskLayoutWrite = { version: number; layout: unknown }
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
+export type NewDesk = { name: string; layout?: unknown }
+export type DeskRename = { version: number; name: string }
+export type DeskOrder = { ids: number[] }
 
 export type AvailableApp = {
   space_id: number
