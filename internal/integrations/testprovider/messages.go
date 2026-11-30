@@ -2,6 +2,7 @@ package testprovider
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -87,7 +88,7 @@ func (s *MessageSender) Send(msgs ...Message) *httptest.ResponseRecorder {
 }
 
 func (s *MessageSender) SendRaw(body []byte, signature string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, s.path, bytes.NewReader(body))
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, s.path, bytes.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	if signature != "" {
 		r.Header.Set(MessagesSignatureHeader, signature)
