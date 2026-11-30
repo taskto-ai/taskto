@@ -215,15 +215,81 @@ export function closeTab(l: Layout, tabId: string): Change {
   return commit(l, { ...l, focus, root })
 }
 
-export function splitGroup(l: Layout, groupId: string, path: string): Change {
+export type Rect = { x: number; y: number; w: number; h: number }
+
+export function placements(l: Layout): Record<string, Rect> {
+  const placed: Record<string, Rect> = {}
+  const walk = (n: LayoutNode, at: Rect) => {
+    if (isGroup(n)) {
+      placed[n.group] = at
+      return
+    }
+    const total = n.sizes.reduce((a, b) => a + b, 0)
+    let offset = 0
+    n.children.forEach((child, i) => {
+      const share = n.sizes[i] / total
+      walk(
+        child,
+        n.split === 'row'
+          ? { x: at.x + at.w * offset, y: at.y, w: at.w * share, h: at.h }
+          : { x: at.x, y: at.y + at.h * offset, w: at.w, h: at.h * share },
+      )
+      offset += share
+    })
+  }
+  if (l.root) walk(l.root, { x: 0, y: 0, w: 1, h: 1 })
+  return placed
+}
+
+export type Span = [number, number]
+export type Grid = { columns: number[]; rows: number[]; cells: Record<string, { column: Span; row: Span }> }
+
+const SCALE = 1e4
+
+export function gridOf(l: Layout): Grid {
+  const placed = placements(l)
+  const lines = (from: (r: Rect) => number, size: (r: Rect) => number) => {
+    const at = new Set<number>()
+    for (const r of Object.values(placed)) {
+      at.add(Math.round(from(r) * SCALE))
+      at.add(Math.round((from(r) + size(r)) * SCALE))
+    }
+    return [...at].sort((a, b) => a - b)
+  }
+  const across = lines(
+    (r) => r.x,
+    (r) => r.w,
+  )
+  const down = lines(
+    (r) => r.y,
+    (r) => r.h,
+  )
+  const gaps = (all: number[]) => all.slice(1).map((v, i) => v - all[i])
+  const span = (all: number[], from: number, size: number): Span => [
+    all.indexOf(Math.round(from * SCALE)) + 1,
+    all.indexOf(Math.round((from + size) * SCALE)) + 1,
+  ]
+  return {
+    columns: gaps(across),
+    rows: gaps(down),
+    cells: Object.fromEntries(
+      Object.entries(placed).map(([group, r]) => [
+        group,
+        { column: span(across, r.x, r.w), row: span(down, r.y, r.h) },
+      ]),
+    ),
+  }
+}
+
+export function splitGroup(l: Layout, groupId: string, path: string, axis: SplitNode['split'] = 'row'): Change {
   if (!groupsOf(l).some((g) => g.group === groupId)) return refuse(l, 'not_found')
   const added = newGroup(l, path)
   const visit: Visit = (n) => {
     if (isGroup(n)) {
-      return n.group === groupId ? { split: 'row', sizes: [0.5, 0.5], children: [n, added] } : undefined
+      return n.group === groupId ? { split: axis, sizes: [0.5, 0.5], children: [n, added] } : undefined
     }
     const at = n.children.findIndex((c) => isGroup(c) && c.group === groupId)
-    if (at < 0 || n.split !== 'row' || n.children.length >= MAX_CHILDREN) return undefined
+    if (at < 0 || n.split !== axis || n.children.length >= MAX_CHILDREN) return undefined
     const children = [...n.children]
     children.splice(at + 1, 0, added)
     const sizes = [...n.sizes]

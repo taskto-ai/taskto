@@ -8,7 +8,7 @@ import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
-import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath } from '../router'
+import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
@@ -134,7 +134,10 @@ function Frame({
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
-    if (wide !== wideDesk) beforeLeaving(() => setWideDesk(wideNow.current))
+    if (wide === wideDesk) return
+    const apply = () => setWideDesk(wideNow.current)
+    beforeLeaving(apply)
+    return whenNoGuards(apply)
   }, [wide, wideDesk])
 
   const target = route && !special ? routePath(route) : null
