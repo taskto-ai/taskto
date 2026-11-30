@@ -198,6 +198,11 @@ const (
 	CodeHomeDefaultsShared Code = "home_defaults_shared"
 	CodeDeskChanged        Code = "desk_changed"
 	CodeDeskInvalid        Code = "desk_invalid"
+	CodeDeskNameInvalid    Code = "desk_name_invalid"
+	CodeDeskNameTaken      Code = "desk_name_taken"
+	CodeDeskLimit          Code = "desk_limit"
+	CodeDeskMain           Code = "desk_main"
+	CodeDeskOrderInvalid   Code = "desk_order_invalid"
 
 	CodeAuditTimeInvalid Code = "audit_time_invalid"
 

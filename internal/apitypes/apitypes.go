@@ -92,6 +92,9 @@ func Roots() []Root {
 		root[desk.DeskSummary]("DeskSummary"),
 		root[desk.LayoutWrite]("DeskLayoutWrite"),
 		root[desk.DeskChanged]("DeskChanged"),
+		root[desk.NewDesk]("NewDesk"),
+		root[desk.DeskRename]("DeskRename"),
+		root[desk.DeskOrder]("DeskOrder"),
 
 		root[integrations.Integration]("Integration"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),

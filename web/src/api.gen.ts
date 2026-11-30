@@ -715,6 +715,15 @@ export type DeskList = {
   desks: DeskSummary[]
 }
 
+export type DeskOrder = {
+  ids: number[]
+}
+
+export type DeskRename = {
+  version: number
+  name: string
+}
+
 export type DeskSummary = {
   id: number
   name: string
@@ -865,6 +874,11 @@ export type Member = {
   disabled: boolean
   deletion_at: string | null
   two_factor?: boolean
+}
+
+export type NewDesk = {
+  name: string
+  layout?: unknown
 }
 
 export type NoteReply = {
