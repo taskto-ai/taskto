@@ -1,0 +1,139 @@
+{
+  "template_version": 1,
+  "id": "server-monitor",
+  "version": 1,
+  "name": "Server monitor",
+  "description": "For the server's operator: CPU, memory, disk and network of this server, and a log of incidents. Anyone can install it; only the operator can approve it, and it cannot be published until then.",
+  "recommended_space": "private",
+  "definition": {
+    "screens": [
+      {
+        "name": "monitor",
+        "root": "monitor-root",
+        "components": [
+          {
+            "id": "monitor-root",
+            "component": "Column",
+            "children": [
+              "monitor-head",
+              "monitor-stats",
+              "monitor-cpu-chart",
+              "monitor-memory-chart",
+              "monitor-network-chart",
+              "monitor-note",
+              "monitor-incidents-title",
+              "monitor-incidents",
+              "monitor-form-title",
+              "monitor-what",
+              "monitor-on",
+              "monitor-notes",
+              "monitor-save"
+            ]
+          },
+          { "id": "monitor-title", "component": "Text", "text": "Server", "variant": "h2" },
+          { "id": "monitor-icon", "component": "Icon", "name": { "svgPath": "M4 4h16v10H4zM8 16h8v2H8zM10 18h4v2h-4z" } },
+          { "id": "monitor-head", "component": "Row", "align": "center", "children": ["monitor-icon", "monitor-title"] },
+          { "id": "monitor-stats", "component": "Column", "children": ["monitor-stats-now", "monitor-stats-memory", "monitor-stats-disk"] },
+          { "id": "monitor-stats-now", "component": "Row", "children": ["monitor-cpu", "monitor-load"] },
+          { "id": "monitor-cpu", "component": "Stat", "label": "CPU %", "value": { "path": "/_sources/host/cpu_percent" } },
+          { "id": "monitor-load", "component": "Stat", "label": "Load", "value": { "path": "/_sources/host/load_1m" } },
+          { "id": "monitor-stats-memory", "component": "Row", "children": ["monitor-memory-used", "monitor-memory-total"] },
+          { "id": "monitor-memory-used", "component": "Stat", "label": "Memory used", "value": { "path": "/_sources/host/memory_used_bytes" } },
+          { "id": "monitor-memory-total", "component": "Stat", "label": "Memory total", "value": { "path": "/_sources/host/memory_total_bytes" } },
+          { "id": "monitor-stats-disk", "component": "Row", "children": ["monitor-disk-used", "monitor-disk-total"] },
+          { "id": "monitor-disk-used", "component": "Stat", "label": "Disk used", "value": { "path": "/_sources/host/disk_used_bytes" } },
+          { "id": "monitor-disk-total", "component": "Stat", "label": "Disk total", "value": { "path": "/_sources/host/disk_total_bytes" } },
+          {
+            "id": "monitor-cpu-chart",
+            "component": "Chart",
+            "variant": "line",
+            "label": "CPU, last hour",
+            "unit": "%",
+            "data": { "path": "/_sources/host/cpu_last_hour" }
+          },
+          {
+            "id": "monitor-memory-chart",
+            "component": "Chart",
+            "variant": "area",
+            "label": "Memory, last hour",
+            "unit": "%",
+            "data": { "path": "/_sources/host/memory_last_hour" }
+          },
+          {
+            "id": "monitor-network-chart",
+            "component": "Chart",
+            "variant": "line",
+            "label": "Network, last hour",
+            "unit": "B/s",
+            "data": { "path": "/_sources/host/network_last_hour" }
+          },
+          {
+            "id": "monitor-note",
+            "component": "Markdown",
+            "text": "Network is this server's own interfaces, not the whole host."
+          },
+          { "id": "monitor-incidents-title", "component": "Text", "text": "Incidents", "variant": "h3" },
+          { "id": "monitor-incidents", "component": "List", "children": { "componentId": "incident", "path": "/items" } },
+          { "id": "incident", "component": "Column", "children": ["incident-what", "incident-on", "incident-notes"] },
+          { "id": "incident-what", "component": "Text", "text": { "path": "what" } },
+          { "id": "incident-on", "component": "Text", "text": { "path": "on" }, "variant": "caption" },
+          { "id": "incident-notes", "component": "Text", "text": { "path": "notes" }, "variant": "caption" },
+          { "id": "monitor-form-title", "component": "Text", "text": "Log an incident", "variant": "h3" },
+          { "id": "monitor-what", "component": "TextField", "label": "What happened?", "value": { "path": "/draft/what" } },
+          { "id": "monitor-on", "component": "DateTimeInput", "label": "When", "enableDate": true, "value": { "path": "/draft/on" } },
+          { "id": "monitor-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": { "path": "/draft/notes" } },
+          { "id": "monitor-save-label", "component": "Text", "text": "Log incident" },
+          {
+            "id": "monitor-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "monitor-save-label",
+            "action": {
+              "event": {
+                "name": "log_incident",
+                "context": {
+                  "what": { "path": "/draft/what" },
+                  "on": { "path": "/draft/on" },
+                  "notes": { "path": "/draft/notes" }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "entry": "monitor",
+    "collection": {
+      "fields": [
+        { "name": "what", "type": "string", "required": true, "max_length": 200 },
+        { "name": "on", "type": "date", "required": true },
+        { "name": "notes", "type": "string", "max_length": 2000 }
+      ]
+    },
+    "actions": {
+      "log_incident": { "kind": "insert", "then": "monitor" }
+    },
+    "data_sources": {
+      "host": {
+        "kind": "host_metrics",
+        "read": [
+          "cpu_percent",
+          "memory_used_bytes",
+          "memory_total_bytes",
+          "disk_used_bytes",
+          "disk_total_bytes",
+          "load_1m",
+          "cpu_last_hour",
+          "memory_last_hour",
+          "network_last_hour"
+        ]
+      }
+    },
+    "contributions": {
+      "widgets": [
+        { "id": "monitor", "title": "Server", "kind": "screen", "size": "large", "screen": "monitor" }
+      ],
+      "pin": { "label": "Server", "screen": "monitor" }
+    }
+  }
+}

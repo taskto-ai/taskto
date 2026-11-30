@@ -1,6 +1,6 @@
 # App templates
 
-Four starter apps come with the server. A template is only a **definition** (the same JSON as
+Starter apps come with the server. A template is only a **definition** (the same JSON as
 any app's, checked by the same catalog): installing one makes a new app of your own in the space
 you choose, as a draft, with no records, photos or history, and nobody's roles but the ones the
 template names for you. Nothing is live until you try the draft and publish it, the ordinary way.
@@ -108,6 +108,31 @@ The whole setup, from the provider's keys to the first paid invoice, is in
 Such a change reaches new installs, and apps whose definition is updated to the new one (whose next
 release then asks for a new approval); an app installed before keeps its own definition and its
 approval, and doesn't change by itself.
+
+## Server monitor
+
+The **server monitor** is for the person who operates the server, and the picker says so. It is
+listed to every member. The recommended place is that person's **private space**. It names no
+roles, so a shared space follows the space's own rules.
+
+The screen shows CPU %, memory used and its total, disk used and its total, and the load, then
+three charts of the last hour: CPU as a line, memory as an area, and the network as a line with
+two series. A note under the network chart says that those figures are the server's own
+interfaces, not the whole host. Below that is the incident log (what happened, the date, notes)
+and the form that adds one. A Home widget opens that screen, and a navigation pin does too.
+
+It reads the server through one data-source slot, `host`, of kind `host_metrics`
+([data-sources.md](data-sources.md#host-metrics)): CPU, memory and disk now, the one-minute load,
+and CPU, memory and network over the last hour. Installing makes a draft and approves nothing:
+
+- Anyone who can write a space can install it.
+- Approving the slot is refused to a workspace admin who is not the operator (`operator_only`).
+- The app cannot be published until that approval exists.
+- A member who opens a shared copy, and anyone else who is not the operator, sees no figures:
+  the slot is unavailable. The operator of an approved, published copy sees the numbers. They
+  refresh while the app is open, on the same interval as every other data source.
+
+Nothing in the template names a host, a path or an interface.
 
 ## Duplicate as template
 
