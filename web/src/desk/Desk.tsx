@@ -3,6 +3,7 @@ import type { Me, Workspace } from '../api'
 import { navigate, parseRoute, setFocusedPlace } from '../router'
 import { Loading } from '../shell/SectionPage'
 import { activate, findTabByPath, focusedTab, isGroup, type LayoutNode, navigateTab, tabCount } from './layout'
+import { NarrowDesk } from './NarrowDesk'
 import { type ChangeFn, Pane, type Titles } from './Pane'
 import { useDesk } from './useDesk'
 import './desk.css'
@@ -52,11 +53,15 @@ export function Desk({
   workspace,
   path,
   failed,
+  narrow = false,
+  barSlot = null,
 }: {
   me: Me
   workspace: Workspace
   path: string
   failed: ReactNode
+  narrow?: boolean
+  barSlot?: HTMLElement | null
 }) {
   const { layout, ready, change } = useDesk(workspace.id, path)
   const [titles, setTitles] = useState<Titles>({})
@@ -113,6 +118,20 @@ export function Desk({
     setTitle,
     change,
     failed,
+  }
+  if (narrow) {
+    return (
+      <NarrowDesk
+        layout={layout}
+        me={me}
+        workspace={workspace}
+        titles={titles}
+        setTitle={setTitle}
+        change={change}
+        failed={failed}
+        barSlot={barSlot}
+      />
+    )
   }
   return <NodeView node={layout.root} ctx={ctx} />
 }

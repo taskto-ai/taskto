@@ -3,6 +3,10 @@ import { PlaceContext } from './router'
 
 export const NARROW = '(max-width: 37.5rem)'
 
+export const PHONE = '(max-width: 48rem)'
+
+export const WIDE = '(width > 56.25rem)'
+
 export const NARROW_WIDTH = 600
 
 export const PLACE_ROOT = '[data-place]'
