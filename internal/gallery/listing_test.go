@@ -217,3 +217,33 @@ func TestAnAppReplacedUnderTheSameIDShowsItsNewSummaryAndAnUnreadableOneIsLeftOu
 		t.Fatalf("listing = %+v: one stored app that can't be read must not take the list down", got)
 	}
 }
+
+func TestAListingNeverMixesTheStateOfOneCatalogWithTheAppsOfAnother(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	f.svc.betweenReads = func() {
+		f.svc.betweenReads = nil
+		f.publish(2, "crm", "stock")
+		if _, err := f.svc.refresh(context.Background(), nil); err != nil {
+			t.Error(err)
+		}
+	}
+	f.wantListing(StatusOK, 2, "", "crm", "stock")
+}
+
+func TestACatalogThatOnlyChangesCategoriesChangesTheListedCategories(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	f.mustRefresh()
+	if got := f.listing(false); !reflect.DeepEqual(got.Apps[0].Categories, []string{"office"}) {
+		t.Fatalf("listing = %+v", got)
+	}
+	c := f.build(2, "crm")
+	c.Apps[0].Categories = []string{"finance", "sales"}
+	f.sign(c)
+	f.mustRefresh()
+	if got := f.listing(false); !reflect.DeepEqual(got.Apps[0].Categories, []string{"finance", "sales"}) {
+		t.Fatalf("listing = %+v: the categories of the catalog that was replaced", got)
+	}
+}

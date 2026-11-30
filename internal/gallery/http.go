@@ -127,16 +127,36 @@ func (rt routes) listing(ctx context.Context, operator bool) (Listing, error) {
 	return rt.svc.Listing(ctx, operator)
 }
 
+const snapshotTries = 4
+
 func (s *Service) Listing(ctx context.Context, operator bool) (Listing, error) {
+	var st State
+	var stored, attempted bool
+	var attempt Attempt
+	var rows []App
+	for try := 0; ; try++ {
+		var err error
+		if st, stored, err = s.State(ctx); err != nil {
+			return Listing{}, err
+		}
+		if s.betweenReads != nil {
+			s.betweenReads()
+		}
+		if attempt, attempted, err = s.LastAttempt(ctx); err != nil {
+			return Listing{}, err
+		}
+		if rows, err = s.Apps(ctx); err != nil {
+			return Listing{}, err
+		}
+		again, _, err := s.State(ctx)
+		if err != nil {
+			return Listing{}, err
+		}
+		if again.Sequence == st.Sequence && again.CatalogSHA256 == st.CatalogSHA256 && again.FetchedAt.Equal(st.FetchedAt) || try == snapshotTries-1 {
+			break
+		}
+	}
 	out := Listing{Apps: []ListedApp{}, Status: StatusStale}
-	st, stored, err := s.State(ctx)
-	if err != nil {
-		return Listing{}, err
-	}
-	attempt, attempted, err := s.LastAttempt(ctx)
-	if err != nil {
-		return Listing{}, err
-	}
 	failed := attempted && attempt.ErrorCode != ""
 	switch {
 	case stored:
@@ -144,9 +164,7 @@ func (s *Service) Listing(ctx context.Context, operator bool) (Listing, error) {
 		if !failed && s.now().Before(st.ExpiresAt) {
 			out.Status = StatusOK
 		}
-		if out.Apps, err = s.listed(ctx); err != nil {
-			return Listing{}, err
-		}
+		out.Apps = s.listed(rows)
 	case failed:
 		out.Status = StatusError
 	}
@@ -156,11 +174,7 @@ func (s *Service) Listing(ctx context.Context, operator bool) (Listing, error) {
 	return out, nil
 }
 
-func (s *Service) listed(ctx context.Context) ([]ListedApp, error) {
-	stored, err := s.Apps(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Service) listed(stored []App) []ListedApp {
 	s.summaryMu.Lock()
 	defer s.summaryMu.Unlock()
 	kept := make(map[string]ListedApp, len(stored))
@@ -175,12 +189,13 @@ func (s *Service) listed(ctx context.Context) ([]ListedApp, error) {
 				continue
 			}
 			summary = ListedApp{ID: info.ID, Version: info.Version, Name: info.Name, Description: info.Description,
-				RecommendedSpace: info.RecommendedSpace, Categories: a.Categories, NeedsBoard: info.NeedsBoard,
+				RecommendedSpace: info.RecommendedSpace, NeedsBoard: info.NeedsBoard,
 				Captures: info.Captures, Roles: info.Roles, Widgets: info.Widgets, Integrations: kinds}
 		}
 		kept[key] = summary
+		summary.Categories = a.Categories
 		out = append(out, summary)
 	}
 	s.summaries = kept
-	return out, nil
+	return out
 }

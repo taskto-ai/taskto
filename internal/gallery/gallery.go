@@ -97,16 +97,17 @@ type Options struct {
 }
 
 type Service struct {
-	db          *sql.DB
-	base        string
-	keys        []ed25519.PublicKey
-	client      *http.Client
-	now         func() time.Time
-	interval    time.Duration
-	beforeStore func()
-	running     sync.Mutex
-	summaries   map[string]ListedApp
-	summaryMu   sync.Mutex
+	db           *sql.DB
+	base         string
+	keys         []ed25519.PublicKey
+	client       *http.Client
+	now          func() time.Time
+	interval     time.Duration
+	beforeStore  func()
+	betweenReads func()
+	running      sync.Mutex
+	summaries    map[string]ListedApp
+	summaryMu    sync.Mutex
 
 	templateVersion int
 }
