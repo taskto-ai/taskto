@@ -2424,6 +2424,7 @@
         "currencies": "Currencies",
         "webhook_secret": "Webhook secret",
         "client_secret": "Client secret",
+        "provider_secret": "A credential of the provider",
         "test": "Test",
         "live": "Live",
         "space": "Shared space",

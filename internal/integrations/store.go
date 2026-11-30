@@ -466,6 +466,16 @@ func createdDetails(d draft, kind string) audit.Details {
 	return details
 }
 
+const FieldProviderSecret = "provider_secret"
+
+func changedField(secret string) string {
+	switch secret {
+	case SecretAPIKey, SecretWebhookSecret, SecretClientSecret:
+		return secret
+	}
+	return FieldProviderSecret
+}
+
 func updatedDetails(p Provider, provider, mode string, fields []string, changed map[string]bool) audit.Details {
 	details := audit.Details{"provider": provider, "mode": mode, "fields": fields}
 	if declaresSecret(p, SecretAPIKey) {
@@ -528,7 +538,7 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			if err := p.CheckSecret(name, value); err != nil {
 				return err
 			}
-			changed[name] = true
+			changed[changedField(name)] = true
 		}
 		if !pays(p) && (c.maxAmount != nil || c.currencies != nil) {
 			return errNoLimits
@@ -595,6 +605,14 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 		}
 		if secret, ok := c.secrets[SecretClientSecret]; ok {
 			if err := s.seal(ctx, tx, ref, SecretClientSecret, secret, nil); err != nil {
+				return err
+			}
+		}
+		for name, value := range c.secrets {
+			if changedField(name) != FieldProviderSecret {
+				continue
+			}
+			if err := s.seal(ctx, tx, ref, name, value, nil); err != nil {
 				return err
 			}
 		}

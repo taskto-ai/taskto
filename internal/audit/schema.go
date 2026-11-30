@@ -173,7 +173,7 @@ var schemas = map[string]map[string]kind{
 	},
 	IntegrationUpdated: {
 		"provider": integrationProviders, "mode": integrationModes,
-		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret", "client_secret"),
+		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret", "client_secret", "provider_secret"),
 		"api_key_changed": boolean, "webhook_secret_changed": boolean, "client_secret_changed": boolean,
 	},
 	IntegrationRemoved:        {"provider": integrationProviders, "kind": integrationKinds},

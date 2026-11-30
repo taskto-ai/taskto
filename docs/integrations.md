@@ -451,19 +451,22 @@ address and name, the subject and the text are kept only while the message is `p
 `running`; when it ends (`applied`, `ignored` or `failed`) they are set to `NULL`, and the
 schema refuses a finished row that still has them, so the text lives in the record an app made
 from it and nowhere else. What is left of a finished message (ids, state, time, a code) is
-deleted 30 days after it arrived, or 90 days when it failed. A replay of a provider's delivery
+deleted 30 days after it arrived, or 90 days when it failed. A message of an integration that stays
+disabled waits with its text until the integration is enabled again or removed. A replay of a provider's delivery
 after that is stored as new, which is why providers' retry windows are shorter.
 
-**The worker.** `StartMessages` takes a message with a lease (two minutes), tries it up to five
+**The worker.** `StartMessages` takes at most 100 messages in a pass and then wakes itself, so the
+hourly purge always gets its turn. It takes a message with a lease (two minutes), tries it up to five
 times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` after that. A
 worker that lost its lease can't settle the message. Messages of a disabled integration are not
 taken: they wait, and run when it is enabled again. The worker asks `inbound.Targets` for the
 apps connected to the integration, for the integration's own workspace only, and calls
-`inbound.Writer` once for each. The write and the end of the message are one transaction: the
-writer calls `Write.Done` inside the transaction that makes its record, and `Done` ends the
-message under the lease, so a stale try, or an integration removed meanwhile, rolls the record
-back. `Done` is given to the last target; a retry after a failure of that last target calls the
-earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
+`inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
+the transaction that makes its record: for every target but the last it only checks that this
+try still holds the message's lease, and for the last it also ends the message. So a stale try,
+or an integration removed meanwhile, rolls back the record of every target, not only the last.
+A retry after a failure of the last target calls the earlier targets again with the same
+`MessageID`, which a writer uses as its idempotency key.
 A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
 every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
 Until apps implement `Targets` and `Writer`, no app is connected, so every message ends that

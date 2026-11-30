@@ -498,7 +498,7 @@ func TestEveryTargetGetsTheMessageAndOnlyTheLastSettlesIt(t *testing.T) {
 		t.Fatalf("calls = %d", len(calls))
 	}
 	for i, c := range calls {
-		if c.WorkspaceID != r.ws || c.IntegrationID != r.in.ID || c.MessageID == 0 || c.Message.ProviderID != "m-1" || (c.Done != nil) != (i == 2) {
+		if c.WorkspaceID != r.ws || c.IntegrationID != r.in.ID || c.MessageID == 0 || c.Message.ProviderID != "m-1" || c.Done == nil {
 			t.Errorf("call %d = %+v", i, c)
 		}
 	}
@@ -696,4 +696,70 @@ func TestAProvidersOwnSecretsReachTheCredentialsOnlyUnderTheNamesItDeclares(t *t
 	if strings.Contains(fmt.Sprintf("%v %+v %#v", creds, creds, creds), mailboxPassword) {
 		t.Fatal("the credentials print a secret")
 	}
+}
+
+func TestAnEarlierTargetsRecordIsRolledBackWhenTheLeaseIsLostBeforeTheLastSettles(t *testing.T) {
+	r := newMsgRig(t)
+	r.targets.apps = []inbound.Target{{AppID: 1, Slot: "a"}, {AppID: 2, Slot: "b"}}
+	r.writer.before = func(w inbound.Write) {
+		if w.AppID != 1 {
+			return
+		}
+		if _, err := r.db.Exec(`UPDATE integration_messages SET lease = lease + 1`); err != nil {
+			t.Error(err)
+		}
+	}
+	r.deliver("m-1")
+	r.run()
+	if n := r.written(); n != 0 {
+		t.Fatalf("a try that lost its lease left %d records", n)
+	}
+	if m := r.only(); m.State == "applied" {
+		t.Fatalf("a stale try settled: %+v", m)
+	}
+}
+
+func TestADrainPassTakesAtMostABatchAndWakesTheWorkerForTheRest(t *testing.T) {
+	r := newMsgRig(t)
+	r.targets.apps = nil
+	for first := 0; first < messageBatch+2; first += maxMessagesPerDelivery {
+		ids := make([]string, 0, maxMessagesPerDelivery)
+		for i := first; i < min(first+maxMessagesPerDelivery, messageBatch+2); i++ {
+			ids = append(ids, fmt.Sprintf("bulk-%d", i))
+		}
+		r.deliver(ids...)
+	}
+	select {
+	case <-r.svc.messageWake:
+	default:
+	}
+	r.svc.drainMessages(context.Background())
+	var ended int
+	if err := r.db.QueryRow(`SELECT count(*) FROM integration_messages WHERE state = 'ignored'`).Scan(&ended); err != nil {
+		t.Fatal(err)
+	}
+	if ended != messageBatch {
+		t.Fatalf("one pass ended %d messages, want %d", ended, messageBatch)
+	}
+	select {
+	case <-r.svc.messageWake:
+	default:
+		t.Fatal("a pass that stopped at its batch didn't wake the worker for the rest")
+	}
+}
+
+func TestAnUpdatedProviderSecretIsSealedAndAuditedWithoutItsName(t *testing.T) {
+	r := newMsgRig(t)
+	fresh := "mbox-" + strings.Repeat("Rota", 6)
+	rec := r.owner.do(http.MethodPatch, wsPath(r.ws, fmt.Sprintf("integrations/%d", r.in.ID)), map[string]any{"secrets": map[string]string{"mailbox_password": fresh}})
+	expect(t, rec, http.StatusOK)
+	creds, err := r.store.credentials(context.Background(), r.ws, r.in.ID)
+	if err != nil || creds.Extra["mailbox_password"].Reveal() != fresh {
+		t.Fatalf("the credential after the update = %v, %v", creds.Extra, err)
+	}
+	events := r.events(r.ws, audit.IntegrationUpdated)
+	if len(events) != 1 || fmt.Sprint(events[0].Details["fields"]) != "[provider_secret]" {
+		t.Fatalf("audit = %+v", events)
+	}
+	expectCode(t, r.owner.do(http.MethodPatch, wsPath(r.ws, fmt.Sprintf("integrations/%d", r.in.ID)), map[string]any{"secrets": map[string]string{"stray_secret": fresh}}), http.StatusBadRequest, string(apierr.CodeBadRequest))
 }

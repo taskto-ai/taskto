@@ -14,7 +14,10 @@ import (
 
 const KindMessages = "messages"
 
-const maxMessagesPerDelivery = 100
+const (
+	maxMessagesPerDelivery = 100
+	messageBatch           = 100
+)
 
 type MessageReceiver interface {
 	Verifier
@@ -139,7 +142,11 @@ func (s *Service) StartMessages(ctx context.Context) (stop func()) {
 }
 
 func (s *Service) drainMessages(ctx context.Context) {
-	for ctx.Err() == nil {
+	for taken := 0; ctx.Err() == nil; taken++ {
+		if taken == messageBatch {
+			s.pokeMessages()
+			return
+		}
 		ok, err := s.runMessage(ctx, s.messages.Load())
 		if err != nil {
 			if ctx.Err() == nil {
@@ -235,18 +242,23 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 			WorkspaceID: m.workspace, IntegrationID: m.integration, AppID: target.AppID, Slot: target.Slot,
 			MessageID: m.id, Message: m.msg,
 		}
-		if i == len(targets)-1 {
-			w.Done = func(ctx context.Context, tx *sql.Tx, _ inbound.Result) error {
-				ended, err := s.store.endMessage(ctx, tx, m.id, m.lease, EventApplied, "", s.store.stamp(s.now()))
-				if err != nil {
-					return err
-				}
-				if !ended {
-					return errMessageLeaseLost
-				}
-				settled = true
-				return nil
+		last := i == len(targets)-1
+		w.Done = func(ctx context.Context, tx *sql.Tx, _ inbound.Result) error {
+			var held bool
+			var err error
+			if last {
+				held, err = s.store.endMessage(ctx, tx, m.id, m.lease, EventApplied, "", s.store.stamp(s.now()))
+			} else {
+				held, err = s.store.holdMessage(ctx, tx, m.id, m.lease)
 			}
+			if err != nil {
+				return err
+			}
+			if !held {
+				return errMessageLeaseLost
+			}
+			settled = last
+			return nil
 		}
 		res, err := sink.writer.WriteMessage(ctx, w)
 		switch {
@@ -296,6 +308,15 @@ func (s *Service) finishMessage(ctx context.Context, m storedMessage, state stri
 		_, err := s.store.endMessage(ctx, tx, m.id, m.lease, state, code, at)
 		return err
 	})
+}
+
+func (s *Store) holdMessage(ctx context.Context, tx *sql.Tx, id, lease int64) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE integration_messages SET lease = lease WHERE id = ? AND state = 'running' AND lease = ?`, id, lease)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 const endMessageSet = `SET state = ?, error_code = ?, lease_until = NULL, processed_at = ?,

@@ -2441,6 +2441,7 @@
         "currencies": "Moedas",
         "webhook_secret": "Segredo do webhook",
         "client_secret": "Segredo do cliente",
+        "provider_secret": "Uma credencial do provedor",
         "test": "Teste",
         "live": "Real",
         "space": "Espaço compartilhado",
