@@ -282,15 +282,18 @@ test('shows a record a message created as received by the integration', async ()
   fakeFetch({
     [`GET ${base}/records/query`]: {
       body: page([
-        record(4, 1, { description: 'Hello' }, { created_by: system, updated_by: system, created_at: '2026-11-01T10:00:00.000Z' }),
+        record(
+          4,
+          1,
+          { description: 'Hello' },
+          { created_by: system, updated_by: system, created_at: '2026-11-01T10:00:00.000Z' },
+        ),
       ]),
     },
     [`GET ${base}/records/4/history`]: {
       body: {
         record: record(4, 1, { description: 'Hello' }, { created_by: system, updated_by: system }),
-        history: [
-          { revision: 1, operation: 'insert', data: {}, at: '2026-11-01T10:00:00.000Z', by: system },
-        ],
+        history: [{ revision: 1, operation: 'insert', data: {}, at: '2026-11-01T10:00:00.000Z', by: system }],
         truncated: false,
       },
     },

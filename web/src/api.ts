@@ -1,6 +1,6 @@
 import type { Rule } from './apps/rules'
 import { has, type Key, type Params, t } from './i18n'
-import { endSession, sameSession, sessionUser } from './session'
+import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
 export class ApiError extends Error {
   constructor(
@@ -81,6 +81,7 @@ export type RequestInit = {
 async function send(path: string, init: RequestInit) {
   const method = init.method ?? 'GET'
   const same = sameSession()
+  const replaced = loginReplaced()
   const account = sessionUser()
   const named = Object.keys(init.headers ?? {}).find((h) => h.toLowerCase() === EXPECTED_USER_HEADER.toLowerCase())
   const extra =
@@ -99,17 +100,17 @@ async function send(path: string, init: RequestInit) {
           ? { headers: extra }
           : {}),
   })
-  return { res, extra, same, method }
+  return { res, extra, same, replaced, method }
 }
 
 type Sent = Awaited<ReturnType<typeof send>>
 
 function refuse(
   path: string,
-  { res, extra, same, method }: Sent,
+  { res, extra, same, replaced, method }: Sent,
   data: { error?: unknown; code?: string } | null,
 ): never {
-  if (res.status === 401 && same()) {
+  if (res.status === 401 && same() && !replaced()) {
     endSession()
     const expected = Number(extra[EXPECTED_USER_HEADER as keyof typeof extra])
     window.dispatchEvent(

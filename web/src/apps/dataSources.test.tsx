@@ -281,6 +281,37 @@ test('a status that could not be read is read again when the person comes back',
   broken = false
   fireEvent.focus(window)
   expect(await screen.findByText('Not asked for yet')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a focus while the status is still being read is not lost when that read fails', async () => {
+  let release: (answer: { status: number; body: unknown }) => void = () => {}
+  let n = 0
+  fakeFetch({
+    'GET /api/x/data-sources': () => {
+      n += 1
+      if (n === 1)
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      return status(slot())
+    },
+  })
+  panel(appOf())
+  await waitFor(() => expect(n).toBe(1))
+  fireEvent.focus(window)
+  release({ status: 500, body: { error: 'boom', code: 'internal' } })
+  expect(await screen.findByText('Not asked for yet')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a status that is already shown, and not waiting, is left as it is when the window is focused', async () => {
+  const calls = fakeFetch({ 'GET /api/x/data-sources': status(slot()) })
+  panel(appOf())
+  await screen.findByText('Not asked for yet')
+  const before = reads(calls)
+  fireEvent.focus(window)
+  expect(reads(calls)).toBe(before)
 })
 
 test('an admin who may not publish the app is offered no approve and publish', async () => {

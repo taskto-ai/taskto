@@ -167,9 +167,11 @@ func (s *Service) drainMessages(ctx context.Context) {
 
 func (s *Service) purgeMessages(ctx context.Context) error {
 	t := s.now()
+	done, all := s.store.stamp(t.Add(-keepEventsDone)), s.store.stamp(t.Add(-keepEventsAll))
 	_, err := s.store.db.ExecContext(ctx, `DELETE FROM integration_messages
-		WHERE (state IN ('applied', 'ignored') AND received_at < ?) OR (state = 'failed' AND received_at < ?)`,
-		s.store.stamp(t.Add(-keepEventsDone)), s.store.stamp(t.Add(-keepEventsAll)))
+		WHERE (state IN ('applied', 'ignored') AND received_at < ?)
+			OR (state IN ('failed', 'pending', 'running') AND received_at < ?)`,
+		done, all)
 	return err
 }
 

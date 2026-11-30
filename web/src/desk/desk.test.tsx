@@ -1192,6 +1192,23 @@ test('a drag in progress when another browser’s different pair is adopted chan
   expect(remote.state.layout).toEqual(rival)
 })
 
+test('a keyboard resize that meets a conflict keeps focus on the same divider', async () => {
+  await mount(two, '/w/1/conversations', {
+    'PUT /api/workspaces/1/desks/main/layout': () => ({
+      status: 409,
+      body: { error: 'changed', code: 'desk_changed', current: deskOf(resized, 7) },
+    }),
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const bar = screen.getByRole('separator')
+  bar.focus()
+  fireEvent.keyDown(bar, { key: 'ArrowRight' })
+  await wait(SAVE_DELAY_MS)
+  await settle()
+  expect(document.activeElement).toBe(screen.getByRole('separator'))
+  expect(shown()).toBe(30)
+})
+
 test('a drag in progress when another browser’s layout of the same panes is adopted changes and saves nothing', async () => {
   const { calls, remote } = await dragThenConflict(resized)
   expect(shown()).toBe(30)

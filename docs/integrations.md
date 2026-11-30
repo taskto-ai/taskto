@@ -451,15 +451,19 @@ address and name, the subject and the text are kept only while the message is `p
 `running`; when it ends (`applied`, `ignored` or `failed`) they are set to `NULL`, and the
 schema refuses a finished row that still has them, so the text lives in the record an app made
 from it and nowhere else. What is left of a finished message (ids, state, time, a code) is
-deleted 30 days after it arrived, or 90 days when it failed. A message of an integration that stays
-disabled waits with its text until the integration is enabled again or removed. A replay of a provider's delivery
-after that is stored as new, which is why providers' retry windows are shorter.
+deleted 30 days after it arrived, or 90 days when it failed. A message that is still `pending` or
+`running` is deleted on that same 90-day window, whether or not the integration is enabled, so a
+disabled integration does not keep the sender's address, name, subject or text any longer than a
+failed event. One that arrived inside the window waits, and runs when the integration is enabled
+again. A replay of a provider's delivery after the row is gone is stored as new, which is why
+providers' retry windows are shorter.
 
 **The worker.** `StartMessages` takes at most 100 messages in a pass and then wakes itself, so the
 hourly purge always gets its turn. It takes a message with a lease (two minutes), tries it up to five
 times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` after that. A
 worker that lost its lease can't settle the message. Messages of a disabled integration are not
-taken: they wait, and run when it is enabled again. The worker asks `inbound.Targets` for the
+taken: they wait, and run when it is enabled again, unless the retention sweep has already deleted
+them. The worker asks `inbound.Targets` for the
 apps connected to the integration, for the integration's own workspace only, and calls
 `inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
 the transaction that makes its record: for every target but the last it only checks that this

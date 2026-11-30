@@ -49,6 +49,14 @@ export function sameLogin(): () => boolean {
   return () => same() && (browserLogin()?.session ?? '') === at
 }
 
+export function loginReplaced(): () => boolean {
+  const at = browserLogin()
+  return () => {
+    const now = browserLogin()
+    return at !== null && now !== null && now.user === at.user && now.session !== at.session
+  }
+}
+
 export class SessionEnded extends Error {
   constructor() {
     super('the session ended')
