@@ -17,10 +17,12 @@ the publishing of app forms come after.
   the page until someone writes to `POST …/publications/{id}/update`, which copies the text again
   under the same link. A draft, or a secret pasted into the document after publishing, is not
   public by itself, and a space admin removing the document's old versions cannot break a link.
-- **The link lives while its document does.** Deleting the document, or moving it to another
-  path, ends its link: the page answers as if it had never existed. (Owner's decision,
-  2026-11-29.) The link belongs to the document at the path it was published from, so a new
-  document written at that same path brings the old link back, with the copy it held.
+- **The link lives while its document does, and never comes back.** Deleting the document, or
+  moving it to another path, ends its link: the page answers as if it had never existed. (Owner's
+  decision, 2026-11-29.) The link belongs to the document as it was at the path it was published
+  from, so a new document written at that same path, or the same document moved back, does not
+  bring it back, and an update of the link is refused the same way. To publish the new document,
+  withdraw the old link and publish again.
 - **Only that text.** The public page is read from the `publications` and
   `publication_snapshots` tables and nothing else: not the space's files or history, not another
   document, not the space's name, not who wrote it. Its reply is the kind, the title, the text and
@@ -62,14 +64,19 @@ answers only when all of these hold:
 3. The workspace's switch is `on`.
 4. The person who published it is still an enabled member of the workspace who can read the
    space.
-5. The document still exists at the path it was published from, in that space. The server asks
-   the knowledge base only whether that path is a file in the space's current tree; it never
-   reads the document to answer, and the reply is still the stored snapshot. This is a check at
-   read time, not a withdrawal when the document is deleted or moved, because every way a
-   document can go (the app, an agent, a restore, git outside the server) then ends the link at
-   once, with no hook that a crash or a new code path could miss, and nothing to undo. It is
-   the one step of a read that is not in the database's snapshot: a document deleted a moment
-   after the check is read as it was.
+5. The document has stayed at the path it was published from. The server asks the knowledge
+   base (`knowledge.Store.RemovedSince`) whether that path is a file in the space's current tree
+   and whether any commit since the copy was taken (counted from the second it was taken, so a
+   removal in the same second counts) removed it; if the path is absent now, or was ever removed
+   since, the link has ended. It reads the space's git history from the newest commit back and
+   stops at the first one older than the copy, so the work is the commits since the copy, and it
+   never writes the repository or reads the document: the reply is still the stored snapshot. It
+   is a check at read time, not a withdrawal when the document is deleted or moved, because every
+   way a document can go (the app, an agent, a restore, git outside the server) then ends the link
+   at once, with no hook that a crash or a new code path could miss, and nothing to undo. Removing
+   the old versions of a document rewrites history but never removes the path from the current
+   tree, so it doesn't end the link. It is the one step of a read that is not in the database's
+   snapshot: a document deleted a moment after the check is read as it was.
 
 In every other case, and for a token that was never made, is malformed or was withdrawn, the
 answer is the same `404 publication_not_found`. Nothing says which case it was.

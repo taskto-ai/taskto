@@ -756,6 +756,41 @@ func TestMovingTheDocumentEndsItsLink(t *testing.T) {
 	}
 }
 
+func TestAnEndedLinkStaysEndedWhenAnotherDocumentTakesItsPath(t *testing.T) {
+	ends := map[string]func(s *stack){
+		"deleted": func(s *stack) {
+			if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.docs(s.one, s.team)+"/a.md?base_version="+fmt.Sprint(s.version(s.bob.cookie, s.one, s.team, "a.md")), nil); code >= 300 {
+				s.t.Fatalf("delete = %d %v", code, body)
+			}
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+		},
+		"moved away and back": func(s *stack) {
+			for _, move := range [][2]string{{"a.md", "b.md"}, {"b.md", "a.md"}} {
+				if code, body := s.browser(s.bob.cookie, http.MethodPatch, s.docs(s.one, s.team)+"/"+move[0], map[string]any{"to": move[1], "base_version": s.version(s.bob.cookie, s.one, s.team, move[0])}); code != http.StatusOK {
+					s.t.Fatalf("move = %d %v", code, body)
+				}
+			}
+		},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+			p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+			end(s)
+			if code, _ := s.browser(s.bob.cookie, http.MethodGet, s.docs(s.one, s.team)+"/a.md", nil); code != http.StatusOK {
+				t.Fatalf("a document is at the path again = %d", code)
+			}
+			s.wantSameAnswerAsAnUnknownLink(p.token)
+			s.refused(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusNotFound, "publication_not_found")
+			s.wantSameAnswerAsAnUnknownLink(p.token)
+			if n := s.scalar(`SELECT views FROM publications WHERE id = ?`, p.id); n != 0 {
+				t.Errorf("a link that answered 404 counted %d views", n)
+			}
+		})
+	}
+}
+
 func TestRemovingOldVersionsDoesNotEndTheLink(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "first")

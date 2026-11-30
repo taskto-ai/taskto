@@ -23,7 +23,6 @@ import (
 
 const (
 	KindDocument = "document"
-	AccessPublic = "public"
 	PagePrefix   = "/p/"
 
 	MaxSnapshot = 1 << 20
@@ -31,7 +30,6 @@ const (
 	MaxSubject  = 1024
 
 	publicReads  = 120
-	tokenReads   = 120
 	tokenBytes   = 32
 	tokenPurpose = "publication token"
 )
@@ -42,7 +40,6 @@ var (
 	errNoPublicURL = apierr.New(http.StatusConflict, apierr.CodePublicationNoPublicURL, "the server has no public address, so a link can't be made")
 	errTooLarge    = apierr.New(http.StatusRequestEntityTooLarge, apierr.CodePublicationTooLarge, "the document is too large to publish", apierr.Params{"max": MaxSnapshot})
 	errExists      = apierr.New(http.StatusConflict, apierr.CodePublicationExists, "this document is already published")
-	errReadOnly    = apierr.New(http.StatusForbidden, apierr.CodeSpaceReadOnly, "you can only read this space")
 	errAdminOnly   = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 	errInvalid     = apierr.New(http.StatusBadRequest, apierr.CodePublicationInvalid, "a document's title is 1 to 200 characters, and only a Markdown document can be published", apierr.Params{"max": MaxTitle})
 )
@@ -90,18 +87,17 @@ type PublishRequest struct {
 }
 
 type Service struct {
-	db         *sql.DB
-	spaces     *access.Checker
-	docs       *knowledge.Store
-	key        *serverkey.Key
-	publicURL  string
-	reads      *ratelimit.Limiter
-	tokenReads *ratelimit.Limiter
+	db        *sql.DB
+	spaces    *access.Checker
+	docs      *knowledge.Store
+	key       *serverkey.Key
+	publicURL string
+	reads     *ratelimit.Limiter
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
 	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL,
-		reads: ratelimit.New(publicReads, time.Minute, time.Now), tokenReads: ratelimit.New(tokenReads, time.Minute, time.Now)}
+		reads: ratelimit.New(publicReads, time.Minute, time.Now)}
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by, created_at, updated_at, views`
@@ -110,8 +106,12 @@ const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
 type scanner interface{ Scan(dest ...any) error }
 
-func scan(row scanner) (p Publication, err error) {
-	err = row.Scan(&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt, &p.Views)
+type rower interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func scan(row scanner, extra ...any) (p Publication, err error) {
+	err = row.Scan(append([]any{&p.ID, &p.SpaceID, &p.Kind, &p.Subject, &p.Title, &p.Access, &p.TokenHint, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt, &p.Views}, extra...)...)
 	return p, err
 }
 
@@ -121,12 +121,15 @@ func (s *Service) hash(token string) string {
 
 func (s *Service) link(token string) string { return s.publicURL + PagePrefix + token }
 
-func newToken() (string, error) {
+func (s *Service) newToken() (token, hash string, sealed []byte, err error) {
 	raw := make([]byte, tokenBytes)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
+	if _, err = rand.Read(raw); err != nil {
+		return
 	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
+	token = base64.RawURLEncoding.EncodeToString(raw)
+	hash = s.hash(token)
+	sealed, err = s.key.Seal([]byte(token), []byte(hash))
+	return
 }
 
 func (s *Service) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
@@ -149,47 +152,43 @@ func (s *Service) mayWrite(ctx context.Context, tx *sql.Tx, actor int64, sp acce
 	case cur.Generation != sp.Generation || cur.WorkspaceID != sp.WorkspaceID:
 		return access.ErrNotFound
 	case !cur.Access.Allows(access.Write):
-		return errReadOnly
+		return knowledge.ErrReadOnly
 	}
 	return nil
 }
 
-func publicLinks(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, workspace int64) (string, error) {
+func publicLinks(ctx context.Context, q rower, workspace int64) (string, error) {
 	var on string
 	err := q.QueryRowContext(ctx, `SELECT public_links FROM workspaces WHERE id = ?`, workspace).Scan(&on)
 	return on, err
 }
 
-func (s *Service) mayPublish(ctx context.Context, tx *sql.Tx, actor int64, sp access.Space) error {
-	if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
-		return err
-	}
-	on, err := publicLinks(ctx, tx, sp.WorkspaceID)
-	switch {
-	case err != nil:
-		return err
-	case on != "on":
-		return errPublicOff
-	}
-	return nil
+func (s *Service) writeSpace(ctx context.Context, actor int64, sp access.Space, publishing bool, fn func(tx *sql.Tx) error) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
+			return err
+		}
+		if publishing {
+			switch on, err := publicLinks(ctx, tx, sp.WorkspaceID); {
+			case err != nil:
+				return err
+			case on != "on":
+				return errPublicOff
+			}
+		}
+		return fn(tx)
+	})
 }
 
-type snapshot struct{ content, version string }
-
-func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (snapshot, error) {
+func (s *Service) snapshot(ctx context.Context, sp access.Space, subject string) (knowledge.Doc, error) {
 	if !knowledge.IsMarkdown(subject) {
-		return snapshot{}, errInvalid
+		return knowledge.Doc{}, errInvalid
 	}
 	doc, err := s.docs.ReadText(ctx, sp, subject, "", MaxSnapshot)
-	switch {
-	case err != nil:
-		return snapshot{}, err
-	case len(doc.Content) > MaxSnapshot:
-		return snapshot{}, errTooLarge
+	if err == nil && len(doc.Content) > MaxSnapshot {
+		err = errTooLarge
 	}
-	return snapshot{content: string(doc.Content), version: doc.Version}, nil
+	return doc, err
 }
 
 func cleanTitle(title, subject string) (string, error) {
@@ -224,20 +223,12 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	if err != nil {
 		return PublicationCreated{}, err
 	}
-	token, err := newToken()
-	if err != nil {
-		return PublicationCreated{}, err
-	}
-	hash := s.hash(token)
-	sealed, err := s.key.Seal([]byte(token), []byte(hash))
+	token, hash, sealed, err := s.newToken()
 	if err != nil {
 		return PublicationCreated{}, err
 	}
 	var created Publication
-	err = s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.mayPublish(ctx, tx, actor, sp); err != nil {
-			return err
-		}
+	err = s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
 		created, err = scan(tx.QueryRowContext(ctx, `
 			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
@@ -249,7 +240,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version) VALUES (?, ?, ?)`,
-			created.ID, snap.content, snap.version); err != nil {
+			created.ID, string(snap.Content), snap.Version); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, actor, audit.PublicationCreated, created, sp.WorkspaceID)
@@ -260,18 +251,19 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	return PublicationCreated{Publication: created, URL: s.link(token)}, nil
 }
 
-func (s *Service) live(ctx context.Context, id int64, sp access.Space) (Publication, error) {
-	p, err := scan(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM publications
+func live(ctx context.Context, q rower, id int64, sp access.Space, more string, into ...any) (Publication, error) {
+	p, err := scan(q.QueryRowContext(ctx, `SELECT `+columns+more+` FROM publications
 		WHERE id = ? AND workspace_id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`,
-		id, sp.WorkspaceID, sp.ID, sp.Generation))
+		id, sp.WorkspaceID, sp.ID, sp.Generation), into...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Publication{}, ErrNotFound
+		err = ErrNotFound
 	}
 	return p, err
 }
 
 func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id int64) error {
-	p, err := s.live(ctx, id, sp)
+	var taken int64
+	p, err := live(ctx, s.db, id, sp, `, (SELECT CAST(strftime('%s', taken_at) AS INTEGER) FROM publication_snapshots WHERE publication_id = publications.id)`, &taken)
 	if err != nil {
 		return err
 	}
@@ -279,10 +271,12 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 	if err != nil {
 		return err
 	}
-	return s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.mayPublish(ctx, tx, actor, sp); err != nil {
-			return err
-		}
+	if gone, err := s.docs.RemovedSince(ctx, sp, p.Subject, taken); err != nil {
+		return err
+	} else if gone {
+		return ErrNotFound
+	}
+	return s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE publications SET updated_at = `+now+`
 			WHERE id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`, id, sp.ID, sp.Generation)
 		if err != nil {
@@ -292,11 +286,20 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 			return ErrNotFound
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE publication_snapshots SET content = ?, source_version = ?, taken_at = `+now+`
-			WHERE publication_id = ?`, snap.content, snap.version, id); err != nil {
+			WHERE publication_id = ?`, string(snap.Content), snap.Version, id); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, actor, audit.PublicationUpdated, p, sp.WorkspaceID)
 	})
+}
+
+func mustAdmin(ctx context.Context, tx *sql.Tx, workspace, actor int64, otherwise error) error {
+	if role, member, err := auth.MemberRole(ctx, tx, workspace, actor); err != nil {
+		return err
+	} else if !member || role != auth.RoleAdmin {
+		return otherwise
+	}
+	return nil
 }
 
 func (s *Service) revoke(ctx context.Context, tx *sql.Tx, actor, workspace int64, scope string, args ...any) error {
@@ -316,24 +319,21 @@ func (s *Service) revoke(ctx context.Context, tx *sql.Tx, actor, workspace int64
 }
 
 func (s *Service) Revoke(ctx context.Context, actor int64, sp access.Space, id int64) error {
-	return s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
-			return err
-		}
+	return s.writeSpace(ctx, actor, sp, false, func(tx *sql.Tx) error {
 		return s.revoke(ctx, tx, actor, sp.WorkspaceID, `id = ? AND space_id = ? AND space_generation = ?`, id, sp.ID, sp.Generation)
 	})
 }
 
 func (s *Service) RevokeAny(ctx context.Context, actor, workspace, id int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		if role, member, err := auth.MemberRole(ctx, tx, workspace, actor); err != nil {
+		if err := mustAdmin(ctx, tx, workspace, actor, errAdminOnly); err != nil {
 			return err
-		} else if !member || role != auth.RoleAdmin {
-			return errAdminOnly
 		}
 		return s.revoke(ctx, tx, actor, workspace, `id = ? AND `+sharedLive, id)
 	})
 }
+
+const liveRows = `SELECT ` + columns + ` FROM publications WHERE workspace_id = ? AND revoked_at IS NULL AND `
 
 const sharedLive = `EXISTS (SELECT 1 FROM spaces s WHERE s.id = publications.space_id AND s.generation = publications.space_generation AND s.kind = 'shared')`
 
@@ -342,26 +342,16 @@ func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id i
 		if err := s.mayWrite(ctx, tx, actor, sp); err != nil {
 			return err
 		}
-		p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM publications
-			WHERE id = ? AND workspace_id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL`,
-			id, sp.WorkspaceID, sp.ID, sp.Generation))
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
+		var hash string
+		var sealed []byte
+		p, err := live(ctx, tx, id, sp, `, token_hash, token_sealed`, &hash, &sealed)
 		if err != nil {
 			return err
 		}
 		if p.CreatedBy == nil || *p.CreatedBy != actor {
-			if role, member, err := auth.MemberRole(ctx, tx, sp.WorkspaceID, actor); err != nil {
+			if err := mustAdmin(ctx, tx, sp.WorkspaceID, actor, ErrNotFound); err != nil {
 				return err
-			} else if !member || role != auth.RoleAdmin {
-				return ErrNotFound
 			}
-		}
-		var hash string
-		var sealed []byte
-		if err := tx.QueryRowContext(ctx, `SELECT token_hash, token_sealed FROM publications WHERE id = ?`, id).Scan(&hash, &sealed); err != nil {
-			return err
 		}
 		token, err := s.key.Open(sealed, []byte(hash))
 		if err != nil {
@@ -373,40 +363,32 @@ func (s *Service) Detail(ctx context.Context, actor int64, sp access.Space, id i
 	return created, err
 }
 
-func (s *Service) collect(ctx context.Context, query string, args ...any) ([]Publication, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+func (s *Service) list(ctx context.Context, workspace int64, query string, args ...any) (on string, all []Publication, err error) {
+	if on, err = publicLinks(ctx, s.db, workspace); err != nil {
+		return "", nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query, append([]any{workspace}, args...)...)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	defer rows.Close()
-	all := []Publication{}
+	all = []Publication{}
 	for rows.Next() {
 		p, err := scan(rows)
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		all = append(all, p)
 	}
-	return all, rows.Err()
+	return on, all, rows.Err()
 }
 
 func (s *Service) List(ctx context.Context, sp access.Space) (PublicationList, error) {
-	on, err := publicLinks(ctx, s.db, sp.WorkspaceID)
-	if err != nil {
-		return PublicationList{}, err
-	}
-	all, err := s.collect(ctx, `SELECT `+columns+` FROM publications
-		WHERE workspace_id = ? AND space_id = ? AND space_generation = ? AND revoked_at IS NULL ORDER BY id`,
-		sp.WorkspaceID, sp.ID, sp.Generation)
+	on, all, err := s.list(ctx, sp.WorkspaceID, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
 	return PublicationList{Enabled: s.publicURL != "" && on == "on", Publications: all}, err
 }
 
 func (s *Service) ListWorkspace(ctx context.Context, workspace int64) (WorkspacePublications, error) {
-	on, err := publicLinks(ctx, s.db, workspace)
-	if err != nil {
-		return WorkspacePublications{}, err
-	}
-	all, err := s.collect(ctx, `SELECT `+columns+` FROM publications
-		WHERE workspace_id = ? AND revoked_at IS NULL AND `+sharedLive+` ORDER BY id`, workspace)
+	on, all, err := s.list(ctx, workspace, liveRows+sharedLive+` ORDER BY id`)
 	return WorkspacePublications{PublicLinks: on, Publications: all}, err
 }

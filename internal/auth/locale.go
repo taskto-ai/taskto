@@ -88,17 +88,15 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			} else if !member || role != RoleAdmin {
 				return errNotAdmin
 			}
+			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links) WHERE id = ?`,
+				req.Locale, req.PublicLinks, m.WorkspaceID); err != nil {
+				return err
+			}
 			details := audit.Details{"fields": []string{}}
 			if req.Locale != nil {
-				if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = ? WHERE id = ?`, *req.Locale, m.WorkspaceID); err != nil {
-					return err
-				}
 				details = localeDetails(*req.Locale)
 			}
 			if req.PublicLinks != nil {
-				if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET public_links = ? WHERE id = ?`, *req.PublicLinks, m.WorkspaceID); err != nil {
-					return err
-				}
 				details["fields"] = append(details["fields"].([]string), "public_links")
 				details["enabled"] = *req.PublicLinks == "on"
 			}

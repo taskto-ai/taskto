@@ -43,11 +43,8 @@ func client(r *http.Request) string {
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {
 		addr = addr.WithZone("").Unmap()
-		if addr.Is6() {
-			prefix, _ := addr.Prefix(64)
-			return prefix.String()
-		}
-		return addr.String()
+		prefix, _ := addr.Prefix(min(addr.BitLen(), 64))
+		return prefix.Addr().String()
 	}
 	return host
 }
@@ -61,7 +58,7 @@ func tooManyReads(w http.ResponseWriter, wait time.Duration) {
 
 func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 	harden(w)
-	if ok, wait := s.reads.Take(client(r)); !ok {
+	if ok, wait := s.reads.Take("client:" + client(r)); !ok {
 		tooManyReads(w, wait)
 		return
 	}
@@ -70,7 +67,7 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteError(w, ErrNotFound)
 		return
 	}
-	if ok, wait := s.tokenReads.Take(s.hash(token)); !ok {
+	if ok, wait := s.reads.Take("token:" + s.hash(token)); !ok {
 		tooManyReads(w, wait)
 		return
 	}
@@ -93,51 +90,36 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) Page(ctx context.Context, token string) (page PublicPage, id int64, err error) {
-	if !validToken(token) {
-		return PublicPage{}, 0, ErrNotFound
-	}
 	var source access.Space
 	var subject string
+	var taken int64
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
-		var space, generation, workspace int64
-		var creator *int64
-		var publicLinks, accessMode string
-		row := tx.QueryRowContext(ctx, `
-			SELECT p.id, p.space_id, p.space_generation, p.workspace_id, p.created_by, p.kind, p.subject, p.title, p.access, w.public_links, n.content, n.taken_at
+		var space, creator int64
+		err := tx.QueryRowContext(ctx, `
+			SELECT p.id, p.space_id, p.created_by, p.kind, p.subject, p.title, n.content, n.taken_at, CAST(strftime('%s', n.taken_at) AS INTEGER)
 			FROM publications p
 			JOIN publication_snapshots n ON n.publication_id = p.id
 			JOIN workspaces w ON w.id = p.workspace_id
-			WHERE p.token_hash = ? AND p.revoked_at IS NULL`, s.hash(token))
-		switch err := row.Scan(&id, &space, &generation, &workspace, &creator, &page.Kind, &subject, &page.Title, &accessMode, &publicLinks, &page.Content, &page.UpdatedAt); {
-		case errors.Is(err, sql.ErrNoRows):
+			JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
+			WHERE p.token_hash = ? AND p.revoked_at IS NULL AND p.created_by IS NOT NULL AND (p.access != 'public' OR w.public_links = 'on')`, s.hash(token)).
+			Scan(&id, &space, &creator, &page.Kind, &subject, &page.Title, &page.Content, &page.UpdatedAt, &taken)
+		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
-		case err != nil:
+		} else if err != nil {
 			return err
 		}
-		if creator == nil || (accessMode == AccessPublic && publicLinks != "on") {
+		if source, err = snap.CheckTx(ctx, tx, creator, space); errors.Is(err, access.ErrNotFound) {
 			return ErrNotFound
 		}
-		sp, err := snap.CheckTx(ctx, tx, *creator, space)
-		switch {
-		case errors.Is(err, access.ErrNotFound):
-			return ErrNotFound
-		case err != nil:
-			return err
-		case sp.Generation != generation || sp.WorkspaceID != workspace || sp.ArchivedAt != nil:
-			return ErrNotFound
-		}
-		source = sp
-		return nil
+		return err
 	})
 	if err != nil {
 		return PublicPage{}, 0, err
 	}
-	there, err := s.docs.Exists(ctx, source, subject)
-	if errors.Is(err, access.ErrNotFound) || (err == nil && !there) {
-		return PublicPage{}, 0, ErrNotFound
-	}
-	if err != nil {
+	if gone, err := s.docs.RemovedSince(ctx, source, subject, taken); err != nil {
 		return PublicPage{}, 0, err
+	} else if gone {
+		return PublicPage{}, 0, ErrNotFound
 	}
 	return page, id, nil
 }

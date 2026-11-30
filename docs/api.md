@@ -1712,7 +1712,9 @@ the link. Anyone else, and a withdrawn publication, is `404 publication_not_foun
 Write access. Copies the document's current text into the snapshot under the same link and
 answers `204`; `403 publication_public_off`, `404 doc_not_found` (the document was removed or
 renamed: the old snapshot stays until the link is withdrawn), `404 publication_not_found` (also when
-the link was withdrawn while the document was read: no snapshot is written).
+the link was withdrawn while the document was read: no snapshot is written, and when the link has
+ended because its document was removed or moved after the copy was taken, even though another
+document has been written at that path since: an ended link is never brought back by an update).
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 

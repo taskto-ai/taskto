@@ -627,3 +627,44 @@ func TestChangeWithoutAuthorIsInvalid(t *testing.T) {
 	_, err := s.Put(ctx, writable(1), "a.md", []byte("x"), "", Author{}, "")
 	wantErr(t, err, ErrInvalid)
 }
+
+func TestRemovedSinceSeesAPathLeaveAndComeBack(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	put := func(name, content, base string) Result {
+		return must[Result](t)(s.Put(ctx, sp, name, []byte(content), base, alice, ""))
+	}
+	removed := func(name string, since int64) bool {
+		return must[bool](t)(s.RemovedSince(ctx, sp, name, since))
+	}
+	later := time.Now().Add(time.Hour).Unix()
+
+	if !removed("a.md", 0) {
+		t.Error("a path in a space with no history is not removed")
+	}
+	first := put("a.md", "one", "")
+	other := put("other.md", "x", "")
+	if removed("a.md", 0) {
+		t.Error("a path that was never removed is removed")
+	}
+	must[Result](t)(s.Delete(ctx, sp, "a.md", first.Doc.Version, alice, ""))
+	if !removed("a.md", 0) {
+		t.Error("a deleted path is not removed")
+	}
+	put("a.md", "one", "")
+	if !removed("a.md", 0) {
+		t.Error("a path deleted and written again, with the same text, is not removed since the start")
+	}
+	if removed("a.md", later) {
+		t.Error("a removal before the time asked about counts")
+	}
+	if removed("other.md", 0) {
+		t.Error("another path is removed")
+	}
+
+	moved := must[Result](t)(s.Move(ctx, sp, "other.md", "moved.md", other.Doc.Version, alice, ""))
+	must[Result](t)(s.Move(ctx, sp, "moved.md", "other.md", moved.Doc.Version, alice, ""))
+	if !removed("other.md", 0) {
+		t.Error("a path moved away and back is not removed")
+	}
+}

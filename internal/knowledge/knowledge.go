@@ -334,27 +334,39 @@ func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, 
 	return doc, err
 }
 
-func (s *Store) Exists(_ context.Context, sp access.Space, name string) (bool, error) {
+func (s *Store) RemovedSince(_ context.Context, sp access.Space, name string, since int64) (bool, error) {
 	if err := checkPath(name); err != nil {
 		return false, err
 	}
-	found := false
+	removed := true
 	err := s.read(sp, func(r *repo) error {
 		c, err := r.head()
 		if err != nil {
 			return err
 		}
-		e, err := r.entryAt(c, name)
-		found = err == nil && e.Mode != filemode.Dir
-		if errors.Is(err, ErrNotFound) {
-			return nil
+		cur, err := r.blobAt(c, name)
+		if err != nil {
+			return err
 		}
-		return err
+		removed = cur.IsZero()
+		for c != nil && !removed && c.Author.When.Unix() >= since {
+			parent, err := r.parent(c)
+			if err != nil {
+				return err
+			}
+			prev, err := r.blobAt(parent, name)
+			if err != nil {
+				return err
+			}
+			removed = cur.IsZero() && !prev.IsZero()
+			c, cur = parent, prev
+		}
+		return nil
 	})
-	if errors.Is(err, errNoRepo) {
+	if errors.Is(err, errNoRepo) || errors.Is(err, access.ErrNotFound) {
 		err = nil
 	}
-	return found, err
+	return removed, err
 }
 
 func (s *Store) Put(_ context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {

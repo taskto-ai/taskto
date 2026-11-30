@@ -18,9 +18,8 @@ const maxRequestBody = 4 * (MaxSubject + MaxTitle + 64)
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker, web http.Handler) {
 	const base = "/api/workspaces/{workspace}/spaces/{space}/publications"
-	read := func(h http.HandlerFunc) http.Handler { return spaces.RequireSpace(access.Read, h) }
 	write := func(h http.HandlerFunc) http.Handler { return spaces.RequireSpace(access.Write, h) }
-	mux.Handle("GET "+base, read(s.handleList))
+	mux.Handle("GET "+base, spaces.RequireSpace(access.Read, http.HandlerFunc(s.handleList)))
 	mux.Handle("POST "+base, write(s.handlePublish))
 	mux.Handle("GET "+base+"/{id}", write(s.handleDetail))
 	mux.Handle("POST "+base+"/{id}/update", write(s.handleUpdate))
@@ -65,11 +64,11 @@ func (s *Service) handleDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
-	done(w, r, s.Update(r.Context(), caller(r), spaceOf(r), publicationID(r)))
+	reply(w, r, http.StatusNoContent, nil, s.Update(r.Context(), caller(r), spaceOf(r), publicationID(r)))
 }
 
 func (s *Service) handleRevoke(w http.ResponseWriter, r *http.Request) {
-	done(w, r, s.Revoke(r.Context(), caller(r), spaceOf(r), publicationID(r)))
+	reply(w, r, http.StatusNoContent, nil, s.Revoke(r.Context(), caller(r), spaceOf(r), publicationID(r)))
 }
 
 func (s *Service) handleListWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -80,26 +79,19 @@ func (s *Service) handleListWorkspace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleRevokeAny(w http.ResponseWriter, r *http.Request) {
 	m, _ := auth.MembershipFrom(r.Context())
-	done(w, r, s.RevokeAny(r.Context(), caller(r), m.WorkspaceID, publicationID(r)))
-}
-
-func done(w http.ResponseWriter, r *http.Request, err error) {
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	reply(w, r, http.StatusNoContent, nil, s.RevokeAny(r.Context(), caller(r), m.WorkspaceID, publicationID(r)))
 }
 
 func reply(w http.ResponseWriter, r *http.Request, status int, v any, err error) {
-	if err != nil {
-		fail(w, r, err)
-		return
+	switch {
+	case err != nil:
+		knowledge.Fail(w, r, err)
+	case v == nil:
+		w.WriteHeader(status)
+	default:
+		writeJSON(w, status, v)
 	}
-	writeJSON(w, status, v)
 }
-
-func fail(w http.ResponseWriter, r *http.Request, err error) { knowledge.Fail(w, r, err) }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
