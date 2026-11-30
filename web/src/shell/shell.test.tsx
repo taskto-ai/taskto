@@ -7,7 +7,15 @@ import surface from '../../../internal/apps/testdata/expenses.surface.json'
 import { App } from '../App'
 import { api, type Me } from '../api'
 import { setPreferences } from '../i18n'
-import { type BeforeLeave, navigate, type Place, PlaceContext, setFocusedPlace, useBeforeLeave } from '../router'
+import {
+  type BeforeLeave,
+  focusedPlaceId,
+  navigate,
+  type Place,
+  PlaceContext,
+  setFocusedPlace,
+  useBeforeLeave,
+} from '../router'
 import { beginSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster, toast } from '../ui/Toast'
@@ -433,18 +441,28 @@ test('picking another workspace asks every place, the focused one once, and wait
   }
 })
 
+function madeWorkspace(id: number, name: string, base: { id: number; name: string; role: string }[] = me.workspaces) {
+  let made = false
+  const workspace = { id, name, role: 'admin' }
+  const body = () => ({ workspace, user: me.user, workspaces: [...base, workspace], can_create_workspace: true })
+  return {
+    post: () => {
+      made = true
+      return { status: 201, body: body() }
+    },
+    read: () => ({
+      body: { ...me, workspaces: made ? [...base, workspace] : base, can_create_workspace: true },
+    }),
+  }
+}
+
 test('a workspace made in the dialog is opened only once every place agrees to leave', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
-  const created = {
-    workspace: { id: 9, name: 'Side project', role: 'admin' },
-    user: me.user,
-    workspaces: [...me.workspaces, { id: 9, name: 'Side project', role: 'admin' }],
-    can_create_workspace: true,
-  }
+  const side = madeWorkspace(9, 'Side project')
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
-    'GET /api/me': { body: { ...me, can_create_workspace: true } },
-    'POST /api/workspaces': { status: 201, body: created },
+    'GET /api/me': side.read,
+    'POST /api/workspaces': side.post,
     'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
     ...pages,
   })
@@ -480,15 +498,28 @@ test('a workspace made in the dialog is opened only once every place agrees to l
 
 test('a drawer link whose move is refused (a draft kept) doesn’t take the focus from a later Escape', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
-  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  const layout = {
+    v: 1,
+    focus: 'g',
+    root: { group: 'g', active: 't', tabs: [{ id: 't', path: '/w/1/conversations' }] },
+  }
+  fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/desks/main': {
+      body: { id: 9, name: '', layout, version: 1, updated_at: '2026-01-01T00:00:00Z' },
+    },
+    ...pages,
+  })
   const ask = vi.fn<BeforeLeave>(() => {})
   render(
     <>
       <Shell me={me as unknown as Me} onLogout={() => {}} />
-      <Draft ask={ask} />
+      <PlacedDraft id="t" ask={ask} />
     </>,
   )
   const menuButton = await screen.findByRole('button', { name: 'Open the menu' })
+  await waitFor(() => expect(focusedPlaceId()).toBe('t'))
   fireEvent.click(menuButton)
   fireEvent.click(
     screen.getByRole('navigation', { name: 'Sections' }).querySelector('a[href="/w/1/boards"]') as Element,
@@ -913,16 +944,11 @@ test('Escape closes the account menu and gives focus back to its button; a press
 
 test('"New workspace" is offered only when the server lets the person, and switches to the one made', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
-  const created = {
-    workspace: { id: 9, name: 'Side project', role: 'admin' },
-    user: me.user,
-    workspaces: [...me.workspaces, { id: 9, name: 'Side project', role: 'admin' }],
-    can_create_workspace: true,
-  }
+  const side = madeWorkspace(9, 'Side project')
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
-    'GET /api/me': { body: { ...me, can_create_workspace: true } },
-    'POST /api/workspaces': { status: 201, body: created },
+    'GET /api/me': side.read,
+    'POST /api/workspaces': side.post,
     'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
     ...pages,
   })
@@ -983,9 +1009,10 @@ test('"New workspace" says why a server refused, and is not offered to those it 
 test('a workspace made after Cancel is said, with a way to open it, and the page stays; a failure after Cancel is not kept', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   const held: ((answer: { status: number; body: unknown }) => void)[] = []
+  const late = madeWorkspace(9, 'Late')
   fakeFetch({
     'GET /api/setup': { body: { needed: false } },
-    'GET /api/me': { body: { ...me, can_create_workspace: true } },
+    'GET /api/me': late.read,
     'POST /api/workspaces': () => new Promise((done) => held.push(done)),
     'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
     ...pages,
@@ -1011,17 +1038,7 @@ test('a workspace made after Cancel is said, with a way to open it, and the page
   fireEvent.click(within(again).getByRole('button', { name: 'Cancel' }))
 
   await create('Late')
-  await act(async () =>
-    held.shift()?.({
-      status: 201,
-      body: {
-        workspace: { id: 9, name: 'Late', role: 'admin' },
-        user: me.user,
-        workspaces: [...me.workspaces, { id: 9, name: 'Late', role: 'admin' }],
-        can_create_workspace: true,
-      },
-    }),
-  )
+  await act(async () => held.shift()?.(late.post()))
   expect(await screen.findByText('“Late” was created.')).toBeTruthy()
   expect(window.location.pathname).toBe('/w/1/conversations')
   const switcher = await openSwitcher()
@@ -1128,17 +1145,11 @@ test('a workspace made after the person logged out does not bring the shell back
 
 test('someone with no workspace is offered "New workspace" when the server lets them', async () => {
   window.history.replaceState(null, '', '/')
+  const mine = madeWorkspace(9, 'Mine', [])
   const calls = fakeFetch({
     'GET /api/setup': { body: { needed: false } },
-    'GET /api/me': { body: { user: me.user, workspaces: [], can_create_workspace: true } },
-    'POST /api/workspaces': {
-      status: 201,
-      body: {
-        workspace: { id: 9, name: 'Mine', role: 'admin' },
-        user: me.user,
-        workspaces: [{ id: 9, name: 'Mine', role: 'admin' }],
-      },
-    },
+    'GET /api/me': mine.read,
+    'POST /api/workspaces': mine.post,
     ...pages,
   })
   render(<App />)
@@ -1355,10 +1366,10 @@ test('a language picked while another is saved is still sent when the shell goes
   await act(() => setPreferences({ user: null }))
 })
 
-test('a workspace made while the shell is gone within the session still reaches the account, and opens nothing', async () => {
+test('a workspace made while the shell is gone reads and publishes nothing, and opens nothing', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   const held: ((answer: { status: number; body: unknown }) => void)[] = []
-  fakeFetch({
+  const calls = fakeFetch({
     'POST /api/workspaces': () => new Promise((done) => held.push(done)),
     ...pages,
   })
@@ -1369,9 +1380,8 @@ test('a workspace made while the shell is gone within the session still reaches 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   unmount()
   await act(async () => held.shift()?.(created(9, 'Late')))
-  expect(onMe).toHaveBeenCalledWith(
-    expect.objectContaining({ workspaces: expect.arrayContaining([expect.objectContaining({ id: 9 })]) }),
-  )
+  expect(onMe).not.toHaveBeenCalled()
+  expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/me')).toHaveLength(0)
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 

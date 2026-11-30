@@ -106,3 +106,22 @@ func TestCheckMemberTxDoesNotTakeAMembershipOfAnotherWorkspaceForTheSpacesOwn(t 
 		t.Fatalf("the former member still belongs to the workspace: %v, %v", seen, err)
 	}
 }
+
+func TestDisabledOnATransactionReadsTheTransactionsOwnWrites(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	tx, err := w.e.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if off, err := w.e.c.On(tx).Disabled(ctx, w.alice.id); err != nil || off {
+		t.Fatalf("Disabled before = %v, %v, want false", off, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ? WHERE id = ?`, time.Now().UTC().Format(time.RFC3339), w.alice.id); err != nil {
+		t.Fatal(err)
+	}
+	if off, err := w.e.c.On(tx).Disabled(ctx, w.alice.id); err != nil || !off {
+		t.Fatalf("Disabled inside the transaction that disabled the account = %v, %v, want true", off, err)
+	}
+}

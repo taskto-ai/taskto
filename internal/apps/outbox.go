@@ -60,6 +60,11 @@ func (s *Service) WithPlatform(p Platform) *Service {
 	return s
 }
 
+func (s *Service) WithSources(r datasource.Reader) *Service {
+	s.platform.Sources = r
+	return s
+}
+
 var (
 	ErrOperationReused = errors.New("that operation was used for a different request")
 	errEffectNotFailed = errors.New("only a failed effect can be retried")

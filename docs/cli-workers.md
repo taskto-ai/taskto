@@ -515,6 +515,18 @@ The UI shows what the command prints.
     fails, to be tried again, if it can't. So a boot whose counter is still the earlier one's never
     counts as registered, and a later rollback of the history and the copy to the earlier boot
     finds the counter ahead of them (authority lost);
+  - a census that reached the worker before a later boot's registration committed, and was not
+    registered itself (its write failed, or it still waited for the census lock), can never
+    become the latest boot, also after the worker restarts: the history entry that registers the
+    later boot, in the same whole write, names those boots as `barred`, the worker refuses them
+    as stale and the deletion fence never admits them. The list is covered by the history's sum
+    (a history that never barred a boot is written as before), each name must be a boot, once,
+    and not a registered one, it never forgets a bar: it holds 64 at most, and a registration
+    that would bar more is refused (`ErrTooManyBarredBoots`, answered `409` with the code
+    `too_many_barred_boots` on the worker's API, so that no barred boot can ever become the
+    latest) until an operator hands the worker over to the current server, which
+    takes no new bar, and an operator's handover to a barred boot lifts its bar. A failed census with no later boot registered since is not barred and
+    can be retried, also after a restart, since what would record it is the write that failed;
   - the history carries its count and the sha256 of its entries, and each entry must be a boot,
     once, with numbers in increasing order; the counter must be a number in range. If the history
     is lost, damaged or not whole, the counter is damaged, the counter is ahead of the

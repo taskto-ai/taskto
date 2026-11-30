@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/updatestatus"
@@ -88,6 +89,9 @@ func Roots() []Root {
 		root[desk.DeskSummary]("DeskSummary"),
 		root[desk.LayoutWrite]("DeskLayoutWrite"),
 		root[desk.DeskChanged]("DeskChanged"),
+		root[desk.NewDesk]("NewDesk"),
+		root[desk.DeskRename]("DeskRename"),
+		root[desk.DeskOrder]("DeskOrder"),
 
 		root[integrations.Integration]("Integration"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
@@ -96,6 +100,11 @@ func Roots() []Root {
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),
+
+		root[publish.PublicationCreated]("PublicationCreated"),
+		root[publish.PublicationList]("PublicationList"),
+		root[publish.WorkspacePublications]("WorkspacePublications"),
+		root[publish.PublicPage]("PublicPage"),
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),

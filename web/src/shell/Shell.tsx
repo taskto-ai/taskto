@@ -3,23 +3,25 @@ import type { Me, Workspace } from '../api'
 import { parseRunPath } from '../apps/route'
 import { Desk } from '../desk/Desk'
 import { setPreferences, useT } from '../i18n'
-import { useMediaQuery } from '../media'
+import { useMediaQuery, WIDE } from '../media'
 import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
-import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath } from '../router'
+import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Page as PageFrame } from '../ui/Page'
 import { Toaster } from '../ui/Toast'
 import { ErrorBoundary } from './ErrorBoundary'
+import type { StartWorkspace } from './NewWorkspace'
 import { NoWorkspace } from './NoWorkspace'
 import { MAIN_ID } from './nav'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { useRoleRefresh } from './useRoleRefresh'
 import './Shell.css'
 
 const StandaloneApp = lazy(() => import('../apps/StandaloneApp').then((m) => ({ default: m.StandaloneApp })))
@@ -45,15 +47,16 @@ function rememberWorkspace(id: number) {
 }
 
 export function Shell({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+  const publish = useRoleRefresh(me, onMe)
   return (
     <>
       <Toaster />
-      <ShellRoute me={me} onLogout={onLogout} onMe={onMe} />
+      <ShellRoute me={me} onLogout={onLogout} onMe={publish} />
     </>
   )
 }
 
-function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: StartWorkspace }) {
   const path = usePath()
   const opening = parseNotificationPath(path)
   const first = homeWorkspace(me)?.id ?? null
@@ -101,7 +104,7 @@ function Frame({
 }: {
   me: Me
   onLogout: () => void
-  onMe?: (me: Me) => void
+  onMe?: StartWorkspace
   special?: SpecialPage
 }) {
   const path = usePath()
@@ -125,13 +128,17 @@ function Frame({
   const sidebar = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const t = useT()
-  const wide = useMediaQuery('(min-width: 56.2501rem)')
-  const [deskMode, setDeskMode] = useState(wide)
+  const wide = useMediaQuery(WIDE)
+  const [wideDesk, setWideDesk] = useState(wide)
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const wideNow = useRef(wide)
   wideNow.current = wide
   useEffect(() => {
-    if (wide !== deskMode) beforeLeaving(() => setDeskMode(wideNow.current))
-  }, [wide, deskMode])
+    if (wide === wideDesk) return
+    const apply = () => setWideDesk(wideNow.current)
+    beforeLeaving(apply)
+    return whenNoGuards(apply)
+  }, [wide, wideDesk])
 
   const target = route && !special ? routePath(route) : null
   useEffect(() => {
@@ -194,13 +201,19 @@ function Frame({
   if (!route) return special ? special.page : <NoWorkspace me={me} onLogout={onLogout} onMe={onMe} />
 
   const workspace = me.workspaces.find((w) => w.id === route.workspace) ?? me.workspaces[0]
-  const desk = deskMode && !special
+  const desk = !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
       <Button className="ui-shell-skip" onClick={() => main.current?.focus()}>
         {t('shell.skipToContent')}
       </Button>
-      <PhoneBar drawer={drawer} onToggle={() => setDrawer((d) => !d)} menuButton={menuButton} t={t} />
+      <PhoneBar
+        drawer={drawer}
+        onToggle={() => setDrawer((d) => !d)}
+        menuButton={menuButton}
+        t={t}
+        trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" />}
+      />
       <Sidebar
         me={me}
         workspace={workspace}
@@ -224,7 +237,14 @@ function Frame({
           {special ? (
             special.page
           ) : desk && target ? (
-            <Desk me={me} workspace={workspace} path={target} failed={<PageFailed />} />
+            <Desk
+              me={me}
+              workspace={workspace}
+              path={target}
+              failed={<PageFailed />}
+              narrow={!wideDesk}
+              barSlot={barSlot}
+            />
           ) : (
             <SectionPage route={route} me={me} workspace={workspace} />
           )}

@@ -277,21 +277,35 @@ type bootEntry struct {
 }
 
 type bootLog struct {
-	Boots []bootEntry `json:"boots"`
-	Count int         `json:"count"`
-	Sum   string      `json:"sum"`
+	Boots  []bootEntry `json:"boots"`
+	Count  int         `json:"count"`
+	Sum    string      `json:"sum"`
+	Barred []string    `json:"barred,omitempty"`
 }
 
-func historySum(boots []bootEntry) string {
-	b, _ := json.Marshal(boots)
+const maxBarred = 64
+
+var ErrTooManyBarredBoots = errors.New("cliworker: this volume already bars as many boots as it keeps, and the registration would bar more: an operator hands the worker over to the current server (taskto cli-worker trust-server, docs/cli-workers.md)")
+
+func historySum(boots []bootEntry, barred []string) string {
+	var b []byte
+	if len(barred) == 0 {
+		b, _ = json.Marshal(boots)
+	} else {
+		b, _ = json.Marshal(struct {
+			Boots  []bootEntry `json:"boots"`
+			Barred []string    `json:"barred"`
+		}{boots, barred})
+	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
 
 type bootState struct {
-	boots []bootEntry
-	seq   int64
-	lost  string
+	boots  []bootEntry
+	barred []string
+	seq    int64
+	lost   string
 }
 
 func readBootState(w *Worker) (bootState, error) {
@@ -344,7 +358,7 @@ func readBootState(w *Worker) (bootState, error) {
 		st.lost = cmp.Or(st.lost, damaged)
 		return st, nil
 	}
-	st.boots = l.Boots
+	st.boots, st.barred = l.Boots, l.Barred
 	last := l.Boots[len(l.Boots)-1]
 	st.seq = max(st.seq, last.Seq)
 	if seqValid && seq > last.Seq {
@@ -369,7 +383,7 @@ func decodeHistory(b []byte) (bootLog, string) {
 		return l, "its history of boots (.worker/boots.json) is damaged: " + err.Error()
 	case len(l.Boots) == 0:
 		return l, "its history of boots (.worker/boots.json) is empty"
-	case l.Count != len(l.Boots) || l.Sum != historySum(l.Boots):
+	case l.Count != len(l.Boots) || l.Sum != historySum(l.Boots, l.Barred):
 		return l, "its history of boots (.worker/boots.json) isn't whole: its count or its sum doesn't match its boots"
 	}
 	seen := map[string]bool{}
@@ -383,6 +397,16 @@ func decodeHistory(b []byte) (bootLog, string) {
 			return l, "its history of boots (.worker/boots.json) isn't in order"
 		}
 		seen[e.Boot] = true
+	}
+	if len(l.Barred) > maxBarred {
+		return l, "its history of boots (.worker/boots.json) bars more boots than it ever keeps"
+	}
+	barred := map[string]bool{}
+	for _, b := range l.Barred {
+		if !cliowner.IsIdentity(b) || barred[b] || seen[b] {
+			return l, "its history of boots (.worker/boots.json) has a barred boot that isn't one, is there twice or is also registered"
+		}
+		barred[b] = true
 	}
 	return l, ""
 }
@@ -413,7 +437,7 @@ func (w *Worker) loadBoots() error {
 	if err != nil {
 		return err
 	}
-	w.boots, w.bootSeq = st.boots, st.seq
+	w.boots, w.bootSeq, w.barred = st.boots, st.seq, st.barred
 	if st.lost != "" && w.cfg.OneServer {
 		slog.Warn("cliworker: the history of server boots was lost: the next census sets it again (one server only)", "why", st.lost)
 		if err := os.Remove(w.authorityLostFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -545,13 +569,13 @@ func (w *Worker) registerCensus(c Census, n int64) (int64, error) {
 			return 0, ErrStaleBoot
 		}
 	}
-	if n <= w.bootSeq {
+	if n <= w.bootSeq || slices.Contains(w.barred, c.Boot) {
 		return 0, ErrStaleBoot
 	}
 	if !validSeq(n) {
 		return 0, errors.New("cliworker: no boot number is left")
 	}
-	if err := w.register(c.Boot, n); err != nil {
+	if err := w.register(c.Boot, n, w.earlierUnregistered(c.Boot, n)); err != nil {
 		if r, ok := w.reserved[c.Boot]; ok {
 			r.failed = true
 			w.reserved[c.Boot] = r
@@ -565,17 +589,33 @@ func (w *Worker) registered(boot string) bool {
 	return slices.ContainsFunc(w.boots, func(e bootEntry) bool { return e.Boot == boot })
 }
 
-func (w *Worker) register(boot string, seq int64) error {
+func (w *Worker) earlierUnregistered(boot string, n int64) []string {
+	var earlier []string
+	for b, r := range w.reserved {
+		if b != boot && r.seq < n && !w.registered(b) {
+			earlier = append(earlier, b)
+		}
+	}
+	slices.SortFunc(earlier, func(a, b string) int { return cmp.Compare(w.reserved[a].seq, w.reserved[b].seq) })
+	return earlier
+}
+
+func (w *Worker) register(boot string, seq int64, barring []string) error {
 	latest := bootEntry{Boot: boot, Seq: seq}
 	boots := append(append([]bootEntry(nil), w.boots...), latest)
-	b, err := json.Marshal(bootLog{Boots: boots, Count: len(boots), Sum: historySum(boots)})
+	barred := slices.DeleteFunc(slices.Clone(w.barred), func(b string) bool { return b == boot || slices.Contains(barring, b) })
+	barred = append(barred, slices.DeleteFunc(slices.Clone(barring), func(b string) bool { return b == boot })...)
+	if len(barred) > maxBarred {
+		return ErrTooManyBarredBoots
+	}
+	b, err := json.Marshal(bootLog{Boots: boots, Count: len(boots), Sum: historySum(boots, barred), Barred: barred})
 	if err != nil {
 		return err
 	}
 	if err := writeDurably(w.stateDir(), w.bootsFile(), b); err != nil {
 		return err
 	}
-	w.boots, w.bootSeq = boots, seq
+	w.boots, w.bootSeq, w.barred = boots, seq, barred
 	if err := writeDurably(w.stateDir(), w.bootSeqFile(), []byte(strconv.FormatInt(seq, 10)+"\n")); err != nil {
 		return err
 	}
@@ -657,7 +697,7 @@ func TrustServer(layout Layout, boot, installation string) error {
 	if err != nil {
 		return err
 	}
-	w.boots, w.bootSeq = st.boots, st.seq
+	w.boots, w.bootSeq, w.barred = st.boots, st.seq, st.barred
 	if n := len(w.boots); n > 0 {
 		w.bootSeq = max(w.bootSeq, w.boots[n-1].Seq)
 	}
@@ -666,7 +706,7 @@ func TrustServer(layout Layout, boot, installation string) error {
 	}
 	w.boots = slices.DeleteFunc(w.boots, func(e bootEntry) bool { return e.Boot == boot })
 	w.bootsMu.Lock()
-	err = w.register(boot, w.bootSeq+1)
+	err = w.register(boot, w.bootSeq+1, nil)
 	w.bootsMu.Unlock()
 	if err != nil {
 		return err

@@ -63,7 +63,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `sso_login_failed` | a refused single sign-on login | | | `provider`, `reason` |
 | `sso_identity_linked` | an identity is linked to an account | | user | `provider`, `created_account` |
 | `workspace_created` | a person creates a workspace (`POST /api/workspaces`) | the new one (in its own log, not the first workspace's) | workspace | `allowed_by` (`admins` or `anyone`: the setting that let them) |
-| `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields`, `locale` |
+| `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields` (`locale`, `public_links`), `locale`; `enabled` (public links on or off) |
 | `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role` |
 | `invite_emailed` | an admin had an invite's link emailed to its address, and the SMTP server took the message (the invite itself is `invite_created`) | the invite's | invite | |
 | `invite_accepted` | an invite is used, by a new account or an existing one | the invite's | invite | `role`, `already_member` |
@@ -88,6 +88,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `search_embeddings_changed` | the workspace's embeddings model is set or turned off, or its account is removed | the workspace | workspace | `enabled`, `account`; `cascade` when the account's removal turned it off |
 | `search_consent_changed` | a space is consented to, or withdrawn from, the embeddings endpoint, or its consent goes with the account | the space's | space | `enabled`; `cascade` |
 | `dictation_settings_changed` | an admin saves the workspace's dictation settings | the workspace | workspace | `engine`, `language`, `base_host`, `api_key_changed`, `api_key_set`, `notice_confirmed` |
+| `speech_settings_changed` | an admin saves the workspace's spoken-reply settings | the workspace | workspace | `engine`, `base_host`, `api_key_changed`, `api_key_set` |
 | `integration_created` | an admin connects an integration | the integration's | integration | `provider`, `kind`, `mode`; `api_key_set`, `webhook_secret_set` for a payments provider, `client_secret_set` for an OAuth client |
 | `integration_updated` | an admin changes an integration's display name, settings, ceiling, currencies or secrets (a request that changes nothing records nothing; a secret that is sent counts as changed, even if it is the one already stored) | the integration's | integration | `provider`, `mode`, `fields`; `api_key_changed`, `webhook_secret_changed` for a payments provider, `client_secret_changed` for an OAuth client |
 | `integration_disabled`, `integration_enabled` | an admin switches an integration off or on | the integration's | integration | `provider` |
@@ -105,6 +106,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `app_data_source_rejected` | an admin turns a request down | the workspace | app data source approval | `kind`, `app_id` |
 | `app_data_source_revoked` | an admin withdraws an approval | the workspace | app data source approval | `kind`, `app_id` |
 | `skill_created`, `skill_updated`, `skill_removed` | a skill of a shared space or of the workspace is made, changed or removed ([skills](skills.md)): they change what the agent is told for other people. A person's own skills, which change nobody else's access, record nothing | the skill's | skill | `scope` (`space` or `workspace`), `space_id` (a space's), `name`; `fields` on an update (`name`, `title`, `description`, `body`, `enabled`: which changed, never the text) |
+| `publication_created`, `publication_updated`, `publication_revoked` | a document is published to a link, its snapshot taken again, or the link withdrawn, by a writer of the space or an admin ([publishing](publishing.md)): they make text readable outside the workspace, or stop that | the publication's | publication | `kind` (`document`), `access` (`public`), `space_id`; never the title, the document's name or the link |
 
 The names a person gives things (a token's, a space's, a shared account's label, an integration's name, a model's) are
 not recorded: they are free text, and people paste secrets into such boxes. The one exception is a skill's `name`, the

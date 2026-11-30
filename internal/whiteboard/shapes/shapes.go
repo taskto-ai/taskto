@@ -57,6 +57,10 @@ type Op struct {
 	To    string                     `json:"to,omitempty"`
 }
 
+func ColorAt(n uint32) string { return colors[int(n)%len(colors)] }
+
+func WithinCanvas(v float64) bool { return !math.IsNaN(v) && math.Abs(v) <= maxCoord }
+
 func IsPath(name string) bool { return strings.HasSuffix(strings.ToLower(name), Suffix) }
 
 func invalid(format string, args ...any) error {

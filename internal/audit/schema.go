@@ -80,7 +80,7 @@ var (
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files")
-	dataSourceKinds      = oneOf("storage_usage")
+	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
 	skillScopes          = oneOf("space", "workspace")
@@ -110,7 +110,7 @@ var schemas = map[string]map[string]kind{
 	SSOIdentityLinked: {"provider": tag, "created_account": boolean},
 
 	WorkspaceCreated:  {"allowed_by": oneOf("admins", "anyone")},
-	WorkspaceUpdated:  {"fields": someOf("locale"), "locale": tag},
+	WorkspaceUpdated:  {"fields": someOf("locale", "public_links"), "locale": tag, "enabled": boolean},
 	InviteCreated:     {"email": email, "role": roles},
 	InviteRevoked:     {"email": email, "role": roles},
 	InviteEmailed:     {},
@@ -165,6 +165,7 @@ var schemas = map[string]map[string]kind{
 		"engine": tag, "language": tag, "base_host": host, "api_key_changed": boolean, "api_key_set": boolean,
 		"notice_confirmed": boolean,
 	},
+	SpeechSettingsChanged: {"engine": tag, "base_host": host, "api_key_changed": boolean, "api_key_set": boolean},
 
 	IntegrationCreated: {
 		"provider": integrationProviders, "kind": integrationKinds, "mode": integrationModes,
@@ -199,4 +200,14 @@ var schemas = map[string]map[string]kind{
 	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
+
+	PublicationCreated: publicationDetails,
+	PublicationUpdated: publicationDetails,
+	PublicationRevoked: publicationDetails,
+}
+
+var publicationDetails = map[string]kind{
+	"kind":     oneOf("document", "app_form"),
+	"access":   oneOf("public", "password", "team"),
+	"space_id": number,
 }

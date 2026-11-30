@@ -115,10 +115,10 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
   }
 }
 
-export function truncateWalAt(path: string, timeoutMs: number): void {
+export function truncateWalAt(path: string, timeoutMs: number, hooks?: TruncateHooks): void {
   const db = new DatabaseSync(path, { timeout: timeoutMs })
   try {
-    truncateWalWithin(db, timeoutMs)
+    truncateWalWithin(db, timeoutMs, hooks)
   } finally {
     db.close()
   }
@@ -138,7 +138,7 @@ const SWEEP = CHUNK
 
 export const SLICE_STEPS = 64
 
-const SLICE_MS = 20
+export const SLICE_MS = 20
 
 export const SLICE_PAGES = 512
 
@@ -160,6 +160,7 @@ export type PurgeHooks = {
   slice?: (ms: number, timing: SliceTiming) => void
   final?: (ms: number, work: FinalWork) => void
   truncate?: (ms: number) => void
+  now?: () => number
 }
 
 const NO_ROOM = -1
@@ -259,10 +260,12 @@ export function purgeRecords(path: string, root: number, timeoutMs: number, hook
     const pageSize = Number((db.prepare('PRAGMA page_size').get() as { page_size: number | bigint }).page_size)
     const budget = new PageBudget(freePages, pageSize)
     const step = sweepStep(db, root, budget)
+    const tick = hooks?.now ?? (() => performance.now())
     for (let more = true; more; ) {
       const began = performance.now()
       db.exec('BEGIN IMMEDIATE')
       const locked = performance.now()
+      const opened = tick()
       let worked = locked
       let freed = 0
       let longestStep = 0
@@ -271,7 +274,7 @@ export function purgeRecords(path: string, root: number, timeoutMs: number, hook
       let mostChanged = 0
       try {
         budget.begin()
-        while (steps < SLICE_STEPS && performance.now() - locked < SLICE_MS) {
+        while (steps < SLICE_STEPS && tick() - opened < SLICE_MS) {
           const t0 = performance.now()
           const c0 = changes()
           const n = step()

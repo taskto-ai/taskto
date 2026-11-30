@@ -1,7 +1,7 @@
 # Data sources
 
-An app can show data that is not its own records: first the viewer's storage use and quota, later
-other usage and monitors. Like the [integrations](integrations.md), the app only **declares** a
+An app can show data that is not its own records: the viewer's storage use and quota, their own
+recent conversations with the agent, later other usage and monitors. Like the [integrations](integrations.md), the app only **declares** a
 slot of a **kind** and which of the kind's values it reads; a workspace admin approves exactly that,
 by hash, before the app can be published.
 
@@ -45,3 +45,53 @@ Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
 `quota_bytes` (`0` for no quota), `used_mb` and `quota_mb` (rounded to a tenth, for a screen to show
 with its number format) and `used_percent` (not present without a quota). A person with no private
 space in the workspace has no values.
+
+## Conversations
+
+`conversations` reads the viewer's own conversations with the agent in the workspace, by the same
+rules as the conversations list: the viewer must own them, still be a member of the workspace and not
+be disabled. A conversation shared with the viewer by someone else is never in it, and there is no
+value that holds a message, a model, who it is shared with or its CLI permissions.
+
+- `recent`: a list of the 20 most recently updated conversations that are not archived, newest
+  first, each `{"id", "title", "updated_at", "created_at"}` (`id` a number, the others text; the
+  times are UTC timestamps as the conversations API gives them). A title is text the person wrote:
+  it is only ever shown as text.
+- `count_open` and `count_archived`: how many conversations the viewer has, not archived and
+  archived.
+- `by_day`: a series, in the shape of the declared chart series (`x` and `series`), of the
+  conversations created per UTC day over the last 30 days up to today (archived ones included), one
+  line with no label.
+
+A Table binds the list with `"items": {"path": "/_sources/<slot>/recent"}`. Its `columns` and `sort`
+name fields of that list, not of the app's collection, a column is not typed by a field of the app's
+records that has the same name, and the slot must declare that it reads `recent`. The rows are not
+records, so the Table takes no `open`. A Chart binds `/_sources/<slot>/by_day`.
+
+Only the values a slot reads are asked of the conversations, and they are read again each time they
+are released: nothing is kept between two requests.
+
+## AI usage
+
+`ai_usage` (scope `viewer`) is the viewer's own use of the agent and of their CLI accounts in the workspace the app is in. Its values:
+
+- `tokens_by_day`, a series (`x` has one point per day, `series` the two lines `input` and `output`,
+  each line a number per day, `0` for a day with no turns): the last 30 **UTC** days ending today, from
+  the daily token counts the server keeps for each person and workspace. The lines' labels are their keys, for the screen to translate.
+- `tokens_today` and `tokens_30_days`, the input and output tokens added up for the same days.
+- `limit_5h_percent` and `limit_week_percent`, the highest share used, in tenths of a percent, of the
+  5-hour windows and of the weekly windows (every `seven_day…` window, or one of 10080 minutes) among
+  the viewer's own connected CLI accounts. A percent is clamped to 0 to 100 before it is rounded, and
+  one that is not a number is not counted. A window whose reset time has
+  passed is not counted, since its percent is no longer true, and a window with no percent counts as
+  full only when the CLI said it was rejected. A value is absent when there is no such window.
+  The workspace's shared accounts are **not** in these values: their rate limits are API quotas, not
+  plan windows, and are left out. A viewer's own CLI accounts are not tied to one workspace, so
+  these three values are given only to a browser session: a request made with an access token gets
+  the token counts and none of them, from every route that releases the values.
+- `limit_resets_at`, an RFC 3339 time (UTC): the earliest reset among the windows counted at 80 % or
+  more; absent when there is none.
+
+It never shows another person's numbers, an account's label, its name, or any text a provider sent
+with a limit (`detail`): the reader is given numbers only. Money is out of scope. Days are cut at
+midnight UTC, not in the viewer's time zone.

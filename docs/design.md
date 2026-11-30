@@ -525,6 +525,30 @@ foot, Settings and the account (avatar, name and email), whose menu has the them
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
+The role a page offers controls by is the one in the shell's workspace list, read at sign-in. The
+server's 403 stays the only guard; the shell only keeps what it offers in step with it. When `api()`
+gets a 403 for a change (not a read) to a workspace-level route, one outside a space, it announces it
+as the `taskto:workspace-refused` event, and the shell (`useRoleRefresh`, once, not per page) reads
+`/api/me` again and takes the answer, so a person demoted while an admin tab is open loses its
+controls and the admin-only tabs. It reads only when the shell shows the person as an admin of that
+workspace, as the account the shell shows (`forAccount`), and takes the answer only if it is for the
+same login (the answer's session and the browser's shared login both match the ones the shell holds),
+the same session, and the shell is still there. A refusal in another workspace that arrives while a
+read is in flight is read after it, one more read for each such workspace, and refusals the read
+already covers add none; that follow-up never starts once the login or session that queued it has
+been replaced, and is skipped for a workspace the first answer already shows as a member's. The hook
+is also the only place that publishes a snapshot of the person to the shell: reads run one at a time,
+so the newest started is the newest taken. The new-workspace dialog publishes nothing and takes nothing
+from the creation's reply but the new workspace's id and name; once the server has answered, it asks
+the hook for one fresh read, started after the answer (after the read already in flight, if one is,
+which may have read before the workspace was committed), and moves to the new workspace only when
+that read shows it and the login that started the creation is still the browser's. When the login was
+replaced or the shell is gone it does nothing at all. When the read succeeds but does not show the
+workspace, it says the workspace was made, closes the dialog and offers to open it. Once the server has
+answered the creation, the dialog never sends it again: when the read fails it closes at once with the
+plain notice that the workspace was made, with no Open action, leaves the person where they are and
+leaves the roles to the shell's next read, so a second click cannot make a second workspace.
+
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:
 
@@ -609,8 +633,9 @@ apps" shows the list. A run address of an app that isn't downloaded says so abov
 
 On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/`): one or more
 panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
-the single page as before; a screen that crosses the breakpoint asks every page's leave guard
-before the shell changes between the two, and keeps what it shows while a page holds unsaved work. The layout is the person's own, saved per workspace through
+one page at a time (see "Phone and tablet" below); a screen that crosses the breakpoint asks every
+page's leave guard before the shell changes between the two, and keeps what it shows while a page
+holds unsaved work; the change is made, without asking again, as soon as no page holds any. The layout is the person's own, saved per workspace through
 the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
 
 - **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow
@@ -631,8 +656,11 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   address, so Back walks addresses, not focus; focus that lands in a dialog of a pane, such as a
   guard's own question, is not a focus of the pane. A page in the focused pane navigates through the
   router, so the leave guards ask; a page in another pane asks its own place's guard first, and so
-  does closing a tab; replacing a pane's active page (another tab, a new tab) asks that page's guard,
-  and splitting or closing a whole pane, which remounts the pages around it, asks every place's.
+  does closing a tab, and closing a whole pane asks only the page it closes; replacing a pane's
+  active page (another tab, a new tab) asks that page's guard. Splitting, to the side or below, asks
+  nobody: the panes are drawn from one flat list keyed by the pane's id, each placed by its
+  rectangle (`placements`, from the sizes of the splits above it) and not inside a wrapper per
+  split, so a split or a collapse never remounts a page that stays and a draft in it is kept.
   Only the active tab of each pane is mounted.
 - **Saving.** `useDesk` draws no page until the desk has arrived (or failed to, when the address is
   shown as one pane), so no page of the desk is ever replaced by the saved layout. It saves 800 ms
@@ -643,14 +671,39 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   `keepalive` request, one version ahead of one still in flight; if that reaches the server first
   and is refused, it is sent again after the other. A refused save is said and sent again with the
   next change, never in a loop. When another browser saved first, its version is kept, and its
-  layout is adopted only after every page's guard agrees; nothing is sent over it until then
-  (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
+  layout is adopted only after every page's guard agrees, or, if a page kept its work, as soon as
+  no page holds any (`whenNoGuards` in the router), without asking again; nothing is sent over it
+  until then (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
   empty is adopted as one pane. Every reply is for the workspace and session its request was made
   in and is ignored after either changed, except that closing the desk of a workspace (a switch)
   sends its last change to that workspace and nothing to the new one.
-- **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
-  on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
-  widening their column; six panes fit the narrowest wide screen.
+- **Room.** A pane is never narrower than its strip needs (one tab with its close button, 44 px each
+  on a touch screen, and the strip's padding: the cell's `min-inline-size`), by the strip wrapping
+  its three buttons below the tabs and the panes' contents not widening their column. The panes sit
+  in one CSS grid (`gridOf`: its tracks are the edges of every split, the columns
+  `minmax(min-content, <share>fr)`), which keeps a pane's room as nested splits did; six panes fit
+  the narrowest wide screen.
+- **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
+  again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
+  pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").
+  On a phone the button is in the phone bar at the inline end (the bar's `trailing` slot, filled
+  by a portal); on a tablet it is in a slim bar at the top of the main area. It opens a drawer
+  from the inline end that lists every tab, grouped under "Pane 1", "Pane 2" in reading order,
+  each with its section's icon, a close button (only on a tab whose pane has another, so a pane is
+  never emptied and closed here: the narrow desk never changes the splits or their sizes) and the
+  shown one marked `aria-current`. Choosing a tab, or closing the shown one, shuts the drawer
+  first and then asks the shown page's guard, because a guard's question is drawn inside its page,
+  and the page is `inert` while the drawer is open; closing a tab that isn't shown asks nothing,
+  since its page isn't mounted. The drawer is a modal dialog (`Drawer`'s `modal`: `role="dialog"`,
+  `aria-modal`, and every other child of `<body>` inert while it is open, the app bar too, so Tab
+  and Shift+Tab never reach a covered control). It shuts at once when the screen turns wide, before the
+  breakpoint's leave guard asks. Focus goes back to the Tabs button when the drawer
+  closes. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
+  of the tablet's `max-width: 56.25rem`: a `min-width: 56.2501rem` would match at 900px in Chromium,
+  which rounds lengths to 1/64 px. Only
+  `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
+  were. The pages are not kept mounted across the breakpoint: the guard's question is what
+  protects unsaved work there.
 - **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
   among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
   by drag and drop come after this first part.

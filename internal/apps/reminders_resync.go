@@ -216,8 +216,14 @@ func (s *Service) resyncBatch(ctx context.Context, tx *sql.Tx, from int64) (resy
 		rows int
 	)
 	if app != 0 {
-		if last, rows, err = s.syncAppRows(ctx, tx, app, forUser, rowAfter, resyncBatchRows); err != nil {
+		var sc *reminderScope
+		if sc, last, rows, err = s.syncAppRows(ctx, tx, app, forUser, rowAfter, resyncBatchRows); err != nil {
 			return step, err
+		}
+		if sc != nil {
+			if err = s.waitForCatchUp(ctx, tx, sc); err != nil {
+				return step, err
+			}
 		}
 	}
 	switch {

@@ -71,8 +71,8 @@ func TestAFreshCLISessionStartsWithTheIndex(t *testing.T) {
 	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex, cliworker.Grok} {
 		t.Run(string(cli), func(t *testing.T) {
 			e := newToolsEnv(t)
-			e.owner.connect(cli)
 			e.withSkills(map[int64]string{e.owner.id: indexOne})
+			e.owner.connect(cli)
 			conv := e.conversation(e.owner)
 			e.turn(conv, turnBody{Turn: "t1", CLI: string(cli), Model: "default", Prompt: "write the quote"})
 			prompts := e.prompts(e.owner, cli)
@@ -87,8 +87,8 @@ func TestAResumedSessionIsToldAgainOnlyWhenTheIndexChanged(t *testing.T) {
 	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
 		t.Run(string(cli), func(t *testing.T) {
 			e := newToolsEnv(t)
-			e.owner.connect(cli)
 			src, _ := e.withSkills(map[int64]string{e.owner.id: indexOne})
+			e.owner.connect(cli)
 			conv := e.conversation(e.owner)
 			turn := func(id, prompt string) {
 				e.turn(conv, turnBody{Turn: id, CLI: string(cli), Model: "default", Prompt: prompt})
@@ -128,9 +128,9 @@ func TestAResumedSessionIsToldAgainOnlyWhenTheIndexChanged(t *testing.T) {
 
 func TestEachCLITurnCarriesOnlyItsOwnersIndex(t *testing.T) {
 	e := newToolsEnv(t)
+	src, _ := e.withSkills(map[int64]string{e.owner.id: "- owner-only (yours): O. D.\n", e.other.id: "- other-only (yours): O. D.\n"})
 	e.owner.connect(cliworker.Claude)
 	e.other.connect(cliworker.Claude)
-	src, _ := e.withSkills(map[int64]string{e.owner.id: "- owner-only (yours): O. D.\n", e.other.id: "- other-only (yours): O. D.\n"})
 	e.turn(e.conversation(e.owner), turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})
 	e.turn(e.conversation(e.other), turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})
 
@@ -148,8 +148,8 @@ func TestEachCLITurnCarriesOnlyItsOwnersIndex(t *testing.T) {
 
 func TestATurnWithoutTaskToToolsIsNotToldOfSkillsItCannotRead(t *testing.T) {
 	e := newTurnEnv(t)
-	e.owner.connect(cliworker.Claude)
 	src, _ := e.withSkills(map[int64]string{e.owner.id: indexOne})
+	e.owner.connect(cliworker.Claude)
 	e.turn(e.conversation(e.owner), turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "write the quote"})
 	if got := e.prompts(e.owner, cliworker.Claude); len(got) != 1 || got[0] != "write the quote" || len(src.asked) != 0 {
 		t.Fatalf("prompts = %q, asked %v", got, src.asked)
@@ -158,8 +158,8 @@ func TestATurnWithoutTaskToToolsIsNotToldOfSkillsItCannotRead(t *testing.T) {
 
 func TestTheIndexNeverReachesACLIsEnvironmentOrArguments(t *testing.T) {
 	e := newToolsEnv(t)
-	e.owner.connect(cliworker.Claude)
 	e.withSkills(map[int64]string{e.owner.id: indexOne})
+	e.owner.connect(cliworker.Claude)
 	e.turn(e.conversation(e.owner), turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hi"})
 	calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude))
 	if len(calls) != 1 {
@@ -174,8 +174,8 @@ func TestTheIndexNeverReachesACLIsEnvironmentOrArguments(t *testing.T) {
 
 func TestAResumedTurnThatFallsBackToAFreshSessionStillHasTheIndex(t *testing.T) {
 	e := newToolsEnv(t)
-	e.owner.connect(cliworker.Claude)
 	_, spy := e.withSkills(map[int64]string{e.owner.id: indexOne})
+	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
 	e.turn(conv, turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "second"})
@@ -192,8 +192,8 @@ func TestAResumedTurnThatFallsBackToAFreshSessionStillHasTheIndex(t *testing.T) 
 
 func TestAnIndexIsNotMarkedToldWhenTheWorkerRefusesTheTurn(t *testing.T) {
 	e := newToolsEnv(t)
-	e.owner.connect(cliworker.Claude)
 	e.withSkills(map[int64]string{e.owner.id: indexOne})
+	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
 	e.svc.skillIndex = func(context.Context, int64, int64) string { return indexTwo }
@@ -212,8 +212,8 @@ func TestAnIndexIsNotMarkedToldWhenTheWorkerRefusesTheTurn(t *testing.T) {
 
 func TestAHandedOffSessionOnAnotherAccountIsToldTheIndex(t *testing.T) {
 	e := newToolsEnv(t)
-	e.owner.connect(cliworker.Grok)
 	e.withSkills(map[int64]string{e.owner.id: indexOne})
+	e.owner.connect(cliworker.Grok)
 	history := []historyEntry{{Role: "user", Text: "remember zup"}, {Role: "assistant", Text: "ok: zup"}}
 	e.turn(e.conversation(e.owner), turnBody{Turn: "t1", CLI: "grok", Model: "default", Prompt: "what was it?", History: history})
 	got := e.prompts(e.owner, cliworker.Grok)
@@ -224,8 +224,8 @@ func TestAHandedOffSessionOnAnotherAccountIsToldTheIndex(t *testing.T) {
 
 func TestAVeryLongPromptStillStartsWithTheIndex(t *testing.T) {
 	e := newToolsEnv(t)
-	e.owner.connect(cliworker.Claude)
 	_, spy := e.withSkills(map[int64]string{e.owner.id: indexTwo})
+	e.owner.connect(cliworker.Claude)
 	long := strings.Repeat("x", 100<<10) + "the end"
 	e.turn(e.conversation(e.owner), turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: long})
 	spy.mu.Lock()
@@ -255,8 +255,8 @@ func (m *mutedTurn) Wait(_ context.Context, after int) ([]cliworker.Event, bool,
 
 func TestAResumedSessionIsToldAgainWhenItNeverReportedItself(t *testing.T) {
 	e := newToolsEnv(t)
-	e.owner.connect(cliworker.Claude)
 	e.withSkills(map[int64]string{e.owner.id: indexOne})
+	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
 	e.svc.skillIndex = func(context.Context, int64, int64) string { return indexTwo }

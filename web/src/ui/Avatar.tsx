@@ -1,4 +1,4 @@
-import { hueClass, labelHue } from './Label'
+import { hueClass, type LabelHue, labelHue } from './Label'
 import './Avatar.css'
 import './Label.css'
 
@@ -9,6 +9,7 @@ export interface AvatarProps {
   decorative?: boolean
   className?: string
   letters?: string
+  hue?: LabelHue
 }
 
 const SIZE_CLASS = { sm: 'ui-avatar-sm', md: '', lg: 'ui-avatar-lg' } as const
@@ -51,10 +52,18 @@ export function initialsAmong(names: readonly string[]): string[] {
   return out
 }
 
-export function Avatar({ name, size = 'md', shape = 'round', decorative = false, className, letters }: AvatarProps) {
+export function Avatar({
+  name,
+  size = 'md',
+  shape = 'round',
+  decorative = false,
+  className,
+  letters,
+  hue,
+}: AvatarProps) {
   const cls = [
     'ui-avatar',
-    hueClass(labelHue(name)),
+    hueClass(hue ?? labelHue(name)),
     SIZE_CLASS[size],
     shape === 'square' ? 'ui-avatar-square' : '',
     className ?? '',

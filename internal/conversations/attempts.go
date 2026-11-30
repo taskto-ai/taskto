@@ -15,7 +15,10 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
-const KindSettleContinue schedule.Kind = "conversation.continue"
+const (
+	KindSettleContinue schedule.Kind = "conversation.continue"
+	KindExpireAttempt  schedule.Kind = "conversation.expire"
+)
 
 const (
 	attemptPending  = "pending"
@@ -38,20 +41,30 @@ type attempt struct {
 	model      agentrt.ModelRef
 	admitBy    time.Time
 	createdAt  time.Time
+	endedAt    time.Time
 	state      string
 	submission int64
 	held       claim
 }
 
-type claim func(ctx context.Context, tx *sql.Tx) (bool, error)
+type claim func(ctx context.Context, tx *sql.Tx) error
 
-var errClaimLost = errors.New("the job's claim on the attempt ended")
-
-func stillHeld(ctx context.Context, tx *sql.Tx, held claim) (bool, error) {
+func stillHeld(ctx context.Context, tx *sql.Tx, held claim) error {
 	if held == nil {
-		return true, nil
+		return nil
 	}
 	return held(ctx, tx)
+}
+
+func claimEnded(err error) bool {
+	return errors.Is(err, schedule.ErrClaimLost) || errors.Is(err, schedule.ErrOwnerDisabled) || errors.Is(err, schedule.ErrAccessLost)
+}
+
+func dropLost(err error) error {
+	if errors.Is(err, schedule.ErrClaimLost) {
+		return nil
+	}
+	return err
 }
 
 func newAttemptID() string {
@@ -71,6 +84,9 @@ func (s *Service) now() time.Time {
 
 func (s *Service) EnableSettling(sch *schedule.Service) error {
 	if err := sch.Register(KindSettleContinue, s.settleJob); err != nil {
+		return err
+	}
+	if err := sch.RegisterServer(KindExpireAttempt, s.expireJob); err != nil {
 		return err
 	}
 	s.sched = sch
@@ -111,16 +127,19 @@ func (s *Service) beginAttempt(ctx context.Context, p Principal, model agentrt.M
 func (s *Service) loadAttempt(ctx context.Context, id string) (attempt, bool, error) {
 	var a attempt
 	var admitBy, createdAt int64
-	var submission sql.NullInt64
+	var submission, endedAt sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT a.id, a.conversation_id, c.agent_id, c.workspace_id, c.owner_id, a.provider, a.model_id, a.admit_by, a.created_at, a.state, a.submission_id
+		SELECT a.id, a.conversation_id, c.agent_id, c.workspace_id, c.owner_id, a.provider, a.model_id, a.admit_by, a.created_at, a.ended_at, a.state, a.submission_id
 		FROM continue_attempts a JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?`, id).
 		Scan(&a.id, &a.principal.Conversation, &a.principal.AgentConversation, &a.principal.Workspace, &a.principal.User,
-			&a.model.Provider, &a.model.ModelID, &admitBy, &createdAt, &a.state, &submission)
+			&a.model.Provider, &a.model.ModelID, &admitBy, &createdAt, &endedAt, &a.state, &submission)
 	if errors.Is(err, sql.ErrNoRows) {
 		return attempt{}, false, nil
 	}
 	a.admitBy, a.createdAt, a.submission = time.UnixMilli(admitBy), time.UnixMilli(createdAt), submission.Int64
+	if endedAt.Valid {
+		a.endedAt = time.UnixMilli(endedAt.Int64)
+	}
 	return a, err == nil, err
 }
 
@@ -134,7 +153,7 @@ func (s *Service) transition(ctx context.Context, a attempt, from, to string, su
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if ok, err := stillHeld(ctx, tx, a.held); err != nil || !ok {
+	if err := stillHeld(ctx, tx, a.held); err != nil {
 		return false, err
 	}
 	ended := s.now()
@@ -159,23 +178,28 @@ func (s *Service) transition(ctx context.Context, a attempt, from, to string, su
 		}
 	}
 	if moved > 0 && terminal(to) {
-		if err := s.retireJob(ctx, tx, a, ended); err != nil {
+		if err := s.retire(ctx, tx, a, ended); err != nil {
 			return false, err
 		}
 	}
 	return moved > 0, tx.Commit()
 }
 
-func (s *Service) retireJob(ctx context.Context, tx *sql.Tx, a attempt, ended time.Time) error {
+func (s *Service) retire(ctx context.Context, tx *sql.Tx, a attempt, ended time.Time) error {
 	if s.sched == nil {
 		return nil
 	}
-	_, err := s.sched.Find(ctx, tx, a.principal.User, KindSettleContinue, a.id)
-	if err == nil {
-		job := schedule.Job{Kind: KindSettleContinue, UserID: a.principal.User, WorkspaceID: a.principal.Workspace, DedupeKey: a.id, RunAt: ended.Add(attemptRetention)}
-		_, err = s.sched.Reschedule(ctx, tx, job)
+	if _, err := s.sched.Cancel(ctx, tx, a.principal.User, KindSettleContinue, a.id); err != nil {
+		return err
 	}
-	if errors.Is(err, schedule.ErrNotFound) {
+	return s.scheduleExpiry(ctx, tx, a, ended)
+}
+
+func (s *Service) scheduleExpiry(ctx context.Context, tx *sql.Tx, a attempt, ended time.Time) error {
+	job := schedule.Job{Kind: KindExpireAttempt, UserID: a.principal.User, WorkspaceID: a.principal.Workspace, DedupeKey: a.id, RunAt: ended.Add(attemptRetention)}
+	_, err := s.sched.Schedule(ctx, tx, job)
+	if errors.Is(err, schedule.ErrTooMany) {
+		slog.Warn("conversations: too many attempts wait to expire; the next continue removes this one", "conversation", a.principal.Conversation)
 		return nil
 	}
 	return err
@@ -196,8 +220,8 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 		return err
 	}
 	if err := s.recordAgentUsageHeld(ctx, rt, a.principal, a.model.Provider, a.held); err != nil {
-		if errors.Is(err, errClaimLost) {
-			return nil
+		if claimEnded(err) {
+			return err
 		}
 		slog.Warn("conversations: recording the usage of a continued reply", "conversation", a.principal.Conversation, "err", err)
 	}
@@ -257,23 +281,37 @@ func (s *Service) refuse(ctx context.Context, a attempt) {
 	}
 }
 
+func (s *Service) underClaim(ctx context.Context, job schedule.Job, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.sched.Claim(ctx, tx, job); err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Service) settleJob(ctx context.Context, job schedule.Job) error {
+	return dropLost(s.settleHeld(ctx, job))
+}
+
+func (s *Service) settleHeld(ctx context.Context, job schedule.Job) error {
 	a, found, err := s.loadAttempt(ctx, job.DedupeKey)
 	if err != nil {
 		return err
 	}
 	if !found || a.principal.User != job.UserID {
-		_, err := s.sched.Cancel(ctx, s.db, job.UserID, job.Kind, job.DedupeKey)
-		return err
+		return s.underClaim(ctx, job, func(tx *sql.Tx) error { return s.cancelJob(ctx, tx, job) })
 	}
 	if terminal(a.state) {
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM continue_attempts WHERE id = ? AND ended_at <= ?`, a.id, s.now().Add(-attemptRetention).UnixMilli()); err != nil {
-			return err
-		}
-		_, err := s.sched.Cancel(ctx, s.db, job.UserID, job.Kind, job.DedupeKey)
-		return err
+		return s.underClaim(ctx, job, func(tx *sql.Tx) error { return s.handOver(ctx, tx, job, a) })
 	}
-	a.held = func(ctx context.Context, tx *sql.Tx) (bool, error) { return s.sched.Holds(ctx, tx, job) }
+	a.held = func(ctx context.Context, tx *sql.Tx) error { return s.sched.Claim(ctx, tx, job) }
 	now := s.sched.Now()
 	if now.Sub(a.createdAt) > attemptMaxAge {
 		return s.lose(ctx, a)
@@ -302,10 +340,58 @@ func (s *Service) settleJob(ctx context.Context, job schedule.Job) error {
 	}
 	wait, cancel := context.WithTimeout(ctx, attemptWaitSlice)
 	defer cancel()
-	if err := s.settle(wait, rt, a); err != nil && wait.Err() == nil {
-		slog.Warn("conversations: settling a continued reply", "conversation", a.principal.Conversation, "err", err)
+	if err := s.settle(wait, rt, a); err != nil {
+		if claimEnded(err) {
+			return err
+		}
+		if wait.Err() == nil {
+			slog.Warn("conversations: settling a continued reply", "conversation", a.principal.Conversation, "err", err)
+		}
 	}
 	return nil
+}
+
+func (s *Service) cancelJob(ctx context.Context, tx *sql.Tx, job schedule.Job) error {
+	_, err := s.sched.Cancel(ctx, tx, job.UserID, job.Kind, job.DedupeKey)
+	return err
+}
+
+func (s *Service) handOver(ctx context.Context, tx *sql.Tx, job schedule.Job, a attempt) error {
+	if !a.endedAt.Add(attemptRetention).After(s.now()) {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM continue_attempts WHERE id = ?`, a.id); err != nil {
+			return err
+		}
+	} else if err := s.scheduleExpiry(ctx, tx, a, a.endedAt); err != nil {
+		return err
+	}
+	return s.cancelJob(ctx, tx, job)
+}
+
+func (s *Service) expireJob(ctx context.Context, job schedule.Job) error {
+	return dropLost(s.underClaim(ctx, job, func(tx *sql.Tx) error { return s.expire(ctx, tx, job) }))
+}
+
+func (s *Service) expire(ctx context.Context, tx *sql.Tx, job schedule.Job) error {
+	var endedAt sql.NullInt64
+	err := tx.QueryRowContext(ctx, `
+		SELECT a.ended_at FROM continue_attempts a JOIN conversations c ON c.id = a.conversation_id
+		WHERE a.id = ? AND c.owner_id = ?`, job.DedupeKey, job.UserID).Scan(&endedAt)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !endedAt.Valid {
+		return s.cancelJob(ctx, tx, job)
+	}
+	if err != nil {
+		return err
+	}
+	due := time.UnixMilli(endedAt.Int64).Add(attemptRetention)
+	if due.After(s.now()) {
+		job.RunAt = due
+		_, err := s.sched.Reschedule(ctx, tx, job)
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM continue_attempts WHERE id = ?`, job.DedupeKey); err != nil {
+		return err
+	}
+	return s.cancelJob(ctx, tx, job)
 }
 
 func definitelyRefused(err error) bool {
