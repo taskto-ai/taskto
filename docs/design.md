@@ -704,9 +704,55 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
   were. The pages are not kept mounted across the breakpoint: the guard's question is what
   protects unsaved work there.
-- **Not yet.** The bars between panes (so every pane has the size the split gave it), the arrow keys
-  among a pane's tabs (they are in the tab order for now), splitting to any side but after the pane, the skip link landing on the focused pane, and moving tabs
-  by drag and drop come after this first part.
+- **Moving tabs.** Every move is a pure operation in `layout.ts` (`moveTab`, `moveTabToSplit`,
+  `neighbour`, `neighbourOnSide`, `closeOthers`) that returns the layout unchanged, with a reason,
+  when its result would break a limit; `moves.tsx` runs them for the drag, the keyboard and the tab
+  menu alike, so the three can't differ. A tab is `draggable` when the desk has more than one, and
+  carries only its own type (`application/x-taskto-tab`, never `text/plain`), so a text field, the
+  composer and the boards' own card drags never take it, and a drag of files, of text, or of a tab
+  from another window is ignored by the desk (no `preventDefault`, no overlay). The drop targets are
+  each tab (before it), the empty end of a strip (append) and the pane's body, whose outer quarter
+  at each edge splits the pane there and whose middle moves the tab into it; the edges are logical,
+  so in a right-to-left desk the start edge is on the right. The overlay (`desk-drop-zone`) shows
+  the zone the pointer is in; when the move would break a limit (20 tabs a pane, 6 panes, sizes
+  below a tenth) the zone is drawn as refused and the drop isn't allowed; a drop onto the spot the
+  tab is already in shows nothing. While a tab is dragged, the pages of the panes ignore the
+  pointer, so a page that takes drops (a frame) can't swallow it. Reordering inside a pane only
+  changes the order: the pane's shown tab and the focused pane stay as they were, so no page is
+  remounted and none is asked; any move between panes or into a new pane asks every page's leave
+  guard first, because the pages around it remount. The move waits for each answer, and when it
+  is let go it is planned again on the layout of that moment: every page it would now close that
+  was not asked yet (one opened while it waited) is asked, until none is left, and any one
+  refusing cancels the move, so a draft that began during the wait is never closed unasked. The tab keeps its identity, becomes the active
+  tab of its new pane and that pane is focused; focus goes back to the moved tab, and a polite live
+  region says where it went ("Boards moved to pane 2 of 3") or that it can't go there, every time:
+  each sentence is queued, and the region is emptied before each and the sentence put back 40 ms
+  later, so two moves inside that gap (key repeat) are both said, in order, and the same words
+  twice are two separate updates and are heard twice. A reorder inside a pane that isn't the focused one
+  doesn't move DOM focus there (that would focus the pane and replace the address); a move from
+  the keyboard happens in the focused pane, so focus stays on the moved tab. The saved layout is
+  the desk's usual save.
+- **Keyboard.** The strip is one tab stop (the selected tab; the others are reached with the
+  arrows, mirrored when right to left, `Home` and `End`, and Enter or Space activates, `Delete`
+  closes). `Alt+Shift` and an arrow on a focused tab moves it to the pane on that side (ArrowRight
+  is the end side in a left-to-right desk and the start side in a right-to-left one; Up and Down
+  are above and below), and splits its pane to that side when there is none. `Ctrl+Alt` (`⌘+Alt`)
+  with Left or Right moves focus to the previous or next pane in reading order; it is left alone
+  while a dialog is open and in text fields, so the composer and the editors keep their keys. A
+  tab's menu (the chevron beside its close button, right click or the context menu key) has the
+  same moves: to the next and previous pane, earlier and later in the pane, a split on each of the
+  four sides, close the other tabs of the pane and close, with the shortcuts in a line at its end;
+  each is off when it would change nothing or break a limit. With five panes or more the chevron
+  is not drawn (it keeps no width, takes no tab stop and hands its focus back to the tab, and stays
+  in the accessibility tree) so six panes still fit the narrowest wide screen with 44 px targets;
+  the menu is still there, and right click and the context menu key open it with every move. On a
+  touch screen (`pointer: coarse`) the shown tab of each crowded pane keeps its chevron as a real
+  44 px button, and the close button goes to a second line of that tab when the pane is too
+  narrow for both, so a tap opens the menu with every move; the other tabs' chevrons stay tucked
+  away.
+- **Not yet.** The bars between panes (so every pane has the size the split gave it), the skip
+  link landing on the focused pane, and touch dragging (a phone or tablet has one pane) come after
+  this.
 
 ## The logo
 

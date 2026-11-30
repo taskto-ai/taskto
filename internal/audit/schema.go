@@ -143,6 +143,7 @@ var schemas = map[string]map[string]kind{
 	ConversationUnshared:     {"user_id": number},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
+	AppGalleryRefreshed:   {"sequence": number},
 
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
