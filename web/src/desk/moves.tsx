@@ -153,7 +153,12 @@ export function useDeskMoves({
         if (!elsewhere) refocus.current = tab
       }
       if (reordering) go()
-      else beforeLeaving(go, () => closedBy(latest.current.layout, tab, target))
+      else
+        beforeLeaving(
+          go,
+          () => closedBy(latest.current.layout, tab, target),
+          () => [tab],
+        )
     },
     [change, say, t],
   )

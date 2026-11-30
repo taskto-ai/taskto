@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { usePageNarrow } from './media'
 import { type Place, PlaceContext } from './router'
@@ -95,6 +96,36 @@ function watching(width: number) {
   vi.stubGlobal('ResizeObserver', Recording)
   return { observed, disconnected }
 }
+
+function MovingPage({ pane }: { pane: string }) {
+  const host = useRef<HTMLDivElement | null>(null)
+  if (host.current === null) host.current = document.createElement('div')
+  useLayoutEffect(() => {
+    const slot = document.querySelector(`[data-slot="${pane}"]`)
+    if (host.current && slot && host.current.parentElement !== slot) slot.appendChild(host.current)
+  }, [pane])
+  return (
+    <>
+      <div data-place="left" data-pane="left" data-slot="left" data-testid="left" />
+      <div data-place="right" data-pane="right" data-slot="right" data-testid="right" />
+      {createPortal(
+        <PlaceContext.Provider value={{ ...place, pane }}>
+          <Probe />
+        </PlaceContext.Provider>,
+        host.current,
+      )}
+    </>
+  )
+}
+
+test('a page that changes panes is watched in the pane it lands in', () => {
+  viewportIs(false)
+  const seen = watching(800)
+  const view = render(<MovingPage pane="left" />)
+  expect(seen.observed.at(-1)).toBe(screen.getByTestId('left'))
+  view.rerender(<MovingPage pane="right" />)
+  expect(seen.observed.at(-1)).toBe(screen.getByTestId('right'))
+})
 
 test('in a place the width of its root is watched, not the page’s own box, and the watch ends with the page', () => {
   viewportIs(false)

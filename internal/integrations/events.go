@@ -59,6 +59,7 @@ type EventError struct {
 	Params    apierr.Params
 	Transient bool
 	ignored   bool
+	failed    bool
 	wait      time.Duration
 }
 
@@ -70,6 +71,10 @@ func Ignore(code apierr.Code, params ...apierr.Params) error {
 		e.Params = params[0]
 	}
 	return e
+}
+
+func Fail(code apierr.Code) error {
+	return &EventError{Code: code, failed: true}
 }
 
 func waitEvent(code apierr.Code, d time.Duration) error {

@@ -344,6 +344,73 @@ test('a drop that would break a limit shows the zone as refused and changes noth
   expect(within(panes()[1]).getByRole('tab', { name: 'Apps' })).toBeTruthy()
 })
 
+const paneOf = (name: string) => panes().findIndex((pane) => within(pane).queryByRole('tab', { name }))
+
+test('moving the shown tab into another pane keeps its page and draft, and asks no guard', async () => {
+  const knowledge = vi.fn()
+  guards.by = { knowledge }
+  await mount(pair)
+  fireEvent.click(tab('Knowledge base'))
+  const input = draftBox('knowledge')
+  fireEvent.change(input, { target: { value: 'keep me' } })
+  const kept = () => {
+    expect(draftBox('knowledge')).toBe(input)
+    expect(input.value).toBe('keep me')
+    expect(knowledge).not.toHaveBeenCalled()
+  }
+
+  const dt = grab('Knowledge base')
+  aim(wrapper('Apps'), 'dragOver', dt)
+  aim(wrapper('Apps'), 'drop', dt)
+  expect(paneOf('Knowledge base')).toBe(1)
+  kept()
+
+  await menuOf('Knowledge base')
+  pick('Move to the previous pane')
+  await frame()
+  expect(paneOf('Knowledge base')).toBe(0)
+  kept()
+
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+  await frame()
+  expect(paneOf('Knowledge base')).toBe(1)
+  kept()
+
+  fireEvent.keyDown(tab('Knowledge base'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+  await frame()
+  expect(paneOf('Knowledge base')).toBe(0)
+  kept()
+
+  await menuOf('Knowledge base')
+  pick('Move to the next pane')
+  await frame()
+  expect(paneOf('Knowledge base')).toBe(1)
+  kept()
+})
+
+test('a page already in a pane moves with moveBefore, so an embedded document is not appended again', async () => {
+  await mount(pair)
+  fireEvent.click(tab('Knowledge base'))
+  const page = document.querySelector('.desk-page')
+  expect(page?.parentElement).toBeTruthy()
+  const moved: Node[] = []
+  for (const pane of panes()) {
+    const panel = pane.querySelector('.desk-panel')
+    if (!panel) continue
+    Object.defineProperty(panel, 'moveBefore', {
+      configurable: true,
+      value(node: Node) {
+        moved.push(node)
+        panel.appendChild(node)
+      },
+    })
+  }
+  const dt = grab('Knowledge base')
+  aim(wrapper('Apps'), 'dragOver', dt)
+  aim(wrapper('Apps'), 'drop', dt)
+  expect(moved).toContain(page)
+})
+
 test('a move between panes asks the pages’ guards first and waits for their answer', async () => {
   guards.ask = vi.fn()
   const calls = await mount(pair)

@@ -142,6 +142,48 @@ func TestASlotNoEffectOrEventUsesIsRefused(t *testing.T) {
 	}
 }
 
+func TestAMessagesContractChangesWithAFieldsLengthAndRefusesOnlyIf(t *testing.T) {
+	base, err := inboxDef(t).Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := base.contract("inbox").Hash()
+	if len(hash) != 64 {
+		t.Fatal(hash)
+	}
+	var wording Definition
+	if err := json.Unmarshal([]byte(strings.Replace(inboxJSON, `"text":"Inbox"`, `"text":"Mail"`, 1)), &wording); err != nil {
+		t.Fatal(err)
+	}
+	wording, err = wording.Check()
+	if err != nil || wording.contract("inbox").Hash() != hash {
+		t.Fatalf("a heading changed the contract: %v", err)
+	}
+	longer := inboxDef(t)
+	for i := range longer.Collection.Fields {
+		if longer.Collection.Fields[i].Name == "body" {
+			longer.Collection.Fields[i].MaxLength = 40
+		}
+	}
+	longer, err = longer.Check()
+	if err != nil || longer.contract("inbox").Hash() == hash {
+		t.Fatalf("a longer body left the hash as %s (%v)", hash, err)
+	}
+	if len(base.contract("inbox").Truncates) != 1 || base.contract("inbox").Truncates[0].Field != "body" || base.contract("inbox").Truncates[0].MaxLength != 20 {
+		t.Fatalf("truncates = %+v", base.contract("inbox").Truncates)
+	}
+	if !slices.Equal(base.contract("inbox").Operations, []string{OperationReceive}) || len(base.contract("inbox").Sends) != 0 {
+		t.Fatalf("contract = %+v", base.contract("inbox"))
+	}
+	gated := inboxDef(t)
+	handler := gated.Integrations["inbox"].On[EventMessageReceived]
+	handler.OnlyIf = &Rule{Field: "status", Op: "eq", Value: "new"}
+	gated.Integrations["inbox"].On[EventMessageReceived] = handler
+	if _, err := gated.Check(); err == nil || !strings.Contains(err.Error(), "only_if") {
+		t.Fatalf("only_if on a message: %v", err)
+	}
+}
+
 func TestTheContractHashIsStableAndCoversWhatIsApproved(t *testing.T) {
 	base := invoices(t)
 	hash := func(d Definition) string {

@@ -451,15 +451,19 @@ address and name, the subject and the text are kept only while the message is `p
 `running`; when it ends (`applied`, `ignored` or `failed`) they are set to `NULL`, and the
 schema refuses a finished row that still has them, so the text lives in the record an app made
 from it and nowhere else. What is left of a finished message (ids, state, time, a code) is
-deleted 30 days after it arrived, or 90 days when it failed. A message of an integration that stays
-disabled waits with its text until the integration is enabled again or removed. A replay of a provider's delivery
-after that is stored as new, which is why providers' retry windows are shorter.
+deleted 30 days after it arrived, or 90 days when it failed. A message that is still `pending` or
+`running` is deleted on that same 90-day window, whether or not the integration is enabled, so a
+disabled integration does not keep the sender's address, name, subject or text any longer than a
+failed event. One that arrived inside the window waits, and runs when the integration is enabled
+again. A replay of a provider's delivery after the row is gone is stored as new, which is why
+providers' retry windows are shorter.
 
 **The worker.** `StartMessages` takes at most 100 messages in a pass and then wakes itself, so the
 hourly purge always gets its turn. It takes a message with a lease (two minutes), tries it up to five
 times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` after that. A
 worker that lost its lease can't settle the message. Messages of a disabled integration are not
-taken: they wait, and run when it is enabled again. The worker asks `inbound.Targets` for the
+taken: they wait, and run when it is enabled again, unless the retention sweep has already deleted
+them. The worker asks `inbound.Targets` for the
 apps connected to the integration, for the integration's own workspace only, and calls
 `inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
 the transaction that makes its record: for every target but the last it only checks that this
@@ -469,11 +473,45 @@ writes nothing, but a record an earlier target had already committed stays. A re
 the earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
 A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
 every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
-Until apps implement `Targets` and `Writer`, no app is connected, so every message ends that
-way.
+One that cannot be stored because the app is already full ends `failed` at once with
+`integration_message_app_full`, and the workspace's admins are told with the same notification
+a payment that needs an admin uses. The apps service is the `Targets` and the `Writer`
+([Messages into records](#messages-into-records)).
 
 **What is not logged.** A log line of this path carries ids and counts only: never a message's
 address, name, subject or text.
+
+## Messages into records
+
+An app declares a slot of kind `messages` and, on `message.received`, which of its fields each
+part of a message fills (`channel`, `from_address`, `from_name`, `subject`, `body`, `thread_key`,
+`received_at`, `occurred_at`, `attachment_count`) or a literal, the same `{"from"}` / `{"value"}`
+shape payments use. There is no `only_if`, and no effect can name the slot: the message is the
+record. A string that holds `body` may be shorter than a message; the contract's `truncates`
+lists that field and the length kept, and the text is cut on a character boundary when the
+record is written. The contract's operation is `receive` and it sends nothing.
+
+An admin approves that contract and binds it to a messages integration, the same approval a
+payments slot has. `MessageTargets` then lists the apps of that integration's workspace whose
+live release still has the approval and can use the integration (the app is published and
+online, the integration is on and allowed in the app's space). The check runs again inside the
+write. Revoking the approval, switching the integration off, archiving the app or removing its
+space stops new records at once. Records already written stay. An app that moves to another
+space loses the approval, so its messages stop too.
+
+Each message becomes one new record, written by the integration (`created_system` and the
+history's `actor_system` are `integration:<id>`, and `created_by` stays empty). The same
+provider message id for the same app and integration writes nothing the second time; the first
+record is the one returned. What was received (`channel`, and `reply_to`, the sender's address)
+is kept on `app_message_receipts` beside the record, and that row is deleted with the record
+when the retention sweep removes it. A person editing the record's address does not change
+`reply_to`. The insert uses the collection's checks and the app's row and size limits. A full
+app fails the message as above.
+
+In a shared space a record with no creator is read only by roles that read every record of the
+app (a reader, a data manager, and a builder or publisher). The role that reads only its own
+records does not see it. The contract summary says so. Another member of the workspace still
+cannot read an app in someone else's private space.
 
 ## OAuth connections
 

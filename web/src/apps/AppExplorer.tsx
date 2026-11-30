@@ -33,7 +33,7 @@ import {
   UPDATED,
 } from './explorer'
 import { RecordDetail } from './RecordDetail'
-import { optionLabel, shown, who } from './RecordParts'
+import { optionLabel, shown, whenLine } from './RecordParts'
 import './AppExplorer.css'
 import { byPlace } from '../byPlace'
 
@@ -268,7 +268,7 @@ export function AppExplorer({
           />
         )}
         {page && page.records.length > 0 && narrow && (
-          <RecordCards records={page.records} fields={fields} deleted={deleted} onOpen={openRecord} />
+          <RecordCards records={page.records} fields={fields} onOpen={openRecord} />
         )}
 
         {page && (
@@ -574,12 +574,10 @@ function RecordTable({
 function RecordCards({
   records,
   fields,
-  deleted,
   onOpen,
 }: {
   records: AppRecord[]
   fields: AppField[]
-  deleted: boolean
   onOpen: (id: number) => void
 }) {
   const t = useT()
@@ -603,14 +601,7 @@ function RecordCards({
                     {values.map(([name, v]) => `${name}: ${v}`).join(' · ')}
                   </span>
                 )}
-                <span className="ui-explorer-when">
-                  {deleted
-                    ? t('apps.records.deletedBy', {
-                        when: f.dateTime(rec.deleted_at ?? rec.updated_at),
-                        name: who(rec.deleted_by, t),
-                      })
-                    : t('apps.records.changed', { when: f.dateTime(rec.updated_at), name: who(rec.updated_by, t) })}
-                </span>
+                <span className="ui-explorer-when">{whenLine(rec, f, t)}</span>
               </>
             }
             actions={
