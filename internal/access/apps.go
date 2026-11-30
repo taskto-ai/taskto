@@ -519,7 +519,7 @@ func (c *Checker) SetAppGrants(ctx context.Context, actorID, spaceID, appID int6
 			}
 		}
 		for _, h := range c.grantHooks {
-			if err := h(ctx, tx, actorID, spaceID, appID); err != nil {
+			if err := h(ctx, tx, spaceID, appID); err != nil {
 				return err
 			}
 		}

@@ -182,6 +182,7 @@ type reminderScope struct {
 	dormant                     bool
 	readers                     map[int64]bool
 	skipped                     []int64
+	cutoff                      time.Time
 }
 
 func (s *Service) reminderScopeOf(ctx context.Context, tx *sql.Tx, appID int64) (*reminderScope, bool, error) {
@@ -236,11 +237,11 @@ func (s *Service) syncRecordReminders(ctx context.Context, tx *sql.Tx, appID, ro
 }
 
 func (s *Service) syncAppReminders(ctx context.Context, tx *sql.Tx, appID, forUser int64) error {
-	_, _, err := s.syncAppRows(ctx, tx, appID, forUser, 0, 0)
+	_, _, err := s.syncAppRows(ctx, tx, appID, forUser, 0, 0, time.Time{})
 	return err
 }
 
-func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, after int64, limit int) (last int64, n int, err error) {
+func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, after int64, limit int, cutoff time.Time) (last int64, n int, err error) {
 	if s.sched == nil {
 		return 0, 0, nil
 	}
@@ -248,6 +249,7 @@ func (s *Service) syncAppRows(ctx context.Context, tx *sql.Tx, appID, forUser, a
 	if err != nil || !found {
 		return 0, 0, err
 	}
+	sc.cutoff = cutoff
 	var keep []string
 	for _, r := range sc.def.Reminders {
 		keep = append(keep, fmt.Sprintf("app:%d:row:*:%s", appID, r.Name))
@@ -369,6 +371,9 @@ func (s *Service) syncRowReminders(ctx context.Context, tx *sql.Tx, sc *reminder
 	}
 	var loc *time.Location
 	now := s.sched.Now()
+	if !sc.cutoff.IsZero() && sc.cutoff.Before(now) {
+		now = sc.cutoff
+	}
 	for _, r := range sc.def.Reminders {
 		key := reminderKey(sc.appID, rowID, r.Name)
 		var at time.Time

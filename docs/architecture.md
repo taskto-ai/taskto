@@ -358,16 +358,21 @@ no extra process); it has no feature of its own.
   roles changed (`access.Checker.OnAppGrantsChanged`) and an account enabled again
   (`auth.Service.OnMemberEnabled`) can mean thousands of records, so their hooks do no such work in
   the transaction of the change: they write a request (`app_reminder_resyncs`, one row for the app
-  or for the person in a workspace) and queue one `app.reminder-resync` job for the workspace, a
-  server job, so a burst of changes shares one job and none is refused for want of room. Because the
-  request is written with the change, a change that is rolled back leaves none and one that commits
-  always has it. The job does the same sync in batches of 200 records, each in a transaction of
-  its own that asks for access as it is then and moves the request's cursor with it, so a restart
-  goes on where the last batch stopped and a new change of the same app or person starts the walk
-  again; the request goes with the last batch. The job is the server's: it stays when the person
-  who queued it leaves the workspace (the membership trigger spares it, as it does the purge of an
-  account), and the server queues one for any request that has none when it starts
-  (`apps.Service.ReconcileReminderResyncs`). A request that fails is kept and the others go on;
+  or for the person in a workspace, with the time of the change) and queue the one
+  `app.reminder-resync` job of the server, owned by the account with the lowest id, whoever asked,
+  so a burst of changes in any number of workspaces shares one job and none is refused for want of
+  room. Because the request is written with the change, a change that is rolled back leaves none and
+  one that commits always has it. The job does the same sync in batches of 200 records, each in a
+  transaction of its own that first asks `Holds` (a claim that was replaced writes nothing), asks for
+  access as it is then and moves the request's cursor with it, so a restart goes on where the last
+  batch stopped and a new change of the same app or person starts the walk again; the request goes
+  with the last batch. A reminder that came due between the change and the batch is still placed, as
+  when the change placed its reminders itself: the batch places what is after the time of the
+  change, with the access of the moment, and the scheduler runs it at once. The job stays when the
+  person who queued it leaves the workspace (the membership trigger spares it, as it does the purge
+  of an account), passes to the next account in the transaction that removes its owner (a trigger on
+  `users`), and is queued again at every start for any request left, whatever state a crash left the
+  job in (`apps.Service.ReconcileReminderResyncs`). A request that fails is kept and the others go on;
   a run that ends with work left queues itself again. The reminders of a person whose access was
   just given or taken are placed or cancelled when the job runs, a few seconds after the commit;
   until then the handler's own checks decide, as they do for every reminder. A sync first cancels the jobs of reminders the live release no
