@@ -136,10 +136,11 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
   }, [open, hide])
 
   useEffect(() => {
+    if (!open) return
     return onModalChange(() => {
       if (underModal()) hide(0)
     })
-  }, [underModal, hide])
+  }, [open, underModal, hide])
 
   useLayoutEffect(() => {
     const el = tip.current

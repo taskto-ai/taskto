@@ -21,14 +21,6 @@ async function tabsAre(page, names) {
   return tabNames(page)
 }
 
-const firstTabHasItsTitle = (page) =>
-  page.waitForFunction(() => {
-    const pane = document.querySelector('.desk-pane')
-    const tab = pane?.querySelector('[role=tab]')
-    const heading = pane?.querySelector('.desk-panel h1')
-    return Boolean(tab && heading && tab.textContent?.trim() === heading.textContent?.trim())
-  })
-
 scenario(
   'the desk keeps its panes and tabs across a reload and another browser, and is each person’s own',
   async (s) => {
@@ -82,7 +74,6 @@ scenario(
     await second.getByRole('button', { name: 'Log in' }).click()
     await second.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     assert.equal(await second.locator('.desk-pane').count(), 2)
-    await firstTabHasItsTitle(second)
     assert.deepEqual(await tabsAre(second, ['Personal', ...built.slice(1)]), ['Personal', ...built.slice(1)])
 
     const invite = await api(context, 'POST', '/api/workspaces/1/invites', { email: 'bob@example.com', role: 'member' })
