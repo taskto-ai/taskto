@@ -360,3 +360,96 @@ scenario(
     )
   },
 )
+
+scenario('at 820px a press on the page behind the open Tabs list keeps the focus in the list', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  await page.setViewportSize({ width: 820, height: 844 })
+  await page.goto('/w/1/home')
+  const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const list = page.getByRole('dialog', { name: 'Tabs' })
+  await list.waitFor()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  const box = await list.boundingBox()
+  assert.ok(box.x > 160, `the page is left uncovered at the press: ${JSON.stringify(box)}`)
+  const inside = () =>
+    page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null && document.hasFocus())
+  await page.mouse.click(120, 350)
+  assert.equal(await list.count(), 1, 'the list stays open')
+  assert.equal(await inside(), true, 'after the press the focus is in the list, not on the body')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await inside(), true, 'after Shift+Tab the focus is in the list')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await inside(), true, 'after a second Shift+Tab the focus is still in the list')
+  await list.getByRole('button', { name: 'Close', exact: true }).click()
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+})
+
+scenario(
+  'at 390px a desk conflict asks over the open Tabs list: the first Escape closes the question, the second the list, and the draft stays',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/draft.md`, { content: '# Saved version\n' })
+    const group = (active, order) => ({
+      group: 'ga',
+      active,
+      tabs: order.map(([id, name]) => ({ id, path: `/w/1/${name}` })),
+    })
+    const desk = '/api/workspaces/1/desks/main'
+    const first = await api(context, 'GET', desk)
+    await api(context, 'PUT', `${desk}/layout`, {
+      version: first.version,
+      layout: {
+        v: 1,
+        focus: 'ga',
+        root: group('ta', [
+          ['ta', 'knowledge'],
+          ['tb', 'home'],
+          ['tc', 'boards'],
+        ]),
+      },
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/knowledge')
+    await page.getByRole('button', { name: /^draft\.md/ }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    const editor = page.getByLabel('Edit the document').getByLabel('Text')
+    await editor.fill('unsaved draft')
+    const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    const { version } = await api(context, 'GET', desk)
+    await api(context, 'PUT', `${desk}/layout`, {
+      version,
+      layout: {
+        v: 1,
+        focus: 'ga',
+        root: group('ta', [
+          ['ta', 'knowledge'],
+          ['tc', 'boards'],
+          ['tb', 'home'],
+        ]),
+      },
+    })
+    await list.getByRole('button', { name: 'Close Home' }).click()
+    const asking = page.getByRole('alertdialog', { name: 'Discard your changes' })
+    await asking.waitFor()
+    await page.waitForFunction(() => document.activeElement?.closest('[role="alertdialog"]') !== null)
+    await page.keyboard.press('Escape')
+    await asking.waitFor({ state: 'detached' })
+    assert.equal(await list.count(), 1, 'the Tabs list is still open after the first Escape')
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await editor.inputValue(), 'unsaved draft')
+  },
+)

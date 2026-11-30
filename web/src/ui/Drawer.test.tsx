@@ -147,6 +147,19 @@ function Stack() {
   )
 }
 
+function Confirming() {
+  const [tabs, setTabs] = useState(true)
+  const [asking, setAsking] = useState(false)
+  return (
+    <Drawer modal open={tabs} onClose={() => setTabs(false)} title="Tabs">
+      <button type="button" onClick={() => setAsking(true)}>
+        Close Notes
+      </button>
+      <Dialog open={asking} onClose={() => setAsking(false)} title="Discard your changes" />
+    </Drawer>
+  )
+}
+
 describe('a modal Drawer', () => {
   const tabsDrawer = () => screen.queryByRole('dialog', { name: 'Tabs' })
 
@@ -177,6 +190,37 @@ describe('a modal Drawer', () => {
     expect(document.activeElement).toBe(tabs)
     fireEvent.keyDown(tabs, { key: 'Tab', shiftKey: true })
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }))
+  })
+
+  test('Escape with a dialog opened above it goes to the dialog: the first press leaves it open, the second closes it', () => {
+    render(<Confirming />)
+    const asking = () => screen.queryByRole('dialog', { name: 'Discard your changes' })
+    fireEvent.click(screen.getByRole('button', { name: 'Close Notes' }))
+    expect(asking()).not.toBeNull()
+    expect(fireEvent.mouseDown(document.body)).toBe(true)
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(asking()).toBeNull()
+    expect(tabsDrawer()).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(tabsDrawer()).toBeNull()
+  })
+
+  test('a mouse press on the page behind it is taken, so the focus does not leave for the body', () => {
+    render(<Stack />)
+    const tabs = tabsDrawer() as HTMLElement
+    const behind = document.createElement('div')
+    document.documentElement.append(behind)
+    expect(fireEvent.mouseDown(behind)).toBe(false)
+    expect(fireEvent.mouseDown(document.body)).toBe(false)
+    expect(document.activeElement).toBe(tabs)
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Notes' }))).toBe(true)
+    behind.remove()
+  })
+
+  test('a mouse press on the page behind a drawer that is not modal is left alone', () => {
+    render(<Board />)
+    open()
+    expect(fireEvent.mouseDown(document.body)).toBe(true)
   })
 
   test('Tab between controls in the middle is left to the browser', () => {

@@ -56,6 +56,17 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
     }
   }, [modal])
 
+  useEffect(() => {
+    if (!modal) return
+    const press = (e: MouseEvent) => {
+      if (topModal() !== ref.current) return
+      if (e.target instanceof Node && ref.current?.contains(e.target)) return
+      e.preventDefault()
+    }
+    document.addEventListener('mousedown', press, true)
+    return () => document.removeEventListener('mousedown', press, true)
+  }, [modal])
+
   useLayoutEffect(() => {
     const drawer = ref.current
     if (!modal || !drawer) return
