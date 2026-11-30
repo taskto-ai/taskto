@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { App, AppDraft, DataSourceSlotStatus, Space } from '../api'
 import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
+import { slot as integrationSlot, shop } from '../test/integrations'
 import { PublishPanel } from './AppPublish'
 import { WorkspaceAdmin } from './admin'
 
@@ -185,10 +186,14 @@ test('an admin approves and publishes in one step: request, approval, then the p
 })
 
 test('a request that already waits is approved as it is, with no second request', async () => {
+  let decided = false
   const calls = fakeFetch({
-    'GET /api/x/data-sources': status(slot({ status: 'requested', approval_id: 4 })),
+    'GET /api/x/data-sources': () => status(slot({ status: decided ? 'approved' : 'requested', approval_id: 4 })),
     'GET /api/workspaces/1/integrations': { body: { integrations: [] } },
-    'POST /api/workspaces/1/data-source-approvals/4/approve': { body: { id: 4 } },
+    'POST /api/workspaces/1/data-source-approvals/4/approve': () => {
+      decided = true
+      return { body: { id: 4 } }
+    },
     'POST /api/x/publish': { body: { id: 9, live: { number: 1 } } },
   })
   panel(appOf(), true)
@@ -284,4 +289,50 @@ test('an admin who may not publish the app is offered no approve and publish', a
   expect(await screen.findByText('Not asked for yet')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Approve and publish…' })).toBeNull()
   expect(calls.filter((c) => c.method === 'POST')).toEqual([])
+})
+
+test('an unreadable data-source status cannot be bypassed by an integration awaiting approval', async () => {
+  const both = {
+    ...draft,
+    integrations: { payments: { kind: 'payments' } },
+  } as unknown as AppDraft
+  const calls = fakeFetch({
+    'GET /api/x/data-sources': { status: 500, body: { error: 'boom', code: 'internal' } },
+    'GET /api/x/integrations': { body: { slots: [integrationSlot()] } },
+    'GET /api/workspaces/1/integrations': { body: { integrations: [] } },
+    'POST /api/x/publish': { body: { id: 9, live: { number: 1 } } },
+  })
+  panel(appOf({ draft: both }), true)
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+  expect(await screen.findByText('Not asked for yet')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
+  expect(sent(calls, 'POST', '/api/x/publish')).toEqual([])
+})
+
+test('the data-source status is read again before an approval publishes, and a failed read publishes nothing', async () => {
+  const both = {
+    ...draft,
+    integrations: { payments: { kind: 'payments' } },
+  } as unknown as AppDraft
+  let reading = 0
+  const calls = fakeFetch({
+    'GET /api/x/data-sources': () => {
+      reading += 1
+      return reading === 1
+        ? status(slot({ status: 'approved', approval_id: 4 }))
+        : { status: 500, body: { error: 'boom', code: 'internal' } }
+    },
+    'GET /api/x/integrations': { body: { slots: [integrationSlot()] } },
+    'GET /api/workspaces/1/integrations': { body: { integrations: [{ ...shop, spaces: [3] }] } },
+    'POST /api/x/integrations/payments/request': { body: { id: 4 } },
+    'POST /api/workspaces/1/integration-approvals/4/approve': { body: { id: 4 } },
+    'POST /api/x/publish': { body: { id: 9, live: { number: 1 } } },
+  })
+  panel(appOf({ draft: both }), true)
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve and publish…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Approve and publish' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Approve and publish' }))
+  await waitFor(() => expect(posts(calls)).toContain('/api/workspaces/1/integration-approvals/4/approve'))
+  await waitFor(() => expect(reading).toBeGreaterThan(1))
+  expect(sent(calls, 'POST', '/api/x/publish')).toEqual([])
 })

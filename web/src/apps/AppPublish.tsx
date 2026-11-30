@@ -6,6 +6,7 @@ import {
   type AppGrant,
   type AppRole,
   api,
+  type DataSourceStatus,
   errorText,
   type SchemaChange,
   type Space,
@@ -246,9 +247,20 @@ export function PublishPanel({
   const toApprove = blocked.filter(undecided)
   const broken = blocked.filter((s) => !undecided(s))
   const waitingOn = [...blocked, ...sourcesToApprove].map((s) => s.slot)
+  const sourcesUnknown = readsSources && (sources.data === undefined || sources.error !== null)
   const gated =
     (declares && (blocked.length > 0 || slots.data === undefined)) ||
-    (readsSources && (sourcesToApprove.length > 0 || sources.data === undefined || sources.error !== null))
+    (readsSources && (sourcesToApprove.length > 0 || sourcesUnknown))
+  const sourcesStillApproved = async (): Promise<string | null> => {
+    if (!readsSources) return null
+    try {
+      const status = await api<DataSourceStatus>(`${base}/data-sources`)
+      const waiting = status.slots.filter((s) => !approved(s)).map((s) => s.slot)
+      return waiting.length === 0 ? null : t('apps.integrations.publishWaits', { slots: f.list(waiting) })
+    } catch (e) {
+      return errorText(e)
+    }
+  }
   const [approving, setApproving] = useState<number | null>(null)
   const [reviewed, setReviewed] = useState<number | null>(null)
   const confirming = reviewed !== null
@@ -344,7 +356,7 @@ export function PublishPanel({
   else if (nothing) action = published === null && <p className="apps-note">{t('apps.builder.publish.nothing')}</p>
   else if (gated)
     action =
-      waitingOn.length === 0 ? null : admin && broken.length === 0 ? (
+      waitingOn.length === 0 || sourcesUnknown ? null : admin && broken.length === 0 ? (
         <div className="apps-actions">
           <Button ref={actionButton} variant="primary" onClick={() => setApproving(app.version)}>
             {t('apps.integrations.approveAndPublish')}
@@ -508,6 +520,8 @@ export function PublishPanel({
               return null
             }
             setGranted(done)
+            const unreadable = await sourcesStillApproved()
+            if (unreadable !== null) return unreadable
             const refused = await run(version, [])
             reloadSlots()
             if (refused !== null) return refused

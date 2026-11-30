@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiError } from '../api'
 import { beginSession, resetSession } from '../session'
@@ -224,4 +224,54 @@ test('the values are asked of the release that is shown, and of the live one by 
   await httpTransport('/api/x').sources?.()
   await httpTransport('/api/x', 3).sources?.()
   expect(calls.map((c) => c.path)).toEqual(['/api/x/data-sources/values', '/api/x/data-sources/values?release=3'])
+})
+
+test('a slow poll cannot overwrite a newer action response', async () => {
+  let release: (m: unknown[]) => void = () => {}
+  const first = opening({ usage: { used_mb: 1 } })
+  const withButton = [
+    ...first.slice(0, 1),
+    {
+      version: 'v0.9',
+      updateComponents: {
+        surfaceId: surface,
+        components: [
+          { id: 'root', component: 'Column', children: ['used', 'go'] },
+          { id: 'used', component: 'Stat', label: 'Used', value: { path: '/_sources/usage/used_mb' } },
+          { id: 'go-text', component: 'Text', text: 'Refresh' },
+          { id: 'go', component: 'Button', child: 'go-text', action: { event: { name: 'refresh' } } },
+        ],
+      },
+    },
+    first[2],
+  ]
+  const sources = vi.fn(() => new Promise<unknown[]>((r) => (release = r)))
+  const t: AppTransport = {
+    load: async () => withButton,
+    act: async () => [values({ usage: { _unavailable: true } })],
+    sources,
+  }
+  show(t)
+  await settle()
+  await pass(60_000)
+  expect(sources).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await pass(50)
+  await settle()
+  expect(document.body.textContent).toContain('—')
+  release([values({ usage: { used_mb: 9 } })])
+  await settle()
+  expect(document.body.textContent).toContain('—')
+  expect(document.body.textContent).not.toContain('9')
+})
+
+test('a poll that never answers is given up on, and the next one is asked', async () => {
+  const sources = vi.fn(() => new Promise<unknown[]>(() => {}))
+  show({ load: async () => opening({ usage: { used_mb: 1 } }), act: async () => [], sources })
+  await settle()
+  await pass(60_000)
+  expect(sources).toHaveBeenCalledTimes(1)
+  await pass(360_000)
+  expect(sources).toHaveBeenCalledTimes(2)
+  expect(used()).toBe('1')
 })
