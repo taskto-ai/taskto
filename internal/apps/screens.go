@@ -22,6 +22,7 @@ type screenScope struct {
 	actions    map[string]Action
 	collection Collection
 	screens    map[string]Screen
+	sources    map[string]DataSourceSlot
 	copied     bool
 }
 
@@ -101,7 +102,7 @@ func checkScreens(screens []Screen, scope *screenScope) ([]Screen, []string, err
 		if s.Root == hostID {
 			return nil, nil, invalidf("screen %q: root names the screen's root component; %q is the id of the screens' host, so use another", s.Name, hostID)
 		}
-		comps, needs, err := checkComponents(s.Components, s.Root, taken, scope)
+		comps, needs, err := checkComponents(s.Components, s.Root, taken, scope, s.Record)
 		if err != nil {
 			var ie *invalidError
 			if errors.As(err, &ie) {
@@ -160,6 +161,9 @@ func (d Definition) withColumnTypesIn(raw json.RawMessage) json.RawMessage {
 	}
 	obj, err := decodeObject(raw)
 	if err != nil {
+		return raw
+	}
+	if items, _ := obj["items"].(map[string]any); strings.HasPrefix(fmt.Sprint(items["path"]), "/"+SourcesKey+"/") {
 		return raw
 	}
 	columns, _ := obj["columns"].([]any)

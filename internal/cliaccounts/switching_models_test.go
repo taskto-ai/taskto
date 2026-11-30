@@ -15,8 +15,8 @@ import (
 func limitedClaudeEnv(t *testing.T, enabled bool, queue ...map[string]any) (*turnEnv, int64, *modelCalls) {
 	t.Helper()
 	e := newTurnEnv(t)
-	models := &modelCalls{}
-	e.svc.SetModelSetter(models.set)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
 	e.owner.connect(cliworker.Claude)
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm"})
 	e.owner.setSwitching(map[string]any{"enabled": enabled, "queue": append([]map[string]any{{"account": "claude"}}, queue...)})

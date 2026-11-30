@@ -1,12 +1,14 @@
 import { createComponentImplementation, useSignalValue } from '@a2ui/react/v0_9'
 import { basicCatalog, Catalog, CommonSchemas } from '@a2ui/web_core/v0_9'
 import { z } from 'zod'
+import { t as translate } from '../i18n'
 import { Markdown as MarkdownText } from '../markdown'
 import { BarcodeField } from './BarcodeInput'
 import { ChartComponent } from './Chart'
 import { type CaptureInfo, isLocation } from './capture'
 import { iconPath, iconsShowingTheirName, type SurfaceComponent } from './iconPath'
 import { LocationField } from './LocationInput'
+import { MarkdownField } from './MarkdownInput'
 import { PhotoField, PhotoStrip, useAppFiles } from './PhotoInput'
 import { type PhotoLimits, photoIds, signatureId } from './photos'
 import { holds, type Rule, type Values } from './rules'
@@ -14,6 +16,8 @@ import { SignatureField } from './SignaturePad'
 import { TableComponent } from './TableView'
 
 export const APPS_CATALOG_ID = 'https://taskto.ai/catalogs/apps/v1.json'
+
+const NO_VALUE = '—'
 
 const StatApi = {
   name: 'Stat',
@@ -28,7 +32,15 @@ const StatApi = {
 const Stat = createComponentImplementation(StatApi, ({ props }) => (
   <dl className="ui-stat">
     <dt className="ui-stat-label">{props.label}</dt>
-    <dd className="ui-stat-value">{props.value}</dd>
+    <dd className="ui-stat-value">
+      {props.value !== undefined && props.value !== null && props.value !== '' ? (
+        props.value
+      ) : (
+        <span role="img" aria-label={translate('apps.dataSources.unavailable')}>
+          {NO_VALUE}
+        </span>
+      )}
+    </dd>
   </dl>
 ))
 
@@ -171,6 +183,38 @@ const BarcodeInput = createComponentImplementation(BarcodeInputApi, ({ props, co
   )
 })
 
+const MarkdownInputApi = {
+  name: 'MarkdownInput',
+  schema: z
+    .object({
+      field: z.string(),
+      label: CommonSchemas.DynamicString.optional(),
+      value: CommonSchemas.DynamicString,
+      checks: z.array(CommonSchemas.CheckRule).optional(),
+      accessibility: CommonSchemas.AccessibilityAttributes.optional(),
+      weight: z.number().optional(),
+    })
+    .strict(),
+}
+
+const MarkdownInput = createComponentImplementation(MarkdownInputApi, ({ props, context }) => {
+  const info = useSignalValue(context.dataContext.dataModel.getSignal<CaptureInfo>(`/_fields/${props.field}`))
+  const { setValue, isValid, validationErrors } = props as {
+    setValue?: (value: string) => void
+    isValid?: boolean
+    validationErrors?: string[]
+  }
+  return (
+    <MarkdownField
+      label={props.label}
+      value={typeof props.value === 'string' ? props.value : ''}
+      onChange={(text) => setValue?.(text)}
+      maxLength={info?.max_length}
+      error={isValid === false ? validationErrors?.[0] : undefined}
+    />
+  )
+})
+
 const PhotosApi = {
   name: 'Photos',
   schema: z
@@ -266,6 +310,7 @@ export const appsCatalog = new Catalog(
     LocationInput,
     SignatureInput,
     BarcodeInput,
+    MarkdownInput,
     Screens,
   ],
   [...basicCatalog.functions.values()].filter((f) => !LEFT_OUT.has(f.name)),

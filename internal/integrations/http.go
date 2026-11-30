@@ -40,13 +40,18 @@ type Service struct {
 	afterCall       func() error
 	beforeSettle    func(objectID string)
 	beforeCall      func()
+	afterRefresh    func()
+	connLocks       connectionLocks
 
 	now            func() time.Time
 	hookIP, hookID *ratelimit.Limiter
 	decoy          WebhookSecrets
 	afterLookup    func()
 	applier        atomic.Pointer[Applier]
+	messages       atomic.Pointer[messageSink]
 	wake           chan struct{}
+	messageWake    chan struct{}
+	messageTidy    <-chan time.Time
 	pollMu         sync.Mutex
 	polls          pollLimits
 }
@@ -62,8 +67,9 @@ func New(store *Store, opts Options) *Service {
 	} else {
 		store.now = now
 	}
-	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), decoy: newDecoy()}
+	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy()}
 	s.hookIP, s.hookID = newHookLimits(now)
+	s.messages.Store(newMessageSink())
 	return s
 }
 
@@ -105,6 +111,13 @@ func (s *Service) view(rec record, visible map[int64]bool) Integration {
 		} else {
 			out.OtherSpaces++
 		}
+	}
+	p := Lookup(rec.Provider)
+	if p != nil && !pays(p) {
+		out.MaxAmountMinor, out.Currencies = 0, nil
+	}
+	if p != nil && !declaresSecret(p, SecretWebhookSecret) {
+		return out
 	}
 	u := hookURL(s.publicURL, rec.publicID)
 	if u != "" {

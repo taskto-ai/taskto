@@ -1,7 +1,9 @@
 import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Doc } from '../api'
 import { byPlace } from '../byPlace'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useFormat, useT } from '../i18n'
+import { PublishDialog } from '../publish/PublishDialog'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
@@ -12,7 +14,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { Content } from './Content'
 import { ConfirmDelete } from './Delete'
-import { encodePath, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
+import { encodePath, isMarkdown, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
 import { Editor } from './Editor'
 import { focusLost } from './focus'
 import { GuardContext } from './guard'
@@ -54,7 +56,7 @@ export function DocView({
   const url = `${base}/docs/${encodePath(path)}`
   const doc = useDoc(url)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
-  const [asking, setAsking] = useState<'move' | 'delete' | null>(null)
+  const [asking, setAsking] = useState<'move' | 'delete' | 'publish' | null>(null)
   const text = doc.data?.content
   const t = useT()
   const f = useFormat()
@@ -163,6 +165,7 @@ export function DocView({
         </div>
         {doc.data && mode !== 'edit' && (
           <div className="kb-doc-actions">
+            <OpenBesideButton />
             {mode === 'history' ? (
               <Button ref={toggleButton} variant="ghost" icon="back" onClick={() => setMode('view')}>
                 {t(text !== undefined ? 'knowledge.doc.document' : 'knowledge.doc.file')}
@@ -181,6 +184,11 @@ export function DocView({
             )}
             {canWrite && (
               <MoreMenu>
+                {text !== undefined && isMarkdown(path) && (
+                  <MenuItem icon="upload" onSelect={() => setAsking('publish')}>
+                    {t('knowledge.doc.publish')}
+                  </MenuItem>
+                )}
                 <MenuItem icon="move" onSelect={() => setAsking('move')}>
                   {t('knowledge.doc.move')}
                 </MenuItem>
@@ -248,6 +256,9 @@ export function DocView({
           onReload={doc.reload}
           onCancel={() => setAsking(null)}
         />
+      )}
+      {doc.data && asking === 'publish' && (
+        <PublishDialog base={base} path={doc.data.path} onClose={() => setAsking(null)} />
       )}
       {doc.data && asking === 'delete' && (
         <ConfirmDelete

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { OfflinePanel } from '../offline/OfflinePanel'
@@ -13,6 +14,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AppAvatar } from './AppAvatar'
 import { AppEffects } from './AppEffects'
 import { AppRecords, RecordsButton } from './AppRecords'
+import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
 import { BackToApps } from './AppTemplates'
 import { appPath, builderPath, openRunWindow, runPath } from './route'
@@ -107,6 +109,7 @@ export function LaunchedApp({
                   onToggle={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
                 />
               )}
+              {!standalone && <OpenBesideButton />}
               {standalone && (
                 <ButtonLink variant="ghost" icon="apps" href={appPath(workspace, space, app, screen)}>
                   {t('apps.openInTaskto')}
@@ -168,6 +171,7 @@ export function LaunchedApp({
             onAction={() => setActions((n) => n + 1)}
           />
           <AppEffects workspace={workspace} base={base} writable={writable} reloadKey={actions} />
+          <AppSchedules base={base} canChange={writable && data.access.publish} />
           <AppRecords
             id={recordsId}
             open={recordsOpen}

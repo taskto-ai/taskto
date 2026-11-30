@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, test, vi } from 'vitest'
-import { ACCESS_LOST, ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST } from './api'
+import { ACCESS_LOST, ApiError, api, apiBytes, errorText, forAccount, SESSION_LOST, WORKSPACE_REFUSED } from './api'
 import { setPreferences } from './i18n'
 import { fakeFetch } from './test/fakes'
 
@@ -25,6 +25,20 @@ test("an API error shows in the user's language by its code, with its params", a
   await setPreferences({ user: 'pt-BR' })
   expect(errorText(wrong)).toBe('E-mail ou senha incorretos.')
   expect(errorText(name)).toBe('Um nome precisa ter de 1 a 100 caracteres.')
+})
+
+test("an invalid desk layout says its reason in the user's language, and an unknown reason as it came", async () => {
+  const refused = (reason: string) =>
+    new ApiError(400, 'invalid desk layout', { error: 'invalid desk layout', code: 'desk_invalid', params: { reason } })
+  expect(errorText(refused('too_many_tabs'))).toBe(
+    'This desk layout can’t be saved: it has more than 20 tabs in a group or 60 in all.',
+  )
+  expect(errorText(refused('invalid_path'))).toBe(
+    'This desk layout can’t be saved: a tab’s address isn’t a page of this workspace.',
+  )
+  expect(errorText(refused('from_a_newer_server'))).toBe('This desk layout can’t be saved: from_a_newer_server.')
+  await setPreferences({ user: 'pt-BR' })
+  expect(errorText(refused('too_large'))).toBe('Não foi possível salvar este layout da mesa: é maior que 32 KiB.')
 })
 
 test("a code the web app doesn't know shows the server's words; no words, its status", () => {
@@ -64,6 +78,33 @@ test('only a 404 that says the space or the workspace is gone tells the open pag
     expect(heard).toHaveLength(2)
   } finally {
     window.removeEventListener(ACCESS_LOST, listen)
+  }
+})
+
+test('only a refused change to a workspace-level route tells the shell to read the caller again', async () => {
+  const heard: Array<{ workspace: number }> = []
+  const listen = (e: Event) => heard.push((e as CustomEvent<{ workspace: number }>).detail)
+  window.addEventListener(WORKSPACE_REFUSED, listen)
+  try {
+    const refuse = async (method: string, path: string, status = 403) => {
+      fakeFetch({ [`${method} ${path}`]: { status, body: { error: 'no', code: 'admin_only' } } })
+      await expect(api(path, { method, body: {} })).rejects.toBeInstanceOf(ApiError)
+    }
+    await refuse('PUT', '/api/workspaces/7/search/settings')
+    await refuse('POST', '/api/workspaces/7/skills')
+    await refuse('PATCH', '/api/workspaces/8')
+    await refuse('DELETE', '/api/workspaces/7/providers/3?force=1')
+    expect(heard).toEqual([{ workspace: 7 }, { workspace: 7 }, { workspace: 8 }, { workspace: 7 }])
+    heard.length = 0
+    await refuse('GET', '/api/workspaces/7/audit')
+    await refuse('PUT', '/api/workspaces/7/spaces/2/files/a.md')
+    await refuse('POST', '/api/me/providers')
+    await refuse('POST', '/api/workspaces', 403)
+    await refuse('PUT', '/api/workspaces/7/search/settings', 400)
+    await refuse('PUT', '/api/workspaces/7/search/settings', 404)
+    expect(heard).toEqual([])
+  } finally {
+    window.removeEventListener(WORKSPACE_REFUSED, listen)
   }
 })
 

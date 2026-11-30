@@ -62,6 +62,9 @@ func (w *Worker) record(identity string) (accountRecord, bool, error) {
 	if r, ok := w.accounts[identity]; ok {
 		return r, true, nil
 	}
+	if err := w.syncAccountsBeforeFirstRead(); err != nil {
+		return accountRecord{}, false, err
+	}
 	b, err := os.ReadFile(w.accountFile(identity))
 	if errors.Is(err, fs.ErrNotExist) {
 		return accountRecord{}, false, nil
@@ -76,6 +79,21 @@ func (w *Worker) record(identity string) (accountRecord, bool, error) {
 	}
 	w.accounts[identity] = r
 	return r, true, nil
+}
+
+func (w *Worker) syncAccountsBeforeFirstRead() error {
+	if w.accountsSynced {
+		return nil
+	}
+	err := syncDir(w.accountsDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	w.accountsSynced = true
+	return nil
 }
 
 func (w *Worker) putRecord(identity string, r accountRecord) error {

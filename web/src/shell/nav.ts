@@ -22,6 +22,12 @@ export const SECTION_LABEL: Record<Section, Key> = {
   notifications: 'notifications.title',
 }
 
+export const SECTION_ICON: Record<Section, IconName> = {
+  ...Object.fromEntries(NAV.map((n) => [n.section, n.icon])),
+  settings: 'settings',
+  notifications: 'bell',
+} as Record<Section, IconName>
+
 export const BRAND = 'taskto.ai'
 
 export const SIDEBAR_ID = 'ui-shell-sidebar'

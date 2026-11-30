@@ -54,6 +54,16 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET "+apps+"/{app}/offline", read(s.handleOffline))
 	mux.Handle("GET "+apps+"/{app}/integrations", read(s.handleIntegrationStatus))
 	mux.Handle("POST "+apps+"/{app}/integrations/{slot}/request", write(s.handleRequestApproval))
+	mux.Handle("GET "+apps+"/{app}/schedules", read(s.handleSchedules))
+	mux.Handle("POST "+apps+"/{app}/schedules/{name}/pause", write(s.handlePauseSchedule(true)))
+	mux.Handle("POST "+apps+"/{app}/schedules/{name}/resume", write(s.handlePauseSchedule(false)))
+	mux.Handle("GET "+apps+"/{app}/data-sources", read(s.appHandler(func(req request, r *http.Request) (any, error) {
+		return s.dataSourceStatus(r.Context(), req.space, req.actor, req.app)
+	})))
+	mux.Handle("POST "+apps+"/{app}/data-sources/{slot}/request", write(s.handleRequestDataSource))
+	mux.Handle("GET "+apps+"/{app}/data-sources/values", tokenRead(s.appHandler(func(req request, r *http.Request) (any, error) {
+		return s.sourceMessages(r.Context(), req.space, req.actor, req.app, r.URL.Query().Get("release"))
+	})))
 	mux.Handle("GET "+apps+"/{app}/roles", read(s.handleRoles))
 	mux.Handle("PUT "+apps+"/{app}/roles", write(s.handleSetRoles))
 	if s.dataDir != "" {
@@ -494,6 +504,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, apierr.CodeAppOffline, err.Error())
 	case errors.Is(err, ErrNotPublished):
 		writeError(w, http.StatusConflict, apierr.CodeAppNotPublished, err.Error())
+	case errors.Is(err, ErrScheduleNotFound):
+		writeError(w, http.StatusNotFound, apierr.CodeAppScheduleNotFound, err.Error())
 	case errors.Is(err, ErrReleaseNotFound):
 		writeError(w, http.StatusNotFound, apierr.CodeAppReleaseNotFound, err.Error())
 	case errors.As(err, &outdated):

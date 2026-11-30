@@ -525,12 +525,37 @@ foot, Settings and the account (avatar, name and email), whose menu has the them
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
+The role a page offers controls by is the one in the shell's workspace list, read at sign-in. The
+server's 403 stays the only guard; the shell only keeps what it offers in step with it. When `api()`
+gets a 403 for a change (not a read) to a workspace-level route, one outside a space, it announces it
+as the `taskto:workspace-refused` event, and the shell (`useRoleRefresh`, once, not per page) reads
+`/api/me` again and takes the answer, so a person demoted while an admin tab is open loses its
+controls and the admin-only tabs. It reads only when the shell shows the person as an admin of that
+workspace, as the account the shell shows (`forAccount`), and takes the answer only if it is for the
+same login (the answer's session and the browser's shared login both match the ones the shell holds),
+the same session, and the shell is still there. A refusal in another workspace that arrives while a
+read is in flight is read after it, one more read for each such workspace, and refusals the read
+already covers add none; that follow-up never starts once the login or session that queued it has
+been replaced, and is skipped for a workspace the first answer already shows as a member's. The hook
+is also the only place that publishes a snapshot of the person to the shell: reads run one at a time,
+so the newest started is the newest taken. The new-workspace dialog publishes nothing and takes nothing
+from the creation's reply but the new workspace's id and name; once the server has answered, it asks
+the hook for one fresh read, started after the answer (after the read already in flight, if one is,
+which may have read before the workspace was committed), and moves to the new workspace only when
+that read shows it and the login that started the creation is still the browser's. When the login was
+replaced or the shell is gone it does nothing at all. When the read succeeds but does not show the
+workspace, it says the workspace was made, closes the dialog and offers to open it. Once the server has
+answered the creation, the dialog never sends it again: when the read fails it closes at once with the
+plain notice that the workspace was made, with no Open action, leaves the person where they are and
+leaves the roles to the shell's next read, so a second click cannot make a second workspace.
+
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:
 
 - **Address.** A page and a `Link` move through `useNavigate()`, which is the place's own
   `navigate`, or the router's when there is no place; `usePlacePath()` is the place's path. Only the
-  shell, `App.tsx` and the notification sync use the router's `navigate` and `usePath` directly.
+  shell, the desk, `App.tsx` and the notification sync use the router's `navigate` and `usePath`
+  directly.
 - **Leave guards.** `useBeforeLeave` registers under its place (`null` when there is none), and a
   navigation or a Back asks the guards of the place the desk says is focused
   (`setFocusedPlace`). `beforeLeaving` (sign-out) and `navigateWholeApp` (a workspace switch, in
@@ -603,6 +628,149 @@ Opened with no connection, the run address of an app downloaded on this device o
 the offline view (the same local copy, queue and writer checks as the offline list), with the app's
 name as the page and the tab's title and the same "Open in taskto" link; "Back to the downloaded
 apps" shows the list. A run address of an app that isn't downloaded says so above the list.
+
+## The desk
+
+On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/`): one or more
+panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
+one page at a time (see "Phone and tablet" below); a screen that crosses the breakpoint asks every
+page's leave guard before the shell changes between the two, and keeps what it shows while a page
+holds unsaved work; the change is made, without asking again, as soon as no page holds any. The layout is the person's own, saved per workspace through
+the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
+
+- **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow
+  the writing direction, ending in groups of tabs) and the pure operations on it. Each returns the
+  layout unchanged, with a reason, when its result would break a limit the server checks too (6
+  panes, 20 tabs a pane, 60 in all, 3 levels, 2 to 4 children a split, sizes from 0.1 to 0.9).
+  Closing the last tab of a pane removes the pane and a split left with one child gives way to it;
+  the desk's only tab has no close button. A desk read from the server is used only if it
+  passes the same rules and every path is in the workspace; otherwise the address is shown as one
+  pane, and the stored one is left alone until the person changes something. A path longer than
+  the 512 bytes the server keeps is shown, and saved as its section's address.
+- **The address.** It is always the focused tab's path. A change from outside the desk (a sidebar
+  link, Back and Forward, a deep link, the inbox) goes to the focused tab, unless another tab has
+  exactly that path, which is activated and its pane focused; when that replaces the page another
+  pane shows, that page's guard is asked, after the focused page's, before the address changes
+  (the router asks for both, so Back that is refused is undone as any refused Back is: the entry,
+  the address and the focus stay as they were). Focusing a pane replaces the
+  address, so Back walks addresses, not focus; focus that lands in a dialog of a pane, such as a
+  guard's own question, is not a focus of the pane. A page in the focused pane navigates through the
+  router, so the leave guards ask; a page in another pane asks its own place's guard first, and so
+  does closing a tab, and closing a whole pane asks only the page it closes; replacing a pane's
+  active page (another tab, a new tab) asks that page's guard. Splitting, to the side or below, asks
+  nobody: the panes are drawn from one flat list keyed by the pane's id, each placed by its
+  rectangle (`placements`, from the sizes of the splits above it) and not inside a wrapper per
+  split, so a split or a collapse never remounts a page that stays and a draft in it is kept.
+  Only the active tab of each pane is mounted.
+- **Saving.** `useDesk` draws no page until the desk has arrived (or failed to, when the address is
+  shown as one pane), so no page of the desk is ever replaced by the saved layout. It saves 800 ms
+  after the last change, never before the desk has loaded and never after the session changed, one
+  request at a time: a change made while a save is in flight waits for it. Each request carries the
+  version the server last confirmed, and a reply never takes the version back (a stale one is
+  ignored). The one exception is the page being hidden, which sends the newest layout at once, as a
+  `keepalive` request, one version ahead of one still in flight; if that reaches the server first
+  and is refused, it is sent again after the other. A refused save is said and sent again with the
+  next change, never in a loop. When another browser saved first, its version is kept, and its
+  layout is adopted only after every page's guard agrees, or, if a page kept its work, as soon as
+  no page holds any (`whenNoGuards` in the router), without asking again; nothing is sent over it
+  until then (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
+  empty is adopted as one pane. Every reply is for the workspace and session its request was made
+  in and is ignored after either changed, except that closing the desk of a workspace (a switch)
+  sends its last change to that workspace and nothing to the new one.
+- **Room.** A pane is never narrower than its strip needs (one tab with its close button, 44 px each
+  on a touch screen, and the strip's padding: the cell's `min-inline-size`), by the strip wrapping
+  its three buttons below the tabs and the panes' contents not widening their column. The panes sit
+  in one CSS grid (`gridOf`: its tracks are the edges of every split, the columns
+  `minmax(min-content, <share>fr)`), which keeps a pane's room as nested splits did; six panes fit
+  the narrowest wide screen.
+- **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
+  again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
+  pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").
+  On a phone the button is in the phone bar at the inline end (the bar's `trailing` slot, filled
+  by a portal); on a tablet it is in a slim bar at the top of the main area. It opens a drawer
+  from the inline end that lists every tab, grouped under "Pane 1", "Pane 2" in reading order,
+  each with its section's icon, a close button (only on a tab whose pane has another, so a pane is
+  never emptied and closed here: the narrow desk never changes the splits or their sizes) and the
+  shown one marked `aria-current`. Choosing a tab, or closing the shown one, shuts the drawer
+  first and then asks the shown page's guard, because a guard's question is drawn inside its page,
+  and the page is `inert` while the drawer is open; closing a tab that isn't shown asks nothing,
+  since its page isn't mounted. The drawer is a modal dialog (`Drawer`'s `modal`: `role="dialog"`,
+  `aria-modal`, and every other child of `<body>` inert while it is open, the app bar too, so Tab
+  and Shift+Tab never reach a covered control). It shuts at once when the screen turns wide, before the
+  breakpoint's leave guard asks. Focus goes back to the Tabs button when the drawer
+  closes. The wide desk is `(width > 56.25rem)` (`WIDE` in `web/src/media.ts`), exactly the complement
+  of the tablet's `max-width: 56.25rem`: a `min-width: 56.2501rem` would match at 900px in Chromium,
+  which rounds lengths to 1/64 px. Only
+  `active`, `focus` and the tabs change, so a wide screen finds the panes and their sizes as they
+  were. The pages are not kept mounted across the breakpoint: the guard's question is what
+  protects unsaved work there.
+- **Opening beside.** A page can be opened in another pane instead of replacing the one the person
+  is on. On the wide desk, Shift+click (alone: Ctrl, Cmd and Alt keep the browser's own meaning) on
+  any in-app link, a plain click on a link the agent writes in the chat (only a page of the
+  conversation's own workspace on this origin is a link; other workspaces, other origins and
+  anything that is no page stay text or external) or on the chat's "Open the app", and the **Open
+  beside** button of a document, a card and a launched app, all do the same, through
+  `useOpenBeside` (the desk registers its handler in `desk/open.ts` while it is wide and loaded;
+  without it, Shift+click is the browser's and a chat link navigates in place, and the button is
+  not drawn). `openBeside` in `layout.ts` takes the first that fits: a tab of another pane with
+  exactly that path is activated (a duplicate in the source pane is not); else a tab opens in the
+  next pane in reading order; else the source pane splits at its inline end; else, when no pane can
+  be added, a tab opens in the source pane, which keeps its page as a tab. It never replaces what
+  the source pane shows, and when nothing fits the address navigates as a plain link does. Focus
+  stays in the source pane when the link was in a pane, so the person can keep typing in the chat,
+  and moves to the page that opened when the link was outside the desk (the sidebar, the pins), which
+  then also becomes the address. The leave guard of the page the change replaces is asked first (the
+  next pane's shown page, or an activated tab's pane's), and a split asks every page's, as a
+  split does anywhere; the page the link was in is never asked, because it stays.
+- **Moving tabs.** Every move is a pure operation in `layout.ts` (`moveTab`, `moveTabToSplit`,
+  `neighbour`, `neighbourOnSide`, `closeOthers`) that returns the layout unchanged, with a reason,
+  when its result would break a limit; `moves.tsx` runs them for the drag, the keyboard and the tab
+  menu alike, so the three can't differ. A tab is `draggable` when the desk has more than one, and
+  carries only its own type (`application/x-taskto-tab`, never `text/plain`), so a text field, the
+  composer and the boards' own card drags never take it, and a drag of files, of text, or of a tab
+  from another window is ignored by the desk (no `preventDefault`, no overlay). The drop targets are
+  each tab (before it), the empty end of a strip (append) and the pane's body, whose outer quarter
+  at each edge splits the pane there and whose middle moves the tab into it; the edges are logical,
+  so in a right-to-left desk the start edge is on the right. The overlay (`desk-drop-zone`) shows
+  the zone the pointer is in; when the move would break a limit (20 tabs a pane, 6 panes, sizes
+  below a tenth) the zone is drawn as refused and the drop isn't allowed; a drop onto the spot the
+  tab is already in shows nothing. While a tab is dragged, the pages of the panes ignore the
+  pointer, so a page that takes drops (a frame) can't swallow it. Reordering inside a pane only
+  changes the order: the pane's shown tab and the focused pane stay as they were, so no page is
+  remounted and none is asked; any move between panes or into a new pane asks every page's leave
+  guard first, because the pages around it remount. The move waits for each answer, and when it
+  is let go it is planned again on the layout of that moment: every page it would now close that
+  was not asked yet (one opened while it waited) is asked, until none is left, and any one
+  refusing cancels the move, so a draft that began during the wait is never closed unasked. The tab keeps its identity, becomes the active
+  tab of its new pane and that pane is focused; focus goes back to the moved tab, and a polite live
+  region says where it went ("Boards moved to pane 2 of 3") or that it can't go there, every time:
+  each sentence is queued, and the region is emptied before each and the sentence put back 40 ms
+  later, so two moves inside that gap (key repeat) are both said, in order, and the same words
+  twice are two separate updates and are heard twice. A reorder inside a pane that isn't the focused one
+  doesn't move DOM focus there (that would focus the pane and replace the address); a move from
+  the keyboard happens in the focused pane, so focus stays on the moved tab. The saved layout is
+  the desk's usual save.
+- **Keyboard.** The strip is one tab stop (the selected tab; the others are reached with the
+  arrows, mirrored when right to left, `Home` and `End`, and Enter or Space activates, `Delete`
+  closes). `Alt+Shift` and an arrow on a focused tab moves it to the pane on that side (ArrowRight
+  is the end side in a left-to-right desk and the start side in a right-to-left one; Up and Down
+  are above and below), and splits its pane to that side when there is none. `Ctrl+Alt` (`⌘+Alt`)
+  with Left or Right moves focus to the previous or next pane in reading order; it is left alone
+  while a dialog is open and in text fields, so the composer and the editors keep their keys. A
+  tab's menu (the chevron beside its close button, right click or the context menu key) has the
+  same moves: to the next and previous pane, earlier and later in the pane, a split on each of the
+  four sides, close the other tabs of the pane and close, with the shortcuts in a line at its end;
+  each is off when it would change nothing or break a limit. With five panes or more the chevron
+  is not drawn (it keeps no width, takes no tab stop and hands its focus back to the tab, and stays
+  in the accessibility tree) so six panes still fit the narrowest wide screen with 44 px targets;
+  the menu is still there, and right click and the context menu key open it with every move. On a
+  touch screen (`pointer: coarse`) the shown tab of each crowded pane keeps its chevron as a real
+  44 px button, and the close button goes to a second line of that tab when the pane is too
+  narrow for both, so a tap opens the menu with every move; the other tabs' chevrons stay tucked
+  away.
+- **Not yet.** The bars between panes (so every pane has the size the split gave it), the skip
+  link landing on the focused pane, and touch dragging (a phone or tablet has one pane) come after
+  this.
 
 ## The logo
 

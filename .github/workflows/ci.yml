@@ -90,6 +90,12 @@ jobs:
           else
             echo "go test wrote no JSON: its error is in the step above"
           fi
+      # The CLI accounts' code starts watchers, turns and helper processes that share the
+      # service's state with the requests that make them; the race detector is where an
+      # unsynchronized access between them shows. Only this package, so the job stays short.
+      - name: go test -race (CLI accounts)
+        if: ${{ !cancelled() }}
+        run: go test -race -count=1 -timeout 6m ./internal/cliaccounts/
       # The agent job runs only cmd/taskto's *_it_test.go tests, so a test elsewhere in the
       # package that skips here (the agent isn't built in this job, for one) would run in
       # neither job. Every skip of the package's other tests fails, whatever the reason or the
@@ -229,6 +235,7 @@ jobs:
           its=$(grep -ho '^func Test[A-Za-z0-9_]*' cmd/taskto/*_it_test.go | sed 's/^func //' | paste -sd'|' -)
           export TASKTO_AGENT_IT=1
           go test -timeout 8m -count=1 -v ./internal/agentrt/ ./internal/providers/
+          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/
           go test -timeout 8m -count=1 -v -run "^($its)\$" ./cmd/taskto/
 
   cli-isolation:

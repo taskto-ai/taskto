@@ -1,6 +1,7 @@
 package agenttools
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"database/sql"
@@ -26,6 +27,7 @@ import (
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
 )
 
 const AgentName = "taskto.ai agent"
@@ -44,6 +46,7 @@ type Options struct {
 	Knowledge    *knowledge.Store
 	Search       *search.Index
 	Integrations *integrations.Store
+	Skills       *skills.Store
 	Browser      BrowserTools
 }
 
@@ -85,6 +88,8 @@ func New(o Options) *Service {
 	s.tools = map[string]tool{
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
+		"list_skills":          s.listSkills,
+		"read_skill":           s.readSkill,
 		"search_docs":          s.searchDocs,
 		"search_cards":         s.searchCards,
 		"search_records":       s.searchRecords,
@@ -260,7 +265,7 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 	if err != nil {
 		return nil, s.refusal(ctx, name, err)
 	}
-	out, err := json.Marshal(res)
+	out, err := encode(res)
 	if err != nil {
 		return nil, s.refusal(ctx, name, err)
 	}
@@ -268,6 +273,16 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 		return nil, &Refusal{Status: http.StatusRequestEntityTooLarge, Message: fmt.Sprintf("the result is over %d KiB: ask for less", MaxResult>>10)}
 	}
 	return out, nil
+}
+
+func encode(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
 type Refusal struct {

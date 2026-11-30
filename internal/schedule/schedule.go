@@ -23,6 +23,7 @@ var kindPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 type Handler func(ctx context.Context, job Job) error
 
 var (
+	ErrClaimLost      = errors.New("the job no longer holds its claim")
 	ErrAccessLost     = errors.New("the job's owner no longer has access")
 	ErrOwnerDisabled  = errors.New("the job's owner's account is disabled")
 	ErrUnknownKind    = errors.New("no handler is registered for that kind")
@@ -130,6 +131,7 @@ type Service struct {
 	mu       sync.Mutex
 	handlers map[Kind]Handler
 	server   map[Kind]bool
+	reserved map[Kind]bool
 	frozen   bool
 	kinds    []Kind
 	wake     chan struct{}
@@ -140,7 +142,7 @@ func New(sqlDB *sql.DB, checker *access.Checker, opts Options) *Service {
 		db: sqlDB, access: checker, clock: opts.Clock,
 		poll: opts.Poll, lease: opts.Lease, timeout: opts.Timeout, maxAttempts: opts.MaxAttempts,
 		batch: opts.Batch, tidyEvery: opts.TidyEvery, stopWait: opts.StopWait,
-		handlers: map[Kind]Handler{}, server: map[Kind]bool{}, wake: make(chan struct{}, 1),
+		handlers: map[Kind]Handler{}, server: map[Kind]bool{}, reserved: map[Kind]bool{}, wake: make(chan struct{}, 1),
 	}
 	if s.clock == nil {
 		s.clock = time.Now
@@ -195,6 +197,16 @@ func (s *Service) RegisterServer(kind Kind, h Handler) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.server[kind] = true
+	return nil
+}
+
+func (s *Service) RegisterReserved(kind Kind, h Handler) error {
+	if err := s.RegisterServer(kind, h); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reserved[kind] = true
 	return nil
 }
 
@@ -300,22 +312,32 @@ const activeCount = `(SELECT count(*) FROM scheduled_jobs WHERE user_id = %s AND
 func (s *Service) pool(kind Kind) (cond string, args []any, bound int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	server := make([]string, 0, len(s.server))
-	for k := range s.server {
-		server = append(server, string(k))
-	}
-	slices.Sort(server)
-	if len(server) == 0 {
+	if len(s.server) == 0 {
 		return "", nil, MaxPerUser
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?, ", len(server)), ", ")
-	for _, k := range server {
-		args = append(args, k)
+	var all, reserved, shared []string
+	for k := range s.server {
+		all = append(all, string(k))
+		if s.reserved[k] {
+			reserved = append(reserved, string(k))
+		} else {
+			shared = append(shared, string(k))
+		}
 	}
-	if s.server[kind] {
-		return " AND kind IN (" + marks + ")", args, MaxServerPerUser
+	in := func(kinds []string, not string) string {
+		slices.Sort(kinds)
+		for _, k := range kinds {
+			args = append(args, k)
+		}
+		return " AND kind" + not + " IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(kinds)), ", ") + ")"
 	}
-	return " AND kind NOT IN (" + marks + ")", args, MaxPerUser
+	switch {
+	case s.reserved[kind]:
+		return in(reserved, ""), args, MaxServerPerUser
+	case s.server[kind]:
+		return in(shared, ""), args, MaxServerPerUser
+	}
+	return in(all, " NOT"), args, MaxPerUser
 }
 
 const insertColumns = `kind, user_id, workspace_id, space_id, dedupe_key, payload, run_at, every_seconds, created_at, updated_at`
@@ -399,6 +421,26 @@ func (s *Service) Cancel(ctx context.Context, q DBTX, userID int64, kind Kind, k
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+func (s *Service) Relocate(ctx context.Context, q DBTX, userID int64, kind Kind, key string, spaceID int64) error {
+	_, err := q.ExecContext(ctx, `UPDATE scheduled_jobs SET space_id = ?, updated_at = ?
+		WHERE user_id = ? AND kind = ? AND dedupe_key = ? AND state IN ('pending', 'running') AND space_id IS NOT ?
+			AND EXISTS (SELECT 1 FROM spaces WHERE id = ? AND workspace_id = scheduled_jobs.workspace_id)`,
+		spaceID, stamp(s.clock()), userID, string(kind), key, spaceID, spaceID)
+	return err
+}
+
+func (s *Service) CancelMatching(ctx context.Context, q DBTX, userID int64, kind Kind, match string, keep ...string) error {
+	query, args := `DELETE FROM scheduled_jobs WHERE kind = ? AND dedupe_key GLOB ?`, []any{string(kind), match}
+	if userID != 0 {
+		query, args = query+` AND user_id = ?`, append(args, userID)
+	}
+	for _, k := range keep {
+		query, args = query+` AND dedupe_key NOT GLOB ?`, append(args, k)
+	}
+	_, err := q.ExecContext(ctx, query, args...)
+	return err
 }
 
 func (s *Service) Find(ctx context.Context, q DBTX, userID int64, kind Kind, key string) (Job, error) {
@@ -710,7 +752,7 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("job %d: no handler for %q", j.ID, j.Kind)
 	}
 	if !s.isServer(j.Kind) {
-		err = s.authorize(ctx, j)
+		j, err = s.authorize(ctx, j)
 	}
 	if err == nil {
 		err = s.call(ctx, h, j)
@@ -724,9 +766,33 @@ func (s *Service) runOne(ctx context.Context) (bool, error) {
 	return true, s.succeed(ctx, j)
 }
 
-func (s *Service) authorize(ctx context.Context, j Job) error {
+func (s *Service) authorize(ctx context.Context, j Job) (Job, error) {
+	j, err := s.currentSpace(ctx, s.db, j)
+	if err != nil {
+		return j, err
+	}
+	return j, s.authorizeIn(ctx, s.access, j)
+}
+
+func (s *Service) currentSpace(ctx context.Context, q DBTX, j Job) (Job, error) {
+	if j.SpaceID == 0 {
+		return j, nil
+	}
+	var now int64
+	err := q.QueryRowContext(ctx,
+		`SELECT space_id FROM scheduled_jobs WHERE id = ? AND lease = ? AND space_id IS NOT NULL`, j.ID, j.lease).Scan(&now)
+	switch {
+	case err == nil:
+		j.SpaceID = now
+	case !errors.Is(err, sql.ErrNoRows):
+		return j, err
+	}
+	return j, nil
+}
+
+func (s *Service) authorizeIn(ctx context.Context, checker *access.Checker, j Job) error {
 	if j.SpaceID != 0 {
-		sp, err := s.access.Check(ctx, j.UserID, j.SpaceID)
+		sp, err := checker.Check(ctx, j.UserID, j.SpaceID)
 		switch {
 		case errors.Is(err, access.ErrDisabled):
 			return ErrOwnerDisabled
@@ -739,12 +805,12 @@ func (s *Service) authorize(ctx context.Context, j Job) error {
 		}
 		return nil
 	}
-	spaces, err := s.access.Readable(ctx, j.UserID, j.WorkspaceID)
+	spaces, err := checker.Readable(ctx, j.UserID, j.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	if len(spaces) == 0 {
-		if off, err := s.access.Disabled(ctx, j.UserID); err != nil {
+		if off, err := checker.Disabled(ctx, j.UserID); err != nil {
 			return err
 		} else if off {
 			return ErrOwnerDisabled
@@ -775,11 +841,45 @@ func (s *Service) Holds(ctx context.Context, q DBTX, j Job) (bool, error) {
 	return s.holds(ctx, q, j, s.clock())
 }
 
+func (s *Service) Claim(ctx context.Context, tx *sql.Tx, j Job) error {
+	holds, err := s.Holds(ctx, tx, j)
+	switch {
+	case err != nil:
+		return err
+	case !holds:
+		return ErrClaimLost
+	case s.isServer(j.Kind):
+		return nil
+	}
+	j, err = s.currentSpace(ctx, tx, j)
+	if err != nil {
+		return err
+	}
+	return s.authorizeIn(ctx, s.access.On(tx), j)
+}
+
 func (s *Service) holds(ctx context.Context, q DBTX, j Job, t time.Time) (holds bool, err error) {
 	err = q.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM scheduled_jobs WHERE id = ? AND state = 'running' AND lease = ? AND lease_until > ?)`,
 		j.ID, j.lease, stamp(t)).Scan(&holds)
 	return holds, err
+}
+
+func (s *Service) RearmRunning(ctx context.Context, q DBTX, userID int64, kind Kind, runAt time.Time) (live bool, err error) {
+	at := stamp(s.clock())
+	res, err := q.ExecContext(ctx, `
+		UPDATE scheduled_jobs SET state = 'pending', run_at = ?, attempts = 0, failed_runs = 0, retry_at = NULL, lease = lease + 1, lease_until = NULL,
+			revision = revision + 1, last_error = NULL, updated_at = ?
+		WHERE user_id = ? AND kind = ? AND state = 'running'`, stamp(runAt), at, userID, string(kind))
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return n > 0, err
+	}
+	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND state = 'pending')`,
+		userID, string(kind)).Scan(&live)
+	return live, err
 }
 
 func (s *Service) settle(ctx context.Context, j Job, fn func(tx *sql.Tx, t time.Time) error) error {

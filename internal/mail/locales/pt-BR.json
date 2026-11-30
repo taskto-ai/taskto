@@ -72,6 +72,24 @@
       ],
       "action": "Abrir a notificação"
     },
+    "notification_app_reminder": {
+      "subject": "Um lembrete de um dos seus apps",
+      "title": "Um lembrete de um dos seus apps",
+      "paragraphs": [
+        "Abra o taskto.ai para vê-lo.",
+        "Você recebe este e-mail porque o ativou em Configurações, Notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
+    "notification_app_schedule_failed": {
+      "subject": "Uma ação agendada de app precisa da sua atenção",
+      "title": "Uma ação agendada de app precisa da sua atenção",
+      "paragraphs": [
+        "Uma ação agendada em um dos seus apps não foi executada.",
+        "Você recebe este e-mail porque o ativou em Configurações, Notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
     "verify_email": {
       "subject": "Confirme seu endereço de e-mail para as notificações do taskto.ai",
       "title": "Confirme seu endereço de e-mail",

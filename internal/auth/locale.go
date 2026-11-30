@@ -58,38 +58,66 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	s.writeMe(w, r, http.StatusOK, u)
 }
 
+var errNotAdmin = errors.New("auth: the caller is no longer an admin of the workspace")
+
 func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
 	var req struct {
-		Locale *string `json:"locale"`
+		Locale      *string `json:"locale"`
+		PublicLinks *string `json:"public_links"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Locale != nil {
-		if !ValidLocale(*req.Locale) {
-			writeError(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
-			return
-		}
+	if req.Locale != nil && !ValidLocale(*req.Locale) {
+		writeError(w, http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
+		return
+	}
+	if req.PublicLinks != nil && *req.PublicLinks != "on" && *req.PublicLinks != "off" {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
+		return
+	}
+	if req.Locale != nil || req.PublicLinks != nil {
 		err := s.write(r.Context(), func(tx *sql.Tx) error {
 			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = ? WHERE id = ?`, *req.Locale, m.WorkspaceID); err != nil {
+			if role, member, err := MemberRole(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
+				return err
+			} else if !member || role != RoleAdmin {
+				return errNotAdmin
+			}
+			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links) WHERE id = ?`,
+				req.Locale, req.PublicLinks, m.WorkspaceID); err != nil {
 				return err
 			}
+			details := audit.Details{"fields": []string{}}
+			if req.Locale != nil {
+				details = localeDetails(*req.Locale)
+			}
+			if req.PublicLinks != nil {
+				details["fields"] = append(details["fields"].([]string), "public_links")
+				details["enabled"] = *req.PublicLinks == "on"
+			}
 			return audit.Record(r.Context(), tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.WorkspaceUpdated,
-				TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: localeDetails(*req.Locale)})
+				TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: details})
 		})
 		if errors.Is(err, errAccountDisabled) {
 			accountDisabled(w)
+			return
+		}
+		if errors.Is(err, errNotAdmin) {
+			writeError(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return
 		}
 		if err != nil {
 			serverError(w, r, err)
 			return
 		}
-		m.Locale = *req.Locale
+		if req.Locale != nil {
+			m.Locale = *req.Locale
+		}
 	}
 	writeJSON(w, http.StatusOK, m)
 }

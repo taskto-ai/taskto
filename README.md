@@ -56,12 +56,14 @@ step-by-step install on a fresh Ubuntu VM.
 | [docs/web-e2e.md](docs/web-e2e.md) | the web app's end to end tests: what they cover, how to run them, and the traces a failure leaves |
 | [docs/offline.md](docs/offline.md) | apps offline: downloads, the durable outbox for records made offline, sync, sign-out and revocation |
 | [docs/sso.md](docs/sso.md) | single sign-on with Google, Authentik or any OpenID Connect provider |
+| [docs/skills.md](docs/skills.md) | skills: named instructions for the agent, of a person, a space or the workspace, and what they are not |
 | [docs/audit.md](docs/audit.md) | the audit log of security and admin actions: what is recorded, never recorded, and for how long |
 | [docs/api.md](docs/api.md) | the HTTP API |
 | [docs/mcp.md](docs/mcp.md) | using it from your own agents (Claude Code, Codex, any MCP client) with an access token |
 | [docs/cli-workers.md](docs/cli-workers.md), [docs/account-switching.md](docs/account-switching.md), [docs/cli-tools.md](docs/cli-tools.md) | the official CLIs on users' own accounts, with taskto's tools |
 | [docs/agent-safety.md](docs/agent-safety.md), [docs/agent-browser.md](docs/agent-browser.md) | what agents may do, and the agent's browser |
-| [docs/dictation.md](docs/dictation.md), [docs/i18n.md](docs/i18n.md) | dictation, and languages |
+| [docs/paired-computers.md](docs/paired-computers.md) | pairing a person's own computer as a worker: threat model, tunnel and slices |
+| [docs/dictation.md](docs/dictation.md), [docs/speech.md](docs/speech.md), [docs/i18n.md](docs/i18n.md) | dictation, spoken replies, and languages |
 | [docs/credits.md](docs/credits.md) | third-party models and their licences |
 
 ## Development
@@ -134,6 +136,8 @@ the default.
 | `-search-vector-cache` | `TASKTO_SEARCH_VECTOR_CACHE` | `search_vector_cache` | `1GiB` | most memory semantic search keeps vectors in, or `off`; a passage of 768 dimensions takes about 3 KiB, so 200,000 take about 600 MiB. Spaces that don't fit are read from the database at each search, about 25 times slower |
 | `-dictation-local` | `TASKTO_DICTATION_LOCAL` | `dictation_local` | `parakeet-v3` | the server's speech model for workspaces using the `local` engine (the workspace default; an admin can also choose the hosted API or an installed add-on): `parakeet-v3`, `whistle` or `off`; downloaded on first use ([docs/install.md](docs/install.md#dictation)) |
 | `-dictation-cache` | `TASKTO_DICTATION_CACHE` | `dictation_cache` | `<data-dir>/cache/dictation` | where the local speech model's files are kept |
+| `-speech-local` | `TASKTO_SPEECH_LOCAL` | `speech_local` | `off` | the server's voice for spoken replies in workspaces using the `local` engine: `off` (the default; you opt in) or `supertonic`; downloaded on first use ([docs/speech.md](docs/speech.md#the-local-voice)) |
+| `-speech-cache` | `TASKTO_SPEECH_CACHE` | `speech_cache` | `<data-dir>/cache/speech` | where the local voice's files are kept |
 | `-addons-dir` | `TASKTO_ADDONS_DIR` | `addons_dir` | `<data-dir>/addons` | where the operator installs add-ons such as Desert Ant Voz ([docs/install.md](docs/install.md#dictation)) |
 | `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` | days the audit log keeps its events, or `off` to stop deleting them by age (a workspace's events still go when it is deleted; [docs/audit.md](docs/audit.md)) |
 | `-app-deleted-retention` | `TASKTO_APP_DELETED_RETENTION` | `app_deleted_retention` | `90` | days a deleted record of an app stays restorable; after them it and its history are removed, or `off` to keep them for ever ([docs/install.md](docs/install.md#deleted-records-of-apps)) |

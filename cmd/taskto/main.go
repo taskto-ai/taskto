@@ -31,10 +31,12 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -47,7 +49,10 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
+	"taskto.ai/taskto/internal/whiteboard"
 )
 
 var version = "dev"
@@ -233,16 +238,28 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := boardSvc.EnableReminders(scheduler); err != nil {
 		return err
 	}
-	if err := boardSvc.ReconcileReminders(ctx); err != nil {
-		return err
-	}
 	integrationStore := integrations.NewStore(sqlDB, key)
 	if err := integrationStore.BackfillFingerprints(ctx); err != nil {
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
 	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
+	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
+	stopHostMetrics := hostSampler.Start(ctx)
+	defer stopHostMetrics()
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
+	if err := appSvc.EnableReminders(scheduler); err != nil {
+		return err
+	}
+	if err := boardSvc.ReconcileReminders(ctx); err != nil {
+		return err
+	}
+	if err := appSvc.ReconcileReminderResyncs(ctx); err != nil {
+		return err
+	}
+	if err := appSvc.EnableSchedules(scheduler); err != nil {
+		return err
+	}
 	stopEffects := appSvc.StartOutbox(ctx)
 	defer stopEffects()
 	notifier, err := notifications.New(ctx, sqlDB, spaces, notifications.Options{Key: key, Contact: cfg.PushContact, Mail: mailer, PublicURL: cfg.PublicURL})
@@ -252,24 +269,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := notifier.AttachScheduler(scheduler); err != nil {
 		return err
 	}
-	stopPush := notifier.Start(ctx)
-	defer stopPush()
 	deletions := accountdeletion.New(accountdeletion.Options{
 		DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Knowledge: kb, CLI: cliAccounts, Browsers: purgeBrowsers,
 	})
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
-	stopSchedule := scheduler.Start(ctx)
-	defer func() {
-		if !stopSchedule() {
-			stuck.note("the scheduler", fmt.Errorf("%w: a job's handler did not return", drain.ErrBusy))
-		}
-	}()
+	skillStore := skills.New(sqlDB, spaces)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key),
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 
@@ -289,21 +299,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			}
 			return c, nil
 		})
-		cliAccounts.SetModelSetter(func(ctx context.Context, conversation int64, provider, modelID string) error {
-			c, err := agent.ready(ctx)
-			if err != nil {
-				return err
-			}
-			return modelOutcome(c.SetModel(ctx, conversation, agentrt.ModelRef{Provider: provider, ModelID: modelID}))
-		})
-		cliAccounts.SetModelReader(func(ctx context.Context, conversation int64) (string, string, error) {
-			c, err := agent.ready(ctx)
-			if err != nil {
-				return "", "", err
-			}
-			m, err := c.Model(ctx, conversation)
-			return m.Provider, m.ModelID, err
-		})
+		cliAccounts.SetModelWriter(cliModelWriter(agent.ready))
 		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -313,15 +309,31 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))
+	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
+	convs.SetSkillIndex(skillStore.Index)
+	cliAccounts.SetSkillIndex(skillStore.Index)
 	if cfg.Agent {
 		index.SetConversations(convs)
 	}
 	convs.SetCLIQuestions(cliAccounts)
+	notifier.SetConversations(convs)
+	stopPush := notifier.Start(ctx)
+	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
 	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
+	if err := convs.EnableSettling(scheduler); err != nil {
+		return err
+	}
+	stopSchedule := scheduler.Start(ctx)
+	defer func() {
+		if !stopSchedule() {
+			stuck.note("the scheduler", fmt.Errorf("%w: a job's handler did not return", drain.ErrBusy))
+		}
+	}()
 
 	if cfg.InsecureCookies {
 		slog.Warn("the session cookie is sent over plain http (insecure_cookies): use this only on localhost")
@@ -363,7 +375,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
+	stopIntegrationMessages := integrationSvc.StartMessages(ctx)
+	defer stopIntegrationMessages()
+	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	if err != nil {
+		return err
+	}
+	defer stopGallery()
 	var accounts *auth.Service
+	var whiteboards *whiteboard.Service
 	handler, err := server.New(version, sqlDB, server.Options{
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
@@ -382,12 +402,16 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:      cliAccounts,
 		Browser:          browsers,
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
+		Speech:           speechService(cfg, sqlDB, key, convs),
 		Integrations:     integrationSvc,
+		Gallery:          gallerySvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
 		UpdateRequestDir: cfg.UpdateRequestDir,
 		Quota:            quotas,
+		HostMetrics:      hostSampler,
 		Mail:             mailer,
+		WhiteboardsReady: func(svc *whiteboard.Service) { whiteboards = svc },
 		AppsReady: func(svc *apps.Service) {
 			deletions.SetApps(svc)
 			maintaining.Add(1)
@@ -445,6 +469,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	stuck.note("the server's requests", err)
+	if whiteboards != nil {
+		saveCtx, stopSave := context.WithTimeout(context.Background(), whiteboardWait)
+		whiteboards.Close(saveCtx)
+		stopSave()
+	}
 	idleCtx, stopIdle := context.WithTimeout(context.Background(), emailWait)
 	defer stopIdle()
 	if err := accounts.Shutdown(idleCtx); err != nil {
@@ -508,6 +537,14 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 	return s
 }
 
+func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
+	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
+	if cfg.LocalSpeech() != "off" {
+		c.Local = speech.NewLocal(cfg.SpeechCacheDir(), c.Egress)
+	}
+	return speech.New(c)
+}
+
 func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *knowledge.Store) *dictation.Service {
 	c := dictation.Config{
 		DB: sqlDB, Key: key, Docs: kb, Egress: egressOf(cfg).Workspace,
@@ -531,4 +568,33 @@ func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *
 func integrationEgress(cfg config.Config) *egress.Policy {
 	p := cfg.IntegrationEgressPolicy()
 	return &p
+}
+
+func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelWriter {
+	return cliaccounts.ModelWriter{
+		Revision: func(ctx context.Context, conversation int64) (int64, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return 0, err
+			}
+			current, err := c.Model(ctx, conversation)
+			return current.Revision, err
+		},
+		Set: func(ctx context.Context, conversation int64, provider, modelID string, expect int64) (int64, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return 0, err
+			}
+			revision, err := c.SetModel(ctx, conversation, expect, agentrt.ModelRef{Provider: provider, ModelID: modelID})
+			return revision, modelOutcome(err)
+		},
+		Read: func(ctx context.Context, conversation int64) (string, string, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return "", "", err
+			}
+			m, err := c.Model(ctx, conversation)
+			return m.Provider, m.ModelID, err
+		},
+	}
 }

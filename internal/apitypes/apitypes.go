@@ -12,10 +12,13 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/search"
+	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/updatestatus"
 )
 
@@ -52,6 +55,8 @@ func Roots() []Root {
 		root[boards.Thread]("CardThread"),
 
 		root[conversations.Conversation]("Conversation"),
+		root[conversations.Members]("ConversationMembers"),
+		root[conversations.Member]("ConversationMember"),
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
 		root[conversations.SubmissionReply]("SubmissionReply"),
@@ -68,11 +73,18 @@ func Roots() []Root {
 		root[apps.EffectView]("AppEffect"),
 		root[apps.EffectList]("AppEffectList"),
 		root[apps.EffectTarget]("EffectTarget"),
+		root[apps.AppSchedule]("AppSchedule"),
+		root[apps.AppSchedules]("AppSchedules"),
 		root[apps.OfflineApp]("OfflineApp"),
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),
 		root[apps.ApprovalList]("AppIntegrationApprovalList"),
+		root[apps.DataSourceStatus]("AppDataSourceStatus"),
+		root[apps.DataSourceApproval]("AppDataSourceApproval"),
+		root[apps.DataSourceApprovalList]("AppDataSourceApprovalList"),
 		root[apps.TemplateInfo]("AppTemplate"),
+		root[gallery.Listing]("AppGalleryList"),
+		root[gallery.ListedApp]("AppGalleryApp"),
 		root[apps.Widget]("Widget"),
 		root[apps.Pin]("Pin"),
 		root[apps.HomeItem]("HomeItem"),
@@ -83,11 +95,22 @@ func Roots() []Root {
 		root[desk.DeskSummary]("DeskSummary"),
 		root[desk.LayoutWrite]("DeskLayoutWrite"),
 		root[desk.DeskChanged]("DeskChanged"),
+		root[desk.NewDesk]("NewDesk"),
+		root[desk.DeskRename]("DeskRename"),
+		root[desk.DeskOrder]("DeskOrder"),
 
 		root[integrations.Integration]("Integration"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
 		root[integrations.CheckResult]("IntegrationCheck"),
+
+		root[skills.Skill]("Skill"),
+		root[skills.SkillList]("SkillList"),
+
+		root[publish.PublicationCreated]("PublicationCreated"),
+		root[publish.PublicationList]("PublicationList"),
+		root[publish.WorkspacePublications]("WorkspacePublications"),
+		root[publish.PublicPage]("PublicPage"),
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),

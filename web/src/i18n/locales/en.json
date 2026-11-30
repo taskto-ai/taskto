@@ -139,6 +139,51 @@
       },
       "paymentLinkNoAmount": "Amount from the record"
     },
+    "schedules": {
+      "title": "Runs on its own",
+      "intro": "What this app does by itself, on a calendar. People who may publish it can pause and resume each one.",
+      "list": "Schedules",
+      "next": "Next run: {when}",
+      "last": "Last run: {when}",
+      "never": "Hasn’t run yet.",
+      "paused": "Paused",
+      "pause": "Pause",
+      "resume": "Resume",
+      "pauseNamed": "Pause the schedule: {when}",
+      "resumeNamed": "Resume the schedule: {when}",
+      "resumeTitle": "Resume this schedule?",
+      "resumeNote": "From now on it runs as you, and only with what you may do. If you lose access to the app, it stops.",
+      "runner": "Runs as {name}",
+      "action": "Runs the “{action}” action.",
+      "error": {
+        "access": "The last run didn’t happen: the person it runs as can no longer add records here. Resume it to run it as you.",
+        "invalid": "The last run couldn’t add its record: it doesn’t fit the app’s rules.",
+        "full": "The last run couldn’t add its record: the app is full.",
+        "limit": "It wasn’t planned: the person it runs as already has too many scheduled jobs.",
+        "unknown": "The last run failed."
+      }
+    },
+    "schedule": {
+      "days": {
+        "mon": "Mondays",
+        "tue": "Tuesdays",
+        "wed": "Wednesdays",
+        "thu": "Thursdays",
+        "fri": "Fridays",
+        "sat": "Saturdays",
+        "sun": "Sundays"
+      },
+      "weekdays": "on weekdays",
+      "onDays": "on {days}",
+      "everyDayAt": "Every day at {time} ({zone})",
+      "weekdaysAt": "Every weekday at {time} ({zone})",
+      "daysAt": "On {days} at {time} ({zone})",
+      "everyHours_one": "Every hour ({zone})",
+      "everyHours_other": "Every {count} hours ({zone})",
+      "everyMinutes_one": "Every minute ({zone})",
+      "everyMinutes_other": "Every {count} minutes ({zone})",
+      "every": "{every}, {days}"
+    },
     "roles": {
       "open": "Roles",
       "openNamed": "Roles of {name}",
@@ -312,7 +357,10 @@
           "boardUnset": "a board that isn’t chosen yet",
           "spaceHidden": "a space you can’t see",
           "spaceUnset": "a space that isn’t chosen yet"
-        }
+        },
+        "scheduleIntro": "It also runs on its own, with nobody pressing a button:",
+        "schedule": "{when}: runs the “{action}” action.",
+        "scheduleRunner": "These runs happen as the person who publishes it, and only with what that person may do. If they lose access, they stop."
       },
       "rule": {
         "eq": "{field} is {value}",
@@ -516,6 +564,24 @@
         "upc_e": "UPC-E"
       }
     },
+    "markdownInput": {
+      "label": "Text",
+      "modes": "Write or preview",
+      "write": "Write",
+      "preview": "Preview",
+      "toolbar": "Formatting",
+      "bold": "Bold",
+      "italic": "Italic",
+      "heading": "Heading",
+      "list": "Bulleted list",
+      "checklist": "Checklist",
+      "link": "Link",
+      "count": "{used} of {max}",
+      "empty": "Nothing to preview",
+      "boldSample": "bold text",
+      "italicSample": "italic text",
+      "linkSample": "link text"
+    },
     "dictation": {
       "dictate": "Dictate into {field}",
       "title": "Dictate: speak, then edit the text. Your speech is sent to this server to be turned into text, so this needs a connection.",
@@ -618,6 +684,71 @@
     "takeOfflineConfirm": {
       "title": "Take {name} offline?",
       "body": "Nobody can open it until someone who may publish it restores it. Its records are kept."
+    },
+    "dataSources": {
+      "title": "Data this app reads",
+      "intro": "This app reads these values, and always the viewer’s own. An admin has to approve exactly what is listed before it can be published, and changing any of it needs a new approval. To change what it reads, ask the agent in the conversation.",
+      "slotNamed": "Data “{slot}”",
+      "reads": "Reads {what}, and can show {values}.",
+      "unavailable": "Not available",
+      "waiting": "An admin will see this request in Settings, under Integration approvals, in Data sources. Publishing waits for their answer.",
+      "openQueue": "Open the approvals to decide",
+      "scope": {
+        "viewer": "Only each person’s own data: whoever opens the app sees their own, never anyone else’s.",
+        "operator": "Server-wide data, shown only to people who run this server. Anyone else who opens the app sees it as not available."
+      },
+      "kinds": {
+        "storage_usage": {
+          "name": "each person’s storage use and quota",
+          "outputs": {
+            "used_bytes": "the storage used, in bytes",
+            "quota_bytes": "the storage quota, in bytes (0 means no limit)",
+            "used_mb": "the storage used, in MB",
+            "quota_mb": "the storage quota, in MB",
+            "used_percent": "the share of the quota used"
+          }
+        },
+        "conversations": {
+          "name": "each person’s own conversations with the agent",
+          "outputs": {
+            "recent": "the 20 most recently updated conversations that are not archived, with their titles and times",
+            "count_open": "how many conversations they have that are not archived",
+            "count_archived": "how many conversations they have that are archived",
+            "by_day": "the conversations they created each day in the last 30 days"
+          }
+        },
+        "ai_usage": {
+          "name": "each person’s own use of the agent and of their CLI accounts",
+          "outputs": {
+            "tokens_by_day": "the input and output tokens they used each day in the last 30 days",
+            "tokens_today": "the tokens they used today, input and output",
+            "tokens_30_days": "the tokens they used in the last 30 days, input and output",
+            "limit_5h_percent": "the share used of the 5-hour limit of their CLI accounts",
+            "limit_week_percent": "the share used of the weekly limit of their CLI accounts",
+            "limit_resets_at": "when the limits they are close to reset"
+          }
+        },
+        "host_metrics": {
+          "name": "the server’s CPU, memory, disk and network over the last hour, for people who run the server",
+          "outputs": {
+            "cpu_percent": "the CPU in use, as a percent",
+            "memory_used_bytes": "the memory used, in bytes",
+            "memory_total_bytes": "the total memory, in bytes",
+            "disk_used_bytes": "the disk space used, in bytes",
+            "disk_total_bytes": "the total disk space, in bytes",
+            "load_1m": "the load average over the last minute",
+            "memory_percent": "the share of memory used",
+            "disk_percent": "the share of the disk used",
+            "memory_used_gb": "the memory used, in GiB",
+            "memory_total_gb": "the total memory, in GiB",
+            "disk_used_gb": "the disk space used, in GiB",
+            "disk_total_gb": "the total disk space, in GiB",
+            "cpu_last_hour": "the CPU in use over the last hour",
+            "memory_last_hour": "the memory in use over the last hour",
+            "network_last_hour": "the network traffic received and sent over the last hour"
+          }
+        }
+      }
     },
     "integrations": {
       "title": "Outside services",
@@ -956,6 +1087,15 @@
     "update_channel_off": "Automatic updates are off on this server (the channel is off), so there is nothing to update to.",
     "update_request_pending": "An update is already requested. The server's host takes it in a moment.",
     "update_running": "An update is running now. This page follows it.",
+    "gallery_off": "This server has no app gallery configured.",
+    "gallery_refresh_running": "The gallery is being refreshed already. Try again in a moment.",
+    "gallery_listing_changing": "The gallery was being replaced while it was read. Try again in a moment.",
+    "gallery_unreachable": "The gallery could not be reached or read. The apps already stored stay.",
+    "gallery_signature_invalid": "The gallery's catalog is not signed by a key this server trusts, so it was refused.",
+    "gallery_catalog_invalid": "The gallery's catalog is not in the format this server reads, so it was refused.",
+    "gallery_rollback": "The gallery's catalog is older than the one this server holds, so it was refused.",
+    "gallery_expired": "The gallery's catalog has expired, so it was refused.",
+    "gallery_app_invalid": "An app in the gallery's catalog failed its checks, so the whole catalog was refused.",
     "workspace_name_length": "A workspace name needs 1 to {max} characters.",
     "password_too_short": "The password needs at least {min} characters.",
     "password_too_long": "The password can have at most {max} bytes.",
@@ -976,6 +1116,21 @@
     "session_current": "That is the session you are using: log out instead.",
     "token_expiry_invalid": "The expiry must be a time in the future.",
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
+    "skill_not_found": "Skill not found.",
+    "skill_name_invalid": "A skill's name starts with a lowercase letter and has 2 to 40 lowercase letters, digits and hyphens.",
+    "skill_name_taken": "A skill with this name exists already.",
+    "skill_title_length": "A skill's title is 1 to {max} characters on one line.",
+    "skill_description_length": "A skill's description is 1 to {max} characters on one line.",
+    "skill_body_length": "A skill's instructions are text of up to {max_kib} KiB, and not empty.",
+    "too_many_skills": "At most {max} skills fit here: remove one first.",
+    "publication_not_found": "This link doesn't exist or has been withdrawn.",
+    "publication_invalid": "Only a Markdown document can be published, and its title is 1 to {max} characters on one line.",
+    "publication_public_off": "An admin has turned public links off for this workspace.",
+    "publication_no_public_url": "This server has no public address, so a link can't be made.",
+    "publication_too_large": "This document is too large to publish: the limit is {max} bytes.",
+    "publication_exists": "This document is already published.",
+    "publication_not_publisher": "Only the person who published this link, or a workspace admin, can update it. You can withdraw it.",
+    "publication_rate_limited": "Too many requests. Try again in a moment.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
     "space_archived": "This space is archived: it is read-only.",
@@ -1077,13 +1232,21 @@
     "conversation_title_invalid": "A title can have at most {max} characters, and no control characters.",
     "conversation_lost": "The agent no longer has this conversation's content. An operator can find out why in the server's log.",
     "conversation_no_model": "This conversation has no model: choose one.",
+    "conversation_read_only": "This conversation is shared with you to read. Only its owner can do that.",
+    "conversation_members_limit": "A conversation can be shared with at most {max} people.",
+    "conversation_member_not_found": "That person doesn't have this conversation shared with them.",
     "conversation_busy": "This conversation is working: try again when it has finished.",
+    "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
     "model_unavailable": "That model can't be used right now: connect its account or choose another.",
     "agent_off": "The agent is off on this server.",
     "agent_not_ready": "The agent is starting: try again in a moment.",
     "model_unknown": "That model isn't available to you.",
     "too_many_streams": "You have {max} live connections open at once: close one first.",
+    "whiteboard_invalid": "That whiteboard isn't valid.",
+    "whiteboard_limit": "The whiteboard is over its limits: 2000 shapes, 64 KiB of text or 1 MiB.",
+    "whiteboard_rate_limited": "You are changing the whiteboard too fast: wait a moment.",
+    "whiteboard_cursor_rate_limited": "You are moving your pointer too fast: wait a moment.",
     "live_closed": "The server is shutting down: try again in a moment.",
     "cli_permission_not_found": "That question isn't waiting any more: it was answered, timed out, or its turn ended.",
     "browser_off": "The agent browser is off on this server.",
@@ -1104,6 +1267,8 @@
     "provider_model_invalid": "Each model ID needs 1 to {max} printable characters.",
     "too_many_providers": "You can have at most {max} provider accounts here: remove one first.",
     "integration_not_found": "Integration not found.",
+    "integration_connection_not_found": "This connection doesn't exist.",
+    "integration_connection_expired": "The provider no longer accepts this connection: connect the account again.",
     "integration_name_invalid": "The name needs 1 to {max} characters: lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
     "integration_name_taken": "An integration with this name already exists.",
     "integration_display_name_invalid": "The display name can have up to {max} printable characters.",
@@ -1119,6 +1284,8 @@
     "too_many_integrations": "You can have at most {max} integrations in a workspace: remove one first.",
     "integration_in_use": "An app still uses this integration: switch it off instead of removing it.",
     "integration_event_gave_up": "The event couldn't be applied after several tries.",
+    "integration_message_no_app": "A message arrived, but no app is connected to receive messages from this integration. Nothing was kept.",
+    "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
     "webhook_rate_limited": "Too many requests: try again later.",
     "webhook_too_large": "The request is too large.",
     "app_integration_unapproved": "An admin hasn't approved what this app asks of the integration \"{slot}\" in its current form, or the integration it was connected to is switched off or no longer allowed in this space. Ask an admin to approve it.",
@@ -1130,6 +1297,9 @@
     "app_integration_kind_mismatch": "This integration can't be used for {kind}.",
     "app_integration_disabled": "This integration is switched off.",
     "app_integration_space_not_allowed": "This integration isn't allowed in the app's space yet.",
+    "app_data_source_unapproved": "An admin hasn't approved what this app reads from the data source \"{slot}\" in its current form. Ask an admin to approve it.",
+    "app_data_source_slot_unknown": "This draft doesn't declare a data source called \"{slot}\".",
+    "app_data_source_contract_changed": "The app changed since you read what it reads from the data source. Read it again and ask for that.",
     "base_url_invalid": "Enter an http or https URL of up to {max} characters, without a query or fragment.",
     "base_url_credentials": "The URL can't contain a user name or password: put the key in the API key field.",
     "base_url_insecure": "Use https: a key is only sent over plain http to this machine.",
@@ -1186,6 +1356,23 @@
     "dictation_server_busy": "The server is transcribing too many dictations at once: try again in a moment.",
     "dictation_failed": "The speech-to-text engine failed. The server's log has the details.",
     "dictation_timeout": "The transcription took too long. Try again, or with a shorter recording.",
+    "speech_name_invalid": "The model and the voice need 1 to {max} printable characters.",
+    "speech_key_required": "Enter the API key again to send it to another host.",
+    "speech_off": "Spoken replies are off in this workspace.",
+    "speech_local_off": "This server's local voice is off. A workspace admin can choose another engine in Settings.",
+    "speech_reply_not_found": "There is no text of that reply to read aloud.",
+    "speech_reply_too_long": "That reply is too long to read aloud.",
+    "speech_reply_changed": "The reply changed while it was being made into speech. Try again.",
+    "speech_settings_changed": "The spoken-reply settings changed while the reply was being made into speech. Try again.",
+    "speech_busy": "A reply is already being read to you. Wait for it to finish.",
+    "speech_server_busy": "The server is making too many replies into speech at once. Try again in a moment.",
+    "speech_failed": "The text-to-speech engine failed. The server's log has the details.",
+    "speech_timeout": "Making the speech took too long. Try again.",
+    "speech_language_unsupported": "The server's voice can't read {language}.",
+    "speech_local_not_downloaded": "The server's voice isn't downloaded yet. It downloads the first time someone plays a reply.",
+    "speech_local_downloading": "The server's voice is downloading ({percent}%). Try again when it is done.",
+    "speech_local_no_build": "The server's voice can't run on {platform}.",
+    "speech_local_failed": "Downloading the server's voice failed. The server's log has the details; playing a reply again tries again.",
     "audio_invalid": "The recording couldn't be read. Try again.",
     "audio_too_long": "The recording is longer than {minutes} minutes.",
     "audio_empty": "The recording is empty.",
@@ -1262,6 +1449,7 @@
     "app_icon_label": "The icon “{component}” is in a button or a trigger that shows only icons, so it needs a name: give it an accessibility label.",
     "app_not_published": "This app isn’t published yet: it can be launched once someone who may publish it does.",
     "app_release_not_found": "That release of the app doesn’t exist.",
+    "app_schedule_not_found": "That schedule isn’t in the live release of the app.",
     "app_release_outdated": "This screen is from an older release of the app (release {release}; the live one is {live}). Reload the app to continue.",
     "app_release_incompatible": "The app’s data doesn’t fit that release, so it can’t go back to it. Fields that don’t fit: {fields}.",
     "app_release_already_live": "That release is already the live one.",
@@ -1284,7 +1472,28 @@
     "home_order_invalid": "That order isn’t made of your own items.",
     "home_defaults_shared": "Defaults are only for the apps of shared spaces.",
     "desk_changed": "Someone changed this desk meanwhile: reload and try again.",
-    "desk_invalid": "This desk layout is invalid ({reason}).",
+    "desk_name_invalid": "A desk’s name needs 1 to {max} characters and no line breaks.",
+    "desk_name_taken": "You already have a desk with that name.",
+    "desk_limit": "You can have at most {max} named desks.",
+    "desk_main": "The main desk can’t be renamed or deleted.",
+    "desk_order_invalid": "That order isn’t made of your own desks. Reload and try again.",
+    "desk_invalid": "This desk layout can’t be saved: {reason}.",
+    "desk_invalid_reason": {
+      "active": "a group’s active tab isn’t one of its tabs",
+      "focus": "the focused group doesn’t exist",
+      "invalid_group": "a group is malformed",
+      "invalid_id": "a group or tab id is empty, repeated or not allowed",
+      "invalid_json": "it isn’t a layout in the expected shape",
+      "invalid_node": "a pane is neither a group nor a split",
+      "invalid_path": "a tab’s address isn’t a page of this workspace",
+      "invalid_sizes": "a split’s sizes are out of range or don’t add up to 1",
+      "invalid_split": "a split needs 2 to 4 panes, each with a size",
+      "too_deep": "the panes are nested too deep",
+      "too_large": "it is larger than 32 KiB",
+      "too_many_groups": "it has more than 6 groups",
+      "too_many_tabs": "it has more than 20 tabs in a group or 60 in all",
+      "version": "its version isn’t supported"
+    },
     "app_query_cursor": "That page can no longer be found. Start again from the first page.",
     "app_query_field": "The app has no field “{field}” that can be used here.",
     "app_query_condition": "The filter on “{field}” doesn’t fit the field.",
@@ -1355,6 +1564,7 @@
       "providers": "Model providers",
       "integrations": "Integrations",
       "cliAccounts": "CLI accounts",
+      "skills": "Skills",
       "search": "Search",
       "dictation": "Dictation",
       "password": "Password",
@@ -1392,6 +1602,11 @@
         "sent": "Test email sent to {email}. If it doesn't arrive, look in the spam folder, and at the server's mail log.",
         "on": "Set up",
         "offBadge": "Off"
+      },
+      "publicLinks": {
+        "title": "Public links",
+        "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
+        "label": "Allow public links"
       }
     },
     "twoFactor": {
@@ -1548,7 +1763,11 @@
       "offlineDownloads": "Allow offline downloads",
       "offlineHelp": "Members can keep this space’s apps and records on their devices to use without a connection. Turn it off for sensitive data: new downloads are refused, and a device removes its copy the next time it connects.",
       "noneHelp": "Make one above for a team or a project, then add its members.",
-      "manage": "Manage"
+      "manage": "Manage",
+      "publications": "Published pages",
+      "publicationsHelp": "Documents of this space that anyone with the link can read.",
+      "noPublications": "Nothing from this space is published.",
+      "publicationDetail": "{path} · {views} views · updated {date}"
     },
     "sessions": {
       "title": "Active sessions",
@@ -1849,7 +2068,8 @@
         "square": "Square"
       },
       "kind": {
-        "payments": "Payments"
+        "payments": "Payments",
+        "files": "Files"
       },
       "mode": {
         "test": "Test mode",
@@ -1857,7 +2077,8 @@
       },
       "secret": {
         "api_key": "Secret key",
-        "webhook_secret": "Webhook signing secret"
+        "webhook_secret": "Webhook signing secret",
+        "client_secret": "Client secret"
       },
       "secretOf": {
         "square": {
@@ -1867,7 +2088,8 @@
       },
       "setting": {
         "environment": "Environment",
-        "location_id": "Location ID"
+        "location_id": "Location ID",
+        "client_id": "Client ID"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2186,6 +2408,9 @@
         "space_member_added": "Added to a shared space",
         "space_member_role_changed": "Role in a shared space changed",
         "space_member_removed": "Removed from a shared space",
+        "conversation_shared": "Conversation shared to read",
+        "conversation_share_changed": "Conversation sharing role changed",
+        "conversation_unshared": "Conversation no longer shared",
         "provider_account_created": "Model provider account added",
         "provider_account_updated": "Model provider account changed",
         "provider_account_removed": "Model provider account removed",
@@ -2196,6 +2421,7 @@
         "search_embeddings_changed": "Search embeddings changed",
         "search_consent_changed": "Search consent changed",
         "dictation_settings_changed": "Dictation settings changed",
+        "speech_settings_changed": "Spoken-reply settings changed",
         "integration_created": "Integration connected",
         "integration_updated": "Integration changed",
         "integration_removed": "Integration removed",
@@ -2204,13 +2430,25 @@
         "integration_spaces_changed": "Integration's spaces changed",
         "integration_spaces_kept": "Integration's spaces kept after an approval",
         "integration_new_link_allowed": "New payment link allowed after an unknown outcome",
+        "integration_event_retried": "Failed integration event retried",
         "app_integration_requested": "App's use of an integration requested",
         "app_integration_approved": "App's use of an integration approved",
         "app_integration_rejected": "App's use of an integration turned down",
         "app_integration_revoked": "App's use of an integration revoked",
+        "app_data_source_requested": "App's use of a data source requested",
+        "app_data_source_approved": "App's use of a data source approved",
+        "app_data_source_rejected": "App's use of a data source turned down",
+        "app_data_source_revoked": "App's use of a data source revoked",
+        "skill_created": "Skill added",
+        "skill_updated": "Skill changed",
+        "skill_removed": "Skill removed",
+        "publication_created": "Document published to a link",
+        "publication_updated": "Published document updated",
+        "publication_revoked": "Published link revoked",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
         "server_update_requested": "Update requested",
+        "app_gallery_refreshed": "App gallery refreshed",
         "two_factor_enabled": "Two-factor login turned on",
         "two_factor_disabled": "Two-factor login turned off",
         "two_factor_recovery_codes_replaced": "Recovery codes replaced",
@@ -2224,11 +2462,15 @@
         "workspace": "Workspace",
         "invite": "Invite",
         "space": "Shared space",
+        "conversation": "Conversation",
         "access_token": "Access token",
         "provider_account": "Model provider account",
         "shared_cli_account": "Shared CLI account",
         "integration": "Integration",
-        "app_integration_approval": "App integration approval"
+        "app_integration_approval": "App integration approval",
+        "app_data_source_approval": "App data source approval",
+        "skill": "Skill",
+        "publication": "Published link"
       },
       "details": {
         "account": "Account",
@@ -2267,6 +2509,7 @@
         "to": "To",
         "user_id": "Member number",
         "purge_days": "Days until the purge",
+        "sequence": "Catalog sequence",
         "private_spaces": "Private spaces deleted",
         "conversations": "Conversations deleted",
         "access_grants": "Access tokens deleted",
@@ -2282,12 +2525,23 @@
         "mode": "Mode",
         "webhook_secret_set": "Webhook secret set",
         "webhook_secret_changed": "Webhook secret changed",
+        "client_secret_set": "Client secret set",
+        "connections_removed": "Connections removed",
+        "client_secret_changed": "Client secret changed",
         "app_id": "App number",
         "integration_id": "Integration number",
         "effect_id": "Payment number",
-        "space_allowed": "Space allowed too"
+        "event_id": "Event number",
+        "space_allowed": "Space allowed too",
+        "name": "Name",
+        "space_id": "Space number",
+        "access": "Who can open it"
       },
       "values": {
+        "storage_usage": "Storage use",
+        "conversations": "Recent conversations",
+        "ai_usage": "AI usage",
+        "host_metrics": "Server monitor",
         "admin": "Admin",
         "member": "Member",
         "editor": "Editor",
@@ -2320,8 +2574,15 @@
         "max_amount": "Amount ceiling",
         "currencies": "Currencies",
         "webhook_secret": "Webhook secret",
+        "client_secret": "Client secret",
+        "provider_secret": "A credential of the provider",
         "test": "Test",
-        "live": "Live"
+        "live": "Live",
+        "space": "Shared space",
+        "title": "Title",
+        "description": "Description",
+        "body": "Instructions",
+        "enabled": "On or off"
       },
       "event": "Event",
       "when": "When"
@@ -2366,9 +2627,56 @@
       "tokens": "Tokens for your own agents and scripts.",
       "password": "Your password and two-factor login.",
       "cliAccounts": "The Claude Code, Codex and Grok Build logins your conversations run on.",
+      "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
       "integrations": "Accounts at payment providers that apps may use."
+    },
+    "skills": {
+      "title": "Skills",
+      "intro": "A skill is a set of instructions you teach the agent once, such as how you write a quote or the tone of your support replies. It is text only: it never gives the agent more permissions, and the agent still asks before it acts.",
+      "mine": {
+        "title": "My skills",
+        "help": "Only you see and use these."
+      },
+      "spaces": {
+        "title": "Space skills",
+        "help": "Used by everyone who can read the space. People who can edit the space manage them.",
+        "none": "You are not in a shared space."
+      },
+      "workspace": {
+        "title": "Workspace skills",
+        "help": "Used by every member. Admins manage them."
+      },
+      "list": "Skills of {name}",
+      "none": "No skills yet.",
+      "noneManage": "No skills yet. Add one to teach the agent how you do things.",
+      "new": "New skill",
+      "newIn": "New skill in {name}",
+      "on": "On",
+      "off": "Off",
+      "edit": "Edit",
+      "view": "View",
+      "remove": "Remove",
+      "removeQuestion": "Remove the skill {name}?",
+      "removeConfirm": "Remove skill",
+      "newTitle": "New skill",
+      "editTitle": "Edit skill",
+      "fields": {
+        "title": "Title",
+        "titlePlaceholder": "How we write a quote",
+        "name": "Name",
+        "nameHelp": "Lowercase letters, digits and hyphens, 2 to 40 characters, for example quote-writer.",
+        "description": "When to use it",
+        "descriptionHelp": "The agent reads this to decide whether the skill applies.",
+        "body": "Instructions",
+        "bodyHelp": "Markdown, up to 32 KiB."
+      },
+      "preview": "Preview",
+      "previewEmpty": "Nothing to preview yet.",
+      "close": "Close",
+      "save": "Save skill",
+      "create": "Add skill"
     },
     "actionsColumn": "Actions",
     "events": {
@@ -2506,7 +2814,18 @@
       "revokeLive": "This is what the live release asks. It stops using the integration at once, though it stays online, and it can’t be published or rolled back to until it is approved again.",
       "revokeSpace": "If no other approval needs it, {space} also stops being allowed for the integration, unless it is kept in the integration’s spaces.",
       "allowSpaceTemporary": "Approving also allows the integration in that space, for as long as this approval lasts. It isn’t a space you manage, so it can’t be kept after the approval ends.",
-      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept."
+      "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept.",
+      "queue": "Show approvals for",
+      "queues": {
+        "integrations": "Outside services",
+        "sources": "Data sources"
+      },
+      "dataSources": {
+        "intro": "Apps ask here to read data such as a person’s storage use. You see what an app reads in plain words, who asked and where, and never the app or its records. Whoever opens the app only ever sees their own values.",
+        "dialogDetail": "Data {slot} in {space}. Asked by {who}, {when}.",
+        "hash": "Approves exactly this contract: {hash}",
+        "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
+      }
     }
   },
   "pwa": {
@@ -2535,6 +2854,33 @@
       },
       "offline": "Offline, the app's screens still open, but your conversations, documents and boards need the connection to the server."
     }
+  },
+  "desk": {
+    "tabs": "Tabs",
+    "tabsButton_one": "Tabs, {count} open",
+    "tabsButton_other": "Tabs, {count} open",
+    "paneNumber": "Pane {n}",
+    "closeTab": "Close {title}",
+    "newTab": "New tab",
+    "resize": "Resize panes",
+    "splitSide": "Split to the side",
+    "splitBelow": "Split below",
+    "openBeside": "Open beside",
+    "saveFailed": "Your desk layout could not be saved.",
+    "tabMenu": "Actions for {title}",
+    "moveNext": "Move to the next pane",
+    "movePrevious": "Move to the previous pane",
+    "moveEarlier": "Move earlier in this pane",
+    "moveLater": "Move later in this pane",
+    "splitOtherSide": "Split to the other side",
+    "splitDown": "Split downwards",
+    "splitUp": "Split upwards",
+    "close": "Close",
+    "closeOthers": "Close other tabs",
+    "moved": "{title} moved to pane {n} of {count}",
+    "dropRefused": "That tab can’t go there: the pane is full, or the desk has as many panes as it can hold.",
+    "shortcuts": "Alt+Shift+arrow keys move the tab. Ctrl+Alt+left or right arrow (⌘+Alt on a Mac) switches pane.",
+    "loadFailed": "Your saved desk could not be loaded."
   },
   "shell": {
     "sections": {
@@ -2640,7 +2986,8 @@
       "empty": "This document is empty.",
       "download": "Download",
       "backToResults": "Back to the results",
-      "separator": "/"
+      "separator": "/",
+      "publish": "Publish to a link…"
     },
     "editor": {
       "label": "Edit the document",
@@ -2729,6 +3076,30 @@
       "count_other": "{count} documents"
     }
   },
+  "publish": {
+    "title": "Publish to a link",
+    "off": "Public links are off, or this server has no public address, so nothing can be published or updated. An admin turns public links on in Settings, under General. Links made earlier don’t work until then.",
+    "snapshot": "Anyone with the link can read a copy of this document as it is now, with no account. Later edits don’t reach the page until you press Update.",
+    "pageTitle": "Title of the page",
+    "publish": "Publish",
+    "live": "Published. The copy was taken {date}.",
+    "link": "Link to the published page",
+    "views": "Views: {count}",
+    "byOther": "This document was published by {name}. Only they or an admin can update the page. You can withdraw it.",
+    "byUnknown": "This document was published by someone else. Only they or an admin can update the page. You can withdraw it.",
+    "update": "Update to the current text",
+    "withdraw": "Withdraw",
+    "withdrawQuestion": "Withdraw this link?",
+    "withdrawHelp": "The page stops working for everyone who has the link, and the link can’t be brought back. Publishing the document again makes a new link.",
+    "public": {
+      "unavailable": "This page isn’t available",
+      "loading": "Loading the page",
+      "updated": "Updated {date}",
+      "failed": "The page didn’t load",
+      "failedHelp": "Something went wrong while loading it. Try again in a moment.",
+      "footer": "Published with taskto.ai"
+    }
+  },
   "search": {
     "box": {
       "label": "Search the knowledge base",
@@ -2796,6 +3167,25 @@
       "routine": "Routine"
     },
     "nothingArchived": "Nothing archived.",
+    "nothingShared": "Nobody has shared a conversation with you.",
+    "sharedWithMe": "Shared with me",
+    "sharedBy": "Shared by {owner}",
+    "sharedReadOnly": "Shared by {owner} · read only",
+    "untitledShort": "Untitled",
+    "share": {
+      "button": "Share",
+      "title": "Share this conversation",
+      "help": "People you add can read this conversation and watch the agent work, live. They can't write to it, stop it or change it. Only the people you pick can see it.",
+      "people": "People it is shared with",
+      "none": "It isn't shared with anyone.",
+      "person": "Add a person",
+      "choose": "Choose a member",
+      "add": "Share",
+      "noOthers": "There is no one else to add.",
+      "remove": "Stop sharing with {name}",
+      "removeLabel": "Remove",
+      "done": "Done"
+    },
     "none": "No conversations yet.",
     "noneHelp": "Start one with New, or ask the agent to build an app.",
     "pick": "Pick a conversation, or start a new one.",
@@ -2813,6 +3203,12 @@
     "agentWorking": "The agent is working.",
     "agentReplied": "The agent replied.",
     "mentionAgent": "Hand this conversation to an agent",
+    "attached": "Attached: {title}",
+    "attachedLabel": "Conversations attached to this message",
+    "linkSkipped": {
+      "unavailable": "The agent didn’t get the linked conversation {ids}: it can’t be read, or it has no text.",
+      "too_large": "The agent didn’t get the linked conversation {ids}: the message or the linked conversations are too long."
+    },
     "agentChip": "This conversation was handed to {agent}",
     "agentWorkingLive": "The agent is working…",
     "loadEarlier": "Load earlier messages",
@@ -2829,6 +3225,8 @@
     "tryAgain": "Try again",
     "continueOn": "Continue on…",
     "continueOption": "{provider}: {model}",
+    "continueModelsFailed": "The other models couldn't be loaded: {reason}",
+    "continueModelsRetry": "Load the models again",
     "replyFailed": "The reply failed.",
     "changes": {
       "title": "Changed in this turn ({count})",
@@ -3295,7 +3693,10 @@
       "card_comment": "A card of yours has a new comment: {title}",
       "card_mention": "You were mentioned in a comment on a card: {title}",
       "app_effect_failed": "An action in {app} didn't finish and needs you to retry it",
+      "app_reminder": "Reminder from {app}: {title}",
+      "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
+      "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see."
     },
     "push": {
@@ -3305,7 +3706,10 @@
       "card_comment": "A card of yours has a new comment",
       "card_mention": "You were mentioned in a comment",
       "app_effect_failed": "An app action needs your attention",
+      "app_reminder": "A reminder from one of your apps",
+      "app_schedule_failed": "A scheduled app action needs your attention",
       "integration_event": "A payment needs an admin",
+      "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed"
     },
     "settings": {
@@ -3339,7 +3743,9 @@
         "card_mention": "You were mentioned in a comment",
         "card_due": "A card of yours is due",
         "card_overdue": "A card of yours is overdue",
-        "app_effect_failed": "An app action needs your attention"
+        "app_effect_failed": "An app action needs your attention",
+        "app_reminder": "A reminder from one of your apps",
+        "app_schedule_failed": "A scheduled app action needs your attention"
       },
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",
@@ -3371,6 +3777,15 @@
     },
     "noneHelp": "When a card is assigned to you, a comment mentions you or an app needs you, it shows here.",
     "in": "{where} ·"
+  },
+  "whiteboard": {
+    "presence": {
+      "label": "People on this whiteboard",
+      "here": "{name} is here",
+      "more": "{n} more",
+      "overflow": "+{n}",
+      "someone": "Someone"
+    }
   },
   "ui": {
     "loading": "Loading",
@@ -3418,6 +3833,8 @@
       "asLink": "As a link",
       "readOnly": "Read-only",
       "ringed": "Ringed",
+      "presence": "People on a board",
+      "cursors": "Pointers of others (the second one is idle)",
       "sizes": "Sizes",
       "shapes": "Shapes",
       "tones": "Tones",

@@ -683,3 +683,71 @@ func TestWriteCancelledAfterItsLastStatementIsRolledBack(t *testing.T) {
 		t.Fatalf("workspaces = %d, %v; want the write rolled back", n, err)
 	}
 }
+
+func TestAJobMovedToAnotherSpaceAfterItsClaimIsAuthorizedInTheSpaceItIsIn(t *testing.T) {
+	w := newWorld(t)
+	w.register(remind)
+	j := w.job("card:7", time.Minute)
+	j.SpaceID = w.team
+	w.schedule(j)
+	w.clock.advance(time.Minute)
+
+	claimed, found, err := w.s.claim(context.Background())
+	if err != nil || !found || claimed.SpaceID != w.team {
+		t.Fatalf("claim = %+v, %v, %v", claimed, found, err)
+	}
+	if err := w.s.Relocate(context.Background(), w.db, w.alice, remind, "card:7", w.alicePrivate); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, w.db, `DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, w.team, w.alice)
+
+	got, err := w.s.authorize(context.Background(), claimed)
+	if err != nil || got.SpaceID != w.alicePrivate {
+		t.Fatalf("authorize = %+v, %v; want it to pass in the space the job is in now", got, err)
+	}
+}
+
+func TestAJobMovedToASpaceItsOwnerCannotReadIsRefusedThereThoughTheOldSpaceIsStillReadable(t *testing.T) {
+	w := newWorld(t)
+	w.register(remind)
+	j := w.job("card:7", time.Minute)
+	j.SpaceID = w.team
+	w.schedule(j)
+	w.clock.advance(time.Minute)
+
+	claimed, found, err := w.s.claim(context.Background())
+	if err != nil || !found || claimed.SpaceID != w.team {
+		t.Fatalf("claim = %+v, %v, %v", claimed, found, err)
+	}
+	hidden := exec(t, w.db, `INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Hidden')`, w.ws)
+	if err := w.s.Relocate(context.Background(), w.db, w.alice, remind, "card:7", hidden); err != nil {
+		t.Fatal(err)
+	}
+	var now int64
+	if err := w.db.QueryRow(`SELECT space_id FROM scheduled_jobs WHERE id = ?`, claimed.ID).Scan(&now); err != nil || now != hidden {
+		t.Fatalf("the job is in space %d, %v; want it moved to %d", now, err, hidden)
+	}
+
+	got, err := w.s.authorize(context.Background(), claimed)
+	if !errors.Is(err, ErrAccessLost) {
+		t.Fatalf("authorize = %+v, %v; want ErrAccessLost in the space the job is in now, though its owner still reads the old one", got, err)
+	}
+}
+
+func TestAJobWhoseOwnerLeftItsSpaceStaysRefusedAfterTheRecheck(t *testing.T) {
+	w := newWorld(t)
+	w.register(remind)
+	j := w.job("card:7", time.Minute)
+	j.SpaceID = w.team
+	w.schedule(j)
+	w.clock.advance(time.Minute)
+
+	claimed, found, err := w.s.claim(context.Background())
+	if err != nil || !found {
+		t.Fatalf("claim = %+v, %v, %v", claimed, found, err)
+	}
+	exec(t, w.db, `DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, w.team, w.alice)
+	if _, err := w.s.authorize(context.Background(), claimed); !errors.Is(err, ErrAccessLost) {
+		t.Fatalf("authorize = %v, want ErrAccessLost", err)
+	}
+}

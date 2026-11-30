@@ -1,5 +1,6 @@
 import { useT } from '../i18n'
-import { Markdown } from '../markdown'
+import { type LinkHandler, Markdown } from '../markdown'
+import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { AgentDot } from '../ui/AgentDot'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -21,12 +22,17 @@ export function Message({
   changes?: Changed[]
 }) {
   const t = useT()
+  const { beside } = useOpenBeside()
+  const onLink: LinkHandler = (href) => {
+    const path = inAppPath(href, workspace)
+    return path === null ? null : () => beside(path)
+  }
   if (message.role === 'note') {
     return (
       <article className="ui-chat-msg" data-role="note">
         <p className="ui-chat-note-label">{t('conversations.note.hidden')}</p>
         <div className="ui-chat-markdown">
-          <Markdown text={message.text} headingShift={2} lineBreaks />
+          <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
         </div>
       </article>
     )
@@ -50,6 +56,20 @@ export function Message({
             )}
           </div>
         )}
+        {message.attached && message.attached.length > 0 && (
+          <ul className="ui-chat-attached" aria-label={t('conversations.attachedLabel')}>
+            {message.attached.map((a) => (
+              <li key={a.conversation}>
+                <Link
+                  className="ui-chat-attached-chip"
+                  href={routePath({ workspace, section: 'conversations', item: String(a.conversation) })}
+                >
+                  {t('conversations.attached', { title: a.title || `#${a.conversation}` })}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         {message.error && <Notice tone="danger">{message.error}</Notice>}
       </article>
     )
@@ -61,7 +81,7 @@ export function Message({
         <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>
         {message.text && (
           <div className="ui-chat-markdown">
-            <Markdown text={message.text} headingShift={2} lineBreaks />
+            <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
           </div>
         )}
         {message.tools.map((tool) => (

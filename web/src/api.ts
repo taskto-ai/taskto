@@ -38,6 +38,18 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
   return found[2] === undefined ? {} : { workspace, space: Number(found[2]) }
 }
 
+export const WORKSPACE_REFUSED = 'taskto:workspace-refused'
+
+const WORKSPACE_CHANGE = /^\/api\/workspaces\/(\d+)(?:\/(?!spaces\/)[^?]*)?(?:\?.*)?$/
+
+export type WorkspaceRefusal = { workspace: number }
+
+const refusedWorkspace = (method: string, path: string): number | null => {
+  if (method === 'GET' || method === 'HEAD') return null
+  const found = WORKSPACE_CHANGE.exec(path)
+  return found ? Number(found[1]) : null
+}
+
 export const accessLostConcerns = (e: Event, workspace: number, space: number): boolean => {
   const scope = (e as CustomEvent<AccessLostScope | null>).detail
   return scope?.workspace === workspace && (scope.space === undefined || scope.space === space)
@@ -63,6 +75,7 @@ export type RequestInit = {
   bytes?: Blob
   headers?: Record<string, string>
   signal?: AbortSignal
+  keepalive?: boolean
 }
 
 async function send(path: string, init: RequestInit) {
@@ -77,6 +90,7 @@ async function send(path: string, init: RequestInit) {
   const res = await fetch(path, {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
+    ...(init.keepalive ? { keepalive: true } : {}),
     ...(init.bytes !== undefined
       ? { headers: { ...extra, 'Content-Type': 'application/octet-stream' }, body: init.bytes }
       : init.body !== undefined
@@ -85,12 +99,16 @@ async function send(path: string, init: RequestInit) {
           ? { headers: extra }
           : {}),
   })
-  return { res, extra, same }
+  return { res, extra, same, method }
 }
 
 type Sent = Awaited<ReturnType<typeof send>>
 
-function refuse(path: string, { res, extra, same }: Sent, data: { error?: unknown; code?: string } | null): never {
+function refuse(
+  path: string,
+  { res, extra, same, method }: Sent,
+  data: { error?: unknown; code?: string } | null,
+): never {
   if (res.status === 401 && same()) {
     endSession()
     const expected = Number(extra[EXPECTED_USER_HEADER as keyof typeof extra])
@@ -102,6 +120,12 @@ function refuse(path: string, { res, extra, same }: Sent, data: { error?: unknow
     const key = Object.keys(extra).find((h) => h.toLowerCase() === EXPECTED_USER_HEADER.toLowerCase())
     const expected = Number(key === undefined ? undefined : extra[key as keyof typeof extra])
     window.dispatchEvent(new CustomEvent(ACCOUNT_CHANGED_EVENT, { detail: { expected } }))
+  }
+  if (res.status === 403 && same()) {
+    const workspace = refusedWorkspace(method, path)
+    if (workspace !== null) {
+      window.dispatchEvent(new CustomEvent<WorkspaceRefusal>(WORKSPACE_REFUSED, { detail: { workspace } }))
+    }
   }
   if (res.status === 404 && data?.code !== undefined && ACCESS_LOST_CODES.has(data.code)) {
     window.dispatchEvent(new CustomEvent(ACCESS_LOST, { detail: accessLostScope(path, data.code) }))
@@ -143,6 +167,8 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
         const label = typeof code === 'string' ? fieldLabels?.get(code) : undefined
         if (label) params[name] = label
       }
+      const reasonKey = `${key}_reason.${String(params.reason)}`
+      if (e.code === 'desk_invalid' && has(reasonKey)) params.reason = t(reasonKey as Key)
       return t(key as Key, params)
     }
     const said = (e.body as { error?: unknown } | undefined)?.error
@@ -193,11 +219,23 @@ export type Conversation = {
   updated_at: string
   cli_permissions?: 'ask' | 'allow_all'
   origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
+  role: 'owner' | 'viewer' | 'participant'
+  owner: { id: number; name: string }
 }
+
+export type ConversationMember = {
+  user: { id: number; name: string }
+  role: 'viewer' | 'participant'
+  added_at: string
+}
+
+export type ConversationMembers = { members: ConversationMember[] | null }
 
 export type ModelRef = { provider: string; model_id: string }
 
-export type SendReply = { submission_id: number; model?: ModelRef }
+export type LinkSkip = { conversation: number; reason: string }
+
+export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[] }
 
 export type CliQuestion = { id: string; turn: string; cli: string; tool: string; input?: string; asked_at: string }
 
@@ -314,7 +352,26 @@ export type AppDraft = DefinitionNeeds & {
   collection?: { fields: AppField[] }
   actions?: Record<string, { kind: AppActionKind; effects?: DraftEffect[] }>
   integrations?: Record<string, { kind: string }>
+  data_sources?: Record<string, { kind: string; read: string[] | null }>
+  schedules?: Record<string, DraftSchedule>
 }
+
+export type ScheduleCalendar = { days?: string[]; at?: string; every_minutes?: number; time_zone: string }
+
+export type DraftSchedule = { action: string; calendar: ScheduleCalendar }
+
+export type AppSchedule = {
+  name: string
+  action: string
+  calendar: ScheduleCalendar
+  runner?: RecordAuthor
+  next_run_at?: string
+  last_run_at?: string
+  paused_at?: string
+  last_error?: string
+}
+
+export type AppSchedules = { schedules: AppSchedule[] }
 
 export type DraftEffect = {
   kind: EffectKind
@@ -471,6 +528,9 @@ export type DeskSummary = { id: number; name: string; updated_at: string }
 export type DeskList = { desks: DeskSummary[] }
 export type DeskLayoutWrite = { version: number; layout: unknown }
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
+export type NewDesk = { name: string; layout?: unknown }
+export type DeskRename = { version: number; name: string }
+export type DeskOrder = { ids: number[] }
 
 export type AvailableApp = {
   space_id: number
@@ -618,6 +678,21 @@ export type Token = {
   last_used_at: string | null
 }
 
+export type SkillScope = 'user' | 'space' | 'workspace'
+export type Skill = {
+  id: number
+  scope: SkillScope
+  space_id?: number
+  name: string
+  title: string
+  description: string
+  body: string
+  enabled: boolean
+  origin: string
+  updated_at: string
+}
+export type SkillList = { skills: Skill[] }
+
 export type Session = {
   id: string
   browser: string
@@ -654,8 +729,8 @@ export type Integration = {
   display_name: string
   mode: 'test' | 'live'
   settings: Record<string, string>
-  max_amount_minor: number
-  currencies: string[]
+  max_amount_minor?: number
+  currencies?: string[]
   secrets: Record<string, string>
   webhook_url: string | null
   webhook_url_changed: boolean
@@ -771,6 +846,37 @@ export type IntegrationApproval = {
 }
 export type SpaceGrant = 'none' | 'approval' | 'settings'
 export type IntegrationApprovalList = { approvals: IntegrationApproval[]; next_cursor: string | null }
+
+export type DataSourceContract = { version: number; kind: string; scope: string; read: string[] }
+
+export type DataSourceSlotStatus = {
+  slot: string
+  kind: string
+  contract: DataSourceContract
+  contract_hash: string
+  status: ApprovalStatus
+  approval_id: number | null
+}
+export type DataSourceStatus = { slots: DataSourceSlotStatus[] }
+
+export type DataSourceApproval = {
+  id: number
+  app_id: number
+  app_name: string
+  space_id: number
+  space_name: string
+  space_kind: string
+  slot: string
+  kind: string
+  contract: DataSourceContract
+  contract_hash: string
+  status: ApprovalStatus
+  requested_by: RecordAuthor | null
+  requested_at: string
+  decided_by: RecordAuthor | null
+  decided_at: string | null
+}
+export type DataSourceApprovalList = { approvals: DataSourceApproval[] }
 
 export type IntegrationEventState = 'pending' | 'running' | 'applied' | 'ignored' | 'failed'
 export type IntegrationEvent = {
@@ -1112,6 +1218,36 @@ export type MailStatus =
     }
 
 export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
+
+export type Publication = {
+  id: number
+  space_id: number
+  kind: string
+  subject: string
+  title: string
+  access: string
+  token_hint: string
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+  views: number
+}
+export type PublicationCreated = { publication: Publication; url: string }
+export type PublicationList = { enabled: boolean; publications: Publication[] }
+export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
+export type PublicPage = { kind: string; title: string; content: string; updated_at: string }
+
+export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`
+
+export const readPublicPage = (token: string, signal: AbortSignal): Promise<Response> =>
+  fetch(`/api/public/p/${encodeURIComponent(token)}`, {
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    headers: { Accept: 'application/json' },
+    signal,
+  })
 
 export type BrowserKind = 'personal' | 'testing'
 export type BrowserTab = { id: string; title: string; url: string; agent: boolean }

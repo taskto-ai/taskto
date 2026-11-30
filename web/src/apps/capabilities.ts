@@ -1,4 +1,4 @@
-export const DEFINITION_VERSION = 3
+export const DEFINITION_VERSION = 4
 
 export const EFFECT_KINDS = [
   'create_card',
@@ -22,6 +22,7 @@ export const COMPONENTS = [
   'List',
   'LocationInput',
   'Markdown',
+  'MarkdownInput',
   'Modal',
   'PhotoInput',
   'Photos',
@@ -63,9 +64,12 @@ export const catalogCapabilities: ReadonlySet<string> = new Set([
   'summary.month_of',
   'data.series',
   'data.labels',
+  'data.sources',
+  'app.reminders',
   'icon.svg_path',
   'slot.home_widgets.v1',
   'slot.nav_pin.v1',
+  'app.schedules',
 ])
 
 export function unsupportedBy(needs: { definition_version: number; requires: readonly string[] }): string[] {

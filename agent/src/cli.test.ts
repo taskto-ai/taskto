@@ -55,7 +55,13 @@ describe('a CLI turn that stopped on a limit and goes on with a model', () => {
 
     const socket = join(dir, 'tools.sock')
     const registry = createRegistry()
-    registry.install(cliTools(socket, async () => [{ role: 'user', content: 'do the thing' }]))
+    registry.install(
+      cliTools(socket, async () => ({
+        messages: [{ role: 'user', content: 'do the thing' }],
+        entries: [],
+        contributions: [],
+      })),
+    )
     const harness = await Harness.open(
       await openHarnessStorage(join(dir, 'agent.db')),
       { models, registry, identity: { attribution: null } },

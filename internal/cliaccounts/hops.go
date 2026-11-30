@@ -19,21 +19,17 @@ const (
 	modelReadTimeout  = 5 * time.Second
 )
 
-type ModelReader func(ctx context.Context, agentConversation int64) (provider, modelID string, err error)
-
-func (s *Service) SetModelReader(f ModelReader) { s.readModel = f }
-
 func uncertain(err error) bool {
 	return errors.Is(err, ErrModelUncertain) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 }
 
 func (s *Service) reconcile(ctx context.Context, p conversations.Principal, e queueEntry) hopStep {
-	if s.readModel == nil {
+	if s.models.Read == nil {
 		return hopUnsure
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelReadTimeout)
 	defer cancel()
-	provider, model, err := s.readModel(rctx, p.AgentConversation)
+	provider, model, err := s.models.Read(rctx, p.AgentConversation)
 	if err != nil || provider != e.provider || model != e.model {
 		slog.WarnContext(ctx, "cli turn: the model write is not confirmed, no other model is tried", "conversation", p.Conversation, "err", err)
 		return hopUnsure
@@ -88,7 +84,7 @@ func (s *Service) settleHop(c *hopClaim, hop *modelHop) {
 	close(c.ready)
 }
 
-func (s *Service) hopOnce(ctx context.Context, p conversations.Principal, turn, stopped, note string) *modelHop {
+func (s *Service) hopOnce(ctx context.Context, p conversations.Principal, turn, stopped, note string, rev int64) *modelHop {
 	c, owner := s.claimHop(turn)
 	if !owner {
 		select {
@@ -98,12 +94,12 @@ func (s *Service) hopOnce(ctx context.Context, p conversations.Principal, turn, 
 			return nil
 		}
 	}
-	hop := s.hopToModel(ctx, p, stopped, note)
+	hop := s.hopToModel(ctx, p, stopped, note, rev)
 	s.settleHop(c, hop)
 	return hop
 }
 
-func (s *Service) hopToModel(ctx context.Context, p conversations.Principal, stopped, note string) *modelHop {
+func (s *Service) hopToModel(ctx context.Context, p conversations.Principal, stopped, note string, rev int64) *modelHop {
 	q, err := s.queue(ctx, p.User)
 	if err != nil {
 		slog.ErrorContext(ctx, "cli turn: choosing the next model", "conversation", p.Conversation, "err", err)
@@ -113,7 +109,7 @@ func (s *Service) hopToModel(ctx context.Context, p conversations.Principal, sto
 		if !e.isModel() {
 			continue
 		}
-		switch s.writeModel(ctx, p, e) {
+		switch s.writeModel(ctx, p, e, rev) {
 		case hopWritten:
 			return &modelHop{notice: fmt.Sprintf("%s: continuing on %s", stopped, e.model), note: note}
 		case hopAbandoned, hopUnsure:
@@ -123,8 +119,8 @@ func (s *Service) hopToModel(ctx context.Context, p conversations.Principal, sto
 	return nil
 }
 
-func (s *Service) writeModel(ctx context.Context, p conversations.Principal, e queueEntry) hopStep {
-	if s.setModel == nil || ctx.Err() != nil || !s.stillActive(ctx, p) {
+func (s *Service) writeModel(ctx context.Context, p conversations.Principal, e queueEntry, rev int64) hopStep {
+	if s.models.Set == nil || ctx.Err() != nil || !s.stillActive(ctx, p) {
 		return hopAbandoned
 	}
 	if on, err := s.switchingOn(ctx, p.User); err != nil || !on {
@@ -143,9 +139,12 @@ func (s *Service) writeModel(ctx context.Context, p conversations.Principal, e q
 	}
 	wctx, cancel := context.WithTimeout(ctx, s.modelWait)
 	defer cancel()
-	switch err := s.setModel(wctx, p.AgentConversation, e.provider, e.model); {
+	switch _, err := s.models.Set(wctx, p.AgentConversation, e.provider, e.model, rev); {
 	case err == nil:
 		return hopWritten
+	case errors.Is(err, ErrModelChanged):
+		slog.InfoContext(ctx, "cli turn: the conversation's model changed, no model is tried", "conversation", p.Conversation)
+		return hopAbandoned
 	case errors.Is(err, ErrModelBusy):
 		slog.InfoContext(ctx, "cli turn: the conversation keeps its model", "conversation", p.Conversation)
 		return hopAbandoned

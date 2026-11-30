@@ -124,6 +124,26 @@ func TestATemplateThatDoesNotCheckIsNotLoaded(t *testing.T) {
 	}
 }
 
+func TestParseTemplateIsStrict(t *testing.T) {
+	good := `{"template_version": 1, "id": "x", "version": 1, "name": "X", "description": "d", "recommended_space": "private",
+		"definition": {"components": [{"id": "root", "component": "Text", "text": "x"}], "collection": {"fields": []}, "actions": {"a": {"kind": "insert"}}}}`
+	if _, err := ParseTemplate([]byte(good)); err != nil {
+		t.Fatalf("the good one: %v", err)
+	}
+	for name, raw := range map[string]string{
+		"an unknown field":  strings.Replace(good, `"id": "x"`, `"id": "x", "script": "y"`, 1),
+		"a second value":    good + ` {}`,
+		"trailing garbage":  good + ` x`,
+		"a failing check":   strings.Replace(good, `"recommended_space": "private"`, `"recommended_space": "everyone"`, 1),
+		"not JSON":          `x`,
+		"an empty document": ``,
+	} {
+		if _, err := ParseTemplate([]byte(raw)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)

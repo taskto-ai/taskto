@@ -3,6 +3,7 @@ package config
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -60,6 +61,8 @@ type Config struct {
 
 	DictationLocal string
 	DictationCache string
+	SpeechLocal    string
+	SpeechCache    string
 	AddonsDir      string
 	PushContact    string
 
@@ -72,6 +75,10 @@ type Config struct {
 	SMTPEgress       string
 
 	IntegrationEgress string
+
+	AppGalleryURL    string
+	AppGalleryKey    string
+	AppGalleryEgress string
 
 	AuditRetentionDays int
 
@@ -279,6 +286,24 @@ var settings = []setting{
 		set:   setIntegrationEgress(func(c *Config) *string { return &c.IntegrationEgress }),
 	},
 	{
+		flag: "app-gallery-url", env: "TASKTO_APP_GALLERY_URL", key: "app_gallery_url",
+		usage: "the https address of a signed app gallery's catalog (empty means no gallery); needs -app-gallery-key",
+		get:   func(c Config) string { return c.AppGalleryURL },
+		set:   setAppGalleryURL,
+	},
+	{
+		flag: "app-gallery-key", env: "TASKTO_APP_GALLERY_KEY", key: "app_gallery_key",
+		usage: "the base64 Ed25519 public key the gallery's catalog is signed with; two, comma-separated, while the gallery changes its key",
+		get:   func(c Config) string { return c.AppGalleryKey },
+		set:   setAppGalleryKey,
+	},
+	{
+		flag: "app-gallery-egress", env: "TASKTO_APP_GALLERY_EGRESS", key: "app_gallery_egress",
+		usage: "where the gallery fetch may go: public, any, or a comma-separated list of public, hosts and CIDR prefixes (default public)",
+		get:   func(c Config) string { return c.AppGalleryEgress },
+		set:   setAppGalleryEgress,
+	},
+	{
 		flag: "agent", env: "TASKTO_AGENT", key: "agent", isBool: true,
 		usage: "run the agent runtime (a Node.js sidecar)",
 		get:   func(c Config) string { return strconv.FormatBool(c.Agent) },
@@ -447,6 +472,24 @@ var settings = []setting{
 		set:   func(c *Config, v string) error { c.DictationCache = v; return nil },
 	},
 	{
+		flag: "speech-local", env: "TASKTO_SPEECH_LOCAL", key: "speech_local",
+		usage: "the local voice for spoken replies, downloaded on first use: supertonic or off (default off)",
+		get:   func(c Config) string { return c.LocalSpeech() },
+		set: func(c *Config, v string) error {
+			if v != "supertonic" && v != "off" {
+				return fmt.Errorf("must be supertonic or off")
+			}
+			c.SpeechLocal = v
+			return nil
+		},
+	},
+	{
+		flag: "speech-cache", env: "TASKTO_SPEECH_CACHE", key: "speech_cache",
+		usage: "where the local voice's files are kept (default <data-dir>/cache/speech)",
+		get:   func(c Config) string { return c.SpeechCache },
+		set:   func(c *Config, v string) error { c.SpeechCache = v; return nil },
+	},
+	{
 		flag: "addons-dir", env: "TASKTO_ADDONS_DIR", key: "addons_dir",
 		usage: "where the operator installs add-ons such as Desert Ant Voz (default <data-dir>/addons)",
 		get:   func(c Config) string { return c.AddonsDir },
@@ -592,6 +635,12 @@ func (c Config) DictationCacheDir() string {
 		return c.DictationCache
 	}
 	return filepath.Join(c.DataDir, "cache", "dictation")
+}
+
+func (c Config) LocalSpeech() string { return cmp.Or(c.SpeechLocal, "off") }
+
+func (c Config) SpeechCacheDir() string {
+	return cmp.Or(c.SpeechCache, filepath.Join(c.DataDir, "cache", "speech"))
 }
 
 func (c Config) AddonsDirectory() string {
@@ -812,6 +861,9 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 		return Config{}, errors.New("config: -disable-password-login needs -sso-providers: nobody could log in")
 	}
 	if err := validateSMTP(cfg); err != nil {
+		return Config{}, err
+	}
+	if err := validateAppGallery(cfg); err != nil {
 		return Config{}, err
 	}
 	if cfg.Agent && cfg.AgentNode == "" {

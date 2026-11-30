@@ -28,16 +28,27 @@ const during = vi.hoisted(() => ({
   claimed: null as (() => void) | null,
   activate: null as (() => void) | null,
 }))
+const inflight = vi.hoisted(() => ({
+  steps: [] as Promise<unknown>[],
+  track<T>(step: Promise<T>): Promise<T> {
+    inflight.steps.push(step.then(undefined, () => undefined))
+    return step
+  },
+}))
 vi.mock('./runtime', async (original) => {
   const real = await original<typeof import('./runtime')>()
   return {
     ...real,
-    activate: async (...args: Parameters<typeof real.activate>) => {
-      const hook = during.activate
-      during.activate = null
-      hook?.()
-      return real.activate(...args)
-    },
+    activate: (...args: Parameters<typeof real.activate>) =>
+      inflight.track(
+        (async () => {
+          const hook = during.activate
+          during.activate = null
+          hook?.()
+          return real.activate(...args)
+        })(),
+      ),
+    deactivate: (...args: Parameters<typeof real.deactivate>) => inflight.track(real.deactivate(...args)),
   }
 })
 const deadline = vi.hoisted(() => ({ logout: 60_000 }))
@@ -48,16 +59,21 @@ vi.mock('../signOut', async (original) => {
     get SIGN_OUT_WAIT_MS() {
       return deadline.logout
     },
-    finishUnfinishedSignOuts: async (...args: Parameters<typeof real.finishUnfinishedSignOuts>) => {
-      const hook = during.claim
-      during.claim = null
-      hook?.()
-      const out = await real.finishUnfinishedSignOuts(...args)
-      const after = during.claimed
-      during.claimed = null
-      after?.()
-      return out
-    },
+    finishUnfinishedSignOuts: (...args: Parameters<typeof real.finishUnfinishedSignOuts>) =>
+      inflight.track(
+        (async () => {
+          const hook = during.claim
+          during.claim = null
+          hook?.()
+          const out = await real.finishUnfinishedSignOuts(...args)
+          const after = during.claimed
+          during.claimed = null
+          after?.()
+          return out
+        })(),
+      ),
+    cleanUpAfterSignOut: (...args: Parameters<typeof real.cleanUpAfterSignOut>) =>
+      inflight.track(real.cleanUpAfterSignOut(...args)),
   }
 })
 
@@ -66,13 +82,16 @@ vi.mock('../i18n', async (original) => {
   const real = await original<typeof import('../i18n')>()
   return {
     ...real,
-    setPreferences: async (...args: Parameters<typeof real.setPreferences>) => {
-      if (hold.preferences) {
-        hold.reached = true
-        await hold.preferences
-      }
-      return real.setPreferences(...args)
-    },
+    setPreferences: (...args: Parameters<typeof real.setPreferences>) =>
+      inflight.track(
+        (async () => {
+          if (hold.preferences) {
+            hold.reached = true
+            await hold.preferences
+          }
+          return real.setPreferences(...args)
+        })(),
+      ),
   }
 })
 
@@ -119,6 +138,54 @@ const queued = (id = 'item-1'): Omit<OutboxItem, 'seq' | 'version'> => ({
 const databases = async () => (await indexedDB.databases()).map((d) => d.name)
 const LAST = 'taskto:offline-last'
 
+function watchRequests() {
+  const pending: Promise<void>[] = []
+  const track = (target: IDBRequest | IDBTransaction, events: string[]) =>
+    pending.push(
+      new Promise<void>((done) => {
+        for (const event of events) target.addEventListener(event, () => done())
+      }),
+    )
+  for (const method of ['open', 'deleteDatabase'] as const) {
+    const current = indexedDB[method] as (this: IDBFactory, ...args: never[]) => IDBOpenDBRequest
+    Object.defineProperty(indexedDB, method, {
+      configurable: true,
+      writable: true,
+      value(this: IDBFactory, ...args: never[]) {
+        const request = current.apply(this, args)
+        track(request, ['success', 'error'])
+        return request
+      },
+    })
+  }
+  const transaction = IDBDatabase.prototype.transaction
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    ...args: Parameters<typeof transaction>
+  ) {
+    const tx = transaction.apply(this, args)
+    track(tx, ['complete', 'abort', 'error'])
+    return tx
+  })
+  return async () => {
+    for (let seen = -1; seen !== pending.length; ) {
+      seen = pending.length
+      await act(async () => {
+        await Promise.all(pending)
+      })
+    }
+  }
+}
+
+async function idle() {
+  for (let seen = -1; seen !== inflight.steps.length; ) {
+    seen = inflight.steps.length
+    await act(async () => {
+      await Promise.all(inflight.steps)
+    })
+  }
+}
+
 function fakeLocks() {
   const names: string[] = []
   const tails = new Map<string, Promise<unknown>>()
@@ -155,6 +222,7 @@ function fakeLocks() {
 }
 
 beforeEach(() => {
+  inflight.steps.length = 0
   deadline.logout = 60_000
   globalThis.indexedDB = new IDBFactory()
   window.history.replaceState(null, '', '/')
@@ -170,6 +238,7 @@ const times = { ...lockTimes }
 afterEach(async () => {
   Object.assign(lockTimes, times)
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   Reflect.deleteProperty(navigator, 'locks')
@@ -339,7 +408,7 @@ test('Back stops before starting the app again when another tab finished the sig
   window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: null }))
   await screen.findByRole('heading', { name: 'Log in' })
   await act(async () => release())
-  await new Promise((r) => setTimeout(r, 50))
+  await idle()
   expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
   expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
   expect(lastUser()).toBeNull()
@@ -354,7 +423,8 @@ test('Back stops before starting the app again when another person signed in mea
   window.dispatchEvent(new StorageEvent('storage', { key: LAST, newValue: marker }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
   await act(async () => release())
-  await new Promise((r) => setTimeout(r, 50))
+  await idle()
+  expect(pendingSignOutOf(7)).toMatchObject({ session: 's1', phase: 'requested' })
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(lastUser()).toEqual({ id: 8, name: 'Sam' })
@@ -460,9 +530,10 @@ test('a start whose answer comes late never takes a newer login of the account b
         answer = () => done({ body: me })
       }),
   })
+  vi.useFakeTimers({ toFake: ['Date'] })
   render(<App />)
   await waitFor(() => expect(answer).toBeDefined())
-  await new Promise((r) => setTimeout(r, 20))
+  vi.setSystemTime(Date.now() + 1000)
   await finishUnfinishedSignOuts({ ...me, session: 's2' })
   await activate(7, 'Pat')
   recordSignOut(7, 's2', false, new Map())
@@ -475,6 +546,7 @@ test('a start whose answer comes late never takes a newer login of the account b
 })
 
 test('a start answered 401 leaves a sign-out another tab recorded after it asked to that tab', async () => {
+  const settled = watchRequests()
   let answer: (() => void) | undefined
   fakeFetch({
     ...signedIn,
@@ -485,13 +557,14 @@ test('a start answered 401 leaves a sign-out another tab recorded after it asked
   })
   await activate(7, 'Pat')
   runtimeState().runtime?.engine.pause('manual')
+  vi.useFakeTimers({ toFake: ['Date'] })
   render(<App />)
   await waitFor(() => expect(answer).toBeDefined())
-  await new Promise((r) => setTimeout(r, 20))
+  vi.setSystemTime(Date.now() + 1000)
   recordSignOut(7, 's2', false, new Map())
   await act(async () => answer?.())
   await screen.findByRole('heading', { name: 'Log in' })
-  await new Promise((r) => setTimeout(r, 50))
+  await settled()
   expect(pendingSignOutOf(7)).toMatchObject({ session: 's2' })
   expect(lastUser()).toEqual({ id: 7, name: 'Pat' })
   expect(await databases()).toContain('taskto-offline-7')
@@ -605,7 +678,7 @@ test("Back's claim stops when another person signs in while it finishes earlier 
   }
   fireEvent.click(screen.getByRole('button', { name: /Back to the app/ }))
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 50))
+  await idle()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(lastUser()).toEqual({ id: 8, name: 'Sam' })
@@ -670,7 +743,7 @@ test("a stale tab's sign-out never takes away a newer login's decision", async (
   backFromSignOut(7, 's2')
   logOut()
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(pendingSignOuts().find((p) => p.session === 's2')).toMatchObject({
     phase: 'backed',
     approved: [['item-1', { version: 1, operation: 'op-race-item-1' }]],
@@ -695,7 +768,7 @@ test("a start answered late for an account that isn't the browser's any more cla
   localStorage.setItem(LAST, JSON.stringify({ id: 8, name: 'Sam' }))
   await act(async () => answer?.())
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(browserLogin()).toMatchObject({ user: 8, session: 't1' })
@@ -718,7 +791,7 @@ test('a start answered late for a login that has signed out since opens nothing 
   expect(await cleanUpAfterSignOut(7, 's1', { keep: false, approved: new Map() })).toBe(true)
   await act(async () => answer?.())
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(lastUser()).toBeNull()
   expect(localStorage.getItem('taskto:drafts-of')).toBeNull()
 })
@@ -735,7 +808,7 @@ test('a start whose earlier sign-outs take a while claims nothing when another p
   fakeFetch({ ...signedIn, 'GET /api/me': { body: me } })
   render(<App />)
   expect(await screen.findByText('The account changed')).toBeTruthy()
-  await new Promise((r) => setTimeout(r, 20))
+  await idle()
   expect(localStorage.getItem('taskto:drafts-of')).toBe('8')
   expect(localStorage.getItem('taskto:builder-start:8:1')).toBe('a draft of the second person')
   expect(browserLogin()).toMatchObject({ user: 8, session: 't1' })
@@ -903,6 +976,7 @@ test('a start that takes a sign-out up goes on signing in when another tab went 
 })
 
 test("a database open that outlasted the account's lock never deletes what another tab made of it since", async () => {
+  const settled = watchRequests()
   const store = await OfflineStore.open(7)
   await store.retireOrKeepUnsent()
   store.close()
@@ -912,8 +986,7 @@ test("a database open that outlasted the account's lock never deletes what anoth
     return () => {}
   }
   await expect(OfflineStore.open(7)).rejects.toThrow()
-  await new Promise((r) => setTimeout(r, 0))
-  await new Promise((r) => setTimeout(r, 0))
+  await settled()
   const raw = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('taskto-offline-7')
     request.onsuccess = () => resolve(request.result)
@@ -940,6 +1013,7 @@ test("a start whose login another tab replaces while it opens the account's data
 })
 
 test("a sign-out's deletion whose hold on the account's lock ran out deletes nothing", async () => {
+  const settled = watchRequests()
   const store = await OfflineStore.open(7)
   await store.retireOrKeepUnsent()
   store.close()
@@ -949,8 +1023,7 @@ test("a sign-out's deletion whose hold on the account's lock ran out deletes not
     return () => {}
   }
   await expect(OfflineStore.deleteRetired(7)).rejects.toThrow()
-  await new Promise((r) => setTimeout(r, 0))
-  await new Promise((r) => setTimeout(r, 0))
+  await settled()
   expect(await databases()).toContain('taskto-offline-7')
 })
 
@@ -1085,9 +1158,9 @@ test('a database open whose lock ran out while it deleted a retired database nev
     for (const over of overs.splice(0)) over()
     return real.call(this, name)
   })
+  const settled = watchRequests()
   await expect(OfflineStore.open(7)).rejects.toThrow()
-  await new Promise((r) => setTimeout(r, 0))
-  await new Promise((r) => setTimeout(r, 0))
+  await settled()
   vi.restoreAllMocks()
   expect(await databases()).not.toContain('taskto-offline-7')
 })
@@ -1510,8 +1583,9 @@ test("a start whose open outlasts the account's lock leaves no database made", a
       })
     return real.call(this, name, version)
   })
+  const settled = watchRequests()
   await expect(OfflineStore.open(7)).rejects.toThrow()
-  await new Promise((done) => setTimeout(done, 50))
+  await settled()
   vi.restoreAllMocks()
   expect(await databases()).not.toContain('taskto-offline-7')
 })
@@ -1669,16 +1743,20 @@ test("a start whose open outlasts the account's lock during the upgrade's later 
       for (const over of overs.splice(0)) over()
     }
   }
+  const settled = watchRequests()
+  const deletions = vi.spyOn(indexedDB, 'deleteDatabase')
   try {
     await expect(OfflineStore.open(7)).rejects.toThrow()
-    await new Promise((done) => setTimeout(done, 50))
+    await settled()
   } finally {
     MIGRATIONS[2] = original as NonNullable<typeof original>
   }
+  expect(deletions).not.toHaveBeenCalled()
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
 test('a check of a database that is not there stops its upgrade at once: no later step runs on the aborted transaction', async () => {
+  const settled = watchRequests()
   const later = vi.fn()
   const thrown: unknown[] = []
   const original = MIGRATIONS[2]
@@ -1693,7 +1771,7 @@ test('a check of a database that is not there stops its upgrade at once: no late
   }
   try {
     expect(await unsentState(7, new Map(), { still: () => true })).toEqual({ left: [], unreadable: false })
-    await new Promise((done) => setTimeout(done, 20))
+    await settled()
   } finally {
     MIGRATIONS[2] = original as NonNullable<typeof original>
   }
@@ -1716,21 +1794,36 @@ test("a discard whose check of a database another tab already deleted outlasts t
     })
     return open(name, version)
   })
+  const settled = watchRequests()
   await expect(OfflineStore.deleteRetired(7)).rejects.toThrow()
-  await new Promise((done) => setTimeout(done, 50))
+  await settled()
   expect(await databases()).not.toContain('taskto-offline-7')
 })
 
-test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay and never deletes once the lock is gone", async () => {
-  fakeLocks()
-  const overs: (() => void)[] = []
-  lockTimes.holdOver = (_ms, over) => {
-    overs.push(over)
+function queueSuccessBehindExpiry() {
+  const holds: (() => void)[] = []
+  const cleanups: (() => void)[] = []
+  const events: string[] = []
+  lockTimes.holdOver = (ms, over) => {
+    ;(ms === lockTimes.cleanup ? cleanups : holds).push(over)
     return () => {}
   }
   const open = indexedDB.open.bind(indexedDB)
+  const current = indexedDB.deleteDatabase.bind(indexedDB)
+  let opens = 0
+  vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation((name: string) => {
+    events.push('delete asked')
+    const request = current(name)
+    request.addEventListener('success', () => events.push('delete done'))
+    return request
+  })
   vi.spyOn(indexedDB, 'open').mockImplementation((name: string, version?: number) => {
+    opens += 1
     const request = open(name, version)
+    if (opens > 1) {
+      events.push('another open')
+      return request
+    }
     let success: IDBOpenDBRequest['onsuccess'] = null
     Object.defineProperty(request, 'onsuccess', {
       configurable: true,
@@ -1738,14 +1831,103 @@ test("a start whose upgrade committed before the account's lock ran out, with th
       set: (fn: IDBOpenDBRequest['onsuccess']) => {
         success = fn
         request.addEventListener('success', (event) => {
-          for (const over of overs.splice(0)) over()
+          for (const over of holds.splice(0)) over()
           fn?.call(request, event)
         })
       },
     })
     return request
   })
+  return { holds, cleanups, events }
+}
+
+test("a start whose upgrade committed before the account's lock ran out, with the open's success still queued, reports the delay, closes what it opened and removes the database it made", async () => {
+  fakeLocks()
+  queueSuccessBehindExpiry()
+  const closed = vi.spyOn(IDBDatabase.prototype, 'close')
+  const settled = watchRequests()
   await expect(OfflineStore.open(7)).rejects.toThrow(StorageUnavailable)
-  await new Promise((done) => setTimeout(done, 50))
+  await settled()
+  expect(closed).toHaveBeenCalled()
+  expect(await databases()).not.toContain('taskto-offline-7')
+})
+
+test("a database made by an open that ran out of time is deleted before another tab's open of the account can begin", async () => {
+  fakeLocks()
+  const { events } = queueSuccessBehindExpiry()
+  const settled = watchRequests()
+  const lost = OfflineStore.open(7)
+  const other = OfflineStore.open(7)
+  await expect(lost).rejects.toThrow(StorageUnavailable)
+  const store = await other
+  await settled()
+  expect(events.slice(0, 3)).toEqual(['delete asked', 'delete done', 'another open'])
+  store.close()
+})
+
+test('a record another tab saves after an open that ran out of time is kept', async () => {
+  fakeLocks()
+  queueSuccessBehindExpiry()
+  const settled = watchRequests()
+  const lost = OfflineStore.open(7)
+  const other = OfflineStore.open(7)
+  await expect(lost).rejects.toThrow(StorageUnavailable)
+  const store = await other
+  await store.enqueue(queued('kept'), [])
+  store.close()
+  const reopened = await OfflineStore.open(7)
+  expect((await reopened.listItems()).map((i) => i.id)).toEqual([queued('kept').id])
+  reopened.close()
+  await settled()
+})
+
+test("a deletion the browser keeps blocked gives the account's lock up after its own bound", async () => {
+  fakeLocks()
+  const timers = queueSuccessBehindExpiry()
+  vi.mocked(indexedDB.deleteDatabase).mockImplementation(() => ({}) as IDBOpenDBRequest)
+  const lost = OfflineStore.open(7)
+  const outcome = vi.fn()
+  lost.catch(outcome)
+  await vi.waitFor(() => expect(timers.cleanups).toHaveLength(1))
+  expect(outcome).not.toHaveBeenCalled()
+  const other = OfflineStore.open(7)
+  for (const over of timers.cleanups.splice(0)) over()
+  await expect(lost).rejects.toThrow(StorageUnavailable)
+  vi.mocked(indexedDB.deleteDatabase).mockRestore()
+  ;(await other).close()
+})
+
+test('an open that ran out of time while upgrading a database the account already had never deletes it', async () => {
+  const store = await OfflineStore.open(7)
+  await store.retireOrKeepUnsent()
+  store.close()
+  fakeLocks()
+  const { events } = queueSuccessBehindExpiry()
+  const settled = watchRequests()
+  await expect(OfflineStore.open(7)).rejects.toThrow(StorageUnavailable)
+  await settled()
+  expect(events).not.toContain('delete asked')
   expect(await databases()).toContain('taskto-offline-7')
+})
+
+test("a start that a newer login supersedes just as the account's lock runs out deletes the database its upgrade made while it still holds the lock", async () => {
+  fakeLocks()
+  const overs: (() => void)[] = []
+  lockTimes.holdOver = (ms, over) => {
+    if (ms !== lockTimes.cleanup) overs.push(over)
+    return () => {}
+  }
+  let asked = 0
+  const still = () => {
+    asked += 1
+    if (asked === 1) return true
+    for (const over of overs.splice(0)) over()
+    return false
+  }
+  const settled = watchRequests()
+  const deletions = vi.spyOn(indexedDB, 'deleteDatabase')
+  await expect(OfflineStore.open(7, { still })).rejects.toThrow(StorageUnavailable)
+  await settled()
+  expect(deletions).toHaveBeenCalledTimes(1)
+  expect(await databases()).not.toContain('taskto-offline-7')
 })

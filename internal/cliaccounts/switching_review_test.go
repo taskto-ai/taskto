@@ -95,8 +95,8 @@ func TestNoModelHopWhenTheCallerOfTheTurnIsGone(t *testing.T) {
 
 func TestTheModelIsTriedWhenTheLastAllowedSwitchExhaustsTheAccounts(t *testing.T) {
 	e := newTurnEnv(t)
-	models := &modelCalls{}
-	e.svc.SetModelSetter(models.set)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
 	e.provide(mine(e, "api"), "big")
 	queue := []map[string]any{}
 	for n := 1; n <= maxSlot; n++ {

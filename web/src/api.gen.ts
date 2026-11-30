@@ -36,6 +36,32 @@ export type AppAccess = {
   modify_records: string
 }
 
+export type AppDataSourceApproval = {
+  id: number
+  app_id: number
+  app_name: string
+  space_id: number
+  space_name: string
+  space_kind: string
+  slot: string
+  kind: string
+  contract: AppsDataSourceContract
+  contract_hash: string
+  status: string
+  requested_by: AppsAuthor | null
+  requested_at: string
+  decided_by: AppsAuthor | null
+  decided_at: string | null
+}
+
+export type AppDataSourceApprovalList = {
+  approvals: AppDataSourceApproval[]
+}
+
+export type AppDataSourceStatus = {
+  slots: AppsDataSourceSlotStatus[]
+}
+
 export type AppEffect = {
   id: number
   operation: string
@@ -62,6 +88,29 @@ export type AppEffectList = {
   more: boolean
   active: number
   failed: number
+}
+
+export type AppGalleryApp = {
+  id: string
+  version: number
+  name: string
+  description: string
+  recommended_space: string
+  categories: string[]
+  needs_board: boolean
+  captures: string[]
+  roles?: AppsTemplateRoles
+  widgets: string[]
+  integrations: string[]
+}
+
+export type AppGalleryList = {
+  apps: AppGalleryApp[]
+  status: string
+  sequence: number
+  fetched_at: string | null
+  expires_at: string | null
+  last_error?: string
 }
 
 export type AppIntegrationApproval = {
@@ -118,6 +167,21 @@ export type AppRelease = {
   live: boolean
   live_since?: string
   definition?: AppsDefinition
+}
+
+export type AppSchedule = {
+  name: string
+  action: string
+  calendar: ScheduleCalendar
+  runner?: AppsAuthor
+  next_run_at?: string
+  last_run_at?: string
+  paused_at?: string
+  last_error?: string
+}
+
+export type AppSchedules = {
+  schedules: AppSchedule[]
 }
 
 export type AppTemplate = {
@@ -235,6 +299,27 @@ export type AppsContributions = {
   pin?: Pin
 }
 
+export type AppsDataSourceContract = {
+  version: number
+  kind: string
+  scope: string
+  read: string[]
+}
+
+export type AppsDataSourceSlot = {
+  kind: string
+  read: string[] | null
+}
+
+export type AppsDataSourceSlotStatus = {
+  slot: string
+  kind: string
+  contract: AppsDataSourceContract
+  contract_hash: string
+  status: string
+  approval_id: number | null
+}
+
 export type AppsDefinition = {
   definition_version: number
   requires: string[]
@@ -247,6 +332,9 @@ export type AppsDefinition = {
   series?: Record<string, AppsSeries>
   contributions?: AppsContributions
   integrations?: Record<string, AppsIntegrationSlot>
+  data_sources?: Record<string, AppsDataSourceSlot>
+  reminders?: AppsReminder[]
+  schedules?: Record<string, AppsSchedule>
 }
 
 export type AppsEffect = {
@@ -346,12 +434,28 @@ export type AppsOfflineScreen = {
   record?: boolean
 }
 
+export type AppsReminder = {
+  name: string
+  date: string
+  time?: string
+  at?: string
+  title: string
+  where?: AppsRule
+}
+
 export type AppsRule = {
   field?: string
   op?: string
   value?: unknown
   all?: AppsRule[]
   any?: AppsRule[]
+}
+
+export type AppsSchedule = {
+  action: string
+  calendar: ScheduleCalendar
+  values?: Record<string, unknown>
+  today_fields?: string[]
 }
 
 export type AppsScreen = {
@@ -569,6 +673,18 @@ export type Conversation = {
   updated_at: string
   cli_permissions: string
   origin: ConversationOrigin | null
+  role: string
+  owner: ConversationsPerson
+}
+
+export type ConversationMember = {
+  user: ConversationsPerson
+  role: string
+  added_at: string
+}
+
+export type ConversationMembers = {
+  members: ConversationMember[] | null
 }
 
 export type ConversationOrigin = {
@@ -578,9 +694,19 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationsLinkSkip = {
+  conversation: number
+  reason: string
+}
+
 export type ConversationsModelRef = {
   provider: string
   model_id: string
+}
+
+export type ConversationsPerson = {
+  id: number
+  name: string
 }
 
 export type DeletionReply = {
@@ -616,6 +742,15 @@ export type DeskLayoutWrite = {
 
 export type DeskList = {
   desks: DeskSummary[]
+}
+
+export type DeskOrder = {
+  ids: number[]
+}
+
+export type DeskRename = {
+  version: number
+  name: string
 }
 
 export type DeskSummary = {
@@ -685,8 +820,8 @@ export type Integration = {
   display_name: string
   mode: string
   settings: Record<string, string>
-  max_amount_minor: number
-  currencies: string[]
+  max_amount_minor?: number
+  currencies?: string[]
   secrets: Record<string, string>
   webhook_url: string | null
   webhook_url_changed: boolean
@@ -770,6 +905,11 @@ export type Member = {
   two_factor?: boolean
 }
 
+export type NewDesk = {
+  name: string
+  layout?: unknown
+}
+
 export type NoteReply = {
   submission_id: number
 }
@@ -838,6 +978,38 @@ export type ProvidersModelChoice = {
   name: string
 }
 
+export type PublicPage = {
+  kind: string
+  title: string
+  content: string
+  updated_at: string
+}
+
+export type PublicationCreated = {
+  publication: PublishPublication
+  url: string
+}
+
+export type PublicationList = {
+  enabled: boolean
+  publications: PublishPublication[]
+}
+
+export type PublishPublication = {
+  id: number
+  space_id: number
+  kind: string
+  subject: string
+  title: string
+  access: string
+  token_hint: string
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+  views: number
+}
+
 export type RecordVersion = {
   revision: number
   operation: string
@@ -846,6 +1018,13 @@ export type RecordVersion = {
   by: AppsAuthor | null
   action?: string
   synthetic?: boolean
+}
+
+export type ScheduleCalendar = {
+  days?: string[]
+  at?: string
+  every_minutes?: number
+  time_zone: string
 }
 
 export type SearchCardResult = {
@@ -932,6 +1111,24 @@ export type SearchSegment = {
 export type SendReply = {
   submission_id: number
   model?: ConversationsModelRef
+  skipped?: ConversationsLinkSkip[]
+}
+
+export type Skill = {
+  id: number
+  scope: string
+  space_id?: number
+  name: string
+  title: string
+  description: string
+  body: string
+  enabled: boolean
+  origin: string
+  updated_at: string
+}
+
+export type SkillList = {
+  skills: Skill[]
 }
 
 export type Space = {
@@ -1075,4 +1272,9 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+}
+
+export type WorkspacePublications = {
+  public_links: string
+  publications: PublishPublication[]
 }

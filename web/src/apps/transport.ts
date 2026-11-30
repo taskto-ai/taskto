@@ -10,6 +10,7 @@ export type AppTransport = {
   act(action: ActionPayload): Promise<unknown[]>
   files?: AppFiles
   simulate?(action: ActionPayload): Promise<AppEffect[]>
+  sources?(): Promise<unknown[]>
 }
 
 export function previewTransport(base: string): AppTransport {
@@ -67,5 +68,6 @@ export function httpTransport(
     files: { base, uploads: true },
     load: () => api<unknown[]>(`${base}/surface${query({ release, screen: opts.screen })}`),
     act: (action) => post(`${base}/actions`, action),
+    sources: () => api<unknown[]>(`${base}/data-sources/values${query({ release })}`),
   }
 }

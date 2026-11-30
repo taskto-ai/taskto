@@ -18,23 +18,24 @@ import (
 )
 
 var remoteErrors = map[string]error{
-	"unavailable":        ErrUnavailable,
-	"turn_clash":         ErrTurnClash,
-	"closed":             ErrClosed,
-	"no_login":           ErrNoLogin,
-	"bad_code":           ErrBadCode,
-	"no_code_needed":     ErrNoCodeNeeded,
-	"no_permission":      ErrNoPermission,
-	"forgotten":          ErrForgotten,
-	"removing":           ErrRemoving,
-	"busy":               ErrBusy,
-	"incomplete":         ErrIncomplete,
-	"unknown_account":    ErrUnknownAccount,
-	"full":               ErrFull,
-	"stale_boot":         ErrStaleBoot,
-	"authority_lost":     cliowner.ErrAuthorityLost,
-	"other_installation": cliowner.ErrOtherInstallation,
-	"census_needed":      cliowner.ErrCensusNeeded,
+	"unavailable":           ErrUnavailable,
+	"turn_clash":            ErrTurnClash,
+	"closed":                ErrClosed,
+	"no_login":              ErrNoLogin,
+	"bad_code":              ErrBadCode,
+	"no_code_needed":        ErrNoCodeNeeded,
+	"no_permission":         ErrNoPermission,
+	"forgotten":             ErrForgotten,
+	"removing":              ErrRemoving,
+	"busy":                  ErrBusy,
+	"incomplete":            ErrIncomplete,
+	"unknown_account":       ErrUnknownAccount,
+	"full":                  ErrFull,
+	"stale_boot":            ErrStaleBoot,
+	"too_many_barred_boots": ErrTooManyBarredBoots,
+	"authority_lost":        cliowner.ErrAuthorityLost,
+	"other_installation":    cliowner.ErrOtherInstallation,
+	"census_needed":         cliowner.ErrCensusNeeded,
 }
 
 const (
@@ -297,7 +298,7 @@ func refuse(rw http.ResponseWriter, err error) {
 				status = http.StatusNotFound
 			case errors.Is(sentinel, ErrForgotten):
 				status = http.StatusGone
-			case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
+			case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
 				status = http.StatusConflict
 			}
 		}

@@ -294,7 +294,7 @@
     }
   }
 
-  @media (max-width: 48rem), (min-width: 56.2501rem) {
+  @media (max-width: 48rem), (width > 56.25rem) {
     .ui-shell-nav .ui-tooltip,
     .ui-shell-account .ui-tooltip {
       display: none;
@@ -400,6 +400,7 @@
     .ui-shell {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
+      overflow: clip;
     }
 
     .ui-shell-bar {
@@ -419,6 +420,12 @@
 
     .ui-shell-menu-button {
       flex: none;
+    }
+
+    .ui-shell-bar-trailing {
+      display: flex;
+      margin-inline-start: auto;
+      min-inline-size: 0;
     }
 
     .ui-shell-main {

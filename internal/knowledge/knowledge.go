@@ -22,6 +22,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
 const (
@@ -131,6 +132,7 @@ type Store struct {
 	spaces map[int64]*spaceState
 
 	onChange []func(access.Space)
+	onCommit []func(access.Space, []Change)
 
 	quota func(sp access.Space, adding int64) (release func(), err error)
 
@@ -139,6 +141,8 @@ type Store struct {
 	spaceExists func(sp access.Space) (bool, error)
 
 	beforeLock func(sp access.Space)
+
+	removed func(sp access.Space, path string) error
 }
 
 type spaceState struct {
@@ -168,12 +172,14 @@ func New(dataDir string, opts Options) *Store {
 	if opts.MaxUnversionedSize <= 0 {
 		opts.MaxUnversionedSize = DefaultMaxUnversionedSize
 	}
-	return &Store{dataDir: dataDir, opts: opts, spaces: map[int64]*spaceState{}}
+	return &Store{dataDir: dataDir, opts: opts, spaces: map[int64]*spaceState{}, removed: func(access.Space, string) error { return nil }}
 }
 
 func (s *Store) MaxFileSize() int64 { return s.opts.MaxFileSize }
 
 func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.spaceExists = exists }
+
+func (s *Store) SetRemovalLog(record func(sp access.Space, path string) error) { s.removed = record }
 
 func (s *Store) admit(st *spaceState, sp access.Space) error {
 	if st.removed && (st.removedGen == 0 || sp.Generation == 0 || sp.Generation == st.removedGen) {
@@ -339,6 +345,9 @@ func (s *Store) Put(_ context.Context, sp access.Space, name string, content []b
 	if err := checkVersion(base); err != nil {
 		return Result{}, err
 	}
+	if err := checkWhiteboard(name, content); err != nil {
+		return Result{}, err
+	}
 	if _, isPtr := parsePointer(content); s.unversioned(name, int64(len(content))) || (isPtr && !IsMarkdown(name)) {
 		sg, err := s.stage(sp, name, bytes.NewReader(content), s.opts.MaxFileSize)
 		if err != nil {
@@ -396,8 +405,12 @@ func (s *Store) PutFile(ctx context.Context, sp access.Space, name string, src i
 	if err := checkVersion(base); err != nil {
 		return Result{}, err
 	}
-	if IsMarkdown(name) {
-		content, err := io.ReadAll(io.LimitReader(src, s.opts.LargeFileSize+1))
+	if IsMarkdown(name) || shapes.IsPath(name) {
+		limit := s.opts.LargeFileSize
+		if shapes.IsPath(name) {
+			limit = shapes.MaxFileBytes
+		}
+		content, err := io.ReadAll(io.LimitReader(src, limit+1))
 		if err != nil {
 			return Result{}, err
 		}
@@ -645,6 +658,13 @@ func (s *Store) move(_ context.Context, sp access.Space, from, to, base string, 
 				}
 			}
 		}
+		for _, e := range edits {
+			if e.hash.IsZero() {
+				if err := s.removed(sp, e.name); err != nil {
+					return err
+				}
+			}
+		}
 		commit, err := r.change(head, edits, by, orDefault(message, "Move "+from+" to "+to))
 		if rewrite {
 			commit = r.afterChange(sp, commit, err)
@@ -698,6 +718,9 @@ func (s *Store) delete(_ context.Context, sp access.Space, name, base string, by
 			}
 		}
 		r.collect = !IsMarkdown(name)
+		if err := s.removed(sp, name); err != nil {
+			return err
+		}
 		commit, err := r.change(head, []edit{{name: name}}, by, orDefault(message, "Delete "+name))
 		res = Result{Commit: commit}
 		return err
@@ -873,6 +896,9 @@ func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bo
 		}
 	}
 	err = fn(r)
+	for _, hook := range s.onCommit {
+		hook(sp, r.touched)
+	}
 	if r.collect {
 		if gcErr := r.gc(); gcErr != nil {
 			slog.Warn("knowledge: removing unversioned files' old bytes", "space", sp.ID, "err", gcErr)
@@ -908,6 +934,14 @@ func (s *Store) checkWrite(sp access.Space, name string, content []byte, by Auth
 		return fmt.Errorf("%w: a change needs its author's name and email", ErrInvalid)
 	}
 	return checkMessage(message)
+}
+
+func checkWhiteboard(name string, content []byte) error {
+	if !shapes.IsPath(name) {
+		return nil
+	}
+	_, err := shapes.Parse(content)
+	return err
 }
 
 func IsMarkdown(name string) bool { return strings.EqualFold(path.Ext(name), ".md") }

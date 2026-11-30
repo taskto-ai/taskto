@@ -50,6 +50,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}/events", member(s.handleEvents))
 	mux.Handle("GET "+base+"/{conversation}/cli-permissions", member(s.handleQuestions))
 	mux.Handle("POST "+base+"/{conversation}/cli-permissions/{id}", member(s.handleAnswer))
+	mux.Handle("GET "+base+"/{conversation}/members", member(s.handleMembers))
+	mux.Handle("PUT "+base+"/{conversation}/members/{user}", member(s.handleShare))
+	mux.Handle("DELETE "+base+"/{conversation}/members/{user}", member(s.handleUnshare))
 }
 
 const (
@@ -75,7 +78,7 @@ func (s *Service) conversationInPath(w http.ResponseWriter, r *http.Request) (Co
 		return Conversation{}, false
 	}
 	user, workspace := caller(r)
-	c, err := s.find(r.Context(), workspace, user, id)
+	c, err := s.reach(r.Context(), workspace, user, id)
 	if errors.Is(err, errNotFound) {
 		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return Conversation{}, false
@@ -87,13 +90,34 @@ func (s *Service) conversationInPath(w http.ResponseWriter, r *http.Request) (Co
 	return c, true
 }
 
-func (s *Service) writable(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
+func (s *Service) ownedInPath(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
 	c, ok := s.conversationInPath(w, r)
+	if ok && c.Role != RoleOwner {
+		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner can change it")
+		return Conversation{}, false
+	}
+	return c, ok
+}
+
+func (s *Service) writable(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
+	c, ok := s.ownedInPath(w, r)
 	if ok && c.ArchivedAt != nil {
 		writeError(w, http.StatusConflict, apierr.CodeConversationArchived, "the conversation is archived: unarchive it first")
 		return Conversation{}, false
 	}
 	return c, ok
+}
+
+func (s *Service) stillReadable(w http.ResponseWriter, r *http.Request, c Conversation) bool {
+	switch err := s.stillSame(r.Context(), c); {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		return false
+	case err != nil:
+		serverError(w, r, err)
+		return false
+	}
+	return true
 }
 
 func (s *Service) stillWritable(w http.ResponseWriter, r *http.Request) bool {
@@ -146,6 +170,8 @@ func agentError(w http.ResponseWriter, r *http.Request, err error) {
 			code = apierr.CodeBadRequest
 		}
 		writeError(w, se.Code, code, se.Message)
+	case errors.As(err, &se) && se.Code == http.StatusServiceUnavailable:
+		unavailable(w)
 	case errors.As(err, &se):
 		serverError(w, r, err)
 	default:
@@ -159,6 +185,8 @@ var agentRefusals = map[string]apierr.Code{
 	"no_model":      apierr.CodeConversationNoModel,
 	"busy":          apierr.CodeConversationBusy,
 	"moved":         apierr.CodeConversationMoved,
+	"model_changed": apierr.CodeConversationBusy,
+	"queued":        apierr.CodeConversationQueued,
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
@@ -171,8 +199,17 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `archived must be "true" or "false"`)
 		return
 	}
+	shared := false
+	switch r.URL.Query().Get("shared") {
+	case "", "false":
+	case "true":
+		shared = true
+	default:
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `shared must be "true" or "false"`)
+		return
+	}
 	user, workspace := caller(r)
-	list, err := s.list(r.Context(), workspace, user, archived)
+	list, err := s.list(r.Context(), workspace, user, archived, shared)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -244,7 +281,7 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.conversationInPath(w, r)
+	c, ok := s.ownedInPath(w, r)
 	if !ok {
 		return
 	}
@@ -341,40 +378,46 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
-	user, _ := caller(r)
-	var before agentrt.ModelRef
-	ctx := r.Context()
+	user, workspace := caller(r)
+	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+		return
+	}
+	if !s.stillWritable(w, r) {
+		return
+	}
+	reply.Skipped = skipped
 	if switchTo != nil {
-		done, err := s.holdModel(ctx, c.ID)
+		done, err := s.holdModel(r.Context(), c.ID)
 		if err != nil {
 			return
 		}
 		defer done()
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.holdLimit)
-		defer cancel()
-		was, err := rt.Model(ctx, c.agentID)
-		if err != nil {
-			conversationError(w, r, c, err)
-			return
-		}
-		before = was
-		if err := rt.SetModel(ctx, c.agentID, *switchTo); err != nil {
+	}
+	admitBy := time.Now().Add(s.admitLimit)
+	ctx, cancel := context.WithDeadline(r.Context(), admitBy)
+	defer cancel()
+	state, err := rt.Model(ctx, c.agentID)
+	if err != nil {
+		conversationError(w, r, c, err)
+		return
+	}
+	before, model, revision := state.ModelRef, state.ModelRef, state.Revision
+	if switchTo != nil {
+		model = *switchTo
+		if revision, err = rt.SetModel(ctx, c.agentID, revision, model); err != nil {
 			conversationError(w, r, c, err)
 			return
 		}
 		slog.InfoContext(r.Context(), "conversation model changed by a mention", "conversation", c.ID, "provider", switchTo.Provider, "by", user)
 	}
-	data, err := json.Marshal(struct {
-		V      int   `json:"v"`
-		Author int64 `json:"author"`
-	}{V: 1, Author: user})
-	if err != nil {
+	if data, err = withProvider(data, model.Provider); err != nil {
 		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
 		return
 	}
 	in := agentrt.Input{
-		Content: req.Content, WhenBusy: busy, RequestID: req.RequestID,
+		Content: content, WhenBusy: busy, RequestID: req.RequestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
 	if s.language != nil {
@@ -383,17 +426,21 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
 	}
-	model, _ := rt.Model(ctx, c.agentID)
+	in.ExpectRevision = &revision
 	if err := s.ensureUsageMark(ctx, rt, c.ID, c.agentID); err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
+	if s.capability != nil && s.skillIndex != nil {
+		in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+	}
 	sub, err := rt.Submit(ctx, c.agentID, in)
 	if err != nil {
+		s.settleAdmission(err, admitBy)
 		if switchTo != nil {
 			backCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), s.putBackLimit)
 			defer stop()
-			if back := rt.SetModel(backCtx, c.agentID, before); back != nil {
+			if _, back := rt.SetModel(backCtx, c.agentID, revision, before); back != nil {
 				slog.WarnContext(r.Context(), "conversations: putting back the model after a mention's send failed", "conversation", c.ID, "err", back)
 			}
 		}
@@ -420,6 +467,10 @@ type ContinueModels struct {
 type Models func(ctx context.Context, p Principal) ([]providers.Choice, error)
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
+
+func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user int64) string) {
+	s.skillIndex = index
+}
 
 func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.Choice, error) {
 	if s.models == nil {
@@ -498,23 +549,52 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	if !s.runnable(w, r, p, model) {
 		return
 	}
-	unlock, ok := s.lock(r.Context(), c.ID)
+	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)
+	done, err := s.holdModel(waitCtx, c.ID)
+	stopWaiting()
+	if err != nil {
+		if r.Context().Err() == nil {
+			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
+		}
+		return
+	}
+	defer done()
+	admitBy := time.Now().Add(s.admitLimit)
+	lockCtx, stopLocking := context.WithDeadline(r.Context(), admitBy)
+	defer stopLocking()
+	unlock, ok := s.lock(lockCtx, c.ID)
 	if !ok {
+		if r.Context().Err() == nil {
+			unavailable(w)
+		}
 		return
 	}
 	defer unlock()
 	if !s.stillWritable(w, r) {
 		return
 	}
-	sub, admitted, err := rt.Continue(r.Context(), c.agentID, model, req.AfterEntry)
+	ctx, cancel := context.WithDeadline(context.WithoutCancel(r.Context()), admitBy)
+	defer cancel()
+	defer context.AfterFunc(s.closing, cancel)()
+	current, err := rt.Model(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
-	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
-		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
+	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
+	if err != nil {
+		serverError(w, r, err)
+		return
 	}
-	s.markWhenSettled(rt, p, admitted.Provider, sub)
+	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry)
+	if err != nil {
+		if sub, err = s.continueOutcome(r.Context(), rt, a, err); err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
+		admitted = model
+	}
+	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
 	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID}})
 }
@@ -533,6 +613,12 @@ func (s *Service) handleMessages(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	if !s.stillReadable(w, r, c) {
+		return
+	}
+	if c.Role != RoleOwner {
+		msgs = withoutToolResults(msgs)
+	}
 	if msgs == nil {
 		msgs = []agentrt.Message{}
 	}
@@ -540,7 +626,7 @@ func (s *Service) handleMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.conversationInPath(w, r)
+	c, ok := s.ownedInPath(w, r)
 	if !ok {
 		return
 	}
@@ -592,6 +678,15 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	if !s.stillReadable(w, r, c) {
+		return
+	}
+	if c.Role != RoleOwner {
+		if page, err = redactForViewer(page); err != nil {
+			serverError(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, page)
 }
 
@@ -607,6 +702,9 @@ func (s *Service) handleModel(w http.ResponseWriter, r *http.Request) {
 	m, err := rt.Model(r.Context(), c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
+		return
+	}
+	if !s.stillReadable(w, r, c) {
 		return
 	}
 	writeJSON(w, http.StatusOK, modelRef{Provider: m.Provider, ModelID: m.ModelID})
@@ -642,7 +740,12 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	if !s.stillWritable(w, r) {
 		return
 	}
-	if err := rt.SetModel(r.Context(), c.agentID, model); err != nil {
+	current, err := rt.Model(r.Context(), c.agentID)
+	if err != nil && !hasNoModel(err) {
+		conversationError(w, r, c, err)
+		return
+	}
+	if _, err := rt.SetModel(r.Context(), c.agentID, current.Revision, model); err != nil {
 		conversationError(w, r, c, err)
 		return
 	}

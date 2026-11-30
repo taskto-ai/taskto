@@ -186,6 +186,10 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(ctx, c\.argv\[0\], c\.argv\[1:\]\.\.\.\)'
+      - path: '^internal/pinned/run\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, c\.Argv\[0\], c\.Argv\[1:\]\.\.\.\)'
       - path: '^internal/privcheck/privcheck\.go$'
         linters: [gosec]
         text: 'G204'

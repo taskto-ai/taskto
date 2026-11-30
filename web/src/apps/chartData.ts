@@ -141,26 +141,56 @@ const EM_WIDTHS: [string, number][] = [
   ['w', 0.82],
   ['m', 0.9],
   ['M', 0.91],
-  ['%@ÆŒæœ', 0.99],
-  ['W', 1.02],
+  ['%@æ', 0.99],
+  ['WÆŒœ', 1.02],
   ['…', 1.1],
 ]
 
 const EM = new Map(EM_WIDTHS.flatMap(([chars, em]) => Array.from(chars, (c): [string, number] => [c, em])))
 
+const WIDEST_LATIN = 1.36
+const MARK_ROOM = 0.1
+
+const isMark = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0
+  return code >= 0x300 && code <= 0x36f
+}
+
+function latinEm(ch: string): number {
+  let sum = 0
+  for (const part of Array.from(ch.normalize('NFKD'))) {
+    const em = EM.get(part)
+    if (em !== undefined && /\p{L}/u.test(part)) sum += em
+    else if (isMark(part)) sum += MARK_ROOM
+    else return WIDEST_LATIN
+  }
+  return sum
+}
+
 function emOf(ch: string): number {
   const known = EM.get(ch)
   if (known !== undefined) return known
   const code = ch.codePointAt(0) ?? 0
-  if (code >= 0x300 && code <= 0x36f) return 0
+  if (isMark(ch)) return 0
   if (/\p{Nd}/u.test(ch)) return 0.7
-  if (code <= 0x24f) return 0.77
+  if (code <= 0x24f) return latinEm(ch)
   if (code <= 0x52f) return 1
   return 1.3
 }
 
 export function labelWidth(text: string): number {
   return Array.from(text).reduce((sum, ch) => sum + emOf(ch), 0) * TICK_SIZE
+}
+
+export function fitName(text: string, room: number): string {
+  if (labelWidth(text) <= room) return text
+  const chars = Array.from(text)
+  while (chars.length > 0) {
+    chars.pop()
+    const shorter = `${chars.join('').trimEnd()}…`
+    if (labelWidth(shorter) <= room) return shorter
+  }
+  return ''
 }
 
 export type Anchor = 'start' | 'middle' | 'end'

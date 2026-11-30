@@ -54,13 +54,32 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   ([agent-tools.md](agent-tools.md)).
   The server can also start a person's conversation without a browser request. Those turns
   carry a private origin key so retries from at-least-once callers reuse the same turn.
+  Starts of one key take a per-key lock (in this process, which is the only one using the data
+  directory) around the lookup, the runtime conversation's creation and the claim of the row,
+  so concurrent starts make one runtime conversation; a start that waits for the lock leaves
+  with its context. A crash between the creation and the claim leaves one unclaimed runtime
+  conversation, as creating a conversation from a browser request does. The turn goes in only
+  if, just before the submit, the row is still the claimed one, its owner is still a member
+  and not disabled, and it is not archived: a disabled owner's start is refused with
+  `access.ErrDisabled` and runs when it is retried after the account is enabled, and an
+  archived conversation never receives the turn. The runtime answers a repeated request ID
+  with the first submission (checked against the real sidecar by `make agent-it`).
 - **Agent usage:** `internal/usage` records each person's daily input and output token totals by
   workspace, source and engine. CLI turns are recorded by the Go turn handler; sidecar turns are
   read from the assistant message usage stored in Pi Durable. Each turn and each durable entry is
   counted once: a CLI turn's ID is claimed in the same transaction as its totals, so a replayed or
   overlapping request adds nothing, and a conversation keeps the last entry counted
-  (`usage_mark`), advanced in the transaction that records the entries after it. Rows contain no
-  conversation text or cost and are kept for 400 days.
+  (`usage_mark`), advanced in the transaction that records the entries after it. A sidecar send's
+  tokens and its turn are credited to the provider of that send's own reply, so sends of different
+  providers recorded together are split between them; a send with no reply yet is credited to the
+  provider it was sent on, which its `taskto.input` entry records (the engine of the recording for
+  an entry that has none). Days are UTC days: a turn is filed under the UTC date it was
+  recorded, whatever the person's time zone. The server records a sidecar turn when it settles, so
+  a restart in the middle of one skips that recording: the entries stay after the mark and are
+  counted, once, by the conversation's next recording; a conversation that is never used again
+  leaves that last turn uncounted. A CLI turn's claim is kept as long as its day's rows (400
+  days), so a replay of an old turn is never counted again. Rows contain no conversation text or
+  cost and are kept for 400 days.
 - **Spaces and access:** a workspace contains spaces: a private one per member, and shared
   ones with editors and viewers. Everything people store lives in a space, and one
   package, `internal/access`, decides who may read and write each, for the API and for
@@ -156,6 +175,11 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   holds. The user watches it, or takes over for a login, in a live view in the page (VNC
   through the Go server). A clean, profile-less headless browser is for testing apps
   ([agent-browser.md](agent-browser.md)).
+- **Paired computers (proposed, not built yet):** a person can pair their own computer, which runs `taskto node` and keeps
+  one outgoing connection to the server, so their CLI turns, a real Chrome and optionally their
+  home connection serve their own conversations. The server is the HTTP/2 client over that
+  tunnel; a node is less trusted than the CLI worker and gets no secret and no other person's
+  data ([paired-computers.md](paired-computers.md)).
 - **Install:** `docker compose up` (Go binary + agent sidecar + optional Ollama); see [install.md](install.md).
 
 ## Previews of uploaded files
@@ -221,9 +245,12 @@ definition has no place for a URL, a header or a key. The guide for admins and a
 - **Topics by space generation.** A `Topic` is a kind, a space, the space's `Generation` and a resource. A space that is removed and later takes the same ID has another generation, so it never receives the old topic's events, and a stream opened for the old one fails its next check.
 - **Order and gaps.** Each topic numbers its events (`seq`, from 1 while someone is subscribed). A stream starts with a `ready` event carrying the topic's current number, so a client knows where it joined and sees a gap as a missing number.
 - **A slow reader is dropped, not waited for.** Each subscriber has a bounded buffer (at least two events). When it overflows, the hub discards what is queued, keeps the `ready` event if the client has not read it yet, queues a `resync` after it and ends that stream; the client reloads its state and reconnects. Nobody else waits. The stream keeps its slot of the per-person cap until its handler has returned, however it ended (an overflow, a revocation or a cancelled session included), because `Serve` releases it only when it returns.
-- **Access is checked on connect, at every write and while idle.** `Serve` runs the feature's `recheck` after the subscription is registered, every 30 seconds, and inside the one function every write goes through (`eventWriter.deliver`): under the stream's write lock it refuses a stream whose context ended or that was revoked, runs `recheck` for an event that carries data, arms the write deadline after the check (a slow check does not use up the write's budget), checks the context and the revocation once more, and only then writes. An access check that runs after a removal committed therefore denies, whatever ended the access (a removal from the workspace, a role the feature's resource check denies, a replaced space); a feature whose resource needs more than space access passes a stricter `recheck`, and checks the same right in its POSTs. A removal with a hook revokes at once: a removed space member's streams end through `access.Checker.OnMemberRemoved` (called after the removal commits) and `Hub.EndUserIn`, and a revocation detaches every matching stream and closes its revoked signal before any hook runs, so each of them refuses a write already taken even while the hook waits on another's write lock; a hook that returns has ended the stream's context, which also ends a `recheck` in progress, cut a write in flight short with a past deadline, and waited for the write lock, so no write starts after the hook returned; the hub also discards the queue. Signing out, disabling the account or an expired session ends the stream's context through `auth.Service.WatchSession`, and the writer refuses writes once it ends. A stream's slot is released last, after its writer's cleanup. A change of access with no hook is seen by the next write's check or the periodic one; a write that passed its check before the change committed was authorized when it began.
+- **Access is checked on connect, at every write and while idle.** `Serve` runs the feature's `recheck` after the subscription is registered, every 30 seconds, and inside the one function every write goes through (`eventWriter.deliver`): under the stream's write lock it refuses a stream whose context ended or that was revoked, runs `recheck` for an event that carries data, arms the write deadline after the check (a slow check does not use up the write's budget), checks the context and the revocation once more, writes, and clears the deadline once the flush completed (so a slow check or an idle gap never meets an expired one, which on HTTP/2 would reset a healthy stream). An access check that runs after a removal committed therefore denies, whatever ended the access (a removal from the workspace, a role the feature's resource check denies, a replaced space); a feature whose resource needs more than space access passes a stricter `recheck`, and checks the same right in its POSTs. A removal with a hook revokes at once: a removed space member's streams end through `access.Checker.OnMemberRemoved` (called after the removal commits) and `Hub.EndUserIn`, and a revocation detaches every matching stream and closes its revoked signal before any hook runs, so each of them refuses a write already taken even while the hook waits on another's write lock; a hook that returns has ended the stream's context, which also ends a `recheck` in progress, cut a write in flight short with a past deadline, and waited for the write lock, so no write starts after the hook returned; the hub also discards the queue. Signing out, disabling the account or an expired session ends the stream's context through `auth.Service.WatchSession`, and the writer refuses writes once it ends. A stream's slot is released last, after its writer's cleanup. A change of access with no hook is seen by the next write's check or the periodic one; a write that passed its check before the change committed was authorized when it began.
+- **Presence is the hub's memory and nothing else.** A feature that serves with `ServePresent` gives the hub an opaque description of the person (at most 512 bytes of JSON with their id in it). The hub announces the stream only after the connect-time `recheck` passed: the newcomer gets a `presence` event with everyone announced, the others a `join` for the person's first stream and a `leave` when their last stream is detached, however that happened (the client left, the session or access ended, a revocation, an overflow). The `presence` list names everyone announced on the topic, however many, and no event is over `MaxEventBytes`: the list is sent as one or more `presence` events (`{"members":[…],"last":false}`, the final one `"last":true`), in order, in one step and to the newcomer only, each as many people as fit in the limit, so nobody is left out and no event is too large; a stream whose buffer cannot hold all the parts is ended with a `resync` instead of being given half a list, and a client takes no one as present until the part with `"last":true` has arrived. `PublishExcept` sends an event to everyone but one person, for events about oneself such as a pointer; an event that someone is left out of is not numbered: it carries `seq` 0 and does not advance the topic's number (so is the `join` the others get for a newcomer), because a number the excluded person was never sent would look to them like a missed event, and the numbers every stream sees stay consecutive; `Present` says whether a person has an announced stream on a topic. Nothing of it is written anywhere.
 - **Caps and shutdown.** A person has at most 16 live streams across topics (`too_many_streams`, counted apart from the conversations' own). On shutdown `Hub.EndStreams` ends every stream and refuses new ones (`live_closed`), so the drain finishes.
 - **An event** is a type, no more than 64 characters and never `ready` or `resync`, and JSON data of at most 64 KiB. Anything else is refused by `Publish`, which copies the data it validated, so a caller may reuse its bytes.
+
+A whiteboard ([whiteboard.md](whiteboard.md)) is the first feature to use it: its stream's `recheck` is `live.RecheckSpace` plus a check that the board's row still exists and its document isn't deleted, so a board whose document was removed ends its streams.
 
 ## Scheduled work
 
@@ -238,9 +265,11 @@ no extra process); it has no feature of its own.
   Go code of each feature registers a handler for its kind at startup, before the worker starts,
   and nothing else can name one. A **dedupe key**, unique per owner and kind, names what the job is
   for, so the same reminder can't be scheduled twice; `Schedule` leaves an existing one alone,
-  `Reschedule` replaces it (and re-arms one that already ran), `Cancel` removes it. All three take
-  the caller's transaction, so a job is made, moved or removed in the same commit as the change that
-  needs it, and a rolled-back change leaves no job.
+  `Reschedule` replaces it (and re-arms one that already ran), `Cancel` removes it, `CancelMatching`
+  removes those of a kind whose key matches a pattern, and `Relocate` moves a pending or running
+  job to another space of its workspace without a new revision. All take the caller's transaction,
+  so a job is made, moved or removed in the same commit as the change that needs it, and a
+  rolled-back change leaves no job.
 - **At least once, safe across restarts.** The worker takes a due job with a lease and runs its
   handler with a time limit. A server that dies leaves the job running until the lease ends, and
   the next server (or the same one, restarted) takes it again, so a handler runs more than once
@@ -281,6 +310,36 @@ no extra process); it has no feature of its own.
   in the handler's transaction after confirming the job is still current, as
   `notifications.digestNext` does. The database job remains a single due time, so retries retain
   the same occurrence and idempotency key.
+- **Second user: continued replies.** A continue's attempt (`continue_attempts`) has one job of kind
+  `conversation.continue`, keyed by the attempt's random id, made in the transaction that writes
+  the attempt and due once the attempt's admit-by time and margin have passed; it repeats every
+  minute until the attempt ends. The handler is idempotent: it reads the agent runtime's record of
+  the attempt by its id, then records an admitted attempt's search and usage through the same step
+  the request's own answer runs (each state change is a conditional update in the transaction that
+  does its effect, so it happens once, and a failing usage insert is logged without keeping the
+  final reply from being indexed), marks one the runtime never admitted refused, and gives up on one
+  it can't settle after two hours (`lost`). Each write it makes first asks `schedule.Claim` in its
+  own transaction (`Holds` and the owner's access, read in that transaction), so a job that lost its
+  claim (its owner left or was disabled, its lease ended) writes nothing.
+  It runs as the conversation's owner, so a disabled owner's attempts wait, and it checks that the
+  job's owner is the attempt's owner. It returns `nil` to be asked again at the next run, so a
+  runtime that is down, or an agent that is off, costs no failed tries. A turn that outlives one run
+  is waited for in slices shorter than the handler's time limit. When the attempt ends, the same
+  transaction cancels the job, which frees its place of the person's bound, and makes one job of
+  the server's kind `conversation.expire` (keyed by the attempt, due an hour later, counted in the
+  server's own bound, with no owner check, so a disabled owner's ended attempts expire too); that
+  job deletes the ended row and itself, so retention does not wait for another continue. When the
+  server's bound is full the expiry job is not made and the next continue removes the row. A member
+  who leaves the workspace takes their jobs with them, so a trigger removes their ended attempts
+  in the same transaction.
+- **Third user: an app's schedules.** A live release that declares `schedules` has one
+  `app.scheduled-action` job per schedule, for the person who published it, keyed by app and
+  name, with only those two in its payload. The jobs are made, moved and cancelled in the
+  transactions of publish, rollback, archive and move, and removed by a trigger when a schedule or its
+  app goes. The handler re-reads the schedule row and the live release, runs the `insert` action
+  through `apps.Service.RunAction` as the runner (so the app's access check runs again at the write),
+  with an operation key made from `Job.Occurrence()`, and plans the next occurrence only in a
+  transaction where `Holds` is true ([api.md](api.md#schedules-of-an-app)).
 - **First user: due-date reminders.** A card with a due date and a person as its assignee has two
   jobs for that person, `card.due-reminder` and `card.overdue`, keyed by the card. They are made,
   moved and cancelled in the transaction of the card change that needs them, and their handlers
@@ -296,6 +355,49 @@ no extra process); it has no feature of its own.
   with `schedule.LocalHour`; a change of a person's zone reaches the jobs through a hook in the
   transaction that stores it (`auth.Service.OnTimeZoneChanged`: `boards.Service.SyncTimeZone` and
   `notifications.Service.SyncTimeZone`), so auth knows no feature that is timed by it.
+- **Second user: reminders of app records.** A record of an app whose live release declares
+  [reminders](api.md#reminders-of-records) has one `app.record-reminder` job for each reminder, for
+  the person who created it, keyed by app, record and reminder name and holding only those IDs. The
+  jobs are made, moved and cancelled in the transaction of every write of a record
+  (`apps.Service.syncRecordReminders`: an action, a system write, a restore) and of what changes
+  who is reminded or when (`syncAppReminders`: a release, a rollback, an app archived or moved; the
+  same hooks as the boards' for a space archived, a member added and a time zone changed). An app's
+  roles changed (`access.Checker.OnAppGrantsChanged`) and an account enabled again
+  (`auth.Service.OnMemberEnabled`) can mean thousands of records, so their hooks do no such work in
+  the transaction of the change: they write a request (`app_reminder_resyncs`, one row for the app
+  or for the person in a workspace) and queue the one
+  `app.reminder-resync` job of the server, owned by the account with the lowest id, whoever asked,
+  so a burst of changes in any number of workspaces shares one job and none is refused for want of
+  room. Because the request is written with the change, a change that is rolled back leaves none and
+  one that commits always has it. The job does the same sync in batches of 200 records, each in a
+  transaction of its own that first asks `Holds` (a claim that was replaced writes nothing), asks for
+  access as it is then and moves the request's cursor with it, so a restart goes on where the last
+  batch stopped and a new change of the same app or person starts the walk again; the request goes
+  with the last batch. The batch syncs with the time it runs, as every sync does, so a
+  reminder that is already due when it runs is not sent by it: one that fell due between the
+  commit of a grant or an enable and the batch, a few seconds, is accepted as missed, and a
+  request carries no time of its own to place it later. The job stays when the
+  person who queued it leaves the workspace (the membership trigger spares it, as it does the purge
+  of an account), passes to the next account in the transaction that removes its owner (a trigger on
+  `users`), and is queued again at every start for any request left, whatever state a crash left the
+  job in (`apps.Service.ReconcileReminderResyncs`). A request that fails is kept, with the time before which it is
+  not tried again (`retry_ms`, a minute on the scheduler's clock, so it has one try per minute
+  however much other work keeps the job running), and after five tries is set aside, and the others
+  go on; a run that ends with work left queues itself again, for the earliest time a request is
+  due. The reminders of a person whose access was
+  just given or taken are placed or cancelled when the job runs, a few seconds after the commit;
+  until then the handler's own checks decide, as they do for every reminder. A sync first cancels the jobs of reminders the live release no
+  longer declares (`Service.CancelMatching`), so they never hold the slot of their replacements, and
+  an app that moves has the space of its unchanged jobs changed in place (`Service.Relocate`, which
+  keeps the occurrence: a job that was claimed or awaits a retry is told once). The wall-clock time
+  is resolved with `schedule.LocalTime`, hour and minute together. The handler
+  (`apps.Service.remindRecord`) trusts none of it: it asks `Holds`, the creator's access to the
+  space the job is in now and the app, the live release, the record and its condition and the time
+  again, and makes an `app_reminder` notification keyed by `Job.Occurrence()`; the scheduler
+  authorizes a claimed job in the space the job is in when the check runs, so a job that `Relocate`
+  moved after its claim is not ended as access lost by its old space. The notification's text is read
+  from the record when the inbox is (`notifications.ReminderSource`, which `apps.Service`
+  implements, because `internal/notifications` can't import `internal/apps`).
 
 ## Agent safety
 

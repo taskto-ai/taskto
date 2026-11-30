@@ -19,6 +19,8 @@ func modelOutcome(err error) error {
 		return fmt.Errorf("%w: %w", cliaccounts.ErrModelUncertain, err)
 	case refused.Code == http.StatusConflict && refused.Reason == "busy":
 		return fmt.Errorf("%w: %w", cliaccounts.ErrModelBusy, err)
+	case refused.Code == http.StatusConflict && refused.Reason == "model_changed":
+		return fmt.Errorf("%w: %w", cliaccounts.ErrModelChanged, err)
 	}
 	return err
 }

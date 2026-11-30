@@ -15,6 +15,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
+import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
 type SpaceRole = SpaceMember['role']
@@ -176,6 +177,7 @@ function SpaceSettings({
       </div>
       <Alert error={action.error} />
       <SpaceMembers workspace={workspace} url={`${url}/members`} onChange={onChange} />
+      <SpacePublications workspace={workspace} space={space.id} />
       {confirmDialog}
     </div>
   )

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +22,6 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
-	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -43,22 +43,18 @@ type env struct {
 	layout cliworker.Layout
 	h      http.Handler
 	proxy  *httptest.Server
+
+	swap         *swapWorker
+	loginStarted atomic.Bool
 }
 
 func newEnv(t *testing.T, mode Mode, tune func(*cliworker.Config)) *env {
 	t.Helper()
-	ctx := context.Background()
 	dir := t.TempDir()
-	sqlDB, err := db.Open(ctx, filepath.Join(dir, db.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
-		t.Fatal(err)
-	}
+	sqlDB := openData(t, dir)
 	e := &env{t: t, db: sqlDB, layout: cliworker.Layout{Root: filepath.Join(dir, "cli")}}
 	var worker Worker
+	var err error
 	if mode != Off {
 		cfg := cliworker.Config{Layout: e.layout, Bins: map[cliworker.CLI]string{}, Path: "/usr/bin:/bin", StopGrace: time.Second, UnsafePrivileged: os.Geteuid() == 0}
 		for name, path := range clitest.Install(t, t.TempDir()) {
@@ -234,6 +230,7 @@ func (c *client) startLogin(cli cliworker.CLI) cliworker.LoginInfo {
 
 func (c *client) startLoginOf(id string) cliworker.LoginInfo {
 	c.e.t.Helper()
+	c.e.loginStarted.Store(true)
 	rec := c.do(http.MethodPost, base+"/"+id+"/login", map[string]any{})
 	expect(c.e.t, rec, http.StatusOK)
 	return decode[cliworker.LoginInfo](c.e.t, rec)

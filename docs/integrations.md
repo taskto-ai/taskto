@@ -302,6 +302,14 @@ refunds it at Stripe.
 - The **egress policy** for calls to providers and the **request builder** that pins each
   adapter's hosts ([Egress](#egress)).
 - **Audit events** for every change ([audit.md](audit.md)).
+- **Integrations that move no money** (kind `files`), the admin's half of OAuth: the workspace's
+  OAuth client, a `client_id` setting and a sealed `client_secret`
+  ([OAuth clients](#oauth-clients)). No provider is registered yet and nobody can connect an
+  account through it: people's own connections come in a later change.
+
+- **Messages** (kind `messages`): a verified delivery of a messaging provider is stored once as
+  normalized messages and a worker hands each to the apps connected to the integration
+  ([Messages](#messages)). No provider is registered yet and no app is connected to one yet.
 
 - **Slots in an app's definition**, the **contract** the server works out from them and the
   **approval** by an admin of that contract's hash, which a publish and a rollback need
@@ -324,7 +332,7 @@ refunds it at Stripe.
 | Term | Meaning |
 |---|---|
 | **Provider** | An entry of the registry in Go (`stripe`, `square`): the secrets and settings it needs, its fixed API hosts, the kinds it implements. |
-| **Kind** | A closed class of operations an app may use. Today `payments`: create a payment link, and four normalized events (`payment.succeeded`, `payment.expired`, `payment.failed`, `payment.refunded`). |
+| **Kind** | A closed class of operations an app may use. `files` (a provider whose accounts are people's own, reached by OAuth; nothing an app can use yet) and `payments`: create a payment link, and four normalized events (`payment.succeeded`, `payment.expired`, `payment.failed`, `payment.refunded`). |
 | **Integration** | A workspace admin's connection to one provider account: sealed secrets, settings, limits, the spaces that may use it, and a random `public_id` for its webhook address. |
 | **Slot** | A name in an app's definition (`payments`) of a kind. It holds no id and no secret; the admin binds it to an integration when approving the app. |
 | **Contract** | What the server derives from an app's draft for one slot: what it sends out and which fields the provider's events may write. An admin approves one by its hash. |
@@ -388,6 +396,122 @@ validated in Go.
 - Credentials never reach the agent, MCP, a record, a template, a log or an agent's
   environment. No tool or route reads one.
 
+## OAuth clients
+
+Some providers (a file store, a mailbox) can only be reached with OAuth. The admin registers the
+workspace's OAuth client for such a provider once, as an integration of a kind that isn't
+`payments`; each person will then connect their own account to it, so that what they see through
+TaskTo is what that account may see. The client and the storage of connections exist ([OAuth connections](#oauth-connections)).
+
+- The provider is a registry entry of kind `files` that implements `OAuthProvider`: the two
+  addresses of its authorization and token endpoints are constants of the adapter, and each must be
+  `https`, with no port or user name, on a host the adapter lists in `Hosts` for the integration's
+  settings. A provider that breaks this is refused when an integration of it is created, and when
+  settings are changed to a value that moves its hosts; no address is ever a setting.
+- The client's id is the setting `client_id` (a short identifier: letters, digits, `.`, `_`, `-`,
+  up to 128 characters, never a URL). It isn't secret. The client's secret is the secret
+  `client_secret`: sealed like every secret ([Secrets](#secrets)), write-only, `"set"` or
+  `"not set"` in every reply.
+- An integration that moves no money has no limits. Its row stores a ceiling of 1 and the currency
+  `XXX` (ISO 4217's "no currency"), which nothing reads, because `integrations` is the parent of
+  too many tables to rebuild; the API leaves both out, and a request that sends either is refused
+  (`integration_limit_invalid`).
+- A secret's name is checked in Go against the provider's own list (`secretSpec`); the table only
+  checks its shape (1 to 40 of `a-z`, `0-9` and `_`, starting with a letter), so a provider can
+  have secrets a payments provider doesn't.
+- An OAuth client has no webhook address and no webhook secret: its hook address answers `404`
+  like an address that doesn't exist, and nothing is stored.
+- Every change is audited with the same actions as any integration. The details say only that the
+  client secret was set or changed.
+
+## Messages
+
+An integration of the kind `messages` brings what people send to the business (an email, a
+WhatsApp or Instagram message) into taskto. It moves no money, so it has no limits and its
+view shows none ([OAuth clients](#oauth-clients) explains the placeholder limits the schema
+keeps for such an integration). This part is the provider-independent half: the adapters
+that read each channel and the apps' side that writes a record come after it.
+
+**The route.** A messages provider implements `MessageReceiver`: the same `VerifyWebhook` as a
+payments provider, and `NormalizeMessages`, which turns the verified body into closed, typed
+`inbound.Message`s (channel, the provider's message id and thread key, sender address and name,
+subject, text, number of attachments, time). The route is the same as for payments
+([Webhooks and the public URL](#webhooks-and-the-public-url)): limits before any lookup, the
+signature verified over the raw bytes before anything is parsed, one `404` for every refusal
+and nothing stored for one. After the signature, each message is checked (UTF-8, lengths in
+bytes, the closed channel list, no control characters); one that fails is skipped and counted in
+a log line with the integration's id, and a delivery of more than 100 messages is refused with
+`webhook_too_large`, so a provider retries it in smaller parts. The accepted messages are
+stored in one transaction that also checks again that the integration is still enabled, in the
+same mode and with the same webhook secrets as when the signature was verified.
+
+**The queue.** `integration_messages` keeps each message once per integration and provider
+message id: a replayed delivery adds no row. The raw body is never stored. The sender's
+address and name, the subject and the text are kept only while the message is `pending` or
+`running`; when it ends (`applied`, `ignored` or `failed`) they are set to `NULL`, and the
+schema refuses a finished row that still has them, so the text lives in the record an app made
+from it and nowhere else. What is left of a finished message (ids, state, time, a code) is
+deleted 30 days after it arrived, or 90 days when it failed. A message of an integration that stays
+disabled waits with its text until the integration is enabled again or removed. A replay of a provider's delivery
+after that is stored as new, which is why providers' retry windows are shorter.
+
+**The worker.** `StartMessages` takes at most 100 messages in a pass and then wakes itself, so the
+hourly purge always gets its turn. It takes a message with a lease (two minutes), tries it up to five
+times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` after that. A
+worker that lost its lease can't settle the message. Messages of a disabled integration are not
+taken: they wait, and run when it is enabled again. The worker asks `inbound.Targets` for the
+apps connected to the integration, for the integration's own workspace only, and calls
+`inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
+the transaction that makes its record: for every target but the last it only checks that this
+try still holds the message's lease, and for the last it also ends the message. Each `Done`
+rejects only its own transaction: a target that lost the lease, or whose integration was removed,
+writes nothing, but a record an earlier target had already committed stays. A retry then calls
+the earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
+A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
+every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
+Until apps implement `Targets` and `Writer`, no app is connected, so every message ends that
+way.
+
+**What is not logged.** A log line of this path carries ids and counts only: never a message's
+address, name, subject or text.
+
+## OAuth connections
+
+A person's connection to an OAuth integration is theirs alone: it is a row of
+`integration_connections` (the integration, the person, the provider's id of the account, the
+label they read, the scopes, a state of `active` or `refresh_failed`) and a row of
+`integration_connection_tokens` (one sealed value). Only the storage and the Go entry point exist
+so far: nothing yet lets a person make one by signing in at the provider, and no route lists them.
+
+- The tokens (access, refresh, type) are one JSON value sealed with the server key under data
+  that names the workspace, the integration (its row id and public id), the person, the
+  connection and the word `tokens`. A value copied to another person's or another connection's
+  row, or to another workspace or integration, doesn't open. No route returns a token, an
+  administrator included; the admin's reply holds no connection.
+- `Service.TokenFor(ctx, workspace, integration, user)` is the only way in Go to a person's token.
+  It answers (as `integration_connection_not_found`, `404`, for everything below) only for the
+  person whose connection it is, in the workspace and for the integration it was made for: another
+  person, an administrator who isn't that person, another integration, another workspace, a person
+  who is no longer a member, a disabled account and a disabled integration get nothing.
+- The returned `oauth2.TokenSource` renews an access token that ends within thirty seconds, one at
+  a time per connection (a wait ends with the caller's context), at the provider's token address
+  through the egress policy, with the workspace's client. The renewed tokens replace the old ones
+  only if the connection is still the very one that was renewed: a connection that was removed,
+  made again or ended while the provider answered is never overwritten. A renewal the caller
+  gave up on after the provider answered is still stored, because the provider may have replaced
+  the refresh token. `invalid_grant` marks the connection `refresh_failed` and answers
+  `integration_connection_expired` (`409`) from then on, with no further call to the provider,
+  until the person connects again; any other failure of the provider is `502`
+  (`integration_provider_refused` or `integration_provider_unreachable`) and leaves the
+  connection as it was. An error never carries a token, the client secret or what the provider
+  said.
+- A connection ends with what made it possible: the person's account deletion (the purge deletes
+  the user, which deletes the rows), leaving the workspace (a trigger, whatever code ends the
+  membership), the integration's removal, and the admin's change of the client: a new client id, a
+  new client secret, or settings that move the provider's hosts end every person's connection to
+  that integration, in the same transaction, because a token belongs to the client that asked for
+  it. The `integration_updated` event says how many (`connections_removed`), never whose.
+
 ## Who may do what
 
 - Every route that manages integrations is **admin only** and **session only**. An access
@@ -427,6 +551,9 @@ an app asks it at every call, so switching an integration off or removing a spac
 app at once. Removing an integration is refused while an approval of an app names it.
 
 ## Apps and approval
+
+Data an app reads from the server beyond its own records follows the same rule, with approvals of
+its own: [data-sources.md](data-sources.md).
 
 An app declares what it uses of an outside service in the `integrations` block of its definition
 ([api.md](api.md#integrations-of-an-app)), strictly checked when it is saved: a slot of a kind, the
@@ -754,9 +881,20 @@ of a kept link is noted on a reference that was paid on another object, and the 
 was paid on counts as settled, not as one that may still be paid, and so does any other object of the
 token that completed (it can't be paid again): while any other object of the token may be paid, that is
 one still open, the end isn't noted, the event is tried again with its backoff (`integration_link_still_open`)
-and the record's money stays locked; once every other object has ended, the retry notes the kept link
-ended and the money is released, with no admin step. A completed object's own payment is not this
-rule's business: when its event comes it is a second payment on a paid reference and the admins are told as
+and the record's money stays locked. Once every other object has ended, the next try notes the kept link
+ended and the money is released, with no admin step, but only while the event is still being tried: it
+has five tries, a short growing wait apart. If another object is still open after the fifth, the event
+becomes `failed`, the admins are told, and the money stays locked, since nothing tries that event again
+on its own (the reference is paid, so the reconciliation polling doesn't read it either). An admin retries
+the failed event (Settings → Integration events, **Retry**, or
+[the API](api.md#post-apiworkspacesworkspaceintegrationsintegrationeventseventretry)) once the other
+object has ended or been expired at the provider: the retry gives the event five tries again, and the one that
+finds every object ended notes the kept link and releases the money. If one is still open, the event fails
+again the same way. A failed event is purged 90 days after it arrived, and a retry doesn't move that
+time, so both have to happen before then: the other object ended or expired at the provider, and an admin's
+**Retry** of the failed event. Once the event is purged, a retry answers `integration_event_not_found` and the
+money stays locked. A completed
+object's own payment is not this rule's business: when its event comes it is a second payment on a paid reference and the admins are told as
 below (`integration_event_second_payment`); if it never comes, nothing tells them, and the payment shows
 only at Stripe. What a field holds is compared as well as the money read from it, so a field
   whose type a release changed stays locked too. An open link is given again only to an entry that

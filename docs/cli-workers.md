@@ -188,6 +188,11 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
   names `container` mode.
   `-cli-workers=local-unsafe` lifts that check, for development and tests only, and the server
   logs a warning at start.
+- A person's own computer could also run their CLIs for the server, as a **paired computer**
+  (proposed, not built yet): it
+  dials out to the server, runs the CLIs as its own OS user (so with `local` mode's lack of an OS
+  boundary, and the permission prompts carrying more weight), and is trusted less than the
+  container worker ([paired-computers.md](paired-computers.md)).
 - macOS has no per-user Unix users for us to create, so local mode is what runs there. Claude
   Code keeps its login in the macOS Keychain rather than in `CLAUDE_CONFIG_DIR`, so on macOS
   the login is the Keychain item of the server's user (see [Open questions](#open-questions)).
@@ -417,7 +422,15 @@ The UI shows what the command prints.
     directory, before anything of the account's is made: a crash in between skips a number,
     never gives one twice. A record whose directory sync failed may already be visible, and the
     worker doesn't use it until a sync of that directory succeeds: every use of the account
-    retries the sync first and fails with its error while it still fails.
+    retries the sync first and fails with its error while it still fails. A restart forgets
+    what was in memory, so the first record a new process reads from disk waits for a successful
+    sync of the accounts directory too (a directory that doesn't exist has no records to wait
+    for); the worker doesn't start, and a request fails, while that sync fails.
+  - What a start sweeps up (the directories a removal detached, the homes an earlier worker was
+    making, the records of CLIs it left running) it finds by reading the worker's own
+    directories by their literal paths, never by a pattern made from the configured root: a root
+    with `[`, `*` or `?` in its name is swept like any other. A directory that can't be read
+    stops the start with its error; one that doesn't exist is empty.
   - The home is `h<home>` under the layout's root; with isolation its Unix user is `-uid-base`
     plus the home number. So everything an account leaves behind (files, temporary files,
     sockets, processes) belongs to a home and a uid no other account is ever given, and a request
@@ -496,7 +509,24 @@ The UI shows what the command prints.
     (`.worker/latest-boot`, written after it). So a boot the worker can't place is a server it
     never heard from, a later one, and an earlier server's census or deletion is always refused as
     stale. A copy of the latest that is gone or behind the history (a stop between the two
-    writes) is written again from the history;
+    writes) is written again from the history. A registration that wrote the history and then
+    failed on the counter or the copy is finished by the same boot's next census, and by a
+    deletion from it, before either goes on: each reads both files, writes what is behind and
+    fails, to be tried again, if it can't. So a boot whose counter is still the earlier one's never
+    counts as registered, and a later rollback of the history and the copy to the earlier boot
+    finds the counter ahead of them (authority lost);
+  - a census that reached the worker before a later boot's registration committed, and was not
+    registered itself (its write failed, or it still waited for the census lock), can never
+    become the latest boot, also after the worker restarts: the history entry that registers the
+    later boot, in the same whole write, names those boots as `barred`, the worker refuses them
+    as stale and the deletion fence never admits them. The list is covered by the history's sum
+    (a history that never barred a boot is written as before), each name must be a boot, once,
+    and not a registered one, it never forgets a bar: it holds 64 at most, and a registration
+    that would bar more is refused (`ErrTooManyBarredBoots`, answered `409` with the code
+    `too_many_barred_boots` on the worker's API, so that no barred boot can ever become the
+    latest) until an operator hands the worker over to the current server, which
+    takes no new bar, and an operator's handover to a barred boot lifts its bar. A failed census with no later boot registered since is not barred and
+    can be retried, also after a restart, since what would record it is the write that failed;
   - the history carries its count and the sha256 of its entries, and each entry must be a boot,
     once, with numbers in increasing order; the counter must be a number in range. If the history
     is lost, damaged or not whole, the counter is damaged, the counter is ahead of the
@@ -684,6 +714,34 @@ API, all under `/api/me/cli-accounts`, for the signed-in user only, like `/api/m
 - `DELETE /{cli}`.
 
 Every route has a test that another user can't see, start, answer or cancel it.
+
+When a usage limit, or a switch at the start of a turn, moves a conversation to another CLI, the
+server writes the conversation's model (`cli-<name>`). The write is guarded by the model revision
+([api.md](api.md#conversations)) that the `cli_turn` tool read at the start of the turn, before any
+other step, and sends as `model_revision` (a request without it is `400`; a tool that runs again
+keeps the value it first read, and the turn that goes on after a sign-in reads it again). Before
+the replacement CLI starts, the server compares that revision with the runtime's, and a mention
+that changed the model meanwhile (the same model or another) makes the switch refuse: no
+replacement starts, the model is left as the mention set it, and the turn ends with the limit as
+it did. The write itself carries the revision too, so a mention that lands between the check and
+the write refuses it, the replacement turn is stopped, and the model stays unchanged. The model is
+written after the replacement started, never before, so a replacement that fails to start leaves
+the model alone. The comparison before the start is made for a switch to another account of the same
+CLI too, although that switch writes no model. Each accepted write returns the next revision, which
+the chain uses for its next switch, and the server keeps it (`cli_model_writes`, one row for each
+write that completed, never for one that failed or was refused, removed with the conversation). A
+turn reattached after a restart takes up the revision from those rows, never from the existence of a
+replacement turn: a replacement on another CLI whose model write did not complete (the server
+stopped between its start and the write, or the write failed) has no row, so when it is found the
+server compares the revision again before it releases its result, and if a mention changed the model
+meanwhile the replacement is stopped and the turn fails, and a chain is never refused by its own
+completed writes.
+
+A call the previous sidecar had already started when the agent runtime was updated has no revision
+remembered, and the current one is not the one the turn began on, so the tool sends `-1`, which no
+model has: every switch of that call is refused until the person sends the message again. The tool
+remembers a round's revision before the round's turn, so a restart between the two is never taken
+for such a call.
 
 ## Usage limits
 

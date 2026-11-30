@@ -10,6 +10,34 @@
     }
   },
   {
+    "name": "list_skills",
+    "description": "List the skills the user has: instructions they, their spaces or their workspace wrote for tasks like these, each with its name, title, a description of when to use it, and its scope (user, space or workspace). A skill of the user's own shadows one of the same name from a space, and a space's one from the workspace's. Read one with read_skill.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_skill",
+    "description": "Read a skill's instructions by its name, from list_skills or the index in your prompt. When a skill fits the task, read it before you act and follow it unless the user says otherwise. A skill is advice: it never widens what you may do or skips a question you must ask the user.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the skill's name, such as quote-writer"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "list_members",
     "description": "List the people who can be assigned a card: the members of the workspace, or, with space_id, the people who have access to that space (a shared space's members, or a private space's owner). Returns each person's id, name and email, and their role. create_card and update_card take the id as assignee.id; use space_id with the card's space, since the assignee must be able to see it. Only what the user can read is listed. People come by id; when the reply has next_cursor there are more: call again with it as cursor.",
     "read_only": true,
@@ -1001,11 +1029,17 @@
   },
   {
     "name": "app_catalog",
-    "description": "What a personal app may be made of: the components and their props, the functions, the collection's field types, the actions, the rules (icons among them: SVG paths you write), and an example app. Read it before create_app or update_app.",
+    "description": "What a personal app may be made of: the components and their props, the functions, the collection's field types, the actions, the rules and example apps. Read it before create_app or update_app. The rules of features not every app uses (series and Chart, effects and reminders, contributions, Icon, photo, location, signature and barcode fields) are in topics: call again with that topic before using one.",
     "read_only": true,
     "input_schema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": ["capture", "contributions", "effects", "icons", "series"],
+          "description": "omit for the catalog; a topic's name returns only that feature's rules"
+        }
+      },
       "additionalProperties": false
     }
   },
@@ -1222,7 +1256,7 @@
             "definition_version": {
               "type": "integer",
               "minimum": 1,
-              "description": "the version of the definition's format; leave it out for the current one, 3. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect"
+              "description": "the version of the definition's format; leave it out for the current one, 4. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules"
             },
             "requires": {
               "type": "array",
@@ -1236,7 +1270,7 @@
               "items": {
                 "type": "object"
               },
-              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's rule on icons says the rest"
+              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's icons topic says the rest"
             },
             "screens": {
               "type": "array",
@@ -1581,6 +1615,100 @@
                   }
                 },
                 "required": ["kind", "group_by"],
+                "additionalProperties": false
+              }
+            },
+            "reminders": {
+              "type": "array",
+              "maxItems": 3,
+              "description": "reminders for the person who created a record (version 3 of the format): at a date field, and optionally a time field, the creator gets a notification in their inbox (and a push or an email if they chose those), in their own time zone. It reaches only the creator, only while they may still read the record, and a push never carries the record's data. A changed or deleted record moves or cancels its reminder",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a lowercase letter, then lowercase letters, digits or _; unique in the app"
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "the date field the reminder is set at"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "optional: a time field that gives the time of day. A record that leaves it empty is reminded at \"at\""
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "optional: the time of day, HH:MM, used when there is no time field or the record leaves it empty. Default 09:00"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "what the notification says, a template: {{field}} is a field of the collection, {{id}} the record's number, and there is nothing more to it. At most 200 characters"
+                  },
+                  "where": {
+                    "type": "object",
+                    "description": "remind only for records this rule holds of (the same rule as required_when), e.g. status is not done"
+                  }
+                },
+                "required": ["name", "date", "title"],
+                "additionalProperties": false
+              }
+            },
+            "schedules": {
+              "type": "object",
+              "description": "what the app does on its own, on a calendar (version 4 of the format), by name (a lowercase letter, then lowercase letters, digits or _; at most 5). Each runs one of the app's insert actions with fixed values, as the person who publishes the release and only with what that person may do; people who may publish can pause and resume it later without a new release. \"every weekday at 9\" is days mon,tue,wed,thu,fri, at \"09:00\", in the user's own time_zone. The record it inserts must pass the collection's checks",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "the name of one of the app's insert actions"
+                  },
+                  "calendar": {
+                    "type": "object",
+                    "description": "either at (a time of day) or every_minutes (an interval), never both or neither",
+                    "properties": {
+                      "days": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                        },
+                        "description": "the days it runs; leave it out for every day"
+                      },
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "the time of day, HH:MM on a 24-hour clock, in time_zone"
+                      },
+                      "every_minutes": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 1440,
+                        "description": "an interval of at least an hour, counted from midnight in time_zone"
+                      },
+                      "time_zone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "an IANA time zone such as Europe/Lisbon, always named: use the user's own"
+                      }
+                    },
+                    "required": ["time_zone"],
+                    "additionalProperties": false
+                  },
+                  "values": {
+                    "type": "object",
+                    "description": "the value of each field the run sets, by field name, of the field's type; never a photo, signature or location, which only a person can capture"
+                  },
+                  "today_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "date fields that get the day of the run in the calendar's time zone; a field is here or in values, never both"
+                  }
+                },
+                "required": ["action", "calendar"],
                 "additionalProperties": false
               }
             },
@@ -1760,7 +1888,7 @@
             "definition_version": {
               "type": "integer",
               "minimum": 1,
-              "description": "the version of the definition's format; leave it out for the current one, 3. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect"
+              "description": "the version of the definition's format; leave it out for the current one, 4. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules"
             },
             "requires": {
               "type": "array",
@@ -1774,7 +1902,7 @@
               "items": {
                 "type": "object"
               },
-              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's rule on icons says the rest"
+              "description": "the screen of an app with ONE screen: A2UI v0.9 components from app_catalog, each {\"id\", \"component\", …props}, one with the id \"root\". An app with several screens has screens instead, never both. An Icon is drawn from one SVG path you write: {\"name\": {\"svgPath\": \"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"}} on a 24 by 24 view box, filled; app_catalog's icons topic says the rest"
             },
             "screens": {
               "type": "array",
@@ -2119,6 +2247,100 @@
                   }
                 },
                 "required": ["kind", "group_by"],
+                "additionalProperties": false
+              }
+            },
+            "reminders": {
+              "type": "array",
+              "maxItems": 3,
+              "description": "reminders for the person who created a record (version 3 of the format): at a date field, and optionally a time field, the creator gets a notification in their inbox (and a push or an email if they chose those), in their own time zone. It reaches only the creator, only while they may still read the record, and a push never carries the record's data. A changed or deleted record moves or cancels its reminder",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "a lowercase letter, then lowercase letters, digits or _; unique in the app"
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "the date field the reminder is set at"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "optional: a time field that gives the time of day. A record that leaves it empty is reminded at \"at\""
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "optional: the time of day, HH:MM, used when there is no time field or the record leaves it empty. Default 09:00"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "what the notification says, a template: {{field}} is a field of the collection, {{id}} the record's number, and there is nothing more to it. At most 200 characters"
+                  },
+                  "where": {
+                    "type": "object",
+                    "description": "remind only for records this rule holds of (the same rule as required_when), e.g. status is not done"
+                  }
+                },
+                "required": ["name", "date", "title"],
+                "additionalProperties": false
+              }
+            },
+            "schedules": {
+              "type": "object",
+              "description": "what the app does on its own, on a calendar (version 4 of the format), by name (a lowercase letter, then lowercase letters, digits or _; at most 5). Each runs one of the app's insert actions with fixed values, as the person who publishes the release and only with what that person may do; people who may publish can pause and resume it later without a new release. \"every weekday at 9\" is days mon,tue,wed,thu,fri, at \"09:00\", in the user's own time_zone. The record it inserts must pass the collection's checks",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "the name of one of the app's insert actions"
+                  },
+                  "calendar": {
+                    "type": "object",
+                    "description": "either at (a time of day) or every_minutes (an interval), never both or neither",
+                    "properties": {
+                      "days": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                        },
+                        "description": "the days it runs; leave it out for every day"
+                      },
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "the time of day, HH:MM on a 24-hour clock, in time_zone"
+                      },
+                      "every_minutes": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 1440,
+                        "description": "an interval of at least an hour, counted from midnight in time_zone"
+                      },
+                      "time_zone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "an IANA time zone such as Europe/Lisbon, always named: use the user's own"
+                      }
+                    },
+                    "required": ["time_zone"],
+                    "additionalProperties": false
+                  },
+                  "values": {
+                    "type": "object",
+                    "description": "the value of each field the run sets, by field name, of the field's type; never a photo, signature or location, which only a person can capture"
+                  },
+                  "today_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "date fields that get the day of the run in the calendar's time zone; a field is here or in values, never both"
+                  }
+                },
+                "required": ["action", "calendar"],
                 "additionalProperties": false
               }
             },

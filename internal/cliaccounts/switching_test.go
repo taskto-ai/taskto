@@ -101,24 +101,69 @@ func TestLimitedUntil(t *testing.T) {
 	}
 }
 
+const startRevision = 7
+
 type modelCalls struct {
-	mu     sync.Mutex
-	clis   []cliworker.CLI
-	refs   []string
-	refuse map[string]bool
+	mu       sync.Mutex
+	clis     []cliworker.CLI
+	refs     []string
+	refuse   map[string]bool
+	revision int64
+	refused  int
+	reads    int
+
+	afterRead func()
+	failSet   error
 }
 
-func (m *modelCalls) set(_ context.Context, _ int64, provider, model string) error {
+func (m *modelCalls) writer() ModelWriter {
+	return ModelWriter{Revision: m.read, Set: m.set}
+}
+
+func (m *modelCalls) read(context.Context, int64) (int64, error) {
+	m.mu.Lock()
+	m.reads++
+	rev, after := m.revision, m.afterRead
+	m.afterRead = nil
+	m.mu.Unlock()
+	if after != nil {
+		after()
+	}
+	return rev, nil
+}
+
+func (m *modelCalls) set(_ context.Context, _ int64, provider, model string, expect int64) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.refuse[provider] {
-		return fmt.Errorf("unknown model")
+	if err := m.failSet; err != nil {
+		m.failSet = nil
+		return 0, err
 	}
+	if expect != m.revision {
+		m.refused++
+		return 0, ErrModelChanged
+	}
+	if m.refuse[provider] {
+		return 0, fmt.Errorf("unknown model")
+	}
+	m.revision++
 	m.refs = append(m.refs, provider+"/"+model)
 	if cli, ok := strings.CutPrefix(provider, cliProviderPrefix); ok {
 		m.clis = append(m.clis, cliworker.CLI(cli))
 	}
-	return nil
+	return m.revision, nil
+}
+
+func (m *modelCalls) failPending() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.failSet != nil
+}
+
+func (m *modelCalls) mention() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.revision++
 }
 
 func (m *modelCalls) list() []cliworker.CLI {
@@ -127,11 +172,17 @@ func (m *modelCalls) list() []cliworker.CLI {
 	return append([]cliworker.CLI(nil), m.clis...)
 }
 
+func (m *modelCalls) current() (int64, int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.revision, m.refused
+}
+
 func switchEnv(t *testing.T, enabled bool) (*turnEnv, int64, *modelCalls) {
 	t.Helper()
 	e := newTurnEnv(t)
-	models := &modelCalls{}
-	e.svc.SetModelSetter(models.set)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
 	e.owner.connect(cliworker.Claude)
 	e.owner.connect(cliworker.Codex)
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm"})
@@ -186,7 +237,8 @@ func TestSwitchOnALimit(t *testing.T) {
 	if a := e.owner.account(cliworker.Claude); len(a.Limits) == 0 || a.Limits[0].Status != "rejected" {
 		t.Errorf("Claude's limits = %+v", a.Limits)
 	}
-	if d := done(e.turn(conv, turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "again"})); d.Status != cliworker.StatusOK {
+	read, _ := models.current()
+	if d := done(e.turn(conv, turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "again", ModelRevision: &read})); d.Status != cliworker.StatusOK {
 		t.Fatalf("next turn = %+v", d)
 	}
 	if n := len(turnCalls(t, e.dirs(e.owner.id).Config(cliworker.Claude))); n != 1 {

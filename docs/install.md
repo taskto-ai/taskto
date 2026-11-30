@@ -354,6 +354,14 @@ later), as in the install steps above: the settings page says so, and in a Safar
 is all there is. The page tells the person when their browser has blocked notifications, and how to
 allow them.
 
+### Server monitor
+
+An app can show the server's CPU, memory, disk and network over the last hour (the `host_metrics`
+data source). There is nothing to configure: the server reads `/proc` and the data volume's
+free space as its own user, with no new mount, capability or Docker access, and only the server's
+operator can approve such an app or see its figures. Inside the container the CPU and memory are the
+host's and the network is the server container's own; see [data-sources.md](data-sources.md#host-metrics).
+
 ### Where provider accounts may connect
 
 Workspace admins add provider accounts for the workspace, and every member can add
@@ -452,6 +460,9 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `smtp_password_file` | `-smtp-password-file`, `TASKTO_SMTP_PASSWORD_FILE` | The absolute path of a file holding the password, which goes with `smtp_username`. |
 | `smtp_egress` | `-smtp-egress`, `TASKTO_SMTP_EGRESS` | Where the connection may go: `any` (the default), `public`, or a comma-separated list of `public`, hosts, addresses and CIDR prefixes, as for [provider accounts](#where-provider-accounts-may-connect). Every connection is checked after name resolution. An internal relay on a private address needs it listed here, or `any`. |
 | `integration_egress` | `-integration-egress`, `TASKTO_INTEGRATION_EGRESS` | Where calls to [integrations](integrations.md)' providers may go: `public` (the default, and what an empty value means: every connection's address is checked after name resolution, so loopback, private, link-local and metadata addresses are refused), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Don't list a provider's name: a listed name is trusted wherever it resolves, which switches the address check off, and each adapter already pins its own hosts. A restricted policy ignores the environment's proxy, so a server that reaches the internet only through a mandatory proxy needs `any`. |
+| `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
+| `app_gallery_key` | `-app-gallery-key`, `TASKTO_APP_GALLERY_KEY` | The base64 Ed25519 public key (32 bytes) the catalog is signed with; two, comma-separated, while the gallery changes its key. A catalog signed by no listed key is refused and the one already stored stays. Needs `app_gallery_url`. |
+| `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Settings → About, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Settings → About) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 
@@ -901,6 +912,37 @@ const result = await voz.transcribe(wav.buffer.slice(wav.byteOffset, wav.byteOff
 process.stdout.write(JSON.stringify({ text: result.text }));
 ```
 
+## Spoken replies
+
+The server's own voice for reading the agent's replies aloud ([speech.md](speech.md)) is
+`-speech-local` (`TASKTO_SPEECH_LOCAL`, `speech_local`): `off` (the default) or `supertonic`; the
+voice is yours to opt in to, once you have read its licence (below).
+Supertonic 3 (Supertone Inc., OpenRAIL-M, int8) runs on sherpa-onnx 2.0.2 (Apache-2.0) in 31
+languages, Portuguese and English included, on Linux x64 and arm64 and macOS arm64. With `off`,
+a workspace's admin can still pick a hosted API in Settings.
+
+- The runtime (about 30 MB) and the model (about 130 MB) are **not in the image**. The first
+  play that needs them downloads them from GitHub, each file pinned to a release and checked
+  against its sha256; a file that doesn't match is discarded, and until they are ready the
+  answer is "downloading" with its progress. The download goes through the workspace provider
+  egress policy (`-provider-egress-workspace`), so a restricted policy must allow `github.com` and
+  `release-assets.githubusercontent.com`. The installed files are checked again against their
+  recorded sha256 when the server starts and whenever one changes on disk, and a changed file is
+  downloaded again.
+- The server must not run as root: the voice's process is refused then (as the agent sidecar is),
+  and on Linux it starts with `no_new_privs`.
+- They are kept in `-speech-cache` (`TASKTO_SPEECH_CACHE`, default `<data>/cache/speech`),
+  outside the knowledge base: a backup can leave that folder out. **Without internet**, copy it
+  from a machine with the same operating system and architecture where the download ran (the
+  runtime is a native build, and an install made for another platform is downloaded again).
+- Read the model's licence first (<https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE>):
+  it limits some uses.
+- A reply is made into speech by one process at a time, with a clean environment, killed after
+  60 seconds. The runtime reads the text only as a command-line argument, so another account on
+  the same host can read it from the process list while a job runs (about a second): on a host
+  shared with people you don't trust, mount `/proc` with `hidepid=2` (a container does not hide
+  its processes from the host's accounts, so this applies to the container install too).
+
 ## Privacy and account deletion
 
 A person can delete their own account, and only they can ([api.md](api.md#deleting-an-account)):
@@ -920,7 +962,7 @@ conversations (with the agent runtime's records of them), their CLI logins and s
 mappings and everything the CLI worker kept for them (including the agent browser's profile), the
 agent runtime's providers file and key files (which hold their provider accounts), their unfinished
 photo uploads in shared apps, their access tokens, sessions, push subscriptions, notification
-settings, email ledger, two-factor data and single sign-on identities, the invitations to their
+settings, email ledger, two-factor data, single sign-on identities, their connections to OAuth integrations with the tokens sealed in them, the invitations to their
 address, the search index's rows for all of it, their daily agent usage rows, and the account.
 
 A private space's files go under the knowledge base's own lock for that space, with the apps'

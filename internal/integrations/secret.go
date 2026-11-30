@@ -26,6 +26,8 @@ type Credentials struct {
 	APIKey                Secret
 	WebhookSecret         Secret
 	WebhookSecretPrevious Secret
+	ClientSecret          Secret
+	Extra                 map[string]Secret
 }
 
 func (s *Service) Usable(ctx context.Context, workspace, integration, space int64) (bool, error) {

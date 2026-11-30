@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { focusVisible, listenForInput } from './focusInput'
+import { onModalChange, topModal } from './layers'
 import './Tooltip.css'
 
 export const OPEN_DELAY_MS = 400
@@ -85,12 +86,23 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
   const isEmpty = useRef(empty)
   isEmpty.current = empty
 
-  const show = useCallback((delay: number) => {
-    clearTimeout(timer.current)
-    if (isEmpty.current) return
-    if (delay === 0) setOpen(true)
-    else timer.current = setTimeout(() => setOpen(true), delay)
+  const underModal = useCallback(() => {
+    const top = topModal()
+    return top !== null && !top.contains(anchor.current)
   }, [])
+
+  const show = useCallback(
+    (delay: number) => {
+      clearTimeout(timer.current)
+      if (isEmpty.current) return
+      const reveal = () => {
+        if (!underModal()) setOpen(true)
+      }
+      if (delay === 0) reveal()
+      else timer.current = setTimeout(reveal, delay)
+    },
+    [underModal],
+  )
   const hide = useCallback((delay: number) => {
     clearTimeout(timer.current)
     if (delay === 0) setOpen(false)
@@ -122,6 +134,14 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
     document.addEventListener('keydown', key, true)
     return () => document.removeEventListener('keydown', key, true)
   }, [open, hide])
+
+  useEffect(() => {
+    if (!open) return
+    if (underModal()) hide(0)
+    return onModalChange(() => {
+      if (underModal()) hide(0)
+    })
+  }, [open, underModal, hide])
 
   useLayoutEffect(() => {
     const el = tip.current

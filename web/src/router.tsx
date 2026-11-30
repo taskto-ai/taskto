@@ -5,9 +5,12 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
 } from 'react'
+import { besideHandler, type Opener, useBesideAvailable } from './desk/open'
+import { isRoutePath } from './routePath'
 
 const listeners = new Set<() => void>()
 
@@ -38,9 +41,22 @@ const askers = new Map<string | null, BeforeLeave[]>()
 let focusedPlace: string | null = null
 const asker = (place: string | null = focusedPlace): BeforeLeave | undefined => askers.get(place)?.at(-1)
 
-export function setFocusedPlace(id: string | null) {
+let covering: (path: string) => string | null = () => null
+
+export function setFocusedPlace(id: string | null, under: typeof covering = () => null) {
   focusedPlace = id
+  covering = under
 }
+
+export const focusedPlaceId = () => focusedPlace
+
+function askerFor(path: string): BeforeLeave | undefined {
+  const first = asker()
+  const second = asker(covering(path) ?? focusedPlace)
+  if (!second || second === first) return first
+  return first ? (go) => first(() => second(go)) : second
+}
+
 let index = 0
 let generation = 0
 let flight: number | null = null
@@ -125,7 +141,7 @@ function watchHistory() {
     flight = null
     after = null
     if (to === index) return
-    const ask = asker()
+    const ask = askerFor(window.location.pathname)
     if (!ask) {
       index = to
       moved()
@@ -174,8 +190,33 @@ export function useBeforeLeave(ask: BeforeLeave | null) {
       const i = held.lastIndexOf(mine)
       if (i >= 0) held.splice(i, 1)
       if (held.length === 0) askers.delete(place)
+      releaseWaiters()
     }
   }, [on, place])
+}
+
+const waiters = new Set<() => void>()
+
+function releaseWaiters() {
+  if (askers.size > 0 || waiters.size === 0) return
+  queueMicrotask(() => {
+    if (askers.size > 0) return
+    for (const run of [...waiters]) {
+      waiters.delete(run)
+      run()
+    }
+  })
+}
+
+export function whenNoGuards(run: () => void): () => void {
+  if (askers.size === 0) {
+    run()
+    return () => undefined
+  }
+  waiters.add(run)
+  return () => {
+    waiters.delete(run)
+  }
 }
 
 function askEach(places: (string | null)[], go: () => void) {
@@ -193,8 +234,16 @@ function askEach(places: (string | null)[], go: () => void) {
   next(places)
 }
 
-export function beforeLeaving(go: () => void) {
-  askEach([...askers.keys()], go)
+export function beforeLeaving(go: () => void, closing?: () => (string | null)[]) {
+  const asked = new Set(askers.keys())
+  if (!closing) return askEach([...asked], go)
+  const settle = () => {
+    const more = closing().filter((place) => !asked.has(place))
+    if (more.length === 0) return go()
+    for (const place of more) asked.add(place)
+    askEach(more, settle)
+  }
+  askEach([...asked], settle)
 }
 
 export function askPlace(id: string | null, go: () => void) {
@@ -220,7 +269,7 @@ function commit(path: string, replace: boolean) {
 export function navigate(path: string, { replace = false } = {}) {
   if (path === window.location.pathname) return
   watchHistory()
-  const ask = asker()
+  const ask = askerFor(path)
   if (replace || !ask) return commit(path, replace)
   generation += 1
   const mine = generation
@@ -241,6 +290,34 @@ export function usePath(): string {
 
 export function useNavigate(): Place['navigate'] {
   return useContext(PlaceContext)?.navigate ?? navigate
+}
+
+export function useOpenBeside(): Opener {
+  const available = useBesideAvailable()
+  const inPane = useContext(PlaceContext) !== null
+  const go = useNavigate()
+  return useMemo(
+    () => ({
+      available,
+      beside: (path: string) => {
+        const open = besideHandler()
+        if (open) open(path, inPane)
+        else go(path)
+      },
+    }),
+    [available, inPane, go],
+  )
+}
+
+export function inAppPath(href: string, workspace: number): string | null {
+  let url: URL
+  try {
+    url = new URL(href, window.location.origin)
+  } catch {
+    return null
+  }
+  if (url.origin !== window.location.origin) return null
+  return isRoutePath(url.pathname, workspace) ? url.pathname : null
 }
 
 export function usePlaceTitle(title: string | null) {
@@ -311,11 +388,14 @@ export function routePath(r: Route): string {
 
 export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   const go = useNavigate()
+  const { beside, available } = useOpenBeside()
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e)
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.shiftKey && !available) return
     e.preventDefault()
-    go(href)
+    if (e.shiftKey) beside(href)
+    else go(href)
   }
   return <a href={href} onClick={click} {...rest} />
 }

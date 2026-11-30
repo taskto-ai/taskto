@@ -67,20 +67,28 @@ export type TruncateHooks = {
   round?: (backlog: number, ms: number) => void
   truncating?: (backlog: number) => void
   truncated?: (ms: number) => void
+  now?: () => number
+  pause?: (ms: number) => void
 }
 
 export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: TruncateHooks): void {
   db.exec('PRAGMA busy_timeout = 0')
-  const deadline = performance.now() + timeoutMs
+  const now = hooks?.now ?? (() => performance.now())
+  const pause = hooks?.pause ?? sleep
+  const deadline = now() + timeoutMs
   const measure = hooks?.measure ?? timed
   let last: unknown
   let held = false
+  const observe = (): Measured => {
+    const seen = measure(() => backlog(db))
+    held = seen.left === Number.POSITIVE_INFINITY
+    return seen
+  }
   for (;;) {
-    const { left, ms: took } = measure(() => backlog(db))
-    if (left === Number.POSITIVE_INFINITY) held = true
+    const { left, ms: took } = observe()
     hooks?.round?.(left, took)
     const quickAgain = () => {
-      const second = measure(() => backlog(db))
+      const second = observe()
       return second.left <= DRAINED_FRAMES && second.ms <= QUICK_MS
     }
     if (left <= DRAINED_FRAMES && took <= QUICK_MS && quickAgain()) {
@@ -95,7 +103,7 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
         last = error
       }
     }
-    if (performance.now() + PAUSE_MS > deadline) {
+    if (now() + PAUSE_MS > deadline) {
       if (last instanceof WalBusyError) throw last
       throw new WalBusyError(
         held
@@ -103,14 +111,14 @@ export function truncateWalWithin(db: DatabaseSync, timeoutMs: number, hooks?: T
           : 'the write-ahead log checkpoint did not finish within the allowed time',
       )
     }
-    sleep(PAUSE_MS)
+    pause(PAUSE_MS)
   }
 }
 
-export function truncateWalAt(path: string, timeoutMs: number): void {
+export function truncateWalAt(path: string, timeoutMs: number, hooks?: TruncateHooks): void {
   const db = new DatabaseSync(path, { timeout: timeoutMs })
   try {
-    truncateWalWithin(db, timeoutMs)
+    truncateWalWithin(db, timeoutMs, hooks)
   } finally {
     db.close()
   }
@@ -130,7 +138,7 @@ const SWEEP = CHUNK
 
 export const SLICE_STEPS = 64
 
-const SLICE_MS = 20
+export const SLICE_MS = 20
 
 export const SLICE_PAGES = 512
 
@@ -152,6 +160,7 @@ export type PurgeHooks = {
   slice?: (ms: number, timing: SliceTiming) => void
   final?: (ms: number, work: FinalWork) => void
   truncate?: (ms: number) => void
+  now?: () => number
 }
 
 const NO_ROOM = -1
@@ -251,10 +260,12 @@ export function purgeRecords(path: string, root: number, timeoutMs: number, hook
     const pageSize = Number((db.prepare('PRAGMA page_size').get() as { page_size: number | bigint }).page_size)
     const budget = new PageBudget(freePages, pageSize)
     const step = sweepStep(db, root, budget)
+    const tick = hooks?.now ?? (() => performance.now())
     for (let more = true; more; ) {
       const began = performance.now()
       db.exec('BEGIN IMMEDIATE')
       const locked = performance.now()
+      const opened = tick()
       let worked = locked
       let freed = 0
       let longestStep = 0
@@ -263,7 +274,7 @@ export function purgeRecords(path: string, root: number, timeoutMs: number, hook
       let mostChanged = 0
       try {
         budget.begin()
-        while (steps < SLICE_STEPS && performance.now() - locked < SLICE_MS) {
+        while (steps < SLICE_STEPS && tick() - opened < SLICE_MS) {
           const t0 = performance.now()
           const c0 = changes()
           const n = step()

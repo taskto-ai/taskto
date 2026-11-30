@@ -216,34 +216,38 @@ function IntegrationRow({
             {label(t, 'mode', i.mode)}
           </span>
           <span>
-            {i.secrets.api_key === 'set'
-              ? t('settings.integrations.secretSet', { name: secretLabel(t, i.provider, 'api_key') })
-              : t('settings.integrations.secretNotSet', { name: secretLabel(t, i.provider, 'api_key') })}
-            {' · '}
-            {i.secrets.webhook_secret === 'set'
-              ? t('settings.integrations.secretSet', { name: secretLabel(t, i.provider, 'webhook_secret') })
-              : t('settings.integrations.secretNotSet', { name: secretLabel(t, i.provider, 'webhook_secret') })}
+            {Object.entries(i.secrets)
+              .map(([name, state]) =>
+                state === 'set'
+                  ? t('settings.integrations.secretSet', { name: secretLabel(t, i.provider, name) })
+                  : t('settings.integrations.secretNotSet', { name: secretLabel(t, i.provider, name) }),
+              )
+              .join(' · ')}
           </span>
-          <span>
-            {t('settings.integrations.limits', {
-              amounts: amounts(f, exponents, i.max_amount_minor, i.currencies),
-            })}
-          </span>
+          {i.max_amount_minor !== undefined && i.currencies && (
+            <span>
+              {t('settings.integrations.limits', {
+                amounts: amounts(f, exponents, i.max_amount_minor, i.currencies),
+              })}
+            </span>
+          )}
           <span>
             {names.length > 0 && t('settings.integrations.allowedIn', { spaces: f.list(names) })}
             {names.length === 0 && i.other_spaces === 0 && t('settings.integrations.allowedNowhere')}
             {i.other_spaces > 0 &&
               `${names.length > 0 ? ' ' : ''}${t('settings.integrations.otherSpaces', { count: i.other_spaces })}`}
           </span>
-          <span>
-            {i.webhook_url ? (
-              <>
-                {t('settings.integrations.webhookAddress')} <code>{i.webhook_url}</code>
-              </>
-            ) : (
-              t('settings.integrations.polling')
-            )}
-          </span>
+          {'webhook_secret' in i.secrets && (
+            <span>
+              {i.webhook_url ? (
+                <>
+                  {t('settings.integrations.webhookAddress')} <code>{i.webhook_url}</code>
+                </>
+              ) : (
+                t('settings.integrations.polling')
+              )}
+            </span>
+          )}
           {i.webhook_url_changed && (
             <span className="settings-error-text">
               {t('settings.integrations.webhookMovedHelp', { secret: secretLabel(t, i.provider, 'webhook_secret') })}
@@ -417,6 +421,7 @@ function IntegrationForm({
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [currencies, setCurrencies] = useState<string[]>(integration?.currencies ?? [])
   const provider: IntegrationProvider | undefined = registry.providers.find((p) => p.id === form.provider)
+  const takesMoney = !provider || provider.kinds.includes('payments')
   const action = useAction(
     new Map([
       ['name', t('settings.actions.name')],
@@ -452,8 +457,10 @@ function IntegrationForm({
     const body: Record<string, unknown> = {
       display_name: form.display_name.trim(),
       settings: Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== '')),
-      max_amount_minor: ceiling,
-      currencies,
+    }
+    if (takesMoney) {
+      body.max_amount_minor = ceiling
+      body.currencies = currencies
     }
     if (Object.keys(typed).length > 0) body.secrets = typed
     const ok = await action.run(() =>
@@ -486,7 +493,7 @@ function IntegrationForm({
             form={formId}
             variant="primary"
             loading={action.busy}
-            disabled={currencies.length === 0}
+            disabled={takesMoney && currencies.length === 0}
           >
             {integration ? t('settings.actions.save') : t('settings.actions.add')}
           </Button>
@@ -537,7 +544,7 @@ function IntegrationForm({
             ) : (
               <Input
                 value={settings[spec.name] ?? ''}
-                maxLength={64}
+                maxLength={spec.name === 'client_id' ? 128 : 64}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setSettings((x) => ({ ...x, [spec.name]: e.target.value }))}
@@ -572,43 +579,47 @@ function IntegrationForm({
             </Field>
           )
         })}
-        <Field
-          label={t('settings.integrations.ceiling')}
-          hint={
-            <>
-              {t('settings.integrations.ceilingHint')}
-              {preview && ` ${t('settings.integrations.ceilingPreview', { amounts: preview })}`}
-            </>
-          }
-          required
-        >
-          <Input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={registry.max_amount_minor}
-            step={1}
-            value={form.max_amount_minor}
-            onChange={set('max_amount_minor')}
-          />
-        </Field>
-        <fieldset className="settings-fieldset">
-          <legend>
-            {t('settings.integrations.currencies')}
-            {' · '}
-            {t('settings.integrations.currenciesChosen', { count: currencies.length })}
-          </legend>
-          <div className="settings-many-choices">
-            {registry.currencies.map((c) => (
-              <Checkbox
-                key={c}
-                label={c}
-                checked={currencies.includes(c)}
-                onChange={() => setCurrencies((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]))}
+        {takesMoney && (
+          <>
+            <Field
+              label={t('settings.integrations.ceiling')}
+              hint={
+                <>
+                  {t('settings.integrations.ceilingHint')}
+                  {preview && ` ${t('settings.integrations.ceilingPreview', { amounts: preview })}`}
+                </>
+              }
+              required
+            >
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={registry.max_amount_minor}
+                step={1}
+                value={form.max_amount_minor}
+                onChange={set('max_amount_minor')}
               />
-            ))}
-          </div>
-        </fieldset>
+            </Field>
+            <fieldset className="settings-fieldset">
+              <legend>
+                {t('settings.integrations.currencies')}
+                {' · '}
+                {t('settings.integrations.currenciesChosen', { count: currencies.length })}
+              </legend>
+              <div className="settings-many-choices">
+                {registry.currencies.map((c) => (
+                  <Checkbox
+                    key={c}
+                    label={c}
+                    checked={currencies.includes(c)}
+                    onChange={() => setCurrencies((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]))}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
         <FormError error={action.error} />
       </form>
     </Dialog>

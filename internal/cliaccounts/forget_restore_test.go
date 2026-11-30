@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,16 +25,75 @@ import (
 	"taskto.ai/taskto/internal/db"
 )
 
+var migratedFile struct {
+	once  sync.Once
+	bytes []byte
+	err   error
+}
+
+func migratedDatabase() ([]byte, error) {
+	migratedFile.once.Do(func() {
+		ctx := context.Background()
+		dir, err := os.MkdirTemp("", "cliaccounts-template")
+		if err != nil {
+			migratedFile.err = err
+			return
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		path := filepath.Join(dir, db.FileName)
+		sqlDB, err := db.Open(ctx, path)
+		if err != nil {
+			migratedFile.err = err
+			return
+		}
+		if _, err := db.Migrate(ctx, sqlDB); err != nil {
+			_ = sqlDB.Close()
+			migratedFile.err = err
+			return
+		}
+		if _, err := sqlDB.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+			_ = sqlDB.Close()
+			migratedFile.err = err
+			return
+		}
+		if err := sqlDB.Close(); err != nil {
+			migratedFile.err = err
+			return
+		}
+		migratedFile.bytes, migratedFile.err = os.ReadFile(path)
+	})
+	return migratedFile.bytes, migratedFile.err
+}
+
 func openData(t *testing.T, dir string) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
-	sqlDB, err := db.Open(ctx, filepath.Join(dir, db.FileName))
+	path := filepath.Join(dir, db.FileName)
+	fresh := false
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		fresh = true
+		template, err := migratedDatabase()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, template, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
-		t.Fatal(err)
+	if fresh {
+		if _, err := sqlDB.ExecContext(ctx, `DELETE FROM cli_installation`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO cli_installation (id, installation) VALUES (1, lower(hex(randomblob(16))))`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return sqlDB
 }

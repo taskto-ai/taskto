@@ -24,6 +24,10 @@ import (
 
 func (e *turnEnv) turnWith(ctx context.Context, conversation int64, b turnBody) []cliworker.Event {
 	e.t.Helper()
+	if b.ModelRevision == nil {
+		rev := int64(startRevision)
+		b.ModelRevision = &rev
+	}
 	raw, _ := json.Marshal(b)
 	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/cli/turn", bytes.NewReader(raw))
 	r.Header.Set("Authorization", fmt.Sprintf("Bearer conv-%d", conversation))
@@ -66,13 +70,13 @@ func (h *heldWrites) free() { h.once.Do(func() { close(h.release) }) }
 func holdWrites(e *turnEnv, models *modelCalls, only string) *heldWrites {
 	h := &heldWrites{models: models, entered: make(chan string, 8), release: make(chan struct{})}
 	e.t.Cleanup(h.free)
-	e.svc.SetModelSetter(func(ctx context.Context, agent int64, provider, model string) error {
+	e.svc.models.Set = func(ctx context.Context, agent int64, provider, model string, expect int64) (int64, error) {
 		if only == "" || only == provider {
 			h.entered <- provider
 			<-h.release
 		}
-		return models.set(ctx, agent, provider, model)
-	})
+		return models.set(ctx, agent, provider, model, expect)
+	}
 	return h
 }
 
@@ -101,13 +105,13 @@ func TestEveryModelWriteChecksTheOwnerAndTheCatalogAgain(t *testing.T) {
 			e.provide(first, "a")
 			e.provide(second, "b")
 			e.owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}, modelEntry(first, "a"), modelEntry(second, "b")}})
-			e.svc.SetModelSetter(func(ctx context.Context, agent int64, provider, model string) error {
+			e.svc.models.Set = func(ctx context.Context, agent int64, provider, model string, expect int64) (int64, error) {
 				if provider == first {
 					lose(e, "second")
-					return errors.New("refused")
+					return 0, errors.New("refused")
 				}
-				return models.set(ctx, agent, provider, model)
-			})
+				return models.set(ctx, agent, provider, model, expect)
+			}
 			d := done(e.turn(conv, limitedBody))
 			if d.Continue || len(models.refs) != 0 {
 				t.Fatalf("done = %+v, model changes %v", d, models.refs)
@@ -152,7 +156,7 @@ func TestAModelWriteEndsWithItsCallerAndIsBounded(t *testing.T) {
 		e.provide(mine(e, "api"), "big")
 		e.owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}, modelEntry(mine(e, "api"), "big")}})
 		reached, ended := make(chan struct{}), make(chan struct{})
-		e.svc.SetModelSetter(func(ctx context.Context, _ int64, _, _ string) error {
+		e.svc.models.Set = setterOnly(func(ctx context.Context, _ int64, _, _ string) error {
 			close(reached)
 			<-ctx.Done()
 			close(ended)
@@ -174,7 +178,7 @@ func TestAModelWriteEndsWithItsCallerAndIsBounded(t *testing.T) {
 		e.provide(mine(e, "api"), "big")
 		e.owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}, modelEntry(mine(e, "api"), "big")}})
 		e.svc.modelWait = 100 * time.Millisecond
-		e.svc.SetModelSetter(func(ctx context.Context, _ int64, _, _ string) error {
+		e.svc.models.Set = setterOnly(func(ctx context.Context, _ int64, _, _ string) error {
 			<-ctx.Done()
 			return ctx.Err()
 		})
@@ -198,7 +202,7 @@ func TestNoHopWhileTheRuntimeKeepsTheModelOfAContinuedReply(t *testing.T) {
 	e.provide(second, "b")
 	e.owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}, modelEntry(first, "a"), modelEntry(second, "b")}})
 	var tried []string
-	e.svc.SetModelSetter(func(_ context.Context, _ int64, provider, _ string) error {
+	e.svc.models.Set = setterOnly(func(_ context.Context, _ int64, provider, _ string) error {
 		tried = append(tried, provider)
 		return fmt.Errorf("conflict: %w", ErrModelBusy)
 	})
@@ -223,7 +227,7 @@ func TestAnUncertainModelWriteIsReadBackBeforeAnyOtherModelIsTried(t *testing.T)
 		var mu sync.Mutex
 		var out outcome
 		stored := [2]string{"unchanged", "unchanged"}
-		e.svc.SetModelSetter(func(_ context.Context, _ int64, provider, model string) error {
+		e.svc.models.Set = setterOnly(func(_ context.Context, _ int64, provider, model string) error {
 			mu.Lock()
 			defer mu.Unlock()
 			out.tried = append(out.tried, provider)
@@ -232,7 +236,7 @@ func TestAnUncertainModelWriteIsReadBackBeforeAnyOtherModelIsTried(t *testing.T)
 			}
 			return setErr
 		})
-		e.svc.SetModelReader(func(_ context.Context, _ int64) (string, string, error) {
+		e.svc.models.Read = (func(_ context.Context, _ int64) (string, string, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			out.reads++
@@ -273,10 +277,10 @@ func TestAStopThatLandsDuringTheModelWriteSendsNoContinuation(t *testing.T) {
 	e.provide(mine(e, "api"), "big")
 	e.owner.setSwitching(map[string]any{"queue": []map[string]any{{"account": "claude"}, modelEntry(mine(e, "api"), "big")}})
 	id := fmt.Sprintf("c%d-t1", conv)
-	e.svc.SetModelSetter(func(ctx context.Context, agent int64, provider, model string) error {
+	e.svc.models.Set = func(ctx context.Context, agent int64, provider, model string, expect int64) (int64, error) {
 		e.svc.markStopped(id)
-		return models.set(ctx, agent, provider, model)
-	})
+		return models.set(ctx, agent, provider, model, expect)
+	}
 	events := e.turn(conv, limitedBody)
 	if d := lastDone(events); d.Continue || d.Note != "" {
 		t.Fatalf("done = %+v, want the failure the person stopped, with no continuation", d)
@@ -401,17 +405,17 @@ func TestAReattachAfterACancellationRacingAnAnswerSendsNoWrite(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			var writes atomic.Int32
-			e.svc.SetModelSetter(func(ctx context.Context, agent int64, provider, model string) error {
+			e.svc.models.Set = func(ctx context.Context, agent int64, provider, model string, expect int64) (int64, error) {
 				if writes.Add(1) == 1 {
 					cancel()
 					if errors.Is(answer, context.Canceled) {
 						<-ctx.Done()
 					}
-					return answer
+					return 0, answer
 				}
-				return models.set(ctx, agent, provider, model)
-			})
-			e.svc.SetModelReader(func(context.Context, int64) (string, string, error) { return "cli-claude", "default", nil })
+				return models.set(ctx, agent, provider, model, expect)
+			}
+			e.svc.models.Read = (func(context.Context, int64) (string, string, error) { return "cli-claude", "default", nil })
 			left := make(chan struct{})
 			go func() {
 				defer close(left)
@@ -448,9 +452,9 @@ func TestTwoRequestsForOneNewTurnHopOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	hops := make(chan *modelHop, 2)
-	go func() { hops <- e.svc.hopOnce(context.Background(), p, "turn-x", "stopped", "note") }()
+	go func() { hops <- e.svc.hopOnce(context.Background(), p, "turn-x", "stopped", "note", startRevision) }()
 	<-held.entered
-	go func() { hops <- e.svc.hopOnce(context.Background(), p, "turn-x", "stopped", "note") }()
+	go func() { hops <- e.svc.hopOnce(context.Background(), p, "turn-x", "stopped", "note", startRevision) }()
 	select {
 	case <-held.entered:
 		t.Fatal("a second request wrote the model while the first was still doing it")
@@ -473,11 +477,11 @@ func TestAWaitingRequestLeavesWhenItsCallerDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := make(chan *modelHop, 1)
-	go func() { first <- e.svc.hopOnce(context.Background(), p, "turn-x", "stopped", "note") }()
+	go func() { first <- e.svc.hopOnce(context.Background(), p, "turn-x", "stopped", "note", startRevision) }()
 	<-held.entered
 	ctx, cancel := context.WithCancel(context.Background())
 	left := make(chan *modelHop, 1)
-	go func() { left <- e.svc.hopOnce(ctx, p, "turn-x", "stopped", "note") }()
+	go func() { left <- e.svc.hopOnce(ctx, p, "turn-x", "stopped", "note", startRevision) }()
 	cancel()
 	select {
 	case hop := <-left:
@@ -490,5 +494,14 @@ func TestAWaitingRequestLeavesWhenItsCallerDoes(t *testing.T) {
 	held.free()
 	if <-first == nil || len(models.refs) != 1 {
 		t.Fatalf("model changes = %v", models.refs)
+	}
+}
+
+func setterOnly(f func(ctx context.Context, agent int64, provider, model string) error) func(context.Context, int64, string, string, int64) (int64, error) {
+	return func(ctx context.Context, agent int64, provider, model string, expect int64) (int64, error) {
+		if err := f(ctx, agent, provider, model); err != nil {
+			return 0, err
+		}
+		return expect + 1, nil
 	}
 }

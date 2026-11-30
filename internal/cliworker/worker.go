@@ -71,6 +71,7 @@ type Worker struct {
 	volumeLock           *os.File
 	bootsMu              sync.Mutex
 	boots                []bootEntry
+	barred               []string
 	bootSeq              int64
 	authorityLost        string
 	installation         string
@@ -81,6 +82,7 @@ type Worker struct {
 	censusMu             sync.Mutex
 	accounts             map[string]accountRecord
 	unsyncedRecords      map[string]bool
+	accountsSynced       bool
 	allocateHookForTest  func() error
 	adoptHookForTest     func() error
 	browsers             Browsers
@@ -219,13 +221,30 @@ func (w *Worker) sweep() error {
 	if err := w.sweepDetached(); err != nil {
 		return err
 	}
-	partial, _ := filepath.Glob(filepath.Join(w.cfg.Layout.Root, provisionPrefix+"*"))
+	if err := w.sweepProvisioning(); err != nil {
+		return err
+	}
+	return w.sweepPidRecords()
+}
+
+func (w *Worker) sweepProvisioning() error {
+	partial, err := entriesWithPrefix(w.cfg.Layout.Root, provisionPrefix)
+	if err != nil {
+		return fmt.Errorf("cliworker: looking for a home an earlier worker was making: %w", err)
+	}
 	for _, p := range partial {
 		if err := removeTree(p, w.cfg.Isolation != nil); err != nil {
 			return fmt.Errorf("cliworker: removing a home an earlier worker was making: %w", err)
 		}
 	}
-	records, _ := filepath.Glob(filepath.Join(w.stateDir(), "*.pid"))
+	return nil
+}
+
+func (w *Worker) sweepPidRecords() error {
+	records, err := entriesWithSuffix(w.stateDir(), ".pid")
+	if err != nil {
+		return fmt.Errorf("cliworker: looking for the CLIs an earlier worker left running: %w", err)
+	}
 	for _, rec := range records {
 		b, err := os.ReadFile(filepath.Clean(rec))
 		if err == nil {

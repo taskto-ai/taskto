@@ -73,6 +73,14 @@ func (w *Worker) removeLeft(name string) error {
 }
 
 func entriesWithPrefix(dir, prefix string) ([]string, error) {
+	return entriesMatching(dir, func(name string) bool { return strings.HasPrefix(name, prefix) })
+}
+
+func entriesWithSuffix(dir, suffix string) ([]string, error) {
+	return entriesMatching(dir, func(name string) bool { return strings.HasSuffix(name, suffix) })
+}
+
+func entriesMatching(dir string, match func(name string) bool) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -82,7 +90,7 @@ func entriesWithPrefix(dir, prefix string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), prefix) {
+		if match(e.Name()) {
 			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -154,7 +162,10 @@ func (w *Worker) detach(root, name string) (string, error) {
 const detachedPrefix = ".detached-"
 
 func (w *Worker) sweepDetached() error {
-	left, _ := filepath.Glob(filepath.Join(w.cfg.Layout.Root, detachedPrefix+"*"))
+	left, err := entriesWithPrefix(w.cfg.Layout.Root, detachedPrefix)
+	if err != nil {
+		return fmt.Errorf("cliworker: looking for what a removal left: %w", err)
+	}
 	for _, p := range left {
 		if err := removeTree(p, w.cfg.Isolation != nil); err != nil {
 			return fmt.Errorf("cliworker: removing what a removal left: %w", err)

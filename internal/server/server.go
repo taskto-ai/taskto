@@ -20,9 +20,12 @@ import (
 	"taskto.ai/taskto/internal/checklist"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/export"
+	"taskto.ai/taskto/internal/gallery"
+	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -30,10 +33,14 @@ import (
 	"taskto.ai/taskto/internal/mcpserver"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
+	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
+	"taskto.ai/taskto/internal/whiteboard"
 )
 
 type Options struct {
@@ -46,13 +53,18 @@ type Options struct {
 	Search           *search.Index
 	Conversations    *conversations.Service
 	Live             *live.Hub
+	Whiteboard       whiteboard.Options
+	WhiteboardsReady func(*whiteboard.Service)
 	Tools            *agenttools.Service
 	CLIAccounts      *cliaccounts.Service
 	Dictation        *dictation.Service
+	Speech           *speech.Service
 	Integrations     *integrations.Service
+	Gallery          *gallery.Service
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
 	Quota            *quota.Service
+	HostMetrics      *hostmetrics.Sampler
 	Scheduler        *schedule.Service
 	Mail             *mail.Service
 	MailTestCooldown time.Duration
@@ -86,7 +98,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			return ok, err
 		},
 	}).Routes(mux, accounts)
-	desk.New(sqlDB).Routes(mux, accounts)
+	desks := desk.New(sqlDB)
+	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
 	spaces.Routes(mux)
 	if opts.Live != nil {
@@ -114,11 +127,21 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb = knowledge.New(opts.DataDir, opts.Knowledge)
 		kb.Routes(mux, spaces)
 	}
-	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds}
+	if kb != nil && opts.Live != nil {
+		whiteboards := whiteboard.New(sqlDB, kb, opts.Live, spaces, opts.Whiteboard)
+		whiteboards.Routes(mux, spaces)
+		if opts.WhiteboardsReady != nil {
+			opts.WhiteboardsReady(whiteboards)
+		}
+	}
+	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations, AIUsage: opts.CLIAccounts.AIUsageSource()}).WithHost(opts.HostMetrics.Source(), auth.OperatorCheck(sqlDB))}
 	if opts.Integrations != nil {
 		platform.Payments = opts.Integrations
 	}
 	appsService := apps.New(sqlDB, spaces).WithFiles(opts.DataDir).WithPlatform(platform)
+	if opts.Scheduler != nil {
+		appsService.WithScheduler(opts.Scheduler)
+	}
 	if kb != nil {
 		appsService.WithSpaceHolder(kb)
 	}
@@ -126,17 +149,32 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		appsService.WithQuota(opts.Quota)
 		opts.Quota.Routes(mux, accounts)
 	}
+	if opts.Scheduler != nil {
+		spaces.OnArchiveChange(appsService.SyncSpaceReminders)
+		spaces.OnMemberAdded(appsService.SyncSpaceMemberReminders)
+		accounts.OnMemberAdded(appsService.SyncWorkspaceMemberReminders)
+		accounts.OnTimeZoneChanged(appsService.SyncUserReminders)
+		accounts.OnMemberEnabled(appsService.RequestUserReminderResync)
+		spaces.OnAppGrantsChanged(appsService.RequestAppReminderResync)
+	}
+	if opts.Notifications != nil {
+		opts.Notifications.WithReminderSource(appsService)
+	}
 	appsService.Routes(mux)
 	appsService.ApprovalRoutes(mux, accounts)
+	appsService.DataSourceRoutes(mux, accounts)
 	appsService.HomeRoutes(mux, accounts)
 	appsService.TemplateRoutes(mux, accounts)
+	gallery.Routes(mux, accounts, opts.Gallery)
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)
 	}
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
-	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, opts.Export).Routes(mux, accounts)
+	skillStore := skills.New(sqlDB, spaces)
+	skillStore.Routes(mux, accounts, spaces)
+	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
 	if opts.Providers != nil {
 		opts.Providers.Routes(mux, accounts)
 	}
@@ -151,6 +189,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Dictation != nil {
 		opts.Dictation.Routes(mux, accounts, spaces)
+	}
+	if opts.Speech != nil {
+		opts.Speech.Routes(mux, accounts)
 	}
 	if opts.Integrations != nil {
 		opts.Integrations.Routes(mux, accounts, spaces)
@@ -175,6 +216,10 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		return nil, err
 	}
 	mux.Handle("/", web)
+	if kb != nil && opts.Auth.Key != nil {
+		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
+		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).Routes(mux, accounts, spaces, web)
+	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil
 }

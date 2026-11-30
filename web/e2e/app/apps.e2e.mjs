@@ -20,6 +20,15 @@ scenario('a template is installed, published, and a record is added to it', asyn
   await page.getByText('Team lunch').waitFor()
 })
 
+async function reopenInWindow(page, window) {
+  await window.waitForLoadState('load')
+  await Promise.all([
+    window.waitForEvent('framenavigated', (frame) => frame === window.mainFrame()),
+    page.getByRole('button', { name: 'Open in a new window' }).click(),
+  ])
+  await window.waitForLoadState('load')
+}
+
 scenario(
   'an app opens on its own in a window and at its address, signed in, and is not found by someone else',
   async (s) => {
@@ -49,8 +58,8 @@ scenario(
     context.on('page', () => {
       another = true
     })
-    await page.getByRole('button', { name: 'Open in a new window' }).click()
-    await popup.waitForURL(`**${run}`)
+    await reopenInWindow(page, popup)
+    assert.equal(new URL(popup.url()).pathname, run)
     await popup.getByRole('button', { name: 'New expense' }).waitFor()
     assert.equal(another, false, 'a second click opens no second window')
     assert.equal(context.pages().length, windows)
@@ -69,8 +78,8 @@ scenario(
     assert.equal(await reopened.evaluate(() => window.opener), null)
     assert.equal(new URL(popup.url()).pathname, '/healthz', 'the window that left the app is not touched')
     await popup.close()
-    await page.getByRole('button', { name: 'Open in a new window' }).click()
-    await reopened.waitForURL(`**${run}`)
+    await reopenInWindow(page, reopened)
+    assert.equal(new URL(reopened.url()).pathname, run)
     assert.equal(context.pages().length, windows, 'the new window is the one that is reused')
     assert.equal(await reopened.evaluate(() => window.opener), null)
     await reopened.close()
@@ -172,3 +181,53 @@ scenario('an icon of joined pictographs stays inside its avatar in the list of a
   const before = await avatar.boundingBox()
   assert.ok(before.width <= 44, `the avatar grew to ${before.width}px`)
 })
+
+scenario(
+  'the one-person admin approves what an app reads and publishes it in one step, and it shows a number',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const spacePath = `/api/workspaces/1/spaces/${space.id}`
+    const { templates } = await api(context, 'GET', '/api/workspaces/1/app-templates')
+    const template = templates.find((t) => t.name === 'Expense tracker')
+    const installed = await api(context, 'POST', `${spacePath}/app-templates/${template.id}/install`, {})
+    const draft = (await api(context, 'GET', `${spacePath}/apps/${installed.id}`)).draft
+    const definition = structuredClone(draft)
+    delete definition.definition_version
+    delete definition.requires
+    const entry = definition.screens.find((sc) => sc.name === definition.entry)
+    entry.components.push({
+      id: 'storage',
+      component: 'Stat',
+      label: 'Storage used (MB)',
+      value: { path: '/_sources/usage/used_mb' },
+    })
+    entry.components.find((c) => c.id === entry.root).children.push('storage')
+    definition.data_sources = { usage: { kind: 'storage_usage', read: ['used_mb'] } }
+    await api(context, 'PATCH', `${spacePath}/apps/${installed.id}`, { version: installed.version, definition })
+
+    await page.getByRole('link', { name: 'Apps', exact: true }).click()
+    await page.getByRole('button', { name: 'More actions for Expense tracker' }).click()
+    await page.getByRole('menuitem', { name: 'Publish…' }).click()
+    const panel = page.getByRole('dialog', { name: 'Publish Expense tracker' })
+    await panel.getByText('Data this app reads').waitFor()
+    assert.equal(await panel.getByRole('button', { name: 'Publish', exact: true }).count(), 0)
+    await panel.getByRole('button', { name: 'Approve and publish…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Approve and publish' })
+    await dialog.getByText(/Reads each person’s storage use and quota/).waitFor()
+    await dialog.getByRole('button', { name: 'Approve and publish' }).click()
+    await panel.getByText(/Published as release 1\./).waitFor()
+    await page.keyboard.press('Escape')
+
+    await page.getByRole('link', { name: 'Open Expense tracker' }).click()
+    const value = page.locator('.ui-stat', { hasText: 'Storage used (MB)' }).locator('.ui-stat-value')
+    await value.waitFor()
+    assert.match((await value.textContent()) ?? '', /^\d+(\.\d)?$/)
+
+    const approvals = await api(context, 'GET', '/api/workspaces/1/data-source-approvals?status=approved')
+    assert.equal(approvals.approvals.length, 1)
+    assert.equal(approvals.approvals[0].kind, 'storage_usage')
+  },
+)
