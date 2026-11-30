@@ -1166,6 +1166,8 @@
     "too_many_integrations": "Você pode ter no máximo {max} integrações em um espaço de trabalho: remova uma antes.",
     "integration_in_use": "Um app ainda usa esta integração: desative-a em vez de removê-la.",
     "integration_event_gave_up": "Não foi possível aplicar o evento depois de várias tentativas.",
+    "integration_message_no_app": "Chegou uma mensagem, mas nenhum app está conectado para receber mensagens desta integração. Nada foi guardado.",
+    "integration_message_refused": "Chegou uma mensagem, mas os apps conectados a esta integração a recusaram. Nada foi guardado.",
     "webhook_rate_limited": "Muitas solicitações: tente de novo mais tarde.",
     "webhook_too_large": "A solicitação é grande demais.",
     "app_integration_unapproved": "Um admin ainda não aprovou o que este app pede à integração \"{slot}\" na forma atual, ou a integração a que ela estava ligada foi desativada ou não é mais permitida neste espaço. Peça a um admin que aprove.",

@@ -50,9 +50,13 @@ type Event struct {
 	Livemode    bool
 }
 
-type Receiver interface {
+type Verifier interface {
 	Provider
 	VerifyWebhook(h http.Header, body []byte, secrets WebhookSecrets, now time.Time) error
+}
+
+type Receiver interface {
+	Verifier
 	Normalize(body []byte) (Event, bool)
 }
 

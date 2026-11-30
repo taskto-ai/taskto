@@ -101,7 +101,16 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	guard := &hookGuard{mode: sub.target.mode, revision: sub.revision}
-	ev, ok := sub.provider.Normalize(body)
+	if mr, isMessages := sub.provider.(MessageReceiver); isMessages {
+		s.acceptMessages(w, r, sub.target.id, guard, mr, body)
+		return
+	}
+	payments, isPayments := sub.provider.(Receiver)
+	if !isPayments {
+		notFound(w)
+		return
+	}
+	ev, ok := payments.Normalize(body)
 	if m, modeless := sub.provider.(modeOfAccount); ok && modeless && m.EventsCarryNoMode() {
 		ev.Livemode = sub.target.mode == ModeLive
 	}
@@ -123,7 +132,7 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 
 type hookSubject struct {
 	target   hookTarget
-	provider Receiver
+	provider Verifier
 	secrets  WebhookSecrets
 	revision string
 	live     bool
@@ -144,7 +153,7 @@ func (s *Service) hookSubject(ctx context.Context, publicID string) (hookSubject
 	if s.afterLookup != nil {
 		s.afterLookup()
 	}
-	provider, ok := Lookup(target.provider).(Receiver)
+	provider, ok := Lookup(target.provider).(Verifier)
 	if !ok {
 		return sub, nil
 	}

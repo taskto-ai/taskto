@@ -307,6 +307,10 @@ refunds it at Stripe.
   ([OAuth clients](#oauth-clients)). No provider is registered yet and nobody can connect an
   account through it: people's own connections come in a later change.
 
+- **Messages** (kind `messages`): a verified delivery of a messaging provider is stored once as
+  normalized messages and a worker hands each to the apps connected to the integration
+  ([Messages](#messages)). No provider is registered yet and no app is connected to one yet.
+
 - **Slots in an app's definition**, the **contract** the server works out from them and the
   **approval** by an admin of that contract's hash, which a publish and a rollback need
   ([Apps and approval](#apps-and-approval)).
@@ -419,6 +423,54 @@ TaskTo is what that account may see. Only the first half exists: the client.
   like an address that doesn't exist, and nothing is stored.
 - Every change is audited with the same actions as any integration. The details say only that the
   client secret was set or changed.
+
+## Messages
+
+An integration of the kind `messages` brings what people send to the business (an email, a
+WhatsApp or Instagram message) into taskto. It moves no money, so it has no limits and its
+view shows none ([OAuth clients](#oauth-clients) explains the placeholder limits the schema
+keeps for such an integration). This part is the provider-independent half: the adapters
+that read each channel and the apps' side that writes a record come after it.
+
+**The route.** A messages provider implements `MessageReceiver`: the same `VerifyWebhook` as a
+payments provider, and `NormalizeMessages`, which turns the verified body into closed, typed
+`inbound.Message`s (channel, the provider's message id and thread key, sender address and name,
+subject, text, number of attachments, time). The route is the same as for payments
+([Webhooks and the public URL](#webhooks-and-the-public-url)): limits before any lookup, the
+signature verified over the raw bytes before anything is parsed, one `404` for every refusal
+and nothing stored for one. After the signature, each message is checked (UTF-8, lengths in
+bytes, the closed channel list, no control characters); one that fails is skipped and counted in
+a log line with the integration's id, and a delivery of more than 100 messages is refused with
+`webhook_too_large`, so a provider retries it in smaller parts. The accepted messages are
+stored in one transaction that also checks again that the integration is still enabled, in the
+same mode and with the same webhook secrets as when the signature was verified.
+
+**The queue.** `integration_messages` keeps each message once per integration and provider
+message id: a replayed delivery adds no row. The raw body is never stored. The sender's
+address and name, the subject and the text are kept only while the message is `pending` or
+`running`; when it ends (`applied`, `ignored` or `failed`) they are set to `NULL`, and the
+schema refuses a finished row that still has them, so the text lives in the record an app made
+from it and nowhere else. What is left of a finished message (ids, state, time, a code) is
+deleted 30 days after it arrived, or 90 days when it failed. A replay of a provider's delivery
+after that is stored as new, which is why providers' retry windows are shorter.
+
+**The worker.** `StartMessages` takes a message with a lease (two minutes), tries it up to five
+times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` after that. A
+worker that lost its lease can't settle the message. Messages of a disabled integration are not
+taken: they wait, and run when it is enabled again. The worker asks `inbound.Targets` for the
+apps connected to the integration, for the integration's own workspace only, and calls
+`inbound.Writer` once for each. The write and the end of the message are one transaction: the
+writer calls `Write.Done` inside the transaction that makes its record, and `Done` ends the
+message under the lease, so a stale try, or an integration removed meanwhile, rolls the record
+back. `Done` is given to the last target; a retry after a failure of that last target calls the
+earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
+A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
+every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
+Until apps implement `Targets` and `Writer`, no app is connected, so every message ends that
+way.
+
+**What is not logged.** A log line of this path carries ids and counts only: never a message's
+address, name, subject or text.
 
 ## Who may do what
 

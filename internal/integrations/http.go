@@ -46,7 +46,9 @@ type Service struct {
 	decoy          WebhookSecrets
 	afterLookup    func()
 	applier        atomic.Pointer[Applier]
+	messages       atomic.Pointer[messageSink]
 	wake           chan struct{}
+	messageWake    chan struct{}
 	pollMu         sync.Mutex
 	polls          pollLimits
 }
@@ -62,8 +64,9 @@ func New(store *Store, opts Options) *Service {
 	} else {
 		store.now = now
 	}
-	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), decoy: newDecoy()}
+	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy()}
 	s.hookIP, s.hookID = newHookLimits(now)
+	s.messages.Store(newMessageSink())
 	return s
 }
 

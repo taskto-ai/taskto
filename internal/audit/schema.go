@@ -79,7 +79,7 @@ var (
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
-	integrationKinds     = oneOf("payments", "files")
+	integrationKinds     = oneOf("payments", "files", "messages")
 	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
