@@ -103,6 +103,83 @@ const BUILDERS: Record<string, Build> = {
 
 export const CHANGE_TOOLS: ReadonlySet<string> = new Set(Object.keys(BUILDERS))
 
+const MAX_CHANGE_PATH = 512
+
+const MAX_CHANGE_TITLE = 200
+
+const DOC_CHANGES: ReadonlySet<string> = new Set(['created', 'edited', 'moved', 'deleted', 'restored'])
+
+const CARD_CHANGES: ReadonlySet<string> = new Set(['created', 'edited', 'moved', 'archived', 'restored', 'commented'])
+
+const NAMED_CHANGES: ReadonlySet<string> = new Set(['created', 'edited'])
+
+const RECORD_LIST: ReadonlySet<string> = new Set(['created', 'edited', 'deleted'])
+
+const CHANGE_KIND_LIST: readonly ChangeKind[] = [
+  'created',
+  'edited',
+  'moved',
+  'deleted',
+  'restored',
+  'archived',
+  'commented',
+]
+
+function isChangeKind(v: string): v is ChangeKind {
+  return (CHANGE_KIND_LIST as readonly string[]).includes(v)
+}
+
+const pathBytes = (s: string) => new TextEncoder().encode(s).length
+
+const cutRunes = (s: string, n: number) => [...s].slice(0, n).join('')
+
+function wirePath(v: unknown): string | undefined | null {
+  if (v === undefined) return undefined
+  if (typeof v !== 'string' || v === '' || pathBytes(v) > MAX_CHANGE_PATH) return null
+  return v
+}
+
+function wireTitle(v: unknown): string | null {
+  if (v === undefined) return ''
+  return typeof v === 'string' ? cutRunes(v, MAX_CHANGE_TITLE) : null
+}
+
+export function checkChanged(value: unknown): Changed | null {
+  const v = fields(value)
+  if (!v || typeof v.kind !== 'string' || typeof v.change !== 'string' || !isChangeKind(v.change) || !isId(v.space)) {
+    return null
+  }
+  const { space } = v
+  const { change } = v
+  const title = wireTitle(v.title)
+  if (title === null) return null
+  if (v.kind === 'doc') {
+    if (!DOC_CHANGES.has(change)) return null
+    const path = wirePath(v.path)
+    if (!path) return null
+    const from = wirePath(v.from)
+    if (from === null) return null
+    return from ? { kind: 'doc', space, path, from, change } : { kind: 'doc', space, path, change }
+  }
+  if (v.kind === 'card') {
+    if (!CARD_CHANGES.has(change) || !isId(v.board) || !isId(v.card)) return null
+    return { kind: 'card', space, board: v.board, card: v.card, title, change }
+  }
+  if (v.kind === 'board') {
+    if (!NAMED_CHANGES.has(change) || !isId(v.board)) return null
+    return { kind: 'board', space, board: v.board, name: title, change }
+  }
+  if (v.kind === 'app') {
+    if (!NAMED_CHANGES.has(change) || !isId(v.app)) return null
+    return { kind: 'app', space, app: v.app, name: title, change }
+  }
+  if (v.kind === 'record') {
+    if (!RECORD_LIST.has(change) || !isId(v.app) || !isId(v.record)) return null
+    return { kind: 'record', space, app: v.app, record: v.record, change }
+  }
+  return null
+}
+
 export function changeOf(toolName: string, args: unknown, resultText: string): Changed | undefined {
   const build = Object.hasOwn(BUILDERS, toolName) ? BUILDERS[toolName] : undefined
   if (!build) return undefined
@@ -198,7 +275,10 @@ export function turnChanges(messages: ChatMessage[]): Map<string, Changed[]> {
       continue
     }
     last = m.key
-    for (const tool of m.tools) if (tool.changed) mergeInto(list, tool.changed)
+    for (const tool of m.tools) {
+      if (tool.changed) mergeInto(list, tool.changed)
+      for (const change of tool.changes ?? []) mergeInto(list, change)
+    }
   }
   finish()
   return out

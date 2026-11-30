@@ -75,7 +75,15 @@ type CliEvent = {
   status?: string
   continue?: boolean
   note?: string
-  tool?: { id?: string; name: string; input?: string; status: string; output?: string; saved?: SavedApp }
+  tool?: {
+    id?: string
+    name: string
+    input?: string
+    status: string
+    output?: string
+    saved?: SavedApp
+    changed?: unknown
+  }
   permission?: { id: string; tool: string; input?: string; status: string; reason?: string }
 }
 
@@ -85,9 +93,87 @@ export type SavedApp = { space: number; app: number }
 
 type Help = { reason: string; message: string }
 
-class Helps {
+const CHANGE_KINDS = new Set(['doc', 'card', 'board', 'app', 'record'])
+
+const CHANGE_ACTIONS = new Set(['created', 'edited', 'moved', 'deleted', 'restored', 'archived', 'commented'])
+
+const MAX_CHANGE_PATH = 512
+
+const MAX_CHANGE_TITLE = 200
+
+export const MAX_CHANGES = 50
+
+export type CliChange = {
+  kind: string
+  change: string
+  space: number
+  board?: number
+  card?: number
+  app?: number
+  record?: number
+  path?: string
+  title?: string
+  from?: string
+}
+
+const safeId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+
+const cutRunes = (s: string, n: number) => [...s].slice(0, n).join('')
+
+function keptChange(value: unknown): CliChange | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const v = value as Record<string, unknown>
+  if (typeof v.kind !== 'string' || !CHANGE_KINDS.has(v.kind)) return undefined
+  if (typeof v.change !== 'string' || !CHANGE_ACTIONS.has(v.change)) return undefined
+  if (!safeId(v.space)) return undefined
+  const out: CliChange = { kind: v.kind, change: v.change, space: v.space }
+  for (const key of ['board', 'card', 'app', 'record'] as const) {
+    if (v[key] === undefined) continue
+    if (!safeId(v[key])) return undefined
+    out[key] = v[key]
+  }
+  if (v.path !== undefined) {
+    if (typeof v.path !== 'string') return undefined
+    const path = cutBytes(v.path, MAX_CHANGE_PATH)
+    if (!path) return undefined
+    out.path = path
+  }
+  if (v.title !== undefined) {
+    if (typeof v.title !== 'string') return undefined
+    out.title = cutRunes(v.title, MAX_CHANGE_TITLE)
+  }
+  if (v.from !== undefined) {
+    if (typeof v.from !== 'string') return undefined
+    const from = cutBytes(v.from, MAX_CHANGE_PATH)
+    if (from) out.from = from
+  }
+  if (out.kind === 'doc' && !out.path) return undefined
+  if (out.kind === 'card' && (out.board === undefined || out.card === undefined)) return undefined
+  if (out.kind === 'board' && out.board === undefined) return undefined
+  if (out.kind === 'app' && out.app === undefined) return undefined
+  if (out.kind === 'record' && (out.app === undefined || out.record === undefined)) return undefined
+  return out
+}
+
+function changeIdentity(c: CliChange): string {
+  switch (c.kind) {
+    case 'doc':
+      return `doc:${c.space}:${c.path}`
+    case 'card':
+      return `card:${c.space}:${c.board}:${c.card}`
+    case 'board':
+      return `board:${c.space}:${c.board}`
+    case 'app':
+      return `app:${c.space}:${c.app}`
+    default:
+      return `record:${c.space}:${c.app}:${c.record}`
+  }
+}
+
+export class Helps {
   private help?: Help
   private apps = new Map<string, SavedApp>()
+  private changeByKey = new Map<string, CliChange>()
   see(tool: NonNullable<CliEvent['tool']>): void {
     const { saved } = tool
     if (
@@ -99,6 +185,8 @@ class Helps {
     ) {
       this.apps.set(tool.id ?? `${this.apps.size}`, { space: saved.space, app: saved.app })
     }
+    const changed = keptChange(tool.changed)
+    if (changed) this.changeByKey.set(changeIdentity(changed), changed)
     if (tool.status !== 'in_progress') return
     this.help = helpOf(tool) ?? this.help
   }
@@ -107,6 +195,9 @@ class Helps {
   }
   savedApps(): SavedApp[] {
     return [...this.apps.values()]
+  }
+  changes(): CliChange[] {
+    return [...this.changeByKey.values()]
   }
 }
 
@@ -139,11 +230,19 @@ const MAX_TRANSCRIPT = 64 << 10
 
 const MAX_APPS = 20
 
-function result(value: string, transcript: string, isError = false, help?: Help, apps: SavedApp[] = []) {
+export function result(
+  value: string,
+  transcript: string,
+  isError = false,
+  help?: Help,
+  apps: SavedApp[] = [],
+  changes: CliChange[] = [],
+) {
   const details = {
     ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
     ...(help ? { help } : {}),
     ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
+    ...(changes.length > 0 ? { changes: changes.slice(-MAX_CHANGES) } : {}),
   }
   return {
     output: [{ type: 'text' as const, text: value }],
@@ -581,7 +680,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         }
         replay = false
         if (done.continueWith) {
-          return result(done.continueWith, rec.text(), false, helps.latest(), helps.savedApps())
+          return result(done.continueWith, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes())
         }
         if (done.status === 'login_required') {
           api.output(
@@ -605,13 +704,15 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           round++
           continue
         }
-        if (done.status === 'ok') return result(done.text, rec.text(), false, helps.latest(), helps.savedApps())
+        if (done.status === 'ok')
+          return result(done.text, rec.text(), false, helps.latest(), helps.savedApps(), helps.changes())
         return result(
           done.text || `the ${PRODUCT[cli]} turn failed`,
           rec.text(),
           true,
           helps.latest(),
           helps.savedApps(),
+          helps.changes(),
         )
       }
     },
