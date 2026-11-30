@@ -463,10 +463,10 @@ taken: they wait, and run when it is enabled again. The worker asks `inbound.Tar
 apps connected to the integration, for the integration's own workspace only, and calls
 `inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
 the transaction that makes its record: for every target but the last it only checks that this
-try still holds the message's lease, and for the last it also ends the message. So a stale try,
-or an integration removed meanwhile, rolls back the record of every target, not only the last.
-A retry after a failure of the last target calls the earlier targets again with the same
-`MessageID`, which a writer uses as its idempotency key.
+try still holds the message's lease, and for the last it also ends the message. Each `Done`
+rejects only its own transaction: a target that lost the lease, or whose integration was removed,
+writes nothing, but a record an earlier target had already committed stays. A retry then calls
+the earlier targets again with the same `MessageID`, which a writer uses as its idempotency key.
 A message that no app takes ends `ignored` with `integration_message_no_app`, and one that
 every app refuses (`inbound.ErrRefused`) ends `ignored` with `integration_message_refused`.
 Until apps implement `Targets` and `Writer`, no app is connected, so every message ends that
