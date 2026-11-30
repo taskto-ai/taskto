@@ -15,6 +15,7 @@ import { Notice } from '../ui/Notice'
 import { Page as PageFrame } from '../ui/Page'
 import { Toaster } from '../ui/Toast'
 import { ErrorBoundary } from './ErrorBoundary'
+import type { WorkspaceCreated } from './NewWorkspace'
 import { NoWorkspace } from './NoWorkspace'
 import { MAIN_ID } from './nav'
 import { PhoneBar } from './PhoneBar'
@@ -55,7 +56,7 @@ export function Shell({ me, onLogout, onMe }: { me: Me; onLogout: () => void; on
   )
 }
 
-function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+function ShellRoute({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: WorkspaceCreated }) {
   const path = usePath()
   const opening = parseNotificationPath(path)
   const first = homeWorkspace(me)?.id ?? null
@@ -103,7 +104,7 @@ function Frame({
 }: {
   me: Me
   onLogout: () => void
-  onMe?: (me: Me) => void
+  onMe?: WorkspaceCreated
   special?: SpecialPage
 }) {
   const path = usePath()

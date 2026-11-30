@@ -2,16 +2,20 @@ import { useCallback, useEffect, useRef } from 'react'
 import { api, forAccount, type Me, WORKSPACE_REFUSED, type WorkspaceRefusal } from '../api'
 import { loginIsCurrent } from '../offline/pendingSignOut'
 import { sameSession } from '../session'
+import type { WorkspaceCreated } from './NewWorkspace'
 
 const shownAsAdmin = (me: Me, workspace: number) => me.workspaces.find((w) => w.id === workspace)?.role === 'admin'
 
-export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): ((me: Me) => void) | undefined {
+export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): WorkspaceCreated | undefined {
   const latest = useRef(me)
   latest.current = me
   const deliver = useRef(onMe)
   deliver.current = onMe
-  const created = useRef<(snapshot: Me) => void>(() => undefined)
-  const publishCreated = useCallback((snapshot: Me) => created.current(snapshot), [])
+  const created = useRef<WorkspaceCreated>(() => undefined)
+  const publishCreated = useCallback<WorkspaceCreated>(
+    (snapshot, workspace) => created.current(snapshot, workspace),
+    [],
+  )
 
   useEffect(() => {
     let alive = true
@@ -66,12 +70,14 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): ((me: Me) => vo
       if (!reading) void run()
     }
 
-    created.current = (snapshot) => {
+    created.current = (snapshot, workspace) => {
       const held = latest.current
       if (snapshot.user.id !== held.user.id) return
       const next: Me = {
         ...snapshot,
-        workspaces: snapshot.workspaces.map((w) => held.workspaces.find((known) => known.id === w.id) ?? w),
+        workspaces: held.workspaces.some((known) => known.id === workspace.id)
+          ? held.workspaces
+          : [...held.workspaces, workspace],
       }
       stale = true
       latest.current = next

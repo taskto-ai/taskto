@@ -3,9 +3,9 @@ import type { Me } from '../api'
 import { AuthLayout } from '../auth/AuthLayout'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
-import { NewWorkspaceDialog } from './NewWorkspace'
+import { NewWorkspaceDialog, type WorkspaceCreated } from './NewWorkspace'
 
-export function NoWorkspace({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: (me: Me) => void }) {
+export function NoWorkspace({ me, onLogout, onMe }: { me: Me; onLogout: () => void; onMe?: WorkspaceCreated }) {
   const t = useT()
   const [creating, setCreating] = useState(false)
   const canCreate = Boolean(me.can_create_workspace && onMe)

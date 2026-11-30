@@ -382,3 +382,27 @@ test('a refusal in a second workspace while the read for the first is in flight 
   await waitFor(() => expect(reads(calls)).toHaveLength(2))
   await waitFor(() => expect(roles(heard)).toEqual(['1:member', '4:member']))
 })
+
+test('a creation answer does not bring back a membership that a newer read dropped', async () => {
+  const posts = held()
+  const gets = held()
+  fakeFetch({
+    ...quiet,
+    'GET /api/workspaces/9/conversations': { body: { conversations: [] } },
+    'PUT /api/workspaces/1/search/settings': refused,
+    'POST /api/workspaces': () => posts.wait(),
+    'GET /api/me': () => gets.wait(),
+  })
+  const heard = vi.fn()
+  render(<Holder first={creator} onMe={heard} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  await refuseOnce()
+  await waitFor(() => expect(gets.waiting).toHaveLength(1))
+  await createWorkspace()
+  await waitFor(() => expect(posts.waiting).toHaveLength(1))
+  await act(async () =>
+    gets.waiting[0]({ body: { ...creator, workspaces: [{ id: 1, name: 'Home', role: 'member' }] } }),
+  )
+  await act(async () => posts.waiting[0]({ status: 201, body: created }))
+  await waitFor(() => expect(roles(heard)).toEqual(['1:member', '9:admin']))
+})

@@ -536,9 +536,9 @@ same login (the answer's session and the browser's shared login both match the o
 the same session, and the shell is still there. A refusal in another workspace that arrives while a
 read is in flight is read after it, one more read for each such workspace, and refusals the read
 already covers add none. The hook is also the only place that publishes a snapshot of the person to
-the shell: a workspace just created is added to what the shell holds with the roles the shell
-already knows kept (the creation's answer may be older than them), and a read in flight then is
-dropped and made again, since its answer may predate the new workspace.
+the shell: a workspace just created is added, by its identity, to what the shell holds, which stays
+as it is (the creation's answer may be older, and a membership a newer read dropped must not
+come back), and a read in flight then is dropped and made again, since its answer may predate the new workspace.
 
 A page is drawn in a *place* (`Place` and `PlaceContext` in `web/src/router.tsx`), the slot the
 shell, or later a pane of the desk, gives it, and never assumes it is the only page:

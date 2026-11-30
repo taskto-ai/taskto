@@ -13,13 +13,15 @@ import { toast } from '../ui/Toast'
 
 type Created = Me & { workspace: Workspace }
 
+export type WorkspaceCreated = (me: Me, workspace: Workspace) => void
+
 const MAX_NAME = 100
 
 export interface NewWorkspaceDialogProps {
   open: boolean
   onClose: () => void
   user: number
-  onMe: (me: Me) => void
+  onMe: WorkspaceCreated
 }
 
 const openWorkspace = (id: number) => navigateWholeApp(routePath({ workspace: id, section: 'conversations' }))
@@ -56,7 +58,7 @@ export function NewWorkspaceDialog({ open, onClose, user, onMe }: NewWorkspaceDi
         body: { name: name.trim() },
       })
       if (!session()) return
-      onMe(me)
+      onMe(me, workspace)
       if (mounted.current && still()) {
         onClose()
         openWorkspace(workspace.id)
