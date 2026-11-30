@@ -177,7 +177,7 @@ func (s *Service) EnableReminders(sch *schedule.Service) error {
 	if err := sch.Register(KindRecordReminder, s.remindRecord); err != nil {
 		return err
 	}
-	if err := sch.RegisterServer(KindReminderResync, s.resyncReminders); err != nil {
+	if err := sch.RegisterReserved(KindReminderResync, s.resyncReminders); err != nil {
 		return err
 	}
 	if err := sch.RegisterServer(KindReminderCatchUp, s.catchUpReminders); err != nil {
