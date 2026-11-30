@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { BrandLogo } from '../BrandLogo'
 import type { T } from '../i18n'
 import { IconButton } from '../ui/IconButton'
@@ -9,9 +9,10 @@ export interface PhoneBarProps {
   onToggle: () => void
   menuButton: Ref<HTMLButtonElement>
   t: T
+  trailing?: ReactNode
 }
 
-export function PhoneBar({ drawer, onToggle, menuButton, t }: PhoneBarProps) {
+export function PhoneBar({ drawer, onToggle, menuButton, t, trailing }: PhoneBarProps) {
   return (
     <header className="ui-shell-bar" aria-label={t('shell.phoneBar')}>
       <IconButton
@@ -26,6 +27,7 @@ export function PhoneBar({ drawer, onToggle, menuButton, t }: PhoneBarProps) {
       <span className="ui-shell-bar-mark">
         <BrandLogo name={BRAND} />
       </span>
+      {trailing}
     </header>
   )
 }

@@ -108,6 +108,8 @@ type turnRequest struct {
 	History []historyEntry `json:"history"`
 	Replay  bool           `json:"replay"`
 	Pinned  bool           `json:"pinned"`
+
+	ModelRevision *int64 `json:"model_revision"`
 }
 
 type historyEntry struct {
@@ -124,8 +126,8 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	if !readJSONLimit(w, r, &req, maxTurnBody) {
 		return
 	}
-	if !turnIDPattern.MatchString(req.Turn) || !req.CLI.Valid() || req.Prompt == "" || !knownModel(req.CLI, req.Model) {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn, cli, model and prompt are required, and the model must be one the CLI offers")
+	if !turnIDPattern.MatchString(req.Turn) || !req.CLI.Valid() || req.Prompt == "" || req.ModelRevision == nil || !knownModel(req.CLI, req.Model) {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn, cli, model, prompt and model_revision are required, and the model must be one the CLI offers")
 		return
 	}
 	out := newEventWriter(w)
@@ -159,7 +161,8 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			fail(cliworker.StatusFailed, "this turn belongs to another conversation")
 			return
 		}
-		s.chain(r.Context(), out, p, req, id, t)
+		rev, _ := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
+		s.chain(r.Context(), out, p, req, id, t, rev)
 		return
 	}
 
@@ -181,6 +184,13 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	c, notice := d.c, d.notice
+	rev := *req.ModelRevision
+	if notice != "" {
+		if err := s.modelUnchanged(r.Context(), p, req.CLI, c.cli(), rev); err != nil {
+			fail(cliworker.StatusFailed, modelRefusal(err))
+			return
+		}
+	}
 	note := ""
 	if req.Replay {
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
@@ -200,10 +210,19 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventInterrupted, Text: "the previous run of this turn was interrupted by a restart; resuming"})
 	}
 	if notice != "" {
-		s.switchModel(r.Context(), p, req.CLI, c.cli())
+		next, wrote, err := s.switchModel(r.Context(), p, req.CLI, c.cli(), rev)
+		if err != nil {
+			_ = s.worker.StopTurn(p.User, id)
+			fail(cliworker.StatusFailed, modelRefusal(err))
+			return
+		}
+		rev = next
+		if wrote {
+			s.recordModelWrite(r.Context(), p, id, rev)
+		}
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
-	s.chain(r.Context(), out, p, req, id, t)
+	s.chain(r.Context(), out, p, req, id, t, rev)
 }
 
 func (s *Service) start(ctx context.Context, p conversations.Principal, req turnRequest, id string, c choice, note string) (Turn, error) {
@@ -244,6 +263,12 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
+	told := ""
+	if found {
+		if told, err = s.skillsTold(ctx, p.Conversation, acct.id); err != nil {
+			return nil, err
+		}
+	}
 	if found {
 		last, err := s.lastAccount(ctx, p.Conversation)
 		if err != nil {
@@ -274,6 +299,17 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if spec.FreshPrompt != "" {
 			spec.FreshPrompt = note + spec.FreshPrompt
 		}
+	}
+	hash, err := s.carrySkills(ctx, p, &spec, told)
+	if err != nil {
+		return nil, err
+	}
+	if spec.Session != "" && !spec.Resume {
+		if err := s.recordSkills(ctx, p.Conversation, acct.id, hash); err != nil {
+			return nil, err
+		}
+	} else {
+		s.expectSkills(id, hash)
 	}
 	if len(spec.Prompt) > maxPromptBytes {
 		spec.Prompt = spec.Prompt[len(spec.Prompt)-maxPromptBytes:]
@@ -318,7 +354,7 @@ func chainID(id string, n int) string {
 	return id + "-s" + strconv.Itoa(n)
 }
 
-func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn) {
+func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64) {
 	tried := map[string]bool{}
 	offset := 0
 	for n := 0; ; n++ {
@@ -332,8 +368,19 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		nextID := chainID(id, n+1)
 		next, found, _ := s.worker.FindTurn(p.User, nextID)
 		notice := s.switchNotice(nextID)
+		if found {
+			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
+			if !written && t.Spec().CLI != next.Spec().CLI {
+				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
+					_ = s.worker.StopTurn(p.User, nextID)
+					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err)})
+					return
+				}
+			}
+			rev = recorded
+		}
 		if !found && n < maxSwitches && !req.Pinned {
-			next, notice = s.switchAfter(ctx, out, p, req, t, res, id, nextID, tried)
+			next, notice = s.switchAfter(ctx, out, p, req, t, res, id, nextID, tried, &rev)
 		}
 		if next == nil {
 			res.done.Seq += offset
@@ -377,7 +424,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(spec, e)
-			s.recordEvent(record, p, accountID, e)
+			s.recordEvent(record, p, accountID, spec.ID, e)
 			switch e.Type {
 			case cliworker.EventUsage:
 				if e.Tokens != nil {
@@ -455,7 +502,7 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 	return ""
 }
 
-func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn, res passed, id, nextID string, tried map[string]bool) (Turn, string) {
+func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn, res passed, id, nextID string, tried map[string]bool, rev *int64) (Turn, string) {
 	why := s.stopped(ctx, p, t, res)
 	if why == "" || s.isStopped(id) {
 		return nil, ""
@@ -481,10 +528,24 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		note += "\n\nWhat it had said so far:\n\n" + strings.TrimSpace(res.text)
 	}
 	note += "\n\n"
+	if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.cli(), *rev); err != nil {
+		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
+		return nil, ""
+	}
 	tn, err := s.start(ctx, p, req, nextID, next, note)
 	if err != nil {
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
 		return nil, ""
+	}
+	written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
+	if err != nil {
+		_ = s.worker.StopTurn(p.User, nextID)
+		slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
+		return nil, ""
+	}
+	*rev = written
+	if wrote {
+		s.recordModelWrite(ctx, p, nextID, written)
 	}
 	if s.isStopped(id) {
 		_ = s.worker.StopTurn(p.User, nextID)
@@ -493,7 +554,6 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	s.mu.Lock()
 	s.switches[nextID] = notice
 	s.mu.Unlock()
-	s.switchModel(ctx, p, t.Spec().CLI, next.cli())
 	return tn, notice
 }
 
@@ -506,13 +566,57 @@ func (s *Service) switchNotice(nextID string) string {
 	return "continuing on another account"
 }
 
-func (s *Service) switchModel(ctx context.Context, p conversations.Principal, from, to cliworker.CLI) {
-	if from == to || s.setModel == nil {
-		return
+func (s *Service) modelUnchanged(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) error {
+	if s.models.Revision == nil {
+		return nil
 	}
-	if err := s.setModel(context.WithoutCancel(ctx), p.AgentConversation, to); err != nil {
+	now, err := s.models.Revision(ctx, p.AgentConversation)
+	if err != nil {
+		return err
+	}
+	if now != rev {
+		return ErrModelChanged
+	}
+	return nil
+}
+
+func (s *Service) switchModel(ctx context.Context, p conversations.Principal, from, to cliworker.CLI, rev int64) (int64, bool, error) {
+	if from == to || s.models.Set == nil {
+		return rev, false, nil
+	}
+	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, to, rev)
+	if errors.Is(err, ErrModelChanged) {
+		return rev, false, err
+	}
+	if err != nil {
 		slog.WarnContext(ctx, "cli turn: setting the conversation's model after a switch", "conversation", p.Conversation, "err", err)
+		return rev, false, nil
 	}
+	return next, true, nil
+}
+
+func (s *Service) recordModelWrite(ctx context.Context, p conversations.Principal, turn string, rev int64) {
+	_, err := s.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO cli_model_writes (conversation_id, turn_id, revision) VALUES (?, ?, ?)
+		ON CONFLICT (conversation_id, turn_id) DO UPDATE SET revision = excluded.revision`, p.Conversation, turn, rev)
+	if err != nil {
+		slog.WarnContext(ctx, "cli turn: recording the model revision a switch reached", "conversation", p.Conversation, "err", err)
+	}
+}
+
+func (s *Service) revisionAfter(ctx context.Context, p conversations.Principal, turn string, rev int64) (int64, bool) {
+	var recorded int64
+	err := s.db.QueryRowContext(ctx, `SELECT revision FROM cli_model_writes WHERE conversation_id = ? AND turn_id = ?`, p.Conversation, turn).Scan(&recorded)
+	if err != nil {
+		return rev, false
+	}
+	return recorded, true
+}
+
+func modelRefusal(err error) string {
+	if errors.Is(err, ErrModelChanged) {
+		return "the conversation's model changed while this reply was starting: send your message again"
+	}
+	return "the conversation's model could not be checked: send your message again"
 }
 
 type choice struct {
@@ -652,7 +756,7 @@ func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Eve
 	return sharedView(e)
 }
 
-func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, e cliworker.Event) {
+func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, accountID int64, turn string, e cliworker.Event) {
 	if accountID == 0 {
 		return
 	}
@@ -660,6 +764,10 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, ac
 	case e.Type == cliworker.EventSession:
 		if err := s.useSession(ctx, p.Conversation, accountID, e.Session); err != nil {
 			slog.Error("cli turn: recording a session", "conversation", p.Conversation, "err", err)
+		} else if hash, ok := s.expectedSkills(turn); ok {
+			if err := s.recordSkills(ctx, p.Conversation, accountID, hash); err != nil {
+				slog.Error("cli turn: recording the skills a session was told", "conversation", p.Conversation, "err", err)
+			}
 		}
 	case e.Type == cliworker.EventUsage && len(e.Limits) > 0:
 		if err := s.recordLimits(ctx, accountID, e.Limits); err != nil {
@@ -699,7 +807,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 		for _, e := range events {
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
-			s.recordEvent(ctx, p, accountID, e)
+			s.recordEvent(ctx, p, accountID, t.Spec().ID, e)
 			if e.Type == cliworker.EventUsage && e.Tokens != nil {
 				input += e.Tokens.Input
 				output += e.Tokens.Output

@@ -1,0 +1,104 @@
+# App gallery
+
+Beyond the bundled [templates](templates.md), a server can show a gallery of ready-made apps that
+someone else maintains: a CRM, a booking sheet, a stock list. The operator names the gallery's
+address and the public key it is signed with. The server fetches the catalog, accepts it only if
+the signature holds and it is not older than what it already has, and keeps it.
+
+What this page describes is the catalog and what the server does with it. Listing the apps to
+members and installing them are separate steps that come after the server stores a catalog.
+
+## What the operator configures
+
+| Setting | Meaning |
+|---|---|
+| `app_gallery_url` | The `https` address of the directory that holds `catalog.json`. Empty (the default) means no gallery. |
+| `app_gallery_key` | One or two base64 Ed25519 public keys. Required with the URL. |
+| `app_gallery_egress` | Where the fetch may go; `public` by default. |
+
+Only the operator's startup settings (flag, environment or file) name a gallery. No route, member
+or agent sets them, and the server has no built-in gallery. A URL without a key, a key without a
+URL, an `http` URL and a key that is not 32 bytes of base64 stop the server at startup
+([install](install.md)).
+
+## The catalog
+
+```
+<base>/catalog.json                 the index
+<base>/catalog.json.sig             base64 Ed25519 signature over the exact bytes of catalog.json
+<base>/apps/<id>-<version>.json     one template per app (the format of the bundled templates)
+```
+
+```json
+{
+  "format": 1,
+  "sequence": 12,
+  "published_at": "2026-12-01T00:00:00Z",
+  "expires_at": "2027-03-01T00:00:00Z",
+  "apps": [
+    {
+      "id": "crm", "version": 1, "name": "CRM", "description": "…",
+      "recommended_space": "shared", "categories": ["sales"],
+      "min_template_version": 1,
+      "path": "apps/crm-1.json", "sha256": "<64 lowercase hex digits>", "size": 4096
+    }
+  ]
+}
+```
+
+Every field is required and an unknown field is refused. At most 200 apps; `catalog.json` is at
+most 1 MiB, the signature 1 KiB and each app file 1 MiB. `path` is exactly `apps/<id>-<version>.json`.
+Each app is listed once. `categories` are at most eight words of lowercase letters, digits and `-`.
+
+## What the server checks, in order
+
+1. It downloads the catalog and its signature through the egress policy. Redirects are not
+   followed, and every request has a time limit.
+2. It checks the signature over the raw bytes of `catalog.json` against each pinned key **before
+   it parses anything**. No trusted key, or a signature that is not 64 bytes of base64: refused
+   (`gallery_signature_invalid`).
+3. It decodes the catalog strictly (`gallery_catalog_invalid`) and refuses one whose
+   `expires_at` has passed (`gallery_expired`).
+4. It refuses a catalog whose `sequence` is lower than the stored one, or equal to it with other
+   content (`gallery_rollback`). The same catalog again only notes the time of the fetch,
+   unless this server reads newer templates than when the catalog was stored (after an upgrade):
+   then the apps it left out are looked at again.
+5. It downloads each app, skipping apps whose `min_template_version` is above what this server
+   reads. The file must be exactly `size` bytes with the pinned `sha256`, must pass the same strict
+   check as a bundled template (including the definition check, which refuses URLs and code), and its
+   `id`, `version`, `name`, `description` and `recommended_space` must equal the index's
+   (`gallery_app_invalid`).
+6. Only when every app verified does it replace the stored catalog, in one transaction that
+   compares the sequence again. Any refusal leaves the previous catalog as it was.
+
+A signed index pins every app file by hash, so an app file cannot change without a new signed
+catalog, and a replayed older catalog or a catalog kept past its expiry is refused.
+
+The server refreshes at start and every 24 hours, one refresh at a time in the server process.
+A failed refresh is logged with its code and changes nothing.
+
+## What a gallery can never do
+
+It adds definitions only. It cannot carry code or URLs (the definition check refuses them), approvals,
+records, secrets, or roles beyond what a bundled template can declare. Nothing from a catalog runs or
+installs when it is fetched. Names and descriptions come from the catalog's maintainers and are shown
+as plain text, never as Markdown.
+
+## Signing, for maintainers
+
+The signature is raw Ed25519 over the bytes of `catalog.json`, base64 encoded. With OpenSSL 3:
+
+```sh
+openssl genpkey -algorithm ed25519 -out gallery.key
+openssl pkey -in gallery.key -pubout -outform DER | tail -c 32 | base64
+openssl pkeyutl -sign -rawin -inkey gallery.key -in catalog.json | base64 -w0 > catalog.json.sig
+```
+
+The second command prints the public key the operators put in `app_gallery_key`. Keep `gallery.key`
+offline. To change the key, publish catalogs that operators verify with both keys for a while:
+they list the old and the new key, then drop the old one.
+
+## Out of scope on purpose
+
+The server does not accept, review or publish apps to a gallery. Submitting, reviewing and signing
+are the catalog maintainers' process, in their own repository and with their own key.

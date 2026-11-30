@@ -181,9 +181,11 @@ type Service struct {
 	tokens     map[string]string
 	ended      map[string]time.Time
 	tools      atomic.Pointer[Tools]
-	setModel   ModelSetter
+	models     ModelWriter
 	switches   map[string]string
 	stops      map[string]time.Time
+	skillIndex SkillIndex
+	skillsSent map[string]string
 }
 
 type watchKey struct {

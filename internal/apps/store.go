@@ -653,6 +653,11 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 			return err
 		}
 		if ch.Archived != nil {
+			if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
+				return err
+			}
+		}
+		if ch.Archived != nil {
 			if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
 				return err
 			}
@@ -718,6 +723,9 @@ func (s *Service) moveApp(ctx context.Context, sp access.Space, a Actor, appID, 
 			UPDATE apps SET space_id = ?, version = version + 1, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?
 			WHERE id = ?`, to.ID, now(), a.UserID, a.Agent, via(a), appID)
 		if err != nil {
+			return err
+		}
+		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
 			return err
 		}
 		if err := s.syncSchedules(ctx, tx, appID, 0, false); err != nil {
@@ -809,21 +817,7 @@ func launchable(ctx context.Context, q queryer, spaceID, appID int64) (App, erro
 }
 
 func (s *Service) surface(ctx context.Context, sp access.Space, actor Actor, appID int64, which, screen string) ([]Message, error) {
-	if err := may(sp, access.Read); err != nil {
-		return nil, err
-	}
-	acc, err := s.appAccess(ctx, actor, sp.ID, appID)
-	if err != nil {
-		return nil, err
-	}
-	if err := need(acc, access.CapView); err != nil {
-		return nil, err
-	}
-	a, err := launchable(ctx, s.db, sp.ID, appID)
-	if err != nil {
-		return nil, err
-	}
-	def, err := screenOf(ctx, s.db, a, acc, which)
+	a, def, acc, err := s.viewDefinition(ctx, sp, actor, appID, which)
 	if err != nil {
 		return nil, err
 	}
@@ -837,7 +831,11 @@ func (s *Service) surface(ctx context.Context, sp access.Space, actor Actor, app
 			return nil, invalidf("screen must name one of the app's screens that doesn't show a record")
 		}
 	}
-	return openedAt(Surface(SurfaceID(a.ID), def, rows), SurfaceID(a.ID), def, rows, screen), nil
+	values, err := s.sourceValues(ctx, sp, actor, appID, def)
+	if err != nil {
+		return nil, err
+	}
+	return withSources(openedAt(Surface(SurfaceID(a.ID), def, rows), SurfaceID(a.ID), def, rows, screen), values), nil
 }
 
 func (s *Service) act(ctx context.Context, sp access.Space, actor Actor, appID int64, action ClientAction) ([]Message, error) {
@@ -886,7 +884,8 @@ func (s *Service) actOnce(ctx context.Context, sp access.Space, actor Actor, app
 	if err != nil {
 		return nil, err
 	}
-	return answer(appID, shownBy(done.live, done.def), rows, done.change), nil
+	shown := shownBy(done.live, done.def)
+	return s.keepSources(ctx, sp, actor, appID, shown, answer(appID, shown, rows, done.change))
 }
 
 type changeDone struct {
@@ -991,6 +990,11 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 		}
 	}
 	out.ap = ap
+	if ap.changed {
+		if err := s.syncRecordReminders(ctx, tx, appID, ap.id); err != nil {
+			return out, err
+		}
+	}
 	n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, live.Actions[action.Name], ap)
 	if err != nil {
 		return out, err

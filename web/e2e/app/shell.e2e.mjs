@@ -48,7 +48,7 @@ scenario(
       await page.waitForFunction(() => document.activeElement?.tagName === 'MAIN', null, { timeout: 5_000 })
     }
     const main = page.getByRole('main')
-    assert.equal(await main.locator('.settings-path').isVisible(), true)
+    await main.locator('.settings-path').waitFor()
     assert.equal((await main.locator('.settings-path').textContent()).trim(), 'Settings')
     await page.setViewportSize({ width: 1440, height: 900 })
     assert.equal(await main.locator('.settings-path').isVisible(), false)
@@ -180,3 +180,276 @@ for (const dir of ['ltr', 'rtl']) {
     assert.equal(over, false, 'the tooltip is beside, above or below the switcher, not over it')
   })
 }
+
+const SAVED_DESK = {
+  v: 1,
+  focus: 'ga',
+  root: {
+    split: 'row',
+    sizes: [0.6, 0.4],
+    children: [
+      {
+        group: 'ga',
+        active: 'ta',
+        tabs: [
+          { id: 'ta', path: '/w/1/home' },
+          { id: 'tb', path: '/w/1/knowledge' },
+        ],
+      },
+      { group: 'gb', active: 'tc', tabs: [{ id: 'tc', path: '/w/1/boards' }] },
+    ],
+  },
+}
+
+for (const [where, width] of [
+  ['phone', 320],
+  ['phone', 390],
+  ['tablet', 820],
+]) {
+  scenario(`at ${width}px (${where}) the Tabs button has a name and opens the list of every tab`, async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const desk = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    await api(context, 'PUT', '/api/workspaces/1/desks/main/layout', { version: desk.version, layout: SAVED_DESK })
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/w/1/home')
+    const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+    await button.waitFor()
+    const box = await button.boundingBox()
+    assert.ok(
+      box.x >= 0 && box.x + box.width <= width,
+      `the button is inside the ${width}px screen: ${JSON.stringify(box)}`,
+    )
+    const home = where === 'phone' ? page.getByRole('banner', { name: 'App bar' }) : page.getByRole('main')
+    assert.equal(await home.getByRole('button', { name: 'Tabs, 3 open' }).count(), 1)
+    assert.equal(await page.getByRole('tablist').count(), 0)
+
+    await button.click()
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    assert.deepEqual(await list.getByRole('heading', { level: 3 }).allTextContents(), ['Pane 1', 'Pane 2'])
+    assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+
+    await button.click()
+    await list.getByRole('button', { name: 'Boards', exact: true }).click()
+    await list.waitFor({ state: 'detached' })
+    await page.waitForURL('**/w/1/boards')
+    await page.locator('.desk-pane[data-place="tc"]').waitFor()
+  })
+}
+
+async function saveDesk(context) {
+  const desk = await api(context, 'GET', '/api/workspaces/1/desks/main')
+  await api(context, 'PUT', '/api/workspaces/1/desks/main/layout', { version: desk.version, layout: SAVED_DESK })
+}
+
+scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching the covered bar', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/w/1/home')
+  const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const list = page.getByRole('dialog', { name: 'Tabs' })
+  await list.waitFor()
+  const inside = () =>
+    page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null && document.hasFocus())
+  const last = list.getByRole('button').last()
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await inside(), true, 'after the first Shift+Tab the focus is in the list, not on the body')
+  assert.equal(await last.evaluate((el) => el === document.activeElement), true, 'it wrapped to the last control')
+  await page.keyboard.press('Tab')
+  assert.equal(await inside(), true, 'after Tab from the last control the focus is in the list')
+  assert.equal(
+    await list.getByRole('button', { name: 'Close', exact: true }).evaluate((el) => el === document.activeElement),
+    true,
+    'it wrapped to the first control',
+  )
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    assert.equal(await inside(), true, `after ${key} the focus is in the list, not behind it`)
+  }
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+})
+
+scenario(
+  'at 390px with a card open behind Tabs, Escape closes Tabs first and the card on the second press',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await saveDesk(context)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const base = `/api/workspaces/1/spaces/${space.id}/boards`
+    const { boards } = await api(context, 'GET', base)
+    await api(context, 'POST', `${base}/${boards[0].id}/cards`, { title: 'Write the launch post', column: 'todo' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/boards')
+    await page.getByRole('button', { name: /^Write the launch post/ }).click()
+    const card = page.getByRole('region', { name: 'Write the launch post' })
+    await card.waitFor()
+    const button = page.getByRole('button', { name: /^Tabs, \d+ open$/ })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await card.count(), 1, 'the card is still open after the first Escape')
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached' })
+  },
+)
+
+scenario('the desk is one pane at and below 56.25rem and the wide desk one pixel above', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  const shown = async () => ({
+    tablists: await page.getByRole('tablist').count(),
+    tabs: await page.getByRole('button', { name: 'Tabs, 3 open' }).count(),
+  })
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.goto('/w/1/home')
+  await page.getByRole('button', { name: 'Tabs, 3 open' }).waitFor()
+  assert.deepEqual(await shown(), { tablists: 0, tabs: 1 }, 'at 900px')
+  await page.setViewportSize({ width: 901, height: 900 })
+  await page.getByRole('tablist').first().waitFor()
+  assert.deepEqual(await shown(), { tablists: 2, tabs: 0 }, 'at 901px')
+  await page.setViewportSize({ width: 899, height: 900 })
+  await page.getByRole('button', { name: 'Tabs, 3 open' }).waitFor()
+  assert.deepEqual(await shown(), { tablists: 0, tabs: 1 }, 'at 899px')
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.waitForTimeout(300)
+  assert.deepEqual(await shown(), { tablists: 0, tabs: 1 }, 'back at 900px')
+})
+
+scenario(
+  'at 390px a pane’s only tab cannot be closed, and closing another tab leaves the saved split and sizes',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await saveDesk(context)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/home')
+    await page.getByRole('button', { name: 'Tabs, 3 open' }).click()
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    assert.equal(await list.getByRole('button', { name: 'Close Boards' }).count(), 0)
+    await list.getByRole('button', { name: 'Close Knowledge base' }).click()
+    assert.equal(await list.getByRole('button', { name: /^Close / }).count(), 0)
+    let saved
+    for (let i = 0; i < 40; i++) {
+      saved = (await api(context, 'GET', '/api/workspaces/1/desks/main')).layout
+      if (saved.root.children?.[0].tabs.length === 1) break
+      await page.waitForTimeout(250)
+    }
+    assert.equal(saved.root.split, 'row')
+    assert.deepEqual(saved.root.sizes, [0.6, 0.4])
+    assert.deepEqual(
+      saved.root.children.map((c) => c.tabs.length),
+      [1, 1],
+    )
+  },
+)
+
+scenario('at 820px a press on the page behind the open Tabs list keeps the focus in the list', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await saveDesk(context)
+  await page.setViewportSize({ width: 820, height: 844 })
+  await page.goto('/w/1/home')
+  const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const list = page.getByRole('dialog', { name: 'Tabs' })
+  await list.waitFor()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  const box = await list.boundingBox()
+  assert.ok(box.x > 160, `the page is left uncovered at the press: ${JSON.stringify(box)}`)
+  const inside = () =>
+    page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null && document.hasFocus())
+  await page.mouse.click(120, 350)
+  assert.equal(await list.count(), 1, 'the list stays open')
+  assert.equal(await inside(), true, 'after the press the focus is in the list, not on the body')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await inside(), true, 'after Shift+Tab the focus is in the list')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await inside(), true, 'after a second Shift+Tab the focus is still in the list')
+  await list.getByRole('button', { name: 'Close', exact: true }).click()
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+})
+
+scenario(
+  'at 390px a desk conflict asks over the open Tabs list: the first Escape closes the question, the second the list, and the draft stays',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/draft.md`, { content: '# Saved version\n' })
+    const group = (active, order) => ({
+      group: 'ga',
+      active,
+      tabs: order.map(([id, name]) => ({ id, path: `/w/1/${name}` })),
+    })
+    const desk = '/api/workspaces/1/desks/main'
+    const first = await api(context, 'GET', desk)
+    await api(context, 'PUT', `${desk}/layout`, {
+      version: first.version,
+      layout: {
+        v: 1,
+        focus: 'ga',
+        root: group('ta', [
+          ['ta', 'knowledge'],
+          ['tb', 'home'],
+          ['tc', 'boards'],
+        ]),
+      },
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/w/1/knowledge')
+    await page.getByRole('button', { name: /^draft\.md/ }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    const editor = page.getByLabel('Edit the document').getByLabel('Text')
+    await editor.fill('unsaved draft')
+    const button = page.getByRole('button', { name: 'Tabs, 3 open' })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const list = page.getByRole('dialog', { name: 'Tabs' })
+    await list.waitFor()
+    const { version } = await api(context, 'GET', desk)
+    await api(context, 'PUT', `${desk}/layout`, {
+      version,
+      layout: {
+        v: 1,
+        focus: 'ga',
+        root: group('ta', [
+          ['ta', 'knowledge'],
+          ['tc', 'boards'],
+          ['tb', 'home'],
+        ]),
+      },
+    })
+    await list.getByRole('button', { name: 'Close Home' }).click()
+    const asking = page.getByRole('alertdialog', { name: 'Discard your changes' })
+    await asking.waitFor()
+    await page.waitForFunction(() => document.activeElement?.closest('[role="alertdialog"]') !== null)
+    await page.keyboard.press('Escape')
+    await asking.waitFor({ state: 'detached' })
+    assert.equal(await list.count(), 1, 'the Tabs list is still open after the first Escape')
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await editor.inputValue(), 'unsaved draft')
+  },
+)

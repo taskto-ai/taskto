@@ -27,6 +27,10 @@ type Diff struct {
 
 func (s *Store) OnChange(fn func(access.Space)) { s.onChange = append(s.onChange, fn) }
 
+func (s *Store) OnCommit(fn func(sp access.Space, changes []Change)) {
+	s.onCommit = append(s.onCommit, fn)
+}
+
 func (s *Store) changed(sp access.Space) {
 	for _, fn := range s.onChange {
 		fn(sp)

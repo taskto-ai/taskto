@@ -98,34 +98,47 @@ func typedForEntrySize(t *testing.T, size int, unit string, link string, author 
 	return typed
 }
 
-func TestTheEntryBoundIsExactlyFourKiBInBytes(t *testing.T) {
+func TestTheAttachBoundIsExactlyTheEntryLimitLessTheProviderReserveInBytes(t *testing.T) {
+	bound := maxEntryData - providerRoom
 	for name, unit := range map[string]string{"ascii": "a", "two-byte": "é", "four-byte": "😀", "escaped": "<"} {
 		t.Run(name, func(t *testing.T) {
 			l, owner := newLinkEnv(t)
 			earlier := l.withTranscript(owner, "Earlier", "some line")
 			link := l.link(earlier.ID)
-
-			exact := typedForEntrySize(t, maxEntryData, unit, link, owner.id, earlier)
 			current := owner.create(l.ws, nil)
-			reply := l.send(owner, current, exact)
-			in := l.lastInput(current)
-			if len(reply.Skipped) != 0 || len(in.Entry.Data) != maxEntryData || len(entryOf(t, in).Attached) != 1 {
-				t.Fatalf("at exactly %d bytes: skipped %+v, entry %d bytes, attached %d; want the link attached", maxEntryData, reply.Skipped, len(in.Entry.Data), len(entryOf(t, in).Attached))
-			}
-			if unit == "é" && utf8.RuneCountInString(exact) >= maxEntryData {
+
+			exact := typedForEntrySize(t, bound, unit, link, owner.id, earlier)
+			if unit == "é" && utf8.RuneCountInString(exact) >= bound {
 				t.Fatalf("the multi-byte fixture has %d characters, want fewer than the bytes", utf8.RuneCountInString(exact))
 			}
-
-			over := typedForEntrySize(t, maxEntryData+1, unit, link, owner.id, earlier)
-			next := owner.create(l.ws, nil)
-			reply = l.send(owner, next, over)
-			in = l.lastInput(next)
-			if fmt.Sprint(reply.Skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "too_large"}}) {
-				t.Fatalf("at %d bytes: skipped %+v, want too_large", maxEntryData+1, reply.Skipped)
+			content, data, skipped, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, exact)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if in.Content != over || len(in.Entry.Data) > maxEntryData || len(entryOf(t, in).Attached) != 0 {
-				t.Fatalf("at %d bytes: want the message as typed and no attachment, got an entry of %d bytes", maxEntryData+1, len(in.Entry.Data))
+			if len(skipped) != 0 || len(data) != bound || content == exact {
+				t.Fatalf("at exactly %d bytes: skipped %+v, entry %d bytes, content as typed %t; want the link attached", bound, skipped, len(data), content == exact)
+			}
+
+			over := typedForEntrySize(t, bound+1, unit, link, owner.id, earlier)
+			content, data, skipped, err = l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, over)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "too_large"}}) {
+				t.Fatalf("at %d bytes: skipped %+v, want too_large", bound+1, skipped)
+			}
+			if content != over || len(entryOfData(t, data).Attached) != 0 {
+				t.Fatalf("at %d bytes: want the message as typed and no attachment, got an entry of %d bytes", bound+1, len(data))
 			}
 		})
 	}
+}
+
+func entryOfData(t *testing.T, data json.RawMessage) inputEntryData {
+	t.Helper()
+	var d inputEntryData
+	if err := json.Unmarshal(data, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

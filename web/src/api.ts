@@ -63,6 +63,7 @@ export type RequestInit = {
   bytes?: Blob
   headers?: Record<string, string>
   signal?: AbortSignal
+  keepalive?: boolean
 }
 
 async function send(path: string, init: RequestInit) {
@@ -77,6 +78,7 @@ async function send(path: string, init: RequestInit) {
   const res = await fetch(path, {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
+    ...(init.keepalive ? { keepalive: true } : {}),
     ...(init.bytes !== undefined
       ? { headers: { ...extra, 'Content-Type': 'application/octet-stream' }, body: init.bytes }
       : init.body !== undefined
@@ -195,7 +197,17 @@ export type Conversation = {
   updated_at: string
   cli_permissions?: 'ask' | 'allow_all'
   origin: { kind: 'app' | 'routine'; space_id?: number; app_id?: number; routine_id?: number } | null
+  role: 'owner' | 'viewer' | 'participant'
+  owner: { id: number; name: string }
 }
+
+export type ConversationMember = {
+  user: { id: number; name: string }
+  role: 'viewer' | 'participant'
+  added_at: string
+}
+
+export type ConversationMembers = { members: ConversationMember[] | null }
 
 export type ModelRef = { provider: string; model_id: string }
 
@@ -622,6 +634,21 @@ export type Token = {
   last_used_at: string | null
 }
 
+export type SkillScope = 'user' | 'space' | 'workspace'
+export type Skill = {
+  id: number
+  scope: SkillScope
+  space_id?: number
+  name: string
+  title: string
+  description: string
+  body: string
+  enabled: boolean
+  origin: string
+  updated_at: string
+}
+export type SkillList = { skills: Skill[] }
+
 export type Session = {
   id: string
   browser: string
@@ -658,8 +685,8 @@ export type Integration = {
   display_name: string
   mode: 'test' | 'live'
   settings: Record<string, string>
-  max_amount_minor: number
-  currencies: string[]
+  max_amount_minor?: number
+  currencies?: string[]
   secrets: Record<string, string>
   webhook_url: string | null
   webhook_url_changed: boolean

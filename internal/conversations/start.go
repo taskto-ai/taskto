@@ -81,24 +81,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if err := s.activeMember(ctx, st.Workspace, st.User); err != nil {
 		return Started{}, err
 	}
-	conversation, err := s.findOrigin(ctx, st)
-	missing := errors.Is(err, sql.ErrNoRows)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return Started{}, err
-	}
-	rt, err := s.startRuntime(ctx)
+	conversation, rt, err := s.claimOrigin(ctx, st)
 	if err != nil {
 		return Started{}, err
-	}
-	if missing {
-		agentID, createErr := rt.CreateConversationOn(ctx, st.Model)
-		if createErr != nil {
-			return Started{}, runtimeError(ctx, createErr)
-		}
-		conversation, err = s.insertWithOrigin(ctx, st, agentID)
-		if err != nil {
-			return Started{}, err
-		}
 	}
 	in := agentrt.Input{Content: st.Prompt, RequestID: "origin:" + st.Origin.Key}
 	if s.userLanguage != nil {
@@ -117,6 +102,9 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if err := s.stillEligible(ctx, st, conversation); err != nil {
 		return Started{}, err
 	}
+	if st.Tools && s.capability != nil && s.skillIndex != nil {
+		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User)
+	}
 	submission, err := rt.Submit(ctx, conversation.agentID, in)
 	if err != nil {
 		return Started{}, runtimeError(ctx, err)
@@ -126,6 +114,32 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	}
 	s.markWhenSettled(rt, Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}, model.Provider, submission)
 	return Started{Conversation: conversation, Submission: submission}, nil
+}
+
+func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runtime, error) {
+	unlock, err := s.lockOrigin(ctx, st.Origin.Key)
+	if err != nil {
+		return Conversation{}, nil, err
+	}
+	defer unlock()
+	conversation, err := s.findOrigin(ctx, st)
+	missing := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !missing {
+		return Conversation{}, nil, err
+	}
+	rt, err := s.startRuntime(ctx)
+	if err != nil {
+		return Conversation{}, nil, err
+	}
+	if !missing {
+		return conversation, rt, nil
+	}
+	agentID, err := rt.CreateConversationOn(ctx, st.Model)
+	if err != nil {
+		return Conversation{}, nil, runtimeError(ctx, err)
+	}
+	conversation, err = s.insertWithOrigin(ctx, st, agentID)
+	return conversation, rt, err
 }
 
 func (s *Service) activeMember(ctx context.Context, workspace, user int64) error {
@@ -226,6 +240,7 @@ func (s *Service) findOrigin(ctx context.Context, st Start) (Conversation, error
 	if err != nil {
 		return Conversation{}, err
 	}
+	c.Role, c.Owner.ID = RoleOwner, owner
 	if owner != st.User || c.WorkspaceID != st.Workspace || c.Origin == nil || c.Origin.Kind != st.Origin.Kind ||
 		c.Origin.SpaceID != st.Origin.SpaceID || c.Origin.AppID != st.Origin.AppID || c.Origin.RoutineID != st.Origin.RoutineID {
 		return Conversation{}, ErrOrigin
@@ -249,6 +264,7 @@ func (s *Service) insertWithOrigin(ctx context.Context, st Start, agentID int64)
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
 		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID)))
 	if err == nil {
+		c.Role, c.Owner.ID = RoleOwner, st.User
 		return c, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {

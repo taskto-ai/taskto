@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/cliworker"
 )
 
@@ -65,15 +67,34 @@ func serveRevisionRuntime(t *testing.T, start int64) (*agentrt.Client, *revision
 	return agentrt.New(socket), rt
 }
 
-func TestTheCLIFallbacksModelWritesCarryTheRevisionTheyReadSoAChainIsNeverRefusedByItsOwnEarlierWrite(t *testing.T) {
+func TestTheCLIFallbacksModelWriteCarriesTheRevisionItIsGivenAndEachWriteReturnsTheNext(t *testing.T) {
 	c, rt := serveRevisionRuntime(t, 7)
-	set := cliModelSetter(func(context.Context) (*agentrt.Client, error) { return c, nil })
+	w := cliModelWriter(func(context.Context) (*agentrt.Client, error) { return c, nil })
+	revision := int64(7)
 	for _, cli := range []cliworker.CLI{cliworker.Codex, cliworker.Claude, cliworker.Codex} {
-		if err := set(context.Background(), 1, cli); err != nil {
+		next, err := w.Set(context.Background(), 1, cli, revision)
+		if err != nil {
 			t.Fatalf("the switch to %s: %v", cli, err)
 		}
+		revision = next
 	}
-	if rt.refused != 0 || rt.revision != 10 || rt.model != "cli-codex" {
-		t.Fatalf("refused %d, revision %d, model %q; want three accepted writes, revision 10 on cli-codex", rt.refused, rt.revision, rt.model)
+	if rt.refused != 0 || rt.revision != 10 || revision != 10 || rt.model != "cli-codex" {
+		t.Fatalf("refused %d, revision %d (%d), model %q; want three accepted writes, revision 10 on cli-codex", rt.refused, rt.revision, revision, rt.model)
+	}
+}
+
+func TestTheCLIFallbacksModelWriteIsRefusedOnARevisionAMentionHasPassed(t *testing.T) {
+	c, rt := serveRevisionRuntime(t, 7)
+	w := cliModelWriter(func(context.Context) (*agentrt.Client, error) { return c, nil })
+	rt.revision = 8
+	rt.model = "cli-claude"
+	if _, err := w.Set(context.Background(), 1, cliworker.Codex, 7); !errors.Is(err, cliaccounts.ErrModelChanged) {
+		t.Fatalf("a write on revision 7 after a mention made it 8: err = %v, want ErrModelChanged", err)
+	}
+	if rt.model != "cli-claude" || rt.revision != 8 {
+		t.Fatalf("the mention's model was overwritten: %q at revision %d", rt.model, rt.revision)
+	}
+	if got, err := w.Revision(context.Background(), 1); err != nil || got != 8 {
+		t.Fatalf("revision = %d, %v; want 8", got, err)
 	}
 }

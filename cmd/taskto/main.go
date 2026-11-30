@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
@@ -47,7 +48,10 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/webui"
+	"taskto.ai/taskto/internal/whiteboard"
 )
 
 var version = "dev"
@@ -243,6 +247,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
+	if err := appSvc.EnableReminders(scheduler); err != nil {
+		return err
+	}
 	if err := appSvc.EnableSchedules(scheduler); err != nil {
 		return err
 	}
@@ -255,18 +262,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := notifier.AttachScheduler(scheduler); err != nil {
 		return err
 	}
-	stopPush := notifier.Start(ctx)
-	defer stopPush()
 	deletions := accountdeletion.New(accountdeletion.Options{
 		DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Knowledge: kb, CLI: cliAccounts, Browsers: purgeBrowsers,
 	})
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
+	skillStore := skills.New(sqlDB, spaces)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key),
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 
@@ -286,7 +292,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			}
 			return c, nil
 		})
-		cliAccounts.SetModelSetter(cliModelSetter(agent.ready))
+		cliAccounts.SetModelWriter(cliModelWriter(agent.ready))
 		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -296,13 +302,19 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs}))
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
+	convs.SetSkillIndex(skillStore.Index)
+	cliAccounts.SetSkillIndex(skillStore.Index)
 	if cfg.Agent {
 		index.SetConversations(convs)
 	}
 	convs.SetCLIQuestions(cliAccounts)
+	notifier.SetConversations(convs)
+	stopPush := notifier.Start(ctx)
+	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
 	if err := convs.EnableSettling(scheduler); err != nil {
@@ -355,7 +367,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
+	stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	if err != nil {
+		return err
+	}
+	defer stopGallery()
 	var accounts *auth.Service
+	var whiteboards *whiteboard.Service
 	handler, err := server.New(version, sqlDB, server.Options{
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
@@ -374,12 +392,14 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:      cliAccounts,
 		Browser:          browsers,
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
+		Speech:           speech.New(speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: convs}),
 		Integrations:     integrationSvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
 		UpdateRequestDir: cfg.UpdateRequestDir,
 		Quota:            quotas,
 		Mail:             mailer,
+		WhiteboardsReady: func(svc *whiteboard.Service) { whiteboards = svc },
 		AppsReady: func(svc *apps.Service) {
 			deletions.SetApps(svc)
 			maintaining.Add(1)
@@ -437,6 +457,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	stuck.note("the server's requests", err)
+	if whiteboards != nil {
+		saveCtx, stopSave := context.WithTimeout(context.Background(), whiteboardWait)
+		whiteboards.Close(saveCtx)
+		stopSave()
+	}
 	idleCtx, stopIdle := context.WithTimeout(context.Background(), emailWait)
 	defer stopIdle()
 	if err := accounts.Shutdown(idleCtx); err != nil {
@@ -525,17 +550,27 @@ func integrationEgress(cfg config.Config) *egress.Policy {
 	return &p
 }
 
-func cliModelSetter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelSetter {
-	return func(ctx context.Context, conversation int64, cli cliworker.CLI) error {
-		c, err := ready(ctx)
-		if err != nil {
-			return err
-		}
-		current, err := c.Model(ctx, conversation)
-		if err != nil {
-			return err
-		}
-		_, err = c.SetModel(ctx, conversation, current.Revision, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
-		return err
+func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelWriter {
+	return cliaccounts.ModelWriter{
+		Revision: func(ctx context.Context, conversation int64) (int64, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return 0, err
+			}
+			current, err := c.Model(ctx, conversation)
+			return current.Revision, err
+		},
+		Set: func(ctx context.Context, conversation int64, cli cliworker.CLI, expect int64) (int64, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return 0, err
+			}
+			revision, err := c.SetModel(ctx, conversation, expect, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
+			var refused *agentrt.StatusError
+			if errors.As(err, &refused) && refused.Code == http.StatusConflict && refused.Reason == "model_changed" {
+				return 0, cliaccounts.ErrModelChanged
+			}
+			return revision, err
+		},
 	}
 }

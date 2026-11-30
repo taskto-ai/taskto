@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/datasource"
 )
 
 type kind int
@@ -213,7 +214,7 @@ func Capabilities() []string {
 		all = append(all, capability)
 	}
 	all = append(all, slotCapabilities...)
-	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, SchedulesCapability)
+	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability)
 	sort.Strings(all)
 	return all
 }
@@ -241,11 +242,13 @@ const (
 
 type screenCheck struct {
 	*screenScope
-	record    bool
-	used      map[string]bool
-	ids       map[string]bool
-	pathIcons map[string]bool
-	refs      map[string][]string
+	itemFields []string
+	fromSource bool
+	record     bool
+	used       map[string]bool
+	ids        map[string]bool
+	pathIcons  map[string]bool
+	refs       map[string][]string
 }
 
 func checkComponents(raw []json.RawMessage, root string, taken map[string]bool, scope *screenScope, record bool) ([]json.RawMessage, []string, error) {
@@ -333,6 +336,14 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 	if !ok || name == screensComponent {
 		return fmt.Errorf("%q is not a component of the catalog (it has %s)", obj["component"], strings.Join(authorable(), ", "))
 	}
+	c.itemFields, c.fromSource = nil, false
+	if name == "Table" {
+		fields, err := c.sourceItems(obj)
+		if err != nil {
+			return err
+		}
+		c.itemFields, c.fromSource = fields, fields != nil
+	}
 	for key, v := range obj {
 		if key == "id" || key == "component" {
 			continue
@@ -350,9 +361,13 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 			return fmt.Errorf("%s needs %q", name, key)
 		}
 	}
-	if name == "Table" {
+	if name == "Table" && c.fromSource {
+		if _, opens := obj["open"]; opens {
+			return fmt.Errorf("a Table over a data source has no records to open: leave out open")
+		}
+	} else if name == "Table" {
 		if items, _ := obj["items"].(map[string]any); items["path"] != tableItemsPath || len(items) != 1 {
-			return fmt.Errorf(`the Table's items must be {"path": %q}`, tableItemsPath)
+			return fmt.Errorf(`the Table's items must be {"path": %q} or the path of a list a data source reads, "/%s/<slot>/<value>"`, tableItemsPath, SourcesKey)
 		}
 	}
 	if want, isInput := inputFields[name]; isInput {
@@ -489,10 +504,36 @@ func (c *screenCheck) value(id string, p prop, v any, depth int) error {
 	return nil
 }
 
+func (c *screenCheck) sourceItems(obj map[string]any) ([]string, error) {
+	items, _ := obj["items"].(map[string]any)
+	path, _ := items["path"].(string)
+	rest, isSource := strings.CutPrefix(path, "/"+SourcesKey+"/")
+	if !isSource || len(items) != 1 {
+		return nil, nil
+	}
+	slot, value, _ := strings.Cut(rest, "/")
+	declared, ok := c.sources[slot]
+	if !ok {
+		return nil, fmt.Errorf("the Table's items %q is not a value of one of the app's data sources", path)
+	}
+	spec, _ := datasource.Lookup(declared.Kind)
+	fields := spec.Items[value]
+	if len(fields) == 0 || !slices.Contains(declared.Read, value) {
+		return nil, fmt.Errorf("the data source %q does not read a list called %q", slot, value)
+	}
+	return fields, nil
+}
+
 func (c *screenCheck) fieldRef(p prop, v any) error {
 	name, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("must be the name of a field of the collection")
+	}
+	if c.fromSource {
+		if !slices.Contains(c.itemFields, name) {
+			return fmt.Errorf("%q is not a field of the list: use one of %s", name, strings.Join(c.itemFields, ", "))
+		}
+		return nil
 	}
 	f, declared := c.collection.field(name)
 	if !declared {

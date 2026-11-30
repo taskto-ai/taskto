@@ -38,6 +38,7 @@ type repo struct {
 	state    *spaceState
 	added    []plumbing.Hash
 	collect  bool
+	touched  []Change
 	releases []func()
 }
 
@@ -345,7 +346,17 @@ func (r *repo) change(head *object.Commit, edits []edit, by Author, message stri
 		return "", errors.Join(err, r.undo(head, edits))
 	}
 	r.clearPending()
+	for _, e := range edits {
+		r.touched = append(r.touched, Change{Path: e.name, Version: versionOf(e.hash)})
+	}
 	return commit.String(), nil
+}
+
+func versionOf(h plumbing.Hash) string {
+	if h.IsZero() {
+		return ""
+	}
+	return h.String()
 }
 
 func (r *repo) result(commit, name string, h plumbing.Hash) (Result, error) {

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { PlaceContext, useNavigate, usePlacePath } from '../router'
+import { focusedPlaceId, PlaceContext, useNavigate, usePlacePath } from '../router'
 
 export type Why = 'leave' | 'deleted' | 'moved'
 
@@ -113,7 +113,7 @@ export function useGuard(): Guard {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       if (!(e.target instanceof Element)) return
       const owner = e.target.closest<HTMLElement>('[data-place]')
-      if (owner && owner.dataset.place !== place) return
+      if ((owner ? owner.dataset.place : focusedPlaceId()) !== place) return
       const a = e.target.closest('a[href]')
       if (!a || (a.getAttribute('target') ?? '_self') !== '_self') return
       const url = new URL((a as HTMLAnchorElement).href, window.location.href)

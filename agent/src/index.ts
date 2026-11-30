@@ -25,6 +25,7 @@ import { Lifecycle } from './lifecycle.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
 import { modelRevision, pastDeadline, writeModel } from './revision.js'
+import { Skills, SkillsSection, validSkills } from './skills.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, tasktoTools, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
@@ -69,6 +70,7 @@ try {
 const registry = createRegistry()
 if (testHooks.spikeTools) registry.install(SpikeTools)
 registry.install(LanguageSection)
+registry.install(SkillsSection)
 const toolsSocket = process.env.TASKTO_AGENT_TOOLS_SOCKET
 if (toolsSocket) {
   registry.install(tasktoTools(toolsSocket, { browser: process.env.TASKTO_AGENT_BROWSER === 'true' }))
@@ -332,6 +334,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (body.language !== undefined && !validLanguage(body.language)) {
         throw new HttpError(400, 'language must be a BCP 47 tag such as "pt-BR", or ""')
       }
+      if (body.skills !== undefined && !validSkills(body.skills)) {
+        throw new HttpError(400, 'skills must be printable text of at most 8192 bytes')
+      }
       if (body.entry !== undefined) {
         if (!validInputEntry(body.entry)) throw new HttpError(400, 'entry must be a bounded taskto.input entry')
         entry = body.entry
@@ -339,7 +344,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
-      const { capability, language } = body as { capability?: string; language?: string }
+      const { capability, language, skills } = body as { capability?: string; language?: string; skills?: string }
       let submissionId: SubmissionId | undefined
       await conv.commit(async (tx) => {
         if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
@@ -358,6 +363,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (language !== undefined) {
           const lang = await tx.doc(Language, conv.id)
           if (lang.tag !== language) lang.tag = language
+        }
+        if (skills !== undefined) {
+          const doc = await tx.doc(Skills, conv.id)
+          if (doc.index !== skills) doc.index = skills
         }
         requireInTime(by)
       }, context)
@@ -392,6 +401,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             throw new HttpError(409, 'messages are queued behind the failed reply', 'queued')
           }
           await testHooks.duringContinueCommit?.()
+          if (!hasModel(catalog, model)) throw new HttpError(400, 'unknown model', 'unknown_model')
           submissionId = await conv.submit(tx, { type: 'continue' })
           pin.consumed = afterEntry
           pin.submission = submissionId

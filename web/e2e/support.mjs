@@ -69,7 +69,11 @@ export async function startServer() {
   }
 }
 
-export function scenario(name, fn, { viewport = { width: 1280, height: 900 } } = {}) {
+export function scenario(
+  name,
+  fn,
+  { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {} } = {},
+) {
   test(name, { timeout: 120_000 }, async (t) => {
     let browser
     let context
@@ -100,7 +104,7 @@ export function scenario(name, fn, { viewport = { width: 1280, height: 900 } } =
     })
     server = await startServer()
     browser = await chromium.launch()
-    context = await browser.newContext({ baseURL: server.base, viewport })
+    context = await browser.newContext({ baseURL: server.base, viewport, hasTouch: touch, ...contextOptions })
     context.setDefaultTimeout(15_000)
     await context.tracing.start({ screenshots: true, snapshots: true, sources: false })
     const page = await context.newPage()
