@@ -4916,7 +4916,10 @@ person's language.
 
 The 32 KiB is the layout's own size: a layout of exactly 32 KiB is accepted, one byte more is
 `desk_invalid` with `too_large`. The request's body, which wraps the layout in `version` and
-`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`. A save by id
+`layout`, may be up to 1 KiB larger; a body beyond that is `413 request_too_large`, except where the
+first problem the server reads in it comes before the limit (a complete trailing token such as `"x"`
+followed by whitespace past the limit is `400 invalid_json`; see the order of checks under
+[Named desks](#named-desks), which every desk route follows). A save by id
 answers with the desk its own write stored.
 
 ### Named desks
@@ -4931,11 +4934,16 @@ choice of each device; the server keeps no "current desk". The main desk's id (o
 saved) and `main` are both refused by rename and delete with `400 desk_main`; for those two, every
 other id that is not the caller's desk in this workspace is `404 not_found`. The order route takes
 ids in its body and answers only `desk_order_invalid` for any that are not the caller's own named
-desks. The body is read once, in order, up to its limit, and the first problem decides the answer:
-a fault the reader meets before the limit (a syntax error, a field the route does not know, or
-anything but whitespace after the one value) is `400 invalid_json`, even when the whole body is also
-over its limit; a body whose one value is valid, or still unfinished when the limit is reached, and
-which is over its limit (including by whitespace alone) is `413 request_too_large`. Creating, renaming, deleting and
+desks. The body is read once, in order, up to its limit, and the first problem decides the answer.
+The server reads the one JSON value, then asks for one more token, which must be the end of the
+body. A fault the reader meets before the limit is `400 invalid_json`, even when the whole body is
+also over its limit: a syntax error, a field the route does not know, or a trailing token that the
+reader has read in full and that is not whitespace (for example `{"ids":[]} "x"` or
+`{"ids":[]} {}`, with any amount of whitespace after it). A size error met while the reader is
+still reading is `413 request_too_large`, and it wins over everything that comes later in the body:
+a value that is unfinished when the limit is reached, a trailing string or number that runs past the
+limit before it ends (for example `{"ids":[]}` followed by a quoted string of 4,096 characters,
+which is `413`, not `400`), and whitespace alone after a valid value. Creating, renaming, deleting and
 ordering desks are not audited, and a person's desks go with their membership.
 
 - `POST /api/workspaces/{workspace}/desks`: `{"name": "Acme", "layout": {...}}`. `layout` is
