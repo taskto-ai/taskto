@@ -47,21 +47,23 @@ test('a 401 ends the session it was sent in, before its caller hears of it', asy
 })
 
 test('a 401 for a request held across a fresh login of the same account does not end that login', async () => {
-  let release: (() => void) | null = null
+  let started = false
+  let release = () => {}
   fakeFetch({
     'GET /api/workspaces/1/desks/main': () =>
       new Promise((done) => {
         release = () => done({ status: 401, body: { error: 'not logged in' } })
+        started = true
       }),
   })
   rememberLogin(7, 'first', 1)
   beginSession(7)
   const slow = api('/api/workspaces/1/desks/main').catch(() => {})
-  await vi.waitFor(() => expect(release).not.toBeNull())
+  await vi.waitFor(() => expect(started).toBe(true))
   rememberLogin(7, 'second', 2)
   const lost = vi.fn()
   window.addEventListener(SESSION_LOST, lost)
-  release?.()
+  release()
   await slow
   window.removeEventListener(SESSION_LOST, lost)
   localStorage.removeItem('taskto:login')
