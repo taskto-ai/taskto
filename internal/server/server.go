@@ -154,8 +154,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		spaces.OnMemberAdded(appsService.SyncSpaceMemberReminders)
 		accounts.OnMemberAdded(appsService.SyncWorkspaceMemberReminders)
 		accounts.OnTimeZoneChanged(appsService.SyncUserReminders)
-		accounts.OnMemberEnabled(appsService.SyncUserReminders)
-		spaces.OnAppGrantsChanged(appsService.SyncAppGrantReminders)
+		accounts.OnMemberEnabled(appsService.RequestUserReminderResync)
+		spaces.OnAppGrantsChanged(appsService.RequestAppReminderResync)
 	}
 	if opts.Notifications != nil {
 		opts.Notifications.WithReminderSource(appsService)

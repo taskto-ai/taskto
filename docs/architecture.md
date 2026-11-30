@@ -360,10 +360,33 @@ no extra process); it has no feature of its own.
   the person who created it, keyed by app, record and reminder name and holding only those IDs. The
   jobs are made, moved and cancelled in the transaction of every write of a record
   (`apps.Service.syncRecordReminders`: an action, a system write, a restore) and of what changes
-  who is reminded or when (`syncAppReminders`: a release, a rollback, an app archived or moved, an
-  app's roles changed (`access.Checker.OnAppGrantsChanged`) and an account enabled again
-  (`auth.Service.OnMemberEnabled`); the same hooks as the boards' for a space archived, a member
-  added and a time zone changed). A sync first cancels the jobs of reminders the live release no
+  who is reminded or when (`syncAppReminders`: a release, a rollback, an app archived or moved; the
+  same hooks as the boards' for a space archived, a member added and a time zone changed). An app's
+  roles changed (`access.Checker.OnAppGrantsChanged`) and an account enabled again
+  (`auth.Service.OnMemberEnabled`) can mean thousands of records, so their hooks do no such work in
+  the transaction of the change: they write a request (`app_reminder_resyncs`, one row for the app
+  or for the person in a workspace) and queue the one
+  `app.reminder-resync` job of the server, owned by the account with the lowest id, whoever asked,
+  so a burst of changes in any number of workspaces shares one job and none is refused for want of
+  room. Because the request is written with the change, a change that is rolled back leaves none and
+  one that commits always has it. The job does the same sync in batches of 200 records, each in a
+  transaction of its own that first asks `Holds` (a claim that was replaced writes nothing), asks for
+  access as it is then and moves the request's cursor with it, so a restart goes on where the last
+  batch stopped and a new change of the same app or person starts the walk again; the request goes
+  with the last batch. The batch syncs with the time it runs, as every sync does, so a
+  reminder that is already due when it runs is not sent by it: one that fell due between the
+  commit of a grant or an enable and the batch, a few seconds, is accepted as missed, and a
+  request carries no time of its own to place it later. The job stays when the
+  person who queued it leaves the workspace (the membership trigger spares it, as it does the purge
+  of an account), passes to the next account in the transaction that removes its owner (a trigger on
+  `users`), and is queued again at every start for any request left, whatever state a crash left the
+  job in (`apps.Service.ReconcileReminderResyncs`). A request that fails is kept, with the time before which it is
+  not tried again (`retry_ms`, a minute on the scheduler's clock, so it has one try per minute
+  however much other work keeps the job running), and after five tries is set aside, and the others
+  go on; a run that ends with work left queues itself again, for the earliest time a request is
+  due. The reminders of a person whose access was
+  just given or taken are placed or cancelled when the job runs, a few seconds after the commit;
+  until then the handler's own checks decide, as they do for every reminder. A sync first cancels the jobs of reminders the live release no
   longer declares (`Service.CancelMatching`), so they never hold the slot of their replacements, and
   an app that moves has the space of its unchanged jobs changed in place (`Service.Relocate`, which
   keeps the occurrence: a job that was claimed or awaits a retry is told once). The wall-clock time

@@ -223,6 +223,8 @@ func TestTheCatchUpOfADisabledPersonChangesNothingAndAnEnableStartsItAgain(t *te
 
 	f.fill(f.alice, schedule.MaxPerUser-1)
 	expect(t, f.owner.do(http.MethodPost, member+"enable", nil), http.StatusNoContent)
+	f.wantNoCatchUp(f.alice)
+	f.resync()
 	f.wantNoJob(f.alice, waiting, "due")
 	f.wantCatchUp(f.alice, schedule.StatePending, start.Add(2*reminderCatchUpEvery))
 	f.freeSlots(f.alice, 1)
@@ -291,4 +293,32 @@ func TestAReminderPlacedByTheEndOfAWholeAppSyncStartsNoCatchUp(t *testing.T) {
 	if n := f.jobCount(f.alice, KindReminderCatchUp); n != 0 {
 		t.Fatalf("%d catch-up jobs, want none: the retry at the end of the sync placed the reminder", n)
 	}
+}
+
+func TestAReminderSkippedAtTheLimitDuringAGrantResyncIsPlacedByTheCatchUp(t *testing.T) {
+	f := catchUpFX(t)
+	start := f.clock.now()
+	id := f.insert(f.alice, map[string]any{"title": "rent", "due": "2030-01-05"})
+	f.wantJob(f.alice, id, "due", utc(2030, time.January, 5, 9, 0))
+
+	f.restrict()
+	f.resync()
+	f.wantNoJob(f.alice, id, "due")
+	f.fill(f.alice, schedule.MaxPerUser)
+
+	f.regain()
+	f.resync()
+	f.wantNoJob(f.alice, id, "due")
+	if f.pendingResyncs() != 0 {
+		t.Fatalf("%d re-sync requests left, want the walk finished", f.pendingResyncs())
+	}
+	f.wantCatchUp(f.alice, schedule.StatePending, start.Add(reminderCatchUpEvery))
+	if n := f.count(`SELECT count(*) FROM app_reminder_catch_ups WHERE user_id = ?`, f.alice.id); n != 1 {
+		t.Fatalf("%d waits recorded by the re-sync, want 1", n)
+	}
+
+	f.freeSlots(f.alice, 1)
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantJob(f.alice, id, "due", utc(2030, time.January, 5, 9, 0))
+	f.wantNoCatchUp(f.alice)
 }

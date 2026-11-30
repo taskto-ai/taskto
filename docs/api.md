@@ -395,6 +395,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `too_many_integrations` | 409 | The workspace has `max` integrations. |
 | `integration_in_use` | 409 | Something still names the integration (an approval of an app): disable it instead. |
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
+| `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
+| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -3800,7 +3802,8 @@ A person has at most 1,000 jobs waiting or running. A sync of a whole app first 
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
 starts to. A reminder that still finds the person at the limit is not left alone: the sync records
-that the person's app waits and starts a catch-up job for that person and workspace (one at most,
+that the person's app waits (in a foreground sync as well as in each batch of the job that works off
+a grant change's or an account enable's re-sync) and starts a catch-up job for that person and workspace (one at most,
 with a pool of its own, so being at the limit never keeps it from starting), which every 15 minutes
 syncs the records of each waiting app again, with every check a sync makes (their access to each
 record, a disabled account, the live release), so a reminder is placed once a slot is free, with no
