@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { App, AppDraft, IntegrationStatus, Space } from '../api'
 import { setPreferences } from '../i18n'
@@ -794,12 +794,19 @@ test('a request that waits is read again when the person comes back, and not oth
   await screen.findByText(/Waiting for an admin/)
   const reads = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/x/integrations').length
   expect(reads()).toBe(1)
-  window.dispatchEvent(new Event('focus'))
+  await act(async () => {})
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'))
+  })
   await waitFor(() => expect(reads()).toBe(2))
   cleanup()
   const other = fakeFetch({ 'GET /api/x/integrations': status(slot()) })
   panel(appOf())
   await screen.findByText('Not asked for yet')
-  window.dispatchEvent(new Event('focus'))
+  await act(async () => {})
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'))
+  })
+  await act(async () => {})
   expect(other.filter((c) => c.path === '/api/x/integrations')).toHaveLength(1)
 })
