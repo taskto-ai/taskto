@@ -7,58 +7,18 @@ import {
   besideAt,
   findTabByPath,
   focusedTab,
-  isGroup,
+  gridOf,
+  groupsOf,
   type Layout,
-  type LayoutNode,
   navigateTab,
   openBeside,
   tabCount,
 } from './layout'
 import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler } from './open'
-import { type ChangeFn, Pane, type Titles } from './Pane'
+import { Pane, type Titles } from './Pane'
 import { useDesk } from './useDesk'
 import './desk.css'
-
-type Context = {
-  me: Me
-  workspace: Workspace
-  focus: string
-  closable: boolean
-  titles: Titles
-  setTitle: (tab: string, path: string, title: string) => void
-  change: ChangeFn
-  failed: ReactNode
-}
-
-const keyOf = (n: LayoutNode): string => (isGroup(n) ? n.group : keyOf(n.children[0]))
-
-function NodeView({ node, ctx }: { node: LayoutNode; ctx: Context }) {
-  if (isGroup(node)) {
-    return (
-      <Pane
-        group={node}
-        me={ctx.me}
-        workspace={ctx.workspace}
-        focused={ctx.focus === node.group}
-        closable={ctx.closable}
-        titles={ctx.titles}
-        setTitle={ctx.setTitle}
-        change={ctx.change}
-        failed={ctx.failed}
-      />
-    )
-  }
-  return (
-    <div className="desk-split" data-axis={node.split}>
-      {node.children.map((child, i) => (
-        <div key={keyOf(child)} className="desk-cell" style={{ flexGrow: node.sizes[i] }}>
-          <NodeView node={child} ctx={ctx} />
-        </div>
-      ))}
-    </div>
-  )
-}
 
 export function Desk({
   me,
@@ -143,16 +103,6 @@ export function Desk({
 
   if (!ready) return <Loading />
   if (!layout.root) return null
-  const ctx: Context = {
-    me,
-    workspace,
-    focus: layout.focus,
-    closable: tabCount(layout) > 1,
-    titles,
-    setTitle,
-    change,
-    failed,
-  }
   if (narrow) {
     return (
       <NarrowDesk
@@ -167,5 +117,40 @@ export function Desk({
       />
     )
   }
-  return <NodeView node={layout.root} ctx={ctx} />
+  const grid = gridOf(layout)
+  const closable = tabCount(layout) > 1
+  return (
+    <div
+      className="desk-grid"
+      style={{
+        gridTemplateColumns: grid.columns.map((n) => `minmax(min-content, ${n}fr)`).join(' '),
+        gridTemplateRows: grid.rows.map((n) => `minmax(0, ${n}fr)`).join(' '),
+      }}
+    >
+      {groupsOf(layout).map((group) => {
+        const { column, row } = grid.cells[group.group]
+        return (
+          <div
+            key={group.group}
+            className="desk-cell"
+            data-after-x={column[0] > 1}
+            data-after-y={row[0] > 1}
+            style={{ gridColumn: `${column[0]} / ${column[1]}`, gridRow: `${row[0]} / ${row[1]}` }}
+          >
+            <Pane
+              group={group}
+              me={me}
+              workspace={workspace}
+              focused={layout.focus === group.group}
+              closable={closable}
+              titles={titles}
+              setTitle={setTitle}
+              change={change}
+              failed={failed}
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
 }

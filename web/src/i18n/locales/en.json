@@ -1339,6 +1339,11 @@
     "home_order_invalid": "That order isn’t made of your own items.",
     "home_defaults_shared": "Defaults are only for the apps of shared spaces.",
     "desk_changed": "Someone changed this desk meanwhile: reload and try again.",
+    "desk_name_invalid": "A desk’s name needs 1 to {max} characters and no line breaks.",
+    "desk_name_taken": "You already have a desk with that name.",
+    "desk_limit": "You can have at most {max} named desks.",
+    "desk_main": "The main desk can’t be renamed or deleted.",
+    "desk_order_invalid": "That order isn’t made of your own desks. Reload and try again.",
     "desk_invalid": "This desk layout can’t be saved: {reason}.",
     "desk_invalid_reason": {
       "active": "a group’s active tab isn’t one of its tabs",
@@ -2698,7 +2703,8 @@
     "closeTab": "Close {title}",
     "newTab": "New tab",
     "resize": "Resize panes",
-    "split": "Split to the side",
+    "splitSide": "Split to the side",
+    "splitBelow": "Split below",
     "openBeside": "Open beside",
     "saveFailed": "Your desk layout could not be saved.",
     "loadFailed": "Your saved desk could not be loaded."

@@ -635,7 +635,7 @@ On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/
 panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
 one page at a time (see "Phone and tablet" below); a screen that crosses the breakpoint asks every
 page's leave guard before the shell changes between the two, and keeps what it shows while a page
-holds unsaved work. The layout is the person's own, saved per workspace through
+holds unsaved work; the change is made, without asking again, as soon as no page holds any. The layout is the person's own, saved per workspace through
 the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
 
 - **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow
@@ -656,8 +656,11 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   address, so Back walks addresses, not focus; focus that lands in a dialog of a pane, such as a
   guard's own question, is not a focus of the pane. A page in the focused pane navigates through the
   router, so the leave guards ask; a page in another pane asks its own place's guard first, and so
-  does closing a tab; replacing a pane's active page (another tab, a new tab) asks that page's guard,
-  and splitting or closing a whole pane, which remounts the pages around it, asks every place's.
+  does closing a tab, and closing a whole pane asks only the page it closes; replacing a pane's
+  active page (another tab, a new tab) asks that page's guard. Splitting, to the side or below, asks
+  nobody: the panes are drawn from one flat list keyed by the pane's id, each placed by its
+  rectangle (`placements`, from the sizes of the splits above it) and not inside a wrapper per
+  split, so a split or a collapse never remounts a page that stays and a draft in it is kept.
   Only the active tab of each pane is mounted.
 - **Saving.** `useDesk` draws no page until the desk has arrived (or failed to, when the address is
   shown as one pane), so no page of the desk is ever replaced by the saved layout. It saves 800 ms
@@ -668,14 +671,18 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   `keepalive` request, one version ahead of one still in flight; if that reaches the server first
   and is refused, it is sent again after the other. A refused save is said and sent again with the
   next change, never in a loop. When another browser saved first, its version is kept, and its
-  layout is adopted only after every page's guard agrees; nothing is sent over it until then
-  (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
+  layout is adopted only after every page's guard agrees, or, if a page kept its work, as soon as
+  no page holds any (`whenNoGuards` in the router), without asking again; nothing is sent over it
+  until then (the desk keeps what it shows, and saves again once its layout was adopted); a layout that is
   empty is adopted as one pane. Every reply is for the workspace and session its request was made
   in and is ignored after either changed, except that closing the desk of a workspace (a switch)
   sends its last change to that workspace and nothing to the new one.
-- **Room.** A pane is never narrower than its strip needs (its two buttons and one tab, 44 px each
-  on a touch screen), by the strip wrapping its buttons below the tabs and the panes' contents not
-  widening their column; six panes fit the narrowest wide screen.
+- **Room.** A pane is never narrower than its strip needs (one tab with its close button, 44 px each
+  on a touch screen, and the strip's padding: the cell's `min-inline-size`), by the strip wrapping
+  its three buttons below the tabs and the panes' contents not widening their column. The panes sit
+  in one CSS grid (`gridOf`: its tracks are the edges of every split, the columns
+  `minmax(min-content, <share>fr)`), which keeps a pane's room as nested splits did; six panes fit
+  the narrowest wide screen.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
   pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").

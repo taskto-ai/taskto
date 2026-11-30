@@ -7,6 +7,7 @@ import {
   focusedTab,
   focusGroup,
   type GroupNode,
+  gridOf,
   groupsOf,
   isGroup,
   type Layout,
@@ -19,6 +20,7 @@ import {
   openBeside,
   openTab,
   readLayout,
+  type SplitNode,
   single,
   splitGroup,
   storable,
@@ -316,4 +318,52 @@ test('a path that another tab of the source pane has does not switch the source 
   const { layout } = beside(l, 'ga', 'boards')
   expect(groupsOf(layout)[0].active).toBe('ta')
   expect(paths(layout)[1]).toEqual([p('apps'), p('boards')])
+})
+
+test('splitting below puts the new pane under the one split, and a split of another axis wraps only that pane', () => {
+  const start = desk(row([0.5, 0.5], group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])), 'ga')
+  const below = splitGroup(start, 'ga', p('boards'), 'column').layout
+  const root = below.root as SplitNode
+  const first = root.children[0] as SplitNode
+  expect(root.split).toBe('row')
+  expect(first.split).toBe('column')
+  expect(first.children.map((c) => (c as GroupNode).group)[0]).toBe('ga')
+  expect(first.sizes).toEqual([0.5, 0.5])
+  expect(root.children[1]).toBe(start.root && (start.root as SplitNode).children[1])
+  expect(below.focus).toBe((first.children[1] as GroupNode).group)
+  const again = splitGroup(below, below.focus, p('apps'), 'column').layout
+  expect(((again.root as SplitNode).children[0] as SplitNode).children).toHaveLength(3)
+})
+
+test('the grid gives each pane the tracks between the edges of the splits around it', () => {
+  const column: LayoutNode = {
+    split: 'column',
+    sizes: [0.25, 0.75],
+    children: [group('gb', ['tb', 'home']), group('gc', ['tc', 'home'])],
+  }
+  const grid = gridOf(desk(row([0.4, 0.6], group('ga', ['ta', 'home']), column), 'ga'))
+  expect(grid.columns).toEqual([4000, 6000])
+  expect(grid.rows).toEqual([2500, 7500])
+  expect(grid.cells.ga).toEqual({ column: [1, 2], row: [1, 3] })
+  expect(grid.cells.gb).toEqual({ column: [2, 3], row: [1, 2] })
+  expect(grid.cells.gc).toEqual({ column: [2, 3], row: [2, 3] })
+})
+
+test('panes of splits that do not line up share a grid that spans both', () => {
+  const left: LayoutNode = {
+    split: 'column',
+    sizes: [0.5, 0.5],
+    children: [group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])],
+  }
+  const right: LayoutNode = {
+    split: 'column',
+    sizes: [0.25, 0.75],
+    children: [group('gc', ['tc', 'home']), group('gd', ['td', 'home'])],
+  }
+  const grid = gridOf(desk(row([0.5, 0.5], left, right), 'ga'))
+  expect(grid.rows).toEqual([2500, 2500, 5000])
+  expect(grid.cells.ga.row).toEqual([1, 3])
+  expect(grid.cells.gb.row).toEqual([3, 4])
+  expect(grid.cells.gc.row).toEqual([1, 2])
+  expect(grid.cells.gd.row).toEqual([2, 4])
 })
