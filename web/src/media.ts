@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useContext, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { type RefObject, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { PlaceContext } from './router'
 
 export const NARROW = '(max-width: 37.5rem)'
@@ -29,12 +29,13 @@ export function useMediaQuery(query: string): boolean {
   )
 }
 
-function useContainerNarrow(ref: RefObject<Element | null>, on: boolean): boolean {
+function useContainerNarrow(ref: RefObject<Element | null>, on: boolean, pane: string): boolean {
   const [narrow, setNarrow] = useState(false)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const el = ref.current
     if (!on || !el) return
-    const root = el.closest(PLACE_ROOT) ?? el
+    const marked = pane === '' ? null : el.closest(`[data-pane="${pane}"]`)
+    const root = marked ?? el.closest(PLACE_ROOT) ?? el
     const measure = (width: number) => setNarrow(width > 0 && width <= NARROW_WIDTH)
     measure(root.getBoundingClientRect().width)
     if (typeof ResizeObserver === 'undefined') return
@@ -44,13 +45,14 @@ function useContainerNarrow(ref: RefObject<Element | null>, on: boolean): boolea
     })
     observer.observe(root)
     return () => observer.disconnect()
-  }, [ref, on])
+  }, [ref, on, pane])
   return narrow
 }
 
 export function usePageNarrow(ref: RefObject<Element | null>): boolean {
-  const inPlace = useContext(PlaceContext) !== null
+  const place = useContext(PlaceContext)
+  const inPlace = place !== null
   const viewport = useMediaQuery(NARROW)
-  const container = useContainerNarrow(ref, inPlace)
+  const container = useContainerNarrow(ref, inPlace, place?.pane ?? '')
   return inPlace ? container : viewport
 }

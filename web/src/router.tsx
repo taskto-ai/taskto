@@ -33,6 +33,7 @@ export type Place = {
   path: string
   navigate: (path: string, opts?: { replace?: boolean }) => void
   setTitle: (title: string | null) => void
+  pane?: string
 }
 
 export const PlaceContext = createContext<Place | null>(null)
@@ -234,16 +235,21 @@ function askEach(places: (string | null)[], go: () => void) {
   next(places)
 }
 
-export function beforeLeaving(go: () => void, closing?: () => (string | null)[]) {
+export function beforeLeaving(go: () => void, closing?: () => (string | null)[], keeping?: () => (string | null)[]) {
   const asked = new Set(askers.keys())
   if (!closing) return askEach([...asked], go)
+  const kept = new Set(keeping?.() ?? [])
+  for (const id of kept) asked.add(id)
   const settle = () => {
     const more = closing().filter((place) => !asked.has(place))
     if (more.length === 0) return go()
     for (const place of more) asked.add(place)
     askEach(more, settle)
   }
-  askEach([...asked], settle)
+  askEach(
+    [...askers.keys()].filter((id) => !kept.has(id)),
+    settle,
+  )
 }
 
 export function askPlace(id: string | null, go: () => void) {
