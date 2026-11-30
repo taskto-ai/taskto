@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo } from 'react'
 import type { Card, Space } from '../api'
+import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
 import { useBeforeLeave } from '../router'
 import { Button } from '../ui/Button'
@@ -105,19 +106,23 @@ export function CardView({
         className="ui-board-drawer"
         title={card?.title ?? t('boards.card')}
         headerActions={
-          canWrite &&
           card && (
-            <MoreMenu label={t('boards.cardActions')}>
-              {card.column === 'archived' ? (
-                <MenuItem icon="archive" disabled={held} onSelect={() => change(post('restore'))}>
-                  {t('boards.restore')}
-                </MenuItem>
-              ) : (
-                <MenuItem icon="archive" disabled={held} onSelect={() => change(post('archive'))}>
-                  {t('boards.archive')}
-                </MenuItem>
+            <>
+              <OpenBesideButton />
+              {canWrite && (
+                <MoreMenu label={t('boards.cardActions')}>
+                  {card.column === 'archived' ? (
+                    <MenuItem icon="archive" disabled={held} onSelect={() => change(post('restore'))}>
+                      {t('boards.restore')}
+                    </MenuItem>
+                  ) : (
+                    <MenuItem icon="archive" disabled={held} onSelect={() => change(post('archive'))}>
+                      {t('boards.archive')}
+                    </MenuItem>
+                  )}
+                </MoreMenu>
               )}
-            </MoreMenu>
+            </>
           )
         }
         footer={canWrite && card && <Composer url={`${url}/comments`} people={people.data} onAdded={addComment} />}

@@ -2805,6 +2805,7 @@
     "resize": "Redimensionar painéis",
     "splitSide": "Dividir ao lado",
     "splitBelow": "Dividir abaixo",
+    "openBeside": "Abrir ao lado",
     "saveFailed": "Não foi possível salvar o layout da sua mesa.",
     "tabMenu": "Ações de {title}",
     "moveNext": "Mover para o próximo painel",

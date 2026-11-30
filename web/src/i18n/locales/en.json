@@ -2784,6 +2784,7 @@
     "resize": "Resize panes",
     "splitSide": "Split to the side",
     "splitBelow": "Split below",
+    "openBeside": "Open beside",
     "saveFailed": "Your desk layout could not be saved.",
     "tabMenu": "Actions for {title}",
     "moveNext": "Move to the next pane",

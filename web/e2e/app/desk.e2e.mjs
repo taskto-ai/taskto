@@ -210,6 +210,48 @@ scenario('closing a tab from the keyboard leaves the focus on a tab, not on the 
   await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab')
 })
 
+scenario(
+  'Shift+click and the Open beside button open a page in another pane and leave the page they came from',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const written = await context.request.fetch(`/api/workspaces/1/spaces/${space.id}/docs/beside.md`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      data: Buffer.from('# Beside\n'),
+    })
+    assert.ok(written.ok())
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    const panes = () => page.locator('.desk-pane').count()
+
+    await nav.getByRole('link', { name: 'Boards', exact: true }).click({ modifiers: ['Shift'] })
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    await page.waitForFunction(() => location.pathname.startsWith('/w/1/boards'))
+    assert.equal(await page.locator('.desk-pane[data-focused="true"]').count(), 1)
+    assert.equal(await page.locator('.desk-pane').nth(1).getAttribute('data-focused'), 'true')
+    assert.equal(await tabNames(page).then((t) => t[0]), 'Home')
+
+    await page.goto(`/w/1/knowledge/${encodeURIComponent(`${space.id}:beside.md`)}`)
+    await page.getByRole('button', { name: 'Open beside' }).waitFor()
+    const before = await panes()
+    const tabsBefore = (await tabNames(page)).length
+    await page.getByRole('button', { name: 'Open beside' }).click()
+    await page.waitForFunction((n) => document.querySelectorAll('.desk-pane').length > n, before)
+    await page.waitForFunction((n) => document.querySelectorAll('[role=tab]').length === n + 1, tabsBefore)
+    assert.ok(new URL(page.url()).pathname.includes('beside.md'))
+
+    await page.setViewportSize({ width: 820, height: 1000 })
+    await page.getByRole('main').getByRole('heading', { level: 1 }).first().waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tablist]').length === 0)
+    assert.equal(await page.getByRole('button', { name: 'Open beside' }).count(), 0)
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
+
 const desk = '/api/workspaces/1/desks/main'
 const at = (name) => `/w/1/${name}`
 const group = (id, active, tabs) => ({
