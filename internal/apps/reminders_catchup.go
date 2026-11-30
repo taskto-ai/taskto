@@ -3,74 +3,95 @@ package apps
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"slices"
+	"log/slog"
 
 	"taskto.ai/taskto/internal/schedule"
 )
 
 var errCatchUpEnded = errors.New("the catch-up no longer holds its claim or its person is disabled")
 
-type catchUpProgress struct {
-	Workspace int64 `json:"workspace,omitempty"`
-	App       int64 `json:"app,omitempty"`
-	Skipped   bool  `json:"skipped,omitempty"`
+type catchUpWait struct {
+	workspace, app int64
 }
 
 func (s *Service) catchUpReminders(ctx context.Context, job schedule.Job) error {
-	var progress catchUpProgress
-	if json.Unmarshal(job.Payload, &progress) != nil {
-		progress = catchUpProgress{}
-	}
-	workspaces, err := s.catchUpWorkspaces(ctx, job)
-	if err != nil {
-		return err
-	}
-	for _, workspaceID := range workspaces {
-		if workspaceID < progress.Workspace {
-			continue
-		}
-		if workspaceID > progress.Workspace {
-			progress = catchUpProgress{Workspace: workspaceID}
-		}
-		apps, err := scanIDs(ctx, s.db, workspaceMemberApps, workspaceID, job.UserID)
+	tried := map[catchUpWait]bool{}
+	for {
+		more, err := s.catchUpNext(ctx, job, tried)
 		if err != nil {
-			return err
-		}
-		for _, id := range apps {
-			if id > progress.App {
-				if err := s.catchUpApp(ctx, job, &progress, id); err != nil {
-					return endedCatchUp(err)
-				}
-			}
-		}
-		if err := s.write(ctx, func(tx *sql.Tx) error {
-			if err := s.holdCatchUp(ctx, tx, job); err != nil || progress.Skipped {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `DELETE FROM app_reminder_catch_ups WHERE user_id = ? AND workspace_id = ?`, job.UserID, workspaceID)
-			return err
-		}); err != nil {
 			return endedCatchUp(err)
+		}
+		if !more {
+			break
 		}
 	}
 	return endedCatchUp(s.write(ctx, func(tx *sql.Tx) error {
 		if err := s.holdCatchUp(ctx, tx, job); err != nil {
 			return err
 		}
-		for _, workspaceID := range workspaces {
-			var waiting bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_reminder_catch_ups WHERE user_id = ? AND workspace_id = ?)`,
-				job.UserID, workspaceID).Scan(&waiting); err != nil {
-				return err
-			}
-			if waiting {
-				return s.armCatchUp(ctx, tx, job.UserID, job.WorkspaceID)
+		var waiting bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_reminder_catch_ups WHERE user_id = ?)`, job.UserID).Scan(&waiting); err != nil || !waiting {
+			return err
+		}
+		return s.armCatchUp(ctx, tx, job.UserID, job.WorkspaceID)
+	}))
+}
+
+func (s *Service) catchUpNext(ctx context.Context, job schedule.Job, tried map[catchUpWait]bool) (bool, error) {
+	var wait catchUpWait
+	var found bool
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		wait, found = catchUpWait{}, false
+		if err := s.holdCatchUp(ctx, tx, job); err != nil {
+			return err
+		}
+		waits, err := s.catchUpWaits(ctx, tx, job)
+		if err != nil {
+			return err
+		}
+		for _, w := range waits {
+			if !tried[w] {
+				wait, found = w, true
+				break
 			}
 		}
-		return nil
-	}))
+		if !found {
+			return nil
+		}
+		tried[wait] = true
+		sc, err := s.syncAppRows(ctx, tx, wait.app, job.UserID)
+		if err != nil || sc != nil && len(sc.skipped) > 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM app_reminder_catch_ups WHERE user_id = ? AND workspace_id = ? AND app_id = ?`,
+			job.UserID, wait.workspace, wait.app)
+		return err
+	})
+	if err != nil && found && wait.workspace != job.WorkspaceID && !errors.Is(err, errCatchUpEnded) && ctx.Err() == nil {
+		slog.Warn("apps: a catch-up could not serve another workspace's wait", "user", job.UserID, "workspace", wait.workspace, "app", wait.app, "err", err)
+		return true, nil
+	}
+	return found && err == nil, err
+}
+
+func (s *Service) catchUpWaits(ctx context.Context, tx *sql.Tx, job schedule.Job) ([]catchUpWait, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT workspace_id, app_id FROM app_reminder_catch_ups WHERE user_id = ?
+		ORDER BY workspace_id <> ?, workspace_id, app_id`, job.UserID, job.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	var waits []catchUpWait
+	for rows.Next() {
+		var w catchUpWait
+		if err := rows.Scan(&w.workspace, &w.app); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		waits = append(waits, w)
+	}
+	return waits, errors.Join(rows.Err(), rows.Close())
 }
 
 func endedCatchUp(err error) error {
@@ -96,51 +117,4 @@ func (s *Service) holdCatchUp(ctx context.Context, tx *sql.Tx, job schedule.Job)
 		return errCatchUpEnded
 	}
 	return nil
-}
-
-func (s *Service) catchUpApp(ctx context.Context, job schedule.Job, progress *catchUpProgress, appID int64) error {
-	next := *progress
-	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.holdCatchUp(ctx, tx, job); err != nil {
-			return err
-		}
-		sc, err := s.syncAppRows(ctx, tx, appID, job.UserID)
-		if err != nil {
-			return err
-		}
-		next.App = appID
-		next.Skipped = next.Skipped || sc != nil && len(sc.skipped) > 0
-		payload, err := json.Marshal(next)
-		if err != nil {
-			return err
-		}
-		return s.sched.Checkpoint(ctx, tx, job, payload)
-	})
-	if err == nil {
-		*progress = next
-	}
-	return err
-}
-
-func (s *Service) catchUpWorkspaces(ctx context.Context, job schedule.Job) ([]int64, error) {
-	waiting, err := scanIDs(ctx, s.db, `SELECT workspace_id FROM app_reminder_catch_ups WHERE user_id = ? ORDER BY workspace_id`, job.UserID)
-	if err != nil {
-		return nil, err
-	}
-	workspaces := []int64{job.WorkspaceID}
-	for _, id := range waiting {
-		if id == job.WorkspaceID {
-			continue
-		}
-		switch other, err := s.sched.Find(ctx, s.db, job.UserID, KindReminderCatchUp, reminderCatchUpKey(id)); {
-		case errors.Is(err, schedule.ErrNotFound):
-		case err != nil:
-			return nil, err
-		case other.State == schedule.StatePending || other.State == schedule.StateRunning:
-			continue
-		}
-		workspaces = append(workspaces, id)
-	}
-	slices.Sort(workspaces)
-	return workspaces, nil
 }

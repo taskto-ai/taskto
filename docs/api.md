@@ -3644,21 +3644,26 @@ moves itself). A reminder is made once for each time, however often the job is t
 A person has at most 1,000 jobs waiting or running. A sync of a whole app first cancels the jobs of
 records that stopped qualifying and places new ones as it goes, and it tries again at the end the
 records it had no slot for, so a reminder that stops qualifying never holds the slot of one that
-starts to. A reminder that still finds the person at the limit is not left alone: the sync starts
-a catch-up job for that person and workspace (one at most, with a pool of its own, so being at the
-limit never keeps it from starting), which every 15 minutes syncs the person's records in that
-workspace again, with every check a sync makes (their access to each record, a disabled account,
-the live release), so a reminder is placed once a slot is free, with no change to its record, and
-never twice. The catch-up stops when nothing is waiting any more, and a reminder whose time has
-passed by then is not sent late. Each app is synced in a transaction of its own, which also saves
-how far the walk got, so a try that fails or runs out of time starts again after the last app it
-finished, and a catch-up whose claim was taken over (a newer one replaced it) writes nothing.
-A catch-up of a disabled account does nothing, however late the account was disabled (it checks
-again in every transaction, so it never cancels or places a reminder of a disabled account), and
-enabling the account starts it again if reminders still wait. The wait is kept for each person and
-workspace apart from the job: when the person's server jobs are all taken and the job can't be
-queued, the wait is not lost, because any catch-up job of the same person also serves the
-workspaces that wait without one of their own, until nothing waits. When a person reads a
+starts to. A reminder that still finds the person at the limit is not left alone: the sync records
+that the person's app waits and starts a catch-up job for that person and workspace (one at most,
+with a pool of its own, so being at the limit never keeps it from starting), which every 15 minutes
+syncs the records of each waiting app again, with every check a sync makes (their access to each
+record, a disabled account, the live release), so a reminder is placed once a slot is free, with no
+change to its record, and never twice. The catch-up stops when nothing is waiting any more, and a
+reminder whose time has passed by then is not sent late. What waits is kept for each person,
+workspace and app, apart from the job, and that is all a catch-up knows of what is owed: every
+pass reads it again inside the transaction of each app, syncs that app and removes its wait in the
+same transaction only if nothing of it still waits, so a try that fails or runs out of time
+starts again where the waits are, and a wait recorded while a pass runs is never removed by it. A
+catch-up whose claim was taken over (a newer one replaced it) writes nothing. A catch-up serves
+its own workspace's waits first and then those of the person's other workspaces, because the
+person's server jobs can all be taken and the job of a workspace can't be queued; a failure in
+another workspace's wait is logged and never ends the run, so one workspace can't use up the
+others' tries, and a wait that is recorded while the jobs are all taken re-arms the running catch-up,
+so it is read again after the run settles. A catch-up of a disabled account does nothing, however
+late the account was disabled (it checks again in every transaction, so it never cancels or places
+a reminder of a disabled account), and enabling the account starts it again if reminders still
+wait. When a person reads a
 reminder, its text is read from the app's current space, wherever the app has moved to, and is shown
 only if the record still has a valid date and the creator may still read the app there.
 

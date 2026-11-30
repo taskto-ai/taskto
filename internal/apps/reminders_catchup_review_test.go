@@ -16,6 +16,11 @@ const kindTestFiller schedule.Kind = "test.server-filler"
 
 func newHookedCatchUpFX(t *testing.T, before func(*remindFX, schedule.Job)) *remindFX {
 	t.Helper()
+	return newAroundCatchUpFX(t, before, nil)
+}
+
+func newAroundCatchUpFX(t *testing.T, before, after func(*remindFX, schedule.Job)) *remindFX {
+	t.Helper()
 	w := newWorld(t)
 	clock := &remindClock{t: utc(2030, time.January, 2, 9, 0)}
 	sch := schedule.New(w.e.db, w.e.s.access, schedule.Options{Clock: clock.now})
@@ -27,7 +32,11 @@ func newHookedCatchUpFX(t *testing.T, before func(*remindFX, schedule.Job)) *rem
 		if before != nil {
 			before(f, job)
 		}
-		return w.e.s.catchUpReminders(ctx, job)
+		err := w.e.s.catchUpReminders(ctx, job)
+		if after != nil {
+			after(f, job)
+		}
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -117,34 +126,88 @@ func (f *remindFX) dueRow(title string, day int) map[string]any {
 	return map[string]any{"title": title, "due": fmt.Sprintf("2030-01-%02d", day)}
 }
 
-func TestACatchUpRetriedAfterAFailureResumesAfterTheLastAppItFinished(t *testing.T) {
+func (f *remindFX) poisonWaitOf(a catchUpApp) {
+	f.e.t.Helper()
+	f.sql(fmt.Sprintf(`CREATE TRIGGER poison BEFORE DELETE ON app_reminder_catch_ups WHEN OLD.app_id = %d
+		BEGIN SELECT RAISE(ABORT, 'the wait of this app does not commit'); END`, a.app.ID))
+}
+
+func (f *remindFX) topUp(u *user) {
+	f.e.t.Helper()
+	for i := 0; ; i++ {
+		_, err := f.sch.Schedule(context.Background(), f.e.db, schedule.Job{
+			Kind: KindRecordReminder, UserID: u.id, WorkspaceID: f.ws, SpaceID: f.shared.ID,
+			DedupeKey: fmt.Sprintf("top-%d", i), Payload: []byte(`{"app":0,"row":0,"name":"x"}`), RunAt: utc(2031, time.January, 5, 9, 0),
+		})
+		if errors.Is(err, schedule.ErrTooMany) {
+			return
+		}
+		if err != nil {
+			f.e.t.Fatal(err)
+		}
+	}
+}
+
+func TestACatchUpRetriedAfterAFailureKeepsWhatItFinishedAndWalksNoAppAgain(t *testing.T) {
 	f := newHookedCatchUpFX(t, nil)
 	start := f.clock.now()
 	first := catchUpApp{space: f.shared, app: f.app}
 	second := f.addApp(f.alice, f.shared)
 	f.fill(f.alice, schedule.MaxPerUser)
 	a1 := f.insertIn(f.alice, first, f.dueRow("a1", 5))
-	a2 := f.insertIn(f.alice, first, f.dueRow("a2", 6))
 	b1 := f.insertIn(f.alice, second, f.dueRow("b1", 7))
-	f.sql(fmt.Sprintf(`CREATE TRIGGER poison BEFORE UPDATE OF payload ON scheduled_jobs WHEN json_extract(NEW.payload, '$.app') = %d
-		BEGIN SELECT RAISE(ABORT, 'the second app does not commit'); END`, second.app.ID))
-	f.freeSlots(f.alice, 1)
+	f.poisonWaitOf(second)
+	f.freeSlots(f.alice, 2)
 
 	f.run(start.Add(reminderCatchUpEvery))
 	f.wantPlaced(f.alice, first, a1, true)
-	f.wantPlaced(f.alice, first, a2, false)
 	f.wantPlaced(f.alice, second, b1, false)
+	if f.waits(f.alice) != 1 {
+		t.Fatalf("%d waits, want only the one of the app whose transaction did not commit", f.waits(f.alice))
+	}
+	placed, _ := f.jobIn(f.alice, first, a1)
 
 	f.sql(`DROP TRIGGER poison`)
-	f.freeSlots(f.alice, 2)
 	f.run(start.Add(reminderCatchUpEvery + time.Minute))
 	f.wantPlaced(f.alice, second, b1, true)
-	f.wantPlaced(f.alice, first, a2, false)
-	if f.waits(f.alice) != 1 {
-		t.Fatalf("%d waits, want the one of the app that was not walked again", f.waits(f.alice))
+	if again, _ := f.jobIn(f.alice, first, a1); again.ID != placed.ID || again.Revision != placed.Revision {
+		t.Fatalf("the finished app was walked again: before %+v, after %+v", placed, again)
 	}
-	if j, ok := f.catchUpIn(f.alice, f.ws); !ok || j.State != schedule.StatePending {
-		t.Fatalf("catch-up = %+v (found %v), want it waiting again for the skipped record", j, ok)
+	if f.waits(f.alice) != 0 {
+		t.Fatalf("%d waits left, want none", f.waits(f.alice))
+	}
+}
+
+func TestARetryNeverForgetsAWaitCreatedInAnAppItHadAlreadyFinished(t *testing.T) {
+	f := newHookedCatchUpFX(t, nil)
+	start := f.clock.now()
+	first := catchUpApp{space: f.shared, app: f.app}
+	second := f.addApp(f.alice, f.shared)
+	f.fill(f.alice, schedule.MaxPerUser)
+	a1 := f.insertIn(f.alice, first, f.dueRow("a1", 5))
+	b1 := f.insertIn(f.alice, second, f.dueRow("b1", 6))
+	f.poisonWaitOf(second)
+	f.freeSlots(f.alice, 2)
+
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantPlaced(f.alice, first, a1, true)
+	f.wantPlaced(f.alice, second, b1, false)
+
+	f.topUp(f.alice)
+	a2 := f.insertIn(f.alice, first, f.dueRow("a2", 8))
+	f.wantPlaced(f.alice, first, a2, false)
+	if f.waits(f.alice) != 2 {
+		t.Fatalf("%d waits, want one for each app", f.waits(f.alice))
+	}
+
+	f.sql(`DROP TRIGGER poison`)
+	f.freeSlots(f.alice, 3)
+	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key GLOB 'top-*'`, f.alice.id, string(KindRecordReminder))
+	f.run(start.Add(reminderCatchUpEvery + time.Minute))
+	f.wantPlaced(f.alice, first, a2, true)
+	f.wantPlaced(f.alice, second, b1, true)
+	if f.waits(f.alice) != 0 {
+		t.Fatalf("%d waits left, want none", f.waits(f.alice))
 	}
 }
 
@@ -252,4 +315,122 @@ func TestAWaitThatCouldNotQueueItsCatchUpIsServedByAnotherCatchUpOfThePerson(t *
 	if f.waits(f.alice) != 0 {
 		t.Fatalf("%d waits left, want none", f.waits(f.alice))
 	}
+}
+
+func TestAWaitRecordedWhileACatchUpRunsIsServedByThatRun(t *testing.T) {
+	f := newHookedCatchUpFX(t, nil)
+	start := f.clock.now()
+	here := catchUpApp{space: f.shared, app: f.app}
+	there := f.inSecondWorkspace(f.alice)
+	f.fill(f.alice, schedule.MaxPerUser)
+	a := f.insertIn(f.alice, here, f.dueRow("here", 5))
+	b := f.insertIn(f.alice, there, f.dueRow("there", 6))
+	f.sql(`DELETE FROM app_reminder_catch_ups WHERE app_id = ?`, there.app.ID)
+	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, f.alice.id, string(KindReminderCatchUp), reminderCatchUpKey(f.other))
+	f.sql(fmt.Sprintf(`CREATE TRIGGER late AFTER DELETE ON app_reminder_catch_ups WHEN OLD.app_id = %d
+		BEGIN INSERT INTO app_reminder_catch_ups (user_id, workspace_id, app_id) VALUES (%d, %d, %d); END`,
+		here.app.ID, f.alice.id, f.other, there.app.ID))
+
+	f.freeSlots(f.alice, 2)
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantPlaced(f.alice, here, a, true)
+	f.wantPlaced(f.alice, there, b, true)
+	if f.waits(f.alice) != 0 {
+		t.Fatalf("%d waits left, want none", f.waits(f.alice))
+	}
+}
+
+func TestAWaitRecordedAfterTheCatchUpsLastCheckAndBeforeItSettlesIsStillServed(t *testing.T) {
+	var there catchUpApp
+	var b int64
+	late := false
+	f := newAroundCatchUpFX(t, nil, func(f *remindFX, _ schedule.Job) {
+		if late {
+			return
+		}
+		late = true
+		b = f.insertIn(f.alice, there, f.dueRow("there", 6))
+	})
+	start := f.clock.now()
+	here := catchUpApp{space: f.shared, app: f.app}
+	there = f.inSecondWorkspace(f.alice)
+	f.fill(f.alice, schedule.MaxPerUser)
+	f.insertIn(f.alice, here, f.dueRow("here", 5))
+	for i := range schedule.MaxServerPerUser - 1 {
+		if _, err := f.sch.Schedule(context.Background(), f.e.db, schedule.Job{
+			Kind: kindTestFiller, UserID: f.alice.id, WorkspaceID: f.ws, DedupeKey: fmt.Sprintf("server-filler-%d", i),
+			RunAt: utc(2031, time.January, 5, 9, 0),
+		}); err != nil {
+			t.Fatalf("server filler %d: %v", i, err)
+		}
+	}
+	f.freeSlots(f.alice, 1)
+
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantPlaced(f.alice, there, b, false)
+	if _, ok := f.catchUpIn(f.alice, f.other); ok {
+		t.Fatal("the second workspace has a catch-up though the person's server jobs were all taken")
+	}
+	if j, ok := f.catchUpIn(f.alice, f.ws); !ok || j.State != schedule.StatePending || !j.RunAt.Equal(start.Add(2*reminderCatchUpEvery)) {
+		t.Fatalf("catch-up = %+v (found %v), want the run that was settling re-armed for %v", j, ok, start.Add(2*reminderCatchUpEvery))
+	}
+
+	f.freeSlots(f.alice, 3)
+	f.run(start.Add(2 * reminderCatchUpEvery))
+	f.wantPlaced(f.alice, there, b, true)
+	if f.waits(f.alice) != 0 {
+		t.Fatalf("%d waits left, want none", f.waits(f.alice))
+	}
+}
+
+func TestOneFailingWorkspaceDoesNotSpendTheOtherWorkspacesAttempts(t *testing.T) {
+	f := newHookedCatchUpFX(t, nil)
+	start := f.clock.now()
+	here := catchUpApp{space: f.shared, app: f.app}
+	there := f.inSecondWorkspace(f.alice)
+	f.fill(f.alice, schedule.MaxPerUser)
+	a := f.insertIn(f.alice, here, f.dueRow("here", 5))
+	b := f.insertIn(f.alice, there, f.dueRow("there", 6))
+	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, f.alice.id, string(KindReminderCatchUp), reminderCatchUpKey(f.other))
+	f.poisonWaitOf(there)
+	f.freeSlots(f.alice, 2)
+
+	for i := 1; i <= 8; i++ {
+		f.run(start.Add(time.Duration(i) * reminderCatchUpEvery))
+		j, ok := f.catchUpIn(f.alice, f.ws)
+		if !ok || j.State != schedule.StatePending {
+			t.Fatalf("after run %d the healthy workspace's catch-up = %+v (found %v), want it waiting again", i, j, ok)
+		}
+	}
+	f.wantPlaced(f.alice, here, a, true)
+	f.wantPlaced(f.alice, there, b, false)
+
+	f.sql(`DROP TRIGGER poison`)
+	f.run(start.Add(9 * reminderCatchUpEvery))
+	f.wantPlaced(f.alice, there, b, true)
+	if f.waits(f.alice) != 0 {
+		t.Fatalf("%d waits left, want none", f.waits(f.alice))
+	}
+}
+
+func TestACatchUpServesItsOwnWorkspaceBeforeTheOthers(t *testing.T) {
+	f := newHookedCatchUpFX(t, nil)
+	start := f.clock.now()
+	here := catchUpApp{space: f.shared, app: f.app}
+	there := f.inSecondWorkspace(f.alice)
+	other := f.other
+	mine, theirs := here, there
+	if f.other > f.ws {
+		other = f.ws
+		mine, theirs = there, here
+	}
+	f.fill(f.alice, schedule.MaxPerUser)
+	m := f.insertIn(f.alice, mine, f.dueRow("mine", 5))
+	o := f.insertIn(f.alice, theirs, f.dueRow("theirs", 6))
+	f.sql(`DELETE FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND dedupe_key = ?`, f.alice.id, string(KindReminderCatchUp), reminderCatchUpKey(other))
+	f.freeSlots(f.alice, 1)
+
+	f.run(start.Add(reminderCatchUpEvery))
+	f.wantPlaced(f.alice, mine, m, true)
+	f.wantPlaced(f.alice, theirs, o, false)
 }

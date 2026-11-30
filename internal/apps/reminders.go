@@ -305,16 +305,16 @@ func (s *Service) waitForCatchUp(ctx context.Context, tx *sql.Tx, sc *reminderSc
 			continue
 		}
 		waiting[skip.owner] = true
-		if err := s.keepCatchingUp(ctx, tx, skip.owner, sc.workspaceID); err != nil {
+		if err := s.keepCatchingUp(ctx, tx, skip.owner, sc.workspaceID, sc.appID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) keepCatchingUp(ctx context.Context, tx *sql.Tx, userID, workspaceID int64) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO app_reminder_catch_ups (user_id, workspace_id) VALUES (?, ?) ON CONFLICT DO NOTHING`,
-		userID, workspaceID); err != nil {
+func (s *Service) keepCatchingUp(ctx context.Context, tx *sql.Tx, userID, workspaceID, appID int64) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_reminder_catch_ups (user_id, workspace_id, app_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+		userID, workspaceID, appID); err != nil {
 		return err
 	}
 	return s.armCatchUp(ctx, tx, userID, workspaceID)
@@ -332,8 +332,15 @@ func (s *Service) armCatchUp(ctx context.Context, tx *sql.Tx, userID, workspaceI
 		Kind: KindReminderCatchUp, UserID: userID, WorkspaceID: workspaceID,
 		DedupeKey: key, RunAt: s.sched.Now().Add(reminderCatchUpEvery),
 	})
-	if errors.Is(err, schedule.ErrTooMany) || errors.Is(err, schedule.ErrInvalid) || errors.Is(err, schedule.ErrUnknownKind) {
-		slog.Warn("apps: no catch-up job could be queued; another of the person's catch-ups serves the wait", "user", userID, "workspace", workspaceID, "err", err)
+	if errors.Is(err, schedule.ErrTooMany) {
+		live, err := s.sched.RearmRunning(ctx, tx, userID, KindReminderCatchUp, s.sched.Now().Add(reminderCatchUpEvery))
+		if err == nil && !live {
+			slog.Warn("apps: no catch-up job could be queued and none of the person's is live", "user", userID, "workspace", workspaceID)
+		}
+		return err
+	}
+	if errors.Is(err, schedule.ErrInvalid) || errors.Is(err, schedule.ErrUnknownKind) {
+		slog.Warn("apps: no catch-up job could be queued", "user", userID, "workspace", workspaceID, "err", err)
 		return nil
 	}
 	return err
@@ -349,12 +356,10 @@ func (s *Service) SyncSpaceMemberReminders(ctx context.Context, tx *sql.Tx, spac
 	return s.syncUserApps(ctx, tx, spaceApps, userID, spaceID)
 }
 
-const workspaceMemberApps = `
-	SELECT DISTINCT r.app_id FROM app_rows r JOIN apps a ON a.id = r.app_id JOIN spaces sp ON sp.id = a.space_id
-	WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL ORDER BY r.app_id`
-
 func (s *Service) SyncWorkspaceMemberReminders(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
-	return s.syncUserApps(ctx, tx, workspaceMemberApps, userID, workspaceID, userID)
+	return s.syncUserApps(ctx, tx, `
+		SELECT DISTINCT r.app_id FROM app_rows r JOIN apps a ON a.id = r.app_id JOIN spaces sp ON sp.id = a.space_id
+		WHERE sp.workspace_id = ? AND r.created_by = ? AND r.deleted_at IS NULL ORDER BY r.app_id`, userID, workspaceID, userID)
 }
 
 func (s *Service) SyncAppGrantReminders(ctx context.Context, tx *sql.Tx, _, appID int64) error {
@@ -379,12 +384,8 @@ func (s *Service) syncUserApps(ctx context.Context, tx *sql.Tx, query string, us
 	return nil
 }
 
-type rowQuerier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
-func scanIDs(ctx context.Context, q rowQuerier, query string, args ...any) ([]int64, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
+func scanIDs(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
