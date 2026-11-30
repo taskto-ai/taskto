@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
@@ -219,9 +220,21 @@ func (w *wbStack) addViewer(space int64, who person) {
 	}
 }
 
+func (w *wbStack) watch(cookie string, space int64, path string) *liveStream {
+	w.t.Helper()
+	s := w.connectTo(cookie, w.base+w.route(space, path, "/live"))
+	if ev := s.next(); ev.Type != live.TypePresence {
+		w.t.Fatalf("the event after ready was %+v, want the presence list", ev)
+	}
+	return s
+}
+
 func (s *liveStream) nextOps() (string, map[string]any) {
 	s.t.Helper()
 	ev := s.next()
+	for ev.Type == live.TypeJoin || ev.Type == live.TypeLeave || ev.Type == live.TypePresence {
+		ev = s.next()
+	}
 	var data map[string]any
 	if err := json.Unmarshal(ev.Data, &data); err != nil {
 		s.t.Fatalf("event %+v: %v", ev, err)
@@ -282,8 +295,8 @@ func TestEditorsSeeEachOthersShapesWithinTheSameSecond(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
-	bobs := w.connectTo(w.bob.cookie, w.base+w.route(w.team, path, "/live"))
-	alices := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	bobs := w.watch(w.bob.cookie, w.team, path)
+	alices := w.watch(w.alice.cookie, w.team, path)
 
 	w.draw(w.bob.cookie, w.team, path, "a")
 	if code, _ := w.ops(w.alice.cookie, w.team, path, map[string]any{"op": "update", "id": "a", "set": map[string]any{"x": 40}}); code != http.StatusOK {
@@ -307,7 +320,7 @@ func TestTwoWritersAtOnceGetOneOrderEverybodyAgreesOn(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
-	watcher := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	watcher := w.watch(w.alice.cookie, w.team, path)
 	var wg sync.WaitGroup
 	for _, who := range []person{w.bob, w.alice} {
 		wg.Add(1)
@@ -422,7 +435,7 @@ func TestAnExternalWriteWinsAtOnceAndTheClientsAreToldWhatWasNotKept(t *testing.
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	base := w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.alice.cookie, w.team, path)
 	w.draw(w.bob.cookie, w.team, path, "a", "b")
 	stream.nextOps()
 	stream.nextOps()
@@ -453,7 +466,7 @@ func TestReplacingABoardNobodyHasEditedStillReachesReadersAndStreams(t *testing.
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	base := w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.alice.cookie, w.team, path)
 	if code, snap := w.snapshot(w.bob.cookie, w.team, path); code != http.StatusOK || shapeIDs(snap) != "" {
 		t.Fatalf("snapshot %d %v", code, snap)
 	}
@@ -519,7 +532,7 @@ func TestADeletedDocumentEndsItsStreamsAndRefusesFurtherOps(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	base := w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.alice.cookie, w.team, path)
 	w.draw(w.bob.cookie, w.team, path, "a")
 	stream.nextOps()
 	if code, body := w.browser(w.bob.cookie, http.MethodDelete, w.doc(w.team, path)+"?base_version="+base, nil); code != http.StatusOK && code != http.StatusNoContent {
@@ -646,7 +659,7 @@ func TestAStreamEndsWhenItsBoardIsNoLongerThere(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.alice.cookie, w.team, path)
 	w.exec(`DELETE FROM whiteboards`)
 	w.tick(0)
 	stream.endedWithoutData()
@@ -680,7 +693,7 @@ func TestAnInvalidBatchChangesNothingAndStaysSilent(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.alice.cookie, w.team, path)
 	code, body := w.ops(w.bob.cookie, w.team, path, addOp("ok"), map[string]any{"op": "add", "shape": map[string]any{"id": "bad", "type": "star", "color": "blue"}})
 	if code != http.StatusBadRequest || body["code"] != "whiteboard_invalid" {
 		t.Fatalf("a bad batch = %d %v", code, body)
@@ -793,7 +806,7 @@ func TestAStreamEndsWhenItsReaderLosesTheSpace(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.bob.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.bob.cookie, w.team, path)
 	w.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, w.team, w.bob.id)
 	w.tick(0)
 	stream.endedWithoutData()
@@ -803,7 +816,7 @@ func TestABatchThatWouldGrowPastTheHubsLimitWhenEncodedIsRefusedWhole(t *testing
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
-	stream := w.connectTo(w.alice.cookie, w.base+w.route(w.team, path, "/live"))
+	stream := w.watch(w.alice.cookie, w.team, path)
 	text := strings.Repeat("<", 40<<10)
 	req := httptest.NewRequest(http.MethodPost, w.route(w.team, path, "/ops"),
 		strings.NewReader(`{"ops":[{"op":"add","shape":{"id":"t","type":"text","color":"blue","text":"`+text+`"}}]}`))

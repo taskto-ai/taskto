@@ -302,6 +302,10 @@ refunds it at Stripe.
 - The **egress policy** for calls to providers and the **request builder** that pins each
   adapter's hosts ([Egress](#egress)).
 - **Audit events** for every change ([audit.md](audit.md)).
+- **Integrations that move no money** (kind `files`), the admin's half of OAuth: the workspace's
+  OAuth client, a `client_id` setting and a sealed `client_secret`
+  ([OAuth clients](#oauth-clients)). No provider is registered yet and nobody can connect an
+  account through it: people's own connections come in a later change.
 
 - **Slots in an app's definition**, the **contract** the server works out from them and the
   **approval** by an admin of that contract's hash, which a publish and a rollback need
@@ -324,7 +328,7 @@ refunds it at Stripe.
 | Term | Meaning |
 |---|---|
 | **Provider** | An entry of the registry in Go (`stripe`, `square`): the secrets and settings it needs, its fixed API hosts, the kinds it implements. |
-| **Kind** | A closed class of operations an app may use. Today `payments`: create a payment link, and four normalized events (`payment.succeeded`, `payment.expired`, `payment.failed`, `payment.refunded`). |
+| **Kind** | A closed class of operations an app may use. `files` (a provider whose accounts are people's own, reached by OAuth; nothing an app can use yet) and `payments`: create a payment link, and four normalized events (`payment.succeeded`, `payment.expired`, `payment.failed`, `payment.refunded`). |
 | **Integration** | A workspace admin's connection to one provider account: sealed secrets, settings, limits, the spaces that may use it, and a random `public_id` for its webhook address. |
 | **Slot** | A name in an app's definition (`payments`) of a kind. It holds no id and no secret; the admin binds it to an integration when approving the app. |
 | **Contract** | What the server derives from an app's draft for one slot: what it sends out and which fields the provider's events may write. An admin approves one by its hash. |
@@ -388,6 +392,34 @@ validated in Go.
 - Credentials never reach the agent, MCP, a record, a template, a log or an agent's
   environment. No tool or route reads one.
 
+## OAuth clients
+
+Some providers (a file store, a mailbox) can only be reached with OAuth. The admin registers the
+workspace's OAuth client for such a provider once, as an integration of a kind that isn't
+`payments`; each person will then connect their own account to it, so that what they see through
+TaskTo is what that account may see. Only the first half exists: the client.
+
+- The provider is a registry entry of kind `files` that implements `OAuthProvider`: the two
+  addresses of its authorization and token endpoints are constants of the adapter, and each must be
+  `https`, with no port or user name, on a host the adapter lists in `Hosts` for the integration's
+  settings. A provider that breaks this is refused when an integration of it is created, and when
+  settings are changed to a value that moves its hosts; no address is ever a setting.
+- The client's id is the setting `client_id` (a short identifier: letters, digits, `.`, `_`, `-`,
+  up to 128 characters, never a URL). It isn't secret. The client's secret is the secret
+  `client_secret`: sealed like every secret ([Secrets](#secrets)), write-only, `"set"` or
+  `"not set"` in every reply.
+- An integration that moves no money has no limits. Its row stores a ceiling of 1 and the currency
+  `XXX` (ISO 4217's "no currency"), which nothing reads, because `integrations` is the parent of
+  too many tables to rebuild; the API leaves both out, and a request that sends either is refused
+  (`integration_limit_invalid`).
+- A secret's name is checked in Go against the provider's own list (`secretSpec`); the table only
+  checks its shape (1 to 40 of `a-z`, `0-9` and `_`, starting with a letter), so a provider can
+  have secrets a payments provider doesn't.
+- An OAuth client has no webhook address and no webhook secret: its hook address answers `404`
+  like an address that doesn't exist, and nothing is stored.
+- Every change is audited with the same actions as any integration. The details say only that the
+  client secret was set or changed.
+
 ## Who may do what
 
 - Every route that manages integrations is **admin only** and **session only**. An access
@@ -427,6 +459,9 @@ an app asks it at every call, so switching an integration off or removing a spac
 app at once. Removing an integration is refused while an approval of an app names it.
 
 ## Apps and approval
+
+Data an app reads from the server beyond its own records follows the same rule, with approvals of
+its own: [data-sources.md](data-sources.md).
 
 An app declares what it uses of an outside service in the `integrations` block of its definition
 ([api.md](api.md#integrations-of-an-app)), strictly checked when it is saved: a slot of a kind, the

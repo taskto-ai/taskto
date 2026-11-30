@@ -820,27 +820,7 @@ func TestAHistoryRolledBackBehindItsCounterIsAuthorityLost(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h.w.Close()
-	type entry struct {
-		Boot string `json:"boot"`
-		Seq  int64  `json:"seq"`
-	}
-	only := []entry{{Boot: earlier, Seq: 1}}
-	raw, _ := json.Marshal(only)
-	sum := sha256.Sum256(raw)
-	whole, _ := json.Marshal(struct {
-		Boots []entry `json:"boots"`
-		Count int     `json:"count"`
-		Sum   string  `json:"sum"`
-	}{only, len(only), hex.EncodeToString(sum[:])})
-	latest, _ := json.Marshal(only[0])
-	state := filepath.Join(h.layout.Root, ".worker")
-	if err := os.WriteFile(filepath.Join(state, "boots.json"), whole, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(state, "latest-boot"), latest, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	rollBackHistoryTo(t, h, earlier)
 	h.reopen(t)
 	if h.w.AuthorityLost() == "" {
 		t.Fatal("a history rolled back behind its boot counter was trusted")
@@ -869,5 +849,165 @@ func TestABootCounterThatCannotBeReadIsAnErrorNotAMissingFile(t *testing.T) {
 	if err == nil {
 		w.Close()
 		t.Error("a boot counter that couldn't be read started the worker as if it were missing")
+	}
+}
+
+func rollBackHistoryTo(t *testing.T, h *harness, earlier string) {
+	t.Helper()
+	h.w.Close()
+	type entry struct {
+		Boot string `json:"boot"`
+		Seq  int64  `json:"seq"`
+	}
+	only := []entry{{Boot: earlier, Seq: 1}}
+	raw, _ := json.Marshal(only)
+	sum := sha256.Sum256(raw)
+	whole, _ := json.Marshal(struct {
+		Boots []entry `json:"boots"`
+		Count int     `json:"count"`
+		Sum   string  `json:"sum"`
+	}{only, len(only), hex.EncodeToString(sum[:])})
+	latest, _ := json.Marshal(only[0])
+	state := filepath.Join(h.layout.Root, ".worker")
+	if err := os.WriteFile(filepath.Join(state, "boots.json"), whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "latest-boot"), latest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func blockWrite(t *testing.T, path string) (unblock func()) {
+	t.Helper()
+	kept := path + ".kept"
+	if err := os.Rename(path, kept); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(kept, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (h *harness) stateText(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(h.layout.Root, ".worker", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (h *harness) registerAThenFailTailOfB(t *testing.T, tail string) (a, b string, unblock func()) {
+	t.Helper()
+	a, b = cliworker.TestBoot, strings.Repeat("c", 32)
+	if err := h.w.Reconcile(context.Background(), bootCensus(a, time.Now(), nil)); err != nil {
+		t.Fatal(err)
+	}
+	unblock = blockWrite(t, filepath.Join(h.layout.Root, ".worker", tail))
+	if err := h.w.Reconcile(context.Background(), bootCensus(b, time.Now(), nil)); err == nil {
+		t.Fatalf("a census whose %s couldn't be written was accepted", tail)
+	}
+	return a, b, unblock
+}
+
+func TestACensusWhoseCounterWriteFailedWritesItBeforeItsRetryCountsAsRegistered(t *testing.T) {
+	h := newHarness(t, nil)
+	a, b, unblock := h.registerAThenFailTailOfB(t, "boot-seq")
+	unblock()
+	if got := h.stateText(t, "boot-seq"); got != "1" {
+		t.Fatalf("the counter before the retry = %q, want the earlier boot's 1", got)
+	}
+	if err := h.w.Reconcile(context.Background(), bootCensus(b, time.Now(), nil)); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	if got := h.stateText(t, "boot-seq"); got != "2" {
+		t.Errorf("the counter after the retry = %q, want 2", got)
+	}
+	rollBackHistoryTo(t, h, a)
+	h.reopen(t)
+	if h.w.AuthorityLost() == "" {
+		t.Error("a history rolled back behind the counter a successful retry wrote was trusted")
+	}
+	gone := cliowner.Account{User: 9, Identity: cliworker.IdentityForTest(9), Boot: a, Installation: cliworker.TestInstallation}
+	if err := h.w.Forget(context.Background(), gone); !errors.Is(err, cliworker.ErrAuthorityLost) {
+		t.Errorf("the rolled back boot's deletion: %v, want ErrAuthorityLost", err)
+	}
+}
+
+func TestACensusWhoseLatestCopyWriteFailedWritesItBeforeItsRetryCountsAsRegistered(t *testing.T) {
+	h := newHarness(t, nil)
+	_, b, unblock := h.registerAThenFailTailOfB(t, "latest-boot")
+	unblock()
+	if err := h.w.Reconcile(context.Background(), bootCensus(b, time.Now(), nil)); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	if got := h.stateText(t, "latest-boot"); got != `{"boot":"`+b+`","seq":2}` {
+		t.Errorf("the latest copy after the retry = %q, want the retried boot's", got)
+	}
+}
+
+func TestACensusRetryThatStillCannotWriteItsTailIsRefused(t *testing.T) {
+	for _, tail := range []string{"boot-seq", "latest-boot"} {
+		t.Run(tail, func(t *testing.T) {
+			h := newHarness(t, nil)
+			_, b, unblock := h.registerAThenFailTailOfB(t, tail)
+			if err := h.w.Reconcile(context.Background(), bootCensus(b, time.Now(), nil)); err == nil {
+				t.Error("a retry whose tail still couldn't be written was acknowledged")
+			}
+			unblock()
+			if err := h.w.Reconcile(context.Background(), bootCensus(b, time.Now(), nil)); err != nil {
+				t.Errorf("the retry once the cause was gone: %v", err)
+			}
+		})
+	}
+}
+
+func TestADeletionFromABootWhoseTailIsUnfinishedWritesItFirst(t *testing.T) {
+	for _, tail := range []string{"boot-seq", "latest-boot"} {
+		t.Run(tail, func(t *testing.T) {
+			h := newHarness(t, nil)
+			_, b, unblock := h.registerAThenFailTailOfB(t, tail)
+			gone := cliowner.Account{User: 9, Identity: cliworker.IdentityForTest(9), Boot: b, Installation: cliworker.TestInstallation}
+			if err := h.w.Forget(context.Background(), gone); err == nil {
+				t.Fatal("a deletion was admitted while its boot's counter or latest copy was unwritten")
+			}
+			unblock()
+			if err := h.w.Forget(context.Background(), gone); err != nil {
+				t.Fatalf("the deletion once the cause was gone: %v", err)
+			}
+			if got := h.stateText(t, "boot-seq"); got != "2" {
+				t.Errorf("the counter after the deletion = %q, want 2", got)
+			}
+			if got := h.stateText(t, "latest-boot"); got != `{"boot":"`+b+`","seq":2}` {
+				t.Errorf("the latest copy after the deletion = %q", got)
+			}
+		})
+	}
+}
+
+func TestACensusWhoseCounterWriteFailedIsFinishedByARestart(t *testing.T) {
+	h := newHarness(t, nil)
+	a, b, unblock := h.registerAThenFailTailOfB(t, "boot-seq")
+	unblock()
+	h.reopen(t)
+	if got := h.stateText(t, "boot-seq"); got != "2" {
+		t.Fatalf("the counter after a restart = %q, want 2", got)
+	}
+	if err := h.w.Reconcile(context.Background(), bootCensus(b, time.Now(), nil)); err != nil {
+		t.Fatalf("the retry after the restart: %v", err)
+	}
+	rollBackHistoryTo(t, h, a)
+	h.reopen(t)
+	if h.w.AuthorityLost() == "" {
+		t.Error("a history rolled back behind the counter a restart wrote was trusted")
 	}
 }

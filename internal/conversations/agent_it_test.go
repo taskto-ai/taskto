@@ -505,3 +505,149 @@ func TestRealAgentAPendingAttemptTheRuntimeNeverAdmittedIsNotSettledWithTheSubmi
 		t.Fatalf("the conversation was marked updated %d times for one reply, want 2: the first attempt must be read by its own id", n)
 	}
 }
+
+type lostRealAnswer struct {
+	Runtime
+	mu        sync.Mutex
+	lose      int
+	submitted int64
+}
+
+func (l *lostRealAnswer) Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error) {
+	submission, err := l.Runtime.Submit(ctx, conversation, in)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err == nil && l.lose > 0 {
+		l.lose--
+		l.submitted = submission
+		return 0, errors.New("the answer was lost")
+	}
+	return submission, err
+}
+
+type gatedRealCreate struct {
+	Runtime
+	inside  atomic.Int64
+	release chan struct{}
+	once    sync.Once
+}
+
+func newGatedRealCreate(rt Runtime) *gatedRealCreate {
+	return &gatedRealCreate{Runtime: rt, release: make(chan struct{})}
+}
+
+func (g *gatedRealCreate) open() { g.once.Do(func() { close(g.release) }) }
+
+func (g *gatedRealCreate) CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error) {
+	g.inside.Add(1)
+	defer g.inside.Add(-1)
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	return g.Runtime.CreateConversationOn(ctx, model)
+}
+
+func realServerStart(t *testing.T, key string) (*env, *realAgent, Start) {
+	t.Helper()
+	a := startRealAgentAt(t, "before-write")
+	e := newEnv(t, false)
+	e.svc.agent = func(context.Context) (Runtime, error) { return Client(a.client), nil }
+	owner, workspace := e.setup()
+	return e, a, Start{Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: key, RoutineID: 3}}
+}
+
+func (a *realAgent) mustHoldOneConversationWithOneTurn(t *testing.T, submission int64) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	listed, err := a.client.Conversations(ctx)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("the sidecar holds %d conversations, want 1: %+v, %v", len(listed), listed, err)
+	}
+	if settled, err := a.client.Wait(ctx, submission); err != nil || settled.Status == "" {
+		t.Fatalf("the submission settled %+v: %v", settled, err)
+	}
+	messages, err := a.client.Messages(ctx, listed[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := 0
+	for _, m := range messages {
+		if m.Role == "user" {
+			users++
+		}
+	}
+	if users != 1 {
+		t.Fatalf("the conversation holds %d user messages, want 1: %+v", users, messages)
+	}
+}
+
+func TestRealAgentARepeatedRequestIDOfAStartIsTheSameSubmissionAndOneTurn(t *testing.T) {
+	e, a, st := realServerStart(t, "routine-run:301")
+	first, err := e.svc.Start(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.svc.Start(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Conversation.ID != first.Conversation.ID || second.Submission != first.Submission {
+		t.Fatalf("the retry = %+v, the first start = %+v", second, first)
+	}
+	a.mustHoldOneConversationWithOneTurn(t, first.Submission)
+}
+
+func TestRealAgentARetryAfterALostAnswerFindsTheSubmissionTheRuntimeMade(t *testing.T) {
+	e, a, st := realServerStart(t, "routine-run:302")
+	lost := &lostRealAnswer{Runtime: Client(a.client), lose: 1}
+	e.svc.agent = func(context.Context) (Runtime, error) { return lost, nil }
+	if _, err := e.svc.Start(t.Context(), st); !errors.Is(err, ErrRuntimeDown) {
+		t.Fatalf("the start whose answer was lost = %v", err)
+	}
+	retried, err := e.svc.Start(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lost.submitted == 0 || retried.Submission != lost.submitted {
+		t.Fatalf("the retry got submission %d, the runtime made %d", retried.Submission, lost.submitted)
+	}
+	a.mustHoldOneConversationWithOneTurn(t, retried.Submission)
+}
+
+func TestRealAgentConcurrentStartsOfOneKeyLeaveOneConversationWithOneTurn(t *testing.T) {
+	const starts = 8
+	e, a, st := realServerStart(t, "routine-run:303")
+	gate := newGatedRealCreate(Client(a.client))
+	t.Cleanup(gate.open)
+	e.svc.agent = func(context.Context) (Runtime, error) { return gate, nil }
+	begin := make(chan struct{})
+	results := make([]startResult, starts)
+	var done sync.WaitGroup
+	for i := range starts {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			<-begin
+			started, err := e.svc.Start(t.Context(), st)
+			results[i] = startResult{started, err}
+		}()
+	}
+	close(begin)
+	waitFor(t, "every start to be held at the runtime's creation or at the key's lock", func() bool {
+		return int(gate.inside.Load())+max(e.usersOfKey(st.Origin.Key)-1, 0) == starts
+	})
+	gate.open()
+	done.Wait()
+	for i, r := range results {
+		if r.err != nil {
+			t.Fatalf("start %d = %v", i, r.err)
+		}
+		if r.started.Conversation.ID != results[0].started.Conversation.ID || r.started.Submission != results[0].started.Submission {
+			t.Fatalf("start %d = %+v, start 0 = %+v", i, r.started, results[0].started)
+		}
+	}
+	a.mustHoldOneConversationWithOneTurn(t, results[0].started.Submission)
+}

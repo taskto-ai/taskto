@@ -29,7 +29,13 @@ type Day struct {
 	Turns        int64  `json:"turns"`
 }
 
+const retentionDays = 400
+
 func Record(ctx context.Context, db *sql.DB, e Entry) error {
+	return recordAt(ctx, db, e, time.Now())
+}
+
+func recordAt(ctx context.Context, db *sql.DB, e Entry, now time.Time) error {
 	if err := e.validate(); err != nil {
 		return err
 	}
@@ -38,7 +44,7 @@ func Record(ctx context.Context, db *sql.DB, e Entry) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := RecordTx(ctx, tx, e); err != nil {
+	if err := recordTxAt(ctx, tx, e, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -52,9 +58,14 @@ func (e Entry) validate() error {
 }
 
 func RecordTx(ctx context.Context, tx *sql.Tx, e Entry) error {
+	return recordTxAt(ctx, tx, e, time.Now())
+}
+
+func recordTxAt(ctx context.Context, tx *sql.Tx, e Entry, now time.Time) error {
 	if err := e.validate(); err != nil {
 		return err
 	}
+	cutoff := now.UTC().AddDate(0, 0, -retentionDays).Format("2006-01-02")
 	day := e.At.UTC().Format("2006-01-02")
 	if e.Turn != "" {
 		res, err := tx.ExecContext(ctx, `INSERT INTO agent_usage_turns (user_id, turn, day) VALUES (?, ?, ?)
@@ -77,10 +88,10 @@ func RecordTx(ctx context.Context, tx *sql.Tx, e Entry) error {
 		turns = turns + excluded.turns`, e.User, e.Workspace, day, e.Source, e.Engine, e.Input, e.Output, e.Turns); err != nil {
 		return fmt.Errorf("record daily agent usage: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id = ? AND day < date('now', '-400 days')`, e.User); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id = ? AND day < ?`, e.User, cutoff); err != nil {
 		return fmt.Errorf("prune daily agent usage: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_turns WHERE user_id = ? AND day < date('now', '-7 days')`, e.User); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_turns WHERE user_id = ? AND day < ?`, e.User, cutoff); err != nil {
 		return fmt.Errorf("prune counted agent turns: %w", err)
 	}
 	return nil

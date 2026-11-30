@@ -16,7 +16,9 @@ var (
 	tagRe       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$`)
 	hostRe      = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
 	skillNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
-	emailRe     = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9.-]{1,253}$`)
+
+	integrationProviderRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
+	emailRe               = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9.-]{1,253}$`)
 )
 
 func typed[T any](name string, ok func(T) bool) kind {
@@ -73,10 +75,12 @@ var (
 
 	roles                = oneOf("admin", "member")
 	spaceRoles           = oneOf("editor", "viewer")
+	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
-	integrationProviders = oneOf("stripe", "square")
-	integrationKinds     = oneOf("payments")
+	integrationProviders = matching("integration provider", integrationProviderRe, 32)
+	integrationKinds     = oneOf("payments", "files")
+	dataSourceKinds      = oneOf("storage_usage", "conversations")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
 	skillScopes          = oneOf("space", "workspace")
@@ -134,6 +138,10 @@ var schemas = map[string]map[string]kind{
 	SpaceMemberRoleChanged: {"user_id": number, "from": spaceRoles, "to": spaceRoles},
 	SpaceMemberRemoved:     {"user_id": number, "role": spaceRoles, "cascade": cascadeFlag},
 
+	ConversationShared:       {"user_id": number, "role": conversationRoles},
+	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
+	ConversationUnshared:     {"user_id": number},
+
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 
 	DataExportStarted:      {},
@@ -157,15 +165,16 @@ var schemas = map[string]map[string]kind{
 		"engine": tag, "language": tag, "base_host": host, "api_key_changed": boolean, "api_key_set": boolean,
 		"notice_confirmed": boolean,
 	},
+	SpeechSettingsChanged: {"engine": tag, "base_host": host, "api_key_changed": boolean, "api_key_set": boolean},
 
 	IntegrationCreated: {
 		"provider": integrationProviders, "kind": integrationKinds, "mode": integrationModes,
-		"api_key_set": boolean, "webhook_secret_set": boolean,
+		"api_key_set": boolean, "webhook_secret_set": boolean, "client_secret_set": boolean,
 	},
 	IntegrationUpdated: {
 		"provider": integrationProviders, "mode": integrationModes,
-		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret"),
-		"api_key_changed": boolean, "webhook_secret_changed": boolean,
+		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret", "client_secret"),
+		"api_key_changed": boolean, "webhook_secret_changed": boolean, "client_secret_changed": boolean,
 	},
 	IntegrationRemoved:        {"provider": integrationProviders, "kind": integrationKinds},
 	IntegrationDisabled:       {"provider": integrationProviders},
@@ -182,6 +191,11 @@ var schemas = map[string]map[string]kind{
 	},
 	AppIntegrationRejected: {"kind": integrationKinds, "app_id": number},
 	AppIntegrationRevoked:  {"kind": integrationKinds, "app_id": number, "integration_id": number},
+
+	AppDataSourceRequested: {"kind": dataSourceKinds, "app_id": number},
+	AppDataSourceApproved:  {"kind": dataSourceKinds, "app_id": number},
+	AppDataSourceRejected:  {"kind": dataSourceKinds, "app_id": number},
+	AppDataSourceRevoked:   {"kind": dataSourceKinds, "app_id": number},
 
 	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},

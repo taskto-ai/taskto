@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,6 +50,7 @@ type rig struct {
 	clocks  *clocks
 	srv     *httptest.Server
 	recheck func(ctx context.Context) error
+	denied  atomic.Int64
 
 	mu      sync.Mutex
 	session map[string]context.CancelFunc
@@ -67,12 +69,22 @@ func startRig(t *testing.T, cfg Config, h2 bool, wrap func(http.ResponseWriter) 
 	cfg.WatchSession = g.watch
 	g.hub = New(cfg)
 	g.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user := int64(1)
-		if r.URL.Query().Get("user") == "2" {
-			user = 2
+		user, _ := strconv.ParseInt(r.URL.Query().Get("user"), 10, 64)
+		if user == 0 {
+			user = 1
 		}
 		if wrap != nil {
 			w = wrap(w)
+		}
+		if r.URL.Query().Get("present") != "" {
+			who := json.RawMessage(`{"user":` + strconv.FormatInt(user, 10) + `,"name":"U","color":"blue"}`)
+			g.hub.ServePresent(w, r, room, user, who, func(ctx context.Context) error {
+				if g.denied.Load() == user {
+					return errors.New("access lost")
+				}
+				return g.recheck(ctx)
+			})
+			return
 		}
 		g.hub.Serve(w, r, room, user, func(ctx context.Context) error { return g.recheck(ctx) })
 	}))

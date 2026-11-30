@@ -1,8 +1,15 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
 import { IconButton } from './IconButton'
-import { modalOpen, refocus } from './layers'
+import { focusables, modalClosed, modalOpened, refocus, topModal } from './layers'
 import './Drawer.css'
 
 export interface DrawerProps {
@@ -13,7 +20,10 @@ export interface DrawerProps {
   headerActions?: ReactNode
   footer?: ReactNode
   className?: string
+  modal?: boolean
 }
+
+const MODAL = { role: 'dialog', 'aria-modal': true } as const
 
 const TEXT_INPUT = /^(text|search|email|url|tel|password|number|date|datetime-local|month|time|week)$/
 function isField(target: EventTarget | null): boolean {
@@ -28,7 +38,7 @@ export function Drawer(props: DrawerProps) {
   return createPortal(<OpenDrawer {...props} />, document.body)
 }
 
-function OpenDrawer({ onClose, title, children, headerActions, footer, className }: DrawerProps) {
+function OpenDrawer({ onClose, title, children, headerActions, footer, className, modal = false }: DrawerProps) {
   const t = useT()
   const ref = useRef<HTMLElement>(null)
   const id = useId()
@@ -36,6 +46,33 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
   useLayoutEffect(() => {
     close.current = onClose
   })
+
+  useLayoutEffect(() => {
+    if (!modal) return
+    const covered = [...document.body.children].filter((el) => el !== ref.current && !el.hasAttribute('inert'))
+    for (const el of covered) el.setAttribute('inert', '')
+    return () => {
+      for (const el of covered) el.removeAttribute('inert')
+    }
+  }, [modal])
+
+  useEffect(() => {
+    if (!modal) return
+    const press = (e: MouseEvent) => {
+      if (topModal() !== ref.current) return
+      if (e.target instanceof Node && ref.current?.contains(e.target)) return
+      e.preventDefault()
+    }
+    document.addEventListener('mousedown', press, true)
+    return () => document.removeEventListener('mousedown', press, true)
+  }, [modal])
+
+  useLayoutEffect(() => {
+    const drawer = ref.current
+    if (!modal || !drawer) return
+    modalOpened(drawer)
+    return () => modalClosed(drawer)
+  }, [modal])
 
   useLayoutEffect(() => {
     const before = document.activeElement
@@ -49,20 +86,37 @@ function OpenDrawer({ onClose, title, children, headerActions, footer, className
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || modalOpen() || isField(e.target)) return
+      if (e.key !== 'Escape' || e.defaultPrevented || isField(e.target)) return
+      const top = topModal()
+      if (modal ? top !== ref.current : top) return
       e.preventDefault()
       close.current()
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [])
+  }, [modal])
+
+  const wrapTab = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (!modal || e.key !== 'Tab' || e.defaultPrevented || !ref.current) return
+    const items = focusables(ref.current)
+    const first = items[0]
+    const last = items.at(-1)
+    if (!first || !last) return
+    const active = document.activeElement
+    const leaving = e.shiftKey ? active === first || active === ref.current : active === last
+    if (!leaving) return
+    e.preventDefault()
+    ;(e.shiftKey ? last : first).focus()
+  }
 
   return (
     <section
       ref={ref}
       className={['ui-drawer', className].filter(Boolean).join(' ')}
+      {...(modal ? MODAL : undefined)}
       aria-labelledby={`${id}-title`}
       tabIndex={-1}
+      onKeyDown={wrapTab}
     >
       <header className="ui-drawer-header">
         <h2 id={`${id}-title`} className="ui-drawer-title">

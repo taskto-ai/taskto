@@ -276,7 +276,7 @@ export class OfflineStore {
     user: number,
     expired: () => boolean,
     locked: boolean,
-    onExpire: (fn: () => void) => void,
+    onExpire: (fn: () => void | Promise<unknown>) => void,
     still: () => boolean,
     existing: boolean,
   ): Promise<OfflineStore> {
@@ -286,11 +286,15 @@ export class OfflineStore {
     let refused: 'existing' | 'expired' | null = null
     let upgrading: IDBTransaction | null = null
     onExpire(() => {
-      if (!upgrading) return
-      refused = 'expired'
-      try {
-        upgrading.abort()
-      } catch {}
+      if (upgrading) {
+        refused = 'expired'
+        try {
+          upgrading.abort()
+          return
+        } catch {}
+      }
+      if (!made) return
+      return deleteDatabase(name).catch(() => {})
     })
     const steps: Record<number, Migration> = {}
     for (const [key, step] of Object.entries(MIGRATIONS)) {
@@ -827,6 +831,7 @@ function probe(name: string): Promise<boolean | undefined> {
 export const lockTimes = {
   wait: 10_000,
   hold: 10_000,
+  cleanup: 5_000,
   waitOver: (ms: number): AbortSignal | undefined =>
     typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined,
   holdOver: (ms: number, over: () => void): (() => void) => {
@@ -851,7 +856,7 @@ export class Superseded extends Error {
 
 function withLock<T>(
   user: number,
-  work: (expired: () => boolean, locked: boolean, onExpire: (fn: () => void) => void) => Promise<T>,
+  work: (expired: () => boolean, locked: boolean, onExpire: (fn: () => void | Promise<unknown>) => void) => Promise<T>,
 ): Promise<T> {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
   if (!locks?.request)
@@ -865,7 +870,7 @@ function withLock<T>(
   const held = () => {
     granted = true
     let over = false
-    const hooks: (() => void)[] = []
+    const hooks: (() => void | Promise<unknown>)[] = []
     return withinTime(
       work(
         () => over,
@@ -877,7 +882,7 @@ function withLock<T>(
       lockTimes.hold,
       () => {
         over = true
-        for (const fn of hooks) fn()
+        return Promise.allSettled(hooks.map((fn) => fn()))
       },
     )
   }
@@ -887,18 +892,30 @@ function withLock<T>(
   })
 }
 
-function withinTime<T>(work: Promise<T>, ms: number, timedOut: () => void = () => {}): Promise<T> {
+function withinTime<T>(
+  work: Promise<T>,
+  ms: number,
+  timedOut: () => Promise<unknown> = () => Promise.resolve(),
+): Promise<T> {
   return new Promise((resolve, reject) => {
+    let over = false
     const cancel = lockTimes.holdOver(ms, () => {
-      timedOut()
-      reject(new StorageUnavailable('the offline database took too long'))
+      over = true
+      const fail = () => reject(new StorageUnavailable('the offline database took too long'))
+      const stopWaiting = lockTimes.holdOver(lockTimes.cleanup, fail)
+      timedOut().then(() => {
+        stopWaiting()
+        fail()
+      })
     })
     work.then(
       (v) => {
+        if (over) return
         cancel()
         resolve(v)
       },
       (e) => {
+        if (over) return
         cancel()
         reject(e)
       },

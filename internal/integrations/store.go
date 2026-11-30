@@ -47,8 +47,8 @@ type Integration struct {
 	DisplayName       string            `json:"display_name"`
 	Mode              string            `json:"mode"`
 	Settings          map[string]string `json:"settings" apitypes:"nonnull"`
-	MaxAmountMinor    int64             `json:"max_amount_minor"`
-	Currencies        []string          `json:"currencies" apitypes:"nonnull"`
+	MaxAmountMinor    int64             `json:"max_amount_minor,omitempty"`
+	Currencies        []string          `json:"currencies,omitempty"`
 	Secrets           map[string]string `json:"secrets" apitypes:"nonnull"`
 	WebhookURL        *string           `json:"webhook_url"`
 	WebhookURLChanged bool              `json:"webhook_url_changed"`
@@ -134,10 +134,14 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 			return nil, err
 		}
 		r.Disabled = r.DisabledAt != nil
+		r.Secrets = map[string]string{SecretAPIKey: secretNotSet, SecretWebhookSecret: secretNotSet}
 		if p := Lookup(r.Provider); p != nil && len(p.Kinds()) > 0 {
 			r.Kind = p.Kinds()[0]
+			r.Secrets = map[string]string{}
+			for _, spec := range p.Secrets() {
+				r.Secrets[spec.Name] = secretNotSet
+			}
 		}
-		r.Secrets = map[string]string{SecretAPIKey: secretNotSet, SecretWebhookSecret: secretNotSet}
 		r.Spaces = []int64{}
 		r.ApprovalSpaces = []int64{}
 		recs = append(recs, r)
@@ -151,7 +155,7 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	}
 	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name FROM integration_secrets s
 		JOIN integrations i ON i.id = s.integration_id
-		WHERE i.workspace_id = ? AND (? = 0 OR i.id = ?) AND s.name IN ('api_key', 'webhook_secret')`, workspace, id, id)
+		WHERE i.workspace_id = ? AND (? = 0 OR i.id = ?) AND s.name <> 'webhook_secret_previous'`, workspace, id, id)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +167,9 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 			return nil, err
 		}
 		if r := at[rid]; r != nil {
-			r.Secrets[name] = secretSet
+			if _, declared := r.Secrets[name]; declared {
+				r.Secrets[name] = secretSet
+			}
 		}
 	}
 	if err := errors.Join(srows.Err(), srows.Close()); err != nil {
@@ -440,13 +446,33 @@ func (s *Store) create(ctx context.Context, workspace, user int64, d draft) (rec
 		if rec, err = s.get(ctx, tx, workspace, id); err != nil {
 			return err
 		}
-		_, hasWebhook := d.secrets[SecretWebhookSecret]
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.IntegrationCreated,
-			TargetType: audit.TargetIntegration, Target: id, Details: audit.Details{
-				"provider": d.provider.ID(), "kind": rec.Kind, "mode": d.mode, "api_key_set": true, "webhook_secret_set": hasWebhook,
-			}})
+			TargetType: audit.TargetIntegration, Target: id, Details: createdDetails(d, rec.Kind)})
 	})
 	return rec, err
+}
+
+func createdDetails(d draft, kind string) audit.Details {
+	details := audit.Details{"provider": d.provider.ID(), "kind": kind, "mode": d.mode}
+	if declaresSecret(d.provider, SecretAPIKey) {
+		_, hasWebhook := d.secrets[SecretWebhookSecret]
+		details["api_key_set"], details["webhook_secret_set"] = true, hasWebhook
+	}
+	if declaresSecret(d.provider, SecretClientSecret) {
+		details["client_secret_set"] = true
+	}
+	return details
+}
+
+func updatedDetails(p Provider, provider, mode string, fields []string, changed map[string]bool) audit.Details {
+	details := audit.Details{"provider": provider, "mode": mode, "fields": fields}
+	if declaresSecret(p, SecretAPIKey) {
+		details["api_key_changed"], details["webhook_secret_changed"] = changed[SecretAPIKey], changed[SecretWebhookSecret]
+	}
+	if declaresSecret(p, SecretClientSecret) {
+		details["client_secret_changed"] = changed[SecretClientSecret]
+	}
+	return details
 }
 
 type change struct {
@@ -484,6 +510,9 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			if err := checkSettings(p, c.settings); err != nil {
 				return err
 			}
+			if err := checkOAuthEndpoints(p, c.settings); err != nil {
+				return err
+			}
 			n.Settings = c.settings
 			changed["settings"] = !reflect.DeepEqual(old.Settings, c.settings)
 		}
@@ -495,6 +524,9 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 			changed[name] = true
+		}
+		if !pays(p) && (c.maxAmount != nil || c.currencies != nil) {
+			return errNoLimits
 		}
 		if c.maxAmount != nil {
 			if err := checkCeiling(*c.maxAmount); err != nil {
@@ -556,6 +588,11 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 		}
+		if secret, ok := c.secrets[SecretClientSecret]; ok {
+			if err := s.seal(ctx, tx, ref, SecretClientSecret, secret, nil); err != nil {
+				return err
+			}
+		}
 		fields := audit.Changed(changed)
 		if len(fields) > 0 {
 			settings, err := json.Marshal(n.Settings)
@@ -572,10 +609,7 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.IntegrationUpdated,
-				TargetType: audit.TargetIntegration, Target: id, Details: audit.Details{
-					"provider": old.Provider, "mode": n.Mode, "fields": fields,
-					"api_key_changed": changed[SecretAPIKey], "webhook_secret_changed": changed[SecretWebhookSecret],
-				}}); err != nil {
+				TargetType: audit.TargetIntegration, Target: id, Details: updatedDetails(p, old.Provider, n.Mode, fields, changed)}); err != nil {
 				return err
 			}
 		}
@@ -869,6 +903,8 @@ func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id i
 			creds.WebhookSecret = Secret(plain)
 		case SecretWebhookSecretPrevious:
 			creds.WebhookSecretPrevious = Secret(plain)
+		case SecretClientSecret:
+			creds.ClientSecret = Secret(plain)
 		}
 	}
 	return creds, rows.Err()

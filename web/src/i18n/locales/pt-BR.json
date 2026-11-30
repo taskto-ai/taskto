@@ -1116,6 +1116,9 @@
     "conversation_title_invalid": "O título pode ter no máximo {max} caracteres, sem caracteres de controle.",
     "conversation_lost": "O agente não tem mais o conteúdo desta conversa. Um operador pode ver o motivo no log do servidor.",
     "conversation_no_model": "Esta conversa não tem modelo: escolha um.",
+    "conversation_read_only": "Esta conversa foi compartilhada com você só para leitura. Apenas o dono pode fazer isso.",
+    "conversation_members_limit": "Uma conversa pode ser compartilhada com no máximo {max} pessoas.",
+    "conversation_member_not_found": "Esta conversa não está compartilhada com essa pessoa.",
     "conversation_busy": "Esta conversa está trabalhando: tente de novo quando ela terminar.",
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
@@ -1127,6 +1130,7 @@
     "whiteboard_invalid": "Esse quadro branco não é válido.",
     "whiteboard_limit": "O quadro branco passou dos limites: 2000 formas, 64 KiB de texto ou 1 MiB.",
     "whiteboard_rate_limited": "Você está alterando o quadro branco rápido demais: espere um instante.",
+    "whiteboard_cursor_rate_limited": "Você está movendo o ponteiro rápido demais: espere um instante.",
     "live_closed": "O servidor está sendo desligado: tente de novo daqui a pouco.",
     "cli_permission_not_found": "Essa pergunta não está mais esperando: já foi respondida, expirou ou a vez dela terminou.",
     "browser_off": "O navegador do agente está desligado neste servidor.",
@@ -1173,6 +1177,9 @@
     "app_integration_kind_mismatch": "Esta integração não pode ser usada para {kind}.",
     "app_integration_disabled": "Esta integração está desativada.",
     "app_integration_space_not_allowed": "Esta integração ainda não é permitida no espaço do app.",
+    "app_data_source_unapproved": "Um admin ainda não aprovou o que este app lê da fonte de dados \"{slot}\" na forma atual. Peça a um admin que aprove.",
+    "app_data_source_slot_unknown": "Este rascunho não declara uma fonte de dados chamada \"{slot}\".",
+    "app_data_source_contract_changed": "O app mudou desde que você leu o que ele lê da fonte de dados. Leia de novo e peça a aprovação disso.",
     "base_url_invalid": "Informe uma URL http ou https de até {max} caracteres, sem query nem fragmento.",
     "base_url_credentials": "A URL não pode conter usuário nem senha: coloque a chave no campo da chave de API.",
     "base_url_insecure": "Use https: uma chave só é enviada por http simples para esta máquina.",
@@ -1229,6 +1236,18 @@
     "dictation_server_busy": "O servidor está transcrevendo ditados demais ao mesmo tempo: tente de novo daqui a pouco.",
     "dictation_failed": "O mecanismo de fala para texto falhou. O log do servidor tem os detalhes.",
     "dictation_timeout": "A transcrição demorou demais. Tente de novo, ou com uma gravação mais curta.",
+    "speech_name_invalid": "O modelo e a voz precisam ter de 1 a {max} caracteres imprimíveis.",
+    "speech_key_required": "Informe a chave de API de novo para enviá-la a outro host.",
+    "speech_off": "As respostas faladas estão desligadas neste espaço de trabalho.",
+    "speech_local_off": "A voz local deste servidor está desligada. Um administrador do espaço de trabalho pode escolher outro mecanismo nas Configurações.",
+    "speech_reply_not_found": "Não há texto dessa resposta para ler em voz alta.",
+    "speech_reply_too_long": "Essa resposta é longa demais para ler em voz alta.",
+    "speech_reply_changed": "A resposta mudou enquanto virava fala. Tente de novo.",
+    "speech_settings_changed": "As configurações de resposta falada mudaram enquanto a resposta virava fala. Tente de novo.",
+    "speech_busy": "Uma resposta já está sendo lida para você. Espere terminar.",
+    "speech_server_busy": "O servidor está transformando respostas demais em fala ao mesmo tempo. Tente de novo em instantes.",
+    "speech_failed": "O mecanismo de texto para fala falhou. O log do servidor tem os detalhes.",
+    "speech_timeout": "Gerar a fala demorou demais. Tente de novo.",
     "audio_invalid": "Não foi possível ler a gravação. Tente de novo.",
     "audio_too_long": "A gravação passa de {minutes} minutos.",
     "audio_empty": "A gravação está vazia.",
@@ -1911,7 +1930,8 @@
         "square": "Square"
       },
       "kind": {
-        "payments": "Pagamentos"
+        "payments": "Pagamentos",
+        "files": "Arquivos"
       },
       "mode": {
         "test": "Modo de teste",
@@ -1919,7 +1939,8 @@
       },
       "secret": {
         "api_key": "Chave secreta",
-        "webhook_secret": "Segredo de assinatura do webhook"
+        "webhook_secret": "Segredo de assinatura do webhook",
+        "client_secret": "Segredo do cliente"
       },
       "secretOf": {
         "square": {
@@ -1929,7 +1950,8 @@
       },
       "setting": {
         "environment": "Ambiente",
-        "location_id": "ID do local"
+        "location_id": "ID do local",
+        "client_id": "ID do cliente"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2254,6 +2276,9 @@
         "space_member_added": "Adicionado a um espaço compartilhado",
         "space_member_role_changed": "Papel em um espaço compartilhado alterado",
         "space_member_removed": "Removido de um espaço compartilhado",
+        "conversation_shared": "Conversa compartilhada para leitura",
+        "conversation_share_changed": "Papel de compartilhamento da conversa alterado",
+        "conversation_unshared": "Conversa deixou de ser compartilhada",
         "provider_account_created": "Conta de provedor de modelos adicionada",
         "provider_account_updated": "Conta de provedor de modelos alterada",
         "provider_account_removed": "Conta de provedor de modelos removida",
@@ -2264,6 +2289,7 @@
         "search_embeddings_changed": "Embeddings da busca alterados",
         "search_consent_changed": "Consentimento da busca alterado",
         "dictation_settings_changed": "Configurações de ditado alteradas",
+        "speech_settings_changed": "Configurações de resposta falada alteradas",
         "integration_created": "Integração conectada",
         "integration_updated": "Integração alterada",
         "integration_removed": "Integração removida",
@@ -2277,6 +2303,10 @@
         "app_integration_approved": "Uso de uma integração por um app aprovado",
         "app_integration_rejected": "Uso de uma integração por um app recusado",
         "app_integration_revoked": "Uso de uma integração por um app revogado",
+        "app_data_source_requested": "Uso de uma fonte de dados por um app solicitado",
+        "app_data_source_approved": "Uso de uma fonte de dados por um app aprovado",
+        "app_data_source_rejected": "Uso de uma fonte de dados por um app recusado",
+        "app_data_source_revoked": "Uso de uma fonte de dados por um app revogado",
         "skill_created": "Habilidade adicionada",
         "skill_updated": "Habilidade alterada",
         "skill_removed": "Habilidade removida",
@@ -2303,7 +2333,9 @@
         "provider_account": "Conta de provedor de modelos",
         "shared_cli_account": "Conta de CLI compartilhada",
         "integration": "Integração",
+        "conversation": "Conversa",
         "app_integration_approval": "Aprovação de integração de app",
+        "app_data_source_approval": "Aprovação de fonte de dados de app",
         "skill": "Habilidade",
         "publication": "Link publicado"
       },
@@ -2359,6 +2391,8 @@
         "mode": "Modo",
         "webhook_secret_set": "Segredo do webhook definido",
         "webhook_secret_changed": "Segredo do webhook alterado",
+        "client_secret_set": "Segredo do cliente definido",
+        "client_secret_changed": "Segredo do cliente alterado",
         "app_id": "Número do app",
         "integration_id": "Número da integração",
         "effect_id": "Número do pagamento",
@@ -2369,6 +2403,8 @@
         "access": "Quem pode abrir"
       },
       "values": {
+        "storage_usage": "Uso do armazenamento",
+        "conversations": "Conversas recentes",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",
@@ -2401,6 +2437,7 @@
         "max_amount": "Valor máximo",
         "currencies": "Moedas",
         "webhook_secret": "Segredo do webhook",
+        "client_secret": "Segredo do cliente",
         "test": "Teste",
         "live": "Real",
         "space": "Espaço compartilhado",
@@ -2672,6 +2709,10 @@
   },
   "desk": {
     "tabs": "Abas",
+    "tabsButton_one": "Abas, {count} aberta",
+    "tabsButton_many": "Abas, {count} abertas",
+    "tabsButton_other": "Abas, {count} abertas",
+    "paneNumber": "Painel {n}",
     "closeTab": "Fechar {title}",
     "newTab": "Nova aba",
     "resize": "Redimensionar painéis",
@@ -2943,6 +2984,25 @@
       "routine": "Rotina"
     },
     "nothingArchived": "Nenhuma conversa arquivada.",
+    "nothingShared": "Ninguém compartilhou uma conversa com você.",
+    "sharedWithMe": "Compartilhadas comigo",
+    "sharedBy": "Compartilhada por {owner}",
+    "sharedReadOnly": "Compartilhada por {owner} · somente leitura",
+    "untitledShort": "Sem título",
+    "share": {
+      "button": "Compartilhar",
+      "title": "Compartilhar esta conversa",
+      "help": "As pessoas que você adicionar podem ler esta conversa e ver o agente trabalhando, ao vivo. Não podem escrever nela, pará-la nem alterá-la. Só quem você escolher pode vê-la.",
+      "people": "Pessoas com acesso",
+      "none": "Não está compartilhada com ninguém.",
+      "person": "Adicionar uma pessoa",
+      "choose": "Escolha um membro",
+      "add": "Compartilhar",
+      "noOthers": "Não há mais ninguém para adicionar.",
+      "remove": "Parar de compartilhar com {name}",
+      "removeLabel": "Remover",
+      "done": "Concluir"
+    },
     "none": "Nenhuma conversa ainda.",
     "noneHelp": "Comece uma em Nova, ou peça ao agente para criar um app.",
     "pick": "Escolha uma conversa ou comece uma nova.",
@@ -3460,6 +3520,7 @@
       "app_reminder": "Lembrete de {app}: {title}",
       "app_schedule_failed": "Uma execução agendada em {app} não aconteceu e precisa da sua atenção",
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
+      "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver."
     },
     "push": {
@@ -3472,6 +3533,7 @@
       "app_reminder": "Um lembrete de um dos seus apps",
       "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
       "integration_event": "Um pagamento precisa de um administrador",
+      "conversation_shared": "Uma conversa foi compartilhada com você",
       "changed": "Algo mudou"
     },
     "settings": {
@@ -3540,6 +3602,15 @@
     "noneHelp": "Quando um cartão for atribuído a você, um comentário mencionar você ou um app precisar de você, isso aparece aqui.",
     "in": "{where} ·"
   },
+  "whiteboard": {
+    "presence": {
+      "label": "Pessoas neste quadro branco",
+      "here": "{name} está aqui",
+      "more": "mais {n}",
+      "overflow": "+{n}",
+      "someone": "Alguém"
+    }
+  },
   "ui": {
     "loading": "Carregando",
     "requiredMark": "*",
@@ -3586,6 +3657,8 @@
       "asLink": "Como link",
       "readOnly": "Somente leitura",
       "ringed": "Com anel",
+      "presence": "Pessoas em um quadro",
+      "cursors": "Ponteiros dos outros (o segundo está parado)",
       "sizes": "Tamanhos",
       "shapes": "Formas",
       "tones": "Tons",

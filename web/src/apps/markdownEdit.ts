@@ -141,3 +141,15 @@ export function link(text: string, start: number, end: number, label: string, ad
     end: selected === '' ? start + 1 + body.length : base + address.length,
   }
 }
+
+const usesOnlyWindowsBreaks = (stored: string) =>
+  stored.includes('\r\n') && !/[\r\n]/.test(stored.replaceAll('\r\n', ''))
+
+const countedLength = (text: string) => Array.from(text).length
+
+export function keepBreaks(stored: string, edited: string, maxLength?: number): string {
+  if (!usesOnlyWindowsBreaks(stored)) return edited
+  const carried = edited.replaceAll('\n', '\r\n')
+  if (maxLength !== undefined && countedLength(carried) > maxLength && countedLength(edited) <= maxLength) return edited
+  return carried
+}
