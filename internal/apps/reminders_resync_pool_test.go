@@ -36,12 +36,14 @@ func TestAFullServerPoolOnTheResyncOwnerNeverFailsAGrantOrAnEnable(t *testing.T)
 		a := f.addApp(f.owner, space)
 		id := f.insertIn(f.owner, a, f.dueRow("waiting", 5))
 		f.wantPlaced(f.owner, a, id, false)
-		f.wantCatchUpInState(f.owner, space.WorkspaceID)
 	}
 	if got := f.waits(f.owner); got != schedule.MaxServerPerUser {
 		t.Fatalf("%d waits, want %d", got, schedule.MaxServerPerUser)
 	}
-	t.Logf("created %d pending catch-ups from app actions in distinct workspaces for scheduler owner %d", schedule.MaxServerPerUser, schedulerOwner)
+	f.wantCatchUpInState(f.owner, f.ws)
+	if n := f.count(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(KindReminderCatchUp)); n != 1 {
+		t.Fatalf("%d catch-up jobs, want the one sweep", n)
+	}
 	f.insert(f.alice, f.dueRow("unrelated reminder", 5))
 
 	resynced := func(t *testing.T) {

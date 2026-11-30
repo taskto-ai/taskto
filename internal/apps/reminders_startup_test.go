@@ -72,8 +72,11 @@ func TestStartupRestoresBoardReminderAlongsidePendingResync(t *testing.T) {
 	if n := f.jobCount(f.owner, KindRecordReminder); n != 983 {
 		t.Fatalf("%d ordinary jobs after freeing slots, want 983", n)
 	}
-	if n := f.count("SELECT count(*) FROM scheduled_jobs WHERE user_id = ? AND kind = ? AND state = 'pending'", f.owner.id, string(KindReminderCatchUp)); n != 16 {
-		t.Fatalf("%d pending catch-up jobs, want 16", n)
+	if n := f.count("SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND state = 'pending'", string(KindReminderCatchUp)); n != 1 {
+		t.Fatalf("%d pending catch-up sweeps, want 1", n)
+	}
+	if f.waits(f.owner) != schedule.MaxServerPerUser {
+		t.Fatalf("%d waits, want %d", f.waits(f.owner), schedule.MaxServerPerUser)
 	}
 
 	f.insert(f.alice, f.dueRow("other person's reminder", 5))
