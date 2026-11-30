@@ -80,7 +80,7 @@ var (
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files")
-	dataSourceKinds      = oneOf("storage_usage")
+	dataSourceKinds      = oneOf("storage_usage", "conversations")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
 	skillScopes          = oneOf("space", "workspace")

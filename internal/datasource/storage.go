@@ -7,13 +7,6 @@ import (
 	"taskto.ai/taskto/internal/quota"
 )
 
-func ForQuota(q *quota.Service) Sources {
-	if q == nil {
-		return Sources{}
-	}
-	return Sources{Storage: q.Mine}
-}
-
 type StorageFunc func(ctx context.Context, workspaceID, userID int64) (quota.SpaceUsage, bool, error)
 
 var storageSpec = Spec{

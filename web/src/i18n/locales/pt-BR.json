@@ -2379,6 +2379,7 @@
       },
       "values": {
         "storage_usage": "Uso do armazenamento",
+        "conversations": "Conversas recentes",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",
