@@ -22,7 +22,8 @@ func (s Sources) WithHost(host HostFunc, operator OperatorFunc) Sources {
 }
 
 var hostSpec = Spec{
-	Scope: ScopeOperator,
+	Scope:       ScopeOperator,
+	SessionOnly: true,
 	Outputs: map[string]string{
 		"cpu_percent":        "number",
 		"memory_used_bytes":  "number",

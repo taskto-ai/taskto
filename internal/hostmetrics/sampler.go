@@ -11,6 +11,8 @@ const (
 	DefaultInterval = 15 * time.Second
 	DefaultIdle     = 15 * time.Minute
 	DefaultCapacity = 240
+	HistoryWindow   = time.Hour
+	staleIntervals  = 3
 )
 
 var ErrNotStarted = errors.New("the host metrics sampler is not started")
@@ -61,6 +63,9 @@ type Sampler struct {
 	idle     time.Duration
 	capacity int
 
+	readFlight flight[struct{}]
+	diskFlight flight[Disk]
+
 	mu          sync.Mutex
 	ctx         context.Context
 	cancel      context.CancelFunc
@@ -109,11 +114,10 @@ func (s *Sampler) Start(ctx context.Context) (stop func()) {
 	s.mu.Unlock()
 	return func() {
 		s.mu.Lock()
-		cancel := s.cancel
-		s.mu.Unlock()
-		if cancel != nil {
-			cancel()
+		if s.cancel != nil {
+			s.cancel()
 		}
+		s.mu.Unlock()
 		s.wg.Wait()
 	}
 }
@@ -135,17 +139,23 @@ func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
-	history, started := s.touch()
+	history, started, err := s.touch(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
 	if !started {
 		return Snapshot{}, ErrNotStarted
 	}
-	out := Snapshot{History: history}
-	if n := len(history); n > 0 {
+	now := s.now()
+	out := Snapshot{History: recent(history, now.Add(-HistoryWindow))}
+	if n := len(history); n > 0 && now.Sub(history[n-1].At) <= staleIntervals*s.interval {
 		out.Latest, out.HasLatest = history[n-1], true
 	}
 	if s.dir != "" {
-		if d, err := s.disk(s.dir); err == nil {
+		if d, err := s.diskFlight.do(ctx, func() (Disk, error) { return s.disk(s.dir) }); err == nil {
 			out.Disk, out.HasDisk = d, true
+		} else if ctx.Err() != nil {
+			return Snapshot{}, ctx.Err()
 		}
 	}
 	if !out.HasLatest && !out.HasDisk {
@@ -154,27 +164,42 @@ func (s *Sampler) Snapshot(ctx context.Context) (Snapshot, error) {
 	return out, nil
 }
 
-func (s *Sampler) touch() ([]Sample, bool) {
+func recent(history []Sample, since time.Time) []Sample {
+	i := 0
+	for i < len(history) && history[i].At.Before(since) {
+		i++
+	}
+	return history[i:]
+}
+
+func (s *Sampler) touch(ctx context.Context) ([]Sample, bool, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.ctx == nil {
-		return nil, false
+		s.mu.Unlock()
+		return nil, false, nil
 	}
 	now := s.now()
+	due := false
 	if s.running && now.Sub(s.lastRead) >= s.idle {
 		s.ring, s.prev = nil, nil
-		s.sampleLocked()
+		due = true
 	}
 	s.lastRead = now
-	if !s.running && !s.unsupported && s.ctx.Err() == nil {
-		s.sampleLocked()
-		if !s.unsupported {
-			s.running = true
-			s.wg.Add(1)
-			go s.run(s.ctx)
+	starting := !s.running && !s.unsupported && s.ctx.Err() == nil
+	s.mu.Unlock()
+	if due || starting {
+		if err := s.sample(ctx); err != nil {
+			return nil, true, err
 		}
 	}
-	return append([]Sample(nil), s.ring...), true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if starting && !s.running && !s.unsupported && s.ctx.Err() == nil {
+		s.running = true
+		s.wg.Add(1)
+		go s.run(s.ctx)
+	}
+	return append([]Sample(nil), s.ring...), true, nil
 }
 
 func (s *Sampler) run(ctx context.Context) {
@@ -189,32 +214,45 @@ func (s *Sampler) run(ctx context.Context) {
 			s.mu.Unlock()
 			return
 		case <-tick:
-			if !s.sampleOrRest() {
+			if !s.sampleOrRest(ctx) {
 				return
 			}
 		}
 	}
 }
 
-func (s *Sampler) sampleOrRest() bool {
+func (s *Sampler) sampleOrRest(ctx context.Context) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.now().Sub(s.lastRead) >= s.idle || s.unsupported {
 		s.running = false
 		s.ring, s.prev = nil, nil
+		s.mu.Unlock()
 		return false
 	}
-	s.sampleLocked()
-	if s.unsupported {
+	s.mu.Unlock()
+	err := s.sample(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil || s.unsupported {
 		s.running = false
 		return false
 	}
 	return true
 }
 
-func (s *Sampler) sampleLocked() {
-	at := s.now()
-	r, err := s.read()
+func (s *Sampler) sample(ctx context.Context) error {
+	_, err := s.readFlight.do(ctx, func() (struct{}, error) {
+		at := s.now()
+		r, err := s.read()
+		s.record(at, r, err)
+		return struct{}{}, nil
+	})
+	return err
+}
+
+func (s *Sampler) record(at time.Time, r Reading, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err != nil {
 		if errors.Is(err, ErrUnsupported) {
 			s.unsupported = true
@@ -222,6 +260,10 @@ func (s *Sampler) sampleLocked() {
 		s.prev = nil
 		return
 	}
+	s.appendLocked(at, r)
+}
+
+func (s *Sampler) appendLocked(at time.Time, r Reading) {
 	sample := Sample{At: at, MemUsedBytes: r.MemTotal - r.MemAvailable, MemTotalBytes: r.MemTotal, Load1: r.Load1}
 	if s.prev != nil {
 		seconds := at.Sub(s.prevAt).Seconds()
@@ -236,5 +278,40 @@ func (s *Sampler) sampleLocked() {
 	s.ring = append(s.ring, sample)
 	if over := len(s.ring) - s.capacity; over > 0 {
 		s.ring = append([]Sample(nil), s.ring[over:]...)
+	}
+}
+
+type flight[T any] struct {
+	mu  sync.Mutex
+	cur *flightCall[T]
+}
+
+type flightCall[T any] struct {
+	done chan struct{}
+	val  T
+	err  error
+}
+
+func (f *flight[T]) do(ctx context.Context, fn func() (T, error)) (T, error) {
+	f.mu.Lock()
+	c := f.cur
+	if c == nil {
+		c = &flightCall[T]{done: make(chan struct{})}
+		f.cur = c
+		go func() {
+			c.val, c.err = fn()
+			f.mu.Lock()
+			f.cur = nil
+			f.mu.Unlock()
+			close(c.done)
+		}()
+	}
+	f.mu.Unlock()
+	select {
+	case <-c.done:
+		return c.val, c.err
+	case <-ctx.Done():
+		var zero T
+		return zero, ctx.Err()
 	}
 }

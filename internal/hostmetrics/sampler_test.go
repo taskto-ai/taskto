@@ -15,6 +15,7 @@ type fakes struct {
 	reads int
 	err   error
 	tick  chan time.Time
+	block chan struct{}
 }
 
 func newFakes() *fakes {
@@ -23,8 +24,14 @@ func newFakes() *fakes {
 
 func (f *fakes) read() (Reading, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.reads++
+	block := f.block
+	f.mu.Unlock()
+	if block != nil {
+		<-block
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return Reading{}, f.err
 	}
@@ -316,5 +323,121 @@ func TestACancelledContextGivesNothing(t *testing.T) {
 	}
 	if f.readCount() != 0 {
 		t.Fatal("it read for a cancelled request")
+	}
+}
+
+func (f *fakes) stall() (release func()) {
+	ch := make(chan struct{})
+	f.mu.Lock()
+	f.block = ch
+	f.mu.Unlock()
+	var once sync.Once
+	return func() { once.Do(func() { close(ch) }) }
+}
+
+func returns(t *testing.T, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { fn(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s did not return", what)
+	}
+}
+
+func TestAStalledProcReadDoesNotHoldACancelledRequestAndOnlyOneReadIsOutstanding(t *testing.T) {
+	f := newFakes()
+	release := f.stall()
+	defer release()
+	s := f.sampler(10)
+	defer s.Start(context.Background())()
+	ctx, cancel := context.WithCancel(context.Background())
+	errs := make(chan error, 3)
+	for range 3 {
+		go func() { _, err := s.Snapshot(ctx); errs <- err }()
+	}
+	waitFor(t, "the read to start", func() bool { return f.readCount() == 1 })
+	cancel()
+	for range 3 {
+		returns(t, "a cancelled snapshot", func() {
+			if err := <-errs; !errors.Is(err, context.Canceled) {
+				t.Errorf("error %v", err)
+			}
+		})
+	}
+	if n := f.readCount(); n != 1 {
+		t.Fatalf("%d reads were outstanding during the stall", n)
+	}
+}
+
+func TestAStalledProcReadInTheLoopDoesNotBlockStopping(t *testing.T) {
+	f := newFakes()
+	s := f.sampler(10)
+	stop := s.Start(context.Background())
+	if _, err := s.Snapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	release := f.stall()
+	defer release()
+	before := f.readCount()
+	f.advance(15 * time.Second)
+	f.tick <- f.clock()
+	waitFor(t, "the tick's read to start", func() bool { return f.readCount() > before })
+	returns(t, "stop", stop)
+	returns(t, "a snapshot while the read is stalled", func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		_, _ = s.Snapshot(ctx)
+	})
+}
+
+func TestAStalledDiskReadDoesNotHoldACancelledRequest(t *testing.T) {
+	f := newFakes()
+	s := f.sampler(10)
+	hold := make(chan struct{})
+	defer close(hold)
+	s.disk = func(string) (Disk, error) { <-hold; return Disk{}, nil }
+	defer s.Start(context.Background())()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	returns(t, "a snapshot with a stalled disk", func() {
+		if _, err := s.Snapshot(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error %v", err)
+		}
+	})
+}
+
+func TestAFailedSampleIsNotServedAsCurrentAndHistoryIsAtMostAnHourOld(t *testing.T) {
+	f := newFakes()
+	s := f.sampler(240)
+	defer s.Start(context.Background())()
+	if _, err := s.Snapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.fire(t, 1)
+	f.mu.Lock()
+	f.err = errors.New("proc is gone")
+	f.mu.Unlock()
+	var snap Snapshot
+	var err error
+	for range 8 {
+		f.advance(10 * time.Minute)
+		snap, err = s.Snapshot(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.fire(t, 1)
+	}
+	if snap.HasLatest {
+		t.Fatalf("a reading %v old was served as current", f.clock().Sub(snap.Latest.At))
+	}
+	if !snap.HasDisk {
+		t.Fatal("the disk is read on its own and should still be given")
+	}
+	for _, sample := range snap.History {
+		if f.clock().Sub(sample.At) > HistoryWindow {
+			t.Fatalf("history holds a sample %v old", f.clock().Sub(sample.At))
+		}
 	}
 }

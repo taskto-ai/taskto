@@ -49,8 +49,15 @@ Values are at `/_sources/<slot>/<value>` of the data model. The routes are in
   access away. The values are released only to the operator, whoever built the app or approved it and
   whatever role anyone has in its space: a member, or an admin who is not the operator, sees
   `{"_unavailable": true}`. The check is made when the values are read, before anything is read from
-  the host, and again right before they are released, so an operator demoted while a read is in
-  flight gets nothing.
+  the host, and again in the snapshot that also checks the viewer's access to the app and the slot's
+  approval, right before the values are released, so an operator demoted while a read is in flight
+  gets nothing.
+
+A kind can also be **session only** (`Spec.SessionOnly`, `host_metrics` is): its values are read only
+for a person's browser session. A request with an access token, whoever owns the token, gets
+`{"_unavailable": true}` on the surface, the values route and a record action's reply, and nothing
+is read from the source. The check is in `datasource.Sources.Read`, the one place every route reads
+through, and a viewer counts as a session only when the caller says so (`Viewer.Session`).
 
 ## Storage usage
 
@@ -114,5 +121,9 @@ The server samples `/proc` every 15 seconds into a ring of 240 samples (one hour
 It starts at the first read after the server starts, stops after 15 minutes without one and forgets
 its samples then, so an install that never uses it does nothing. CPU and network rates come from the
 difference between two samples; a counter that went backwards is skipped. The first read after a
-rest has no CPU or network yet. Memory is the whole host's, so inside a container it may be more than
+rest has no CPU or network yet. A reading older than three intervals is not given as the current one
+(a failed sample is never shown as current), and the series hold nothing older than an hour. The reads
+of `/proc` and of the disk run outside the sampler's lock, one at a time, and a request waits for
+them only as long as its own context lives, so a stalled filesystem holds neither a cancelled request
+nor the sampler's stop. Memory is the whole host's, so inside a container it may be more than
 the container's own limit.

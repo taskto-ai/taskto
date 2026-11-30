@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -210,5 +211,72 @@ func TestSomeoneWhoStopsBeingTheOperatorDuringAReadGetsNoValues(t *testing.T) {
 	}
 	if slot := x.values(x.owner, x.shared, app, "/data-sources/values"); slot[UnavailableKey] != true {
 		t.Fatalf("a demoted operator still reads: %v", slot)
+	}
+}
+
+func (x *hostWorld) asToken(secret string, method, path string, body any) *httptest.ResponseRecorder {
+	x.e.t.Helper()
+	bare := &user{e: x.e}
+	return bare.doWith(map[string]string{"Authorization": "Bearer " + secret}, method, path, body)
+}
+
+func (x *hostWorld) mintToken(u *user) string {
+	x.e.t.Helper()
+	rec := u.do(http.MethodPost, fmt.Sprintf("/api/workspaces/%d/tokens", x.ws), map[string]any{"name": "monitor"})
+	expect(x.e.t, rec, http.StatusCreated)
+	return decode[struct{ Token string }](x.e.t, rec).Token
+}
+
+func TestAnAccessTokenOfTheOperatorNeverReceivesHostMetricsAndNeverTouchesTheSampler(t *testing.T) {
+	x := newHostWorld(t)
+	app := x.approvedAndPublished()
+	secret := x.mintToken(x.owner)
+	if slot := x.values(x.owner, x.shared, app, "/surface"); slot["cpu_percent"] != 12.5 {
+		t.Fatalf("the operator's session got %v", slot)
+	}
+	reads := x.reads
+
+	slotOf := func(rec *httptest.ResponseRecorder) map[string]any {
+		t.Helper()
+		expect(t, rec, http.StatusOK)
+		slot, ok := sourcesOf(t, decode[[]map[string]any](t, rec))["monitor"].(map[string]any)
+		if !ok {
+			t.Fatalf("no monitor slot in %s", rec.Body)
+		}
+		return slot
+	}
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"surface": x.asToken(secret, http.MethodGet, appPath(x.shared, app.ID, "/surface"), nil),
+		"values":  x.asToken(secret, http.MethodGet, appPath(x.shared, app.ID, "/data-sources/values"), nil),
+		"action": x.asToken(secret, http.MethodPost, appPath(x.shared, app.ID, "/actions"),
+			action(app, "add_expense", map[string]any{"description": "Lunch", "amount": "12.25"})),
+	} {
+		slot := slotOf(rec)
+		if slot[UnavailableKey] != true || len(slot) != 1 || strings.Contains(rec.Body.String(), "cpu_percent\":12") {
+			t.Errorf("%s: a token got %v", name, slot)
+		}
+	}
+	if x.reads != reads {
+		t.Fatalf("the sampler was read %d times for access tokens", x.reads-reads)
+	}
+}
+
+func TestSomeoneDemotedJustBeforeTheFinalSnapshotGetsNoValues(t *testing.T) {
+	for _, route := range []string{"/surface", "/data-sources/values"} {
+		t.Run(route, func(t *testing.T) {
+			x := newHostWorld(t)
+			app := x.approvedAndPublished()
+			x.onRead = func() {
+				x.e.dbHooks.BeforeBegin(func() {
+					x.e.dbHooks.BeforeBegin(nil)
+					if _, err := x.e.db.Exec(`UPDATE memberships SET role = 'member' WHERE user_id = ? AND workspace_id = ?`, x.owner.id, x.ws); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			if slot := x.values(x.owner, x.shared, app, route); slot[UnavailableKey] != true || slot["cpu_percent"] != nil {
+				t.Fatalf("values were released to someone demoted before the final snapshot: %v", slot)
+			}
+		})
 	}
 }

@@ -47,7 +47,7 @@ func allOutputs() []string {
 
 func TestTheOperatorReadsTheServersFigures(t *testing.T) {
 	var calls int
-	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{UserID: operatorID, WorkspaceID: 7}, HostMetrics, allOutputs())
+	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID, WorkspaceID: 7}, HostMetrics, allOutputs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestAMemberAndAnAdminWhoIsNotTheOperatorGetNothingAndTheSamplerIsNotTouched
 	var calls int
 	s := hostReader(snapshot(), &calls)
 	for _, id := range []int64{memberID, 99} {
-		_, err := s.Read(context.Background(), Viewer{UserID: id, WorkspaceID: 7}, HostMetrics, []string{"cpu_percent"})
+		_, err := s.Read(context.Background(), Viewer{Session: true, UserID: id, WorkspaceID: 7}, HostMetrics, []string{"cpu_percent"})
 		if !errors.Is(err, ErrUnavailable) {
 			t.Errorf("user %d: error %v", id, err)
 		}
@@ -90,7 +90,7 @@ func TestWhoIsTheOperatorIsAskedAgainWhenTheValuesAreReleased(t *testing.T) {
 			asks++
 			return asks == 1, nil
 		})
-	if _, err := s.Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("an operator demoted while the host was read still got values: %v", err)
 	}
 	if asks != 2 {
@@ -102,11 +102,11 @@ func TestAFailingOperatorCheckOrHostIsNotValues(t *testing.T) {
 	boom := errors.New("boom")
 	failing := Sources{}.WithHost(func(context.Context) (hostmetrics.Snapshot, error) { return snapshot(), nil },
 		func(context.Context, int64) (bool, error) { return false, boom })
-	if _, err := failing.Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); err == nil {
+	if _, err := failing.Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); err == nil {
 		t.Error("a failing operator check gave values")
 	}
 	noHost := Sources{}.WithHost(func(context.Context) (hostmetrics.Snapshot, error) { return hostmetrics.Snapshot{}, boom }, operatorOnly)
-	if _, err := noHost.Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
+	if _, err := noHost.Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("a failing host: %v", err)
 	}
 	for name, s := range map[string]Sources{
@@ -114,7 +114,7 @@ func TestAFailingOperatorCheckOrHostIsNotValues(t *testing.T) {
 		"no operator test": {Host: func(context.Context) (hostmetrics.Snapshot, error) { return snapshot(), nil }},
 		"no host":          {Operator: operatorOnly},
 	} {
-		if _, err := s.Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
+		if _, err := s.Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"cpu_percent"}); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -122,7 +122,7 @@ func TestAFailingOperatorCheckOrHostIsNotValues(t *testing.T) {
 
 func TestOnlyTheRequestedFiguresLeave(t *testing.T) {
 	var calls int
-	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, []string{"disk_percent", "load_1m"})
+	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"disk_percent", "load_1m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestOnlyTheRequestedFiguresLeave(t *testing.T) {
 func TestWithoutProcOnlyTheDiskIsGiven(t *testing.T) {
 	var calls int
 	snap := hostmetrics.Snapshot{Disk: hostmetrics.Disk{UsedBytes: 1 << 30, TotalBytes: 4 << 30}, HasDisk: true}
-	got, err := hostReader(snap, &calls).Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, allOutputs())
+	got, err := hostReader(snap, &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, allOutputs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestTheFirstReadHasNoCPUUntilThereAreTwoSamples(t *testing.T) {
 	snap := snapshot()
 	snap.Latest.HasCPU = false
 	snap.History = snap.History[:1]
-	got, err := hostReader(snap, &calls).Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, allOutputs())
+	got, err := hostReader(snap, &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, allOutputs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestTheFirstReadHasNoCPUUntilThereAreTwoSamples(t *testing.T) {
 
 func TestTheSeriesAreOnePointPerMinuteInTheShapeOfAChart(t *testing.T) {
 	var calls int
-	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, allOutputs())
+	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, allOutputs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestAMinuteWithNoRateIsAGapNotAZero(t *testing.T) {
 	var calls int
 	snap := snapshot()
 	snap.History = snap.History[:1]
-	got, err := hostReader(snap, &calls).Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, []string{"cpu_last_hour"})
+	got, err := hostReader(snap, &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, []string{"cpu_last_hour"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestAMinuteWithNoRateIsAGapNotAZero(t *testing.T) {
 
 func TestNothingAboutTheHostBeyondTheNumbersIsInTheOutput(t *testing.T) {
 	var calls int
-	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{UserID: operatorID}, HostMetrics, allOutputs())
+	got, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{Session: true, UserID: operatorID}, HostMetrics, allOutputs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,5 +238,18 @@ func TestTheKindIsOperatorScopedAndKnown(t *testing.T) {
 	}
 	if !slices.Contains(Kinds(), "host_metrics") {
 		t.Fatalf("kinds %v", Kinds())
+	}
+}
+
+func TestAViewerWithoutASessionGetsNothingFromASessionOnlyKindAndItsSourceIsNotTouched(t *testing.T) {
+	var calls int
+	_, err := hostReader(snapshot(), &calls).Read(context.Background(), Viewer{UserID: operatorID, WorkspaceID: 7}, HostMetrics, []string{"cpu_percent"})
+	if !errors.Is(err, ErrUnavailable) || calls != 0 {
+		t.Fatalf("error %v, host read %d times", err, calls)
+	}
+	for kind, spec := range Specs() {
+		if spec.Scope == ScopeOperator && !spec.SessionOnly {
+			t.Errorf("%s is operator scoped and not session only", kind)
+		}
 	}
 }
