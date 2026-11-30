@@ -1,4 +1,5 @@
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { type T, useT } from '../i18n'
 import { askPlace, navigate, type Place, PlaceContext, parseRoute } from '../router'
@@ -16,6 +17,7 @@ import {
   navigateTab,
   openTab,
   splitGroup,
+  type Tab,
 } from './layout'
 import type { DeskMoves } from './moves'
 import { panelDomId, SELECTED_TAB, TabStrip, tabDomId } from './TabStrip'
@@ -23,6 +25,12 @@ import { panelDomId, SELECTED_TAB, TabStrip, tabDomId } from './TabStrip'
 export type Titles = Record<string, { path: string; title: string }>
 
 export type ChangeFn = (fn: (l: Layout) => Change) => unknown
+
+export type Panels = RefObject<Map<string, HTMLElement>>
+
+export function shownTab(group: GroupNode): Tab {
+  return group.tabs.find((x) => x.id === group.active) ?? group.tabs[0]
+}
 
 export function tabTitle(t: T, titles: Titles, id: string, path: string): string {
   const reported = titles[id]
@@ -33,49 +41,60 @@ export function tabTitle(t: T, titles: Titles, id: string, path: string): string
 
 export function Pane({
   group,
-  me,
   workspace,
   focused,
   multi,
   closable,
   titles,
-  setTitle,
   change,
   moves,
-  failed,
+  panels,
 }: {
   group: GroupNode
-  me: Me
   workspace: Workspace
   focused: boolean
   multi: boolean
   closable: boolean
   titles: Titles
-  setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
   moves: DeskMoves
-  failed: ReactNode
+  panels: Panels
 }) {
   const t = useT()
-  const active = group.tabs.find((x) => x.id === group.active) ?? group.tabs[0]
-  const route = parseRoute(active.path)
+  const active = shownTab(group)
   const home = `/w/${workspace.id}/home`
   const titleOf = (id: string, path: string) => tabTitle(t, titles, id, path)
-  const place = useMemo<Place>(
-    () => ({
-      id: active.id,
-      path: active.path,
-      navigate: (path, opts) =>
-        focused ? navigate(path, opts) : askPlace(active.id, () => change((l) => navigateTab(l, active.id, path))),
-      setTitle: (title) => {
-        if (title !== null) setTitle(active.id, active.path, title)
-      },
-    }),
-    [active.id, active.path, focused, change, setTitle],
+  const panelsRef = useRef(panels)
+  panelsRef.current = panels
+  const groupId = group.group
+  const panelRef = useCallback(
+    (el: HTMLElement | null) => {
+      const map = panelsRef.current.current
+      if (el) map.set(groupId, el)
+      else map.delete(groupId)
+    },
+    [groupId],
   )
-
-  const take = (e: { target: EventTarget }) =>
-    !(e.target as Element).closest('dialog') && change((l) => focusGroup(l, group.group))
+  const sectionRef = useRef<HTMLElement>(null)
+  const changeRef = useRef(change)
+  changeRef.current = change
+  const groupRef = useRef(groupId)
+  groupRef.current = groupId
+  useEffect(() => {
+    const el = sectionRef.current
+    if (!el) return
+    const take = (e: Event) => {
+      const target = e.target
+      if (target instanceof Element && target.closest('dialog')) return
+      changeRef.current((l) => focusGroup(l, groupRef.current))
+    }
+    el.addEventListener('pointerdown', take, true)
+    el.addEventListener('focusin', take, true)
+    return () => {
+      el.removeEventListener('pointerdown', take, true)
+      el.removeEventListener('focusin', take, true)
+    }
+  }, [])
 
   const { drag } = moves
   const zone = drag.hover?.group === group.group && typeof drag.hover.at === 'string' ? drag.hover : null
@@ -91,8 +110,7 @@ export function Pane({
       data-crowded={moves.crowded}
       aria-label={titleOf(active.id, active.path)}
       tabIndex={-1}
-      onPointerDownCapture={take}
-      onFocusCapture={take}
+      ref={sectionRef}
       onDragOver={(e) => drag.overBody(e, group.group)}
       onDrop={(e) => drag.dropOnBody(e, group.group)}
       onDragLeave={drag.leave}
@@ -121,17 +139,13 @@ export function Pane({
         onNew={() => askPlace(active.id, () => change((l) => openTab(l, group.group, home)))}
         onSplit={(axis) => change((l) => splitGroup(l, group.group, home, axis))}
       />
-      <div className="desk-panel" role="tabpanel" id={panelDomId(group.group)} aria-labelledby={tabDomId(active.id)}>
-        <PlaceContext.Provider value={place}>
-          <ErrorBoundary fallback={failed} resetKey={active.path}>
-            {route ? (
-              <SectionPage key={`${active.id}/${route.section}`} route={route} me={me} workspace={workspace} />
-            ) : (
-              failed
-            )}
-          </ErrorBoundary>
-        </PlaceContext.Provider>
-      </div>
+      <div
+        className="desk-panel"
+        role="tabpanel"
+        id={panelDomId(group.group)}
+        aria-labelledby={tabDomId(active.id)}
+        ref={panelRef}
+      />
       {zone && zone.at !== 'end' && (
         <div
           className="desk-drop-zone"
@@ -141,5 +155,106 @@ export function Pane({
         />
       )}
     </section>
+  )
+}
+
+export function DeskPages({
+  groups,
+  me,
+  workspace,
+  focus,
+  setTitle,
+  change,
+  failed,
+  panels,
+}: {
+  groups: GroupNode[]
+  me: Me
+  workspace: Workspace
+  focus: string
+  setTitle: (tab: string, path: string, title: string) => void
+  change: ChangeFn
+  failed: ReactNode
+  panels: Panels
+}) {
+  return groups.map((group) => {
+    const tab = shownTab(group)
+    return (
+      <HeldPage
+        key={tab.id}
+        tab={tab}
+        groupId={group.group}
+        focused={focus === group.group}
+        me={me}
+        workspace={workspace}
+        setTitle={setTitle}
+        change={change}
+        failed={failed}
+        panels={panels}
+      />
+    )
+  })
+}
+
+function HeldPage({
+  tab,
+  groupId,
+  focused,
+  me,
+  workspace,
+  setTitle,
+  change,
+  failed,
+  panels,
+}: {
+  tab: Tab
+  groupId: string
+  focused: boolean
+  me: Me
+  workspace: Workspace
+  setTitle: (tab: string, path: string, title: string) => void
+  change: ChangeFn
+  failed: ReactNode
+  panels: Panels
+}) {
+  const host = useRef<HTMLDivElement | null>(null)
+  if (host.current === null) {
+    const el = document.createElement('div')
+    el.className = 'desk-page'
+    host.current = el
+  }
+  useLayoutEffect(() => {
+    const el = host.current
+    const slot = panels.current.get(groupId)
+    if (el && slot && el.parentElement !== slot) slot.appendChild(el)
+  }, [groupId, panels])
+  useLayoutEffect(() => {
+    const el = host.current
+    return () => el?.remove()
+  }, [])
+  const route = parseRoute(tab.path)
+  const place = useMemo<Place>(
+    () => ({
+      id: tab.id,
+      path: tab.path,
+      navigate: (path, opts) =>
+        focused ? navigate(path, opts) : askPlace(tab.id, () => change((l) => navigateTab(l, tab.id, path))),
+      setTitle: (title) => {
+        if (title !== null) setTitle(tab.id, tab.path, title)
+      },
+    }),
+    [tab.id, tab.path, focused, change, setTitle],
+  )
+  return createPortal(
+    <PlaceContext.Provider value={place}>
+      <ErrorBoundary fallback={failed} resetKey={tab.path}>
+        {route ? (
+          <SectionPage key={`${tab.id}/${route.section}`} route={route} me={me} workspace={workspace} />
+        ) : (
+          failed
+        )}
+      </ErrorBoundary>
+    </PlaceContext.Provider>,
+    host.current,
   )
 }

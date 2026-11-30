@@ -24,7 +24,7 @@ import {
 import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler } from './open'
-import { Pane, type Titles } from './Pane'
+import { DeskPages, Pane, type Titles } from './Pane'
 import { Resizer } from './Resizer'
 import { useDesk } from './useDesk'
 import './desk.css'
@@ -79,6 +79,7 @@ function DeskView({
 }) {
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
+  const panels = useRef(new Map<string, HTMLElement>())
   const [same] = useState(sameSession)
   const t = useT()
   const say = useRef(t)
@@ -200,16 +201,14 @@ function DeskView({
           >
             <Pane
               group={group}
-              me={me}
               workspace={workspace}
               focused={layout.focus === group.group}
               multi={multi}
               closable={closable}
               titles={titles}
-              setTitle={setTitle}
               change={change}
               moves={moves}
-              failed={failed}
+              panels={panels}
             />
           </div>
         )
@@ -240,6 +239,16 @@ function DeskView({
         <DeskSwitcher {...switcher} />
       </div>
       {board}
+      <DeskPages
+        groups={groups}
+        me={me}
+        workspace={workspace}
+        focus={layout.focus}
+        setTitle={setTitle}
+        change={change}
+        failed={failed}
+        panels={panels}
+      />
     </div>
   )
 }
