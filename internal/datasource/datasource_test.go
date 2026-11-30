@@ -92,7 +92,11 @@ func (f *fakeConversations) Counts(_ context.Context, workspace, user int64, sin
 }
 
 func conversationReader(f *fakeConversations) Sources {
-	return Sources{Conversations: f, Now: func() time.Time { return time.Date(2026, 11, 29, 15, 0, 0, 0, time.UTC) }}
+	return conversationReaderAt(f, time.Date(2026, 11, 29, 15, 0, 0, 0, time.UTC))
+}
+
+func conversationReaderAt(f *fakeConversations, now time.Time) Sources {
+	return Sources{Conversations: f, Now: func() time.Time { return now }}
 }
 
 func TestConversationsGivesOnlyTheNamedItemFieldsOfTheViewersOwn(t *testing.T) {
@@ -142,12 +146,17 @@ func TestOnlyWhatIsReadIsAskedOf(t *testing.T) {
 }
 
 func TestTheDailySeriesEndsTodayAndHoldsThirtyDays(t *testing.T) {
-	f := &fakeConversations{byDay: map[string]int{"2026-11-29": 2, "2026-11-01": 1, "2026-10-31": 5}, archived: 3}
-	got, err := conversationReader(f).Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, Conversations, []string{"by_day", "count_archived"})
+	west := time.FixedZone("west", -5*60*60)
+	local := time.Date(2026, 11, 29, 21, 0, 0, 0, west)
+	if local.Format("2006-01-02") == local.UTC().Format("2006-01-02") {
+		t.Fatal("the local date and the UTC date must differ for this test to tell them apart")
+	}
+	f := &fakeConversations{byDay: map[string]int{"2026-11-30": 2, "2026-11-02": 1, "2026-11-01": 5}, archived: 3}
+	got, err := conversationReaderAt(f, local).Read(context.Background(), Viewer{UserID: 9, WorkspaceID: 7}, Conversations, []string{"by_day", "count_archived"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.since != time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC) {
+	if f.since != time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC) || f.since.Location() != time.UTC {
 		t.Fatalf("counted from %v", f.since)
 	}
 	series := got["by_day"].(map[string]any)
@@ -156,7 +165,7 @@ func TestTheDailySeriesEndsTodayAndHoldsThirtyDays(t *testing.T) {
 	if len(days) != 30 || len(values) != 30 {
 		t.Fatalf("%d days and %d values", len(days), len(values))
 	}
-	if days[0]["key"] != "2026-10-31" || days[29]["key"] != "2026-11-29" || days[29]["label"] != "2026-11-29" {
+	if days[0]["key"] != "2026-11-01" || days[29]["key"] != "2026-11-30" || days[29]["label"] != "2026-11-30" {
 		t.Fatalf("from %v to %v", days[0], days[29])
 	}
 	if values[0] != 5 || values[1] != 1 || values[2] != 0 || values[29] != 2 {
