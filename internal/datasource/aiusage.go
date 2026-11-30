@@ -82,7 +82,7 @@ func (s Sources) aiUsage(ctx context.Context, v Viewer) (map[string]any, error) 
 	}
 	out := map[string]any{}
 	tokensByDay(out, data.Days, from, today)
-	if !v.Token {
+	if v.Session {
 		limitValues(out, data.Limits, now)
 	}
 	return out, nil

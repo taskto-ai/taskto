@@ -36,6 +36,10 @@
       "linter": { "rules": { "a11y": { "noNoninteractiveTabindex": "off" } } }
     },
     {
+      "includes": ["web/src/desk/TabStrip.tsx"],
+      "linter": { "rules": { "a11y": { "noStaticElementInteractions": "off" } } }
+    },
+    {
       "includes": ["web/src/shell/PhoneBar.tsx"],
       "linter": { "rules": { "a11y": { "useAriaPropsSupportedByRole": "off" } } }
     },

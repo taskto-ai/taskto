@@ -24,6 +24,7 @@ type Audio struct {
 type Unavailable struct {
 	Reason string
 	Code   apierr.Code
+	Params apierr.Params
 }
 
 func (u *Unavailable) Error() string { return u.Reason }

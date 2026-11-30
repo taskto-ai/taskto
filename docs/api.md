@@ -187,6 +187,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_icon_label` | 400 | The icon `component` is in a `Button` or a `Modal`'s trigger that shows only icons, none with an `accessibility.label` ([The definition](#the-definition), Icons). |
 | `app_not_published` | 409 | The app has no release yet: it is a draft, so it can't be launched or have its actions run. |
 | `app_release_not_found` | 404 | The app has no such release. |
+| `app_schedule_not_found` | 404 | The live release of the app doesn't declare a schedule with that name ([Schedules of an app](#schedules-of-an-app)). |
 | `app_release_outdated` | 409 | An action from release `release` that the live release `live` can't take; reload the app. |
 | `app_release_incompatible` | 409 | A rollback to a release the app's data doesn't fit; `fields` names the fields that don't. |
 | `app_release_already_live` | 409 | The release to roll back to is the live one. |
@@ -368,6 +369,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `provider_model_invalid` | 400 | A model's ID must be 1 to `max` printable characters. |
 | `too_many_providers` | 409 | The workspace, or the user, has `max` provider accounts. |
 | `integration_not_found` | 404 | No such integration in the workspace. |
+| `integration_connection_not_found` | 404 | The person has no connection to this integration in this workspace (also: it is disabled, or the person is no longer a member). |
+| `integration_connection_expired` | 409 | The provider no longer accepts the person's connection: they connect the account again. |
 | `integration_name_invalid` | 400 | An integration's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit. |
 | `integration_name_taken` | 409 | An integration with this name exists in the workspace. |
 | `integration_display_name_invalid` | 400 | An integration's display name may have up to `max` printable characters. |
@@ -437,6 +440,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `dictation_local_no_build` | 503 | The local model `model` has no build for `platform` (also a `reason_code`, and the local state's `error_code`). |
 | `dictation_local_failed` | 503 | Downloading the local model failed; the next dictation tries again (also a `reason_code` and `error_code`). |
 | `dictation_local_unavailable` | 503 | The local model can't run on this server (also a `reason_code`). |
+| `speech_language_unsupported` | 422 | The local voice has none for `language`. |
+| `speech_local_not_downloaded` | 503 | The local voice isn't downloaded yet: it downloads on first play (also a `reason_code`). |
+| `speech_local_downloading` | 503 | The local voice is downloading, `percent` done (also a `reason_code`). |
+| `speech_local_no_build` | 503 | The local voice has no build for `platform` (also a `reason_code` and the local state's `error_code`). |
+| `speech_local_failed` | 503 | Downloading the local voice failed; the next play tries again (also a `reason_code` and `error_code`). |
 | `dictation_busy` | 429 | The caller is already dictating. |
 | `dictation_server_busy` | 429 | The server is transcribing too many dictations at once. |
 | `dictation_failed` | 502 | The speech-to-text engine failed; the log has the details. |
@@ -472,6 +480,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_no_public_url` | 409 | The server has no public address (`-public-url`), so no link can be made. |
 | `publication_too_large` | 413 | The document is over `max` bytes. |
 | `publication_exists` | 409 | The document has a live publication already. |
+| `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
 | `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute (`Retry-After`). |
 
 ### Sessions
@@ -1209,7 +1218,7 @@ stays disabled). When the period ends, the scheduler runs the **purge**, once, a
 - their unfinished uploads of photos in shared apps, with the files (a photo already on a record
   stays with the record);
 - their access tokens, sessions, push subscriptions, notification settings and email ledger,
-  two-factor data, single sign-on identities, reset links, and the invitations to their address;
+  two-factor data, single sign-on identities, their connections to OAuth integrations (with the tokens sealed in them), reset links, and the invitations to their address;
 - the account itself, with its name and email.
 
 **What stays: what they made for others.** Everything in a shared space stays, and the audit log
@@ -1687,11 +1696,12 @@ A publication, as the routes below answer it:
 
 ```json
 {"id": 4, "space_id": 3, "kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap",
- "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_at": "2026-11-29T10:00:00.000Z",
+ "access": "public", "token_hint": "x7Qa", "created_by": 12, "created_by_name": "Dana", "created_at": "2026-11-29T10:00:00.000Z",
  "updated_at": "2026-11-29T10:00:00.000Z", "views": 0}
 ```
 
-`subject` is the document's path, `token_hint` the last four characters of the token. A reply never
+`subject` is the document's path, `token_hint` the last four characters of the token,
+`created_by_name` the publisher's name as it is now (empty when the account is gone). A reply never
 carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
@@ -1721,7 +1731,9 @@ the link. Anyone else, and a withdrawn publication, is `404 publication_not_foun
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications/{id}/update`
 
-Write access. Copies the document's current text into the snapshot under the same link and
+Write access, and the person who published it or a workspace admin (another writer is `403
+publication_not_publisher`, and nothing changes; the check is made in the update's own transaction,
+beside the write access and the removal boundary). Copies the document's current text into the snapshot under the same link and
 answers `204`; `403 publication_public_off`, `404 doc_not_found` (the document was removed or
 renamed: the old snapshot stays until the link is withdrawn), `404 publication_not_found` (also when
 the link was withdrawn while the document was read: no snapshot is written, and when the link has
@@ -1732,7 +1744,7 @@ a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-Write access. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+Write access: any writer of the space, not only the publisher. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
 It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`
@@ -3829,6 +3841,31 @@ of its definition (version 4, strictly checked when saved; the release then `req
   a schedule that ended: publishing again does. The job's payload holds the app's ID and the
   schedule's name only; the values stay in the release.
 - Schedules use only their runner's rights, so they record no audit event of their own.
+- **Pausing.** A person who may publish the app can pause a schedule and resume it without a new
+  release. A paused schedule keeps its row (its name, its runner and how its last run ended) and
+  has no job. Nothing but resuming plans it again: publishing again, rolling back, archiving and
+  restoring, and moving the app all leave it paused (a release that no longer declares it removes
+  it, pause and all). A run that was already claimed when the pause came inserts nothing, because
+  the pause cancels its job in the same transaction that records it.
+
+`GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/schedules` lists the schedules of the
+**live** release, for anyone who may open the app, in name order: `{"schedules": [{"name", "action",
+"calendar", "runner"?, "next_run_at"?, "last_run_at"?, "paused_at"?, "last_error"?}]}`. The
+`calendar` is the release's, as in the definition. `next_run_at` is when the job is due, and is
+absent while the schedule is paused, archived or has no runner. `last_error` is `access`,
+`invalid`, `full` or `limit` (a short code, never text) and stays until the next run
+settles or the schedule is resumed. The release's `values` are never in the reply, and `runner`,
+the person it runs as, is given only to those who may design or publish the app. A session is
+needed: an access token gets `403 token_refused`.
+
+`POST …/apps/{app}/schedules/{name}/pause` and `…/resume`, both with `{}`, need the right to
+publish the app (`403 app_forbidden` otherwise, `404` to anyone who can't open the app), and
+answer `200` with the schedule as the list shows it, or `404 app_schedule_not_found` when the live
+release doesn't declare that name. Pausing a paused schedule, or resuming one that isn't paused,
+changes nothing. **Resuming makes the caller the runner**: the job is planned as them, with the
+checks a publish makes (they must be able to submit to the app, `403 app_forbidden`, and the
+record it would insert must pass the collection's checks, `400`), and the last error is cleared.
+Pausing and resuming record no audit event, like publishing.
 
 ### Integrations of an app
 
@@ -3994,14 +4031,20 @@ strictly checked when saved, at most 4 slots) and which of the kind's values it 
 ```
 
 `kind` is `storage_usage`, whose values are `used_bytes`, `quota_bytes` (`0` is unlimited),
-`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited), or
-`conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
+`used_mb` and `quota_mb` (one decimal) and `used_percent` (absent when unlimited); `conversations`, the viewer's own conversations with the agent: `recent` (a list of the 20 latest not
 archived, each `{"id", "title", "updated_at", "created_at"}`), `count_open`, `count_archived` and
 `by_day` (a series of those created over the last 30 UTC days; [data-sources.md](data-sources.md#conversations)), or
 `ai_usage`, the viewer's own AI use: `tokens_by_day` (a series of the last 30 UTC days with the lines `input` and
 `output`), `tokens_today`, `tokens_30_days`, `limit_5h_percent`, `limit_week_percent` and `limit_resets_at`
-([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them); `read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
-are read-only and always the **viewer's own** data. See [data-sources.md](data-sources.md).
+([data-sources.md](data-sources.md#ai-usage); the three limit values are the viewer's own CLI accounts' and a request with an access token never gets them), or
+`host_metrics`, whose values are listed in [data-sources.md](data-sources.md#host-metrics);
+`read` is 1 to 16 of them, each once. A definition with a slot requires the capability `data.sources`. Data sources
+are read-only. A kind's scope says whose data it is: `storage_usage`, `conversations` and `ai_usage` are the
+**viewer's own**; `host_metrics` (the server's CPU, memory, disk and network over the last hour, numbers and
+series only: [data-sources.md](data-sources.md#host-metrics)) is `operator`: only the server's operator, an
+admin of the setup workspace, can approve it (`403 operator_only` for any other admin, whose reject and
+revoke still work) and only the operator is given its values, the rest, and any request with an access token,
+see `{"_unavailable": true}`. See [data-sources.md](data-sources.md).
 
 - `GET …/apps/{app}/data-sources` (designers and publishers) lists the draft's slots with their
   contract (`kind`, `scope`, the sorted `read` list), its `contract_hash`, and the `status` of that
@@ -4013,7 +4056,7 @@ are read-only and always the **viewer's own** data. See [data-sources.md](data-s
 - `GET /api/workspaces/{workspace}/data-source-approvals?status=` (workspace admins; `requested` by
   default, or `approved`, `rejected`, `revoked`, `all`; the latest 200) is the admins' queue, and
   `POST …/data-source-approvals/{approval}/approve`, `reject` and `revoke` with `{}` decide: `403`
-  for anyone but a workspace admin, `404` for a request of another workspace, `409
+  for anyone but a workspace admin (and `403 operator_only` for `approve` of an operator-scoped kind, by anyone but the operator), `404` for a request of another workspace, `409
   app_integration_not_pending` or `app_integration_not_approved` when it isn't in the state the
   decision needs.
 - `GET …/apps/{app}/data-sources/values` (readers of the app; `?release=` as for the surface) gives
@@ -5525,14 +5568,17 @@ over 5 minutes.
 ## Spoken replies
 
 Text to speech for the agent's replies ([speech.md](speech.md)). The workspace's **engine** is
-`local` (the default, the server's own voice, not available yet: it answers `speech_local_off`),
+`local` (the default engine, the server's own voice, made by the `speech_local` setting, which the operator turns on: it is off by default and the answer is `speech_local_off`),
 `api` (a hosted OpenAI-compatible `POST {base_url}/audio/speech`, used only when an admin picks
 it) or `off`.
 
 ### `GET /api/workspaces/{workspace}/speech`
 
 Any member. The engine in use now (`""` when there is none, with `reason`, `reason_code` and
-), and the settings:
+`reason_params`), and the settings. With the `local` engine, `local` is the voice's state
+(`not_downloaded`, `downloading` with `progress`, `ready`, `failed` or `unavailable`, with
+`error`, `error_code` and `error_params`), `reason` says why it can't speak yet, and `credits`
+lists the voice's and runtime's licences:
 
 ```json
 {
@@ -5572,7 +5618,7 @@ yours to read, or in another workspace), `404` `speech_reply_not_found` (not an 
 with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
 reply changed while the voice was made) or `speech_settings_changed` (an admin changed the
 settings after the engine was chosen: nothing was sent to the old endpoint), `429` `speech_busy` (one per person) or
-`speech_server_busy` (4 at once), `503` `speech_off`, `speech_local_off` or `agent_off`,
+`speech_server_busy` (4 at once), `422` `speech_language_unsupported` (the local voice has none for that language, `language`), `503` `speech_off`, `speech_local_off`, `speech_local_not_downloaded`, `speech_local_downloading` (`percent`), `speech_local_no_build` (`platform`), `speech_local_failed` or `agent_off`,
 `502` `speech_failed` or `egress_refused`, `504` `speech_timeout`.
 
 ## Outgoing email

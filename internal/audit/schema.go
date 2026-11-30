@@ -80,7 +80,7 @@ var (
 	clis                 = oneOf("claude", "codex", "grok")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files")
-	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage")
+	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage", "host_metrics")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
 	skillScopes          = oneOf("space", "workspace")
@@ -175,6 +175,7 @@ var schemas = map[string]map[string]kind{
 		"provider": integrationProviders, "mode": integrationModes,
 		"fields":          someOf("display_name", "settings", "max_amount", "currencies", "api_key", "webhook_secret", "client_secret"),
 		"api_key_changed": boolean, "webhook_secret_changed": boolean, "client_secret_changed": boolean,
+		"connections_removed": number,
 	},
 	IntegrationRemoved:        {"provider": integrationProviders, "kind": integrationKinds},
 	IntegrationDisabled:       {"provider": integrationProviders},

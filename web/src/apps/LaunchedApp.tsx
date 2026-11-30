@@ -14,6 +14,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AppAvatar } from './AppAvatar'
 import { AppEffects } from './AppEffects'
 import { AppRecords, RecordsButton } from './AppRecords'
+import { AppSchedules } from './AppSchedules'
 import { AppStage } from './AppStage'
 import { BackToApps } from './AppTemplates'
 import { appPath, builderPath, openRunWindow, runPath } from './route'
@@ -170,6 +171,7 @@ export function LaunchedApp({
             onAction={() => setActions((n) => n + 1)}
           />
           <AppEffects workspace={workspace} base={base} writable={writable} reloadKey={actions} />
+          <AppSchedules base={base} canChange={writable && data.access.publish} />
           <AppRecords
             id={recordsId}
             open={recordsOpen}
