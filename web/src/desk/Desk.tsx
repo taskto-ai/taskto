@@ -105,7 +105,7 @@ export function Desk({
     if (narrow || !ready) return
     setBesideHandler((to, focusStays) => {
       const from = current.current.focus
-      const at = besideAt(current.current, from, to)
+      const at = besideAt(current.current, from, to, focusStays)
       if (!at) return navigate(to)
       const replaced = at.kind === 'split' ? null : at.replaces
       const ask =

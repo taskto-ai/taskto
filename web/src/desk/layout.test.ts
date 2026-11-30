@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import {
   activate,
+  besideAt,
   closeTab,
   findTabByPath,
   focusedTab,
@@ -295,6 +296,11 @@ test('when no pane can be added a tab opens in the source pane, which keeps its 
   expect(groupsOf(layout)).toHaveLength(MAX_GROUPS)
   expect(paths(layout).at(-1)).toEqual([p('boards'), p('settings')])
   expect(layout.focus).toBe('g6')
+  expect(groupsOf(layout).at(-1)?.active).toBe('x0')
+  expect(besideAt(l, 'g6', p('settings'), true)).toMatchObject({ kind: 'inline', replaces: null })
+  const moved = beside(l, 'g6', 'settings', false)
+  expect(focusedTab(moved.layout)?.path).toBe(p('settings'))
+  expect(besideAt(l, 'g6', p('settings'), false)).toMatchObject({ kind: 'inline', replaces: 'x0' })
 })
 
 test('nothing fits: the layout comes back as it was with a reason, and an unknown pane is refused', () => {

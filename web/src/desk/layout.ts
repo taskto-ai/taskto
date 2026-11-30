@@ -238,9 +238,9 @@ export type Beside =
   | { kind: 'existing'; group: string; tab: string; replaces: string | null }
   | { kind: 'next'; group: string; replaces: string }
   | { kind: 'split'; group: string }
-  | { kind: 'inline'; group: string; replaces: string }
+  | { kind: 'inline'; group: string; replaces: string | null }
 
-export function besideAt(l: Layout, groupId: string, path: string): Beside | null {
+export function besideAt(l: Layout, groupId: string, path: string, focusStays = false): Beside | null {
   const groups = groupsOf(l)
   const at = groups.findIndex((g) => g.group === groupId)
   if (at < 0) return null
@@ -253,12 +253,13 @@ export function besideAt(l: Layout, groupId: string, path: string): Beside | nul
   const next = groups.at(at + 1)
   if (next && !openTab(l, next.group, path).reason) return { kind: 'next', group: next.group, replaces: next.active }
   if (!splitGroup(l, groupId, path).reason) return { kind: 'split', group: groupId }
-  if (!openTab(l, groupId, path).reason) return { kind: 'inline', group: groupId, replaces: groups[at].active }
+  if (!openTab(l, groupId, path).reason)
+    return { kind: 'inline', group: groupId, replaces: focusStays ? null : groups[at].active }
   return null
 }
 
 export function openBeside(l: Layout, groupId: string, path: string, focusStays: boolean): Change {
-  const at = besideAt(l, groupId, path)
+  const at = besideAt(l, groupId, path, focusStays)
   if (!at) return refuse(l, groupsOf(l).some((g) => g.group === groupId) ? 'too_many_tabs' : 'not_found')
   const done =
     at.kind === 'existing'
@@ -266,5 +267,9 @@ export function openBeside(l: Layout, groupId: string, path: string, focusStays:
       : at.kind === 'split'
         ? splitGroup(l, groupId, path)
         : openTab(l, at.group, path)
-  return focusStays && !done.reason ? { layout: { ...done.layout, focus: groupId } } : done
+  if (!focusStays || done.reason) return done
+  const kept = at.kind === 'inline' ? groupsOf(l).find((g) => g.group === groupId) : undefined
+  const opened = kept ? groupsOf(done.layout).find((g) => g.group === groupId) : undefined
+  const layout = kept && opened ? withGroup(done.layout, { ...opened, active: kept.active }) : done.layout
+  return { layout: { ...layout, focus: groupId } }
 }
