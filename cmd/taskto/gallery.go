@@ -9,15 +9,15 @@ import (
 	"taskto.ai/taskto/internal/gallery"
 )
 
-func startGallery(ctx context.Context, cfg config.Config, db *sql.DB) (stop func(), err error) {
+func startGallery(ctx context.Context, cfg config.Config, db *sql.DB) (svc *gallery.Service, stop func(), err error) {
 	if cfg.AppGalleryURL == "" {
-		return func() {}, nil
+		return nil, func() {}, nil
 	}
 	policy := cfg.AppGalleryEgressPolicy()
-	svc, err := gallery.New(db, gallery.Options{URL: cfg.AppGalleryURL, Keys: cfg.AppGalleryKeys(), Client: gallery.NewClient(policy)})
+	svc, err = gallery.New(db, gallery.Options{URL: cfg.AppGalleryURL, Keys: cfg.AppGalleryKeys(), Client: gallery.NewClient(policy)})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	slog.Info("app gallery is on", "url", cfg.AppGalleryURL, "egress", policy.String())
-	return svc.Start(ctx), nil
+	return svc, svc.Start(ctx), nil
 }

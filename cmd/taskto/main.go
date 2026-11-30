@@ -371,7 +371,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
-	stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
 	if err != nil {
 		return err
 	}
@@ -398,6 +398,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
 		Speech:           speechService(cfg, sqlDB, key, convs),
 		Integrations:     integrationSvc,
+		Gallery:          gallerySvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
 		UpdateRequestDir: cfg.UpdateRequestDir,

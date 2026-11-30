@@ -77,6 +77,7 @@ const (
 	IntegrationEventRetried   = "integration_event_retried"
 
 	ServerUpdateRequested = "server_update_requested"
+	AppGalleryRefreshed   = "app_gallery_refreshed"
 
 	AppIntegrationRequested = "app_integration_requested"
 	AppIntegrationApproved  = "app_integration_approved"

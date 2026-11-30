@@ -400,6 +400,16 @@ const (
 	CodeUpdateRequestPending     Code = "update_request_pending"
 	CodeUpdateRunning            Code = "update_running"
 
+	CodeGalleryOff              Code = "gallery_off"
+	CodeGalleryRefreshRunning   Code = "gallery_refresh_running"
+	CodeGalleryListingChanging  Code = "gallery_listing_changing"
+	CodeGalleryUnreachable      Code = "gallery_unreachable"
+	CodeGallerySignatureInvalid Code = "gallery_signature_invalid"
+	CodeGalleryCatalogInvalid   Code = "gallery_catalog_invalid"
+	CodeGalleryRollback         Code = "gallery_rollback"
+	CodeGalleryExpired          Code = "gallery_expired"
+	CodeGalleryAppInvalid       Code = "gallery_app_invalid"
+
 	CodeAppIntegrationUnapproved      Code = "app_integration_unapproved"
 	CodeAppIntegrationSlotUnknown     Code = "app_integration_slot_unknown"
 	CodeAppIntegrationContractChanged Code = "app_integration_contract_changed"
