@@ -323,6 +323,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	stopPush := notifier.Start(ctx)
 	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
+	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
@@ -579,17 +580,21 @@ func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliacc
 			current, err := c.Model(ctx, conversation)
 			return current.Revision, err
 		},
-		Set: func(ctx context.Context, conversation int64, cli cliworker.CLI, expect int64) (int64, error) {
+		Set: func(ctx context.Context, conversation int64, provider, modelID string, expect int64) (int64, error) {
 			c, err := ready(ctx)
 			if err != nil {
 				return 0, err
 			}
-			revision, err := c.SetModel(ctx, conversation, expect, agentrt.ModelRef{Provider: "cli-" + string(cli), ModelID: "default"})
-			var refused *agentrt.StatusError
-			if errors.As(err, &refused) && refused.Code == http.StatusConflict && refused.Reason == "model_changed" {
-				return 0, cliaccounts.ErrModelChanged
+			revision, err := c.SetModel(ctx, conversation, expect, agentrt.ModelRef{Provider: provider, ModelID: modelID})
+			return revision, modelOutcome(err)
+		},
+		Read: func(ctx context.Context, conversation int64) (string, string, error) {
+			c, err := ready(ctx)
+			if err != nil {
+				return "", "", err
 			}
-			return revision, err
+			m, err := c.Model(ctx, conversation)
+			return m.Provider, m.ModelID, err
 		},
 	}
 }

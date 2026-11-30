@@ -161,8 +161,8 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			fail(cliworker.StatusFailed, "this turn belongs to another conversation")
 			return
 		}
-		rev, _ := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
-		s.chain(r.Context(), out, p, req, id, t, rev)
+		rev, owned := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
+		s.chain(r.Context(), out, p, req, id, t, rev, true, owned)
 		return
 	}
 
@@ -222,7 +222,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
-	s.chain(r.Context(), out, p, req, id, t, rev)
+	s.chain(r.Context(), out, p, req, id, t, rev, false, true)
 }
 
 func (s *Service) start(ctx context.Context, p conversations.Principal, req turnRequest, id string, c choice, note string) (Turn, error) {
@@ -354,7 +354,7 @@ func chainID(id string, n int) string {
 	return id + "-s" + strconv.Itoa(n)
 }
 
-func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64) {
+func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool) {
 	tried := map[string]bool{}
 	offset := 0
 	for n := 0; ; n++ {
@@ -378,13 +378,16 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 				}
 			}
 			rev = recorded
+			ownsModel = ownsModel || written
 		}
-		if !found && n < maxSwitches && !req.Pinned {
-			next, notice = s.switchAfter(ctx, out, p, req, t, res, id, nextID, tried, &rev)
+		if !found && !req.Pinned {
+			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
+			if res.hop != nil && s.isStopped(id) {
+				res.hop = nil
+			}
 		}
 		if next == nil {
-			res.done.Seq += offset
-			out.write(res.done)
+			s.finish(out, res, offset)
 			return
 		}
 		offset += res.last + 1
@@ -401,6 +404,19 @@ type passed struct {
 	input    int64
 	output   int64
 	hasUsage bool
+	hop      *modelHop
+}
+
+func (s *Service) finish(out *eventWriter, res passed, offset int) {
+	if res.hop == nil {
+		res.done.Seq += offset
+		out.write(res.done)
+		return
+	}
+	res.done.Seq = offset + res.last + 1
+	res.done.Continue, res.done.Note = true, res.hop.note
+	out.write(cliworker.Event{Seq: offset + res.last, Type: cliworker.EventNotice, Text: res.hop.notice})
+	out.write(res.done)
 }
 
 func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, offset int) (passed, bool) {
@@ -502,19 +518,12 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 	return ""
 }
 
-func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn, res passed, id, nextID string, tried map[string]bool, rev *int64) (Turn, string) {
-	why := s.stopped(ctx, p, t, res)
-	if why == "" || s.isStopped(id) {
+func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn, res *passed, id, nextID string, tried map[string]bool, rev *int64, canSwitch, mayHop, ownsModel bool) (Turn, string) {
+	why := s.stopped(ctx, p, t, *res)
+	if why == "" || s.isStopped(id) || !s.stillActive(ctx, p) {
 		return nil, ""
 	}
 	if on, err := s.switchingOn(ctx, p.User); err != nil || !on {
-		return nil, ""
-	}
-	next, ok, err := s.nextChoice(ctx, p, tried)
-	if err != nil || !ok {
-		if err != nil {
-			slog.ErrorContext(ctx, "cli turn: choosing the next account", "conversation", p.Conversation, "err", err)
-		}
 		return nil, ""
 	}
 	from := t.Spec().CLI.Name()
@@ -527,6 +536,22 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	if strings.TrimSpace(res.text) != "" {
 		note += "\n\nWhat it had said so far:\n\n" + strings.TrimSpace(res.text)
 	}
+	var next choice
+	ok := false
+	if canSwitch {
+		var err error
+		if next, ok, err = s.nextChoice(ctx, p, tried); err != nil {
+			slog.ErrorContext(ctx, "cli turn: choosing the next account", "conversation", p.Conversation, "err", err)
+			return nil, ""
+		}
+	}
+	if !ok {
+		if !mayHop {
+			return nil, ""
+		}
+		res.hop = s.hopOnce(ctx, p, t.Spec().ID, from+" "+why, note, *rev)
+		return nil, ""
+	}
 	note += "\n\n"
 	if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.cli(), *rev); err != nil {
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
@@ -537,15 +562,17 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
-	written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
-	if err != nil {
-		_ = s.worker.StopTurn(p.User, nextID)
-		slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
-		return nil, ""
-	}
-	*rev = written
-	if wrote {
-		s.recordModelWrite(ctx, p, nextID, written)
+	if mayHop || ownsModel {
+		written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
+		if err != nil {
+			_ = s.worker.StopTurn(p.User, nextID)
+			slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
+			return nil, ""
+		}
+		*rev = written
+		if wrote {
+			s.recordModelWrite(ctx, p, nextID, written)
+		}
 	}
 	if s.isStopped(id) {
 		_ = s.worker.StopTurn(p.User, nextID)
@@ -555,6 +582,11 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	s.switches[nextID] = notice
 	s.mu.Unlock()
 	return tn, notice
+}
+
+func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {
+	now, err := conversations.PrincipalOf(ctx, s.db, p.Conversation)
+	return err == nil && now == p
 }
 
 func (s *Service) switchNotice(nextID string) string {
@@ -584,7 +616,7 @@ func (s *Service) switchModel(ctx context.Context, p conversations.Principal, fr
 	if from == to || s.models.Set == nil {
 		return rev, false, nil
 	}
-	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, to, rev)
+	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, cliProviderPrefix+string(to), "default", rev)
 	if errors.Is(err, ErrModelChanged) {
 		return rev, false, err
 	}

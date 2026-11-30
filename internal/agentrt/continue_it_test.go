@@ -403,6 +403,36 @@ func TestAContinuedRunKeepsItsModelWhileItIsRunning(t *testing.T) {
 	}
 }
 
+func TestAModelWriteAdmittedBeforeAContinueDoesNotLandAfterTheContinuedRunEnds(t *testing.T) {
+	release := filepath.Join(t.TempDir(), "release")
+	s := startSidecar(t, append(twoScriptModels(t), "TASKTO_AGENT_TEST_MODEL_RELEASE_FILE="+release)...)
+	ctx := ctxFor(t)
+	conv := failedConversation(t, s)
+	held := make(chan error, 1)
+	read := revisionOf(t, s.client, conv)
+	go func() {
+		_, err := s.client.SetModel(ctx, conv, read, scriptModel)
+		held <- err
+	}()
+	waitForOutput(t, s, "test: the model write is waiting before its commit")
+	sub, _, err := s.client.Continue(ctx, conv, freshAttempt(), read, backupModel, lastEntryID(t, s.client, conv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled, err := s.client.Wait(ctx, sub); err != nil || settled.Status != "done" {
+		t.Fatalf("the continue settled %+v, %v; want done", settled, err)
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-held; conflictReason(err) != "model_changed" {
+		t.Fatalf("a model write that was admitted before the continue, landing after its run ended: err = %v, want a 409 with reason model_changed", err)
+	}
+	if got, err := s.client.Model(ctx, conv); err != nil || got.ModelRef != backupModel {
+		t.Fatalf("the conversation's model = %+v, %v; want the continue's backup", got, err)
+	}
+}
+
 func TestAnEntryThatAContinueConsumedIsNotContinuedAgainWhenTheRunAddedNoEntry(t *testing.T) {
 	s := startSidecar(t, twoScriptModels(t)...)
 	ctx := ctxFor(t)

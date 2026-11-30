@@ -72,7 +72,7 @@ func TestTheCLIFallbacksModelWriteCarriesTheRevisionItIsGivenAndEachWriteReturns
 	w := cliModelWriter(func(context.Context) (*agentrt.Client, error) { return c, nil })
 	revision := int64(7)
 	for _, cli := range []cliworker.CLI{cliworker.Codex, cliworker.Claude, cliworker.Codex} {
-		next, err := w.Set(context.Background(), 1, cli, revision)
+		next, err := w.Set(context.Background(), 1, "cli-"+string(cli), "default", revision)
 		if err != nil {
 			t.Fatalf("the switch to %s: %v", cli, err)
 		}
@@ -88,7 +88,7 @@ func TestTheCLIFallbacksModelWriteIsRefusedOnARevisionAMentionHasPassed(t *testi
 	w := cliModelWriter(func(context.Context) (*agentrt.Client, error) { return c, nil })
 	rt.revision = 8
 	rt.model = "cli-claude"
-	if _, err := w.Set(context.Background(), 1, cliworker.Codex, 7); !errors.Is(err, cliaccounts.ErrModelChanged) {
+	if _, err := w.Set(context.Background(), 1, "cli-codex", "default", 7); !errors.Is(err, cliaccounts.ErrModelChanged) {
 		t.Fatalf("a write on revision 7 after a mention made it 8: err = %v, want ErrModelChanged", err)
 	}
 	if rt.model != "cli-claude" || rt.revision != 8 {
