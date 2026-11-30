@@ -25,6 +25,7 @@ share nothing and can run in any order and in parallel.
 | `app-rings.e2e.mjs` | A sample app with a control of each kind the renderer draws, launched and as a Home widget, at 1440 and 390px: Tab through every control and check that its focus ring (and the primary button's lift) is whole, never cut by a box around it that clips or scrolls |
 | `desk.e2e.mjs` | On a wide screen, build a desk of two panes and three tabs from the sidebar, the new-tab and split buttons, and see the same panes and tabs after a reload and in a second browser of the same person; Back moves the focused tab to its previous page; another member's desk is one pane with Home; below the wide breakpoint no tabs are drawn; on a 901 px touch screen with six panes every tab and button is 44 px, inside its pane and not covered; closing a tab from the keyboard leaves the focus on a tab; a Back that a page refuses, from a tab that is in another pane, leaves the address, the focus and the history entry as they were; a save queued behind a conflict, a save sent at pagehide while an older one is on its way (and the older one's refusal arriving while its reply is still out), an older reply that arrives late, and a conflict from the workspace that was left never overwrite or ask anything wrongly |
 | `skills.e2e.mjs` | Settings → Skills at 1280 and 390px (the phone with a touch screen): add one's own skill through the dialog and its preview, switch it off, edit its title and remove it, checking each step in the API, that the workspace's skills stay empty, and that the row and the dialog fit the width and every control is 44px high on touch |
+| `publish.e2e.mjs` | With the server's public address set: an admin turns public links on in Settings, a document is published from its menu, and its link is opened in a second browser with no session at 1280 and 390px (no shell, no cookie, the page's headers, a link to another document as plain text, nothing wider than the screen); an edit stays private until Update, and a withdrawn link shows the unavailable page |
 
 `web/e2e/support.mjs` has what they share: starting the server, a scenario wrapper, first-run
 setup through the screen, the template's install and its expense form. The other files in
@@ -74,6 +75,11 @@ the job fails.
   `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en.json` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
 - Wait for what the person would see (`waitFor()`, a `getByText`), never for a fixed time.
+- A click that makes a page navigate again, to the address it is already at, is a navigation
+  `waitForURL` has already seen: it returns at once on the old document, and the next
+  `evaluate` fails with "Execution context was destroyed" when the new one commits. Start
+  waiting for the page's `framenavigated` before the click, then for its `load` after it
+  (`reopenInWindow` in `apps.e2e.mjs`).
 - Check what the server stored through the API (`api(context, …)` uses the browser's own session),
   not only what the screen shows.
 - Keep one scenario to a few seconds: they run on every pull request, and the CI job's budget is

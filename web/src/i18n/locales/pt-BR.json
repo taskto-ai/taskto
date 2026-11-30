@@ -1014,6 +1014,7 @@
     "publication_no_public_url": "Este servidor não tem endereço público, então não é possível criar um link.",
     "publication_too_large": "Este documento é grande demais para publicar: o limite é de {max} bytes.",
     "publication_exists": "Este documento já está publicado.",
+    "publication_not_publisher": "Só quem publicou este link, ou um administrador do espaço de trabalho, pode atualizá-lo. Você pode retirá-lo.",
     "publication_rate_limited": "Muitas requisições. Tente de novo em instantes.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
@@ -1476,6 +1477,11 @@
         "sent": "E-mail de teste enviado para {email}. Se não chegar, olhe a caixa de spam e o log de e-mail do servidor.",
         "on": "Configurado",
         "offBadge": "Desligado"
+      },
+      "publicLinks": {
+        "title": "Links públicos",
+        "help": "Permite que quem pode escrever em um espaço publique um documento em um link que qualquer pessoa lê sem conta. Precisa do endereço público do servidor.",
+        "label": "Permitir links públicos"
       }
     },
     "twoFactor": {
@@ -1633,7 +1639,11 @@
       "offlineDownloads": "Permitir downloads offline",
       "offlineHelp": "Os membros podem manter os apps e registros deste espaço nos próprios dispositivos para usar sem conexão. Desative para dados sensíveis: novos downloads são recusados, e o dispositivo remove a cópia na próxima vez que se conectar.",
       "noneHelp": "Crie um acima para uma equipe ou um projeto e adicione os membros.",
-      "manage": "Gerenciar"
+      "manage": "Gerenciar",
+      "publications": "Páginas publicadas",
+      "publicationsHelp": "Documentos deste espaço que qualquer pessoa com o link pode ler.",
+      "noPublications": "Nada deste espaço está publicado.",
+      "publicationDetail": "{path} · {views} visualizações · atualizado em {date}"
     },
     "sessions": {
       "title": "Sessões ativas",
@@ -2411,6 +2421,7 @@
         "storage_usage": "Uso do armazenamento",
         "conversations": "Conversas recentes",
         "ai_usage": "Uso de IA",
+        "host_metrics": "Monitor do servidor",
         "admin": "Administrador",
         "member": "Membro",
         "editor": "Editor",
@@ -2831,7 +2842,8 @@
       "empty": "Este documento está vazio.",
       "download": "Baixar",
       "backToResults": "Voltar aos resultados",
-      "separator": "/"
+      "separator": "/",
+      "publish": "Publicar em um link…"
     },
     "editor": {
       "label": "Editar o documento",
@@ -2921,6 +2933,30 @@
       "count_one": "{count} documento",
       "count_other": "{count} documentos",
       "count_many": "{count} de documentos"
+    }
+  },
+  "publish": {
+    "title": "Publicar em um link",
+    "off": "Os links públicos estão desativados, ou este servidor não tem endereço público, então nada pode ser publicado nem atualizado. Um administrador ativa os links públicos em Configurações, em Geral. Os links criados antes não funcionam até lá.",
+    "snapshot": "Qualquer pessoa com o link lê, sem conta, uma cópia deste documento como ele está agora. Edições posteriores só chegam à página quando você toca em Atualizar.",
+    "pageTitle": "Título da página",
+    "publish": "Publicar",
+    "live": "Publicado. A cópia foi tirada em {date}.",
+    "link": "Link da página publicada",
+    "views": "Visualizações: {count}",
+    "byOther": "Este documento foi publicado por {name}. Só essa pessoa ou um administrador pode atualizar a página. Você pode retirá-la.",
+    "byUnknown": "Este documento foi publicado por outra pessoa. Só essa pessoa ou um administrador pode atualizar a página. Você pode retirá-la.",
+    "update": "Atualizar com o texto atual",
+    "withdraw": "Retirar",
+    "withdrawQuestion": "Retirar este link?",
+    "withdrawHelp": "A página deixa de funcionar para todos que têm o link, e o link não pode ser recuperado. Publicar o documento de novo cria um link novo.",
+    "public": {
+      "unavailable": "Esta página não está disponível",
+      "loading": "Carregando a página",
+      "updated": "Atualizado em {date}",
+      "failed": "A página não carregou",
+      "failedHelp": "Algo deu errado ao carregá-la. Tente de novo em instantes.",
+      "footer": "Publicado com taskto.ai"
     }
   },
   "search": {

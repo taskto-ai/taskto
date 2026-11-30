@@ -55,6 +55,7 @@ test('admins see where the server sends email through, and send a test to their 
 test('a failed test says at which step, in the admin language, never the server text', async () => {
   fakeFetch({
     'GET /api/workspaces/1/mail': { body: configured },
+    'GET /api/workspaces/1/publications': { body: { public_links: 'off', publications: [] } },
     'POST /api/workspaces/1/mail/test': {
       status: 502,
       body: { error: 'the SMTP server refused the sign-in', code: 'mail_auth_failed' },

@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Publication } from '../api'
+import { beginSession, endSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import { PublicLinksPanel, SpacePublications } from './PublicLinks'
+
+afterEach(() => {
+  cleanup()
+  endSession()
+  vi.unstubAllGlobals()
+})
+
+const LIST = '/api/workspaces/1/publications'
+const pub = (id: number, space: number, title: string): Publication => ({
+  id,
+  space_id: space,
+  kind: 'document',
+  subject: `${title.toLowerCase()}.md`,
+  title,
+  access: 'public',
+  token_hint: 'abcd',
+  created_by: 1,
+  created_by_name: 'Ana',
+  created_at: '2026-11-29T10:00:00Z',
+  updated_at: '2026-11-29T10:00:00Z',
+  views: 3,
+})
+const reads = (calls: { method: string; path: string }[]) =>
+  calls.filter((c) => c.method === 'GET' && c.path === LIST).length
+
+test('the switch shows what the server holds, and a change sends it and reads it back', async () => {
+  const state = { links: 'off' }
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: () => ({ body: { public_links: state.links, publications: [] } }),
+    'PATCH /api/workspaces/1': (call) => {
+      state.links = (call.body as { public_links: string }).public_links
+      return { body: {} }
+    },
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const toggle = (await screen.findByRole('switch', { name: 'Allow public links' })) as HTMLInputElement
+  expect(toggle.checked).toBe(false)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle.checked).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ public_links: 'on' })
+  expect(reads(calls)).toBe(2)
+})
+
+test('a refused change shows the refusal and the switch goes back to what the server holds', async () => {
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'off', publications: [] } },
+    'PATCH /api/workspaces/1': { status: 403, body: { error: 'x', code: 'admin_only' } },
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const toggle = (await screen.findByRole('switch', { name: 'Allow public links' })) as HTMLInputElement
+  fireEvent.click(toggle)
+  expect(await screen.findByText('Only a workspace admin can do this.')).toBeTruthy()
+  await waitFor(() => expect(reads(calls)).toBe(2))
+  expect(toggle.checked).toBe(false)
+})
+
+test('a change answered after the person left the tab or the session ended reads nothing', async () => {
+  beginSession(1)
+  let release: () => void = () => {}
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'off', publications: [] } },
+    'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
+  })
+  const { unmount } = render(<PublicLinksPanel workspace={1} />)
+  fireEvent.click(await screen.findByRole('switch', { name: 'Allow public links' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  endSession()
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(reads(calls)).toBe(1)
+  unmount()
+})
+
+test('a space lists its own publications only, and withdraws one after asking', async () => {
+  const state = { all: [pub(1, 3, 'Plan'), pub(2, 4, 'Other space'), pub(3, 3, 'Notes')] }
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: () => ({ body: { public_links: 'on', publications: state.all } }),
+    [`DELETE ${LIST}/1`]: () => {
+      state.all = state.all.filter((p) => p.id !== 1)
+      return { status: 204 }
+    },
+  })
+  render(<SpacePublications workspace={1} space={3} />)
+  const rows = await screen.findAllByRole('listitem')
+  expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Plan'), expect.stringContaining('Notes')])
+  expect(screen.queryByText('Other space')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw Plan' }))
+  const ask = await screen.findByRole('alertdialog')
+  fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw Plan' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }))
+  await waitFor(() => expect(screen.queryByText('Plan')).toBeNull())
+  expect(screen.getByText('Notes')).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
+
+test('a space with nothing published says so', async () => {
+  fakeFetch({ [`GET ${LIST}`]: { body: { public_links: 'on', publications: [pub(2, 4, 'Other')] } } })
+  render(<SpacePublications workspace={1} space={3} />)
+  expect(await screen.findByText('Nothing from this space is published.')).toBeTruthy()
+})
+
+test('a withdrawal asked in one session is not sent by the next person who signs in while the question is open', async () => {
+  beginSession(1)
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', publications: [pub(1, 3, 'Plan')] } },
+    [`DELETE ${LIST}/1`]: { status: 204 },
+  })
+  render(<SpacePublications workspace={1} space={3} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Withdraw Plan' }))
+  const ask = await screen.findByRole('alertdialog')
+  endSession()
+  beginSession(2)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Withdraw' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+})

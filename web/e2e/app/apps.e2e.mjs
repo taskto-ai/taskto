@@ -20,6 +20,15 @@ scenario('a template is installed, published, and a record is added to it', asyn
   await page.getByText('Team lunch').waitFor()
 })
 
+async function reopenInWindow(page, window) {
+  await window.waitForLoadState('load')
+  await Promise.all([
+    window.waitForEvent('framenavigated', (frame) => frame === window.mainFrame()),
+    page.getByRole('button', { name: 'Open in a new window' }).click(),
+  ])
+  await window.waitForLoadState('load')
+}
+
 scenario(
   'an app opens on its own in a window and at its address, signed in, and is not found by someone else',
   async (s) => {
@@ -49,8 +58,8 @@ scenario(
     context.on('page', () => {
       another = true
     })
-    await page.getByRole('button', { name: 'Open in a new window' }).click()
-    await popup.waitForURL(`**${run}`)
+    await reopenInWindow(page, popup)
+    assert.equal(new URL(popup.url()).pathname, run)
     await popup.getByRole('button', { name: 'New expense' }).waitFor()
     assert.equal(another, false, 'a second click opens no second window')
     assert.equal(context.pages().length, windows)
@@ -69,8 +78,8 @@ scenario(
     assert.equal(await reopened.evaluate(() => window.opener), null)
     assert.equal(new URL(popup.url()).pathname, '/healthz', 'the window that left the app is not touched')
     await popup.close()
-    await page.getByRole('button', { name: 'Open in a new window' }).click()
-    await reopened.waitForURL(`**${run}`)
+    await reopenInWindow(page, reopened)
+    assert.equal(new URL(reopened.url()).pathname, run)
     assert.equal(context.pages().length, windows, 'the new window is the one that is reused')
     assert.equal(await reopened.evaluate(() => window.opener), null)
     await reopened.close()

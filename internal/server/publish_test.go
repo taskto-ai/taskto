@@ -539,6 +539,50 @@ func TestAdminsListAndRevokeEverySharedLinkOfTheirWorkspaceAndNothingElse(t *tes
 	}
 }
 
+func TestOnlyThePublisherOrAnAdminUpdatesALinkAndAnyWriterWithdrawsIt(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, s.team, s.carol.id)
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "changed")
+	one := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+
+	s.refused(s.carol.cookie, http.MethodPost, one+"/update", nil, http.StatusForbidden, "publication_not_publisher")
+	if s.content(p.token) != "text" || s.auditCount("publication_updated") != 0 {
+		t.Fatal("a writer who is not the publisher updated the link")
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, one+"/update", nil); code != http.StatusNoContent {
+		t.Fatalf("an admin's update = %d %v", code, body)
+	}
+	if s.content(p.token) != "changed" {
+		t.Fatal("an admin's update changed nothing")
+	}
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "again")
+	if s.update(p) != http.StatusNoContent || s.content(p.token) != "again" {
+		t.Fatal("the publisher could not update")
+	}
+	_, list := s.browser(s.carol.cookie, http.MethodGet, s.publications(s.one, s.team, ""), nil)
+	if got := list["publications"].([]any)[0].(map[string]any); got["created_by_name"] != "Bob" || strings.Contains(fmt.Sprint(got), p.token) {
+		t.Fatalf("the list says %v", got)
+	}
+	if code, body := s.browser(s.carol.cookie, http.MethodDelete, one, nil); code != http.StatusNoContent {
+		t.Fatalf("another writer's withdrawal = %d %v", code, body)
+	}
+	s.gone(p.token)
+}
+
+func TestAnAdminDemotedAfterAdmissionCannotUpdateAnotherPersonsLink(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.edit(s.bob.cookie, s.one, s.team, "a.md", "changed")
+	s.hooks.BeforeBegin(s.once(func() { s.demote(s.alice.id) }))
+	s.refused(s.alice.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil, http.StatusForbidden, "publication_not_publisher")
+	if s.content(p.token) != "text" || s.auditCount("publication_updated") != 0 {
+		t.Fatal("a demoted admin updated another person's link")
+	}
+}
+
 func TestAnAdminDemotedAfterAdmissionCannotRevokeAnotherPersonsLink(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
