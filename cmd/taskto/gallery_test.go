@@ -21,9 +21,12 @@ func TestTheGalleryStartsOnlyWhenTheOperatorConfiguredIt(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	stop, err := startGallery(ctx, config.Default(), sqlDB)
+	svc, stop, err := startGallery(ctx, config.Default(), sqlDB)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if svc != nil {
+		t.Fatal("a gallery nobody configured has a service")
 	}
 	stop()
 
@@ -36,14 +39,17 @@ func TestTheGalleryStartsOnlyWhenTheOperatorConfiguredIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop, err = startGallery(ctx, cfg, sqlDB)
+	svc, stop, err = startGallery(ctx, cfg, sqlDB)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if svc == nil {
+		t.Fatal("a configured gallery has no service")
 	}
 	stop()
 
 	cfg.AppGalleryKey = ""
-	if _, err := startGallery(ctx, cfg, sqlDB); err == nil {
+	if _, _, err := startGallery(ctx, cfg, sqlDB); err == nil {
 		t.Fatal("a gallery with no key started")
 	}
 }
