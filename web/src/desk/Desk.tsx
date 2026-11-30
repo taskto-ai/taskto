@@ -8,6 +8,7 @@ import { toast } from '../ui/Toast'
 import { readState, writeState } from '../uiState'
 import { DeskSwitcher } from './DeskSwitcher'
 import { activate, findTabByPath, focusedTab, gridOf, groupsOf, navigateTab, tabCount } from './layout'
+import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { Pane, type Titles } from './Pane'
 import { useDesk } from './useDesk'
@@ -79,6 +80,7 @@ function DeskView({
     (tab: string, at: string, title: string) => setTitles((all) => ({ ...all, [tab]: { path: at, title } })),
     [],
   )
+  const moves = useDeskMoves({ layout, change, titles, enabled: ready && !narrow })
   const [landedOnRoute] = useState(() => landed && parseRoute(window.location.pathname) !== null)
   const focused = focusedTab(layout)
   const focusedId = focused?.id ?? null
@@ -168,11 +170,13 @@ function DeskView({
                 titles={titles}
                 setTitle={setTitle}
                 change={change}
+                moves={moves}
                 failed={failed}
               />
             </div>
           )
         })}
+        {moves.live}
       </div>
     </div>
   )

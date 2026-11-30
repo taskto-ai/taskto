@@ -146,6 +146,21 @@ export type AppRelease = {
   definition?: AppsDefinition
 }
 
+export type AppSchedule = {
+  name: string
+  action: string
+  calendar: ScheduleCalendar
+  runner?: AppsAuthor
+  next_run_at?: string
+  last_run_at?: string
+  paused_at?: string
+  last_error?: string
+}
+
+export type AppSchedules = {
+  schedules: AppSchedule[]
+}
+
 export type AppTemplate = {
   id: string
   version: number
@@ -952,6 +967,7 @@ export type PublishPublication = {
   access: string
   token_hint: string
   created_by: number | null
+  created_by_name: string
   created_at: string
   updated_at: string
   views: number

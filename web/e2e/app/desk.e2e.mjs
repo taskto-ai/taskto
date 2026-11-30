@@ -11,6 +11,15 @@ async function savedTabs(context, count) {
   assert.fail(`the desk never held ${count} tabs`)
 }
 
+async function savedSplit(context) {
+  for (let i = 0; i < 40; i++) {
+    const { layout } = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    if (layout?.root?.split === 'row' && layout.root.children.length === 2) return true
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return false
+}
+
 const tabNames = async (page) => (await page.getByRole('tab').allTextContents()).map((t) => t.trim())
 
 scenario(
@@ -150,6 +159,40 @@ scenario(
   { viewport: { width: 1440, height: 900 } },
 )
 
+scenario(
+  'dragging a tab onto the end edge of its pane splits it there, and the split survives a reload',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    await page.goto('/w/1/home')
+    await page.getByRole('tablist', { name: 'Tabs' }).waitFor()
+    const nav = page.getByRole('navigation', { name: 'Sections' })
+    await page.getByRole('button', { name: 'New tab' }).click()
+    await nav.getByRole('link', { name: 'Boards', exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 2)
+    await savedTabs(context, 2)
+    assert.equal(await page.locator('.desk-pane').count(), 1)
+
+    const moved = (await tabNames(page))[1]
+    const pane = page.locator('.desk-pane')
+    const box = await pane.boundingBox()
+    await page
+      .getByRole('tab')
+      .nth(1)
+      .dragTo(pane, { targetPosition: { x: box.width - 12, y: box.height / 2 } })
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    assert.ok(await savedSplit(context))
+
+    await page.reload()
+    await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
+    assert.equal(await page.locator('.desk-pane').nth(0).getByRole('tab').count(), 1)
+    const second = page.locator('.desk-pane').nth(1).getByRole('tab')
+    assert.equal(await second.count(), 1)
+    assert.equal((await second.textContent()).trim(), moved)
+  },
+  { viewport: { width: 1440, height: 900 } },
+)
+
 scenario('below the wide breakpoint the page is drawn alone, as before', async (s) => {
   const { page } = s
   await setUp(s)
@@ -174,7 +217,9 @@ scenario(
       const bad = []
       for (const pane of document.querySelectorAll('.desk-pane')) {
         const box = pane.getBoundingClientRect()
-        for (const el of pane.querySelectorAll('.desk-strip [role=tab], .desk-strip button')) {
+        for (const el of pane.querySelectorAll(
+          '.desk-strip [role=tab], .desk-strip button:not(.desk-tab-menu-hidden)',
+        )) {
           const r = el.getBoundingClientRect()
           const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName
           if (r.width < 44 || r.height < 44) bad.push(`${name} is ${r.width}x${r.height}`)
@@ -186,6 +231,28 @@ scenario(
       return bad
     })
     assert.deepEqual(failures, [])
+    const menus = page.getByRole('button', { name: /^Actions for/ })
+    assert.equal(await menus.count(), 6)
+    await menus.first().tap({ timeout: 2000 })
+    await page.getByRole('menuitem', { name: 'Split to the side' }).waitFor()
+    assert.equal(await page.getByRole('menuitem', { name: 'Split to the side' }).getAttribute('aria-disabled'), 'true')
+    assert.equal(
+      await page.getByRole('menuitem', { name: 'Move to the next pane' }).getAttribute('aria-disabled'),
+      null,
+    )
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'New tab' }).first().tap()
+    await page.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 7)
+    const tucked = await page.evaluate(() =>
+      [...document.querySelectorAll('.desk-tab-menu-hidden')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { width: r.width, tabIndex: el.tabIndex, opacity: getComputedStyle(el).opacity }
+      }),
+    )
+    assert.equal(tucked.length, 1)
+    assert.ok(tucked[0].width <= 2, `a tucked away tab menu button is ${tucked[0].width} px wide`)
+    assert.equal(tucked[0].tabIndex, -1)
+    assert.equal(tucked[0].opacity, '0')
   },
   { viewport: { width: 901, height: 768 }, touch: true },
 )

@@ -24,7 +24,7 @@ export function tabPanelProps(base: string, item: string) {
   return { role: 'tabpanel', id: panelId(base, item), 'aria-labelledby': tabId(base, item), tabIndex: 0 } as const
 }
 
-function moveTo(key: string, from: number, count: number, rtl: boolean): number | null {
+export function moveTo(key: string, from: number, count: number, rtl: boolean): number | null {
   const next = rtl ? 'ArrowLeft' : 'ArrowRight'
   const prev = rtl ? 'ArrowRight' : 'ArrowLeft'
   if (key === next) return (from + 1) % count
@@ -34,7 +34,7 @@ function moveTo(key: string, from: number, count: number, rtl: boolean): number 
   return null
 }
 
-const isRtl = (el: Element) => getComputedStyle(el).direction === 'rtl'
+export const isRtl = (el: Element) => getComputedStyle(el).direction === 'rtl'
 
 export function Tabs({ label, items, value, onChange, id }: TabsProps) {
   const list = useRef<HTMLDivElement>(null)

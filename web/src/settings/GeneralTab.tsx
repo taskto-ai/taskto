@@ -11,6 +11,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
+import { PublicLinksPanel } from './PublicLinks'
 import { Alert, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
 export function GeneralTab({ workspace, email, operator }: { workspace: Workspace; email: string; operator: boolean }) {
@@ -51,6 +52,7 @@ export function GeneralTab({ workspace, email, operator }: { workspace: Workspac
           </FormActions>
         </form>
       </Panel>
+      <PublicLinksPanel workspace={workspace.id} />
       {operator && <MailPanel workspace={workspace.id} email={email} />}
     </SettingsTab>
   )

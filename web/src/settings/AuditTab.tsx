@@ -128,6 +128,7 @@ export const AUDIT_DETAILS = [
   'cli_accounts',
   'client_secret_changed',
   'client_secret_set',
+  'connections_removed',
   'conversations',
   'created_account',
   'default_mode',

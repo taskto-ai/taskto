@@ -71,6 +71,8 @@ func Roots() []Root {
 		root[apps.EffectView]("AppEffect"),
 		root[apps.EffectList]("AppEffectList"),
 		root[apps.EffectTarget]("EffectTarget"),
+		root[apps.AppSchedule]("AppSchedule"),
+		root[apps.AppSchedules]("AppSchedules"),
 		root[apps.OfflineApp]("OfflineApp"),
 		root[apps.IntegrationStatus]("AppIntegrationStatus"),
 		root[apps.IntegrationApproval]("AppIntegrationApproval"),

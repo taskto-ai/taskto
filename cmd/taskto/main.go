@@ -36,6 +36,7 @@ import (
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/hostmetrics"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -245,6 +246,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
 	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
+	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
+	stopHostMetrics := hostSampler.Start(ctx)
+	defer stopHostMetrics()
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
@@ -302,7 +306,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
-	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}))
+	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
 	convs.SetCapabilities(tools.Capability)
@@ -392,12 +396,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:      cliAccounts,
 		Browser:          browsers,
 		Dictation:        dictationService(cfg, sqlDB, key, kb),
-		Speech:           speech.New(speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: convs}),
+		Speech:           speechService(cfg, sqlDB, key, convs),
 		Integrations:     integrationSvc,
 		BackupDataDir:    cfg.DataDir,
 		UpdateStatusDir:  cfg.UpdateStatusDir,
 		UpdateRequestDir: cfg.UpdateRequestDir,
 		Quota:            quotas,
+		HostMetrics:      hostSampler,
 		Mail:             mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) { whiteboards = svc },
 		AppsReady: func(svc *apps.Service) {
@@ -523,6 +528,14 @@ func providerAPI(store *providers.Store, feed *providers.Feed, e providers.Egres
 	s := providers.New(store, feed)
 	s.SetEgress(e)
 	return s
+}
+
+func speechService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, replies speech.Replies) *speech.Service {
+	c := speech.Config{DB: sqlDB, Key: key, Egress: egressOf(cfg).Workspace, Replies: replies}
+	if cfg.LocalSpeech() != "off" {
+		c.Local = speech.NewLocal(cfg.SpeechCacheDir(), c.Egress)
+	}
+	return speech.New(c)
 }
 
 func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *knowledge.Store) *dictation.Service {
