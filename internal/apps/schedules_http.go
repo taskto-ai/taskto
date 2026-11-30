@@ -41,6 +41,9 @@ func (s *Service) listSchedules(ctx context.Context, sp access.Space, a Actor, a
 	}
 	out := AppSchedules{Schedules: []AppSchedule{}}
 	if cur.liveDef == nil {
+		if _, err := s.appAccess(ctx, a, sp.ID, appID); err != nil {
+			return AppSchedules{}, err
+		}
 		return out, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `

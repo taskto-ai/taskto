@@ -324,6 +324,26 @@ func TestReviewScheduleListRechecksAccessBeforeReturning(t *testing.T) {
 	}
 }
 
+func TestAnUnpublishedAppsScheduleListRechecksAccessBeforeReturning(t *testing.T) {
+	s := newSched(t)
+	rec := s.alice.do(http.MethodPost, appsPath(s.shared, ""), map[string]any{"name": "Draft", "definition": s.definition()})
+	expect(t, rec, http.StatusCreated)
+	a := decode[App](t, rec)
+	s.grantIn(a, s.alice.id, string(access.AppBuilder), string(access.AppPublisher), string(access.AppUser))
+	viewer := s.editor("Viewer")
+	s.grantIn(a, viewer.id, string(access.AppReader))
+	if rec := s.schedulesOf(viewer, a, s.shared); rec.Code != http.StatusOK {
+		t.Fatalf("a reader of the unpublished app: status %d, body %s", rec.Code, rec.Body.String())
+	}
+	s.e.dbHooks.BeforeQuery("WHERE a.id = ? AND a.space_id = ?", func() {
+		s.exec(`DELETE FROM app_roles WHERE app_id = ? AND user_id = ?`, a.ID, viewer.id)
+	})
+	rec = s.schedulesOf(viewer, a, s.shared)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 after access was revoked before the unpublished app was read; body %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestAScheduleTheLiveReleaseDoesNotDeclareIsNotFound(t *testing.T) {
 	s := newSched(t)
 	a := s.create(s.alice, s.shared, s.definition())
