@@ -18,7 +18,10 @@ type catchUpWait struct {
 
 func (s *Service) catchUpReminders(ctx context.Context, job schedule.Job) error {
 	tried := map[catchUpWait]bool{}
-	after := catchUpCursor(job.Payload)
+	after, err := s.storedCatchUpCursor(ctx, job.ID)
+	if err != nil {
+		return err
+	}
 	for {
 		next, more, err := s.catchUpNext(ctx, job, tried, after)
 		if err != nil {
@@ -35,7 +38,7 @@ func (s *Service) catchUpNext(ctx context.Context, job schedule.Job, tried map[c
 	var wait catchUpWait
 	var found, attempted bool
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		wait, found, attempted = catchUpWait{}, false, false
+		wait, found = catchUpWait{}, false
 		if err := s.holdCatchUp(ctx, tx, job); err != nil {
 			return err
 		}
@@ -44,9 +47,18 @@ func (s *Service) catchUpNext(ctx context.Context, job schedule.Job, tried map[c
 			return err
 		}
 		wait, found = w, true
-		tried[wait] = true
-		attempted = true
-		if err := s.rememberCatchUpCursor(ctx, tx, job.ID, wait); err != nil {
+		return s.rememberCatchUpCursor(ctx, tx, job.ID, wait)
+	})
+	if err != nil || !found {
+		if errors.Is(err, errCatchUpEnded) {
+			return catchUpWait{}, false, err
+		}
+		return catchUpWait{}, false, err
+	}
+	tried[wait] = true
+	attempted = true
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		if err := s.holdCatchUp(ctx, tx, job); err != nil {
 			return err
 		}
 		off, err := s.access.DisabledTx(ctx, tx, wait.user)
@@ -115,6 +127,18 @@ func oneCatchUpWait(ctx context.Context, tx *sql.Tx, after catchUpWait, wrapped 
 		return catchUpWait{}, false, nil
 	}
 	return w, err == nil, err
+}
+
+func (s *Service) storedCatchUpCursor(ctx context.Context, jobID int64) (catchUpWait, error) {
+	var raw sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT payload FROM scheduled_jobs WHERE id = ?`, jobID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return catchUpWait{}, nil
+	}
+	if err != nil {
+		return catchUpWait{}, err
+	}
+	return catchUpCursor(json.RawMessage(raw.String)), nil
 }
 
 func catchUpCursor(raw json.RawMessage) catchUpWait {
