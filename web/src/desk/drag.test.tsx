@@ -388,6 +388,29 @@ test('moving the shown tab into another pane keeps its page and draft, and asks 
   kept()
 })
 
+test('a page already in a pane moves with moveBefore, so an embedded document is not appended again', async () => {
+  await mount(pair)
+  fireEvent.click(tab('Knowledge base'))
+  const page = document.querySelector('.desk-page')
+  expect(page?.parentElement).toBeTruthy()
+  const moved: Node[] = []
+  for (const pane of panes()) {
+    const panel = pane.querySelector('.desk-panel')
+    if (!panel) continue
+    Object.defineProperty(panel, 'moveBefore', {
+      configurable: true,
+      value(node: Node) {
+        moved.push(node)
+        panel.appendChild(node)
+      },
+    })
+  }
+  const dt = grab('Knowledge base')
+  aim(wrapper('Apps'), 'dragOver', dt)
+  aim(wrapper('Apps'), 'drop', dt)
+  expect(moved).toContain(page)
+})
+
 test('a move between panes asks the pages’ guards first and waits for their answer', async () => {
   guards.ask = vi.fn()
   const calls = await mount(pair)

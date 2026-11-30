@@ -103,6 +103,7 @@ export function Pane({
     <section
       className="desk-pane"
       data-place={active.id}
+      data-pane={group.group}
       data-focused={focused}
       data-multi={multi || undefined}
       aria-current={multi && focused ? 'true' : undefined}
@@ -196,6 +197,13 @@ export function DeskPages({
   })
 }
 
+function placePage(slot: HTMLElement, el: HTMLElement) {
+  if (el.parentElement === slot) return
+  const parent = slot as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
+  if (el.parentElement !== null && typeof parent.moveBefore === 'function') parent.moveBefore(el, null)
+  else slot.appendChild(el)
+}
+
 function HeldPage({
   tab,
   groupId,
@@ -225,8 +233,8 @@ function HeldPage({
   }
   useLayoutEffect(() => {
     const el = host.current
-    const slot = panels.current.get(groupId)
-    if (el && slot && el.parentElement !== slot) slot.appendChild(el)
+    const next = panels.current.get(groupId)
+    if (el && next) placePage(next, el)
   }, [groupId, panels])
   useLayoutEffect(() => {
     const el = host.current
@@ -242,8 +250,9 @@ function HeldPage({
       setTitle: (title) => {
         if (title !== null) setTitle(tab.id, tab.path, title)
       },
+      pane: groupId,
     }),
-    [tab.id, tab.path, focused, change, setTitle],
+    [tab.id, tab.path, focused, change, setTitle, groupId],
   )
   return createPortal(
     <PlaceContext.Provider value={place}>
