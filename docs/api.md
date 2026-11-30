@@ -3385,7 +3385,7 @@ saying what is wrong) unless:
   (`internal/apps/catalog.go`): A2UI's basic catalog without `Image`, `Video`,
   `AudioPlayer` and the `openUrl` function (an app is shared, and a picture from
   elsewhere would tell that server who opens it, and could carry the app's data in its
-  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Markdown` (formatted text from a literal or a
+  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Calendar` (a month of the records, below), `Markdown` (formatted text from a literal or a
   binding, drawn by the web app's own renderer, which never makes HTML: links show as text
   and are never followed, and images show as links, so an app opens nothing outside),
   `MarkdownInput` (long text written as Markdown into a string field: `{"field": a string field of the collection,
@@ -3433,6 +3433,21 @@ saying what is wrong) unless:
   that the server sends to a client carries its field's `type`, added to the surface only, never
   stored in the definition. `app_catalog` describes `Table` and the two kinds of prop it
   introduces: a field's name of given types and an action's name of given kinds.
+- **Calendar** places the records on a month by one date field: `{"id", "component": "Calendar", "items": {"path": "/items"}, "date", "time"?, "title", "open"?, "label"}`.
+  `items` is the data binding `/items` (the records the viewer may read). `date` is a date field
+  (`YYYY-MM-DD`). `time`, when given, is a time field (`HH:MM`): it is shown with the title and
+  orders that day's records (a record with no time comes first). `title` is a string, barcode,
+  choice or number field; a choice shows the row's label for it and a number the viewer's format. `label` is
+  the caption, which screen readers read. `open` names a `navigate` action to a screen with
+  `"record": true`: choosing a record runs it with the record's `id`, as a `Button`'s event does.
+  The month starts as the viewer's current month. Previous, Next and Today move it, and that
+  choice stays in the component, not in the data. Weeks start on the viewer's first day of the
+  week, or Monday when the language does not say. A record with no date is not drawn, and the
+  calendar says how many. A day shows three records and how many more, which expands that day.
+  When the calendar itself is at most 40rem wide it lists the days of the month that have
+  records instead of the grid. Month and weekday names follow the viewer's language. A date is
+  read from its `YYYY-MM-DD` text, so the time zone never moves it to another day.
+  `app_catalog` describes `Calendar`.
 - **Chart** draws one value of the data model as a line, bar or area chart: `{"id", "component": "Chart", "data": {"path": "/<series name>"}, "label", "variant"?, "stacked"?, "unit"?}`.
   `data` is the binding of a declared series (`series`, above; or any value of its shape: `{"x": [{"key", "label"}], "series": [{"key", "label", "values"}]}`); `label` is the chart's name, shown as its
   caption and read by screen readers; `variant` is `line` (the default), `bar` or `area`; `stacked`

@@ -276,6 +276,7 @@ func TestAppCatalogRepliesCarryEachFactOnceWhereItBelongs(t *testing.T) {
 		{"", `Saving a definition (create_app, update_app) saves the app's DRAFT`},
 		{"", `Publishing checks the draft against the app's rows`},
 		{"", `Table lists the rows as a sortable table`},
+		{"", `Calendar places the rows on a month by a date`},
 		{"", `Markdown {"text"} shows formatted text`},
 		{"series", `An average with no matching rows is null.`},
 		{"series", `Colours are the theme's; an app never sets them.`},

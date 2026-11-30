@@ -226,6 +226,92 @@ func TestAScreenlessAppTellsEachColumnItsFieldTypeToo(t *testing.T) {
 	}
 }
 
+const goodCalendar = `{"id":"tasks-cal","component":"Calendar","items":{"path":"/items"},"label":"Tasks",` +
+	`"date":"due_date","time":"due_time","title":"title","open":"open_task"}`
+
+func TestACalendarOverTheRowsIsAccepted(t *testing.T) {
+	checked, err := withTable(t, goodCalendar, nil)
+	if err != nil {
+		t.Fatalf("a calendar: %v", err)
+	}
+	if !slices.Contains(checked.Requires, "component.Calendar") {
+		t.Fatalf("requires %v lacks component.Calendar", checked.Requires)
+	}
+	minimal := `{"id":"tasks-cal","component":"Calendar","items":{"path":"/items"},"label":"Tasks","date":"due_date","title":"title"}`
+	if _, err := withTable(t, minimal, nil); err != nil {
+		t.Fatalf("a calendar with a date and a title: %v", err)
+	}
+	for _, title := range []string{TypeString, TypeBarcode, TypeChoice, TypeNumber} {
+		t.Run(title, func(t *testing.T) {
+			field := Field{Name: "heading", Type: title}
+			if title == TypeChoice {
+				field.Options = []string{"a"}
+			}
+			cal := `{"id":"tasks-cal","component":"Calendar","items":{"path":"/items"},"label":"Tasks","date":"due_date","title":"heading"}`
+			if _, err := withTable(t, cal, func(d *Definition) {
+				d.Collection.Fields = append(d.Collection.Fields, field)
+			}); err != nil {
+				t.Fatalf("a %s title: %v", title, err)
+			}
+		})
+	}
+}
+
+func TestCheckRefusesBadCalendars(t *testing.T) {
+	bad := map[string]struct {
+		cal  string
+		want string
+	}{
+		"a date that is not a date": {strings.Replace(goodCalendar, `"date":"due_date"`, `"date":"title"`, 1), `field "title" is a string field`},
+		"a time that is not a time": {strings.Replace(goodCalendar, `"time":"due_time"`, `"time":"due_date"`, 1), `field "due_date" is a date field`},
+		"a title of another type":   {strings.Replace(goodCalendar, `"title":"title"`, `"title":"done"`, 1), `field "done" is a boolean field`},
+		"open to a screen with no record": {strings.Replace(goodCalendar, `"open":"open_task"`, `"open":"new_task"`, 1),
+			"doesn't show a record"},
+		"open naming an insert": {strings.Replace(goodCalendar, `"open":"open_task"`, `"open":"add_task"`, 1), "use one of navigate"},
+		"items of another path": {strings.Replace(goodCalendar, `"/items"`, `"/draft"`, 1), `items must be {"path": "/items"}`},
+		"no date":               {strings.Replace(goodCalendar, `"date":"due_date",`, "", 1), `Calendar needs "date"`},
+		"no title":              {strings.Replace(goodCalendar, `,"title":"title"`, "", 1), `Calendar needs "title"`},
+	}
+	for name, tt := range bad {
+		t.Run(name, func(t *testing.T) {
+			if _, err := withTable(t, tt.cal, nil); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want ErrInvalid containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestACatalogReferenceDocumentsTheCalendar(t *testing.T) {
+	ref, err := Reference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal, ok := ref.Components["Calendar"]
+	if !ok {
+		t.Fatal("app_catalog has no Calendar")
+	}
+	for prop, want := range map[string]string{
+		"date":  "date",
+		"time":  "time",
+		"title": "string, barcode, choice, number",
+		"open":  "navigate",
+	} {
+		if !strings.Contains(cal[prop], want) {
+			t.Errorf("Calendar.%s = %q, want it to say %q", prop, cal[prop], want)
+		}
+	}
+	if !strings.Contains(cal["date"], "required") || strings.Contains(cal["time"], "required") {
+		t.Errorf("date = %q, time = %q", cal["date"], cal["time"])
+	}
+	found := false
+	for _, rule := range ref.Rules {
+		found = found || strings.HasPrefix(rule, "Calendar places the rows")
+	}
+	if !found {
+		t.Fatal("app_catalog's rules don't describe the Calendar")
+	}
+}
+
 func TestATableWithTwelveColumnsIsAccepted(t *testing.T) {
 	twelve := make([]string, 12)
 	for i := range twelve {

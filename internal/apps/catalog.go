@@ -62,6 +62,7 @@ func required(p prop) prop {
 	p.required = true
 	return p
 }
+func reqField(types ...string) prop { return required(fieldNamed(types...)) }
 func props(m map[string]prop) map[string]prop {
 	m["accessibility"] = opt(kAccessibility)
 	m["weight"] = opt(kNumber)
@@ -140,6 +141,14 @@ var components = map[string]map[string]prop{
 		"open":    actionNamed(ActionNavigate),
 		"sort":    fieldNamed(columnTypes...),
 		"dir":     enum("asc", "desc"),
+	}),
+	"Calendar": props(map[string]prop{
+		"items": req(kDynValue),
+		"date":  reqField(TypeDate),
+		"time":  fieldNamed(TypeTime),
+		"title": reqField(TypeString, TypeBarcode, TypeChoice, TypeNumber),
+		"open":  actionNamed(ActionNavigate),
+		"label": req(kDynString),
 	}),
 	"Chart": props(map[string]prop{
 		"data":    req(kDynValue),
@@ -368,6 +377,11 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 	} else if name == "Table" {
 		if items, _ := obj["items"].(map[string]any); items["path"] != tableItemsPath || len(items) != 1 {
 			return fmt.Errorf(`the Table's items must be {"path": %q} or the path of a list a data source reads, "/%s/<slot>/<value>"`, tableItemsPath, SourcesKey)
+		}
+	}
+	if name == "Calendar" {
+		if items, _ := obj["items"].(map[string]any); items["path"] != tableItemsPath || len(items) != 1 {
+			return fmt.Errorf(`the Calendar's items must be {"path": %q}`, tableItemsPath)
 		}
 	}
 	if want, isInput := inputFields[name]; isInput {

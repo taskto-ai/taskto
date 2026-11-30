@@ -11,6 +11,7 @@ export const EFFECT_KINDS = [
 export const COMPONENTS = [
   'BarcodeInput',
   'Button',
+  'Calendar',
   'Card',
   'Chart',
   'CheckBox',

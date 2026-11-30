@@ -212,6 +212,18 @@ describe('calendar dates', () => {
     process.env.TZ = 'America/Los_Angeles'
     expect(result.current.calendarDate('2026-03-08')).toBe('Mar 8, 2026')
   })
+
+  it('names a month and a weekday from the date itself, in any time zone', () => {
+    const { result } = renderHook(() => useFormat())
+    expect(result.current.monthYear(2026, 2)).toBe('February 2026')
+    expect(result.current.weekdayShort(0)).toBe('Sun')
+    expect(result.current.weekdayShort(1)).toBe('Mon')
+    process.env.TZ = 'Pacific/Kiritimati'
+    expect(result.current.monthYear(2026, 2)).toBe('February 2026')
+    expect(result.current.weekdayShort(0)).toBe('Sun')
+    process.env.TZ = 'Pacific/Pago_Pago'
+    expect(result.current.calendarDate('2026-02-01')).toBe('Feb 1, 2026')
+  })
 })
 
 describe('sizes', () => {
