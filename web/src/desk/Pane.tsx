@@ -36,6 +36,7 @@ export function Pane({
   me,
   workspace,
   focused,
+  multi,
   closable,
   titles,
   setTitle,
@@ -47,6 +48,7 @@ export function Pane({
   me: Me
   workspace: Workspace
   focused: boolean
+  multi: boolean
   closable: boolean
   titles: Titles
   setTitle: (tab: string, path: string, title: string) => void
@@ -83,6 +85,8 @@ export function Pane({
       className="desk-pane"
       data-place={active.id}
       data-focused={focused}
+      data-multi={multi || undefined}
+      aria-current={multi && focused ? 'true' : undefined}
       data-dragging={drag.dragging}
       data-crowded={moves.crowded}
       aria-label={titleOf(active.id, active.path)}

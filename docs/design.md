@@ -683,6 +683,21 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   in one CSS grid (`gridOf`: its tracks are the edges of every split, the columns
   `minmax(min-content, <share>fr)`), which keeps a pane's room as nested splits did; six panes fit
   the narrowest wide screen.
+- **Sizes.** On the edge between two children of a split is a bar (`Resizer.tsx`, placed on the grid's line by `barsOf`, spanning only its split), a focusable separator with
+  `aria-orientation`, and `aria-valuenow`, `aria-valuemin` and `aria-valuemax` in percent of the
+  child before it. The arrows move it 5% in the writing direction (a row's are mirrored in
+  right-to-left; a column's are Up and Down), Home and End go to the limits of the two children it
+  sits between (0.1 and what they share less 0.1), and a bar already at a limit sends nothing. A
+  drag captures the pointer, measures the part of the grid its split spans, follows the pointer in the writing
+  direction and ends with the pointer that started it; only the primary button starts one. The
+  bar's `touch-action` is `pan-y` on a row and `pan-x` on a column, never `none`, so a swipe along
+  it still scrolls; on a coarse pointer its hit area is 48 px wide. Each change is `resize` in
+  `layout.ts`, which refuses a path that names no split and sizes the server would refuse (a size
+  that is not a finite number, as the server's `invalid_sizes`, among them), and returns the same
+  layout (so saves nothing) for sizes that are already the split's. A bar never makes such a size.
+- **Focused pane.** With more than one pane, the focused pane is marked by a line in the focus
+  colour above its strip and `aria-current` on the pane; a lone pane has no mark. A tab never
+  opened shows its section's name until its page reports a title.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
   pane's active tab, with no strip, and a **Tabs** button named with the count ("Tabs, 3 open").
@@ -750,7 +765,7 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   doesn't move DOM focus there (that would focus the pane and replace the address); a move from
   the keyboard happens in the focused pane, so focus stays on the moved tab. The saved layout is
   the desk's usual save.
-- **Keyboard.** The strip is one tab stop (the selected tab; the others are reached with the
+- **Keyboard.** The strip is one tab stop (the selected tab and its close button; the others are reached with the
   arrows, mirrored when right to left, `Home` and `End`, and Enter or Space activates, `Delete`
   closes). `Alt+Shift` and an arrow on a focused tab moves it to the pane on that side (ArrowRight
   is the end side in a left-to-right desk and the start side in a right-to-left one; Up and Down
@@ -768,9 +783,8 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   44 px button, and the close button goes to a second line of that tab when the pane is too
   narrow for both, so a tap opens the menu with every move; the other tabs' chevrons stay tucked
   away.
-- **Not yet.** The bars between panes (so every pane has the size the split gave it), the skip
-  link landing on the focused pane, and touch dragging (a phone or tablet has one pane) come after
-  this.
+- **Not yet.** The skip link landing on the focused pane, and touch dragging (a phone or tablet has
+  one pane), come after this.
 
 ## The logo
 

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import {
   activate,
+  barsOf,
   besideAt,
   closeOthers,
   closeTab,
@@ -577,4 +578,41 @@ test('panes of splits that do not line up share a grid that spans both', () => {
   expect(grid.cells.gb.row).toEqual([3, 4])
   expect(grid.cells.gc.row).toEqual([1, 2])
   expect(grid.cells.gd.row).toEqual([2, 4])
+})
+
+test('each bar sits on the edge between two children and spans only the split it belongs to', () => {
+  const left: LayoutNode = {
+    split: 'column',
+    sizes: [0.5, 0.5],
+    children: [group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])],
+  }
+  const right: LayoutNode = {
+    split: 'column',
+    sizes: [0.25, 0.75],
+    children: [group('gc', ['tc', 'home']), group('gd', ['td', 'home'])],
+  }
+  const bars = barsOf(desk(row([0.5, 0.5], left, right), 'ga'))
+  expect(bars.map((b) => [b.path, b.axis, b.index])).toEqual([
+    [[0], 'column', 0],
+    [[], 'row', 0],
+    [[1], 'column', 0],
+  ])
+  expect(bars[0]).toMatchObject({ column: [1, 2], row: [3, 4], extent: 1 })
+  expect(bars[1]).toMatchObject({ column: [2, 3], row: [1, 4], extent: 1 })
+  expect(bars[2]).toMatchObject({ column: [2, 3], row: [2, 3], extent: 1 })
+  const beside = barsOf(
+    desk(
+      row(
+        [0.5, 0.5],
+        row([0.4, 0.6], group('ga', ['ta', 'home']), group('gb', ['tb', 'home'])),
+        group('gc', ['tc', 'home']),
+      ),
+      'ga',
+    ),
+  )
+  expect(beside.map((b) => [b.path, b.extent])).toEqual([
+    [[0], 0.5],
+    [[], 1],
+  ])
+  expect(barsOf(desk(group('ga', ['ta', 'home']), 'ga'))).toEqual([])
 })
