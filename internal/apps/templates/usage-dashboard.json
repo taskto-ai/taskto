@@ -34,13 +34,13 @@
           {
             "id": "quota-mb",
             "component": "Stat",
-            "label": "Quota (MB)",
+            "label": "Quota (MB, 0 means no limit)",
             "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/storage/quota_mb" }, "decimals": 1 } }
           },
           {
             "id": "used-percent",
             "component": "Stat",
-            "label": "Storage used (%)",
+            "label": "Storage used (%, blank when there is no limit)",
             "value": { "call": "formatNumber", "returnType": "string", "args": { "value": { "path": "/_sources/storage/used_percent" }, "decimals": 1 } }
           },
           { "id": "token-stats", "component": "Row", "children": ["tokens-today", "tokens-30"] },

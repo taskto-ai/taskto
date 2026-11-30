@@ -127,6 +127,8 @@ address and no one's id, which the server fills in from whoever opened the app. 
   sample data, and never reads anyone's storage or tokens. Approving one slot is not enough.
 - **A copy is the same.** Installing it twice, or a second person installing their own, gives apps
   with no approval and no notes, each asking for its own approval.
+- **A quota of 0 is no limit.** The storage source leaves the percent out in that case, and the
+  quota figure is 0. The dashboard says so next to the figure.
 - **The numbers are only the viewer's.** Storage is that person's private space. Tokens are that
   person's own turns in this workspace. The limits are that person's own CLI accounts, never a
   shared account's and never another member's. Whoever built or approved the app does not change
