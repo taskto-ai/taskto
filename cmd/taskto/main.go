@@ -237,9 +237,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := boardSvc.EnableReminders(scheduler); err != nil {
 		return err
 	}
-	if err := boardSvc.ReconcileReminders(ctx); err != nil {
-		return err
-	}
 	integrationStore := integrations.NewStore(sqlDB, key)
 	if err := integrationStore.BackfillFingerprints(ctx); err != nil {
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
@@ -248,6 +245,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
 	integrationSvc.UseRecords(appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
+		return err
+	}
+	if err := boardSvc.ReconcileReminders(ctx); err != nil {
 		return err
 	}
 	if err := appSvc.ReconcileReminderResyncs(ctx); err != nil {
