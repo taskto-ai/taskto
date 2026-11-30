@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, setFocusedPlace } from '../router'
@@ -80,6 +80,25 @@ function DeskView({
   const { layout, ready, missing, name, replaced, change, copy, rename } = useDesk(workspace.id, path, desk)
   const box = useRef<HTMLDivElement>(null)
   const panels = useRef(new Map<string, HTMLElement>())
+  const focusedBar = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const key = focusedBar.current
+    if (replaced === 0 || key === null || box.current === null) return
+    let host: HTMLElement | null = null
+    for (const el of box.current.querySelectorAll<HTMLElement>('[data-resize-key]')) {
+      if (el.getAttribute('data-resize-key') === key) host = el
+    }
+    const next = host?.querySelector<HTMLElement>('hr') ?? null
+    if (next === null) {
+      focusedBar.current = null
+      return
+    }
+    if (document.activeElement === next) return
+    const active = document.activeElement
+    const lost = active === null || active === document.body || active === document.documentElement
+    if (lost) next.focus()
+    else focusedBar.current = null
+  }, [replaced])
   const [same] = useState(sameSession)
   const t = useT()
   const say = useRef(t)
@@ -218,6 +237,7 @@ function DeskView({
           key={`${replaced}/${bar.key}`}
           className="desk-resize-bar"
           data-axis={bar.axis}
+          data-resize-key={bar.key}
           style={{ gridColumn: `${bar.column[0]} / ${bar.column[1]}`, gridRow: `${bar.row[0]} / ${bar.row[1]}` }}
         >
           <Resizer
@@ -227,6 +247,19 @@ function DeskView({
             container={box}
             extent={bar.extent}
             onResize={(sizes) => change((l) => resize(l, bar.path, sizes))}
+            onFocusBar={() => {
+              focusedBar.current = bar.key
+            }}
+            onBlurBar={() => {
+              const key = bar.key
+              queueMicrotask(() => {
+                if (focusedBar.current !== key) return
+                const active = document.activeElement
+                const host = active instanceof HTMLElement ? active.closest('[data-resize-key]') : null
+                if (host?.getAttribute('data-resize-key') === key) return
+                focusedBar.current = null
+              })
+            }}
           />
         </div>
       ))}
