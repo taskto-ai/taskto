@@ -1,0 +1,195 @@
+{
+  "template_version": 1,
+  "id": "reminders",
+  "version": 1,
+  "name": "Reminders",
+  "description": "Keep reminders with a date, optional time and notes, and get notified when they are due.",
+  "recommended_space": "private",
+  "roles": {
+    "installer": [
+      "builder",
+      "publisher",
+      "user"
+    ],
+    "members": [
+      "user"
+    ]
+  },
+  "definition": {
+    "screens": [
+      {
+        "name": "list",
+        "root": "list-root",
+        "components": [
+          {"id": "list-root", "component": "Column", "children": ["list-icon", "list-title", "list-count", "list-new", "list-calendar", "list-items"]},
+          {"id": "list-title", "component": "Text", "text": "Reminders", "variant": "h2"},
+          {"id": "list-icon", "component": "Icon", "name": {"svgPath": "M12 2a7 7 0 0 0-7 7v4l-2 3v1h18v-1l-2-3V9a7 7 0 0 0-7-7zm-2 17h4a2 2 0 0 1-4 0z"}},
+          {"id": "list-count", "component": "Stat", "label": "Open", "value": {"path": "/open"}},
+          {"id": "list-new-label", "component": "Text", "text": "New reminder"},
+          {"id": "list-new", "component": "Button", "child": "list-new-label", "action": {"event": {"name": "new"}}},
+          {"id": "list-calendar-label", "component": "Text", "text": "Calendar"},
+          {"id": "list-calendar", "component": "Button", "child": "list-calendar-label", "action": {"event": {"name": "to_calendar"}}},
+          {"id": "list-items", "component": "List", "children": {"componentId": "row", "path": "/items"}},
+          {"id": "row", "component": "Column", "children": ["row-title", "row-date", "row-time", "row-open", "row-done"]},
+          {"id": "row-title", "component": "Text", "text": {"path": "title"}},
+          {"id": "row-date", "component": "Text", "text": {"path": "on"}},
+          {"id": "row-time", "component": "Text", "text": {"path": "at"}},
+          {"id": "row-open-label", "component": "Text", "text": "Open"},
+          {"id": "row-open", "component": "Button", "child": "row-open-label", "action": {"event": {"name": "open", "context": {"id": {"path": "id"}}}}},
+          {"id": "row-done-label", "component": "Text", "text": "Done"},
+          {"id": "row-done", "component": "Button", "child": "row-done-label", "action": {"event": {"name": "mark_done", "context": {"id": {"path": "id"}, "done": true}}}}
+        ]
+      },
+      {
+        "name": "calendar",
+        "root": "calendar-root",
+        "components": [
+          {"id": "calendar-root", "component": "Column", "children": ["cal-title", "cal-list", "cal-grid"]},
+          {"id": "cal-title", "component": "Text", "text": "Calendar", "variant": "h2"},
+          {"id": "cal-list-label", "component": "Text", "text": "List"},
+          {"id": "cal-list", "component": "Button", "child": "cal-list-label", "action": {"event": {"name": "to_list"}}},
+          {"id": "cal-grid", "component": "Calendar", "items": {"path": "/items"}, "date": "on", "time": "at", "title": "title", "open": "open", "label": "Reminders"}
+        ]
+      },
+      {
+        "name": "reminder",
+        "root": "reminder-root",
+        "components": [
+          {"id": "reminder-root", "component": "Column", "children": ["detail-heading", "detail-on", "detail-at", "detail-notes", "detail-back", "detail-done", "detail-delete"]},
+          {"id": "detail-heading", "component": "Text", "text": {"path": "/record/title"}, "variant": "h2"},
+          {"id": "detail-on", "component": "Stat", "label": "Date", "value": {"path": "/record/on"}},
+          {"id": "detail-at", "component": "Stat", "label": "Time", "value": {"path": "/record/at"}},
+          {"id": "detail-notes", "component": "Stat", "label": "Notes", "value": {"path": "/record/notes"}},
+          {"id": "detail-back-label", "component": "Text", "text": "Back"},
+          {"id": "detail-back", "component": "Button", "child": "detail-back-label", "action": {"event": {"name": "to_list"}}},
+          {"id": "detail-done-label", "component": "Text", "text": "Done"},
+          {"id": "detail-done", "component": "Button", "child": "detail-done-label", "action": {"event": {"name": "mark_done", "context": {"id": {"path": "/record/id"}, "done": true}}}},
+          {"id": "detail-delete-label", "component": "Text", "text": "Delete"},
+          {"id": "detail-delete", "component": "Button", "child": "detail-delete-label", "action": {"event": {"name": "delete", "context": {"id": {"path": "/record/id"}}}}}
+        ],
+        "record": true
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {"id": "new-root", "component": "Column", "children": ["new-heading", "new-title", "new-on", "new-at", "new-notes", "new-back", "new-add"]},
+          {"id": "new-heading", "component": "Text", "text": "New reminder", "variant": "h2"},
+          {"id": "new-title", "component": "TextField", "label": "What?", "value": {"path": "/draft/title"}},
+          {"id": "new-on", "component": "DateTimeInput", "label": "Date", "value": {"path": "/draft/on"}, "enableDate": true},
+          {"id": "new-at", "component": "DateTimeInput", "label": "Time (optional)", "value": {"path": "/draft/at"}, "enableTime": true},
+          {"id": "new-notes", "component": "TextField", "label": "Notes", "value": {"path": "/draft/notes"}, "variant": "longText"},
+          {"id": "new-back-label", "component": "Text", "text": "Back"},
+          {"id": "new-back", "component": "Button", "child": "new-back-label", "action": {"event": {"name": "to_list"}}},
+          {"id": "new-add-label", "component": "Text", "text": "Add"},
+          {"id": "new-add", "component": "Button", "child": "new-add-label", "action": {"event": {"name": "add", "context": {"title": {"path": "/draft/title"}, "on": {"path": "/draft/on"}, "at": {"path": "/draft/at"}, "notes": {"path": "/draft/notes"}}}}}
+        ]
+      }
+    ],
+    "entry": "list",
+    "collection": {
+      "fields": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "max_length": 200
+        },
+        {
+          "name": "on",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "at",
+          "type": "time"
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "max_length": 4000
+        },
+        {
+          "name": "done",
+          "type": "boolean"
+        }
+      ]
+    },
+    "reminders": [
+      {
+        "name": "remind",
+        "date": "on",
+        "time": "at",
+        "at": "09:00",
+        "title": "{{title}}",
+        "where": {
+          "field": "done",
+          "op": "ne",
+          "value": true
+        }
+      }
+    ],
+    "actions": {
+      "add": {
+        "kind": "insert",
+        "then": "list"
+      },
+      "save": {
+        "kind": "update"
+      },
+      "mark_done": {
+        "kind": "update",
+        "then": "list"
+      },
+      "delete": {
+        "kind": "delete",
+        "then": "list"
+      },
+      "open": {
+        "kind": "navigate",
+        "screen": "reminder"
+      },
+      "new": {
+        "kind": "navigate",
+        "screen": "new"
+      },
+      "to_calendar": {
+        "kind": "navigate",
+        "screen": "calendar"
+      },
+      "to_list": {
+        "kind": "navigate",
+        "screen": "list"
+      }
+    },
+    "summaries": {
+      "open": {
+        "kind": "count",
+        "where": {
+          "field": "done",
+          "op": "ne",
+          "value": true
+        }
+      }
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "reminders",
+          "title": "Reminders",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [
+            {
+              "summary": "open",
+              "label": "Open"
+            }
+          ]
+        }
+      ],
+      "pin": {
+        "label": "Reminders"
+      }
+    }
+  }
+}

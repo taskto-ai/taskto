@@ -640,6 +640,10 @@
       "liveNote": "Este app está no ar. As mudanças no rascunho só entram no ar quando você as publicar.",
       "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
       "items": {
+        "reminders": {
+          "name": "Lembretes",
+          "description": "Guarde lembretes com data, horário opcional e notas, e receba uma notificação na hora."
+        },
         "expense_tracker": {
           "name": "Controle de despesas",
           "description": "Registre o que você gasta com a foto do recibo e veja o total do mês na sua página Início."
