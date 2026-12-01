@@ -33,7 +33,9 @@ const pub = (over: Partial<Publication> = {}): Publication => ({
 
 function server(state: { live: Publication[]; enabled?: boolean }, extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
-    [`GET ${BASE}/publications`]: () => ({ body: { enabled: state.enabled ?? true, available: true, publications: state.live } }),
+    [`GET ${BASE}/publications`]: () => ({
+      body: { enabled: state.enabled ?? true, available: true, publications: state.live },
+    }),
     [`GET ${BASE}/publications/7`]: () => ({ body: { publication: pub(), url: LINK } }),
     [`POST ${BASE}/publications`]: (call) => {
       const { subject, title } = call.body as { subject: string; title: string }
@@ -231,7 +233,6 @@ test("another person's link is shown as theirs, with no link and no update, and 
   expect(calls.some((c) => c.method === 'GET' && c.path === `${BASE}/publications/7`)).toBe(false)
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
-
 
 test('the publisher can choose a public link', async () => {
   const calls = server({ live: [] })

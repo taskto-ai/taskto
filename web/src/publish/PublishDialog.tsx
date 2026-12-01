@@ -10,8 +10,8 @@ import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
-import { Skeleton } from '../ui/Skeleton'
 import { Select } from '../ui/Select'
+import { Skeleton } from '../ui/Skeleton'
 import './publish.css'
 
 export function PublishDialog({ base, path, onClose }: { base: string; path: string; onClose: () => void }) {
@@ -97,7 +97,9 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
             <Field label={t('publish.access')}>
               <Select value={access} onChange={(e) => setAccess(e.target.value as 'public' | 'team')}>
                 <option value="team">{t('publish.team')}</option>
-                <option value="public" disabled={!enabled}>{t('publish.anyone')}</option>
+                <option value="public" disabled={!enabled}>
+                  {t('publish.anyone')}
+                </option>
               </Select>
             </Field>
             <Field label={t('publish.pageTitle')}>
@@ -107,7 +109,10 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
         )}
         {shown && live && (
           <>
-            <p>{t('publish.live', { date: f.dateTime(live.updated_at) })} {live.access === 'team' ? t('publish.team') : t('publish.anyone')}</p>
+            <p>
+              {t('publish.live', { date: f.dateTime(live.updated_at) })}{' '}
+              {live.access === 'team' ? t('publish.team') : t('publish.anyone')}
+            </p>
             {!mine && (
               <Notice tone="neutral">
                 {live.created_by_name ? t('publish.byOther', { name: live.created_by_name }) : t('publish.byUnknown')}
@@ -119,7 +124,11 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
             {mine && <p>{t('publish.snapshot')}</p>}
             <div className="pub-actions">
               {mine && (
-                <Button disabled={!available || (live.access === 'public' && !enabled) || action.busy} loading={action.busy} onClick={update}>
+                <Button
+                  disabled={!available || (live.access === 'public' && !enabled) || action.busy}
+                  loading={action.busy}
+                  onClick={update}
+                >
                   {t('publish.update')}
                 </Button>
               )}

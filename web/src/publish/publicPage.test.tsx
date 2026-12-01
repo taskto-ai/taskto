@@ -129,7 +129,6 @@ test('an answer of an older request never replaces a newer one', async () => {
   expect(screen.getByText('Second answer')).toBeTruthy()
 })
 
-
 test('workspace pages ask the reader to sign in and retry', async () => {
   fakeFetch({ [`GET ${PATH}`]: { status: 401, body: { code: 'publication_login_required' } } })
   render(<PublicPageScreen token="token-one" />)

@@ -82,7 +82,18 @@ export function PublicPageScreen({ token }: { token: string }) {
         </article>
       )}
       {view.state === 'login' && (
-        <EmptyState level={1} title={t('publish.public.loginTitle')} actions={<><a href="/" target="_blank" rel="noreferrer">{t('publish.public.signIn')}</a> <Button onClick={load}>{t('app.tryAgain')}</Button></>}>
+        <EmptyState
+          level={1}
+          title={t('publish.public.loginTitle')}
+          actions={
+            <>
+              <a href="/" target="_blank" rel="noreferrer">
+                {t('publish.public.signIn')}
+              </a>{' '}
+              <Button onClick={load}>{t('app.tryAgain')}</Button>
+            </>
+          }
+        >
           {t('publish.public.loginHelp')}
         </EmptyState>
       )}
