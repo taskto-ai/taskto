@@ -53,11 +53,16 @@ type connectActor struct {
 	workspace, integration, user, session int64
 }
 
+func (a connectActor) sameConnection(b connectActor) bool {
+	return a.workspace == b.workspace && a.integration == b.integration && a.user == b.user
+}
+
 type pendingConnection struct {
-	actor    connectActor
-	verifier string
-	revision [sha256.Size]byte
-	expires  time.Time
+	actor      connectActor
+	verifier   string
+	revision   [sha256.Size]byte
+	expires    time.Time
+	exchanging bool
 }
 
 type pendingConnections struct {
@@ -68,8 +73,14 @@ type pendingConnections struct {
 func (p *pendingConnections) put(now time.Time, state string, entry pendingConnection) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	// A connection can have one provider exchange in progress, including across browser logins.
+	for _, old := range p.states {
+		if old.exchanging && old.actor.sameConnection(entry.actor) {
+			return false
+		}
+	}
 	for key, old := range p.states {
-		if !now.Before(old.expires) || old.actor.session == entry.actor.session {
+		if !old.exchanging && (!now.Before(old.expires) || old.actor.session == entry.actor.session || old.actor.sameConnection(entry.actor)) {
 			delete(p.states, key)
 		}
 	}
@@ -87,13 +98,20 @@ func (p *pendingConnections) match(now time.Time, state string, user, session in
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	entry, ok := p.states[state]
-	if !ok || entry.actor.user != user || entry.actor.session != session || !now.Before(entry.expires) {
+	if !ok || entry.exchanging || entry.actor.user != user || entry.actor.session != session || !now.Before(entry.expires) {
 		return pendingConnection{}, false
 	}
 	if consume {
-		delete(p.states, state)
+		entry.exchanging = true
+		p.states[state] = entry
 	}
 	return entry, true
+}
+
+func (p *pendingConnections) finish(state string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.states, state)
 }
 
 type oauthClient struct {
@@ -218,8 +236,8 @@ func (s *Service) startConnection(w http.ResponseWriter, r *http.Request, accoun
 	}
 	state, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
 	now := s.now()
-	if !s.oauthPending.put(now, state, pendingConnection{actor, verifier, client.revision, now.Add(oauthPendingTTL)}) {
-		writeError(w, http.StatusTooManyRequests, apierr.CodeIntegrationOAuthState, "too many pending connection attempts")
+	if !s.oauthPending.put(now, state, pendingConnection{actor: actor, verifier: verifier, revision: client.revision, expires: now.Add(oauthPendingTTL)}) {
+		writeError(w, http.StatusTooManyRequests, apierr.CodeIntegrationOAuthState, "a connection attempt is already in progress or the server is busy; try again")
 		return
 	}
 	cfg := client.config(redirect)
@@ -285,6 +303,9 @@ func (s *Service) oauthCallback(w http.ResponseWriter, r *http.Request, accounts
 	if !ok {
 		fail(w, r, errOAuthState)
 		return
+	}
+	if finish {
+		defer s.oauthPending.finish(state)
 	}
 	if code == "" || len(code) > 4096 || values.Has("error") {
 		fail(w, r, errOAuthRefused)

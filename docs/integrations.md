@@ -529,7 +529,9 @@ limited to named test users, and Google normally expires their refresh tokens af
 A member's browser starts the connection through the connect API. After Google redirects back,
 the member confirms the connection on TaskTo. The confirmation uses PKCE and single-use state
 tied to the browser session. TaskTo refuses grants that exceed the requested scopes. Client
-changes or loss of access before saving cancel the connection attempt.
+changes or loss of access before saving cancel the connection attempt. If Google already
+granted access, TaskTo discards the unsaved credentials. The grant can remain in the person's
+Google Account, where the person can remove it.
 
 A person's connection to an OAuth integration is theirs alone: it is a row of
 `integration_connections` (the integration, the person, the provider's id of the account, the

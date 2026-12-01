@@ -5573,7 +5573,9 @@ something names it (an app's approval): disable it instead.
 
 A browser session for a workspace member who can read at least one space allowed by the
 enabled OAuth integration. Responds with `200 {"url":"…"}` and a short-lived callback cookie.
-Open the returned URL in the same browser to authorize the connection.
+Open the returned URL in the same browser to authorize the connection. A new attempt
+replaces any unconfirmed attempt for that member and integration. While an exchange is
+in progress, another start for the same connection returns `429 integration_oauth_state`.
 
 ### `GET /oauth/callback`
 

@@ -201,6 +201,39 @@ func TestGoogleDriveOAuthRefusesChangedClientDuringExchange(t *testing.T) {
 	}
 }
 
+func TestGoogleDriveOAuthSerializesExchangesAcrossSessions(t *testing.T) {
+	var startAnother func() *httptest.ResponseRecorder
+	policy := egress.MustParse("127.0.0.1")
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			rec := startAnother()
+			if rec.Code != http.StatusTooManyRequests || len(rec.Result().Cookies()) != 0 {
+				t.Errorf("overlapping start returned %d, want 429 with no callback cookie", rec.Code)
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"access_token": fakeDriveAccess, "refresh_token": fakeDriveRefresh})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"sub": "stable-id", "email": "test@example.com", "email_verified": true, "hd": "example.com",
+		})
+	}))
+	defer host.Close()
+	e := newEnvWith(t, Options{
+		PublicURL: "https://work.example", Egress: &policy,
+		ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(host.URL, "http://"))},
+	})
+	owner, workspace := e.setup()
+	_, route := setupDriveOAuth(t, e, owner, workspace)
+	other := &client{e: e}
+	expect(t, other.do(http.MethodPost, "/api/login", map[string]string{"email": "owner@example.com", "password": password}), http.StatusOK)
+	oldStart, oldCookie := beginDriveOAuth(t, other, route)
+	start, stateCookie := beginDriveOAuth(t, owner, route)
+	expectCode(t, finishDriveOAuth(e, other.cookie, oldCookie, oldStart.Query().Get("state")), http.StatusBadRequest, "integration_oauth_state")
+	startAnother = func() *httptest.ResponseRecorder { return other.do(http.MethodPost, route, nil) }
+	expect(t, finishDriveOAuth(e, owner.cookie, stateCookie, start.Query().Get("state")), http.StatusOK)
+	beginDriveOAuth(t, other, route)
+}
+
 func setupDriveOAuth(t *testing.T, e *env, owner *client, ws int64) (int64, string) {
 	t.Helper()
 	body := oauthBody("drive")
