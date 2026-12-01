@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, errorText, type Me, type Space, type Workspace, ws } from '../api'
 import type {
   SearchCardResult,
@@ -16,7 +16,7 @@ import { useLoad } from '../load'
 import { boardItem, documentItem, routePath, type Section, useNavigate, useOpenBeside } from '../router'
 import { Snippet } from '../search/Search'
 import { spaceLabel } from '../spaces'
-import { useTheme } from '../theme'
+import type { Theme } from '../theme'
 import { Dialog } from '../ui/Dialog'
 import { Icon, type IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
@@ -115,21 +115,29 @@ export function Palette({
   workspace,
   section,
   onClose,
+  setTheme,
 }: {
   me: Me
   workspace: Workspace
   section: Section
   onClose: () => void
+  setTheme: (theme: Theme) => void
 }) {
   const t = useT()
   const navigate = useNavigate()
-  const [, setTheme] = useTheme()
   const { beside } = useOpenBeside()
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
-  const besideRef = useRef(false)
+  const open = useRef(true)
+  const actionPending = useRef(false)
+  useLayoutEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
   const spaces = useLoad(
     () => api<{ spaces: Space[] }>(`${ws(workspace.id)}/spaces`).then((r) => r.spaces),
     [workspace.id],
@@ -159,28 +167,30 @@ export function Palette({
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
   }, [activeId])
 
-  const openPath = (path: string) => {
-    const shift = besideRef.current
+  const close = () => {
+    open.current = false
     onClose()
-    if (shift) beside(path)
-    else navigate(path)
   }
 
-  const choose = (index: number, shift: boolean) => {
+  const choose = async (index: number, shift: boolean) => {
     const entry = entries[index]
-    if (!entry) return
-    besideRef.current = shift
+    if (!entry || actionPending.current || !open.current) return
+    const openPath = (path: string) => {
+      if (!open.current) return
+      close()
+      if (shift) beside(path)
+      else navigate(path)
+    }
     setActionError(null)
     if (entry.action) {
-      void Promise.resolve(
-        entry.action.run({
-          workspace: workspace.id,
-          section,
-          open: openPath,
-          close: onClose,
-          setTheme,
-        }),
-      ).catch((e: unknown) => setActionError(errorText(e)))
+      actionPending.current = true
+      try {
+        await entry.action.run({ workspace: workspace.id, section, open: openPath, close, setTheme })
+      } catch (error) {
+        if (open.current) setActionError(errorText(error))
+      } finally {
+        actionPending.current = false
+      }
       return
     }
     if (entry.recent) rememberRecent(me.user.id, workspace.id, entry.recent)
@@ -220,7 +230,7 @@ export function Palette({
   const shownError = actionError ?? search.error
 
   return (
-    <Dialog open onClose={onClose} size="md" title={<VisuallyHidden>{t('palette.title')}</VisuallyHidden>}>
+    <Dialog open onClose={close} size="md" title={<VisuallyHidden>{t('palette.title')}</VisuallyHidden>}>
       <div className="palette">
         <Input
           role="combobox"
