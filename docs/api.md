@@ -278,6 +278,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_roles_invalid` | 400 | The role assignments name an unknown role, give a user no roles or twice, or are too many. |
 | `app_roles_not_member` | 400 | A role is for someone who can't read the space. |
 | `app_roles_lockout` | 400 | The assignments would take the caller's own right to manage the app's roles. |
+| `app_agent_model_cli` | 400 | The model chosen for an app's agent turns is one of a CLI subscription login (a provider whose id starts with `cli-`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
 | `app_row_not_found` | 422 | The action names a row the app doesn't have (any more), or one the caller may not change. |
 | `app_record_conflict` | 409 | The record changed since the client read it (or isn't deleted, for a restore); `params.id` is its ID, and `current` is the record as an item as it is now, only when the caller may read it. |
 | `app_query_cursor` | 400 | The `cursor` of a records query isn't one this query gave (it is another query's, another person's or damaged): start again from the first page. |
@@ -4182,6 +4183,31 @@ installed template carry the slots and no approval, so they can't be published u
 contract is approved. Moving an app to another space deletes its approvals. All changes are in
 the [audit log](audit.md): `app_integration_requested`, `_approved`, `_rejected` and `_revoked`, which
 name the app and the integration, never the slot's name or any record.
+
+### Agent consent of an app
+
+An app's agent turns (the `run_agent` effect of a later release) run with nobody to answer a
+prompt, so they start only for a person who said yes, for that app, and chose the model. The
+consent is one row per app and person: nobody reads or changes another person's, and a copy of an
+app, a deleted app or a deleted account carries none over.
+
+`GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/agent-consent` answers `200` with the
+caller's own: `{"granted", "provider", "model_id", "granted_at"}` (`granted` false, empty strings
+and `null` when there is none). `PUT` with `{"provider", "model_id"}` records or replaces it and
+answers the same; `DELETE` removes it (`204`, also when there was none). All three need a session (an
+access token gets `403 token_refused`, so an agent can't grant itself) and the same `404` on all three
+methods to anyone who can't open the app, whatever their role in the space. `PUT` also needs write
+access to the space (`403 space_read_only`, or `space_archived`, for a person who may open the app but
+not write), and that person may still `DELETE`.
+
+The model must be one the caller may use: `400 bad_request` for a malformed name (a `provider` or
+`model_id` that is empty, has whitespace or control characters, or is over 100 and 200 characters
+long), `400 model_unknown` for a provider of another person or another workspace, and
+`400 app_agent_model_cli` for a CLI login's provider (`cli-claude`,
+`cli-codex`, `cli-grok`), since a subscription login is for one person's own use and a CLI turn
+needs someone to answer its permission prompts. A grant and a revoke that removed a row record
+`app_agent_consent_granted` and `app_agent_consent_revoked` ([audit](audit.md)); a refused request
+records nothing.
 
 ### Data sources of an app
 

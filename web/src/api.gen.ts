@@ -36,6 +36,13 @@ export type AppAccess = {
   modify_records: string
 }
 
+export type AppAgentConsent = {
+  granted: boolean
+  provider: string
+  model_id: string
+  granted_at: string | null
+}
+
 export type AppDataSourceApproval = {
   id: number
   app_id: number

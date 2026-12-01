@@ -374,6 +374,13 @@ export type AppSchedule = {
 
 export type AppSchedules = { schedules: AppSchedule[] }
 
+export type AppAgentConsent = {
+  granted: boolean
+  provider: string
+  model_id: string
+  granted_at: string | null
+}
+
 export type DraftEffect = {
   kind: EffectKind
   name?: string
