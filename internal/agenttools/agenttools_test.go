@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
@@ -32,6 +33,7 @@ type world struct {
 	tools                      *Service
 	skills                     *skills.Store
 	apps                       *apps.Service
+	routines                   *routines.Service
 	alice, bob, carol          int64
 	one, two                   int64
 	alicePrivate, bobPrivate   int64
@@ -67,9 +69,10 @@ func newWorldWith(t *testing.T, searchOpts search.Options) *world {
 	checker := access.New(sqlDB, nil)
 	appSvc := apps.New(sqlDB, checker)
 	skillStore := skills.New(sqlDB, checker)
-	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, tools: New(Options{
+	routineSvc := routines.New(sqlDB)
+	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, routines: routineSvc, tools: New(Options{
 		DB: sqlDB, Key: key, Access: checker, Boards: boards.New(sqlDB, checker), Apps: appSvc,
-		Knowledge: kb, Search: index, Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore,
+		Knowledge: kb, Search: index, Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
 	})}
 	w.alice = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('alice@example.com', 'Alice', 'x') RETURNING id`)
 	w.bob = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)

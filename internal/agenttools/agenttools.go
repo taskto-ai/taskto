@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -26,6 +27,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
@@ -48,6 +50,7 @@ type Options struct {
 	Search       *search.Index
 	Integrations *integrations.Store
 	Skills       *skills.Store
+	Routines     *routines.Service
 	Browser      BrowserTools
 	Gate         *conversations.Gate
 }
@@ -57,8 +60,9 @@ type BrowserTools interface {
 }
 
 type Service struct {
-	o     Options
-	tools map[string]tool
+	o      Options
+	tools  map[string]tool
+	models atomic.Pointer[ModelReader]
 }
 
 type tool func(ctx context.Context, c *call, args json.RawMessage) (any, error)
@@ -91,6 +95,10 @@ func New(o Options) *Service {
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
 		"list_skills":          s.listSkills,
+		"list_routines":        s.listRoutines,
+		"propose_routine":      s.proposeRoutine,
+		"update_routine":       s.updateRoutine,
+		"pause_routine":        s.pauseRoutine,
 		"read_skill":           s.readSkill,
 		"search_docs":          s.searchDocs,
 		"search_cards":         s.searchCards,

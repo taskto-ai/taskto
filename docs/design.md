@@ -637,16 +637,19 @@ open while a dialog is already open, and it takes the shortcut before the browse
 its own search. The same search is a button under the workspace switcher, and on the phone bar, so
 it can be opened without a keyboard. The hint reads ⌘K or Ctrl+K from the browser's platform.
 
-The dialog is a combobox: the field and a list of options grouped as Apps, Boards, Spaces,
+The dialog is a combobox: the field and a list of options grouped as Actions, Apps, Boards, Spaces,
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
 that opener is registered, and the same navigation otherwise), and Escape closes. The active option
 scrolls into view. A private space is matched here against the translated label "Private", which the
 search itself does not know.
 
-With nothing typed, the list shows the last five things opened from the palette on this
+With nothing typed, the list is the actions and the last five things opened from the palette on this
 device, kept per person and workspace and cleared on sign-out. Typing waits 150 ms and asks only
-once the text has two characters; a newer query cancels the one still running.
+once the text has two characters; a newer query cancels the one still running. Actions are filtered
+on the device, ignoring case and accents. They go to each section, start a conversation, build an
+app, browse templates, switch workspace, set the theme, and open the tokens, sessions, members and
+shared spaces settings (the last two only for an admin).
 
 ## The desk
 

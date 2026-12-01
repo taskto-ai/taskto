@@ -41,6 +41,7 @@ scenario(
     await page.getByRole('menuitem', { name: 'Publish to a link…' }).click()
     const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
     await dialog.getByLabel('Title of the page').fill('Plan')
+    await dialog.getByLabel('Who can read').selectOption('public')
     await dialog.getByRole('button', { name: 'Publish' }).click()
     const link = await dialog.getByLabel('Link to the published page').inputValue()
     assert.match(link, new RegExp(`^${base}/p/`))

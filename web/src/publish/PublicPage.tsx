@@ -13,12 +13,14 @@ type View =
   | { state: 'loading' }
   | { state: 'page'; page: Page }
   | { state: 'gone' }
+  | { state: 'login' }
   | { state: 'busy' }
   | { state: 'error' }
 
 async function read(token: string, signal: AbortSignal): Promise<View> {
   try {
     const res = await readPublicPage(token, signal)
+    if (res.status === 401) return { state: 'login' }
     if (res.status === 404) return { state: 'gone' }
     if (res.status === 429) return { state: 'busy' }
     if (!res.ok) return { state: 'error' }
@@ -78,6 +80,22 @@ export function PublicPageScreen({ token }: { token: string }) {
           </header>
           <Markdown text={view.page.content} look="document" headingShift={1} />
         </article>
+      )}
+      {view.state === 'login' && (
+        <EmptyState
+          level={1}
+          title={t('publish.public.loginTitle')}
+          actions={
+            <>
+              <a href="/" target="_blank" rel="noreferrer">
+                {t('publish.public.signIn')}
+              </a>{' '}
+              <Button onClick={load}>{t('app.tryAgain')}</Button>
+            </>
+          }
+        >
+          {t('publish.public.loginHelp')}
+        </EmptyState>
       )}
       {view.state === 'gone' && (
         <EmptyState level={1} title={t('publish.public.unavailable')}>

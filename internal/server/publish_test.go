@@ -1080,3 +1080,46 @@ func TestARefusedRequestNeverReachesThePublishingService(t *testing.T) {
 		t.Fatal("a refused request changed something")
 	}
 }
+
+func TestWorkspacePublicationRequiresCurrentBrowserMembership(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.setPublicLinks(s.alice.cookie, s.one, "off")
+	s.put(s.bob.cookie, s.one, s.team, "team.md", "workspace text")
+	code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "team.md", "access": "team"})
+	if code != http.StatusCreated {
+		t.Fatalf("publish = %d %v", code, body)
+	}
+	p := body["publication"].(map[string]any)
+	url := body["url"].(string)
+	token := url[strings.LastIndex(url, "/")+1:]
+	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.one, s.carol.id)
+	for _, headers := range [][]func(*http.Request){nil, {sameOrigin(s.carol.cookie)}, {sameOrigin(s.bob.cookie), bearer("anything")}} {
+		rec := s.read(token, headers...)
+		if rec.Code != http.StatusUnauthorized || decode(rec)["code"] != "publication_login_required" {
+			t.Fatalf("read = %d %s", rec.Code, rec.Body)
+		}
+	}
+	const lastSeen = "2000-01-01T00:00:00.000Z"
+	s.exec(`UPDATE sessions SET last_seen_at = ? WHERE user_id = ?`, lastSeen, s.bob.id)
+	rec := s.read(token, sameOrigin(s.bob.cookie))
+	if rec.Code != http.StatusOK || decode(rec)["content"] != "workspace text" {
+		t.Fatalf("member read = %d %s", rec.Code, rec.Body)
+	}
+	var touched bool
+	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sessions WHERE user_id = ? AND last_seen_at != ?)`, s.bob.id, lastSeen).Scan(&touched); err != nil || touched {
+		t.Fatalf("publication read touched the session: %v, %v", touched, err)
+	}
+	path := s.publications(s.one, s.team, fmt.Sprintf("/%d", id(p["id"])))
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, path+"/update", nil); code != http.StatusNoContent {
+		t.Fatalf("update = %d %v", code, body)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, path, nil); code != http.StatusNoContent {
+		t.Fatalf("revoke = %d %v", code, body)
+	}
+	s.gone(token)
+	for _, action := range []string{"publication_created", "publication_updated", "publication_revoked"} {
+		if s.auditCount(action) != 1 {
+			t.Fatalf("missing %s audit", action)
+		}
+	}
+}
