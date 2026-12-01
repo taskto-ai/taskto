@@ -8,7 +8,7 @@ import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
-import { SettingsTab } from './parts'
+import { Loading, SettingsTab } from './parts'
 
 type State = 'connected' | 'reconnect' | 'disconnected'
 
@@ -18,12 +18,13 @@ export function ConnectionsTab({ workspace }: { workspace: number }) {
   return (
     <SettingsTab title={t('settings.connections.title')}>
       <p className="settings-muted">{t('settings.connections.intro')}</p>
+      {!sources && !error && <Loading />}
       {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
       {sources?.length === 0 && <p>{t('files.askAdmin')}</p>}
       {sources && sources.length > 0 && (
         <Rows>
           {sources.map((s) => (
-            <Connection key={s.id} workspace={workspace} id={s.id} name={s.display_name} />
+            <Connection key={`${workspace}:${s.id}`} workspace={workspace} id={s.id} name={s.display_name} />
           ))}
         </Rows>
       )}
@@ -34,7 +35,8 @@ export function ConnectionsTab({ workspace }: { workspace: number }) {
 function Connection({ workspace, id, name }: { workspace: number; id: number; name: string }) {
   const t = useT()
   const [state, setState] = useState<State | null>(null)
-  const [error, setError] = useState<unknown>(null)
+  const [statusError, setStatusError] = useState<unknown>(null)
+  const [connectError, setConnectError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const mounted = useMounted()
   const base = `${ws(workspace)}/integrations/${id}`
@@ -45,19 +47,19 @@ function Connection({ workspace, id, name }: { workspace: number; id: number; na
         if (!controller.signal.aborted) setState(result.state)
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(e)
+        if (!controller.signal.aborted) setStatusError(e)
       })
     return () => controller.abort()
   }, [base])
   const connect = async () => {
     setBusy(true)
-    setError(null)
+    setConnectError(null)
     const step = steps(mounted)
     try {
       const result = await api<IntegrationConnectStart>(`${base}/connect`, { method: 'POST' })
       if (step.ok()) window.location.assign(result.url)
     } catch (e) {
-      if (step.ok()) setError(e)
+      if (step.ok()) setConnectError(e)
     } finally {
       if (step.ok()) setBusy(false)
     }
@@ -65,17 +67,24 @@ function Connection({ workspace, id, name }: { workspace: number; id: number; na
   return (
     <Row
       title={name}
-      detail={state && t(`settings.connections.${state}`)}
+      detail={
+        state ? (
+          t(`settings.connections.${state}`)
+        ) : statusError === null ? (
+          <span role="status">{t('app.loading')}</span>
+        ) : null
+      }
       actions={
-        state &&
-        state !== 'connected' && (
+        ((state !== null && state !== 'connected') || statusError !== null) && (
           <Button onClick={connect} loading={busy}>
             {t(state === 'reconnect' ? 'settings.connections.reconnectAction' : 'files.connect')}
           </Button>
         )
       }
     >
-      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+      {(connectError ?? statusError) !== null && (
+        <Notice tone="danger">{errorText(connectError ?? statusError)}</Notice>
+      )}
     </Row>
   )
 }

@@ -300,7 +300,8 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 	c, err := s.store.connectionOf(r.Context(), s.store.db, workspace, id, user)
 	if err == nil {
 		state = "connected"
-		if c.state == connectionRefreshFailed {
+		token, err := s.store.storedOAuthToken(c, user)
+		if err != nil || (!token.Expiry.IsZero() && !token.Expiry.After(s.now().Add(tokenSkew)) && token.RefreshToken == "") {
 			state = "reconnect"
 		}
 	} else if !errors.Is(err, errConnectionNotFound) {

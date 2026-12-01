@@ -274,26 +274,34 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	if c.id != src.id {
 		return nil, nil, errConnectionNotFound
 	}
-	if c.state != connectionActive {
-		return nil, nil, errConnectionExpired
-	}
-	held, err := s.store.openTokens(c, src.user)
+	tok, err := s.store.storedOAuthToken(c, src.user)
 	if err != nil {
 		return nil, nil, err
-	}
-	tok := &oauth2.Token{AccessToken: held.Access, RefreshToken: held.Refresh, TokenType: held.Type}
-	if c.expires != "" {
-		if tok.Expiry, err = time.Parse(timeFormat, c.expires); err != nil {
-			return nil, nil, errConnectionExpired
-		}
 	}
 	if tok.Expiry.IsZero() || tok.Expiry.After(s.now().Add(tokenSkew)) {
 		return tok, c.sealed, nil
 	}
-	if held.Refresh == "" {
+	if tok.RefreshToken == "" {
 		return nil, nil, s.refreshFailed(ctx, c, src.user)
 	}
 	return s.refresh(ctx, c, src.user, tok)
+}
+
+func (s *Store) storedOAuthToken(c connection, user int64) (*oauth2.Token, error) {
+	if c.state != connectionActive {
+		return nil, errConnectionExpired
+	}
+	held, err := s.openTokens(c, user)
+	if err != nil {
+		return nil, err
+	}
+	tok := &oauth2.Token{AccessToken: held.Access, RefreshToken: held.Refresh, TokenType: held.Type}
+	if c.expires != "" {
+		if tok.Expiry, err = time.Parse(timeFormat, c.expires); err != nil {
+			return nil, errConnectionExpired
+		}
+	}
+	return tok, nil
 }
 
 func (s *Service) refreshFailed(ctx context.Context, c connection, user int64) error {
