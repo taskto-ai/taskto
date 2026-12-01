@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/integrations"
 )
 
 func (s *Service) listFileSources(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -41,7 +43,20 @@ func (s *Service) searchFiles(ctx context.Context, c *call, args json.RawMessage
 		}
 		a.Integration = sources[0].ID
 	}
-	return s.o.FileService.SearchFiles(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Page)
+	result, err := s.o.FileService.SearchFiles(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Page)
+	if err != nil {
+		return nil, err
+	}
+	type searchItem struct {
+		integrations.FileItem
+		Ref string `json:"ref"`
+	}
+	items := make([]searchItem, 0, len(result.Items))
+	prefix := "drive:" + strconv.FormatInt(a.Integration, 10) + ":"
+	for _, item := range result.Items {
+		items = append(items, searchItem{FileItem: item, Ref: prefix + item.ID})
+	}
+	return map[string]any{"items": items, "next": result.Next}, nil
 }
 func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {

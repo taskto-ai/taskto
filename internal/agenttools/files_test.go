@@ -16,7 +16,7 @@ func (p *fileToolsProbe) FileSources(_ context.Context, workspace, user int64) (
 }
 func (p *fileToolsProbe) SearchFiles(_ context.Context, workspace, integration, user int64, _, _ string) (integrations.FileList, error) {
 	p.workspace, p.integration, p.user = workspace, integration, user
-	return integrations.FileList{}, nil
+	return integrations.FileList{Items: []integrations.FileItem{{ID: "abc", Name: "Report"}}, Next: "next-page"}, nil
 }
 func (p *fileToolsProbe) ReadFile(_ context.Context, workspace, integration, user int64, _ string) (string, error) {
 	p.workspace, p.integration, p.user = workspace, integration, user
@@ -35,6 +35,34 @@ func TestFileToolsUseCaller(t *testing.T) {
 		}
 		if tc.name != "list_file_sources" && p.integration != 7 {
 			t.Fatalf("%s used wrong integration", tc.name)
+		}
+	}
+}
+
+func TestSearchFilesReturnsReferences(t *testing.T) {
+	s := New(Options{FileService: &fileToolsProbe{}})
+	c := Caller{Workspace: 12, User: 34}
+	for _, tc := range []struct {
+		args string
+		ref  string
+	}{
+		{`{"query":"hello"}`, "drive:7:abc"},
+		{`{"integration":8,"query":"hello"}`, "drive:8:abc"},
+	} {
+		got, err := s.Call(context.Background(), c, "search_files", json.RawMessage(tc.args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Items []struct{ ID, Name, Ref string }
+			Next  string
+		}
+		if err := json.Unmarshal(got, &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Items) != 1 || result.Items[0].ID != "abc" || result.Items[0].Name != "Report" ||
+			result.Items[0].Ref != tc.ref || result.Next != "next-page" {
+			t.Fatalf("search result = %s, want file abc with ref %s and next-page", got, tc.ref)
 		}
 	}
 }
