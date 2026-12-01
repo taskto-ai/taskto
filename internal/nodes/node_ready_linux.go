@@ -3,7 +3,9 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -18,20 +20,44 @@ func ProtectNodeForHandoff() error {
 	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
 		return fmt.Errorf("%w: set dumpability: %w", ErrNodeNotProtected, err)
 	}
-	return checkNodeProtection(unix.PrctlRetInt, os.ReadFile)
+	return checkNodeProtection(unix.PrctlRetInt, "/proc/self/task")
 }
 
-func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (int, error), readFile func(string) ([]byte, error)) error {
+func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (int, error), taskDir string) error {
 	dumpable, err := prctl(unix.PR_GET_DUMPABLE, 0, 0, 0, 0)
 	if err != nil || dumpable != 0 {
 		return fmt.Errorf("%w: dumpability check", ErrNodeNotProtected)
 	}
-	status, err := readFile("/proc/self/status")
+	root, err := os.OpenRoot(taskDir)
 	if err != nil {
-		return fmt.Errorf("%w: process status: %w", ErrNodeNotProtected, err)
+		return fmt.Errorf("%w: open node threads: %w", ErrNodeNotProtected, err)
 	}
+	defer root.Close()
+	tasks, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return fmt.Errorf("%w: list node threads: %w", ErrNodeNotProtected, err)
+	}
+	if len(tasks) == 0 {
+		return ErrNodeNotProtected
+	}
+	for _, task := range tasks {
+		if !task.IsDir() {
+			return ErrNodeNotProtected
+		}
+		status, err := root.ReadFile(filepath.Join(task.Name(), "status"))
+		if err != nil {
+			return fmt.Errorf("%w: thread status: %w", ErrNodeNotProtected, err)
+		}
+		if err := checkTracerStatus(string(status)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkTracerStatus(status string) error {
 	found := false
-	for _, line := range strings.Split(string(status), "\n") {
+	for _, line := range strings.Split(status, "\n") {
 		if strings.HasPrefix(line, "TracerPid:") {
 			if found || strings.TrimSpace(strings.TrimPrefix(line, "TracerPid:")) != "0" {
 				return ErrNodeNotProtected

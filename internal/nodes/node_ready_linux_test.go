@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -14,21 +16,35 @@ func TestNodeProtectionRefusesUnverifiedState(t *testing.T) {
 		name     string
 		dumpable int
 		prctlErr error
-		status   string
-		readErr  error
+		statuses []string
 		ok       bool
 	}{
-		{"protected", 0, nil, "Name:\tnode\nTracerPid:\t0\n", nil, true},
-		{"dumpable", 1, nil, "TracerPid:\t0\n", nil, false},
-		{"prctl error", 0, errors.New("failed"), "TracerPid:\t0\n", nil, false},
-		{"traced", 0, nil, "TracerPid:\t42\n", nil, false},
-		{"missing", 0, nil, "Name:\tnode\n", nil, false},
-		{"duplicate", 0, nil, "TracerPid:\t0\nTracerPid:\t0\n", nil, false},
-		{"malformed", 0, nil, "TracerPid:\t0 extra\n", nil, false},
-		{"unreadable", 0, nil, "", os.ErrPermission, false},
+		{"protected", 0, nil, []string{"TracerPid:\t0\n", "TracerPid:\t0\n"}, true},
+		{"dumpable", 1, nil, []string{"TracerPid:\t0\n"}, false},
+		{"prctl error", 0, errors.New("failed"), nil, false},
+		{"traced worker", 0, nil, []string{"TracerPid:\t0\n", "TracerPid:\t42\n"}, false},
+		{"missing", 0, nil, []string{"Name:\tnode\n"}, false},
+		{"duplicate", 0, nil, []string{"TracerPid:\t0\nTracerPid:\t0\n"}, false},
+		{"malformed", 0, nil, []string{"TracerPid:\t0 extra\n"}, false},
+		{"empty task list", 0, nil, nil, false},
+		{"unreadable worker", 0, nil, []string{"TracerPid:\t0\n", ""}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkNodeProtection(func(int, uintptr, uintptr, uintptr, uintptr) (int, error) { return tc.dumpable, tc.prctlErr }, func(string) ([]byte, error) { return []byte(tc.status), tc.readErr })
+			taskDir := t.TempDir()
+			for index, status := range tc.statuses {
+				task := filepath.Join(taskDir, strconv.Itoa(100+index))
+				if err := os.Mkdir(task, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if status != "" {
+					if err := os.WriteFile(filepath.Join(task, "status"), []byte(status), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			err := checkNodeProtection(func(int, uintptr, uintptr, uintptr, uintptr) (int, error) {
+				return tc.dumpable, tc.prctlErr
+			}, taskDir)
 			if (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrNodeNotProtected)) {
 				t.Fatalf("unexpected result: %v", err)
 			}
