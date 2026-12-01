@@ -48,7 +48,7 @@ func parseEmail(r io.Reader, uidValidity, uid uint32, now time.Time) (inbound.Me
 	}
 	decoder := &mime.WordDecoder{CharsetReader: emailCharsetReader}
 	fallback := fmt.Sprintf("%d:%d", uidValidity, uid)
-	id := emailID(msg.Header.Get("Message-ID"), fallback, inbound.MaxProviderID)
+	id := emailID(firstMessageID(msg.Header.Get("Message-ID")), fallback, inbound.MaxProviderID)
 	thread := firstMessageID(msg.Header.Get("References"))
 	if thread == "" {
 		thread = firstMessageID(msg.Header.Get("In-Reply-To"))
@@ -75,7 +75,7 @@ func parseEmail(r io.Reader, uidValidity, uid uint32, now time.Time) (inbound.Me
 		occurred = date
 	}
 	bodies := &emailBodies{}
-	if err := bodies.read(textproto.MIMEHeader(msg.Header), msg.Body, 0); err != nil {
+	if err := bodies.read(textproto.MIMEHeader(msg.Header), msg.Body, 0, true); err != nil {
 		return inbound.Message{}, err
 	}
 	body := bodies.plain
@@ -97,7 +97,7 @@ func emailCharsetReader(label string, input io.Reader) (io.Reader, error) {
 	return enc.NewDecoder().Reader(input), nil
 }
 
-func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int) error {
+func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int, body bool) error {
 	b.parts++
 	if b.parts > maxEmailParts || depth > maxEmailDepth {
 		return fmt.Errorf("email MIME structure exceeds limit")
@@ -121,7 +121,8 @@ func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int) error
 			return fmt.Errorf("missing MIME boundary")
 		}
 		mr := multipart.NewReader(r, params["boundary"])
-		for {
+		root := firstMessageID(params["start"])
+		for i := 0; ; i++ {
 			part, e := mr.NextRawPart()
 			if errors.Is(e, io.EOF) {
 				return nil
@@ -129,18 +130,35 @@ func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int) error
 			if e != nil {
 				return e
 			}
-			e = b.read(part.Header, part, depth+1)
+			partBody := body
+			if media == "multipart/related" {
+				if params["start"] != "" {
+					partBody = body && root != "" && firstMessageID(part.Header.Get("Content-ID")) == root
+				} else {
+					partBody = body && i == 0
+				}
+			}
+			e = b.read(part.Header, part, depth+1, partBody)
 			if e != nil {
 				return e
 			}
 		}
 	}
-	if media != "text/plain" && media != "text/html" {
+	if !body || (media != "text/plain" && media != "text/html") {
 		return nil
 	}
 	switch strings.ToLower(strings.TrimSpace(h.Get("Content-Transfer-Encoding"))) {
 	case "base64":
-		r = base64.NewDecoder(base64.StdEncoding, r)
+		encoded, err := io.ReadAll(io.LimitReader(r, maxEmailBytes+1))
+		if err != nil {
+			return err
+		}
+		if len(encoded) > maxEmailBytes {
+			return fmt.Errorf("encoded email exceeds size limit")
+		}
+		encoded = bytes.ReplaceAll(encoded, []byte(" "), nil)
+		encoded = bytes.ReplaceAll(encoded, []byte("\t"), nil)
+		r = base64.NewDecoder(base64.StdEncoding, bytes.NewReader(encoded))
 	case "quoted-printable":
 		r = quotedprintable.NewReader(r)
 	case "", "7bit", "8bit", "binary":
@@ -194,15 +212,30 @@ func emailHTML(data []byte) (string, error) {
 }
 
 func firstMessageID(s string) string {
-	start := strings.IndexByte(s, '<')
-	if start < 0 {
-		return ""
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case '\\':
+			if depth > 0 {
+				i++
+			}
+		case '<':
+			if depth == 0 {
+				end := strings.IndexByte(s[i:], '>')
+				if end > 1 {
+					return s[i : i+end+1]
+				}
+				return ""
+			}
+		}
 	}
-	end := strings.IndexByte(s[start:], '>')
-	if end < 1 {
-		return ""
-	}
-	return s[start : start+end+1]
+	return ""
 }
 
 func emailID(s, fallback string, max int) string {
