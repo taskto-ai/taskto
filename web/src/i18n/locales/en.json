@@ -118,6 +118,8 @@
       "versionsTruncated": "Only the {count} latest versions are shown."
     },
     "effects": {
+      "working": "Working…",
+      "conversation": "Open conversation",
       "open": "Effects",
       "close": "Hide effects",
       "summary": "{active} waiting, {failed} failed",

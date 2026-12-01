@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -807,5 +808,30 @@ func TestNewerAgentReplySupersedesOlder(t *testing.T) {
 	}
 	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 1 {
 		t.Fatalf("agent history rows = %d", n)
+	}
+}
+
+func TestAgentEffectConversationIsOnlyVisibleToActor(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "a note")
+	a.work()
+	path := appPath(a.shared, a.notes.ID, "/effects")
+	for _, tc := range []struct {
+		user *user
+		want string
+	}{{a.alice, `"conversation":101`}, {a.editor, `"conversation":`}} {
+		rec := tc.user.do(http.MethodGet, path, nil)
+		expect(t, rec, http.StatusOK)
+		has := strings.Contains(rec.Body.String(), tc.want)
+		if has != (tc.user == a.alice) {
+			t.Fatalf("conversation visibility for user %d: %s", tc.user.id, rec.Body.String())
+		}
+	}
+	a.settle()
+	rec := a.alice.do(http.MethodGet, path, nil)
+	expect(t, rec, http.StatusOK)
+	if strings.Contains(rec.Body.String(), `"conversation":`) {
+		t.Fatalf("completed effect has pending conversation: %s", rec.Body.String())
 	}
 }

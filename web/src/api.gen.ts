@@ -84,6 +84,7 @@ export type AppEffect = {
   next_attempt_at: string | null
   error: AppsEffectError | null
   detail: AppsEffectDetail
+  conversation?: number
   result?: Record<string, unknown>
   created_at?: string
   updated_at?: string

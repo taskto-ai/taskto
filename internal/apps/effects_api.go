@@ -29,6 +29,7 @@ type EffectView struct {
 	NextAttemptAt  *string        `json:"next_attempt_at"`
 	Error          *EffectError   `json:"error"`
 	Detail         EffectDetail   `json:"detail"`
+	Conversation   int64          `json:"conversation,omitempty"`
 	Result         map[string]any `json:"result,omitempty" apitypes:"json"`
 	CreatedAt      string         `json:"created_at,omitempty"`
 	UpdatedAt      string         `json:"updated_at,omitempty"`
@@ -126,6 +127,24 @@ func (s *Service) view(e effectRow, caller Actor, canRead func(int64) bool, live
 		}
 	}
 	return v, nil
+}
+
+func (s *Service) effectConversation(ctx context.Context, caller Actor, view *EffectView) error {
+	if view.Kind != EffectRunAgent || (view.Status != StatePending && view.Status != StateRunning) {
+		return nil
+	}
+	var conversation sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT t.conversation_id FROM app_agent_turns t
+		JOIN app_effects e ON e.id = t.effect_id
+		WHERE e.id = ? AND e.user_id = ? AND e.state IN ('pending', 'running')`, view.ID, caller.UserID).Scan(&conversation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	view.Conversation = conversation.Int64
+	return nil
 }
 
 func withheld(res map[string]any) {
@@ -254,6 +273,14 @@ func (s *Service) listEffects(ctx context.Context, sp access.Space, a Actor, app
 	if err := rows.Err(); err != nil {
 		return EffectList{}, err
 	}
+	if err := rows.Close(); err != nil {
+		return EffectList{}, err
+	}
+	for i := range out.Effects {
+		if err := s.effectConversation(ctx, a, &out.Effects[i]); err != nil {
+			return EffectList{}, err
+		}
+	}
 	if len(out.Effects) > f.Limit {
 		out.Effects, out.More = out.Effects[:f.Limit], true
 	}
@@ -334,7 +361,11 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 	if ap, err := launchable(ctx, s.db, sp.ID, appID); err == nil && ap.liveDef != nil {
 		live = &ap.liveDef.Collection
 	}
-	return s.view(e, a, s.readability(ctx, a.UserID), live)
+	view, err := s.view(e, a, s.readability(ctx, a.UserID), live)
+	if err == nil {
+		err = s.effectConversation(ctx, a, &view)
+	}
+	return view, err
 }
 
 type Preview struct {

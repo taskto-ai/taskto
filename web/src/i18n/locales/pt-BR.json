@@ -120,6 +120,8 @@
       "versionsTruncated": "Só as {count} versões mais recentes são mostradas."
     },
     "effects": {
+      "working": "Trabalhando…",
+      "conversation": "Abrir conversa",
       "open": "Efeitos",
       "close": "Ocultar efeitos",
       "summary": "{active} aguardando, {failed} com falha",
