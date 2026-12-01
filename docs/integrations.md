@@ -1710,3 +1710,22 @@ recorded in the server log. Transient fetch failures leave the cursor unchanged 
 After a UIDVALIDITY change, the recent rescan deduplicates mail with a usable Message-ID.
 Mail without one is identified by UIDVALIDITY and UID and can be imported again after a
 reset.
+
+### NFS-e Nacional groundwork
+
+The certificate validation building block accepts an A1 PKCS#12 bundle in memory and
+requires an explicitly supplied trust pool. It is not yet connected to integration
+settings or custody: an operator cannot upload a certificate or issue an invoice with
+it. Before enabling it, obtain and authenticate the current ICP-Brasil root certificates
+from their official source, embed and maintain them, and verify the e-CNPJ SAN encoding
+against official examples. Never substitute the system trust pool.
+
+The Sefin restricted-environment documentation endpoint returned HTTP 403 when checked
+on 2026-12-01, so its current API and XML signature contracts have not been verified
+here. Before implementing or enabling the client, confirm the official environment
+URLs, API and layout versions, signature and canonicalization algorithms, and municipality
+requirements against the current government documentation. A subsequent manual test in
+produção restrita requires an authorized test e-CNPJ A1 certificate and its password,
+a permitted test municipality and valid DPS data; verify the signed request and response
+there without recording credentials or taxpayer data. No live issuance is part of this
+validation.
