@@ -35,6 +35,7 @@ var (
 	reItem        = regexp.MustCompile(`^( *)([-*+]|[0-9]{1,9}[.)])([ \t]+|$)`)
 	reTable       = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 	reDigit       = regexp.MustCompile(`[0-9]`)
+	linkTail      = regexp.MustCompile(`^(?:[ \t\n\r\f\v]+(?:"[^"]*"|'[^']*'))?[ \t\n\r\f\v]*\)`)
 	reReference   = regexp.MustCompile(`^ {0,3}\[[^\]\[\n]+\]:[ \t]*`)
 	mentionTarget = regexp.MustCompile(`^\(user:[0-9]{1,18}\)$`)
 	autolink      = regexp.MustCompile(`(?i)^<(?:https?://|mailto:)[^\s<>]+>`)
@@ -46,6 +47,8 @@ const (
 	maxMarkdownDepth = 16
 	maxTableColumns  = 64
 	maxTableRows     = 1000
+	maxLinkTarget    = 4096
+	linkWhitespace   = " \t\n\r\f\v"
 )
 
 func fenceRun(line string) string {
@@ -96,11 +99,11 @@ func referenceLine(line string) bool {
 		return false
 	}
 	target := "(" + line[len(prefix):] + ")"
-	return destinationEnd(target) == len(target)
+	return linkTargetPrefix(target) == target && destinationEnd(target) == len(target)
 }
 
 func startsBlock(line string) bool {
-	return referenceLine(line) || reFence.MatchString(line) || reHeading.MatchString(line) || isRule(line) || reQuote.MatchString(line) || reItem.MatchString(line)
+	return reFence.MatchString(line) || reHeading.MatchString(line) || isRule(line) || reQuote.MatchString(line) || reItem.MatchString(line)
 }
 
 func splitRow(line string) []string {
@@ -271,7 +274,7 @@ func isEscapable(c byte) bool {
 }
 
 func linkAt(text string, at int) (dest, end int, ok bool) {
-	const maxLabel, maxTarget = 999, 4096
+	const maxLabel = 999
 	depth := 0
 	j := at
 	stop := min(len(text), at+maxLabel+2)
@@ -290,7 +293,7 @@ func linkAt(text string, at int) (dest, end int, ok bool) {
 	if j >= stop || j+1 >= len(text) || text[j+1] != '(' {
 		return 0, 0, false
 	}
-	target := text[j+1 : min(len(text), j+1+maxTarget)]
+	target := linkTargetPrefix(text[j+1:])
 	end = destinationEnd(target)
 	if end == 0 {
 		return 0, 0, false
@@ -298,9 +301,26 @@ func linkAt(text string, at int) (dest, end int, ok bool) {
 	return j + 1, j + 1 + end, true
 }
 
+func linkTargetPrefix(text string) string {
+	if len(text) <= maxLinkTarget {
+		return text
+	}
+	units := 0
+	for i, r := range text {
+		units++
+		if r > 0xffff {
+			units++
+		}
+		if units > maxLinkTarget {
+			return text[:i]
+		}
+	}
+	return text
+}
+
 func destinationEnd(s string) int {
 	i := 1
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n') {
+	for i < len(s) && strings.IndexByte(linkWhitespace, s[i]) >= 0 {
 		i++
 	}
 	depth := 0
@@ -330,7 +350,7 @@ func destinationEnd(s string) int {
 					break
 				}
 				depth--
-			} else if unicode.IsSpace(rune(c)) {
+			} else if strings.IndexByte(linkWhitespace, c) >= 0 {
 				break
 			}
 		}
@@ -340,7 +360,7 @@ func destinationEnd(s string) int {
 		return 0
 	}
 	rest := s[i:]
-	m := regexp.MustCompile(`^(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`).FindString(rest)
+	m := linkTail.FindString(rest)
 	if m == "" {
 		return 0
 	}

@@ -82,12 +82,7 @@ function referenceLine(line: string): boolean {
 
 const blank = (line: string) => line.trim() === ''
 const startsBlock = (line: string) =>
-  referenceLine(line) ||
-  FENCE.test(line) ||
-  HEADING.test(line) ||
-  RULE.test(line) ||
-  QUOTE.test(line) ||
-  ITEM.test(line)
+  FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
 
 export function parseBlocks(text: string): Block[] {
   return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0)
@@ -389,7 +384,7 @@ function parseLink(text: string, at: number): { label: string; href: string; end
   if (j >= stop || text[j + 1] !== '(') return null
   const target = text.slice(j + 1, j + 1 + MAX_TARGET)
   let i = 1
-  while (/\s/.test(target[i] ?? '') && i < target.length) i++
+  while (i < target.length && /[ \t\n\r\f\v]/.test(target[i])) i++
   const angle = target[i] === '<'
   if (angle) i++
   const start = i
@@ -407,13 +402,13 @@ function parseLink(text: string, at: number): { label: string; href: string; end
     else if (c === ')') {
       if (depth === 0) break
       depth--
-    } else if (/\s/.test(c)) break
+    } else if (/[ \t\n\r\f\v]/.test(c)) break
     i++
   }
   if (depth !== 0 || (angle && target[i] !== '>')) return null
   const href = target.slice(start, i).replace(/\\([()])/g, '$1')
   if (angle) i++
-  const tail = /^(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/.exec(target.slice(i))
+  const tail = /^(?:[ \t\n\r\f\v]+(?:"[^"]*"|'[^']*'))?[ \t\n\r\f\v]*\)/.exec(target.slice(i))
   if (!tail) return null
   return { label: text.slice(at + 1, j), href, end: j + 1 + i + tail[0].length }
 }
