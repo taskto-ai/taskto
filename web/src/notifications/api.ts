@@ -14,6 +14,8 @@ export type NotificationKind =
   | 'mailbox_login_refused'
   | 'conversation_shared'
   | 'conversation_mention'
+  | 'routine_finished'
+  | 'routine_failed'
   | 'changed'
 
 export type NotificationItem = {
@@ -50,6 +52,8 @@ export type EmailKind =
   | 'app_effect_failed'
   | 'app_reminder'
   | 'app_schedule_failed'
+  | 'routine_finished'
+  | 'routine_failed'
 export const EMAIL_KINDS: EmailKind[] = [
   'conversation_mention',
   'card_assigned',
@@ -60,6 +64,8 @@ export const EMAIL_KINDS: EmailKind[] = [
   'app_effect_failed',
   'app_reminder',
   'app_schedule_failed',
+  'routine_finished',
+  'routine_failed',
 ]
 export type EmailAddress = { email: string; state: 'unverified' | 'pending' | 'verified' }
 export type EmailChoices = {

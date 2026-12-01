@@ -165,6 +165,9 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
                         t('conversations.formerMember'),
                       ),
                     )}
+                    {item.params?.note &&
+                      (item.kind === 'routine_finished' || item.kind === 'routine_failed') &&
+                      ` — ${item.params.note}`}
                   </span>
                 }
                 detail={

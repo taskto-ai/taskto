@@ -77,7 +77,7 @@ test('an empty list says what a routine is and offers to make one', async () => 
   expect(screen.getAllByRole('link', { name: 'New routine' }).length).toBeGreaterThan(0)
   expect(screen.getByText('Pick a routine, or make a new one.')).toBeTruthy()
   expect(screen.getByText(/A routine asks the agent/)).toBeTruthy()
-  expect(screen.getByText(/Routine notifications aren’t sent yet/)).toBeTruthy()
+  expect(screen.getByText(/Notifications follow your choice/)).toBeTruthy()
 })
 
 test('a routine is listed in plain words, with nothing run yet', async () => {
@@ -91,7 +91,7 @@ test('a routine is listed in plain words, with nothing run yet', async () => {
   expect(within(row).getByText(/^Next on the schedule: /)).toBeTruthy()
   expect(within(row).queryByText(/^Next run/)).toBeNull()
   expect(within(row).getByText('Hasn’t run yet')).toBeTruthy()
-  expect(screen.getByText(/Routine notifications aren’t sent yet/)).toBeTruthy()
+  expect(screen.getByText(/Notifications follow your choice/)).toBeTruthy()
   expect(link.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
 })
 
@@ -606,14 +606,14 @@ test('setting the hours back to the shown value is still a choice and is saved',
   expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ calendar: { every_minutes: 120 } })
 })
 
-test('the forms explain that active routines run and notifications are pending', async () => {
+test('the forms explain that active routines run and notifications follow the choice', async () => {
   fakeFetch({
     'GET /api/me': { body: me },
     'GET /api/workspaces/1/models': { body: models },
     'GET /api/workspaces/1/routines': { body: { routines: [] } },
     'GET /api/workspaces/1/routines/5': { body: routine(5) },
   })
-  const scheduleStatus = /Active routines run on their schedule\. Routine notifications aren’t sent yet\./
+  const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
   at('routines%3Anew')
   const made = render(<Page />)
   await screen.findByRole('textbox', { name: /Name/ })

@@ -35,7 +35,7 @@ async function radiosAreTouchTargets(page, what) {
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
 }
 
-const scheduleStatus = /Active routines run on their schedule\. Routine notifications aren’t sent yet\./
+const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
 
 const closeTabCancelled = (page) =>
   page.evaluate(() => {
@@ -245,7 +245,7 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText(/As rotinas ativas rodam conforme a programação/)
+        .getByText(/Rotinas ativas seguem sua programação\. As notificações seguem sua escolha\./)
         .waitFor()
 
       await page.goto('/w/1/conversations/routines%3Anew')

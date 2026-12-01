@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -295,7 +296,7 @@ func TestNoRoutineToolCanTurnARoutineOnOrDeleteOne(t *testing.T) {
 			t.Errorf("%s read_only = %v", d.Name, d.ReadOnly)
 		}
 	}
-	if len(names) != 4 || !names["list_routines"] || !names["propose_routine"] || !names["update_routine"] || !names["pause_routine"] {
+	if len(names) != 5 || !names["routine_notify"] || !names["list_routines"] || !names["propose_routine"] || !names["update_routine"] || !names["pause_routine"] {
 		t.Fatalf("routine tools = %v, want exactly list, propose, update and pause", names)
 	}
 
@@ -346,5 +347,40 @@ func TestTheRoutineListStaysSmallWhateverThePromptsHold(t *testing.T) {
 		if _, has := r.(map[string]any)["prompt"]; has {
 			t.Fatal("the list carries a prompt")
 		}
+	}
+}
+
+func TestRoutineNotifyBindsTheOpenRunToItsOwnersConversation(t *testing.T) {
+	w := newWorld(t)
+	r := w.running(w.alice, w.one, "Notice")
+	var run, conv int64
+	if err := w.db.QueryRow(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, 'test-notice', 'starting') RETURNING id`, r.ID).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_routine_id) VALUES (?, ?, 9999, 'routine', ?, 'routine', ?) RETURNING id`, w.one, w.alice, "routine-run:"+fmt.Sprint(run), r.ID).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	args := json.RawMessage(`{"message":"Look here"}`)
+	for _, c := range []Caller{{Workspace: w.one, User: w.alice, Conversation: w.aliceConv}, {Workspace: w.one, User: w.bob, Conversation: conv}, {Workspace: w.two, User: w.alice, Conversation: conv}, {Workspace: w.one, User: w.alice, Conversation: conv, Token: "token"}} {
+		if _, err := w.tools.Call(context.Background(), c, "routine_notify", args); err == nil {
+			t.Fatalf("accepted caller %+v", c)
+		}
+	}
+	c := Caller{Workspace: w.one, User: w.alice, Conversation: conv}
+	tooLong, _ := json.Marshal(map[string]string{"message": strings.Repeat("x", 501)})
+	if _, err := w.tools.Call(context.Background(), c, "routine_notify", tooLong); err == nil {
+		t.Fatal("accepted a message over 500 characters")
+	}
+	if _, err := w.tools.Call(context.Background(), c, "routine_notify", args); err != nil {
+		t.Fatal(err)
+	}
+	var requested bool
+	var note string
+	if err := w.db.QueryRow(`SELECT notify_requested, note FROM routine_runs WHERE id = ?`, run).Scan(&requested, &note); err != nil || !requested || note != "Look here" {
+		t.Fatalf("request %v %q %v", requested, note, err)
+	}
+	w.exec(`UPDATE routine_runs SET state = 'done' WHERE id = ?`, run)
+	if _, err := w.tools.Call(context.Background(), c, "routine_notify", args); err == nil {
+		t.Fatal("accepted a finished run")
 	}
 }

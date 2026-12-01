@@ -18,6 +18,7 @@ var (
 const (
 	secretBytes = 32
 	maxResult   = 32 << 10
+	maxVerifier = 128
 	maxLifetime = 15 * time.Minute
 )
 
@@ -25,23 +26,26 @@ type Store struct {
 	mu       sync.Mutex
 	entries  map[[32]byte]*entry
 	states   map[[32]byte][32]byte
+	claims   map[[32]byte][32]byte
 	capacity int
 	lifetime time.Duration
 	now      func() time.Time
 }
 
 type entry struct {
-	state   [32]byte
-	expires time.Time
-	result  []byte
-	ready   bool
+	state    [32]byte
+	claim    [32]byte
+	verifier string
+	expires  time.Time
+	result   []byte
+	ready    bool
 }
 
 func New(capacity int, lifetime time.Duration) (*Store, error) {
 	if capacity < 1 || capacity > 100000 || lifetime <= 0 || lifetime > maxLifetime {
 		return nil, ErrInvalid
 	}
-	return &Store{entries: make(map[[32]byte]*entry), states: make(map[[32]byte][32]byte), capacity: capacity, lifetime: lifetime, now: time.Now}, nil
+	return &Store{entries: make(map[[32]byte]*entry), states: make(map[[32]byte][32]byte), claims: make(map[[32]byte][32]byte), capacity: capacity, lifetime: lifetime, now: time.Now}, nil
 }
 
 func secret() (string, [32]byte, error) {
@@ -63,7 +67,17 @@ func key(s string) ([32]byte, bool) {
 	return sha256.Sum256(b), true
 }
 
-func (s *Store) Start() (state, poll string, err error) {
+func (s *Store) Start(verifier string) (state, poll string, err error) {
+	if len(verifier) < 43 || len(verifier) > maxVerifier {
+		return "", "", ErrInvalid
+	}
+	for _, c := range verifier {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '.', c == '_', c == '~':
+		default:
+			return "", "", ErrInvalid
+		}
+	}
 	state, stateKey, err := secret()
 	if err != nil {
 		return "", "", err
@@ -86,29 +100,60 @@ func (s *Store) Start() (state, poll string, err error) {
 	if _, ok := s.entries[pollKey]; ok {
 		return "", "", ErrInvalid
 	}
-	s.entries[pollKey] = &entry{state: stateKey, expires: s.now().Add(s.lifetime)}
+	s.entries[pollKey] = &entry{state: stateKey, verifier: verifier, expires: s.now().Add(s.lifetime)}
 	s.states[stateKey] = pollKey
 	return state, poll, nil
 }
 
-func (s *Store) Complete(state string, result []byte) error {
+func (s *Store) Claim(state string) (claim, verifier string, err error) {
 	stateKey, ok := key(state)
+	if !ok {
+		return "", "", ErrInvalid
+	}
+	claim, claimKey, err := secret()
+	if err != nil {
+		return "", "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pollKey, ok := s.states[stateKey]
+	if !ok {
+		return "", "", ErrInvalid
+	}
+	e := s.entries[pollKey]
+	if !s.now().Before(e.expires) {
+		delete(s.entries, pollKey)
+		delete(s.states, stateKey)
+		return "", "", ErrInvalid
+	}
+	if _, exists := s.claims[claimKey]; exists {
+		return "", "", ErrInvalid
+	}
+	delete(s.states, stateKey)
+	e.claim = claimKey
+	s.claims[claimKey] = pollKey
+	verifier, e.verifier = e.verifier, ""
+	return claim, verifier, nil
+}
+
+func (s *Store) Complete(claim string, result []byte) error {
+	claimKey, ok := key(claim)
 	if !ok || len(result) == 0 || len(result) > maxResult {
 		return ErrInvalid
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pollKey, ok := s.states[stateKey]
+	pollKey, ok := s.claims[claimKey]
 	if !ok {
 		return ErrInvalid
 	}
 	e := s.entries[pollKey]
 	if !s.now().Before(e.expires) {
 		delete(s.entries, pollKey)
-		delete(s.states, stateKey)
+		delete(s.claims, claimKey)
 		return ErrInvalid
 	}
-	delete(s.states, stateKey)
+	delete(s.claims, claimKey)
 	e.result = append([]byte(nil), result...)
 	e.ready = true
 	return nil
@@ -128,6 +173,7 @@ func (s *Store) Consume(poll string) ([]byte, error) {
 	if !s.now().Before(e.expires) {
 		delete(s.entries, pollKey)
 		delete(s.states, e.state)
+		delete(s.claims, e.claim)
 		return nil, ErrInvalid
 	}
 	if !e.ready {
@@ -148,6 +194,7 @@ func (s *Store) cleanup() {
 	for k, e := range s.entries {
 		if !now.Before(e.expires) {
 			delete(s.states, e.state)
+			delete(s.claims, e.claim)
 			delete(s.entries, k)
 		}
 	}

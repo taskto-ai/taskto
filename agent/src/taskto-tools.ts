@@ -99,6 +99,7 @@ export type ToolSpec = {
   read_only: boolean
   conversation_only?: boolean
   no_token?: boolean
+  no_mcp?: boolean
   input_schema: Schema<object>
 }
 
@@ -137,7 +138,7 @@ export function tasktoTools(socketPath: string, options: { browser?: boolean } =
   return defineExtension({
     name: 'taskto-tools',
     tools: [...specs, ...testHooks.extraToolSpecs]
-      .filter((spec) => options.browser || !spec.conversation_only)
+      .filter((spec) => options.browser || !spec.conversation_only || spec.no_mcp)
       .map((spec) => serverTool(socketPath, spec)),
   })
 }
