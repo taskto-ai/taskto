@@ -286,3 +286,7 @@ because they don't conflict with it:
 6. **ScriptProcessorNode or AudioWorklet.** Kept: the recorder stays on a
    ScriptProcessorNode. The end-to-end check found no lost audio over 9 minutes, so the
    move (a module asset and a CSP decision) waits until a browser drops it.
+
+### Voice messages
+
+In a conversation, **Voice message** opens a panel for recording one message. Recording stops after speech and a short silence, or at the recording limit; you can also stop it yourself. Review the transcription and tap **Send message** to send it, or **Discard** to throw it away. Closing the panel cancels an unfinished recording or transcription. The panel shows where the workspace's dictation engine processes audio. Replies and permission requests remain in the conversation; this panel does not listen for voice commands or play replies automatically.

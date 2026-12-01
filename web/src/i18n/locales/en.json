@@ -3582,7 +3582,18 @@
     "voice": {
       "play": "Play reply",
       "stop": "Stop playback",
-      "failed": "Could not play the audio. Try again."
+      "failed": "Could not play the audio. Try again.",
+      "panel": "Voice message",
+      "description": "Record a message, then review it and tap Send. Replies and permission questions stay in the conversation.",
+      "localPrivacy": "Audio is transcribed on this server.",
+      "apiPrivacy": "Audio is sent to {host} for transcription.",
+      "listening": "Listening…",
+      "sending": "Sending…",
+      "record": "Record voice message",
+      "finish": "Finish recording",
+      "send": "Send message",
+      "discard": "Discard",
+      "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
     }
   },
   "browser": {

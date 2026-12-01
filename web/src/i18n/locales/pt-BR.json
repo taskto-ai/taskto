@@ -3609,7 +3609,18 @@
     "voice": {
       "play": "Ouvir resposta",
       "stop": "Parar reprodução",
-      "failed": "Não foi possível reproduzir o áudio. Tente novamente."
+      "failed": "Não foi possível reproduzir o áudio. Tente novamente.",
+      "panel": "Mensagem de voz",
+      "description": "Grave uma mensagem, confira o texto e toque em Enviar. Respostas e perguntas de permissão ficam na conversa.",
+      "localPrivacy": "O áudio é transcrito neste servidor.",
+      "apiPrivacy": "O áudio é enviado a {host} para transcrição.",
+      "listening": "Ouvindo…",
+      "sending": "Enviando…",
+      "record": "Gravar mensagem de voz",
+      "finish": "Concluir gravação",
+      "send": "Enviar mensagem",
+      "discard": "Descartar",
+      "addonPrivacy": "O áudio é processado pelo complemento {engine} neste servidor. O complemento controla seu próprio tráfego de rede."
     }
   },
   "browser": {
