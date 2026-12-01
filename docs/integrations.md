@@ -1690,4 +1690,9 @@ allowlists and the `any` policy can permit those destinations. Those operator se
 apply across workspaces, including to mailbox hosts that workspace admins choose.
 The admin check connects over verified TLS, logs in and examines the folder read-only;
 it does not change the mailbox. Microsoft 365 requires OAuth and cannot use an app
-password with this provider. Polling and delivery are not yet available.
+password with this provider. Scheduled polling and delivery are not yet available.
+
+The polling client examines the mailbox read-only, searches within bounded UID windows,
+and uses `BODY.PEEK` for message content. For messages above 1 MiB, it reads bounded headers
+and MIME structure for the attachment count and records `(message too large)` as the body.
+The session has a time limit and a total response byte limit.
