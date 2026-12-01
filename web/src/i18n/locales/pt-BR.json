@@ -3667,6 +3667,7 @@
       "confirmHint": "Diga apenas “send” ou “enviar” para enviar. Outras falas são adicionadas ao rascunho.",
       "retrySend": "Tentar enviar novamente",
       "retryHint": "Uma nova tentativa envia o mesmo rascunho sem duplicar uma mensagem que já foi enviada.",
+      "replyTimeout": "A resposta está demorando mais que o esperado. Você pode ouvi-la na conversa quando estiver pronta.",
       "record": "Gravar mensagem de voz",
       "finish": "Concluir gravação",
       "send": "Enviar mensagem",

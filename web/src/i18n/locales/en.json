@@ -3640,6 +3640,7 @@
       "confirmHint": "Say only “send” or “enviar” to submit. Other speech is added to the draft.",
       "retrySend": "Retry send",
       "retryHint": "Retry sends the same draft without duplicating a message that already went through.",
+      "replyTimeout": "The reply is taking longer than expected. You can play it from the conversation when it’s ready.",
       "record": "Record voice message",
       "finish": "Finish recording",
       "send": "Send message",

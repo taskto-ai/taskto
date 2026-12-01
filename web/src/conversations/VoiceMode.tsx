@@ -5,10 +5,21 @@ import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { encodeWav, type Recording, startRecording, toBase64 } from './recorder'
+import { useSpeech } from './Speech'
 import { VoiceActivity } from './vad'
 import './VoiceMode.css'
 
-type Phase = 'idle' | 'starting' | 'listening' | 'transcribing' | 'confirm' | 'sending' | 'retry'
+type Phase =
+  | 'idle'
+  | 'starting'
+  | 'listening'
+  | 'transcribing'
+  | 'confirm'
+  | 'sending'
+  | 'retry'
+  | 'waiting'
+  | 'speaking'
+  | 'reopen'
 
 export function VoiceMode({
   workspace,
@@ -22,6 +33,24 @@ export function VoiceMode({
   onSent: () => void
 }) {
   const t = useT()
+  const speech = useSpeech()
+  const speechRef = useRef(speech)
+  speechRef.current = speech
+  const playback = useRef<string | null>(null)
+  const reopen = useRef(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const deadline = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const readyPlayback = useRef<(() => void) | null>(null)
+  const followUp = useRef(false)
+  const clearReplyWait = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current)
+    if (deadline.current !== null) clearTimeout(deadline.current)
+    timer.current = null
+    deadline.current = null
+    readyPlayback.current = null
+  }, [])
+  const disabledRef = useRef(disabled)
+  disabledRef.current = disabled
   const [status, setStatus] = useState<DictationStatus | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [text, setText] = useState('')
@@ -36,6 +65,10 @@ export function VoiceMode({
     let alive = true
     const cancel = () => {
       generation.current++
+      reopen.current = false
+      clearReplyWait()
+      if (playback.current) speechRef.current?.cancel(playback.current)
+      playback.current = null
       recording.current?.cancel()
       recording.current = null
       controller.current?.abort()
@@ -61,10 +94,14 @@ export function VoiceMode({
       off()
       cancel()
     }
-  }, [workspace, base])
+  }, [workspace, base, clearReplyWait])
 
   const discard = useCallback(() => {
     generation.current++
+    reopen.current = false
+    clearReplyWait()
+    if (playback.current) speechRef.current?.cancel(playback.current)
+    playback.current = null
     recording.current?.cancel()
     recording.current = null
     controller.current?.abort()
@@ -73,9 +110,10 @@ export function VoiceMode({
     setText('')
     setError('')
     setPhase('idle')
-  }, [])
+  }, [clearReplyWait])
   useEffect(() => {
-    if (disabled && (phase === 'starting' || phase === 'listening' || phase === 'transcribing')) discard()
+    if (disabled && (phase === 'starting' || phase === 'listening' || phase === 'transcribing' || phase === 'speaking'))
+      discard()
   }, [disabled, discard, phase])
 
   const finish = async (id: number, followUp = false) => {
@@ -133,23 +171,24 @@ export function VoiceMode({
       setPhase(followUp ? 'confirm' : 'idle')
     }
   }
-  const start = async (followUp = false) => {
+  const start = async (confirming = false) => {
     if (
       disabled ||
-      (followUp ? phase !== 'confirm' || submission.current !== null : phase !== 'idle') ||
+      (confirming ? phase !== 'confirm' || submission.current !== null : phase !== 'idle') ||
       !status?.engine
     )
       return
+    followUp.current = confirming
     const id = ++generation.current
     setError('')
     setPhase('starting')
-    const vad = new VoiceActivity(0.02, 1.2, Math.min(followUp ? 10 : 120, status.max_seconds ?? 120))
+    const vad = new VoiceActivity(0.02, 1.2, Math.min(confirming ? 10 : 120, status.max_seconds ?? 120))
     let ended = false
     try {
       const r = await startRecording((frame, rate) => {
         if (vad.push(frame, rate)) {
           ended = true
-          if (recording.current) void finish(id, followUp)
+          if (recording.current) void finish(id, confirming)
         }
       })
       if (generation.current !== id) {
@@ -158,11 +197,11 @@ export function VoiceMode({
       }
       recording.current = r
       setPhase('listening')
-      if (ended) void finish(id, followUp)
+      if (ended) void finish(id, confirming)
     } catch (e) {
       if (generation.current === id) {
         setError(errorText(e))
-        setPhase(followUp ? 'confirm' : 'idle')
+        setPhase(confirming ? 'confirm' : 'idle')
       }
     }
   }
@@ -180,7 +219,7 @@ export function VoiceMode({
     setPhase('sending')
     setError('')
     try {
-      await api(`${base}/messages`, {
+      const result = await api<{ submission_id: number }>(`${base}/messages`, {
         method: 'POST',
         signal: c.signal,
         body,
@@ -188,8 +227,16 @@ export function VoiceMode({
       if (generation.current !== id) return
       submission.current = null
       setText('')
-      setPhase('idle')
+      setPhase('waiting')
       onSent()
+      deadline.current = setTimeout(() => {
+        if (generation.current !== id) return
+        clearReplyWait()
+        c.abort()
+        setError(t('conversations.voice.replyTimeout'))
+        setPhase('idle')
+      }, 5 * 60_000)
+      void waitForReply(result.submission_id, id, c)
     } catch (e) {
       if (generation.current === id) {
         setError(errorText(e))
@@ -197,7 +244,70 @@ export function VoiceMode({
       }
     }
   }
-  const followUp = useRef(false)
+  const playReply = async (key: string, id: number, c: AbortController) => {
+    if (generation.current !== id || c.signal.aborted) return
+    clearReplyWait()
+    const player = speechRef.current
+    if (!player?.enabled) {
+      setPhase('idle')
+      return
+    }
+    playback.current = key
+    setPhase('speaking')
+    const result = await player.play(key)
+    if (generation.current !== id) return
+    playback.current = null
+    setPhase(result === 'completed' ? 'reopen' : 'idle')
+  }
+  const waitForReply = async (submissionId: number, id: number, c: AbortController) => {
+    try {
+      const reply = await api<{ status: 'pending' | 'no_reply' | 'ready'; entry?: number; index?: number }>(
+        `${base}/submissions/${submissionId}/reply`,
+        { signal: c.signal },
+      )
+      if (generation.current !== id || c.signal.aborted) return
+      if (reply.status === 'pending') {
+        timer.current = setTimeout(() => void waitForReply(submissionId, id, c), 1000)
+        return
+      }
+      if (
+        reply.status !== 'ready' ||
+        reply.entry === undefined ||
+        reply.index === undefined ||
+        !speechRef.current?.enabled
+      ) {
+        clearReplyWait()
+        setPhase('idle')
+        return
+      }
+      const key = `${reply.entry}.${reply.index}`
+      const play = () => {
+        void playReply(key, id, c)
+      }
+      if (disabledRef.current) readyPlayback.current = play
+      else play()
+    } catch (e) {
+      if (generation.current !== id || c.signal.aborted) return
+      clearReplyWait()
+      setError(errorText(e))
+      setPhase('idle')
+    }
+  }
+  useEffect(() => {
+    if (!disabled) readyPlayback.current?.()
+  }, [disabled])
+  useEffect(() => {
+    if (phase === 'reopen' && !disabled) {
+      setPhase('idle')
+    }
+  }, [phase, disabled])
+  useEffect(() => {
+    if (phase === 'reopen') reopen.current = true
+    if (phase === 'idle' && reopen.current && !disabled) {
+      reopen.current = false
+      void start()
+    }
+  })
   let host = ''
   try {
     host = new URL(status?.settings.api.base_url ?? '').host
@@ -226,6 +336,8 @@ export function VoiceMode({
         {phase === 'listening' && t('conversations.voice.listening')}
         {phase === 'transcribing' && t('conversations.dictation.transcribing')}
         {phase === 'sending' && t('conversations.voice.sending')}
+        {(phase === 'waiting' || phase === 'reopen') && t('conversations.agentWorking')}
+        {phase === 'speaking' && t('conversations.voice.play')}
       </p>
       {phase === 'listening' && followUp.current && <p>{t('conversations.voice.confirmHint')}</p>}
       {phase === 'retry' && <p>{t('conversations.voice.retryHint')}</p>}
@@ -236,13 +348,7 @@ export function VoiceMode({
       )}
       <div className="ui-voice-actions">
         {phase === 'idle' && (
-          <Button
-            onClick={() => {
-              followUp.current = false
-              void start()
-            }}
-            disabled={disabled || !status?.engine}
-          >
+          <Button onClick={() => void start()} disabled={disabled || !status?.engine}>
             {t('conversations.voice.record')}
           </Button>
         )}
@@ -261,13 +367,7 @@ export function VoiceMode({
             <Button variant="primary" onClick={() => void send()} disabled={disabled}>
               {t('conversations.voice.send')}
             </Button>
-            <Button
-              onClick={() => {
-                followUp.current = true
-                void start(true)
-              }}
-              disabled={disabled}
-            >
+            <Button onClick={() => void start(true)} disabled={disabled}>
               {t('conversations.voice.confirmByVoice')}
             </Button>
           </>

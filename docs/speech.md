@@ -96,3 +96,11 @@ More is answered `429` (`speech_busy`, `speech_server_busy`).
 The API key is sealed with the server's key, bound to the workspace and the column, and
 write-only: the API says `"set"` or `"not set"`. The audit event records whether the key
 changed, never the key. Changing the endpoint's host needs the key sent again.
+
+Voice mode waits up to five minutes for the reply to the confirmed submission and plays
+that reply through the same player as the transcript. If the wait expires, play the reply
+from the transcript when it is ready. After playback finishes, it opens the microphone again when
+posting is allowed. Closing voice mode, changing sessions or conversations, or stopping
+playback cancels the loop. A reply with no spoken text or a playback failure leaves the
+microphone closed until the person starts it again. Permission prompts are not answered by
+voice.
