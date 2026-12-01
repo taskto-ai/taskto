@@ -258,7 +258,7 @@ func TestAnUpdateThatChangesNothingDoesNotPause(t *testing.T) {
 	}
 }
 
-func TestPausingARoutineIsAlwaysAllowedAndRepeatable(t *testing.T) {
+func TestPausingARoutineIsRepeatable(t *testing.T) {
 	w := newWorld(t)
 	r := w.running(w.alice, w.one, "Running")
 	for i := 0; i < 2; i++ {

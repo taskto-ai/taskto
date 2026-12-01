@@ -3113,7 +3113,7 @@
   },
   {
     "name": "pause_routine",
-    "description": "Pause a routine of the user's, which stops its runs until the user turns it on again. Always allowed. You can't turn a routine on or delete one: only the user can.",
+    "description": "Pause a routine of the user's, which stops its runs until the user turns it on again. Pausing a paused routine changes nothing. A routine whose saved model the user can't use any more is refused with routine_model_unknown or routine_model_cli, as is any change to it, until the model is fixed in the routines screen; tell the user so. You can't turn a routine on or delete one: only the user can.",
     "read_only": false,
     "input_schema": {
       "type": "object",
