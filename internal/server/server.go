@@ -35,6 +35,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/skills"
@@ -63,6 +64,7 @@ type Options struct {
 	Gallery          *gallery.Service
 	Browser          *agentbrowser.Service
 	Notifications    *notifications.Service
+	Routines         *routines.Service
 	Quota            *quota.Service
 	HostMetrics      *hostmetrics.Sampler
 	Scheduler        *schedule.Service
@@ -176,6 +178,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
+	if opts.Routines != nil {
+		opts.Routines.Routes(mux, accounts)
+	}
 	if opts.Providers != nil {
 		opts.Providers.Routes(mux, accounts)
 	}

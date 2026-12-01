@@ -494,6 +494,14 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_exists` | 409 | The document has a live publication already. |
 | `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
 | `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute (`Retry-After`). |
+| `routine_not_found` | 404 | The routine doesn't exist, isn't yours, or you are no longer a member of its workspace. |
+| `routine_limit` | 409 | You already have 20 routines in this workspace. |
+| `routine_model_cli` | 400 | A routine can't use a CLI model: nobody is there to answer its permission prompts. |
+| `routine_model_unknown` | 400 | The model's provider isn't one you can use here, or only one of `provider` and `model_id` was given. |
+| `routine_calendar` | 400 | The `calendar` isn't a valid wall-clock calendar (the same rules as other scheduled work). |
+| `routine_title_length` | 400 | A routine's `title` is empty or over 200 characters. |
+| `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
+| `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 
 ### Sessions
 
@@ -1695,6 +1703,68 @@ one in another workspace or space, is `404 skill_not_found`.
 
 A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
 `skill_removed` on the audit log; a person's own skills record nothing.
+
+## Routines
+
+A **routine** is a prompt a person asks the agent to run on a schedule: "every weekday at 8:00,
+summarize what changed on my boards". For now routines are **stored only**: these routes make, list,
+change, pause, resume and delete them, and nothing runs them yet. No conversation is started, no run
+is recorded and no notification is sent when a routine's time comes; running them, with the runs that
+`last_run` and `/runs` will list, comes with a later change. A routine is **private to its owner**: it
+is listed, read, changed and deleted only by the person who made it, and only while they are a member
+of its workspace and not disabled. A request for a routine that isn't the caller's, from a member of
+the same workspace who isn't its owner (an admin included), answers `404 routine_not_found` and changes
+nothing; that is decided before the request's body is read, so a body that is empty, invalid or refused
+gets the same answer from someone who doesn't own the routine. A person who is not a member of the
+workspace at all, a removed member included, is refused earlier, like on every workspace route, with
+`404 workspace_not_found`.
+These routes take a session only (`403 token_refused` with an access token). A person has at most 20
+routines in a workspace (`409 routine_limit`); a routine goes with its owner's membership of the
+workspace, and is not restored if they are added again.
+
+A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "notify", "paused_at",
+"next_run_at", "last_run", "created_at", "updated_at"}`:
+
+- `title` is 1 to 200 characters and `prompt` 1 to 8000, counted as characters, not bytes
+  (`routine_title_length`, `routine_prompt_length`). A control character is refused with the same
+  code, in a title any, in a prompt any but line breaks (`\n`, `\r`) and tabs.
+- `calendar` is the wall-clock calendar of the scheduler (`{"days": ["mon", ...], "at": "08:00",
+  "time_zone": "America/Sao_Paulo"}`, or `every_minutes` between 60 and 1440 in place of `at`); it is
+  stored in its normal form and refused with `routine_calendar` when it isn't valid.
+- `model` is `{"provider", "model_id"}`, both or neither (neither is the person's default). A command-line
+  agent's provider (`cli-…`) is refused with `routine_model_cli`: nobody is there to answer its permission
+  prompts, and only the owner may turn those off, for one conversation. A provider that belongs to another
+  person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
+- `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (only when the agent
+  asks for it). Anything else is `routine_notify_mode`. It is the saved choice only: nothing sends a
+  notification until routines run.
+- `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
+- `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
+  now. It is not a queued job, and reaching that time does nothing yet.
+- `last_run` is the newest run, or `null`; until routines run it is always `null`. A run is `{"id", "state" ("starting", "running", "done" or
+  "failed"), "conversation_id" (or `null`), "error_code", "note", "started_at", "finished_at"}`.
+
+### `GET /api/workspaces/{workspace}/routines`
+
+`{"routines": [...]}`: the caller's own, oldest first.
+
+### `POST /api/workspaces/{workspace}/routines`
+
+`{"title", "prompt", "calendar", "model", "notify"}` (`model` may be left out). `201` with the routine.
+
+### `GET`, `PATCH` and `DELETE /api/workspaces/{workspace}/routines/{routine}`
+
+`PATCH` takes any of `title`, `prompt`, `calendar`, `model`, `notify` and `paused` (`true` pauses, `false`
+resumes), and a refused change changes nothing. For the owner, a body that is missing, isn't one JSON
+object or has a field it doesn't know is `400 invalid_json`, and an object with none of the fields (`{}`)
+is `400 bad_request`; anyone else gets `404 routine_not_found` first. `DELETE` answers `204`.
+
+A request body may be up to 128 KiB (`400 invalid_json` above that), enough for a prompt of 8000
+characters in any JSON encoding, `\uXXXX` escapes and surrogate pairs included.
+
+### `GET /api/workspaces/{workspace}/routines/{routine}/runs`
+
+`{"runs": [...]}`: the 50 newest runs, newest first.
 
 ## Publishing
 

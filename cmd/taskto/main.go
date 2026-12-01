@@ -45,6 +45,7 @@ import (
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/server"
@@ -394,6 +395,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			svc.SetDeletionScheduler(deletions)
 		},
 		Notifications:    notifier,
+		Routines:         routines.New(sqlDB),
 		Scheduler:        scheduler,
 		Auth:             authOpts,
 		DataDir:          cfg.DataDir,

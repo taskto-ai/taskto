@@ -1034,6 +1034,44 @@ export type RecordVersion = {
   synthetic?: boolean
 }
 
+export type Routine = {
+  id: number
+  workspace_id: number
+  title: string
+  prompt: string
+  calendar: ScheduleCalendar
+  model: RoutinesModel
+  notify: string
+  paused_at: string | null
+  next_run_at: string | null
+  last_run: RoutineRun | null
+  created_at: string
+  updated_at: string
+}
+
+export type RoutineList = {
+  routines: Routine[]
+}
+
+export type RoutineRun = {
+  id: number
+  state: string
+  conversation_id: number | null
+  error_code: string
+  note: string
+  started_at: string
+  finished_at: string | null
+}
+
+export type RoutineRuns = {
+  runs: RoutineRun[]
+}
+
+export type RoutinesModel = {
+  provider: string
+  model_id: string
+}
+
 export type ScheduleCalendar = {
   days?: string[]
   at?: string
