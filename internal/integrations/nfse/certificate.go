@@ -95,12 +95,16 @@ func certificateCNPJ(cert *x509.Certificate) (string, bool) {
 			if err != nil || len(remaining) != 0 || wrapped.Class != 2 || wrapped.Tag != 0 || !wrapped.IsCompound {
 				return "", false
 			}
-			var value string
+			var value asn1.RawValue
 			remaining, err = asn1.Unmarshal(wrapped.Bytes, &value)
-			if err != nil || len(remaining) != 0 || result != "" || !validCNPJ(value) {
+			if err != nil || len(remaining) != 0 || result != "" || value.Class != asn1.ClassUniversal || value.IsCompound ||
+				(value.Tag != asn1.TagPrintableString && value.Tag != asn1.TagOctetString) {
 				return "", false
 			}
-			result = value
+			result = string(value.Bytes)
+			if !validCNPJ(result) {
+				return "", false
+			}
 		}
 	}
 	return result, result != ""
@@ -112,7 +116,9 @@ func validCNPJ(s string) bool {
 	}
 	same := true
 	for i := range s {
-		if s[i] < '0' || s[i] > '9' {
+		digit := s[i] >= '0' && s[i] <= '9'
+		letter := i < 12 && s[i] >= 'A' && s[i] <= 'Z'
+		if !digit && !letter {
 			return false
 		}
 		if s[i] != s[0] {

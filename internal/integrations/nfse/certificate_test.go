@@ -28,14 +28,17 @@ func TestOpenCertificate(t *testing.T) {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
-	makeBundle := func(bits int, cnpj string, before, after time.Time) []byte {
+	makeBundle := func(bits, tag int, cnpj string, before, after time.Time) []byte {
 		t.Helper()
 		key, err := rsa.GenerateKey(rand.Reader, bits)
 		if err != nil {
 			t.Fatal(err)
 		}
 		oid, _ := asn1.Marshal(cnpjOID)
-		value, _ := asn1.Marshal(cnpj)
+		value, err := asn1.Marshal(asn1.RawValue{Tag: tag, Bytes: []byte(cnpj)})
+		if err != nil {
+			t.Fatal(err)
+		}
 		wrapped, _ := asn1.Marshal(asn1.RawValue{Class: 2, Tag: 0, IsCompound: true, Bytes: value})
 		other, _ := asn1.Marshal(asn1.RawValue{Class: 2, Tag: 0, IsCompound: true, Bytes: append(oid, wrapped...)})
 		san, _ := asn1.Marshal(asn1.RawValue{Tag: 16, IsCompound: true, Bytes: other})
@@ -54,10 +57,12 @@ func TestOpenCertificate(t *testing.T) {
 		}
 		return pfx
 	}
-	good := makeBundle(2048, "11222333000181", now.Add(-time.Minute), now.Add(time.Minute))
-	weak := makeBundle(1024, "11222333000181", now.Add(-time.Minute), now.Add(time.Minute))
-	expired := makeBundle(2048, "11222333000181", now.Add(-time.Hour), now.Add(-time.Minute))
-	noCNPJ := makeBundle(2048, "12345678901", now.Add(-time.Minute), now.Add(time.Minute))
+	good := makeBundle(2048, asn1.TagPrintableString, "11222333000181", now.Add(-time.Minute), now.Add(time.Minute))
+	octets := makeBundle(2048, asn1.TagOctetString, "11222333000181", now.Add(-time.Minute), now.Add(time.Minute))
+	alphanumeric := makeBundle(2048, asn1.TagPrintableString, "12ABC34501DE35", now.Add(-time.Minute), now.Add(time.Minute))
+	weak := makeBundle(1024, asn1.TagPrintableString, "11222333000181", now.Add(-time.Minute), now.Add(time.Minute))
+	expired := makeBundle(2048, asn1.TagPrintableString, "11222333000181", now.Add(-time.Hour), now.Add(-time.Minute))
+	noCNPJ := makeBundle(2048, asn1.TagPrintableString, "12345678901", now.Add(-time.Minute), now.Add(time.Minute))
 	tests := []struct {
 		name           string
 		bundle         []byte
@@ -66,6 +71,8 @@ func TestOpenCertificate(t *testing.T) {
 		want           error
 	}{
 		{"valid", good, "password", "11222333000181", roots, nil},
+		{"octet string", octets, "password", "11222333000181", roots, nil},
+		{"alphanumeric", alphanumeric, "password", "12ABC34501DE35", roots, nil},
 		{"wrong password", good, "wrong", "11222333000181", roots, ErrCertificateFormat},
 		{"weak key", weak, "password", "11222333000181", roots, ErrCertificateKey},
 		{"expired", expired, "password", "11222333000181", roots, ErrCertificateValidity},
@@ -94,7 +101,18 @@ func TestValidCNPJ(t *testing.T) {
 	for _, tc := range []struct {
 		s     string
 		valid bool
-	}{{"11222333000181", true}, {"11444777000161", true}, {"11222333000182", false}, {"00000000000000", false}, {"11.222.333/0001-81", false}, {"1122233300018x", false}} {
+	}{
+		{"11222333000181", true},
+		{"11444777000161", true},
+		{"12ABC34501DE35", true},
+		{"12ABC34501DE36", false},
+		{"12ABC34501DEA5", false},
+		{"12aBC34501DE35", false},
+		{"11222333000182", false},
+		{"00000000000000", false},
+		{"11.222.333/0001-81", false},
+		{"1122233300018x", false},
+	} {
 		if validCNPJ(tc.s) != tc.valid {
 			t.Errorf("validCNPJ(%q) = %v", tc.s, !tc.valid)
 		}

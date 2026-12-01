@@ -1637,8 +1637,10 @@ The certificate validation building block accepts an A1 PKCS#12 bundle in memory
 requires an explicitly supplied trust pool. It is not yet connected to integration
 settings or custody: an operator cannot upload a certificate or issue an invoice with
 it. Before enabling it, obtain and authenticate the current ICP-Brasil root certificates
-from their official source, embed and maintain them, and verify the e-CNPJ SAN encoding
-against official examples. Never substitute the system trust pool.
+from their official source and embed and maintain them. Never substitute the system trust
+pool. The e-CNPJ SAN reader accepts PrintableString and OCTET STRING values and checks the
+legacy numeric and current alphanumeric CNPJ formats. Verify both encodings against
+official certificate examples before activation.
 
 The Sefin restricted-environment documentation endpoint returned HTTP 403 when checked
 on 2026-12-01, so its current API and XML signature contracts have not been verified
