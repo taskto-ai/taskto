@@ -255,3 +255,11 @@ them. The agent still builds apps of its own with `create_app` and `update_app`,
 templates' definitions are good examples to ask it for.
 
 Apps from a signed gallery can also be installed as independent drafts; see [gallery installation](gallery.md#installing-and-adapting-an-app).
+
+### Team tasks
+
+A shared Kanban tracks tasks by status, with an owner name, due date, priority and notes. Members can work on every task. The board and Home widget show open tasks and those due today; today means the current UTC day. For dedicated team boards with assigned members, see [Boards](architecture.md).
+
+### Daily report
+
+Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The report list, count and Home screen widget show the current UTC day. The chart shows the last 14 days. In a private space, only its owner has access.

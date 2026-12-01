@@ -244,14 +244,16 @@ func BoundItems(msgs []Message, n int) []Message {
 			continue
 		}
 		switch path, _ := upd["path"].(string); path {
-		case "/" + ItemsKey:
+		case "/" + ItemsKey, "/" + TodayItemsKey:
 			if items, ok := upd["value"].([]map[string]any); ok && len(items) > n {
 				upd["value"] = items[len(items)-n:]
 			}
 		case "/":
 			if value, ok := upd["value"].(map[string]any); ok {
-				if items, ok := value[ItemsKey].([]map[string]any); ok && len(items) > n {
-					value[ItemsKey] = items[len(items)-n:]
+				for _, key := range []string{ItemsKey, TodayItemsKey} {
+					if items, ok := value[key].([]map[string]any); ok && len(items) > n {
+						value[key] = items[len(items)-n:]
+					}
 				}
 			}
 		}

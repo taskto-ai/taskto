@@ -1,0 +1,67 @@
+{
+  "template_version": 1,
+  "id": "daily-report",
+  "version": 1,
+  "name": "Daily report",
+  "description": "Share what you did, what is next and what blocks you.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["user", "reader"]},
+  "definition": {
+    "screens": [
+      { "name": "today", "root": "entry-root", "components": [
+        {"id": "entry-root","component": "Column","children": ["head","count","new-button","chart","items"]},
+        {"id": "head","component": "Row","children": ["icon","heading"]},
+        {"id": "icon","component": "Icon","name": {"svgPath": "M3 3h18v18H3zM6 6v2h12V6zm0 5v2h12v-2zm0 5v2h8v-2z"}},
+        {"id": "heading","component": "Text","text": "Daily reports","variant": "h2"},
+        {"id": "count","component": "Stat","label": "Reports today","value": {"path": "/reports_today"}},
+        {"id": "new-button-label","component": "Text","text": "New report"},
+        {"id": "new-button","component": "Button","child": "new-button-label","action": {"event": {"name": "new"}}},
+        {"id": "chart","component": "Chart","variant": "bar","label": "Reports by day","data": {"path": "/reports_by_day"}},
+        {"id": "items","component": "List","children": {"componentId": "row","path": "/_items_today"}},
+        {"id": "row","component": "Column","children": ["author","day","done","next","blockers","open-button"]},
+        {"id": "author","component": "Text","text": {"path": "author"}},
+        {"id": "day","component": "Text","text": {"path": "day"}},
+        {"id": "done","component": "Markdown","text": {"path": "done"}},
+        {"id": "next","component": "Markdown","text": {"path": "next"}},
+        {"id": "blockers","component": "Markdown","text": {"path": "blockers"}},
+        {"id": "open-button-label","component": "Text","text": "Open"},
+        {"id": "open-button","component": "Button","child": "open-button-label","action": {"event": {"name": "open_report","context": {"id": {"path": "id"}}}}}
+      ] },
+      { "name": "new", "root": "new-root", "components": [
+        {"id": "new-root","component": "Column","children": ["new-heading","new-day","new-author","new-done","new-next","new-blockers","new-mood","new-save","new-back"]},
+        {"id": "new-heading","component": "Text","text": "New report","variant": "h2"},
+        {"id": "new-day","component": "DateTimeInput","label": "Day","value": {"path": "/draft/day"},"enableDate": true},
+        {"id": "new-author","component": "TextField","label": "Name","value": {"path": "/draft/author"}},
+        {"id": "new-done","component": "MarkdownInput","label": "Done","value": {"path": "/draft/done"},"field": "done"},
+        {"id": "new-next","component": "MarkdownInput","label": "Next","value": {"path": "/draft/next"},"field": "next"},
+        {"id": "new-blockers","component": "MarkdownInput","label": "Blockers","value": {"path": "/draft/blockers"},"field": "blockers"},
+        {"id": "new-mood","component": "ChoicePicker","label": "Mood","value": {"path": "/draft/mood"},"variant": "mutuallyExclusive","options": [{"label": "Good","value": "good"},{"label": "Okay","value": "okay"},{"label": "Difficult","value": "difficult"}]},
+        {"id": "new-save-label","component": "Text","text": "Save"},
+        {"id": "new-save","component": "Button","child": "new-save-label","action": {"event": {"name": "add_report","context": {"day": {"path": "/draft/day"},"author": {"path": "/draft/author"},"done": {"path": "/draft/done"},"next": {"path": "/draft/next"},"blockers": {"path": "/draft/blockers"},"mood": {"path": "/draft/mood"}}}}},
+        {"id": "new-back-label","component": "Text","text": "Back"},
+        {"id": "new-back","component": "Button","child": "new-back-label","action": {"event": {"name": "back"}}}
+      ] },
+      { "name": "report", "root": "report-root", "record": true, "components": [
+        {"id": "report-root","component": "Column","children": ["report-heading","report-day","report-author","report-done","report-next","report-blockers","report-mood","report-save","report-back"]},
+        {"id": "report-heading","component": "Text","text": "Edit report","variant": "h2"},
+        {"id": "report-day","component": "DateTimeInput","label": "Day","value": {"path": "/record/day"},"enableDate": true},
+        {"id": "report-author","component": "TextField","label": "Name","value": {"path": "/record/author"}},
+        {"id": "report-done","component": "MarkdownInput","label": "Done","value": {"path": "/record/done"},"field": "done"},
+        {"id": "report-next","component": "MarkdownInput","label": "Next","value": {"path": "/record/next"},"field": "next"},
+        {"id": "report-blockers","component": "MarkdownInput","label": "Blockers","value": {"path": "/record/blockers"},"field": "blockers"},
+        {"id": "report-mood","component": "ChoicePicker","label": "Mood","value": {"path": "/record/mood"},"variant": "mutuallyExclusive","options": [{"label": "Good","value": "good"},{"label": "Okay","value": "okay"},{"label": "Difficult","value": "difficult"}]},
+        {"id": "report-save-label","component": "Text","text": "Save"},
+        {"id": "report-save","component": "Button","child": "report-save-label","action": {"event": {"name": "update_report","context": {"day": {"path": "/record/day"},"author": {"path": "/record/author"},"done": {"path": "/record/done"},"next": {"path": "/record/next"},"blockers": {"path": "/record/blockers"},"mood": {"path": "/record/mood"},"id": {"path": "/record/id"}}}}},
+        {"id": "report-back-label","component": "Text","text": "Back"},
+        {"id": "report-back","component": "Button","child": "report-back-label","action": {"event": {"name": "back"}}}
+      ] }
+    ],
+    "entry": "today",
+    "items_day_of": "day",
+    "collection": {"fields": [{"name": "day","type": "date","required": true},{"name": "author","type": "string","required": true,"max_length": 80},{"name": "done","type": "string","required": true,"max_length": 4000},{"name": "next","type": "string","max_length": 4000},{"name": "blockers","type": "string","max_length": 2000},{"name": "mood","type": "choice","options": ["good","okay","difficult"],"option_labels": {"good": "Good","okay": "Okay","difficult": "Difficult"}}]},
+    "actions": {"new": {"kind": "navigate","screen": "new"},"back": {"kind": "navigate","screen": "today"},"open_report": {"kind": "navigate","screen": "report"},"add_report": {"kind": "insert","then": "today"},"update_report": {"kind": "update","then": "today"}},
+    "summaries": {"reports_today": {"kind": "count","day_of": "day"}},
+    "series": {"reports_by_day": {"kind": "count","group_by": "day","bucket": "day","last": 14}},
+    "contributions": {"widgets": [{"id": "reports","title": "Daily reports","kind": "summaries","size": "small","summaries": [{"summary": "reports_today","label": "Reports today"}]},{"id": "today","title": "Daily reports","kind": "screen","size": "large","screen": "today"}],"pin": {"label": "Daily report"}}
+  }
+}

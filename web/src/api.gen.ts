@@ -341,6 +341,7 @@ export type AppsDefinition = {
   screens?: AppsScreen[]
   entry?: string
   collection: AppsCollection
+  items_day_of?: string
   actions: Record<string, AppsAction>
   summaries?: Record<string, AppsSummary>
   series?: Record<string, AppsSeries>
@@ -438,6 +439,7 @@ export type AppsOfflineDefinition = {
   definition_version: number
   requires: string[]
   collection: AppsCollection
+  items_day_of?: string
   entry?: string
   screens?: AppsOfflineScreen[]
   actions: Record<string, AppsOfflineAction>

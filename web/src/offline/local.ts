@@ -510,6 +510,13 @@ function surfaceOf(messages: unknown[]): string {
   return 'app'
 }
 
+const todayItemsKey = '_items_today'
+
+function itemsOnDay(items: Item[], dateField: string, now: Date): Item[] {
+  const day = now.toISOString().slice(0, 10)
+  return items.filter((row) => row[dateField] === day)
+}
+
 export function viewOf(download: Download, queue: OutboxItem[]): unknown[] {
   const surface = surfaceOf(download.messages)
   const items = itemsOf(download, queue)
@@ -518,6 +525,8 @@ export function viewOf(download: Download, queue: OutboxItem[]): unknown[] {
     const update = m.updateDataModel as { path?: string; value?: unknown } | undefined
     if (update?.path !== '/' || !update.value || typeof update.value !== 'object') return m
     const value: Record<string, unknown> = { ...(update.value as Record<string, unknown>), items }
+    const dateField = download.definition.items_day_of
+    if (dateField) value[todayItemsKey] = itemsOnDay(items, dateField, now)
     for (const [name, s] of Object.entries(download.definition.summaries ?? {})) value[name] = summarize(s, items)
     for (const [name, s] of Object.entries(download.definition.series ?? {}))
       value[name] = computeSeries(s, download.definition, items, now)
@@ -538,6 +547,9 @@ export function answerChange(
   const now = new Date()
   if (!def.screens?.length) return viewOf(download, queue).filter((m) => (m as Message).updateDataModel)
   const out: Message[] = [dataMessage(surface, '/items', items)]
+  if (def.items_day_of) {
+    out.push(dataMessage(surface, `/${todayItemsKey}`, itemsOnDay(items, def.items_day_of, now)))
+  }
   for (const [name, s] of Object.entries(def.summaries ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
     out.push(dataMessage(surface, `/${name}`, summarize(s, items)))
   }

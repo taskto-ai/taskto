@@ -85,7 +85,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 			t.Errorf("%s offers no Home widget", tpl.ID)
 		}
 	}
-	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing,reminders,sales-pipeline,server-monitor,usage-dashboard" {
+	if strings.Join(ids, ",") != "daily-report,equipment-checkout,expense-tracker,inspection,invoicing,reminders,sales-pipeline,server-monitor,team-tasks,usage-dashboard" {
 		t.Fatalf("templates = %v", ids)
 	}
 	infos, _ := TemplateInfos()
@@ -155,7 +155,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 8 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 10 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
@@ -1264,5 +1264,136 @@ func TestDayOfAndMonthOfTogetherAreRefused(t *testing.T) {
 	got, err := d.Check()
 	if err != nil || !slices.Contains(got.Requires, SummaryDayCapability) || !slices.Contains(Capabilities(), SummaryDayCapability) {
 		t.Fatalf("requires = %v, error = %v", got.Requires, err)
+	}
+}
+
+func TestTeamTasksMoveOnTheBoard(t *testing.T) {
+	w := newWorld(t)
+	old := currentDay
+	currentDay = func() string { return "2026-11-30" }
+	t.Cleanup(func() { currentDay = old })
+	s := w.crew()
+	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "team-tasks", nil))
+	for _, v := range []map[string]any{{"title": "Today", "status": "todo", "due_on": "2026-11-30"}, {"title": "Later", "status": "doing", "due_on": "2026-12-01"}} {
+		expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_task", v)), http.StatusOK)
+	}
+	if data := w.surfaceData(w.bob, s, a); data["open"] != "2" || data["due_today"] != "1" {
+		t.Fatalf("summaries: %v", data)
+	}
+	id := w.items(w.bob, s, a)[0]["id"]
+	expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "set_status", map[string]any{"id": id, "status": "done"})), http.StatusOK)
+	if data := w.surfaceData(w.bob, s, a); data["open"] != "1" || data["due_today"] != "0" {
+		t.Fatalf("after move: %v", data)
+	}
+	widget, code := w.widgetData(w.bob, s, a, "tasks")
+	if code != http.StatusOK || widget["open"] != "1" {
+		t.Fatalf("widget: %v (%d)", widget, code)
+	}
+}
+
+func TestDailyReportsAreReadByAllAndEditedByTheirAuthor(t *testing.T) {
+	w := newWorld(t)
+	oldDay, oldSeries := currentDay, seriesNow
+	currentDay = func() string { return "2026-11-30" }
+	seriesNow = func() time.Time { return time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { currentDay, seriesNow = oldDay, oldSeries })
+	s := w.crew()
+	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
+	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "daily-report", nil))
+	for _, v := range []struct {
+		u         *user
+		name, day string
+	}{{w.bob, "Bob", "2026-11-30"}, {w.mallory, "Mallory", "2026-11-29"}} {
+		expect(t, v.u.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_report", map[string]any{"author": v.name, "day": v.day, "done": "Work"})), http.StatusOK)
+	}
+	for _, u := range []*user{w.bob, w.mallory} {
+		if items := w.items(u, s, a); len(items) != 2 {
+			t.Fatalf("items: %v", items)
+		}
+	}
+	items := w.items(w.bob, s, a)
+	var bobID, malloryID any
+	for _, item := range items {
+		if item["author"] == "Bob" {
+			bobID = item["id"]
+		} else {
+			malloryID = item["id"]
+		}
+	}
+	update := func(id any) *httptest.ResponseRecorder {
+		return w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "update_report", map[string]any{"id": id, "done": "Updated"}))
+	}
+	expectCode(t, update(malloryID), http.StatusUnprocessableEntity, "app_row_not_found")
+	rec := update(bobID)
+	expect(t, rec, http.StatusOK)
+	assertToday := func(value any) {
+		t.Helper()
+		rows, _ := value.([]any)
+		if len(rows) != 1 {
+			t.Fatalf("today's rows: %v", rows)
+		}
+		row, _ := rows[0].(map[string]any)
+		if row["author"] != "Bob" || row["done"] != "Updated" {
+			t.Fatalf("today's row: %v", row)
+		}
+	}
+	refreshed := false
+	for _, m := range decode[[]map[string]any](t, rec) {
+		if change, _ := m["updateDataModel"].(map[string]any); change["path"] == "/"+TodayItemsKey {
+			assertToday(change["value"])
+			refreshed = true
+			break
+		}
+	}
+	if !refreshed {
+		t.Fatal("action did not refresh today's rows")
+	}
+	data := w.surfaceData(w.bob, s, a)
+	if data["reports_today"] != "1" {
+		t.Fatalf("summaries: %v", data)
+	}
+	assertToday(data[TodayItemsKey])
+	raw, err := json.Marshal(data["reports_by_day"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chart SeriesData
+	if err := json.Unmarshal(raw, &chart); err != nil {
+		t.Fatal(err)
+	}
+	if len(chart.X) != 14 || len(chart.Series) != 1 || len(chart.Series[0].Values) != 14 {
+		t.Fatalf("chart: %s", raw)
+	}
+	for i, day := range []string{"2026-11-29", "2026-11-30"} {
+		bucket := 12 + i
+		if value := chart.Series[0].Values[bucket]; chart.X[bucket].Key != day || value == nil || *value != 1 {
+			t.Fatalf("missing report at %s: %s", day, raw)
+		}
+	}
+	screenWidget, code := w.widgetData(w.bob, s, a, "today")
+	if code != http.StatusOK {
+		t.Fatalf("screen widget: %d", code)
+	}
+	assertToday(screenWidget[TodayItemsKey])
+	w.setOffline(w.owner, s, true)
+	rec = w.download(w.bob, s, a)
+	expect(t, rec, http.StatusOK)
+	offline := decode[OfflineApp](t, rec)
+	if offline.Definition.ItemsDayOf != "day" || !slices.Contains(offline.Definition.Requires, ItemsDayCapability) {
+		t.Fatalf("offline definition is missing today's list: %+v", offline.Definition)
+	}
+	widget, code := w.widgetData(w.bob, s, a, "reports")
+	if code != http.StatusOK || widget["reports_today"] != "1" {
+		t.Fatalf("widget: %v (%d)", widget, code)
+	}
+}
+
+func TestItemsDayOfRequiresADateField(t *testing.T) {
+	d := example(t)
+	for _, field := range []string{"missing", "description"} {
+		d.ItemsDayOf = field
+		if _, err := d.Check(); err == nil {
+			t.Fatalf("items_day_of accepted %q", field)
+		}
 	}
 }
