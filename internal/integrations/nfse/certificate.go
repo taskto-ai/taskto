@@ -1,4 +1,3 @@
-// Package nfse contains the building blocks for the national NFS-e integration.
 package nfse
 
 import (
@@ -22,7 +21,6 @@ var (
 var sanOID = asn1.ObjectIdentifier{2, 5, 29, 17}
 var cnpjOID = asn1.ObjectIdentifier{2, 16, 76, 1, 3, 3}
 
-// Certificate is an in-memory validated A1 identity. Never persist or log its key.
 type Certificate struct {
 	Leaf  *x509.Certificate
 	Key   *rsa.PrivateKey
@@ -30,9 +28,6 @@ type Certificate struct {
 	CNPJ  string
 }
 
-// OpenCertificate validates a PKCS#12 identity against the supplied trust anchors.
-// Callers must supply independently authenticated ICP-Brasil roots; system roots are
-// not a substitute. A nil or empty pool never trusts a chain.
 func OpenCertificate(pfx []byte, password, cnpj string, roots *x509.CertPool, now time.Time) (*Certificate, error) {
 	if len(pfx) == 0 || len(pfx) > 20*1024 || len(password) == 0 || len(password) > 128 {
 		return nil, ErrCertificateFormat
@@ -43,7 +38,7 @@ func OpenCertificate(pfx []byte, password, cnpj string, roots *x509.CertPool, no
 	}
 	rsaKey, ok := key.(*rsa.PrivateKey)
 	pub, pubOK := leaf.PublicKey.(*rsa.PublicKey)
-	if !ok || !pubOK || rsaKey.N.BitLen() < 2048 || rsaKey.Validate() != nil || rsaKey.PublicKey.N.Cmp(pub.N) != 0 || rsaKey.PublicKey.E != pub.E {
+	if !ok || !pubOK || rsaKey.N.BitLen() < 2048 || rsaKey.Validate() != nil || !pub.Equal(&rsaKey.PublicKey) {
 		return nil, ErrCertificateKey
 	}
 	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
@@ -66,8 +61,6 @@ func OpenCertificate(pfx []byte, password, cnpj string, roots *x509.CertPool, no
 	return &Certificate{Leaf: leaf, Key: rsaKey, Chain: chain, CNPJ: found}, nil
 }
 
-// certificateCNPJ reads only the ICP-Brasil CNPJ otherName in subjectAltName.
-// Reject ambiguous or malformed encodings rather than guessing from the subject.
 func certificateCNPJ(cert *x509.Certificate) (string, bool) {
 	var result string
 	for _, ext := range cert.Extensions {
