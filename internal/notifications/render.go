@@ -103,10 +103,10 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			params["due"] = due.String
 		}
 		return params, Target{Section: "boards", Item: item}, true, nil
-	case KindIntegrationEvent:
+	case KindIntegrationEvent, KindMailboxLoginRefused:
 		var name string
 		var err error
-		if n.ref.Message != 0 {
+		if n.ref.Message != 0 || n.kind == KindMailboxLoginRefused {
 			err = r.s.db.QueryRowContext(ctx, `SELECT i.display_name FROM integrations i
 				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
 				WHERE i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Integration, n.workspaceID).Scan(&name)

@@ -178,6 +178,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       routine_finished: 'A routine finished',
       routine_failed: 'A routine failed',
       integration_event: 'A payment needs an admin',
+      mailbox_login_refused: 'A mailbox needs an admin',
       conversation_shared: 'A conversation was shared with you',
       conversation_mention: 'You were mentioned in a conversation',
       changed: 'Something changed',

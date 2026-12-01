@@ -28,6 +28,7 @@ const (
 	KindAppScheduleFailed   = "app_schedule_failed"
 	KindCardDue             = "card_due"
 	KindCardOverdue         = "card_overdue"
+	KindMailboxLoginRefused = "mailbox_login_refused"
 	KindIntegrationEvent    = "integration_event"
 	KindRoutineFinished     = "routine_finished"
 	KindRoutineFailed       = "routine_failed"
@@ -77,7 +78,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindConversationShared, KindConversationMention, KindRoutineFinished, KindRoutineFailed:
+	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationMention, KindRoutineFinished, KindRoutineFailed:
 	default:
 		return errUnknownKind
 	}

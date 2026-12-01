@@ -73,6 +73,9 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 			if err := s.store.saveIMAPCursorTx(ctx, tx, workspace, integration, snapshot.Revision, expected, next); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM integration_mailbox_refusals WHERE integration_id = ?`, integration); err != nil {
+				return err
+			}
 			if len(messages) == 0 {
 				return nil
 			}
