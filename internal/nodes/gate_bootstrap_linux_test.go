@@ -52,7 +52,7 @@ func TestGateBootstrapFixture(t *testing.T) {
 	if os.Getenv("TASKTO_BOOTSTRAP_TEST") != "1" {
 		t.Skip("requires a disposable privileged Linux container")
 	}
-	dir, err := os.MkdirTemp("/tmp", "taskto-gate-bootstrap-")
+	dir, err := os.MkdirTemp("/", "taskto-gate-bootstrap-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,5 +106,51 @@ func TestGateBootstrapFixture(t *testing.T) {
 		} else if err == nil || strings.Contains(string(output), "gate-ran") || !strings.Contains(string(output), "invalid gate bootstrap home") {
 			t.Fatalf("failed bootstrap: %s %v", output, err)
 		}
+	}
+}
+
+func TestGateHomeSelection(t *testing.T) {
+	if os.Getenv("TASKTO_BOOTSTRAP_TEST") != "1" {
+		t.Skip("requires a disposable privileged Linux container")
+	}
+	dir, err := os.MkdirTemp("/", "taskto-gate-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := openGateHome(home, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(fd) }()
+	if err := checkGateHome(home, fd); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(home, home+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkGateHome(home, fd); err == nil {
+		t.Fatal("accepted replaced home")
+	}
+	if err := os.Symlink(home, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if linkFD, err := openGateHome(filepath.Join(dir, "link"), 0); err == nil {
+		_ = unix.Close(linkFD)
+		t.Fatal("accepted symlink")
+	}
+	if err := os.Chmod(dir, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if unsafeFD, err := openGateHome(home, 0); err == nil {
+		_ = unix.Close(unsafeFD)
+		t.Fatal("accepted writable ancestor")
 	}
 }

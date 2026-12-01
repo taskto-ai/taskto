@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -20,13 +22,8 @@ func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, e
 	if gateUID == 0 || gateGID == 0 || nodeUID == 0 || nodeGID == 0 || gateUID == ^uint32(0) || gateGID == ^uint32(0) || nodeUID == ^uint32(0) || nodeGID == ^uint32(0) || gateUID == nodeUID || gateGID == nodeGID || !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" {
 		return errors.New("invalid gate bootstrap identity or home")
 	}
-	resolved, err := filepath.EvalSymlinks(home)
-	if err != nil || resolved != home {
-		return errors.New("invalid gate bootstrap home")
-	}
-	var stat unix.Stat_t
-	if err := unix.Stat(home, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFDIR || stat.Uid != nodeUID {
-		return errors.New("invalid gate bootstrap home owner or type")
+	if err := gateKernelPolicy(); err != nil {
+		return err
 	}
 	runtime.LockOSThread()
 	if unix.Geteuid() != 0 || unix.Getuid() != 0 {
@@ -45,7 +42,15 @@ func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, e
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
 		return fmt.Errorf("make gate mounts private: %w", err)
 	}
-	if err := unix.Mount("tmpfs", home, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, "mode=000,size=4096"); err != nil {
+	homeFD, err := openGateHome(home, nodeUID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(homeFD) }()
+	if err := checkGateHome(home, homeFD); err != nil {
+		return err
+	}
+	if err := unix.Mount("tmpfs", fmt.Sprintf("/proc/self/fd/%d", homeFD), "tmpfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, "mode=000,size=4096"); err != nil {
 		return fmt.Errorf("hide gate home: %w", err)
 	}
 	if err := syscall.Setgroups([]int{}); err != nil {
@@ -78,6 +83,61 @@ func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, e
 	}
 	if err := execGate(); err != nil {
 		return fmt.Errorf("exec gate: %w", err)
+	}
+	return nil
+}
+
+// openGateHome pins the directory while walking only root-controlled ancestors.
+func openGateHome(home string, owner uint32) (int, error) {
+	fd, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, fmt.Errorf("invalid gate bootstrap home: %w", err)
+	}
+	parts := strings.Split(strings.TrimPrefix(home, "/"), "/")
+	for i, part := range parts {
+		var st unix.Stat_t
+		if err = unix.Fstat(fd, &st); err != nil || st.Uid != 0 || st.Mode&0022 != 0 {
+			_ = unix.Close(fd)
+			return -1, errors.New("invalid gate bootstrap home ancestor")
+		}
+		next, openErr := unix.Openat(fd, part, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		_ = unix.Close(fd)
+		if openErr != nil {
+			return -1, fmt.Errorf("invalid gate bootstrap home: %w", openErr)
+		}
+		fd = next
+		if i == len(parts)-1 {
+			if err = unix.Fstat(fd, &st); err != nil || st.Uid != owner {
+				_ = unix.Close(fd)
+				return -1, errors.New("invalid gate bootstrap home owner or type")
+			}
+		}
+	}
+	return fd, nil
+}
+
+func gateKernelPolicy() error {
+	var u unix.Utsname
+	if err := unix.Uname(&u); err != nil {
+		return fmt.Errorf("gate kernel policy: %w", err)
+	}
+	release := unix.ByteSliceToString(u.Release[:])
+	parts := strings.SplitN(release, ".", 3)
+	if len(parts) < 2 {
+		return errors.New("unsupported gate kernel")
+	}
+	major, e1 := strconv.Atoi(parts[0])
+	minor, e2 := strconv.Atoi(parts[1])
+	if e1 != nil || e2 != nil || major < 5 || (major == 5 && minor < 11) {
+		return errors.New("unsupported gate kernel")
+	}
+	return nil
+}
+
+func checkGateHome(home string, fd int) error {
+	var pinned, current unix.Stat_t
+	if unix.Fstat(fd, &pinned) != nil || unix.Lstat(home, &current) != nil || pinned.Dev != current.Dev || pinned.Ino != current.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return errors.New("invalid gate bootstrap home changed")
 	}
 	return nil
 }
