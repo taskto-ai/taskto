@@ -1692,7 +1692,8 @@
     "deletion_pending": "Esta conta aguarda exclusão: um operador do servidor pode cancelar.",
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
     "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
-    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página."
+    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
+    "routine_busy": "Esta rotina foi executada recentemente. Tente novamente em um minuto."
   },
   "payment": {
     "done": {
@@ -3466,7 +3467,10 @@
         "running": "Rodando",
         "done": "Concluída",
         "failed": "Falhou"
-      }
+      },
+      "title": "Histórico de execuções",
+      "empty": "Nenhuma execução ainda.",
+      "conversation": "Abrir conversa"
     },
     "form": {
       "name": "Nome",
@@ -3504,8 +3508,16 @@
       "on": "Ativa.",
       "onNext": "Ativa. Próxima execução {when}.",
       "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
-      "gone": "Esta rotina não está mais disponível."
-    }
+      "gone": "Esta rotina não está mais disponível.",
+      "edit": "Editar"
+    },
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "runNow": "Executar agora",
+    "delete": "Excluir",
+    "deleteConfirm": "Excluir rotina?",
+    "deleteHelp": "Isso exclui a rotina e seu histórico de execuções.",
+    "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
     "archived": "Arquivadas",

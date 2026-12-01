@@ -289,6 +289,7 @@ test('a reload that fails after a save shows its error and can be tried again', 
   fakeFetch({
     'GET /api/me': { body: me },
     'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
     'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
     'GET /api/workspaces/1/routines/5': () => {
       reads += 1
@@ -495,6 +496,7 @@ function saveThenRefresh(refresh: (reads: number) => Promise<{ status?: number; 
   const calls = fakeFetch({
     'GET /api/me': { body: me },
     'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
     'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
     'GET /api/workspaces/1/routines/5': () => {
       reads += 1
@@ -689,4 +691,57 @@ test('a refused save puts its message beside the button that was pressed', async
   expect(
     form.querySelector('.ui-routine-form-actions')?.contains(screen.getByRole('button', { name: 'Create routine' })),
   ).toBe(true)
+})
+
+test('routine controls pause, resume, run and show history', async () => {
+  let paused = false
+  let started = false
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/routines': () => ({
+      body: { routines: [routine(5, { paused_at: paused ? '2026-12-01T00:00:00Z' : null })] },
+    }),
+    'GET /api/workspaces/1/routines/5': () => ({
+      body: routine(5, { paused_at: paused ? '2026-12-01T00:00:00Z' : null }),
+    }),
+    'GET /api/workspaces/1/routines/5/runs': () => ({ body: { runs: started ? [run(1, { note: 'Finished' })] : [] } }),
+    'GET /api/workspaces/1/models': { body: models },
+    'PATCH /api/workspaces/1/routines/5': (call) => {
+      paused = (call.body as { paused: boolean }).paused
+      return { body: routine(5) }
+    },
+    'POST /api/workspaces/1/routines/5/run': () => {
+      started = true
+      return { status: 202, body: run(1) }
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume' }))
+  await screen.findByRole('button', { name: 'Pause' })
+  expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ paused: true }, { paused: false }])
+  fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
+  expect(await screen.findByText('Finished')).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Nov 30/ }).getAttribute('href')).toBe('/w/1/conversations/41')
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
+})
+
+test('deletion asks before sending and cancel keeps the routine', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
+    'GET /api/workspaces/1/models': { body: models },
+    'DELETE /api/workspaces/1/routines/5': { status: 204 },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(0)
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(count(calls, 'DELETE', '/api/workspaces/1/routines/5')).toBe(1))
 })

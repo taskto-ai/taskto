@@ -3,8 +3,9 @@ import { ApiError, api, errorText, type Routine, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { routePath } from '../router'
 import { sameLogin } from '../session'
-import { Button } from '../ui/Button'
+import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import type { ModelProvider } from './ModelPicker'
@@ -122,6 +123,9 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
       {problem?.kind === 'changed' && <Notice tone="warning">{t('routines.proposal.changed')}</Notice>}
       {problem?.kind === 'error' && <Notice tone="danger">{problem.text}</Notice>}
       <div className="ui-routine-actions">
+        <ButtonLink href={routePath({ workspace, section: 'conversations', item: `routines:${routine}` })}>
+          {t('routines.proposal.edit')}
+        </ButtonLink>
         {on ? (
           <p className="ui-routine-state" role="status">
             {shown.next_run_at

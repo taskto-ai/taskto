@@ -255,9 +255,9 @@ test('the card says the time zone by its full name, so Etc/GMT+5 is not read as 
   await screen.findByText('Every day at 8:00 AM (Etc/GMT+5)')
 })
 
-test('the card has no link to an editor that does not exist yet', async () => {
+test('the card links to the routine editor', async () => {
   fakeFetch({ [`GET ${PATH}`]: { body: routine() } })
   render(card())
   await screen.findByRole('heading', { name: 'Overdue summary' })
-  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
 })

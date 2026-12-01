@@ -1681,7 +1681,8 @@
     "deletion_pending": "This account is waiting to be deleted: a server operator can cancel that.",
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
     "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
-    "publication_login_required": "Sign in as a workspace member to read this page."
+    "publication_login_required": "Sign in as a workspace member to read this page.",
+    "routine_busy": "This routine ran recently. Try again in a minute."
   },
   "payment": {
     "done": {
@@ -3439,7 +3440,10 @@
         "running": "Running",
         "done": "Done",
         "failed": "Failed"
-      }
+      },
+      "title": "Run history",
+      "empty": "No runs yet.",
+      "conversation": "Open conversation"
     },
     "form": {
       "name": "Name",
@@ -3477,8 +3481,16 @@
       "on": "On.",
       "onNext": "On. Next run {when}.",
       "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
-      "gone": "This routine isn’t available any more."
-    }
+      "gone": "This routine isn’t available any more.",
+      "edit": "Edit"
+    },
+    "pause": "Pause",
+    "resume": "Resume",
+    "runNow": "Run now",
+    "delete": "Delete",
+    "deleteConfirm": "Delete routine?",
+    "deleteHelp": "This deletes the routine and its run history.",
+    "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {
     "archived": "Archived",

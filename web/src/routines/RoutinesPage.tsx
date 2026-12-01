@@ -2,7 +2,7 @@ import { api, type Me, type RoutineList, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { routePath, useNavigate, usePlaceTitle } from '../router'
+import { Link, routePath, useNavigate, usePlaceTitle } from '../router'
 import { browserTimeZone } from '../timezone'
 import { Badge } from '../ui/Badge'
 import { ButtonLink } from '../ui/Button'
@@ -105,7 +105,18 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                           {t('routines.last', { when: f.relative(r.last_run.started_at) })}{' '}
                           <Badge tone={RUN_TONES[r.last_run.state]}>
                             {t(`routines.runs.state.${r.last_run.state}` as Key)}
-                          </Badge>
+                          </Badge>{' '}
+                          {r.last_run.conversation_id && (
+                            <Link
+                              href={routePath({
+                                workspace,
+                                section: 'conversations',
+                                item: String(r.last_run.conversation_id),
+                              })}
+                            >
+                              {t('routines.runs.conversation')}
+                            </Link>
+                          )}
                         </>
                       ) : (
                         t('routines.neverRan')

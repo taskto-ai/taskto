@@ -24,9 +24,10 @@ type Props = {
   submitLabel: string
   onSaved: (routine: Routine) => void
   onCancel?: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
-export function RoutineForm({ workspace, initial, routineId, submitLabel, onSaved, onCancel }: Props) {
+export function RoutineForm({ workspace, initial, routineId, submitLabel, onSaved, onCancel, onDirtyChange }: Props) {
   const t = useT()
   const f = useFormat()
   const mounted = useMounted()
@@ -42,6 +43,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
       setStored(incoming)
     }
   }
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
   const [leaveDialog, confirmLeave] = useConfirm()
   const quiet = useRef(false)
   const refusal = useRef<HTMLDivElement>(null)
