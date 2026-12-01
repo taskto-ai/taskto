@@ -85,7 +85,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 			t.Errorf("%s offers no Home widget", tpl.ID)
 		}
 	}
-	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing,reminders,server-monitor,usage-dashboard" {
+	if strings.Join(ids, ",") != "daily-report,equipment-checkout,expense-tracker,inspection,invoicing,reminders,server-monitor,team-tasks,usage-dashboard" {
 		t.Fatalf("templates = %v", ids)
 	}
 	infos, _ := TemplateInfos()
@@ -155,7 +155,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 7 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 9 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
@@ -1261,5 +1261,73 @@ func TestDayOfAndMonthOfTogetherAreRefused(t *testing.T) {
 	got, err := d.Check()
 	if err != nil || !slices.Contains(got.Requires, SummaryDayCapability) || !slices.Contains(Capabilities(), SummaryDayCapability) {
 		t.Fatalf("requires = %v, error = %v", got.Requires, err)
+	}
+}
+
+func TestTeamTasksMoveOnTheBoard(t *testing.T) {
+	w := newWorld(t)
+	old := currentDay
+	currentDay = func() string { return "2026-11-30" }
+	t.Cleanup(func() { currentDay = old })
+	s := w.crew()
+	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "team-tasks", nil))
+	for _, v := range []map[string]any{{"title": "Today", "status": "todo", "due_on": "2026-11-30"}, {"title": "Later", "status": "doing", "due_on": "2026-12-01"}} {
+		expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_task", v)), http.StatusOK)
+	}
+	if data := w.surfaceData(w.bob, s, a); data["open"] != "2" || data["due_today"] != "1" {
+		t.Fatalf("summaries: %v", data)
+	}
+	id := w.items(w.bob, s, a)[0]["id"]
+	expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "set_status", map[string]any{"id": id, "status": "done"})), http.StatusOK)
+	if data := w.surfaceData(w.bob, s, a); data["open"] != "1" || data["due_today"] != "0" {
+		t.Fatalf("after move: %v", data)
+	}
+	widget, code := w.widgetData(w.bob, s, a, "tasks")
+	if code != http.StatusOK || widget["open"] != "1" {
+		t.Fatalf("widget: %v (%d)", widget, code)
+	}
+}
+
+func TestDailyReportsAreReadByAllAndEditedByTheirAuthor(t *testing.T) {
+	w := newWorld(t)
+	old := currentDay
+	currentDay = func() string { return "2026-11-30" }
+	t.Cleanup(func() { currentDay = old })
+	s := w.crew()
+	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
+	a := w.publish(w.alice, s, w.mustInstall(w.alice, s, "daily-report", nil))
+	for _, v := range []struct {
+		u         *user
+		name, day string
+	}{{w.bob, "Bob", "2026-11-30"}, {w.mallory, "Mallory", "2026-11-29"}} {
+		expect(t, v.u.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_report", map[string]any{"author": v.name, "day": v.day, "done": "Work"})), http.StatusOK)
+	}
+	for _, u := range []*user{w.bob, w.mallory} {
+		if items := w.items(u, s, a); len(items) != 2 {
+			t.Fatalf("items: %v", items)
+		}
+	}
+	items := w.items(w.bob, s, a)
+	var bobID, malloryID any
+	for _, item := range items {
+		if item["author"] == "Bob" {
+			bobID = item["id"]
+		} else {
+			malloryID = item["id"]
+		}
+	}
+	update := func(id any) *httptest.ResponseRecorder {
+		return w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "update_report", map[string]any{"id": id, "done": "Updated"}))
+	}
+	if rec := update(malloryID); rec.Code == http.StatusOK {
+		t.Fatal("Bob edited Mallory's report")
+	}
+	expect(t, update(bobID), http.StatusOK)
+	if data := w.surfaceData(w.bob, s, a); data["reports_today"] != "1" {
+		t.Fatalf("summaries: %v", data)
+	}
+	widget, code := w.widgetData(w.bob, s, a, "reports")
+	if code != http.StatusOK || widget["reports_today"] != "1" {
+		t.Fatalf("widget: %v (%d)", widget, code)
 	}
 }

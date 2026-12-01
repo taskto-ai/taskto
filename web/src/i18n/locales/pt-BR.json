@@ -657,6 +657,14 @@
           "name": "Controle de despesas",
           "description": "Registre o que você gasta com a foto do recibo e veja o total do mês na sua página Início."
         },
+        "team_tasks": {
+          "name": "Tarefas da equipe",
+          "description": "Acompanhe as tarefas da equipe por status, responsável e prazo."
+        },
+        "daily_report": {
+          "name": "Relatório diário",
+          "description": "Compartilhe o que você fez, os próximos passos e os impedimentos."
+        },
         "equipment_checkout": {
           "name": "Retirada de equipamentos",
           "description": "Leia a etiqueta de um item, diga quem está com ele e desde quando, e marque a devolução. Cada pessoa vê as próprias retiradas; gestores de dados veem todas."

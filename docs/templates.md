@@ -237,3 +237,11 @@ capability publishes. It can also read an app's effects, releases and roles to d
 (`list_app_effects`, `list_app_releases`, `show_app_roles`), as far as the owner's own roles let
 them. The agent still builds apps of its own with `create_app` and `update_app`, and the bundled
 templates' definitions are good examples to ask it for.
+
+### Team tasks
+
+A shared Kanban tracks tasks by status, with an owner name, due date, priority and notes. Members can work on every task. The board and Home widget show open tasks and those due today; today means the current UTC day. For dedicated team boards with assigned members, see [Boards](architecture.md).
+
+### Daily report
+
+Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The screen shows reports and a chart for the last 14 days; its count and Home widget use the current UTC day. In a private space, only its owner has access.

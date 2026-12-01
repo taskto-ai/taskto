@@ -1,0 +1,58 @@
+{
+  "template_version": 1,
+  "id": "team-tasks",
+  "version": 1,
+  "name": "Team tasks",
+  "description": "Track team tasks by status, owner and due date.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
+  "definition": {
+    "screens": [
+      { "name": "board", "root": "entry-root", "components": [
+        {"id": "entry-root","component": "Column","children": ["head","due","open","new-button","board"]},
+        {"id": "head","component": "Row","children": ["icon","heading"]},
+        {"id": "icon","component": "Icon","name": {"svgPath": "M3 3h18v18H3zM6 6v2h12V6zm0 5v2h12v-2zm0 5v2h8v-2z"}},
+        {"id": "heading","component": "Text","text": "Team tasks","variant": "h2"},
+        {"id": "due","component": "Stat","label": "Due today","value": {"path": "/due_today"}},
+        {"id": "open","component": "Stat","label": "Open","value": {"path": "/open"}},
+        {"id": "new-button-label","component": "Text","text": "New task"},
+        {"id": "new-button","component": "Button","child": "new-button-label","action": {"event": {"name": "new"}}},
+        {"id": "board","component": "Kanban","items": {"path": "/items"},"field": "status","title": "title","label": "Tasks","move": "set_status","open": "open_task","details": [{"field": "owner","label": "Owner"},{"field": "due_on","label": "Due"}]}
+      ] },
+      { "name": "new", "root": "new-root", "components": [
+        {"id": "new-root","component": "Column","children": ["new-heading","new-title","new-owner","new-status","new-due_on","new-priority","new-notes","new-save","new-back"]},
+        {"id": "new-heading","component": "Text","text": "New task","variant": "h2"},
+        {"id": "new-title","component": "TextField","label": "Title","value": {"path": "/draft/title"}},
+        {"id": "new-owner","component": "TextField","label": "Owner","value": {"path": "/draft/owner"}},
+        {"id": "new-status","component": "ChoicePicker","label": "Status","value": {"path": "/draft/status"},"variant": "mutuallyExclusive","options": [{"label": "Todo","value": "todo"},{"label": "Doing","value": "doing"},{"label": "Review","value": "review"},{"label": "Done","value": "done"}]},
+        {"id": "new-due_on","component": "DateTimeInput","label": "Due date","value": {"path": "/draft/due_on"},"enableDate": true},
+        {"id": "new-priority","component": "ChoicePicker","label": "Priority","value": {"path": "/draft/priority"},"variant": "mutuallyExclusive","options": [{"label": "Low","value": "low"},{"label": "Normal","value": "normal"},{"label": "High","value": "high"}]},
+        {"id": "new-notes","component": "MarkdownInput","label": "Notes","value": {"path": "/draft/notes"},"field": "notes"},
+        {"id": "new-save-label","component": "Text","text": "Save"},
+        {"id": "new-save","component": "Button","child": "new-save-label","action": {"event": {"name": "add_task","context": {"title": {"path": "/draft/title"},"owner": {"path": "/draft/owner"},"status": {"path": "/draft/status"},"due_on": {"path": "/draft/due_on"},"priority": {"path": "/draft/priority"},"notes": {"path": "/draft/notes"}}}}},
+        {"id": "new-back-label","component": "Text","text": "Back"},
+        {"id": "new-back","component": "Button","child": "new-back-label","action": {"event": {"name": "back"}}}
+      ] },
+      { "name": "task", "root": "task-root", "record": true, "components": [
+        {"id": "task-root","component": "Column","children": ["task-heading","task-title","task-owner","task-status","task-due_on","task-priority","task-notes","task-save","task-back"]},
+        {"id": "task-heading","component": "Text","text": "Edit task","variant": "h2"},
+        {"id": "task-title","component": "TextField","label": "Title","value": {"path": "/record/title"}},
+        {"id": "task-owner","component": "TextField","label": "Owner","value": {"path": "/record/owner"}},
+        {"id": "task-status","component": "ChoicePicker","label": "Status","value": {"path": "/record/status"},"variant": "mutuallyExclusive","options": [{"label": "Todo","value": "todo"},{"label": "Doing","value": "doing"},{"label": "Review","value": "review"},{"label": "Done","value": "done"}]},
+        {"id": "task-due_on","component": "DateTimeInput","label": "Due date","value": {"path": "/record/due_on"},"enableDate": true},
+        {"id": "task-priority","component": "ChoicePicker","label": "Priority","value": {"path": "/record/priority"},"variant": "mutuallyExclusive","options": [{"label": "Low","value": "low"},{"label": "Normal","value": "normal"},{"label": "High","value": "high"}]},
+        {"id": "task-notes","component": "MarkdownInput","label": "Notes","value": {"path": "/record/notes"},"field": "notes"},
+        {"id": "task-save-label","component": "Text","text": "Save"},
+        {"id": "task-save","component": "Button","child": "task-save-label","action": {"event": {"name": "update_task","context": {"title": {"path": "/record/title"},"owner": {"path": "/record/owner"},"status": {"path": "/record/status"},"due_on": {"path": "/record/due_on"},"priority": {"path": "/record/priority"},"notes": {"path": "/record/notes"},"id": {"path": "/record/id"}}}}},
+        {"id": "task-back-label","component": "Text","text": "Back"},
+        {"id": "task-back","component": "Button","child": "task-back-label","action": {"event": {"name": "back"}}}
+      ] }
+    ],
+    "entry": "board",
+    "collection": {"fields": [{"name": "title","type": "string","required": true,"max_length": 200},{"name": "owner","type": "string","max_length": 80},{"name": "status","type": "choice","required": true,"options": ["todo","doing","review","done"],"option_labels": {"todo": "To do","doing": "Doing","review": "Review","done": "Done"}},{"name": "due_on","type": "date"},{"name": "priority","type": "choice","options": ["low","normal","high"],"option_labels": {"low": "Low","normal": "Normal","high": "High"}},{"name": "notes","type": "string","max_length": 10000}]},
+    "actions": {"new": {"kind": "navigate","screen": "new"},"back": {"kind": "navigate","screen": "board"},"open_task": {"kind": "navigate","screen": "task"},"add_task": {"kind": "insert","then": "board"},"update_task": {"kind": "update","then": "board"},"set_status": {"kind": "update"}},
+    "summaries": {"due_today": {"kind": "count","day_of": "due_on","where": {"field": "status","op": "ne","value": "done"}},"open": {"kind": "count","where": {"field": "status","op": "ne","value": "done"}}},
+    "series": {"open_by_status": {"kind": "count","group_by": "status","where": {"field": "status","op": "ne","value": "done"}}},
+    "contributions": {"widgets": [{"id": "tasks","title": "Team tasks","kind": "summaries","size": "small","summaries": [{"summary": "open","label": "Open"},{"summary": "due_today","label": "Due today"}]}],"pin": {"label": "Team tasks"}}
+  }
+}
