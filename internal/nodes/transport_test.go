@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/http2"
 	"golang.org/x/net/websocket"
 )
 
@@ -31,21 +30,57 @@ func tunnelPair(t *testing.T) (*tunnelConn, *websocket.Conn) {
 	return newTunnelConn(ws), peer
 }
 
+type tunnelTestListener struct {
+	conn     net.Conn
+	accepted bool
+	done     <-chan struct{}
+	cancel   context.CancelFunc
+}
+
+func (l *tunnelTestListener) Accept() (net.Conn, error) {
+	if l.accepted {
+		<-l.done
+		return nil, net.ErrClosed
+	}
+	l.accepted = true
+	return l.conn, nil
+}
+
+func (l *tunnelTestListener) Addr() net.Addr { return l.conn.LocalAddr() }
+func (l *tunnelTestListener) Close() error   { l.cancel(); return nil }
+
 func TestTunnelHTTP2Health(t *testing.T) {
 	conn, peer := tunnelPair(t)
-	node := newTunnelConn(peer)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		//nolint:staticcheck // The tunnel serves HTTP/2 over an already established connection.
-		(&http2.Server{}).ServeConn(node, &http2.ServeConnOpts{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	listener := &tunnelTestListener{conn: newTunnelConn(peer), done: ctx.Done(), cancel: cancel}
+	done, serving := make(chan struct{}), make(chan error, 1)
+	node := &http.Server{
+		Protocols:         protocols,
+		ReadHeaderTimeout: 2 * time.Second,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet || r.URL.Path != "/health" {
 				http.NotFound(w, r)
 				return
 			}
 			_, _ = io.WriteString(w, "healthy")
-		})})
-	}()
+		}),
+		ConnState: func(_ net.Conn, state http.ConnState) {
+			if state == http.StateClosed {
+				close(done)
+			}
+		},
+	}
+	go func() { serving <- node.Serve(listener) }()
+	t.Cleanup(func() {
+		if err := node.Close(); err != nil {
+			t.Errorf("close test server: %v", err)
+		}
+		if err := <-serving; !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("test server stopped: %v", err)
+		}
+	})
 	registry := NewRegistry()
 	entry, _, err := registry.Reserve(1, nil)
 	if err != nil {
@@ -54,19 +89,29 @@ func TestTunnelHTTP2Health(t *testing.T) {
 	if !entry.Join(conn) {
 		t.Fatal("join failed")
 	}
-	//nolint:staticcheck // The tunnel uses HTTP/2 prior knowledge on an established connection.
-	cc, err := (&http2.Transport{}).NewClientConn(conn)
+	transport := &http.Transport{
+		Protocols: protocols,
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return conn, nil
+		},
+	}
+	requestCtx, stop := context.WithTimeout(t.Context(), 2*time.Second)
+	defer stop()
+	cc, err := transport.NewClientConn(requestCtx, "http", "node:80")
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://node/health", nil)
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, "http://node/health", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	resp, err := cc.RoundTrip(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-	if err != nil || resp.StatusCode != http.StatusOK || string(body) != "healthy" {
+	if err != nil || resp.StatusCode != http.StatusOK || resp.ProtoMajor != 2 || string(body) != "healthy" {
 		t.Fatalf("health: %s %q %v", resp.Status, body, err)
 	}
 	if err := entry.Close(); err != nil {
@@ -133,7 +178,6 @@ func TestTunnelDeadlineAndCloseUnblockRead(t *testing.T) {
 	if !errors.As(err, &ne) || !ne.Timeout() {
 		t.Fatalf("deadline: %v", err)
 	}
-	// A framing error is terminal, so use a fresh connection for close.
 	c2, _ := tunnelPair(t)
 	done := make(chan error, 1)
 	go func() { _, err := c2.Read(make([]byte, 1)); done <- err }()

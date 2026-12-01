@@ -10,9 +10,6 @@ import (
 	"golang.org/x/net/websocket"
 )
 
-// tunnelFrameLimit bounds both the allocation for an incoming frame and each
-// outgoing frame. HTTP/2 is a byte stream; WebSocket frame boundaries are not
-// visible to its caller.
 const tunnelFrameLimit = 32 << 10
 
 var errTunnelFrameType = errors.New("nodes: tunnel frame is not binary")
@@ -28,8 +25,6 @@ var tunnelCodec = websocket.Codec{
 	},
 }
 
-// tunnelConn owns ws. Callers must not use ws after handing it over.
-// One reader and one writer can run concurrently; Close interrupts both.
 type tunnelConn struct {
 	ws        *websocket.Conn
 	readMu    sync.Mutex
@@ -79,8 +74,6 @@ func (c *tunnelConn) Write(p []byte) (int, error) {
 
 func (c *tunnelConn) Close() error {
 	c.closeOnce.Do(func() {
-		// Unblock a write before websocket.Close takes its write lock. Close
-		// always closes the underlying connection even if its close frame fails.
 		_ = c.ws.SetDeadline(time.Now())
 		err := c.ws.Close()
 		var ne net.Error
