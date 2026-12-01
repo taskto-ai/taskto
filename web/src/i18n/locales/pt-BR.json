@@ -4160,7 +4160,8 @@
       "replaced_many": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; {count} lotes de alterações não salvos não foram mantidos.",
       "gone": "Este quadro branco não existe mais.",
       "invalid": "Este arquivo não é um quadro branco que a tela consiga desenhar.",
-      "stage": "{name}: o desenho do quadro branco"
+      "stage": "{name}: o desenho do quadro branco",
+      "shapes": "Formas no quadro branco"
     },
     "tools": {
       "select": "Selecionar e mover",

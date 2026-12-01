@@ -75,7 +75,8 @@ harmless: the later position stays.
   existing with a document.
 - **Not yet:** a snapshot when the last person leaves (only the timer, a recovered board's own save
   and shutdown); the web app's canvas draws a board, keeps it live and edits it (six tools, select,
-  move, resize, order, text), but a shape's rotation has no handle of its own.
+  move, resize, order, text, and a hidden list of the shapes that selects one without the pointer),
+  but a shape's rotation has no handle of its own.
 
 ## When someone else changes the document
 

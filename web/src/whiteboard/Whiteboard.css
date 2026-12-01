@@ -108,6 +108,18 @@
     block-size: 100%;
   }
 
+  .wb-a11y-shapes {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+
   .wb-shape {
     pointer-events: none;
   }

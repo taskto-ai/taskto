@@ -4125,7 +4125,8 @@
       "replaced_other": "This whiteboard was changed outside the canvas and has been reloaded from its document; {count} unsaved batches of changes were not kept.",
       "gone": "This whiteboard no longer exists, or no longer does.",
       "invalid": "This file is not a whiteboard the canvas can draw.",
-      "stage": "{name}: the whiteboard's drawing"
+      "stage": "{name}: the whiteboard's drawing",
+      "shapes": "Shapes on the whiteboard"
     },
     "tools": {
       "select": "Select and move",

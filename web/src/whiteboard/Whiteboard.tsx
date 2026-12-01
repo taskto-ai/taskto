@@ -1,7 +1,7 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { errorText, type WhiteboardShape } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
-import { useT } from '../i18n'
+import { type T, useT } from '../i18n'
 import { encodePath } from '../knowledge/docs'
 import { useLoadingStatus } from '../knowledge/loading'
 import { Button } from '../ui/Button'
@@ -18,9 +18,11 @@ import {
   HANDLE_PX,
   hitCorner,
   hitShape,
+  moveSet,
   newShapeId,
   resizeSet,
   shapeFromDrag,
+  shapeTypeKey,
   type Tool,
   Toolbar,
 } from './tools'
@@ -48,6 +50,14 @@ type Gesture =
   | { kind: 'resize'; id: number; shape: WhiteboardShape; corner: Corner }
 
 type Editing = { id: string | null; x: number; y: number; value: string }
+
+const shapeName = (t: T, shape: WhiteboardShape) => {
+  const key = shapeTypeKey(shape.type)
+  if (!key) return shape.id
+  const label = t(key)
+  const first = (shape.text ?? '').split('\n')[0]
+  return first ? `${label}: ${first}` : label
+}
 
 export function Whiteboard({ base, path, streams }: { base: string; path: string; streams?: EventSourceFactory }) {
   const t = useT()
@@ -196,7 +206,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
       return
     }
     if (g.kind === 'move') {
-      setDraft({ ...g.shape, x: g.shape.x + (at.x - g.from.x), y: g.shape.y + (at.y - g.from.y) })
+      setDraft({ ...g.shape, ...moveSet(g.shape, at.x - g.from.x, at.y - g.from.y) })
       return
     }
     setDraft({ ...g.shape, ...resizeSet(g.shape, g.corner, at) })
@@ -213,7 +223,9 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
       return
     }
     if (g.kind === 'draw') {
-      const shape = shapeFromDrag(g.tool, color, newShapeId(), g.from, at, g.points)
+      const last = g.points[g.points.length - 1]
+      const points = last[0] === at.x && last[1] === at.y ? g.points : [...g.points, [at.x, at.y] as [number, number]]
+      const shape = shapeFromDrag(g.tool, color, newShapeId(), g.from, at, points)
       if (!shape) return
       board.send([{ op: 'add', shape }])
       if (g.tool === 'sticky') {
@@ -226,8 +238,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
     }
     if (g.kind === 'move') {
       if (at.x === g.from.x && at.y === g.from.y) return
-      const set = { x: g.shape.x + (at.x - g.from.x), y: g.shape.y + (at.y - g.from.y) }
-      board.send([{ op: 'update', id: g.shape.id, set }])
+      board.send([{ op: 'update', id: g.shape.id, set: moveSet(g.shape, at.x - g.from.x, at.y - g.from.y) }])
       return
     }
     const set = resizeSet(g.shape, g.corner, at)
@@ -308,7 +319,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
       const step = e.shiftKey ? 10 : 1
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-      board.send([{ op: 'update', id: shape.id, set: { x: shape.x + dx, y: shape.y + dy } }])
+      board.send([{ op: 'update', id: shape.id, set: moveSet(shape, dx, dy) }])
     }
   }
 
@@ -395,6 +406,15 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
               ))}
           </g>
         </svg>
+        <ul className="wb-a11y-shapes" aria-label={t('whiteboard.canvas.shapes')}>
+          {board.shapes.map((shape) => (
+            <li key={shape.id}>
+              <button type="button" aria-pressed={selected === shape.id} onClick={() => setSelected(shape.id)}>
+                {shapeName(t, shape)}
+              </button>
+            </li>
+          ))}
+        </ul>
         {editing && (
           <Input
             className="wb-text-input"
@@ -403,6 +423,10 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
             autoFocus
             value={editing.value}
             onChange={(e) => setEditing({ ...editing, value: e.target.value })}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerMove={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commitText()
               if (e.key === 'Escape') setEditing(null)
