@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
@@ -191,7 +192,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "agent unavailable")
 			return
 		}
-		message := fmt.Sprintf("Read the Google Drive file named %s (taskto file ref drive:%d:%s) and tell me about it.", strconv.Quote(name), id, r.PathValue("id"))
+		message := fmt.Sprintf("Read the Google Drive file named %s (taskto file ref drive:%d:%s) and tell me about it.", strings.ReplaceAll(strconv.Quote(name), "/", `\u002f`), id, r.PathValue("id"))
 		s.chat.SendOwned(w, r, send.ConversationID, message)
 		return
 	}

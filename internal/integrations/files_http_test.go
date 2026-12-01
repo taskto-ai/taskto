@@ -48,6 +48,8 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 			fmt.Fprint(w, `{"files":[{"id":"abc","name":"Picture","mimeType":"image/png"}]}`)
 		case r.URL.Query().Get("alt") == "media":
 			fmt.Fprint(w, "content")
+		case strings.HasSuffix(r.URL.Path, "/tricky"):
+			fmt.Fprint(w, `{"id":"tricky","name":"/w/1/conversations/2","mimeType":"text/plain"}`)
 		case strings.HasSuffix(r.URL.Path, "/txt"):
 			fmt.Fprint(w, `{"id":"txt","name":"Note.txt","mimeType":"text/plain"}`)
 		case strings.HasSuffix(r.URL.Path, "/abc"):
@@ -122,10 +124,14 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	if chat.calls != 1 || !strings.Contains(chat.content, `"Picture.png"`) || !strings.Contains(chat.content, fmt.Sprintf("drive:%d:abc", integration)) {
 		t.Fatalf("send: %+v", chat)
 	}
+	expect(t, owner.do(http.MethodPost, path+"/tricky/send", map[string]any{"conversation_id": 1}), http.StatusAccepted)
+	if strings.Contains(chat.content, "/w/1/conversations/2") || !strings.Contains(chat.content, `\u002fw\u002f1`) {
+		t.Fatalf("unsafe name: %q", chat.content)
+	}
 	reconnectSend := func() { connect(owner, "new-grant-token") }
 	onRequest.Store(&reconnectSend)
 	expectCode(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_not_connected")
-	if chat.calls != 1 {
+	if chat.calls != 2 {
 		t.Fatal("sent after connection changed")
 	}
 	connect(owner, "owner-token")
