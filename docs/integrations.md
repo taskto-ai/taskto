@@ -1649,3 +1649,10 @@ The server checks the caller's connection and current access again after fetchin
 The message contains the file reference and the agent can read it using the owner's
 connection. In a shared conversation, other readers can see the reference and the agent's
 reply under the conversation's existing access rules.
+
+The Files pane creates a new conversation and sends the file reference in separate
+requests. If you leave the workspace after creation, the empty conversation can
+still appear in your conversation list.
+
+Before rolling back to a version without the Files pane, remove Files tabs from
+saved desk layouts. Those versions reject saved layouts containing the Files route.

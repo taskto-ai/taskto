@@ -54,18 +54,21 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([{ id: 'root', name: t('files.root') }])
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState('')
+  const [page, setPage] = useState<{ token: string } | null>(null)
+  const [loadingPage, setLoadingPage] = useState(false)
   const [list, setList] = useState<FileList | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<FileItem | null>(null)
   const [connecting, setConnecting] = useState(false)
+  const [connectError, setConnectError] = useState<unknown>(null)
   const mounted = useMounted()
   const folder = folders[folders.length - 1].id
   useEffect(() => {
     const controller = new AbortController()
     setError(null)
     const params = new URLSearchParams(query ? { q: query } : { folder })
-    if (page) params.set('page', page)
+    if (page) params.set('page', page.token)
+    setLoadingPage(page !== null)
     void api<FileList>(`${base}${query ? '/search' : ''}?${params}`, { signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted)
@@ -74,15 +77,19 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(e)
       })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPage(false)
+      })
     return () => controller.abort()
   }, [base, folder, query, page])
   const reset = () => {
-    setPage('')
+    setPage(null)
     setList(null)
     setSelected(null)
   }
   const connect = async () => {
     setConnecting(true)
+    setConnectError(null)
     const step = steps(mounted)
     try {
       const result = await api<IntegrationConnectStart>(`${ws(workspace)}/integrations/${integration}/connect`, {
@@ -91,7 +98,7 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
       if (step.ok()) window.location.assign(result.url)
     } catch (e) {
       if (step.ok()) {
-        setError(e)
+        setConnectError(e)
         setConnecting(false)
       }
     }
@@ -107,6 +114,7 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
         }
       >
         {t('files.connectHelp')}
+        {connectError !== null && <Notice tone="danger">{errorText(connectError)}</Notice>}
       </EmptyState>
     )
   return (
@@ -135,6 +143,7 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
             key={part.id}
             variant="ghost"
             onClick={() => {
+              if (!query && i === folders.length - 1) return
               reset()
               setQuery('')
               setInput('')
@@ -169,7 +178,11 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
           ))}
         </Rows>
       )}
-      {list?.next && <Button onClick={() => setPage(list.next)}>{t('files.more')}</Button>}
+      {list?.next && (
+        <Button onClick={() => setPage({ token: list.next })} loading={loadingPage}>
+          {t('files.more')}
+        </Button>
+      )}
       {selected && (
         <Preview key={selected.id} workspace={workspace} base={base} item={selected} close={() => setSelected(null)} />
       )}
@@ -189,6 +202,7 @@ function Preview({
   close: () => void
 }) {
   const t = useT()
+  const [sending, setSending] = useState(false)
   const [content, setContent] = useState<{ text?: string; url?: string; type: string } | null>(null)
   const [error, setError] = useState<unknown>(null)
   useEffect(() => {
@@ -220,7 +234,7 @@ function Preview({
     <section className="files-preview" aria-label={t('files.preview')}>
       <div className="files-preview-heading">
         <h2>{item.name}</h2>
-        <Button variant="ghost" onClick={close}>
+        <Button variant="ghost" onClick={close} disabled={sending}>
           {t('files.close')}
         </Button>
       </div>
@@ -233,18 +247,29 @@ function Preview({
           <img src={content.url} alt={item.name} />
         ))}
       {content && !content.url && content.text === undefined && <p>{t('files.unsupported')}</p>}
-      <SendFile workspace={workspace} base={base} item={item} />
+      <SendFile workspace={workspace} base={base} item={item} busy={sending} setBusy={setSending} />
     </section>
   )
 }
 
-function SendFile({ workspace, base, item }: { workspace: number; base: string; item: FileItem }) {
+function SendFile({
+  workspace,
+  base,
+  item,
+  busy,
+  setBusy,
+}: {
+  workspace: number
+  base: string
+  item: FileItem
+  busy: boolean
+  setBusy: (busy: boolean) => void
+}) {
   const t = useT()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [target, setTarget] = useState('new')
   const [request, setRequest] = useState(() => crypto.randomUUID())
   const [created, setCreated] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [sent, setSent] = useState(false)
   const mounted = useMounted()
@@ -289,10 +314,12 @@ function SendFile({ workspace, base, item }: { workspace: number; base: string; 
         <Select
           id="files-conversation"
           value={target}
+          disabled={busy}
           onChange={(e) => {
             setTarget(e.target.value)
             setRequest(crypto.randomUUID())
             setCreated(null)
+            setError(null)
             setSent(false)
           }}
         >

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
 import { FilesPage } from './FilesPage'
@@ -25,40 +25,60 @@ const item = (id: string, name: string, kind: string) => ({
   webURL: '',
 })
 
-test('offers a connection when the available source is not connected', async () => {
-  fakeFetch({
+test('keeps the connection button available after a failed connect request', async () => {
+  const calls = fakeFetch({
     ...sources,
     [`GET ${base}/files/7/items`]: { status: 404, body: { code: 'files_not_connected', error: 'not found' } },
+    [`POST ${base}/integrations/7/connect`]: { status: 503, body: { error: 'unavailable' } },
   })
   render(<FilesPage workspace={1} />)
-  expect(await screen.findByRole('button', { name: 'Connect Google Drive' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect Google Drive' }))
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
 })
 
 test('browses folders, pages and searches, and sends a reference with the same request ID on retry', async () => {
   let attempts = 0
+  let pageAttempts = 0
+  let sent!: (answer: { status: number; body: object }) => void
+  const pendingSend = new Promise<{ status: number; body: object }>((resolve) => {
+    sent = resolve
+  })
   const calls = fakeFetch({
     ...sources,
     [`GET ${base}/files/7/items?folder=root`]: { body: { items: [item('folder', 'Projects', 'folder')], next: '' } },
     [`GET ${base}/files/7/items?folder=folder`]: { body: { items: [item('a', 'Plan', 'doc')], next: 'next' } },
-    [`GET ${base}/files/7/items?folder=folder&page=next`]: { body: { items: [item('b', 'Notes', 'doc')], next: '' } },
+    [`GET ${base}/files/7/items?folder=folder&page=next`]: () =>
+      ++pageAttempts === 1
+        ? { status: 503, body: { error: 'page unavailable' } }
+        : { body: { items: [item('b', 'Notes', 'doc')], next: '' } },
     [`GET ${base}/files/7/items/search?q=plan`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
     [`GET ${base}/files/7/items/a/content`]: { body: {} },
     [`GET ${base}/conversations`]: {
       body: {
         conversations: [
           { id: 9, title: 'Work', role: 'owner' },
+          { id: 11, title: 'Personal', role: 'owner' },
           { id: 10, title: 'Shared with me', role: 'viewer' },
         ],
       },
     },
     [`POST ${base}/files/7/items/a/send`]: () =>
-      ++attempts === 1 ? { status: 503, body: { error: 'unavailable' } } : { status: 202, body: {} },
+      ++attempts === 1 ? { status: 503, body: { error: 'unavailable' } } : pendingSend,
   })
   render(<FilesPage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Projects' }))
+  const projects = await screen.findByRole('button', { name: 'Projects' })
+  fireEvent.click(screen.getByRole('button', { name: 'My Drive' }))
+  expect(screen.getByRole('button', { name: 'Projects' })).toBe(projects)
+  fireEvent.click(projects)
   expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+  await screen.findByRole('alert')
+  expect(screen.getByRole('button', { name: 'Plan' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
   expect(await screen.findByRole('button', { name: 'Notes' })).toBeTruthy()
+  expect(pageAttempts).toBe(2)
   fireEvent.change(screen.getByLabelText('Search files'), { target: { value: 'plan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search files' }))
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/search?q=plan'))).toBe(true))
@@ -69,6 +89,10 @@ test('browses folders, pages and searches, and sends a reference with the same r
   fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }))
   await screen.findByRole('alert')
   fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }))
+  await waitFor(() => expect(attempts).toBe(2))
+  expect((screen.getByLabelText('Conversation') as HTMLSelectElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Close preview' }) as HTMLButtonElement).disabled).toBe(true)
+  await act(async () => sent({ status: 202, body: {} }))
   await screen.findByText('Sent to chat.')
   const sends = calls.filter((c) => c.path.endsWith('/send'))
   expect(sends).toHaveLength(2)
