@@ -1678,3 +1678,13 @@ plain-text part, it uses the first eligible HTML part as text and strips scripts
 and styles. Related MIME parts contribute body text only from their root.
 Additional inline text parts are discarded. Attachments are counted and their
 contents are discarded.
+
+### IMAP connection check
+
+The `email_imap` messages provider accepts a DNS host, port 993, a login, a folder
+(defaulting to `INBOX`) and an app password. Email has no single provider host, so this
+is the one provider whose host an admin supplies. The integration egress policy still
+rejects private, loopback and metadata addresses unless the operator chooses `any`.
+The admin check connects over verified TLS, logs in and examines the folder read-only;
+it does not change the mailbox. Microsoft 365 requires OAuth and cannot use an app
+password with this provider. Polling and delivery are not yet available.

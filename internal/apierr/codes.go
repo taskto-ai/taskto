@@ -444,6 +444,8 @@ const (
 	CodeAppDataSourceSlotUnknown      Code = "app_data_source_slot_unknown"
 	CodeAppDataSourceContractChanged  Code = "app_data_source_contract_changed"
 
+	CodeIntegrationUnreachable         Code = "integration_unreachable"
+	CodeIntegrationFolderMissing       Code = "integration_folder_missing"
 	CodeIntegrationUnavailable         Code = "integration_unavailable"
 	CodeIntegrationAmountRefused       Code = "integration_amount_refused"
 	CodeIntegrationAmountAboveMax      Code = "integration_amount_above_max"

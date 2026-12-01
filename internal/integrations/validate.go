@@ -93,6 +93,7 @@ func newDraft(req createRequest) (draft, error) {
 	if settings == nil {
 		settings = map[string]string{}
 	}
+	settings = normalizeSettings(p, settings)
 	if err := checkSettings(p, settings); err != nil {
 		return draft{}, err
 	}

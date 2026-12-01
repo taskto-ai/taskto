@@ -470,7 +470,7 @@ const FieldProviderSecret = "provider_secret"
 
 func changedField(secret string) string {
 	switch secret {
-	case SecretAPIKey, SecretWebhookSecret, SecretClientSecret:
+	case SecretAPIKey, SecretWebhookSecret, SecretClientSecret, "password":
 		return secret
 	}
 	return FieldProviderSecret
@@ -523,6 +523,7 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			changed["display_name"] = name != old.DisplayName
 		}
 		if c.settings != nil {
+			c.settings = normalizeSettings(p, c.settings)
 			if err := checkSettings(p, c.settings); err != nil {
 				return err
 			}
@@ -610,7 +611,7 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			}
 		}
 		for name, value := range c.secrets {
-			if changedField(name) != FieldProviderSecret {
+			if changedField(name) != FieldProviderSecret && name != "password" {
 				continue
 			}
 			if err := s.seal(ctx, tx, ref, name, value, nil); err != nil {

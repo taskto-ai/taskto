@@ -34,6 +34,7 @@ type ChatSender interface {
 }
 
 type Service struct {
+	imapCheck       func(context.Context, string, string, string, string, string) imapCheckResult
 	chat            ChatSender
 	store           *Store
 	spaces          *access.Checker
@@ -442,6 +443,17 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, workspace int64, rec re
 			return CheckResult{Code: apierr.CodeIntegrationSecretUnreadable, Params: apierr.Params{"secret": bad.secret}}, nil
 		}
 		return CheckResult{}, err
+	}
+	if rec.Provider == "email_imap" {
+		check := s.imapCheck
+		if check == nil {
+			check = (&imapCheckClient{dialer: egress.Dialer{Policy: s.egress}}).check
+		}
+		result := check(ctx, rec.Settings["host"], rec.Settings["port"], rec.Settings["username"], creds.Extra["password"].Reveal(), rec.Settings["folder"])
+		if result == imapCheckOK {
+			return CheckResult{OK: true, Remote: true}, nil
+		}
+		return CheckResult{Remote: true, Code: apierr.Code(result)}, nil
 	}
 	current, previous, err := s.store.sharedWebhookSecrets(ctx, tx, rec.ID, creds)
 	if err != nil {
