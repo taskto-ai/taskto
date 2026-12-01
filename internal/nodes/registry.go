@@ -29,6 +29,9 @@ type Reservation struct {
 	deadline time.Time
 	conn     io.Closer
 	done     chan struct{}
+	closing  bool
+	revoked  bool
+	closeErr error
 }
 
 func NewRegistry() *Registry {
@@ -47,22 +50,28 @@ func (r *Registry) Reserve(node int64, replace *Reservation) (*Reservation, stri
 		return nil, "", ErrRefused
 	}
 	old := r.entries[node]
-	if old != replace || (old == nil && len(r.entries) >= maxTunnelReservations) {
+	if old != replace || (old != nil && old.closing) || (old == nil && len(r.entries) >= maxTunnelReservations) {
 		r.mu.Unlock()
 		return nil, "", ErrTunnelBusy
 	}
-	entry := &Reservation{registry: r, node: node, ticket: sha256.Sum256([]byte(ticket)), deadline: time.Now().Add(r.lifetime), done: make(chan struct{})}
-	r.entries[node] = entry
-	var conn io.Closer
-	if old != nil {
-		conn = old.endLocked()
+	entry := &Reservation{registry: r, node: node, ticket: sha256.Sum256([]byte(ticket)), done: make(chan struct{})}
+	if old == nil {
+		r.installLocked(entry)
+		r.mu.Unlock()
+	} else {
+		old.closing = true
+		r.mu.Unlock()
+		if err := old.end(entry); err != nil {
+			return nil, "", err
+		}
 	}
-	r.mu.Unlock()
-	if conn != nil {
-		_ = conn.Close()
-	}
-	go entry.expire()
 	return entry, ticket, nil
+}
+
+func (r *Registry) installLocked(entry *Reservation) {
+	entry.deadline = time.Now().Add(r.lifetime)
+	r.entries[entry.node] = entry
+	go entry.expire()
 }
 
 func (r *Registry) Current(node int64) *Reservation {
@@ -79,7 +88,7 @@ func (r *Registry) Match(node int64, ticket string) *Reservation {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry := r.entries[node]
-	if entry == nil || entry.ticket != hash || !time.Now().Before(entry.deadline) || entry.conn != nil {
+	if r.closed || entry == nil || entry.closing || entry.ticket != hash || !time.Now().Before(entry.deadline) || entry.conn != nil {
 		return nil
 	}
 	return entry
@@ -92,7 +101,7 @@ func (e *Reservation) Join(conn io.Closer) bool {
 	r := e.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.entries[e.node] != e || e.conn != nil || !time.Now().Before(e.deadline) {
+	if r.closed || r.entries[e.node] != e || e.closing || e.conn != nil || !time.Now().Before(e.deadline) {
 		return false
 	}
 	e.conn = conn
@@ -106,47 +115,73 @@ func (e *Reservation) expire() {
 	case <-timer.C:
 		r := e.registry
 		r.mu.Lock()
-		if r.entries[e.node] == e && e.conn == nil {
+		if r.entries[e.node] == e && !e.closing && e.conn == nil {
 			delete(r.entries, e.node)
-			e.endLocked()
+			close(e.done)
 		}
 		r.mu.Unlock()
 	case <-e.done:
 	}
 }
 
-func (e *Reservation) endLocked() io.Closer {
+// end keeps the old slot unavailable until transport shutdown is complete.
+func (e *Reservation) end(replacement *Reservation) error {
+	var err error
+	if e.conn != nil {
+		err = e.conn.Close()
+	}
+	r := e.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e.closeErr = err
 	close(e.done)
-	return e.conn
+	if err != nil {
+		// A failed close does not prove the transport is gone.
+		return err
+	}
+	delete(r.entries, e.node)
+	if replacement != nil {
+		if r.closed || e.revoked {
+			return ErrRefused
+		}
+		r.installLocked(replacement)
+	}
+	return nil
 }
 
-func (e *Reservation) Close() {
+func (e *Reservation) Close() error {
 	r := e.registry
 	r.mu.Lock()
 	if r.entries[e.node] != e {
 		r.mu.Unlock()
-		return
+		return nil
 	}
-	delete(r.entries, e.node)
-	conn := e.endLocked()
+	e.revoked = true
+	if e.closing {
+		r.mu.Unlock()
+		<-e.done
+		return e.closeErr
+	}
+	e.closing = true
 	r.mu.Unlock()
-	if conn != nil {
-		_ = conn.Close()
-	}
+	return e.end(nil)
 }
 
-func (r *Registry) Close() {
+func (r *Registry) Close() error {
 	r.mu.Lock()
 	r.closed = true
-	var conns []io.Closer
-	for node, entry := range r.entries {
-		delete(r.entries, node)
-		if conn := entry.endLocked(); conn != nil {
-			conns = append(conns, conn)
-		}
+	entries := make([]*Reservation, 0, len(r.entries))
+	for _, entry := range r.entries {
+		entries = append(entries, entry)
 	}
 	r.mu.Unlock()
-	for _, conn := range conns {
-		_ = conn.Close()
+	errs := make(chan error, len(entries))
+	for _, entry := range entries {
+		go func() { errs <- entry.Close() }()
 	}
+	var err error
+	for range entries {
+		err = errors.Join(err, <-errs)
+	}
+	return err
 }
