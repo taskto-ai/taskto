@@ -190,8 +190,6 @@ func (s *Service) pauseRoutine(ctx context.Context, c *call, args json.RawMessag
 	}{changeOf(r, routines.Patch{})}, nil
 }
 
-// routineNotify ties the request to the conversation's immutable origin, including while Start
-// has returned a conversation but the scheduler has yet to attach it to the run.
 func (s *Service) routineNotify(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
 		Message *string `json:"message"`
