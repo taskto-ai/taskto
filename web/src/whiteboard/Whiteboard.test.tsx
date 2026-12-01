@@ -151,7 +151,7 @@ it('publishes the cursor for the view it is moving to', async () => {
   expect(last).toEqual({ x: 100, y: 100 })
 })
 
-it('keeps a zoom made during a drag', async () => {
+it('keeps a zoom made during a drag, wherever the wheel sits', async () => {
   const { board, send, land } = mount()
   send(board, 'ready')
   await land()
@@ -160,9 +160,9 @@ it('keeps a zoom made during a drag', async () => {
   const world = () => svg.querySelector('g')?.getAttribute('transform')
   fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
   fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
-  fireEvent.wheel(stage, { deltaY: -100, clientX: 0, clientY: 0 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 11, clientY: 11 })
-  expect(world()).toBe('translate(44 0) scale(1.1)')
+  fireEvent.wheel(stage, { deltaY: -100, clientX: 44, clientY: 22 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 141, clientY: 101 })
+  expect(world()).toBe('translate(39.6 -2.2) scale(1.1)')
 })
 
 it('stops the drag when the pointer is cancelled', async () => {

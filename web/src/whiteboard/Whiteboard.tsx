@@ -34,7 +34,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
   const viewRef = useRef(view)
   viewRef.current = view
   const stage = useRef<HTMLDivElement>(null)
-  const pan = useRef<{ id: number; x: number; y: number; from: View } | null>(null)
+  const pan = useRef<{ id: number; x: number; y: number; last: { x: number; y: number }; from: View } | null>(null)
   const waiting = board.status === 'connecting' || board.status === 'retrying'
   useLoadingStatus(waiting)
 
@@ -51,7 +51,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
       const next = { x: px / v.scale + v.x - px / scale, y: py / v.scale + v.y - py / scale, scale }
       setView(next)
       const p = pan.current
-      if (p) pan.current = { ...p, x: e.clientX, y: e.clientY, from: next }
+      if (p) pan.current = { ...p, x: p.last.x, y: p.last.y, from: next }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -67,7 +67,13 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: viewRef.current }
+    pan.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      last: { x: e.clientX, y: e.clientY },
+      from: viewRef.current,
+    }
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -85,6 +91,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
     const at = boardAt(next, e.clientX, e.clientY)
     sendCursor(at.x, at.y)
     setView(next)
+    pan.current = { ...p, last: { x: e.clientX, y: e.clientY } }
   }
 
   const endPan = (e: ReactPointerEvent<HTMLDivElement>) => {
