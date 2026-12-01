@@ -35,7 +35,7 @@ type Block =
 
 type Align = 'left' | 'center' | 'right' | undefined
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/
+const FENCE = /^ {0,3}(`{3,})([^`]*)$|^ {0,3}(~{3,})(.*)$/
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const QUOTE = /^ {0,3}> ?/
@@ -91,12 +91,14 @@ function blocks(lines: string[], depth: number): Block[] {
     }
     const fence = FENCE.exec(line)
     if (fence) {
-      const close = new RegExp(`^ {0,3}${fence[1][0]}{${fence[1].length},}[ \\t]*$`)
+      const run = fence[1] ?? fence[3]
+      const info = (fence[2] ?? fence[4]).trim().split(/\s/)[0]
+      const close = new RegExp(`^ {0,3}${run[0]}{${run.length},}[ \\t]*$`)
       const body: string[] = []
       i++
       while (i < lines.length && !close.test(lines[i])) body.push(lines[i++])
       i++
-      out.push({ kind: 'code', text: body.join('\n'), lang: fence[2] || undefined })
+      out.push({ kind: 'code', text: body.join('\n'), lang: info || undefined })
       continue
     }
     const heading = HEADING.exec(line)
@@ -155,6 +157,15 @@ function blocks(lines: string[], depth: number): Block[] {
       out.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items })
       continue
     }
+    if (/^(?: {4}|\t)/.test(line)) {
+      const body: string[] = []
+      while (i < lines.length && (blank(lines[i]) || /^(?: {4}|\t)/.test(lines[i]))) {
+        body.push(lines[i++].replace(/^(?: {4}|\t)/, ''))
+      }
+      while (body.length && blank(body[body.length - 1])) body.pop()
+      out.push({ kind: 'code', text: body.join('\n') })
+      continue
+    }
     if (tableAt(lines, i)) {
       const head = splitRow(line)
       const align = splitRow(lines[i + 1]).map((c): Align => {
@@ -164,7 +175,7 @@ function blocks(lines: string[], depth: number): Block[] {
       })
       const rows: string[][] = []
       i += 2
-      while (i < lines.length && !blank(lines[i]) && lines[i].includes('|')) {
+      while (i < lines.length && !blank(lines[i]) && lines[i].includes('|') && !startsBlock(lines[i])) {
         if (rows.length < MAX_TABLE_ROWS) rows.push(splitRow(lines[i]))
         i++
       }
@@ -213,7 +224,7 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
     }
     if (c === '`') {
       const run = /^`+/.exec(rest)?.[0] ?? '`'
-      const end = text.indexOf(run, i + run.length)
+      const end = exactBackticks(text, i + run.length, run.length)
       if (end > 0) {
         push(<InlineCode key={out.length}>{text.slice(i + run.length, end).replace(/\n/g, ' ')}</InlineCode>)
         i = end + run.length
@@ -300,6 +311,21 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
   return out
 }
 
+function exactBackticks(text: string, from: number, size: number): number {
+  let i = from
+  while (i < text.length) {
+    if (text[i] !== '`') {
+      i++
+      continue
+    }
+    let end = i
+    while (text[end] === '`') end++
+    if (end - i === size) return i
+    i = end
+  }
+  return -1
+}
+
 const MAX_EMPHASIS = 1000
 
 function closing(text: string, from: number, delim: string): number {
@@ -316,7 +342,7 @@ function closing(text: string, from: number, delim: string): number {
     }
     if (text[j] === '`') {
       const run = /^`+/.exec(text.slice(j, stop))?.[0] ?? '`'
-      const end = text.indexOf(run, j + run.length)
+      const end = exactBackticks(text, j + run.length, run.length)
       j = end > 0 && end < stop ? end + run.length : j + run.length
       continue
     }

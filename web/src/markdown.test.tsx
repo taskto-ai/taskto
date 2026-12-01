@@ -399,3 +399,20 @@ test('a task item keeps its line breaks in a reply, as an ordinary list item doe
   const doc = render(<Markdown text={['- [ ] First line', '  Second line'].join('\n')} />)
   expect(doc.container.querySelector('li.tt-task-item br')).toBeNull()
 })
+
+test.each([
+  ['```bad`info\n@[One](user:1)', ['1']],
+  ['~~~info`ok\n@[One](user:1)\n~~~\n@[Two](user:2)', ['2']],
+  ['a | b\n--|--\n``` | code\n@[One](user:1)\n```\n@[Two](user:2)', ['2']],
+  ['    @[One](user:1)\n\ntext\n    @[Two](user:2)', ['2']],
+  ['`code `` @[One](user:1) ` @[Two](user:2)', ['2']],
+])('renders the same visible mentions for %s', (text, ids) => {
+  const names = new Map([
+    ['1', 'One'],
+    ['2', 'Two'],
+  ])
+  const { container } = render(<Markdown text={text} mentions={{ names, unknown: 'Unknown' }} />)
+  expect([...container.querySelectorAll('.tt-mention')].map((node) => node.textContent)).toEqual(
+    ids.map((id) => `@${names.get(id)}`),
+  )
+})
