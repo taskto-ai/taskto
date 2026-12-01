@@ -892,3 +892,167 @@ func TestASnapshotSaveFinishedAfterAReplacementAndANewBatchLeavesTheNewBoardAlon
 		t.Fatalf("the external document did not win: %+v", got.Shapes)
 	}
 }
+
+func TestABatchWithBytesAfterItsJSONIsRefused(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	post := func(body string) int {
+		w.t.Helper()
+		req := httptest.NewRequest(http.MethodPost, w.route(w.team, path, "/ops"), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		sameOrigin(w.bob.cookie)(req)
+		rec := httptest.NewRecorder()
+		w.h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	batch := `{"ops":[{"op":"delete","id":"zz"}]}`
+	if code := post(batch + ` x`); code != http.StatusBadRequest {
+		t.Errorf("a batch with trailing data = %d, want 400", code)
+	}
+	if code := post(batch + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a batch over the cap in trailing whitespace = %d, want 413", code)
+	}
+	if code := post(strings.Repeat(" ", 48<<10+1)); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a body over the cap that is only whitespace = %d, want 413", code)
+	}
+	if code := post(batch + " "); code != http.StatusOK {
+		t.Errorf("a batch with trailing whitespace = %d, want 200", code)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 1 {
+		t.Fatalf("%d ops are logged, want the accepted batch alone", got)
+	}
+}
+
+func TestAnUpdateIsCheckedEvenForAShapeThatIsNotThere(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	stream := w.watch(w.alice.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	for name, set := range map[string]map[string]any{
+		"a null property":      {"x": nil},
+		"a string on a number": {"x": "far"},
+		"an unknown property":  {"nope": 1},
+	} {
+		for _, id := range []string{"ghost", "a"} {
+			code, body := w.ops(w.bob.cookie, w.team, path, map[string]any{"op": "update", "id": id, "set": set})
+			if code != http.StatusBadRequest || body["code"] != "whiteboard_invalid" {
+				t.Errorf("%s on %s = %d %v", name, id, code, body)
+			}
+		}
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 1 {
+		t.Fatalf("%d ops are logged, want the add alone", got)
+	}
+	w.draw(w.bob.cookie, w.team, path, "fine")
+	if _, data := stream.nextOps(); data["seq"] != float64(1) {
+		t.Fatalf("the add was not announced: %v", data)
+	}
+	if _, data := stream.nextOps(); data["seq"] != float64(2) {
+		t.Fatalf("the stream's next event is %v: the refused updates must not be announced", data)
+	}
+}
+
+func TestASaveThatDiesAfterItsCommitIsFinishedByTheNextSave(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a", "b")
+	w.exec(`CREATE TRIGGER the_row_was_not_finished AFTER UPDATE ON whiteboards
+		WHEN OLD.pending_version <> '' BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	w.save()
+	w.exec(`DROP TRIGGER the_row_was_not_finished`)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 2 {
+		t.Fatalf("the commit the row never saw was not made: %+v", got.Shapes)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 2 {
+		t.Fatalf("%d ops are still logged", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 1 {
+		t.Fatalf("%d boards have a snapshot marked in flight", got)
+	}
+	w.save()
+	if _, snap := w.snapshot(w.bob.cookie, w.team, path); snap["seq"] != float64(2) || shapeIDs(snap) != "a,b" || snap["discarded"] != float64(0) {
+		t.Fatalf("the board after the recovery reads %v", snap)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged after the recovery", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 0 {
+		t.Fatal("the recovery left a snapshot marked in flight")
+	}
+	if w.saves() != 0 {
+		t.Fatalf("%d saves are still scheduled", w.saves())
+	}
+}
+
+func TestASaveThatDiesAfterItsCommitIsFinishedAfterARestart(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a", "b")
+	w.exec(`CREATE TRIGGER the_row_was_not_finished AFTER UPDATE ON whiteboards
+		WHEN OLD.pending_version <> '' BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	w.save()
+	w.exec(`DROP TRIGGER the_row_was_not_finished`)
+	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
+	sp, err := w.checker.Check(context.Background(), w.bob.id, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := restarted.Snapshot(context.Background(), sp, path)
+	if err != nil || len(snap.Shapes) != 2 || snap.Seq != 2 || snap.Discarded != 0 {
+		t.Fatalf("the restarted board reads %+v, %v: its own commit must be recovered", snap, err)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged after the restart", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 0 {
+		t.Fatal("the restart left a snapshot marked in flight")
+	}
+	restarted.Close(context.Background())
+	code, history := w.browser(w.bob.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/spaces/%d/history/%s", w.one, w.team, path), nil)
+	commits, _ := history["commits"].([]any)
+	if code != http.StatusOK || len(commits) != 2 {
+		t.Fatalf("history = %d %v: want the creation and the one snapshot, not another", code, history)
+	}
+}
+
+func TestABoardThatComesBackWithAnUnsavedLogSavesItWithoutANewEdit(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	var mu sync.Mutex
+	var due []func()
+	recovered := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{After: func(_ time.Duration, f func()) func() {
+		mu.Lock()
+		defer mu.Unlock()
+		due = append(due, f)
+		return func() {}
+	}})
+	sp, err := w.checker.Check(context.Background(), w.bob.id, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := recovered.Snapshot(context.Background(), sp, path)
+	if err != nil || len(snap.Shapes) != 1 {
+		t.Fatalf("the recovered board reads %+v, %v: its log must be replayed", snap, err)
+	}
+	mu.Lock()
+	fires := append([]func(){}, due...)
+	mu.Unlock()
+	if len(fires) != 1 {
+		t.Fatalf("the recovered board scheduled %d saves, want 1", len(fires))
+	}
+	for _, f := range fires {
+		f()
+	}
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 1 {
+		t.Fatalf("the recovered log was not saved: %+v", got.Shapes)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged", got)
+	}
+}

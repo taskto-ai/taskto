@@ -2330,7 +2330,9 @@ unsaved changes are gone.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/ops`
 
-Write access (`403` for a viewer). `{"ops":[…]}`, 1 to 100 operations in at most 48 KiB; replies
+Write access (`403` for a viewer). `{"ops":[…]}`, 1 to 100 operations in at most 48 KiB, and
+nothing after the object (`400 invalid_json` for trailing data, `413 request_too_large` for a body
+over the cap); replies
 `{"seq":N}`. The batch is all or nothing: if any operation is refused (`400 whiteboard_invalid`,
 `413 whiteboard_limit`) nothing is applied, kept or announced; a batch whose announcement would
 be over the live hub's 64 KiB once encoded (text full of characters JSON escapes) is refused whole

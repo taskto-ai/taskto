@@ -72,13 +72,13 @@ func TestLastWriterWinsPerProperty(t *testing.T) {
 }
 
 func TestUpdatingPointsNeverChangesTheShapeItCameFrom(t *testing.T) {
-	first := Shape{ID: "d", Type: "draw", Color: "blue", Points: [][2]float64{{1, 1}, {2, 2}, {3, 3}}}
+	first := Shape{ID: "d", Type: "draw", Color: "blue", Points: []Point{{1, 1}, {2, 2}, {3, 3}}}
 	base := Board{Version: Version, Shapes: []Shape{first}}
 	next, err := Apply(base, ops(t, `[{"op":"update","id":"d","set":{"points":[[9,9]]}}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(base.Shapes[0].Points, [][2]float64{{1, 1}, {2, 2}, {3, 3}}) || len(next.Shapes[0].Points) != 1 {
+	if !reflect.DeepEqual(base.Shapes[0].Points, []Point{{1, 1}, {2, 2}, {3, 3}}) || len(next.Shapes[0].Points) != 1 {
 		t.Fatalf("base %v next %v", base.Shapes[0].Points, next.Shapes[0].Points)
 	}
 }
@@ -98,21 +98,25 @@ func TestRefusals(t *testing.T) {
 	base := Board{Version: Version, Shapes: []Shape{shape("a")}}
 	long := strings.Repeat("x", 5000)
 	for name, raw := range map[string]string{
-		"an unknown operation":      `[{"op":"explode","id":"a"}]`,
-		"an unknown type":           `[{"op":"add","shape":{"id":"b","type":"star","color":"blue"}}]`,
-		"a literal colour":          `[{"op":"add","shape":{"id":"b","type":"rect","color":"#ff0000"}}]`,
-		"an id with a slash":        `[{"op":"add","shape":{"id":"a/b","type":"rect","color":"blue"}}]`,
-		"points on a rectangle":     `[{"op":"add","shape":{"id":"b","type":"rect","color":"blue","points":[[1,1]]}}]`,
-		"a negative size":           `[{"op":"add","shape":{"id":"b","type":"rect","color":"blue","w":-1}}]`,
-		"a coordinate out of range": `[{"op":"add","shape":{"id":"b","type":"rect","color":"blue","x":1e9}}]`,
-		"an id changed":             `[{"op":"update","id":"a","set":{"id":"z"}}]`,
-		"a type changed":            `[{"op":"update","id":"a","set":{"type":"ellipse"}}]`,
-		"a value of the wrong kind": `[{"op":"update","id":"a","set":{"x":"far"}}]`,
-		"an empty update":           `[{"op":"update","id":"a","set":{}}]`,
-		"an add with an id beside":  `[{"op":"add","id":"a","shape":{"id":"b","type":"rect","color":"blue"}}]`,
-		"an order to nowhere":       `[{"op":"order","id":"a","to":"middle"}]`,
-		"no operations":             `[]`,
-		"too much text in a shape":  fmt.Sprintf(`[{"op":"add","shape":{"id":"b","type":"text","color":"blue","text":%q}}]`, strings.Repeat("x", MaxText+1)),
+		"an unknown operation":                               `[{"op":"explode","id":"a"}]`,
+		"an unknown type":                                    `[{"op":"add","shape":{"id":"b","type":"star","color":"blue"}}]`,
+		"a literal colour":                                   `[{"op":"add","shape":{"id":"b","type":"rect","color":"#ff0000"}}]`,
+		"an id with a slash":                                 `[{"op":"add","shape":{"id":"a/b","type":"rect","color":"blue"}}]`,
+		"points on a rectangle":                              `[{"op":"add","shape":{"id":"b","type":"rect","color":"blue","points":[[1,1]]}}]`,
+		"a negative size":                                    `[{"op":"add","shape":{"id":"b","type":"rect","color":"blue","w":-1}}]`,
+		"a coordinate out of range":                          `[{"op":"add","shape":{"id":"b","type":"rect","color":"blue","x":1e9}}]`,
+		"an id changed":                                      `[{"op":"update","id":"a","set":{"id":"z"}}]`,
+		"a type changed":                                     `[{"op":"update","id":"a","set":{"type":"ellipse"}}]`,
+		"a value of the wrong kind":                          `[{"op":"update","id":"a","set":{"x":"far"}}]`,
+		"an empty update":                                    `[{"op":"update","id":"a","set":{}}]`,
+		"an update of a missing id with a bad property":      `[{"op":"update","id":"zz","set":{"x":"far"}}]`,
+		"an update of a missing id with an unknown property": `[{"op":"update","id":"zz","set":{"nope":1}}]`,
+		"a null property":                                    `[{"op":"update","id":"a","set":{"x":null}}]`,
+		"a null property on a missing id":                    `[{"op":"update","id":"zz","set":{"text":null}}]`,
+		"an add with an id beside":                           `[{"op":"add","id":"a","shape":{"id":"b","type":"rect","color":"blue"}}]`,
+		"an order to nowhere":                                `[{"op":"order","id":"a","to":"middle"}]`,
+		"no operations":                                      `[]`,
+		"too much text in a shape":                           fmt.Sprintf(`[{"op":"add","shape":{"id":"b","type":"text","color":"blue","text":%q}}]`, strings.Repeat("x", MaxText+1)),
 	} {
 		if _, err := Apply(base, ops(t, raw)); err == nil {
 			t.Errorf("%s was accepted", name)
@@ -141,9 +145,9 @@ func TestLimits(t *testing.T) {
 	if _, err := Apply(text, ops(t, `[{"op":"add","shape":{"id":"tip","type":"text","color":"blue","text":"x"}}]`)); err == nil {
 		t.Error("text beyond 64 KiB in total was accepted")
 	}
-	pts := make([][2]float64, 2000)
+	pts := make([]Point, 2000)
 	for i := range pts {
-		pts[i] = [2]float64{123456.789012, 654321.987654}
+		pts[i] = Point{123456.789012, 654321.987654}
 	}
 	drawing := func(i int) Shape {
 		return Shape{ID: fmt.Sprint("d", i), Type: "draw", Color: "blue", Points: pts}
@@ -205,5 +209,63 @@ func TestIsPath(t *testing.T) {
 		if IsPath(name) != want {
 			t.Errorf("IsPath(%q) = %v", name, !want)
 		}
+	}
+}
+
+func TestPointsAreExactlyTwoNumbersWhereverTheyArrive(t *testing.T) {
+	for name, raw := range map[string]string{
+		"a point of one number":    `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[3]]}]}`,
+		"a point of three numbers": `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[4,5,6]]}]}`,
+		"a point of two strings":   `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[["x","y"]]}]}`,
+		"a point that is null":     `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[null]}]}`,
+		"a point that is a number": `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[3]}]}`,
+		"a number out of range":    `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[1e400,1]]}]}`,
+	} {
+		if _, err := Parse([]byte(raw)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	base := Board{Version: Version, Shapes: []Shape{{ID: "d", Type: "draw", Color: "blue", Points: []Point{{1, 2}, {3, 4}}}}}
+	for name, raw := range map[string]string{
+		"a set with a point of one":   `[{"op":"update","id":"d","set":{"points":[[3]]}}]`,
+		"a set with a point of three": `[{"op":"update","id":"d","set":{"points":[[4,5,6]]}}]`,
+		"a set with a null point":     `[{"op":"update","id":"d","set":{"points":[null]}}]`,
+		"a set with a string point":   `[{"op":"update","id":"d","set":{"points":[["x","y"]]}}]`,
+	} {
+		var batch []Op
+		if err := json.Unmarshal([]byte(raw), &batch); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := Apply(base, batch); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestABoardIsMeasuredAsItIsKeptNotAsItWasWritten(t *testing.T) {
+	drawn := func(points int, number string) string {
+		var doc strings.Builder
+		doc.WriteString(`{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[`)
+		for range points {
+			doc.WriteString(`[` + number + `,` + number + `],`)
+		}
+		doc.WriteString(`[1,1]]}]}`)
+		return doc.String()
+	}
+	short := drawn(74000, "1e+06")
+	if len(short) >= MaxFileBytes {
+		t.Fatalf("the test board is %d bytes as written", len(short))
+	}
+	if _, err := Parse([]byte(short)); err == nil {
+		t.Error("a board that grows past the limit when it is kept again was accepted")
+	} else if refusal := (*apierr.Error)(nil); !errors.As(err, &refusal) || refusal.Code != apierr.CodeWhiteboardLimit {
+		t.Errorf("the refusal is %v, want %s", err, apierr.CodeWhiteboardLimit)
+	}
+	long := drawn(57000, "1000000")
+	if len(long) >= MaxFileBytes {
+		t.Fatalf("the control board is %d bytes as written", len(long))
+	}
+	if b, err := Parse([]byte(long)); err != nil || len(b.Shapes) != 1 || len(b.Shapes[0].Points) != 57001 {
+		t.Fatalf("a board that fits as it is kept again was refused: %v %v", b, err)
 	}
 }

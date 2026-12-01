@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -87,6 +88,12 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	err := dec.Decode(&req)
+	if err == nil {
+		_, err = dec.Token()
+		if errors.Is(err, io.EOF) {
+			err = nil
+		}
+	}
 	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
 		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeRequestTooLarge,
 			fmt.Sprintf("the request body is over %d bytes", maxBody), apierr.Params{"max": maxBody})

@@ -13,13 +13,15 @@ A file whose name ends `.whiteboard.json` (any case), in any folder of a space:
 {"version":1,"shapes":[{"id":"a1","type":"sticky","x":10,"y":20,"w":120,"h":80,"rotation":0,"text":"Ship it","color":"amber"}]}
 ```
 
-- `type` is `sticky`, `rect`, `ellipse`, `arrow`, `text` or `draw`; `points` (pairs of numbers) only
-  on an `arrow` or a `draw`.
+- `type` is `sticky`, `rect`, `ellipse`, `arrow`, `text` or `draw`; `points` (each exactly two
+  numbers) only on an `arrow` or a `draw`.
 - `color` is one of the label colour roles (`amber`, `blue`, `green`, `pink`, `teal`, `violet`), never
   a literal, so every theme applies.
 - Shapes are listed back to front. `id` is 1 to 64 letters, digits, `-` or `_`; coordinates and sizes
   stay within one million in either direction; a size is never negative.
-- Limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. A file that breaks them is refused with
+- Limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file — measured as the file is kept again,
+  not as it was written (a number written `1e+06` is kept `1000000`), so a board near the limit cannot
+  slip in as fewer bytes and then refuse every edit. A file that breaks them is refused with
   `413 whiteboard_limit`, and one that has a field this version doesn't know, or is not a board, with
   `400 whiteboard_invalid`: `internal/knowledge` refuses to write either, and opening a file that became
   one some other way (a rename) says so.
@@ -31,7 +33,7 @@ A batch is 1 to 100 operations that are applied in order and either all take eff
 | Operation | Effect |
 |---|---|
 | `{"op":"add","shape":{…}}` | Appends a shape. An id that exists is left as it is, so a resent `add` does nothing twice; a batch as a whole is not idempotent (resending an `update` or an `order` applies it again, over what others did meanwhile, and takes a `seq` of its own). |
-| `{"op":"update","id":"…","set":{…}}` | Sets `x`, `y`, `w`, `h`, `rotation`, `text`, `color` or `points`; `id` and `type` never change. |
+| `{"op":"update","id":"…","set":{…}}` | Sets `x`, `y`, `w`, `h`, `rotation`, `text`, `color` or `points`, each a value of the property's own kind and never `null`; `id` and `type` never change. The properties are checked even when the shape is not there, so a batch that names a missing shape cannot log a change that would break the board when it comes back. |
 | `{"op":"delete","id":"…"}` | Removes the shape. |
 | `{"op":"order","id":"…","to":"front"\|"back"}` | Moves the shape to the end or the start of the list. |
 
@@ -53,12 +55,20 @@ harmless: the later position stays.
   still has the document version and the `seq` the save started from, in one transaction: if
   someone else replaced the document after the commit, the row now belongs to their version, and
   the batches accepted on it since stay in the log.
+- **A save that dies between its commit and its row is finished, not lost.** Before it commits, the
+  save notes in the row the version and `seq` of the snapshot it is about to make. A crash after the
+  commit is closed at the next load, which recognises its own document — the row's noted version —
+  and finishes the save, keeping the batches logged since; a retried save finds the document already
+  moved, reloads, and the same recovery does it. An external write still wins: a document that is
+  not the save's own clears the note and resets the board as below.
+- **A board that comes back with batches still in its log** schedules their save at once, without
+  waiting for a new edit.
 - **Access.** Every read checks read access to the space; a batch checks write access in the
   transaction that logs it, so a downgrade that commits first refuses it and one that commits
   after it doesn't undo it. A stream's access check is the space check plus the board still
   existing with a document.
-- **Not yet:** a snapshot when the last person leaves (only the timer and shutdown), a canvas
-  and search text.
+- **Not yet:** a snapshot when the last person leaves (only the timer, a recovered board's own save
+  and shutdown), a canvas and search text.
 
 ## When someone else changes the document
 
