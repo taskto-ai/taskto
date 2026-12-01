@@ -11,7 +11,7 @@ export function pushStrings(t: T): Record<string, string> {
     app_reminder: t('notifications.push.app_reminder'),
     app_schedule_failed: t('notifications.push.app_schedule_failed'),
     integration_event: t('notifications.push.integration_event'),
-    mailbox_credentials: t('notifications.push.mailbox_credentials'),
+    mailbox_login_refused: t('notifications.push.mailbox_login_refused'),
     conversation_mention: t('notifications.push.conversation_mention'),
     conversation_shared: t('notifications.push.conversation_shared'),
     changed: t('notifications.push.changed'),

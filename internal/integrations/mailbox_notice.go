@@ -55,7 +55,7 @@ func (s *Store) mailboxNotice(ctx context.Context, workspace, integration, revis
 			return err
 		}
 		for _, id := range admins {
-			if err = notifications.Add(ctx, tx, notifications.Notice{UserID: id, WorkspaceID: workspace, Kind: notifications.KindMailboxCredentials, Ref: notifications.Ref{Integration: integration}, DedupeKey: fmt.Sprintf("mailbox:%d", streak)}); err != nil {
+			if err = notifications.Add(ctx, tx, notifications.Notice{UserID: id, WorkspaceID: workspace, Kind: notifications.KindMailboxLoginRefused, Ref: notifications.Ref{Integration: integration}, DedupeKey: fmt.Sprintf("mailbox:%d", streak)}); err != nil {
 				return err
 			}
 		}

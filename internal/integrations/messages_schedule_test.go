@@ -106,7 +106,7 @@ func TestMailboxCredentialNoticeStreak(t *testing.T) {
 	}
 	count := func() int {
 		var n int
-		if err := e.db.QueryRow(`SELECT count(*) FROM notifications WHERE kind = 'mailbox_credentials'`).Scan(&n); err != nil {
+		if err := e.db.QueryRow(`SELECT count(*) FROM notifications WHERE kind = 'mailbox_login_refused'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -122,7 +122,7 @@ func TestMailboxCredentialNoticeStreak(t *testing.T) {
 		t.Fatal("refusal should notify once", count())
 	}
 	var others int
-	if err := e.db.QueryRow(`SELECT count(*) FROM notifications WHERE kind = 'mailbox_credentials' AND user_id IN (?, ?)`, member.id, disabled.id).Scan(&others); err != nil || others != 0 {
+	if err := e.db.QueryRow(`SELECT count(*) FROM notifications WHERE kind = 'mailbox_login_refused' AND user_id IN (?, ?)`, member.id, disabled.id).Scan(&others); err != nil || others != 0 {
 		t.Fatalf("ineligible recipients: %d %v", others, err)
 	}
 	state = map[int64]messagePollState{}
