@@ -1072,3 +1072,11 @@ until the owner answers.
     Settings through the server, which would put that browsing metadata on the server), and for how
     long? *Until answered, there is no durable record: only the in-memory counters of streams and
     bytes, in total and per port, which hold no host.*
+
+The Linux gate filesystem prerequisite is an inert child-side exec helper. It creates a private
+mount namespace, masks the supplied home directory with an empty tmpfs, and only then executes
+its target. It must run in a disposable, privileged gate child before dropping privileges; on any
+error that child must terminate. It must never run in the supervisor or node process. The future
+supervisor must select and verify all home paths that need masking, close inherited descriptors,
+perform the remaining isolation and privilege checks, and prove the gate account cannot read the
+person's files before enabling the gate. This helper alone does not establish those guarantees.
