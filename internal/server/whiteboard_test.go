@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1175,5 +1176,65 @@ func TestABoardThatComesBackWithAnUnsavedLogSavesItWithoutANewEdit(t *testing.T)
 	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
 		t.Fatalf("%d ops are still logged", got)
+	}
+}
+
+func TestABoardThatStillHasALogIsSavedAtStart(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	const quiet = "quiet.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a", "b")
+	w.create(w.bob.cookie, w.team, quiet)
+	if _, snap := w.snapshot(w.bob.cookie, w.team, quiet); shapeIDs(snap) != "" {
+		t.Fatalf("the quiet board opened as %v", snap)
+	}
+	var mu sync.Mutex
+	var saved []string
+	restarted := whiteboard.New(w.sqlDB, knowledge.New(w.dir, knowledge.Options{}), w.hub, w.checker, whiteboard.Options{AfterSnapshotPut: func(p string) {
+		mu.Lock()
+		saved = append(saved, p)
+		mu.Unlock()
+	}})
+	restarted.Recover(context.Background())
+	mu.Lock()
+	names, only := append([]string{}, saved...), len(saved) == 1 && saved[0] == path
+	mu.Unlock()
+	if !only {
+		t.Fatalf("the boards saved at start were %v, want only the one with a log", names)
+	}
+	if got := w.content(w.bob.cookie, w.team, path); wbIDs(got) != "a,b" {
+		t.Fatalf("the document after recovery holds %q", wbIDs(got))
+	}
+	if got := w.content(w.bob.cookie, w.team, quiet); wbIDs(got) != "" {
+		t.Fatalf("the board without a log was saved too: %q", wbIDs(got))
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 0 {
+		t.Fatalf("%d saves are still pending", got)
+	}
+}
+
+func TestABoardInAnArchivedSpaceIsLeftAloneAtStart(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	if code, body := w.browser(w.alice.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d/spaces/%d", w.one, w.team),
+		map[string]bool{"archived": true}); code != http.StatusOK {
+		t.Fatalf("archive = %d %v", code, body)
+	}
+	var saved atomic.Bool
+	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{AfterSnapshotPut: func(string) {
+		saved.Store(true)
+	}})
+	restarted.Recover(context.Background())
+	if saved.Load() {
+		t.Fatal("a board of an archived space was saved at start")
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 1 {
+		t.Fatalf("%d ops are logged, want the unsaved one still there", got)
 	}
 }
