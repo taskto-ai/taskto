@@ -39,8 +39,7 @@ func (c *imapCheckClient) check(ctx context.Context, host, port, username, passw
 	client := imapclient.New(conn, nil)
 	defer client.Close()
 	if err := client.Login(username, password).Wait(); err != nil {
-		var response *imap.Error
-		if errors.As(err, &response) && response.Type == imap.StatusResponseTypeNo && response.Code != imap.ResponseCodeUnavailable {
+		if imapCredentialsRefused(err) {
 			return imapCheckCredentialsRefused
 		}
 		return imapCheckUnreachable
@@ -56,6 +55,11 @@ func (c *imapCheckClient) check(ctx context.Context, host, port, username, passw
 		return imapCheckUnreachable
 	}
 	return imapCheckOK
+}
+
+func imapCredentialsRefused(err error) bool {
+	var response *imap.Error
+	return errors.As(err, &response) && response.Type == imap.StatusResponseTypeNo && response.Code != imap.ResponseCodeUnavailable
 }
 
 func (c *imapCheckClient) connect(ctx context.Context, host, port string) (net.Conn, func(), error) {

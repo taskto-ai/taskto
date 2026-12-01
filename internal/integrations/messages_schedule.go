@@ -14,8 +14,9 @@ const (
 )
 
 type messagePollState struct {
-	next     time.Time
-	failures int
+	next               time.Time
+	failures           int
+	credentialsRefused bool
 }
 
 type messagePollTarget struct{ id, workspace int64 }
@@ -84,7 +85,8 @@ func (s *Service) messagePollPass(ctx context.Context, state map[int64]messagePo
 		next := messagePollState{}
 		if err != nil && !errors.Is(err, errMessageTargetLost) {
 			next.failures = min(previous.failures+1, 6)
-			slog.Warn("integrations: mailbox polling failed", "integration", target.id)
+			next.credentialsRefused = errors.Is(err, errIMAPCredentialsRefused)
+			slog.Warn("integrations: mailbox polling failed", "integration", target.id, "credentials_refused", next.credentialsRefused)
 		}
 		wait := min(messagePollInterval<<max(next.failures-1, 0), messagePollMaxWait)
 		next.next = s.now().Add(wait)

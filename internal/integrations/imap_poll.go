@@ -23,9 +23,10 @@ const (
 )
 
 var (
-	errIMAPFetch           = errors.New("imap fetch failed")
-	errIMAPMessageRejected = errors.New("imap message exceeds limits or cannot be normalized")
-	errIMAPReadLimit       = errors.New("imap session exceeded its read limit")
+	errIMAPFetch              = errors.New("imap fetch failed")
+	errIMAPMessageRejected    = errors.New("imap message exceeds limits or cannot be normalized")
+	errIMAPReadLimit          = errors.New("imap session exceeded its read limit")
+	errIMAPCredentialsRefused = errors.New("imap credentials refused")
 )
 
 type imapMailbox struct {
@@ -70,6 +71,9 @@ func (c *imapCheckClient) openPoll(ctx context.Context, host, port, username, pa
 	}
 	if err := client.Login(username, password).Wait(); err != nil {
 		closeClient()
+		if imapCredentialsRefused(err) {
+			return nil, errIMAPCredentialsRefused
+		}
 		return nil, errors.New("imap login failed")
 	}
 	data, err := client.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()

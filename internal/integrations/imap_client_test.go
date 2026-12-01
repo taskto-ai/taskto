@@ -138,3 +138,65 @@ func TestIMAPCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestIMAPPollLoginClassification(t *testing.T) {
+	certServer := httptest.NewTLSServer(nil)
+	cert := certServer.TLS.Certificates[0]
+	roots := x509.NewCertPool()
+	roots.AddCert(certServer.Certificate())
+	certServer.Close()
+	for _, tc := range []struct {
+		name, response string
+		refused        bool
+	}{
+		{"credentials", "NO [AUTHENTICATIONFAILED]", true},
+		{"plain no", "NO", true},
+		{"unavailable", "NO [UNAVAILABLE]", false},
+		{"bad", "BAD", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				conn, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				_, _ = fmt.Fprint(conn, "* OK ready\r\n")
+				scanner := bufio.NewScanner(conn)
+				for scanner.Scan() {
+					fields := strings.Fields(scanner.Text())
+					if len(fields) < 2 {
+						return
+					}
+					if strings.EqualFold(fields[1], "LOGIN") {
+						_, _ = fmt.Fprintf(conn, "%s %s private-provider-text\r\n", fields[0], tc.response)
+						return
+					}
+					_, _ = fmt.Fprintf(conn, "%s OK done\r\n", fields[0])
+				}
+			}()
+			host, port, err := net.SplitHostPort(listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: roots, timeout: time.Second}
+			_, err = client.openPoll(context.Background(), host, port, "private-user", "private-password", "INBOX")
+			<-done
+			if err == nil || errors.Is(err, errIMAPCredentialsRefused) != tc.refused {
+				t.Fatalf("classification: %v", err)
+			}
+			for _, secret := range []string{"private-provider-text", "private-user", "private-password"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Fatal("sensitive text in error")
+				}
+			}
+		})
+	}
+}

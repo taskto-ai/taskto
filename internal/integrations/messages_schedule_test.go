@@ -23,12 +23,16 @@ func TestMessagePollingSchedule(t *testing.T) {
 	state := map[int64]messagePollState{}
 	calls := 0
 	failure := true
+	refused := false
 	poll := func(_ context.Context, workspace, integration int64) error {
 		if workspace != ws || integration != id {
 			t.Fatalf("unexpected mailbox %d/%d", workspace, integration)
 		}
 		calls++
 		if failure {
+			if refused {
+				return errIMAPCredentialsRefused
+			}
 			return errors.New("failure")
 		}
 		return nil
@@ -43,8 +47,9 @@ func TestMessagePollingSchedule(t *testing.T) {
 		t.Fatal("polled before due")
 	}
 	now = state[id].next
+	refused = true
 	pass()
-	if calls != 2 || state[id].next.Sub(now) != 4*time.Minute {
+	if calls != 2 || state[id].next.Sub(now) != 4*time.Minute || !state[id].credentialsRefused {
 		t.Fatal("backoff", state, calls)
 	}
 	for range 8 {
@@ -57,7 +62,7 @@ func TestMessagePollingSchedule(t *testing.T) {
 	failure = false
 	now = state[id].next
 	pass()
-	if state[id].failures != 0 || state[id].next.Sub(now) != 2*time.Minute {
+	if state[id].failures != 0 || state[id].credentialsRefused || state[id].next.Sub(now) != 2*time.Minute {
 		t.Fatal("success reset", state[id])
 	}
 	expect(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", id)), map[string]any{"disabled": true}), http.StatusOK)
