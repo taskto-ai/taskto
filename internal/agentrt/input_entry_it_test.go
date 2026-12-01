@@ -120,3 +120,46 @@ func TestTheSidecarBoundsEntryDataInBytes(t *testing.T) {
 		t.Fatalf("a refused entry still reached the model %d times", n)
 	}
 }
+
+func TestAdmissionProofFollowsTheOriginalSubmission(t *testing.T) {
+	s := startSidecar(t)
+	ctx := ctxFor(t)
+	conv, err := s.client.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := strings.Repeat("a", 64)
+	first, err := s.client.SubmitWithProof(ctx, conv, Input{Content: "original", RequestID: "proof", AdmissionProof: proof})
+	if err != nil || first.SubmissionID == 0 || first.AdmissionProof != proof {
+		t.Fatalf("first = %+v, %v", first, err)
+	}
+	retry, err := s.client.SubmitWithProof(ctx, conv, Input{Content: "changed", RequestID: "proof", AdmissionProof: strings.Repeat("b", 64)})
+	if err != nil || retry != first {
+		t.Fatalf("retry = %+v, %v; want %+v", retry, err, first)
+	}
+	legacy, err := s.client.Submit(ctx, conv, Input{Content: "legacy", RequestID: "legacy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unproven, err := s.client.SubmitWithProof(ctx, conv, Input{Content: "changed", RequestID: "legacy", AdmissionProof: proof})
+	if err != nil || unproven.SubmissionID != legacy || unproven.AdmissionProof != "" {
+		t.Fatalf("legacy retry = %+v, %v; want %d without proof", unproven, err, legacy)
+	}
+}
+
+func TestAdmissionProofRequiresARequestIDAndAValidProof(t *testing.T) {
+	s := startSidecar(t)
+	ctx := ctxFor(t)
+	conv, err := s.client.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []Input{
+		{Content: "missing request", AdmissionProof: strings.Repeat("a", 64)},
+		{Content: "invalid proof", RequestID: "bad", AdmissionProof: "bad"},
+	} {
+		if _, err := s.client.SubmitWithProof(ctx, conv, in); err == nil || !strings.Contains(err.Error(), "400") {
+			t.Fatalf("submit %+v: %v; want 400", in, err)
+		}
+	}
+}

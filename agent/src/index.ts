@@ -17,6 +17,7 @@ import {
   type SubmissionId,
   type Tx,
 } from '@earendil-works/pi-durable'
+import { AdmissionProofs } from './admission.js'
 import { cliTools } from './cli.js'
 import { ContinueAttempts, ContinuePin, latestReplyEntryId, pinHolds, validAttemptId, withAttempt } from './continue.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
@@ -368,14 +369,26 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (!validInputEntry(body.entry)) throw new HttpError(400, 'entry must be a bounded taskto.input entry')
         entry = body.entry
       }
+      if (
+        body.admissionProof !== undefined &&
+        (typeof body.admissionProof !== 'string' ||
+          !/^[0-9a-f]{64}$/.test(body.admissionProof) ||
+          typeof body.requestId !== 'string' ||
+          body.requestId.length === 0)
+      ) {
+        throw new HttpError(400, 'admissionProof requires a requestId and 64 lowercase hexadecimal characters')
+      }
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
       const { capability, language, skills } = body as { capability?: string; language?: string; skills?: string }
       let submissionId: SubmissionId | undefined
+      let admissionProof: string | undefined
       await conv.commit(async (tx) => {
         if ((await tx.doc(Lifecycle, conv.id)).retiredAt != null) throw new HttpError(404, 'unknown conversation')
         if (expected !== undefined) await requireRevision(tx, conv.id, expected)
+        const existing =
+          typeof body.requestId === 'string' ? await tx.submissionByRequest(conv.id, body.requestId) : undefined
         submissionId = await conv.submit(tx, {
           type: 'input',
           content,
@@ -383,6 +396,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           ...(whenBusy ? { whenBusy } : {}),
           ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
         })
+        if (typeof body.requestId === 'string') {
+          const proofs = await tx.doc(AdmissionProofs, conv.id)
+          if (existing === undefined && typeof body.admissionProof === 'string') {
+            proofs.bySubmission[String(submissionId)] = body.admissionProof
+          }
+          admissionProof = proofs.bySubmission[String(submissionId)]
+        }
         if (capability !== undefined) {
           const access = await tx.doc(ToolAccess, conv.id)
           if (access.capability !== capability) access.capability = capability
@@ -397,7 +417,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         }
         requireInTime(by)
       }, context)
-      return send(res, 202, { submissionId })
+      return send(res, 202, { submissionId, admissionProof })
     }
     if (req.method === 'POST' && action === 'continue') {
       const body = await readJson(req)

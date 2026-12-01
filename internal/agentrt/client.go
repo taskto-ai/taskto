@@ -30,13 +30,14 @@ func New(socketPath string) *Client {
 }
 
 type Input struct {
-	Content    string      `json:"content"`
-	WhenBusy   string      `json:"whenBusy,omitempty"`
-	RequestID  string      `json:"requestId,omitempty"`
-	Capability string      `json:"capability,omitempty"`
-	Language   string      `json:"language"`
-	Skills     string      `json:"skills"`
-	Entry      *InputEntry `json:"entry,omitempty"`
+	Content        string      `json:"content"`
+	WhenBusy       string      `json:"whenBusy,omitempty"`
+	RequestID      string      `json:"requestId,omitempty"`
+	AdmissionProof string      `json:"admissionProof,omitempty"`
+	Capability     string      `json:"capability,omitempty"`
+	Language       string      `json:"language"`
+	Skills         string      `json:"skills"`
+	Entry          *InputEntry `json:"entry,omitempty"`
 
 	ExpectRevision *int64 `json:"expectRevision,omitempty"`
 	AdmitBy        int64  `json:"admitBy,omitempty"`
@@ -220,13 +221,21 @@ func (c *Client) SetModel(ctx context.Context, conversation, revision int64, mod
 	return out.Revision, err
 }
 
+type SubmitResult struct {
+	SubmissionID   int64  `json:"submissionId"`
+	AdmissionProof string `json:"admissionProof,omitempty"`
+}
+
 func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int64, error) {
-	var out struct {
-		SubmissionID int64 `json:"submissionId"`
-	}
+	out, err := c.SubmitWithProof(ctx, conversation, in)
+	return out.SubmissionID, err
+}
+
+func (c *Client) SubmitWithProof(ctx context.Context, conversation int64, in Input) (SubmitResult, error) {
+	var out SubmitResult
 	in.AdmitBy = admitBy(ctx)
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/submit", in, &out)
-	return out.SubmissionID, err
+	return out, err
 }
 
 func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64) (int64, ModelRef, error) {
