@@ -14,6 +14,7 @@ export function AppStage({
   screen,
   onAction,
   builder,
+  beforeAction,
 }: {
   base: string
   app: App
@@ -21,6 +22,7 @@ export function AppStage({
   screen?: string
   onAction?: () => void
   builder?: boolean
+  beforeAction?: (name: string) => Promise<boolean>
 }) {
   const t = useT()
   const [wantsDraft, setWantsDraft] = useState(builder ?? false)
@@ -69,6 +71,7 @@ export function AppStage({
             release={live}
             reloadKey={reloadKey}
             onAction={onAction}
+            beforeAction={beforeAction}
             transport={liveTransport}
           />
         </div>

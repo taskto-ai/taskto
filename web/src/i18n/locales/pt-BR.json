@@ -13,6 +13,18 @@
     "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."
   },
   "apps": {
+    "agentConsent": {
+      "title": "Permitir que este app consulte o agente?",
+      "intro": "O agente lê os campos citados no prompt e usa o modelo escolhido, cobrado nessa conta. Ele escreve a resposta apenas no campo de resultado.",
+      "noTools": "O agente não tem ferramentas.",
+      "limit": "Este app pode executar o agente no máximo 50 vezes por dia.",
+      "model": "Modelo",
+      "noModels": "Nenhum modelo disponível",
+      "allow": "Permitir",
+      "allowRetry": "Permitir e tentar novamente",
+      "revoke": "Impedir que este app consulte o agente",
+      "revoked": "Este app não pode mais consultar o agente."
+    },
     "gallery": {
       "title": "Galeria de aplicativos",
       "origin": "Origem: {origin}",

@@ -291,3 +291,34 @@ test('standalone, an offline app or one that fails to load still has the way to 
   await screen.findByRole('alert')
   expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
 })
+
+test('an agent action waits for consent before submitting', async () => {
+  const live = app().live
+  const calls = fakeFetch({
+    [`GET ${base}`]: {
+      body: app({
+        live: {
+          ...live,
+          requires: [...live.requires, 'effect.run_agent'],
+          definition: { ...definition, actions: { add_expense: { kind: 'insert', effects: [{ kind: 'run_agent' }] } } },
+        },
+      }),
+    },
+    [`GET ${base}/agent-consent`]: { body: { granted: false } },
+    'GET /api/workspaces/1/models': {
+      body: {
+        providers: [{ provider: 'user-1', name: 'Account', scope: 'user', models: [{ id: 'model', name: 'Model' }] }],
+      },
+    },
+    [`PUT ${base}/agent-consent`]: { body: { granted: true, provider: 'user-1', model_id: 'model' } },
+    [`GET ${base}/surface?release=1`]: { body: surface },
+    [`POST ${base}/actions`]: { body: surface },
+    [`GET ${base}/effects`]: { body: { effects: [], active: 0, failed: 0 } },
+  })
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }))
+  await screen.findByRole('option', { name: 'Model' })
+  expect(calls.some((c) => c.method === 'POST' && c.path === `${base}/actions`)).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `${base}/actions`)).toBe(true))
+})

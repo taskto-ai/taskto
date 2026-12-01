@@ -19,11 +19,13 @@ export function AppEffects({
   base,
   writable,
   reloadKey = 0,
+  allowAgentRetry,
 }: {
   workspace: number
   base: string
   writable: boolean
   reloadKey?: number
+  allowAgentRetry?: () => Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
   const [failedOnly, setFailedOnly] = useState(false)
@@ -119,7 +121,15 @@ export function AppEffects({
             workspace={workspace}
             effects={shown}
             label={t('apps.effects.list')}
-            onRetry={writable ? (e) => retry(base, e) : undefined}
+            onRetry={
+              writable
+                ? async (e) => {
+                    if (e.error?.code === 'app_agent_no_consent' && allowAgentRetry && !(await allowAgentRetry()))
+                      return null
+                    return retry(base, e)
+                  }
+                : undefined
+            }
             changed={changed}
           />
           {olderError && <Notice tone="danger">{olderError}</Notice>}
@@ -148,7 +158,7 @@ export function EffectItems({
   workspace?: number
   effects: AppEffect[]
   label: string
-  onRetry?: (e: AppEffect) => Promise<AppEffect>
+  onRetry?: (e: AppEffect) => Promise<AppEffect | null>
   changed?: () => void
 }) {
   const t = useT()
@@ -162,14 +172,16 @@ export function EffectItems({
     setBusy(e.id)
     setNotice(null)
     try {
-      await onRetry(e)
+      const result = await onRetry(e)
+      if (!result) return
       setError(null)
       setNotice(t('apps.effects.retried'))
     } catch (err) {
       setError(errorText(err))
+    } finally {
+      setBusy(null)
+      changed?.()
     }
-    setBusy(null)
-    changed?.()
   }
 
   if (effects.length === 0) return <p className="ui-effects-note">{t('apps.effects.none')}</p>
@@ -250,7 +262,9 @@ export function EffectItems({
                     })}
                     onClick={() => doRetry(e)}
                   >
-                    {t('apps.effects.retry')}
+                    {t(
+                      e.error?.code === 'app_agent_no_consent' ? 'apps.agentConsent.allowRetry' : 'apps.effects.retry',
+                    )}
                   </Button>
                 ) : undefined
               }

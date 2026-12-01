@@ -11,6 +11,7 @@ import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { useAgentConsent } from './AgentConsent'
 import { AppAvatar } from './AppAvatar'
 import { AppEffects } from './AppEffects'
 import { AppRecords, RecordsButton } from './AppRecords'
@@ -20,7 +21,11 @@ import { BackToApps } from './AppTemplates'
 import { appPath, builderPath, openRunWindow, runPath } from './route'
 import './LaunchedApp.css'
 
-export function LaunchedApp({
+export function LaunchedApp(props: Parameters<typeof LaunchedAppInner>[0]) {
+  return <LaunchedAppInner key={`${props.workspace}/${props.space}/${props.app}/${props.screen ?? ''}`} {...props} />
+}
+
+function LaunchedAppInner({
   workspace,
   space,
   app,
@@ -55,6 +60,8 @@ export function LaunchedApp({
   }
   const t = useT()
   const data = info.data
+  const needsAgent = data?.live?.requires.includes('effect.run_agent') ?? false
+  const consent = useAgentConsent(base, workspace, needsAgent)
   const restore = async () => {
     if (!data) return
     try {
@@ -109,6 +116,11 @@ export function LaunchedApp({
                   onToggle={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
                 />
               )}
+              {running && needsAgent && consent.consent?.granted && (
+                <Button variant="ghost" disabled={consent.busy} onClick={consent.revoke}>
+                  {t('apps.agentConsent.revoke')}
+                </Button>
+              )}
               {!standalone && <OpenBesideButton />}
               {standalone && (
                 <ButtonLink variant="ghost" icon="apps" href={appPath(workspace, space, app, screen)}>
@@ -138,6 +150,9 @@ export function LaunchedApp({
           )
         }
       />
+      {consent.revoked && <Notice tone="success">{t('apps.agentConsent.revoked')}</Notice>}
+      {consent.error && !consent.dialog && <Notice tone="danger">{consent.error}</Notice>}
+      {consent.dialog}
       {info.error && <Notice tone="danger">{info.error}</Notice>}
       {!data && !info.error && (
         <div className="ui-launched-loading" role="status">
@@ -168,9 +183,20 @@ export function LaunchedApp({
             app={data}
             reloadKey={restored}
             screen={screen}
+            beforeAction={(name) =>
+              data.live?.definition?.actions[name]?.effects?.some((effect) => effect.kind === 'run_agent')
+                ? consent.ask()
+                : Promise.resolve(true)
+            }
             onAction={() => setActions((n) => n + 1)}
           />
-          <AppEffects workspace={workspace} base={base} writable={writable} reloadKey={actions} />
+          <AppEffects
+            workspace={workspace}
+            base={base}
+            writable={writable}
+            reloadKey={actions}
+            allowAgentRetry={() => consent.ask(true)}
+          />
           <AppSchedules base={base} canChange={writable && data.access.publish} />
           <AppRecords
             id={recordsId}

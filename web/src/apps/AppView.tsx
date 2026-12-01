@@ -30,6 +30,7 @@ export function AppView({
   reloadKey = 0,
   onAction,
   frame = 'panel',
+  beforeAction,
 }: {
   surfaceId: string
   label: string
@@ -38,9 +39,12 @@ export function AppView({
   reloadKey?: number
   onAction?: () => void
   frame?: 'panel' | 'bare'
+  beforeAction?: (name: string) => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
   const [simulated, setSimulated] = useState<AppEffect[] | null>(null)
+  const beforeActionRef = useRef(beforeAction)
+  beforeActionRef.current = beforeAction
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
   const [surface, setSurface] = useState<SurfaceModel<ReactCatalogComponent> | null>(null)
@@ -96,6 +100,8 @@ export function AppView({
         captures.current.once(action, async () => {
           const s = steps()
           try {
+            if (beforeActionRef.current && !(await beforeActionRef.current(action.name))) return
+            if (!live || !s.ok()) return
             const prepared = await captures.current.apply(action)
             if (!s.ok()) return
             if (prepared.block) {
