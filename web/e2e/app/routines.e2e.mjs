@@ -65,6 +65,43 @@ const calendar = (over = {}) => ({
   ...over,
 })
 
+scenario('routines: Run now queues a paused routine and shows its history', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const title = 'Manual summary'
+  const routine = await api(context, 'POST', '/api/workspaces/1/routines', {
+    title,
+    prompt: 'Summarize my boards',
+    calendar: calendar(),
+    model: { provider: '', model_id: '' },
+    notify: 'agent',
+  })
+  const path = `/api/workspaces/1/routines/${routine.id}`
+  const paused = await api(context, 'PATCH', path, { paused: true })
+  await page.goto('/w/1/conversations')
+  await page.getByRole('button', { name: 'Routines' }).click()
+  await page.getByRole('link', { name: title, exact: true }).click()
+  await page.getByRole('button', { name: 'Resume', exact: true }).waitFor()
+  await page.getByText('No runs yet.').waitFor()
+
+  const queued = page.waitForResponse(
+    (res) => res.request().method() === 'POST' && new URL(res.url()).pathname === `${path}/run`,
+  )
+  await page.getByRole('button', { name: 'Run now', exact: true }).click()
+  const response = await queued
+  assert.equal(response.status(), 202)
+  const run = await response.json()
+  assert.equal(run.state, 'starting')
+  await page
+    .getByRole('list', { name: 'Run history' })
+    .getByText(/^(Starting|Running|Failed)$/)
+    .waitFor()
+  const current = await api(context, 'GET', path)
+  assert.equal(current.paused_at, paused.paused_at)
+  assert.equal(current.next_run_at, paused.next_run_at)
+  assert.equal(current.last_run.id, run.id)
+})
+
 for (const [label, viewport, contextOptions] of [
   ['wide', { width: 1440, height: 964 }, {}],
   ['a tablet', { width: 820, height: 993 }, {}],
