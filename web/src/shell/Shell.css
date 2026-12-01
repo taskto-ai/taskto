@@ -75,8 +75,45 @@
 
   .ui-shell-switcher {
     display: flex;
+    margin-block-end: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .ui-shell-search.ui-button {
+    inline-size: 100%;
+    justify-content: flex-start;
     margin-block-end: var(--space-3);
     min-inline-size: 0;
+  }
+
+  .ui-shell-search .ui-button-content,
+  .ui-shell-bar-search .ui-button-content {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .ui-shell-search .ui-button-label,
+  .ui-shell-bar-search .ui-button-label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .ui-shell-search-label {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .ui-shell-search-keys {
+    flex: none;
+    color: var(--color-text-muted);
+    font: var(--type-caption);
   }
 
   .ui-shell-switcher > .ui-menu {
@@ -326,7 +363,9 @@
 
     .ui-shell-link-label,
     .ui-shell-switcher-name,
-    .ui-shell-account-text {
+    .ui-shell-account-text,
+    .ui-shell-search-label,
+    .ui-shell-search .ui-shell-search-keys {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;
@@ -367,6 +406,14 @@
       inline-size: var(--control-touch);
       min-block-size: var(--control-touch);
       justify-content: center;
+      padding: 0;
+    }
+
+    .ui-shell-search.ui-button {
+      inline-size: var(--control-touch);
+      min-block-size: var(--control-touch);
+      justify-content: center;
+      margin-block-end: var(--space-2);
       padding: 0;
     }
 
@@ -422,9 +469,22 @@
       flex: none;
     }
 
+    .ui-shell-bar-search.ui-button {
+      flex: none;
+      margin-inline-start: auto;
+    }
+
+    .ui-shell-bar-search .ui-shell-search-label {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     .ui-shell-bar-trailing {
       display: flex;
-      margin-inline-start: auto;
       min-inline-size: 0;
     }
 
