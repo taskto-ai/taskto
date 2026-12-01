@@ -281,10 +281,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	skillStore := skills.New(sqlDB, spaces)
+	routineSvc := routines.New(sqlDB)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore,
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 
@@ -305,6 +306,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			return c, nil
 		})
 		cliAccounts.SetModelWriter(cliModelWriter(agent.ready))
+		tools.SetModelReader(toolModelReader(agent.ready))
 		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -395,7 +397,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			svc.SetDeletionScheduler(deletions)
 		},
 		Notifications:    notifier,
-		Routines:         routines.New(sqlDB),
+		Routines:         routineSvc,
 		Scheduler:        scheduler,
 		Auth:             authOpts,
 		DataDir:          cfg.DataDir,
@@ -574,6 +576,17 @@ func dictationService(cfg config.Config, sqlDB *sql.DB, key *serverkey.Key, kb *
 func integrationEgress(cfg config.Config) *egress.Policy {
 	p := cfg.IntegrationEgressPolicy()
 	return &p
+}
+
+func toolModelReader(ready func(context.Context) (*agentrt.Client, error)) agenttools.ModelReader {
+	return func(ctx context.Context, conversation int64) (string, string, error) {
+		c, err := ready(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		m, err := c.Model(ctx, conversation)
+		return m.Provider, m.ModelID, err
+	}
 }
 
 func cliModelWriter(ready func(context.Context) (*agentrt.Client, error)) cliaccounts.ModelWriter {

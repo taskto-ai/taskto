@@ -40,6 +40,7 @@ var (
 	ErrTitle        = apierr.New(http.StatusBadRequest, apierr.CodeRoutineTitleLength, "the title is 1 to 200 characters", apierr.Params{"max": MaxTitle})
 	ErrPrompt       = apierr.New(http.StatusBadRequest, apierr.CodeRoutinePromptLength, "the prompt is 1 to 8000 characters", apierr.Params{"max": MaxPrompt})
 	ErrNotify       = apierr.New(http.StatusBadRequest, apierr.CodeRoutineNotifyMode, "notify is always, on_error or agent")
+	ErrChanged      = apierr.New(http.StatusConflict, apierr.CodeRoutineChanged, "the routine changed since you saw it")
 	errNoFields     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change")
 )
 
@@ -96,6 +97,8 @@ type Patch struct {
 	Model    *Model
 	Notify   *string
 	Paused   *bool
+
+	IfUpdatedAt *string
 }
 
 func (p Patch) empty() bool {
@@ -335,6 +338,14 @@ func (s *Service) check(in Input, workspace, user int64) (checked, error) {
 }
 
 func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
+	return s.create(ctx, workspace, user, in, false)
+}
+
+func (s *Service) CreatePaused(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
+	return s.create(ctx, workspace, user, in, true)
+}
+
+func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool) (Routine, error) {
 	c, err := s.check(in, workspace, user)
 	if err != nil {
 		return Routine{}, err
@@ -349,15 +360,19 @@ func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (
 	}
 	defer func() { _ = tx.Rollback() }()
 	at := s.stamp()
+	var pausedAt *string
+	if paused {
+		pausedAt = &at
+	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at, paused_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
 				WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL)
 			AND (SELECT count(*) FROM routines WHERE workspace_id = ? AND owner_id = ?) < ?
 		RETURNING id`,
-		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at,
+		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at, pausedAt,
 		workspace, user, workspace, user, MaxPerPerson).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		var member bool
@@ -389,6 +404,9 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	current, err := s.find(ctx, tx, workspace, user, id)
 	if err != nil {
 		return Routine{}, err
+	}
+	if p.IfUpdatedAt != nil && *p.IfUpdatedAt != current.UpdatedAt {
+		return Routine{}, ErrChanged
 	}
 	if p.empty() {
 		return Routine{}, errNoFields

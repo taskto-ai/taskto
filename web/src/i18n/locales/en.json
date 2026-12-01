@@ -1183,6 +1183,7 @@
     "routine_title_length": "A routine's name is 1 to 200 characters.",
     "routine_prompt_length": "A routine's prompt is 1 to 8000 characters.",
     "routine_notify_mode": "Choose when to be told: always, only on error, or only when the agent says so.",
+    "routine_changed": "The routine changed since you opened it. Read the new version and try again.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
     "space_archived": "This space is archived: it is read-only.",
@@ -3403,6 +3404,28 @@
       "dictate": "Dictate",
       "transcribing": "Turning speech into text…",
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
+    }
+  },
+  "routines": {
+    "proposal": {
+      "label": "Routine proposed by the agent: {name}",
+      "when": "When",
+      "model": "Model",
+      "modelDefault": "Your default model",
+      "notify": "Tells you",
+      "notifyMode": {
+        "always": "after every run",
+        "on_error": "only when a run fails",
+        "agent": "only when the agent asks to"
+      },
+      "prompt": "What it will do",
+      "turnOn": "Turn on",
+      "paused": "Paused: it does nothing until you turn it on.",
+      "on": "On.",
+      "onNext": "On. Next run {when}.",
+      "edit": "Edit",
+      "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
+      "gone": "This routine isn’t available any more."
     }
   },
   "browser": {

@@ -2975,5 +2975,157 @@
       "required": ["tab", "reason", "message"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "list_routines",
+    "description": "List the user's routines in this workspace: each with its id, title, calendar, how it notifies, whether it is paused and its next run. A routine is a prompt the agent runs on a schedule by itself, in a new conversation each time.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "propose_routine",
+    "description": "Propose a routine for the user, such as \"every weekday at 8:00, give me a summary of my overdue cards\". A routine acts on its own later, so this only proposes it: it is saved paused and does nothing until the user turns it on with the button on the card the chat shows, which only they can press. The routine runs on the model of this conversation when it is a model provider, otherwise on the user's default. Say in your reply what the routine will do and when, and that the user confirms it in the chat. Returns the routine and needs_confirmation: true.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "a short name the user will recognise"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "description": "what the agent is to do on each run, written as the instruction the user would give it, complete on its own: a run starts a new conversation that sees nothing of this one"
+        },
+        "calendar": {
+          "type": "object",
+          "description": "when it runs: either at (a time of day) or every_minutes (an interval), never both or neither",
+          "properties": {
+            "days": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+              },
+              "description": "the days it runs; \"weekdays\" is mon,tue,wed,thu,fri, \"weekends\" is sat,sun; leave it out for every day (\"every morning\", \"daily\")"
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "the time of day, HH:MM on a 24-hour clock (\"8am\" is 08:00, \"6 pm\" is 18:00), in time_zone"
+            },
+            "every_minutes": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 1440,
+              "description": "an interval of at least an hour and at most a day, counted from midnight in time_zone, instead of at"
+            },
+            "time_zone": {
+              "type": "string",
+              "minLength": 1,
+              "description": "an IANA time zone such as Europe/Lisbon; leave it out for the user's own, which is almost always right"
+            }
+          },
+          "additionalProperties": false
+        },
+        "notify": {
+          "type": "string",
+          "enum": ["always", "on_error", "agent"],
+          "description": "when the user is told of a run: always, on_error (only when it fails) or agent (only when the agent itself asks for it)"
+        }
+      },
+      "required": ["title", "prompt", "calendar", "notify"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_routine",
+    "description": "Change a routine of the user's (title, prompt, calendar or notify). Whatever it was, the routine is paused again by the change, so the user confirms the new version with the button on the card, which only they can press; say so in your reply. Returns the routine and needs_confirmation: true.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "routine_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the routine, from list_routines or propose_routine"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "a short name the user will recognise"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "description": "what the agent is to do on each run, written as the instruction the user would give it, complete on its own: a run starts a new conversation that sees nothing of this one"
+        },
+        "calendar": {
+          "type": "object",
+          "description": "when it runs: either at (a time of day) or every_minutes (an interval), never both or neither",
+          "properties": {
+            "days": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+              },
+              "description": "the days it runs; \"weekdays\" is mon,tue,wed,thu,fri, \"weekends\" is sat,sun; leave it out for every day (\"every morning\", \"daily\")"
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "the time of day, HH:MM on a 24-hour clock (\"8am\" is 08:00, \"6 pm\" is 18:00), in time_zone"
+            },
+            "every_minutes": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 1440,
+              "description": "an interval of at least an hour and at most a day, counted from midnight in time_zone, instead of at"
+            },
+            "time_zone": {
+              "type": "string",
+              "minLength": 1,
+              "description": "an IANA time zone such as Europe/Lisbon; leave it out for the user's own, which is almost always right"
+            }
+          },
+          "additionalProperties": false
+        },
+        "notify": {
+          "type": "string",
+          "enum": ["always", "on_error", "agent"],
+          "description": "when the user is told of a run: always, on_error (only when it fails) or agent (only when the agent itself asks for it)"
+        }
+      },
+      "required": ["routine_id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pause_routine",
+    "description": "Pause a routine of the user's, which stops its runs until the user turns it on again. Always allowed. You can't turn a routine on or delete one: only the user can.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "routine_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the routine, from list_routines or propose_routine"
+        }
+      },
+      "required": ["routine_id"],
+      "additionalProperties": false
+    }
   }
 ]
