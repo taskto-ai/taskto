@@ -521,6 +521,7 @@ const (
 	CodeRoutinePromptLength Code = "routine_prompt_length"
 	CodeRoutineNotifyMode   Code = "routine_notify_mode"
 	CodeRoutineChanged      Code = "routine_changed"
+	CodeRoutineBusy         Code = "routine_busy"
 
 	CodeRoutineAgentUnavailable Code = "routine_agent_unavailable"
 	CodeRoutineStartFailed      Code = "routine_start_failed"

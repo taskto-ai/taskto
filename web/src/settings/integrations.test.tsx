@@ -625,3 +625,43 @@ test('the empty live region stays in the accessibility tree: out of sight, never
   expect(rule).toMatch(/clip-path:\s*inset\(50%\)/)
   expect(rule).not.toMatch(/display:\s*none|visibility:\s*hidden/)
 })
+
+test('mailbox setup explains the first poll and reports a remote check', async () => {
+  const provider: IntegrationRegistry['providers'][number] = {
+    id: 'email_imap',
+    kinds: ['messages'],
+    secrets: [{ name: 'password', required: true }],
+    settings: [
+      { name: 'host', kind: 'host', required: true, options: [] },
+      { name: 'port', kind: '', required: true, options: ['993'] },
+      { name: 'username', kind: 'login', required: true, options: [] },
+      { name: 'folder', kind: 'folder', required: true, options: [] },
+    ],
+  }
+  const mailbox: Integration = {
+    ...drive,
+    id: 10,
+    provider: 'email_imap',
+    kind: 'messages',
+    display_name: 'Mailbox',
+    secrets: { password: 'set' },
+  }
+  let answer: unknown = { ok: true, remote: true }
+  fakeFetch({
+    ...routes([mailbox], registry({ providers: [...registry().providers, provider] })),
+    'POST /api/workspaces/1/integrations/10/check': () => ({ body: answer }),
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Test Mailbox' }))
+  expect(await screen.findByText(/opened the folder read-only/)).toBeTruthy()
+  answer = { ok: false, remote: true, code: 'integration_credentials_refused' }
+  fireEvent.click(screen.getByRole('button', { name: 'Test Mailbox' }))
+  expect(await screen.findByText(/refused the username or app password/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'email_imap' } })
+  expect(within(form).getByText(/existing mail is not imported/)).toBeTruthy()
+  expect((within(form).getByLabelText('Port') as HTMLSelectElement).value).toBe('993')
+  expect((within(form).getByLabelText('Folder') as HTMLInputElement).value).toBe('INBOX')
+  expect((within(form).getByLabelText('Username') as HTMLInputElement).maxLength).toBe(320)
+})

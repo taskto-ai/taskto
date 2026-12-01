@@ -230,6 +230,7 @@ func TestANonOwnerGetsTheSameNotFoundBeforeAnyBodyIsRead(t *testing.T) {
 		for _, raw := range bodies {
 			for _, path := range []string{one, missing, s.routinesPath(s.one, "/zero")} {
 				s.rawRefused(cookie, http.MethodPatch, path, raw, http.StatusNotFound, "routine_not_found")
+				s.rawRefused(cookie, http.MethodPost, path+"/run", raw, http.StatusNotFound, "routine_not_found")
 			}
 			s.rawRefused(cookie, http.MethodDelete, one, raw, http.StatusNotFound, "routine_not_found")
 			s.rawRefused(cookie, http.MethodGet, one+"/runs", raw, http.StatusNotFound, "routine_not_found")

@@ -399,6 +399,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationEvents()
 	stopIntegrationPolling := integrationSvc.StartPolling(ctx)
 	defer stopIntegrationPolling()
+	stopMessagePolling := integrationSvc.StartMessagePolling(ctx)
+	defer stopMessagePolling()
 	stopIntegrationMessages := integrationSvc.StartMessages(ctx)
 	defer stopIntegrationMessages()
 	var accounts *auth.Service
