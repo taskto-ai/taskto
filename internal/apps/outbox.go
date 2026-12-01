@@ -257,6 +257,7 @@ type effectError struct {
 	code      apierr.Code
 	params    apierr.Params
 	transient bool
+	waiting   bool
 	wait      time.Duration
 }
 
@@ -480,9 +481,13 @@ func (s *Service) fail(ctx context.Context, e effectRow, cause error) error {
 		params = string(raw)
 	}
 	if ee.wait > 0 {
+		var code any = string(ee.code)
+		if ee.waiting {
+			code = nil
+		}
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE app_effects SET state = 'pending', attempts = max(attempts - 1, 0), next_attempt_at = ?, lease_until = NULL, error_code = ?, error_params = ?, updated_at = ?
-			WHERE id = ? AND state = 'running' AND lease = ?`, s.stamp(t.Add(ee.wait)), string(ee.code), params, s.stamp(t), e.id, e.lease)
+			WHERE id = ? AND state = 'running' AND lease = ?`, s.stamp(t.Add(ee.wait)), code, params, s.stamp(t), e.id, e.lease)
 		return err
 	}
 	if ee.transient && e.attempts < maxAttempts {

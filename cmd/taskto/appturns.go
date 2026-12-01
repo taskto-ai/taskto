@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apps"
@@ -32,4 +33,15 @@ func (a appTurns) StartAppTurn(ctx context.Context, t apps.AgentTurn) (apps.Agen
 		return apps.AgentTurnStarted{}, apps.ErrAgentNotMember
 	}
 	return apps.AgentTurnStarted{}, err
+}
+
+func (a appTurns) OutcomeAppTurn(ctx context.Context, t apps.AgentTurn, conversation, submission int64, wait time.Duration) (apps.AgentOutcome, error) {
+	o, err := a.conversations.Outcome(ctx, conversations.Ref{Workspace: t.Workspace, User: t.User, Conversation: conversation, OriginKey: t.OriginKey}, submission, wait)
+	if errors.Is(err, conversations.ErrRuntimeDown) {
+		return apps.AgentOutcome{}, apps.ErrAgentUnavailable
+	}
+	return apps.AgentOutcome{Settled: o.Settled, Status: o.Status, Reply: o.Reply}, err
+}
+func (a appTurns) StopAppTurn(ctx context.Context, t apps.AgentTurn, conversation int64) error {
+	return a.conversations.Stop(ctx, conversations.Ref{Workspace: t.Workspace, User: t.User, Conversation: conversation, OriginKey: t.OriginKey})
 }

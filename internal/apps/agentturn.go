@@ -20,6 +20,8 @@ const (
 	agentDay              = 24 * time.Hour
 	agentInFlightFor      = 10 * time.Minute
 	agentWait             = time.Minute
+	agentTurnMax          = 30 * time.Minute
+	agentPoll             = 15 * time.Second
 	maxAgentTitleName     = 150
 )
 
@@ -46,8 +48,15 @@ type AgentTurnStarted struct {
 	Conversation, Submission int64
 }
 
+type AgentOutcome struct {
+	Settled       bool
+	Status, Reply string
+}
+
 type AgentTurns interface {
 	StartAppTurn(ctx context.Context, t AgentTurn) (AgentTurnStarted, error)
+	OutcomeAppTurn(ctx context.Context, t AgentTurn, conversation, submission int64, wait time.Duration) (AgentOutcome, error)
+	StopAppTurn(ctx context.Context, t AgentTurn, conversation int64) error
 }
 
 func (s *Service) SetAgentTurns(t AgentTurns) {
@@ -67,6 +76,7 @@ type agentAdmission struct {
 	conversation     int64
 	submission       int64
 	started          bool
+	state, createdAt string
 }
 
 func (a agentAdmission) result() map[string]any {
@@ -94,7 +104,34 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		return nil, err
 	}
 	if adm.started {
-		return adm.result(), nil
+		if adm.state == "done" {
+			return agentResult(adm, e), nil
+		}
+		if adm.state == "failed" {
+			return nil, refuse(apierr.CodeAppAgentNoReply)
+		}
+		turn := AgentTurn{Workspace: adm.workspace, User: e.userID, OriginKey: agentOrigin(e.id)}
+		at, err := time.Parse(timeFormat, adm.createdAt)
+		if err != nil {
+			return nil, err
+		}
+		if !s.clock().Before(at.Add(agentTurnMax)) {
+			if err := (*turns).StopAppTurn(ctx, turn, adm.conversation); err != nil {
+				return nil, err
+			}
+			return nil, s.failAgentTurn(ctx, e, apierr.CodeAppAgentTimedOut)
+		}
+		out, err := (*turns).OutcomeAppTurn(ctx, turn, adm.conversation, adm.submission, 20*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		if !out.Settled {
+			return nil, &effectError{waiting: true, wait: agentPoll}
+		}
+		if out.Status != "done" || strings.TrimSpace(out.Reply) == "" {
+			return nil, s.failAgentTurn(ctx, e, apierr.CodeAppAgentNoReply)
+		}
+		return s.writeAgentReply(ctx, e, adm, out.Reply)
 	}
 	started, err := (*turns).StartAppTurn(ctx, AgentTurn{
 		Workspace: adm.workspace, User: e.userID, SpaceID: adm.space, AppID: e.appID, EffectID: e.id,
@@ -118,7 +155,7 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 	}); err != nil {
 		return nil, err
 	}
-	return adm.result(), nil
+	return nil, &effectError{waiting: true, wait: agentPoll}
 }
 
 func (s *Service) releaseAgentTurn(ctx context.Context, effectID int64) error {
@@ -176,6 +213,7 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 		}
 		if found && prior.state != turnStarting {
 			adm.started, adm.conversation, adm.submission = true, prior.conversation, prior.submission
+			adm.state, adm.createdAt = prior.state, prior.createdAt
 			return nil
 		}
 		if err := s.authorizeAppOn(ctx, tx, s.access, e, 0); err != nil {
@@ -207,16 +245,16 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 }
 
 type agentTurnRow struct {
-	state, provider, model string
-	conversation           int64
-	submission             int64
+	state, provider, model, createdAt string
+	conversation                      int64
+	submission                        int64
 }
 
 func readAgentTurn(ctx context.Context, q queryer, effectID int64) (agentTurnRow, bool, error) {
 	var t agentTurnRow
 	var conversation, submission sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT state, provider, model_id, conversation_id, submission_id FROM app_agent_turns WHERE effect_id = ?`,
-		effectID).Scan(&t.state, &t.provider, &t.model, &conversation, &submission)
+	err := q.QueryRowContext(ctx, `SELECT state, provider, model_id, conversation_id, submission_id, created_at FROM app_agent_turns WHERE effect_id = ?`,
+		effectID).Scan(&t.state, &t.provider, &t.model, &conversation, &submission, &t.createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentTurnRow{}, false, nil
 	}
@@ -248,4 +286,91 @@ func (s *Service) checkAgentLimits(ctx context.Context, tx *sql.Tx, e effectRow)
 		return agentLimitError(agentWait)
 	}
 	return nil
+}
+
+func agentResult(a agentAdmission, e effectRow) map[string]any {
+	r := a.result()
+	r["field"] = e.payload.ResultField
+	return r
+}
+
+func (s *Service) failAgentTurn(ctx context.Context, e effectRow, code apierr.Code) error {
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE app_agent_turns SET state = 'failed', finished_at = ? WHERE effect_id = ? AND state = 'started' AND EXISTS (SELECT 1 FROM app_effects WHERE id = ? AND state = 'running' AND lease = ?)`, s.stamp(s.clock()), e.id, e.id, e.lease)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errLeaseLost
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return refuse(code)
+}
+
+func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmission, reply string) (map[string]any, error) {
+	result := agentResult(a, e)
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		var held bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_effects WHERE id = ? AND state = 'running' AND lease = ?)`, e.id, e.lease).Scan(&held); err != nil {
+			return err
+		}
+		if !held {
+			return errLeaseLost
+		}
+		prior, found, err := readAgentTurn(ctx, tx, e.id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errLeaseLost
+		}
+		if prior.state == "done" {
+			return nil
+		}
+		if prior.state != "started" {
+			return errLeaseLost
+		}
+		if err := s.authorizeAppOn(ctx, tx, s.access.On(tx), e, a.space); err != nil {
+			return err
+		}
+		var newer bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_agent_turns t JOIN app_effects x ON x.id = t.effect_id WHERE t.app_id = ? AND t.record_id = ? AND t.effect_id > ? AND t.state = 'done' AND json_extract(x.payload, '$.result_field') = ?)`, e.appID, e.recordID, e.id, e.payload.ResultField).Scan(&newer); err != nil {
+			return err
+		}
+		if newer {
+			result["superseded"] = true
+		} else {
+			_, err := s.systemWriteTx(ctx, tx, SystemWrite{Actor: SystemActor{Kind: SystemKindAgent, ID: e.id}, SpaceID: a.space, AppID: e.appID, RecordID: e.recordID, Action: "agent.replied"}, func(def Definition, _ map[string]any) (systemDecision, error) {
+				f, ok := def.Collection.field(e.payload.ResultField)
+				if !ok || f.Type != TypeString {
+					return systemDecision{}, ErrSystemField
+				}
+				return systemDecision{set: map[string]any{e.payload.ResultField: cutRunes(reply, f.MaxLength)}, declared: []string{e.payload.ResultField}}, nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE app_agent_turns SET state = 'done', finished_at = ? WHERE effect_id = ? AND state = 'started'`, s.stamp(s.clock()), e.id)
+		return err
+	})
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, refuse(apierr.CodeAppEffectRecordGone)
+	case errors.Is(err, ErrOffline), errors.Is(err, ErrReadOnly):
+		return nil, refuse(apierr.CodeAppEffectAppOffline)
+	case errors.Is(err, ErrNotPublished), errors.Is(err, ErrSystemField), errors.Is(err, ErrInvalid), errors.Is(err, ErrFull):
+		return nil, refuse(apierr.CodeAppEffectInvalid)
+	case err != nil:
+		return nil, err
+	}
+	return result, nil
 }

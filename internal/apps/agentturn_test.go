@@ -42,6 +42,11 @@ func (f *fakeTurns) StartAppTurn(_ context.Context, t AgentTurn) (AgentTurnStart
 	return s, nil
 }
 
+func (f *fakeTurns) OutcomeAppTurn(_ context.Context, _ AgentTurn, _, _ int64, _ time.Duration) (AgentOutcome, error) {
+	return AgentOutcome{Settled: true, Status: "done", Reply: "summary"}, nil
+}
+func (f *fakeTurns) StopAppTurn(_ context.Context, _ AgentTurn, _ int64) error { return nil }
+
 func (f *fakeTurns) called() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
