@@ -8,7 +8,7 @@ import { encodeWav, type Recording, startRecording, toBase64 } from './recorder'
 import { VoiceActivity } from './vad'
 import './VoiceMode.css'
 
-type Phase = 'idle' | 'starting' | 'listening' | 'transcribing' | 'confirm' | 'sending'
+type Phase = 'idle' | 'starting' | 'listening' | 'transcribing' | 'confirm' | 'sending' | 'retry'
 
 export function VoiceMode({
   workspace,
@@ -29,7 +29,7 @@ export function VoiceMode({
   const generation = useRef(0)
   const recording = useRef<Recording | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const requestId = useRef<string | null>(null)
+  const submission = useRef<{ content: string; request_id: string; browser_locale: string } | null>(null)
 
   useEffect(() => {
     void base
@@ -45,6 +45,7 @@ export function VoiceMode({
       alive = false
       setStatus(null)
       cancel()
+      submission.current = null
       setText('')
       setPhase('idle')
     })
@@ -68,7 +69,7 @@ export function VoiceMode({
     recording.current = null
     controller.current?.abort()
     controller.current = null
-    requestId.current = null
+    submission.current = null
     setText('')
     setError('')
     setPhase('idle')
@@ -113,8 +114,7 @@ export function VoiceMode({
       }
       const words = result.text.trim()
       if (followUp && /^(send|enviar)[.!?]*$/iu.test(words)) {
-        setPhase('confirm')
-        void send(text)
+        void send()
         return
       }
       setText(followUp ? `${text} ${words}` : words)
@@ -134,11 +134,16 @@ export function VoiceMode({
     }
   }
   const start = async (followUp = false) => {
-    if (disabled || (followUp ? phase !== 'confirm' : phase !== 'idle') || !status?.engine) return
+    if (
+      disabled ||
+      (followUp ? phase !== 'confirm' || submission.current !== null : phase !== 'idle') ||
+      !status?.engine
+    )
+      return
     const id = ++generation.current
     setError('')
     setPhase('starting')
-    const vad = new VoiceActivity(0.02, 1.2, Math.min(120, status?.max_seconds ?? 120))
+    const vad = new VoiceActivity(0.02, 1.2, Math.min(followUp ? 10 : 120, status.max_seconds ?? 120))
     let ended = false
     try {
       const r = await startRecording((frame, rate) => {
@@ -161,33 +166,34 @@ export function VoiceMode({
       }
     }
   }
-  const send = async (content = text) => {
-    if (disabled || !content.trim()) return
+  const send = async () => {
+    if (disabled || !text.trim()) return
     const id = generation.current
     const c = new AbortController()
     controller.current = c
-    requestId.current ??= globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    submission.current ??= {
+      content: text,
+      request_id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      browser_locale: browserLocale(),
+    }
+    const body = submission.current
     setPhase('sending')
     setError('')
     try {
       await api(`${base}/messages`, {
         method: 'POST',
         signal: c.signal,
-        body: {
-          content,
-          request_id: requestId.current,
-          browser_locale: browserLocale(),
-        },
+        body,
       })
       if (generation.current !== id) return
-      requestId.current = null
+      submission.current = null
       setText('')
       setPhase('idle')
       onSent()
     } catch (e) {
       if (generation.current === id) {
         setError(errorText(e))
-        setPhase('confirm')
+        setPhase('retry')
       }
     }
   }
@@ -221,7 +227,9 @@ export function VoiceMode({
         {phase === 'transcribing' && t('conversations.dictation.transcribing')}
         {phase === 'sending' && t('conversations.voice.sending')}
       </p>
-      {phase === 'confirm' && (
+      {phase === 'listening' && followUp.current && <p>{t('conversations.voice.confirmHint')}</p>}
+      {phase === 'retry' && <p>{t('conversations.voice.retryHint')}</p>}
+      {(phase === 'confirm' || phase === 'retry') && (
         <p className="ui-voice-transcript" dir="auto">
           {text}
         </p>
@@ -241,6 +249,11 @@ export function VoiceMode({
         {phase === 'listening' && (
           <Button onClick={() => void finish(generation.current, followUp.current)}>
             {t('conversations.voice.finish')}
+          </Button>
+        )}
+        {phase === 'retry' && (
+          <Button variant="primary" onClick={() => void send()} disabled={disabled}>
+            {t('conversations.voice.retrySend')}
           </Button>
         )}
         {phase === 'confirm' && (
