@@ -110,4 +110,13 @@ func TestSendLedger(t *testing.T) {
 	if err = d.QueryRowContext(ctx, `SELECT count(*) FROM integration_sends WHERE effect_id IS NULL AND state = 'unknown'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("cleanup: %d %v", n, err)
 	}
+	if _, err := d.ExecContext(ctx, `DELETE FROM integrations WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO integrations (id, workspace_id, public_id, provider, name, display_name, mode, max_amount_minor, currencies) VALUES (2, 1, lower(hex(randomblob(16))), 'stripe', 'new', 'new', 'test', 1000, '["EUR"]')`); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := ledger.Reserve(ctx, 2, 1, 1, 2); err == nil || r.State == SendReserved {
+		t.Fatalf("replacement integration reserved a previously sent effect: %+v %v", r, err)
+	}
 }

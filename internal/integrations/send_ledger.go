@@ -54,7 +54,8 @@ func (l *SendLedger) Reserve(ctx context.Context, integrationID, appID, recordID
 		return SendReservation{State: SendReserved}, nil
 	}
 	var out SendReservation
-	var storedIntegration, storedApp, storedRecord int64
+	var storedIntegration sql.NullInt64
+	var storedApp, storedRecord int64
 	err = tx.QueryRowContext(ctx, `SELECT state, coalesce(provider_message_id, ''), integration_id, app_id, record_id
 		FROM integration_sends WHERE effect_id = ?`, effectID).Scan(&out.State, &out.ProviderMessageID, &storedIntegration, &storedApp, &storedRecord)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -63,7 +64,7 @@ func (l *SendLedger) Reserve(ctx context.Context, integrationID, appID, recordID
 	if err != nil {
 		return SendReservation{}, err
 	}
-	if storedIntegration != integrationID || storedApp != appID || storedRecord != recordID {
+	if !storedIntegration.Valid || storedIntegration.Int64 != integrationID || storedApp != appID || storedRecord != recordID {
 		return SendReservation{}, fmt.Errorf("send effect identity mismatch")
 	}
 	if err := tx.Commit(); err != nil {

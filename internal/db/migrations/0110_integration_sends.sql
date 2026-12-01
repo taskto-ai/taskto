@@ -1,6 +1,6 @@
 CREATE TABLE integration_sends (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    integration_id INTEGER NOT NULL REFERENCES integrations (id),
+    integration_id INTEGER REFERENCES integrations (id) ON DELETE SET NULL,
     app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
     record_id INTEGER NOT NULL REFERENCES app_rows (id) ON DELETE CASCADE,
     effect_id INTEGER UNIQUE REFERENCES app_effects (id) ON DELETE SET NULL,
