@@ -12,5 +12,11 @@ posts `{"poll":"…"}` to `/result`: 202 means pending, 200 gives the provider r
 and 400 means invalid, expired or already consumed. A failed exchange yields the fixed
 `authorization_failed` error. Handoffs expire and are bounded by the configured store.
 
-This is only a protocol slice. It does not provide a Google adapter, production routing,
+The Google adapter pins Google’s authorization and token endpoints, requests Drive read-only
+and identity scopes, and sends the fixed `/callback` URI in both requests. Its exchange
+uses the configured egress policy, refuses redirects and bounds the response. It returns
+only token fields and a fixed error on failure; it must never be given a caller-supplied
+origin or credentials.
+
+This is only a protocol slice. It does not provide production routing,
 instance-side session binding, refresh, abuse controls, deployment or operational policy.
