@@ -647,6 +647,10 @@
       "liveNote": "Este app está no ar. As mudanças no rascunho só entram no ar quando você as publicar.",
       "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
       "items": {
+        "reminders": {
+          "name": "Lembretes",
+          "description": "Guarde lembretes com data, horário opcional e notas, e receba uma notificação na hora."
+        },
         "expense_tracker": {
           "name": "Controle de despesas",
           "description": "Registre o que você gasta com a foto do recibo e veja o total do mês na sua página Início."
@@ -1194,6 +1198,7 @@
     "routine_title_length": "O nome de uma rotina tem de 1 a 200 caracteres.",
     "routine_prompt_length": "O prompt de uma rotina tem de 1 a 8000 caracteres.",
     "routine_notify_mode": "Escolha quando ser avisado: sempre, só em caso de erro, ou só quando o agente disser.",
+    "routine_changed": "A rotina mudou depois que você a abriu. Leia a nova versão e tente de novo.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
     "space_archived": "Este espaço está arquivado: é somente leitura.",
@@ -1470,6 +1475,7 @@
     "app_effect_app_offline": "O app está offline ou o seu espaço está arquivado.",
     "app_effect_record_gone": "O registro de onde isto veio foi excluído. Restaure-o e tente de novo.",
     "app_effect_gave_up": "Continuou falhando por um motivo que pode passar: tente de novo.",
+    "app_agent_model_cli": "Escolha um modelo de uma conta de provedor: um login de CLI não roda turnos sem alguém para responder aos seus pedidos.",
     "app_effect_space_changed": "O app foi movido para outro espaço depois que este pagamento foi iniciado, então ele nunca foi aprovado lá. Inicie o pagamento de novo.",
     "integration_unavailable": "A integração de pagamentos deste app não pode ser usada agora: um administrador pode tê-la revogado, desativado ou retirado este espaço. Fale com um administrador e tente de novo.",
     "integration_amount_refused": "Não dá para pedir esse valor: ele precisa ser maior que zero e ter no máximo as casas decimais da moeda. Corrija o valor no registro e execute a ação de novo.",
@@ -1600,7 +1606,8 @@
     "deletion_last_operator": "Esta conta é a única administradora de {workspace}, que administra este servidor: torne outra pessoa administradora lá primeiro.",
     "deletion_pending": "Esta conta aguarda exclusão: um operador do servidor pode cancelar.",
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
-    "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar."
+    "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
+    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página."
   },
   "payment": {
     "done": {
@@ -2513,6 +2520,8 @@
         "app_data_source_approved": "Uso de uma fonte de dados por um app aprovado",
         "app_data_source_rejected": "Uso de uma fonte de dados por um app recusado",
         "app_data_source_revoked": "Uso de uma fonte de dados por um app revogado",
+        "app_agent_consent_granted": "Turnos do agente permitidos para um app",
+        "app_agent_consent_revoked": "Turnos do agente retirados de um app",
         "skill_created": "Habilidade adicionada",
         "skill_updated": "Habilidade alterada",
         "skill_removed": "Habilidade removida",
@@ -3195,7 +3204,7 @@
   "publish": {
     "title": "Publicar em um link",
     "off": "Os links públicos estão desativados, ou este servidor não tem endereço público, então nada pode ser publicado nem atualizado. Um administrador ativa os links públicos em Configurações, em Geral. Os links criados antes não funcionam até lá.",
-    "snapshot": "Qualquer pessoa com o link lê, sem conta, uma cópia deste documento como ele está agora. Edições posteriores só chegam à página quando você toca em Atualizar.",
+    "snapshot": "A página é uma cópia deste documento. Alterações posteriores aparecem somente após atualizar.",
     "pageTitle": "Título da página",
     "publish": "Publicar",
     "live": "Publicado. A cópia foi tirada em {date}.",
@@ -3213,8 +3222,16 @@
       "updated": "Atualizado em {date}",
       "failed": "A página não carregou",
       "failedHelp": "Algo deu errado ao carregá-la. Tente de novo em instantes.",
-      "footer": "Publicado com taskto.ai"
-    }
+      "footer": "Publicado com taskto.ai",
+      "loginTitle": "Entre para ler esta página",
+      "loginHelp": "Entre como membro deste espaço de trabalho, volte aqui e tente novamente.",
+      "signIn": "Entrar"
+    },
+    "access": "Quem pode ler",
+    "team": "Membros do espaço de trabalho com o link",
+    "anyone": "Qualquer pessoa com o link",
+    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links.",
+    "publicOff": "Links públicos estão desativados. Membros ainda podem usar links do espaço de trabalho."
   },
   "search": {
     "box": {
@@ -3495,6 +3512,28 @@
       "dictate": "Ditar",
       "transcribing": "Transformando a fala em texto…",
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
+    }
+  },
+  "routines": {
+    "proposal": {
+      "label": "Rotina proposta pelo agente: {name}",
+      "when": "Quando",
+      "model": "Modelo",
+      "modelOn": "{model} em {provider}",
+      "modelDefault": "Seu modelo padrão",
+      "notify": "Avisa você",
+      "notifyMode": {
+        "always": "depois de cada execução",
+        "on_error": "só quando uma execução falha",
+        "agent": "só quando o agente pedir"
+      },
+      "prompt": "O que ela vai fazer",
+      "turnOn": "Ativar",
+      "paused": "Pausada: não faz nada até você ativar.",
+      "on": "Ativa.",
+      "onNext": "Ativa. Próxima execução {when}.",
+      "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
+      "gone": "Esta rotina não está mais disponível."
     }
   },
   "browser": {

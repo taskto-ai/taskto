@@ -31,22 +31,23 @@ type conversationWorld struct {
 	*sourceWorld
 	watch *watchedConversations
 	agent int64
+	now   time.Time
 }
 
 const allConversationValues = "recent,count_open,count_archived,by_day"
 
 func newConversationWorld(t *testing.T) *conversationWorld {
 	t.Helper()
-	x := &conversationWorld{sourceWorld: &sourceWorld{world: newWorld(t)}}
+	x := &conversationWorld{sourceWorld: &sourceWorld{world: newWorld(t)}, now: time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)}
 	x.watch = &watchedConversations{ConversationReader: conversations.New(x.e.db, nil)}
-	x.e.s.WithSources(datasource.Sources{Conversations: x.watch})
+	x.e.s.WithSources(datasource.Sources{Conversations: x.watch, Now: func() time.Time { return x.now }})
 	return x
 }
 
 func (x *conversationWorld) conversation(owner *user, title string, ago time.Duration, archived bool) int64 {
 	x.e.t.Helper()
 	x.agent++
-	at := time.Now().UTC().Add(-ago).Format("2006-01-02T15:04:05.000Z")
+	at := x.now.Add(-ago).Format("2006-01-02T15:04:05.000Z")
 	var archivedAt any
 	if archived {
 		archivedAt = at
@@ -172,7 +173,7 @@ func TestTheDailySeriesCountsTheLast30DaysOfCreatedConversations(t *testing.T) {
 	if len(points) != 30 {
 		t.Fatalf("%d days", len(points))
 	}
-	if last := points[29].(map[string]any)["key"]; last != time.Now().UTC().Format("2006-01-02") {
+	if last := points[29].(map[string]any)["key"]; last != x.now.Format("2006-01-02") {
 		t.Fatalf("the series ends on %v", last)
 	}
 	line := series["series"].([]any)[0].(map[string]any)["values"].([]any)

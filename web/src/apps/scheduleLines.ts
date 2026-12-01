@@ -5,6 +5,7 @@ const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const WORKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri']
 
 export function zoneCity(zone: string): string {
+  if (zone.startsWith('Etc/')) return zone
   const city = zone.split('/').pop() ?? zone
   return city.replaceAll('_', ' ')
 }
@@ -20,8 +21,12 @@ function dayNames(days: string[], f: Pick<Format, 'list'>): string {
   return f.list(days.map((d) => t(`apps.schedule.days.${d}` as Key)))
 }
 
-export function scheduleWhen(calendar: ScheduleCalendar, f: Pick<Format, 'list' | 'wallClock'>): string {
-  const zone = zoneCity(calendar.time_zone)
+export function scheduleWhen(
+  calendar: ScheduleCalendar,
+  f: Pick<Format, 'list' | 'wallClock'>,
+  zoneName: (zone: string) => string = zoneCity,
+): string {
+  const zone = zoneName(calendar.time_zone)
   const days = chosenDays(calendar)
   if (calendar.at) {
     const time = f.wallClock(calendar.at)

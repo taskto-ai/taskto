@@ -25,7 +25,7 @@ definition on a 24 by 24 view box ([docs/api.md](api.md#the-definition), Icons),
 decoration beside a label, so they need no name of their own. Version 2 of each template added
 them; an app installed from version 1 has none, and keeps working as it was.
 
-## The five templates
+## The templates
 
 ### Expense tracker (for your private space)
 
@@ -38,6 +38,16 @@ Who sees what: the receipt is read as its record is. In a private space that is 
 shared space the install gives you the builder, publisher and user roles and every other member
 the user role, so **each person reads and changes only their own expenses and photos**: another
 member's request for your photo is answered as if it weren't there.
+
+### Reminders (for your private space)
+
+Keep a title, date, optional time and notes for each reminder. The list shows open reminders and
+an open count; the calendar places all reminders, including completed ones, on their dates.
+Marking one done cancels its notification. Without a time, the reminder is due at 09:00 in
+your time zone. The Home widget shows the open count and a pin opens the app.
+
+In a shared space the installer receives the builder, publisher and user roles and other
+members receive the user role, so each person can read and change only their own reminders.
 
 ### Equipment checkout (for a shared space)
 
@@ -203,6 +213,10 @@ shared space). A new user can do all of this with no setup beyond an account:
    approval of both of the things it reads. Approve both (an admin who may publish does it in one
    step), publish, and check the storage, the token counts, the limit percents and the chart are
    yours. A second member who installs their own copy sees their numbers.
+
+7. **Reminders** in your private space: install and publish it, add a reminder for two minutes
+   from now and check your inbox when it is due. Mark another reminder done before it is due
+   and check that it remains on the calendar without sending a notification.
 
 What needs a **real device**: the camera (receipt photos, and scanning the equipment tag), the
 position and the signature pad's touch drawing. In a desktop browser the photo comes from a file,

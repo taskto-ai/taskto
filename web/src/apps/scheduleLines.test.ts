@@ -59,3 +59,14 @@ test('a draft’s schedules become lines in the order of their names', () => {
   ])
   expect(scheduleLines(undefined, f)).toEqual([])
 })
+
+test('a fixed-offset zone keeps its full name, so Etc/GMT+5 is not read as GMT+5', () => {
+  expect(zoneCity('Etc/GMT+5')).toBe('Etc/GMT+5')
+  expect(scheduleWhen(at(undefined, '08:00', 'Etc/GMT+5'), f)).toBe('Every day at 08:00 (Etc/GMT+5)')
+})
+
+test('a caller can name the zone its own way', () => {
+  expect(scheduleWhen(at(['mon'], '08:00', 'America/Sao_Paulo'), f, (zone) => zone)).toBe(
+    'On Mondays at 08:00 (America/Sao_Paulo)',
+  )
+})

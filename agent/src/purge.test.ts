@@ -151,10 +151,10 @@ describe('runPurge', () => {
     return { writer, reader }
   }
 
-  const manyTasksUnder3 = (writer: DatabaseSync) => {
+  const manyTasksUnder3 = (writer: DatabaseSync, count = 20_000) => {
     const task = writer.prepare('INSERT INTO tasks (id, conversation_id) VALUES (?, 3)')
     writer.exec('BEGIN')
-    for (let id = 300_000; id < 320_000; id++) task.run(id)
+    for (let id = 300_000; id < 300_000 + count; id++) task.run(id)
     writer.exec('COMMIT')
   }
   const marksLeft = (writer: DatabaseSync) =>
@@ -772,13 +772,14 @@ describe('runPurge', () => {
   it('finds a late record of a removed child after a stop', async () => {
     const { writer, reader } = fixture()
     reader.exec('COMMIT')
-    manyTasksUnder3(writer)
+    manyTasksUnder3(writer, 5000)
     const childGone = () =>
       (writer.prepare('SELECT count(*) AS n FROM conversations WHERE id = 3').get() as { n: number }).n === 0
     const stop = new Error('stopped')
     try {
       expect(() =>
         purgeRecords(path, 1, 1000, {
+          now: () => 0,
           afterSlice: () => {
             if (!childGone() || marksLeft(writer) === 0) return
             writer.exec(`INSERT INTO entries (id, conversation_id, text) VALUES (70, 3, '${WORD}')`)

@@ -374,6 +374,13 @@ export type AppSchedule = {
 
 export type AppSchedules = { schedules: AppSchedule[] }
 
+export type AppAgentConsent = {
+  granted: boolean
+  provider: string
+  model_id: string
+  granted_at: string | null
+}
+
 export type DraftEffect = {
   kind: EffectKind
   name?: string
@@ -716,6 +723,7 @@ export type Routine = {
   paused_at: string | null
   next_run_at: string | null
   last_run: RoutineRun | null
+  version: number
   created_at: string
   updated_at: string
 }
@@ -1266,7 +1274,7 @@ export type Publication = {
   views: number
 }
 export type PublicationCreated = { publication: Publication; url: string }
-export type PublicationList = { enabled: boolean; publications: Publication[] }
+export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
 export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
 export type PublicPage = { kind: string; title: string; content: string; updated_at: string }
 
@@ -1275,7 +1283,7 @@ export const publicationsPath = (workspace: number) => `${ws(workspace)}/publica
 export const readPublicPage = (token: string, signal: AbortSignal): Promise<Response> =>
   fetch(`/api/public/p/${encodeURIComponent(token)}`, {
     cache: 'no-store',
-    credentials: 'omit',
+    credentials: 'same-origin',
     referrerPolicy: 'no-referrer',
     headers: { Accept: 'application/json' },
     signal,

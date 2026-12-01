@@ -31,6 +31,8 @@ type patchRequest struct {
 	Model    *Model             `json:"model"`
 	Notify   *string            `json:"notify"`
 	Paused   *bool              `json:"paused"`
+
+	IfVersion *int64 `json:"if_version"`
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { Me } from '../api'
 import { setBesideHandler } from '../desk/open'
@@ -57,7 +57,9 @@ function paletteCalls(calls: Call[]) {
 }
 
 function renderPalette() {
-  return render(<Palette me={me as Me} workspace={workspace} onClose={() => {}} />)
+  return render(
+    <Palette me={me as Me} workspace={workspace} section="conversations" setTheme={() => {}} onClose={() => {}} />,
+  )
 }
 
 beforeEach(() => {
@@ -160,7 +162,15 @@ test('a new query and workspace hide the previous results immediately', async ()
   fireEvent.change(box, { target: { value: 'alpha' } })
   expect(screen.queryByRole('option', { name: /Alpha/ })).toBeNull()
   await screen.findByRole('option', { name: /Alpha/ })
-  view.rerender(<Palette me={me as Me} workspace={me.workspaces[1]} onClose={() => {}} />)
+  view.rerender(
+    <Palette
+      me={me as Me}
+      workspace={me.workspaces[1]}
+      section="conversations"
+      setTheme={() => {}}
+      onClose={() => {}}
+    />,
+  )
   expect(screen.queryByRole('option', { name: /Alpha/ })).toBeNull()
 })
 
@@ -195,6 +205,56 @@ test('results are grouped, ArrowDown and Enter open the result, and Shift+Enter 
   fireEvent.keyDown(again, { key: 'Enter', shiftKey: true })
   expect(opened).toEqual([routePath({ workspace: 1, section: 'apps', item: '3-9' })])
   expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('New conversation posts and navigates', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'POST /api/workspaces/1/conversations': { status: 201, body: { id: 42, title: '' } },
+  })
+  renderPalette()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'New conversation' } })
+  const option = await screen.findByRole('option', { name: 'New conversation' })
+  fireEvent.click(option)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/42'))
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')
+  expect(post?.body).toEqual({})
+})
+
+test('repeated selection posts once and a dismissed create cannot navigate', async () => {
+  let finish = () => {}
+  const pending = new Promise<{ status: number; body: { id: number } }>((resolve) => {
+    finish = () => resolve({ status: 201, body: { id: 42 } })
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'POST /api/workspaces/1/conversations': () => pending,
+  })
+  renderPalette()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'New conversation' } })
+  const option = await screen.findByRole('option', { name: 'New conversation' })
+  fireEvent.click(option)
+  fireEvent.click(option)
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  await act(async () => finish())
+  expect(window.location.pathname).toBe('/w/1/conversations')
+})
+
+test('the selected theme persists when the palette closes', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [] } },
+    'GET /api/workspaces/1/desks/main': { status: 404, body: { error: 'missing' } },
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+  })
+  render(<Shell me={me as Me} onLogout={() => {}} />)
+  await screen.findByRole('navigation', { name: 'Sections' })
+  fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'Dark theme' } })
+  fireEvent.click(await screen.findByRole('option', { name: 'Dark theme' }))
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Search' })).toBeNull())
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(localStorage.getItem('taskto.theme')).toBe('dark')
 })
 
 test('an empty query shows recent items', async () => {

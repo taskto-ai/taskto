@@ -168,3 +168,29 @@ test('an error about a field names it as the form does, and by its name when no 
   fireEvent.click(screen.getByRole('button', { name: 'Add task' }))
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('elsewhere is required.'))
 })
+
+test('Show evaluates each repeated item and keeps the child in that item scope', async () => {
+  const messages = structuredClone(surface)
+  const components = messages.find((message) => message.updateComponents)?.updateComponents?.components
+  const list = components?.find((component) => component.id === 'tasks-list')
+  if (!list || !components) throw new Error('the planner fixture has no task list')
+  list.children = { componentId: 'open-task-only', path: '/items' }
+  const testComponents: unknown[] = components
+  testComponents.push({
+    id: 'open-task-only',
+    component: 'Show',
+    source: 'item',
+    when: { field: 'done', op: 'ne', value: true },
+    child: 'task-row',
+  })
+  render(
+    <AppView
+      surfaceId="app-1"
+      label="Task planner"
+      release={{ definition_version: DEFINITION_VERSION, requires: ['component.Screens', 'component.Show'] }}
+      transport={{ load: async () => messages, act: async () => [] }}
+    />,
+  )
+  await screen.findByText('Pay rent')
+  expect(screen.queryByText('Fix the shelf')).toBeNull()
+})

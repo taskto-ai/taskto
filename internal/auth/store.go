@@ -274,6 +274,10 @@ func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, userID int64) (
 const sessionTouchEvery = time.Minute
 
 func (s *Service) sessionUser(ctx context.Context, token string) (User, error) {
+	return s.lookupSessionUser(ctx, token, true)
+}
+
+func (s *Service) lookupSessionUser(ctx context.Context, token string, touch bool) (User, error) {
 	var u User
 	var id int64
 	var seen string
@@ -289,7 +293,7 @@ func (s *Service) sessionUser(ctx context.Context, token string) (User, error) {
 	if err != nil {
 		return u, err
 	}
-	if seen <= stamp(now.Add(-sessionTouchEvery)) {
+	if touch && seen <= stamp(now.Add(-sessionTouchEvery)) {
 		if _, err := s.db.ExecContext(ctx, `
 			UPDATE sessions SET last_seen_at = ?
 			WHERE id = ? AND COALESCE(last_seen_at, created_at) <= ?`,

@@ -11,6 +11,7 @@ import { usePushSync } from '../notifications/usePushSync'
 import { Palette } from '../palette/Palette'
 import { shortcutKeys } from '../palette/shortcut'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
+import { useTheme } from '../theme'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
@@ -125,6 +126,7 @@ function Frame({
         : null
   const [drawer, setDrawer] = useState(false)
   const [palette, setPalette] = useState(false)
+  const [theme, setTheme] = useTheme()
   const keys = shortcutKeys()
   const drawerOpen = useRef(false)
   drawerOpen.current = drawer
@@ -239,12 +241,23 @@ function Frame({
         onLogout={onLogout}
         onMe={onMe}
         sidebarRef={sidebar}
+        theme={theme}
+        setTheme={setTheme}
         t={t}
         shortcut={keys}
         onSearch={() => setPalette(true)}
       />
       {drawer && <div className="ui-shell-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
-      {palette && <Palette key={workspace.id} me={me} workspace={workspace} onClose={() => setPalette(false)} />}
+      {palette && (
+        <Palette
+          key={workspace.id}
+          me={me}
+          workspace={workspace}
+          section={route.section}
+          setTheme={setTheme}
+          onClose={() => setPalette(false)}
+        />
+      )}
       <main
         id={MAIN_ID}
         ref={main}

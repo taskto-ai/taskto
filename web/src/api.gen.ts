@@ -36,6 +36,13 @@ export type AppAccess = {
   modify_records: string
 }
 
+export type AppAgentConsent = {
+  granted: boolean
+  provider: string
+  model_id: string
+  granted_at: string | null
+}
+
 export type AppDataSourceApproval = {
   id: number
   app_id: number
@@ -1006,6 +1013,7 @@ export type PublicationCreated = {
 
 export type PublicationList = {
   enabled: boolean
+  available: boolean
   publications: PublishPublication[]
 }
 
@@ -1045,6 +1053,7 @@ export type Routine = {
   paused_at: string | null
   next_run_at: string | null
   last_run: RoutineRun | null
+  version: number
   created_at: string
   updated_at: string
 }

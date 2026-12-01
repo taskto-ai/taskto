@@ -278,6 +278,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_roles_invalid` | 400 | The role assignments name an unknown role, give a user no roles or twice, or are too many. |
 | `app_roles_not_member` | 400 | A role is for someone who can't read the space. |
 | `app_roles_lockout` | 400 | The assignments would take the caller's own right to manage the app's roles. |
+| `app_agent_model_cli` | 400 | The model chosen for an app's agent turns is one of a CLI subscription login (a provider whose id starts with `cli-`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
 | `app_row_not_found` | 422 | The action names a row the app doesn't have (any more), or one the caller may not change. |
 | `app_record_conflict` | 409 | The record changed since the client read it (or isn't deleted, for a restore); `params.id` is its ID, and `current` is the record as an item as it is now, only when the caller may read it. |
 | `app_query_cursor` | 400 | The `cursor` of a records query isn't one this query gave (it is another query's, another person's or damaged): start again from the first page. |
@@ -486,6 +487,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_login_required` | 401 | This link requires a current browser session for a workspace member. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
 | `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
 | `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
@@ -502,6 +504,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_title_length` | 400 | A routine's `title` is empty or over 200 characters. |
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
+| `routine_changed` | 409 | A `PATCH` named, in `if_version`, a version of the routine that isn't the current one: it changed since the person saw it. Nothing was changed. |
 
 ### Sessions
 
@@ -1723,7 +1726,11 @@ routines in a workspace (`409 routine_limit`); a routine goes with its owner's m
 workspace, and is not restored if they are added again.
 
 A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "notify", "paused_at",
-"next_run_at", "last_run", "created_at", "updated_at"}`:
+"next_run_at", "last_run", "version", "created_at", "updated_at"}`:
+
+- `version` starts at 1 and grows by one with every change to the routine, in the same write, so two
+  changes never share one, whatever the clock says. A change that changes nothing, such as pausing a
+  routine that is already paused, leaves it as it was.
 
 - `title` is 1 to 200 characters and `prompt` 1 to 8000, counted as characters, not bytes
   (`routine_title_length`, `routine_prompt_length`). A control character is refused with the same
@@ -1759,6 +1766,23 @@ resumes), and a refused change changes nothing. For the owner, a body that is mi
 object or has a field it doesn't know is `400 invalid_json`, and an object with none of the fields (`{}`)
 is `400 bad_request`; anyone else gets `404 routine_not_found` first. `DELETE` answers `204`.
 
+`PATCH` also takes `if_version`, the `version` of the routine as the caller saw it: it is not a
+change (a body with only that is `400 bad_request`), and when the routine's `version` is anything
+else the request is refused with `409 routine_changed` and changes nothing. The chat's "Turn on" sends
+it, so a routine the agent edited after the person read it is never turned on by their answer to the
+old text; the person reads the new version and decides again.
+
+### Routines made by the agent
+
+In a conversation, or over MCP with an access token, the agent's tools (`list_routines`,
+`propose_routine`, `update_routine`, `pause_routine`: [agent-tools.md](agent-tools.md#routine-tools)) make
+routines for the person, but they **only propose**: a routine made by `propose_routine` is stored
+already paused (one insert with `paused_at` set, so there is no moment it could run), and
+`update_routine` pauses the routine again in the same write as the change. No tool turns a routine on
+or deletes one; only the person does, with the routes above (in the chat, the "Turn on" button of the
+card the conversation shows). The routes themselves are unchanged: a routine a person creates with
+`POST` is on.
+
 A request body may be up to 128 KiB (`400 invalid_json` above that), enough for a prompt of 8000
 characters in any JSON encoding, `\uXXXX` escapes and surrogate pairs included.
 
@@ -1768,8 +1792,7 @@ characters in any JSON encoding, `\uXXXX` escapes and surrogate pairs included.
 
 ## Publishing
 
-A person who can write a space publishes one of its Markdown documents to a link that anyone can
-open, as a snapshot they can update or withdraw ([docs/publishing.md](publishing.md): what is
+A person who can write a space publishes one of its Markdown documents to a public or workspace-member link, as a snapshot they can update or withdraw ([docs/publishing.md](publishing.md): what is
 public, who may publish, what every read checks). These routes take a session only (`403
 token_refused` with an access token), and the title, the document's name and the link are never
 in the [audit log](audit.md).
@@ -1788,18 +1811,17 @@ carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
 
-Anyone who can read the space. `{"enabled", "publications": [...]}`: the space's live publications
+Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications
 by id, with no link. `enabled` is `true` when the server has a public address and an admin turned
-public links on, which is when publishing is possible.
+public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
-(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left
-out; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
+(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default) or `team` for workspace members; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
 "https://…/p/<token>"}`. This reply and the detail below are the only places the link is. Refusals:
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
-space_read_only` or `403 space_archived`, `403 publication_public_off` (an admin has not turned
+space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
 public links on), `409 publication_no_public_url` (the server has none), `400 publication_invalid`
 (a kind other than `document`, a title that doesn't fit, a document that isn't Markdown), `404
 doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 publication_exists`
@@ -1842,9 +1864,11 @@ checked again in the transaction.
 
 ### `GET /api/public/p/{token}`
 
-No session, no CSRF (a read): the one route a person with no account calls. `{"kind": "document",
+A `team` link requires a current browser session for a workspace member. Logged-out readers, nonmembers and bearer-token callers receive `401 publication_login_required`. The public-links switch does not affect team links.
+
+No CSRF (a read): public links need no session; workspace links check the browser session. `{"kind": "document",
 "title", "content", "updated_at"}`, with `Cache-Control: no-store`, `X-Robots-Tag: noindex,
-nofollow` and `Referrer-Policy: no-referrer`, and never a cookie. Every case in which the link
+nofollow` and `Referrer-Policy: no-referrer`, and never sets a cookie. Every case in which the link
 doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
 publication_rate_limited` (120 reads a minute per client address, unknown tokens included, and 120
@@ -3703,9 +3727,9 @@ equals nothing: only `ne` holds for it. Rules nest `all` and `any` at most 3 dee
 doesn't declare or a literal that doesn't fit. A field's `required_when` makes it required when
 its rule holds of the row, and **the server enforces it on every insert and update**, whichever
 release's screen sent it and whether it came from a person or the agent: a missing field is `422
-app_field_required_when`. The `Show` component, `{"when": rule, "source": "draft" | "record",
-"child": id}`, draws its child while the rule holds of the form (`/draft`, the default) or of
-the record a screen shows; it hides an input and is never what limits a row.
+app_field_required_when`. The `Show` component, `{"when": rule, "source": "draft" | "record" | "item",
+"child": id}`, draws its child while the rule holds of the form (`/draft`, the default) of
+the record a screen shows, or of the current row in a List template. This changes presentation only.
 
 An app holds at most 5,000 live rows and 4 MiB of their data (`409` beyond; deleted
 records don't count, and restoring one needs room for it); a space at most 500 apps.
@@ -4182,6 +4206,31 @@ installed template carry the slots and no approval, so they can't be published u
 contract is approved. Moving an app to another space deletes its approvals. All changes are in
 the [audit log](audit.md): `app_integration_requested`, `_approved`, `_rejected` and `_revoked`, which
 name the app and the integration, never the slot's name or any record.
+
+### Agent consent of an app
+
+An app's agent turns (the `run_agent` effect of a later release) run with nobody to answer a
+prompt, so they start only for a person who said yes, for that app, and chose the model. The
+consent is one row per app and person: nobody reads or changes another person's, and a copy of an
+app, a deleted app or a deleted account carries none over.
+
+`GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/agent-consent` answers `200` with the
+caller's own: `{"granted", "provider", "model_id", "granted_at"}` (`granted` false, empty strings
+and `null` when there is none). `PUT` with `{"provider", "model_id"}` records or replaces it and
+answers the same; `DELETE` removes it (`204`, also when there was none). All three need a session (an
+access token gets `403 token_refused`, so an agent can't grant itself) and the same `404` on all three
+methods to anyone who can't open the app, whatever their role in the space. `PUT` also needs write
+access to the space (`403 space_read_only`, or `space_archived`, for a person who may open the app but
+not write), and that person may still `DELETE`.
+
+The model must be one the caller may use: `400 bad_request` for a malformed name (a `provider` or
+`model_id` that is empty, has whitespace or control characters, or is over 100 and 200 characters
+long), `400 model_unknown` for a provider of another person or another workspace, and
+`400 app_agent_model_cli` for a CLI login's provider (`cli-claude`,
+`cli-codex`, `cli-grok`), since a subscription login is for one person's own use and a CLI turn
+needs someone to answer its permission prompts. A grant and a revoke that removed a row record
+`app_agent_consent_granted` and `app_agent_consent_revoked` ([audit](audit.md)); a refused request
+records nothing.
 
 ### Data sources of an app
 

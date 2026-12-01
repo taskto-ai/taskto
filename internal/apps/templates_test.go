@@ -85,7 +85,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 			t.Errorf("%s offers no Home widget", tpl.ID)
 		}
 	}
-	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing,server-monitor,usage-dashboard" {
+	if strings.Join(ids, ",") != "equipment-checkout,expense-tracker,inspection,invoicing,reminders,server-monitor,usage-dashboard" {
 		t.Fatalf("templates = %v", ids)
 	}
 	infos, _ := TemplateInfos()
@@ -155,7 +155,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 6 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 7 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
@@ -1200,4 +1200,29 @@ func (x *hostWorld) monitorSlot(u *user, s access.Space, a App) map[string]any {
 		x.e.t.Fatalf("no host slot in %s", rec.Body.String())
 	}
 	return slot
+}
+
+func TestTheRemindersTemplateSchedulesAndCancels(t *testing.T) {
+	f := newRemindFX(t)
+	f.app = f.mustInstall(f.alice, f.shared, "reminders", nil)
+	f.app = f.publish(f.alice, f.shared, f.app)
+	f.zone(f.alice, "America/Toronto")
+	id := f.insert(f.alice, map[string]any{"title": "Call", "on": "2030-01-03", "at": "10:30"})
+	f.wantJob(f.alice, id, "remind", utc(2030, time.January, 3, 15, 30))
+	expect(t, f.alice.do(http.MethodPost, appPath(f.shared, f.app.ID, "/actions"), action(f.app, "save", map[string]any{"id": id, "at": "11:30"})), http.StatusOK)
+	f.wantJob(f.alice, id, "remind", utc(2030, time.January, 3, 16, 30))
+	expect(t, f.alice.do(http.MethodPost, appPath(f.shared, f.app.ID, "/actions"), action(f.app, "mark_done", map[string]any{"id": id, "done": true})), http.StatusOK)
+	f.wantNoJob(f.alice, id, "remind")
+}
+
+func TestRemindersAreEachPersonsOwn(t *testing.T) {
+	f := newRemindFX(t)
+	f.app = f.mustInstall(f.alice, f.shared, "reminders", nil)
+	f.app = f.publish(f.alice, f.shared, f.app)
+	id := f.insert(f.alice, map[string]any{"title": "Private", "on": "2030-01-03"})
+	f.wantJob(f.alice, id, "remind", utc(2030, time.January, 3, 9, 0))
+	f.wantNoJob(f.bob, id, "remind")
+	if got := f.items(f.bob, f.shared, f.app); len(got) != 0 {
+		t.Fatalf("bob sees alice's reminders: %v", got)
+	}
 }
