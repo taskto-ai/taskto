@@ -124,6 +124,7 @@ export function ConversationView({
   const archived = Boolean(meta.data?.archived_at)
   const readOnly = meta.data?.role !== 'owner'
   const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
+  const unavailableComposer = unreadable && !meta.data
   const apps = embedApps ? liveApps(messages) : new Set<ToolUse>()
   const saved = lastSavedApp(messages, savedAfter)
   const savedKey = saved?.save
@@ -344,7 +345,7 @@ export function ConversationView({
             ) : undefined
           }
         />
-        {(canPost || (unreadable && !meta.data)) && (
+        {(canPost || unavailableComposer) && (
           <Composer
             workspace={workspace}
             base={base}
@@ -357,7 +358,7 @@ export function ConversationView({
             canNote={!readOnly}
             onSwitching={startRead}
           >
-            {!readOnly && providers.data && model && (
+            {(!readOnly || unavailableComposer) && providers.data && model && (
               <ModelPicker
                 workspace={workspace}
                 url={`${base}/model`}
