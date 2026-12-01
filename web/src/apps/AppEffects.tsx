@@ -257,9 +257,13 @@ export function EffectItems({
                     size="sm"
                     loading={busy === e.id}
                     disabled={busy !== null}
-                    aria-label={t('apps.effects.retryNamed', {
-                      what: what || t(`apps.effects.kind.${e.kind}` as Key),
-                    })}
+                    aria-label={
+                      e.error?.code === 'app_agent_no_consent'
+                        ? t('apps.agentConsent.allowRetry')
+                        : t('apps.effects.retryNamed', {
+                            what: what || t(`apps.effects.kind.${e.kind}` as Key),
+                          })
+                    }
                     onClick={() => doRetry(e)}
                   >
                     {t(
