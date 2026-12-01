@@ -661,7 +661,7 @@ test('a workbook past the sheet cap keeps its preview and says that sheets are l
     vi.fn(async () => new Response(bytes)),
   )
   render(<FilePreview src={XLSX} name="budget.xlsx" size={bytes.byteLength} />)
-  expect(await screen.findByText("The rest of this workbook's sheets are left out.")).toBeTruthy()
+  expect(await screen.findByText('Showing the first 50 sheets; the rest is in the download.')).toBeTruthy()
   expect(screen.getByRole('tablist', { name: 'Sheets' }).querySelectorAll('.ui-tab')).toHaveLength(50)
   await waitFor(() =>
     expect(sheetFrame().contentDocument?.body.textContent).toContain('Values as last saved in Excel.'),

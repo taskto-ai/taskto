@@ -113,15 +113,14 @@ function numericPlan(section: string): NumericPlan | null {
   const { min, max } = decimalsOf(skeleton.digits)
   const raw = body.slice(0, skeleton.start) + body.slice(skeleton.end)
   const cut = cutBarePercent(raw)
-  const text = cut.bare ? cut.text : raw
   return {
     percent: cut.bare,
     grouping: skeleton.digits.includes(','),
     scientific: /[Ee][+-]?[0#]/.test(body),
     min,
     max,
-    prefix: text.slice(0, skeleton.start).replace(/"/g, '').replace(/[_*]/g, ''),
-    suffix: text.slice(skeleton.start).replace(/"/g, '').replace(/[_*]/g, ''),
+    prefix: cut.text.slice(0, skeleton.start).replace(/"/g, '').replace(/[_*]/g, ''),
+    suffix: cut.text.slice(skeleton.start).replace(/"/g, '').replace(/[_*]/g, ''),
   }
 }
 

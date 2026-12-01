@@ -17,6 +17,7 @@ const formats = new Map<number, string>([
   [175, '0.0"%"'],
   [176, '0.0E+00'],
   [177, `0.${'0'.repeat(101)}`],
+  [178, '0.0\\%'],
 ])
 
 const number = (value: number, fmt: number): string =>
@@ -71,6 +72,7 @@ test('a literal percent sign beside a percent format never doubles', () => {
   expect(number(0.125, 173)).toBe('%12.5%')
   expect(number(0.125, 174)).toBe('12.5%')
   expect(number(0.125, 175)).toBe('0.1%')
+  expect(number(0.125, 178)).toBe('0.1%')
 })
 
 test('the exponent syntax is one exponent, not two', () => {
