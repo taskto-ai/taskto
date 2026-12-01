@@ -168,12 +168,16 @@ func (s *Service) sessionToken(r *http.Request) string {
 	return c.Value
 }
 
-func (s *Service) currentUser(r *http.Request) (u User, ok bool, err error) {
+func (s *Service) currentUser(r *http.Request) (User, bool, error) {
+	return s.browserUser(r, true)
+}
+
+func (s *Service) browserUser(r *http.Request, touch bool) (u User, ok bool, err error) {
 	token := s.sessionToken(r)
 	if token == "" {
 		return User{}, false, nil
 	}
-	u, err = s.sessionUser(r.Context(), token)
+	u, err = s.lookupSessionUser(r.Context(), token, touch)
 	switch {
 	case errors.Is(err, errNotFound):
 		return User{}, false, nil
@@ -189,7 +193,7 @@ func (s *Service) PublicationUser(r *http.Request) (User, bool, error) {
 	if strings.EqualFold(scheme, "Bearer") {
 		return User{}, false, nil
 	}
-	return s.currentUser(r)
+	return s.browserUser(r, false)
 }
 
 func (s *Service) SessionID(r *http.Request) (id int64, ok bool, err error) {

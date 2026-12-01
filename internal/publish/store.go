@@ -125,15 +125,22 @@ func (s *Service) hash(token string) string {
 	return hex.EncodeToString(s.key.MAC(tokenPurpose, []byte(token)))
 }
 
+func (s *Service) protectedHash(token string) string {
+	return hex.EncodeToString(s.key.MAC("protected publication token", []byte(token)))
+}
+
 func (s *Service) link(token string) string { return s.publicURL + PagePrefix + token }
 
-func (s *Service) newToken() (token, hash string, sealed []byte, err error) {
+func (s *Service) newToken(mode string) (token, hash string, sealed []byte, err error) {
 	raw := make([]byte, tokenBytes)
 	if _, err = rand.Read(raw); err != nil {
 		return
 	}
 	token = base64.RawURLEncoding.EncodeToString(raw)
 	hash = s.hash(token)
+	if mode != "public" {
+		hash = s.protectedHash(token)
+	}
 	sealed, err = s.key.Seal([]byte(token), []byte(hash))
 	return
 }
@@ -256,7 +263,7 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	if err != nil {
 		return PublicationCreated{}, err
 	}
-	token, hash, sealed, err := s.newToken()
+	token, hash, sealed, err := s.newToken(req.Access)
 	if err != nil {
 		return PublicationCreated{}, err
 	}

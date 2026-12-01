@@ -115,9 +115,10 @@ func (s *Service) Page(ctx context.Context, token string, userID int64) (page Pu
 			JOIN publication_snapshots n ON n.publication_id = p.id
 			JOIN workspaces w ON w.id = p.workspace_id
 			JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
-			WHERE p.token_hash = ? AND p.revoked_at IS NULL AND p.created_by IS NOT NULL AND ((p.access = 'public' AND w.public_links = 'on') OR p.access = 'team')
+			WHERE p.revoked_at IS NULL AND p.created_by IS NOT NULL
+			AND ((p.access = 'public' AND w.public_links = 'on' AND p.token_hash = ?) OR (p.access = 'team' AND p.token_hash = ?))
 			AND NOT EXISTS (SELECT 1 FROM document_removals r
-				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`, s.hash(token)).
+				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`, s.hash(token), s.protectedHash(token)).
 			Scan(&id, &space, &creator, &workspace, &mode, &page.Kind, &page.Title, &page.Content, &page.UpdatedAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound

@@ -43,7 +43,8 @@ API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-ap
   without it no link can be made.
 - Private spaces can publish too (a workspace link grants every signed-in member of the workspace access to its snapshot): the person who owns the space writes it. Workspace admins see
   and withdraw the links of **shared** spaces only; the links of someone's private space are that
-  person's to withdraw (or an admin turns the switch off).
+  person's to withdraw. An admin can pause public links by turning off the workspace switch.
+  A private-space workspace link needs to be withdrawn by its publisher.
 
 ## The link
 
@@ -51,7 +52,8 @@ The link is `<public-url>/p/<token>`. The token is 32 random bytes, base64url, m
 It is stored **only as a keyed hash** (an HMAC with the server's own key) so the database alone
 cannot give a link back; a copy is also kept sealed with the server's key so that the person who
 published it, or an admin, can copy the link again. The token is never in a list, an audit event
-or a log.
+or a log. Workspace links use a separate hash domain so older readers can only
+resolve public links.
 
 ## Every read checks again
 
@@ -132,8 +134,8 @@ way. See [docs/audit.md](audit.md).
 - **Settings → Spaces → a shared space → Published pages** lists that space's links, with
   **Withdraw**, for admins (the admin routes, which see shared spaces only).
 - **The public page** is at `/p/<token>`, outside the app's shell and its sign-in: `main.tsx`
-  draws it before the app starts, so it makes no request that carries a session, an account
-  header or a cookie (`credentials: 'omit'`), and it asks the server on every load
+  draws it before the app starts. Requests include the same-origin browser session cookie so
+  workspace links can check membership. They carry no account header and read the server on every load
   (`cache: 'no-store'`), again when the browser restores it from its back-forward cache. A link
   that was withdrawn, ended or never existed shows one "This page isn't available" screen, as the
   server's `404` says. The text is drawn by the app's one Markdown renderer, which never makes

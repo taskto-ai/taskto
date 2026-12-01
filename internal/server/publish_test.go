@@ -1099,9 +1099,15 @@ func TestWorkspacePublicationRequiresCurrentBrowserMembership(t *testing.T) {
 			t.Fatalf("read = %d %s", rec.Code, rec.Body)
 		}
 	}
+	const lastSeen = "2000-01-01T00:00:00.000Z"
+	s.exec(`UPDATE sessions SET last_seen_at = ? WHERE user_id = ?`, lastSeen, s.bob.id)
 	rec := s.read(token, sameOrigin(s.bob.cookie))
 	if rec.Code != http.StatusOK || decode(rec)["content"] != "workspace text" {
 		t.Fatalf("member read = %d %s", rec.Code, rec.Body)
+	}
+	var touched bool
+	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sessions WHERE user_id = ? AND last_seen_at != ?)`, s.bob.id, lastSeen).Scan(&touched); err != nil || touched {
+		t.Fatalf("publication read touched the session: %v, %v", touched, err)
 	}
 	path := s.publications(s.one, s.team, fmt.Sprintf("/%d", id(p["id"])))
 	if code, body := s.browser(s.bob.cookie, http.MethodPost, path+"/update", nil); code != http.StatusNoContent {
