@@ -401,6 +401,10 @@ test('a task item keeps its line breaks in a reply, as an ordinary list item doe
 })
 
 test.each([
+  ['[visible @[Two](user:2)](/a(b(c))/@[One](user:1))', ['2']],
+  [String.raw`[link](/a\(b\)/@[One](user:1)) @[Two](user:2)`, ['2']],
+  ['[ref]: /@[One](user:1)\n\n@[Two](user:2)', ['2']],
+  ['[ref]: invalid text @[One](user:1)', ['1']],
   ['```bad`info\n@[One](user:1)', ['1']],
   ['~~~info`ok\n@[One](user:1)\n~~~\n@[Two](user:2)', ['2']],
   ['a | b\n--|--\n``` | code\n@[One](user:1)\n```\n@[Two](user:2)', ['2']],
