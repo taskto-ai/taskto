@@ -97,8 +97,8 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Che
 	mux.Handle("POST "+base+"/{integration}/connect", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.startConnection(w, r, a)
 	})))
-	mux.HandleFunc("GET "+oauthCallbackPath, func(w http.ResponseWriter, r *http.Request) {
-		s.finishConnection(w, r, a)
+	mux.HandleFunc(oauthCallbackPath, func(w http.ResponseWriter, r *http.Request) {
+		s.oauthCallback(w, r, a)
 	})
 	mux.Handle("GET /api/workspaces/{workspace}/spaces/{space}/integrations",
 		s.spaces.RequireSpace(access.Read, http.HandlerFunc(s.handleForSpace)))

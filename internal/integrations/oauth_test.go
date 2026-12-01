@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -35,6 +36,7 @@ func TestGoogleDriveOAuthRequiresHTTPS(t *testing.T) {
 
 func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 	var challenge string
+	granted := driveScope + " openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive"
 	policy := egress.MustParse("127.0.0.1")
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -54,7 +56,7 @@ func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 			}
 			writeJSON(w, http.StatusOK, map[string]any{
 				"access_token": fakeDriveAccess, "refresh_token": fakeDriveRefresh,
-				"token_type": "Bearer", "expires_in": 3600, "scope": driveScope,
+				"token_type": "Bearer", "expires_in": 3600, "scope": granted,
 			})
 		case "/oauth2/v3/userinfo":
 			if r.Header.Get("Authorization") != "Bearer "+fakeDriveAccess {
@@ -81,7 +83,7 @@ func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 	q := start.Query()
 	if start.Host != "accounts.google.com" || start.Path != "/o/oauth2/v2/auth" ||
 		q.Get("scope") != driveScope+" openid email" || q.Get("code_challenge_method") != "S256" ||
-		q.Get("hd") != "example.com" || q.Get("prompt") != "consent" || q.Get("access_type") != "offline" {
+		q.Has("include_granted_scopes") || q.Get("hd") != "example.com" || q.Get("prompt") != "consent" || q.Get("access_type") != "offline" {
 		t.Fatal("unexpected authorization options")
 	}
 	challenge = q.Get("code_challenge")
@@ -91,10 +93,34 @@ func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 	expectCode(t, finishDriveOAuth(e, otherLogin.cookie, stateCookie, q.Get("state")), http.StatusBadRequest, "integration_oauth_state")
 	expectCode(t, finishDriveOAuth(e, stranger.cookie, stateCookie, q.Get("state")), http.StatusBadRequest, "integration_oauth_state")
 	expectCode(t, finishDriveOAuth(e, owner.cookie, stateCookie, "incorrect"), http.StatusBadRequest, "integration_oauth_state")
+	expect(t, driveCallback(e, http.MethodHead, "", owner.cookie, stateCookie, q.Get("state")), http.StatusMethodNotAllowed)
+	consent := driveCallback(e, http.MethodGet, "cross-site", owner.cookie, stateCookie, q.Get("state"))
+	expect(t, consent, http.StatusOK)
+	if !strings.Contains(consent.Body.String(), "Finish connecting") || consent.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("expected a non-cacheable browser confirmation")
+	}
+	expectCode(t, driveCallback(e, http.MethodPost, "cross-site", owner.cookie, stateCookie, q.Get("state")), http.StatusForbidden, "cross_origin")
+	if n := e.count("SELECT count(*) FROM integration_connections"); n != 0 {
+		t.Fatal("a GET, HEAD or cross-origin POST saved a connection")
+	}
+	expectCode(t, finishDriveOAuth(e, owner.cookie, stateCookie, q.Get("state")), http.StatusBadGateway, "integration_oauth_refused")
+	if n := e.count("SELECT count(*) FROM integration_connections"); n != 0 {
+		t.Fatal("an over-scoped grant saved a connection")
+	}
+	if n := e.count("SELECT count(*) FROM audit_events WHERE action = ?", audit.IntegrationConnectionCreated); n != 0 {
+		t.Fatal("a refused grant recorded a connection audit event")
+	}
+
+	start, stateCookie = beginDriveOAuth(t, owner, route)
+	q = start.Query()
+	challenge = q.Get("code_challenge")
+	granted = driveScope + " openid https://www.googleapis.com/auth/userinfo.email"
 	rec := finishDriveOAuth(e, owner.cookie, stateCookie, q.Get("state"))
-	expect(t, rec, http.StatusSeeOther)
-	if got := rec.Header().Get("Location"); got != "/w/"+strconv.FormatInt(workspace, 10)+"/settings/connections?connected="+strconv.FormatInt(integration, 10) {
-		t.Fatalf("redirect = %q", got)
+	expect(t, rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), "Google Drive connected") ||
+		!strings.Contains(rec.Body.String(), fmt.Sprintf(`href="/w/%d/home"`, workspace)) ||
+		strings.Contains(rec.Body.String(), "one-time-code") || len(rec.Result().Cookies()) != 0 {
+		t.Fatal("confirmation must show success without returning the code or clearing a newer state cookie")
 	}
 	expectCode(t, finishDriveOAuth(e, owner.cookie, stateCookie, q.Get("state")), http.StatusBadRequest, "integration_oauth_state")
 	if n := e.count("SELECT count(*) FROM integration_connections WHERE integration_id = ? AND user_id = ?", integration, owner.id); n != 1 {
@@ -111,10 +137,26 @@ func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 	if _, err := e.svc.TokenFor(context.Background(), workspace, integration, stranger.id); !errors.Is(err, errConnectionNotFound) {
 		t.Fatalf("other user obtained a connection: %v", err)
 	}
-	events, err := audit.List(context.Background(), e.db, audit.Filter{Action: audit.IntegrationConnectionCreated})
-	if err != nil || len(events) != 1 || events[0].ActorID == nil || *events[0].ActorID != owner.id ||
-		events[0].WorkspaceID != nil || events[0].TargetID == nil || *events[0].TargetID != integration {
-		t.Fatalf("connection audit events = %v, %v", events, err)
+	var scopes string
+	if err := e.db.QueryRow("SELECT scopes FROM integration_connections WHERE integration_id = ?", integration).Scan(&scopes); err != nil ||
+		scopes != `["`+driveScope+`","openid","email"]` {
+		t.Fatalf("saved scopes: %q, %v", scopes, err)
+	}
+	query := audit.Query{Action: audit.IntegrationConnectionCreated}
+	audits, err := audit.ListWorkspace(context.Background(), e.db, workspace, query)
+	if err != nil || len(audits.Events) != 1 {
+		t.Fatalf("connection audit event missing: %v, %v", audits.Events, err)
+	}
+	event := audits.Events[0]
+	if event.ActorID == nil || *event.ActorID != owner.id || event.WorkspaceID == nil || *event.WorkspaceID != workspace ||
+		event.TargetType != audit.TargetIntegration || event.TargetID == nil || *event.TargetID != integration ||
+		event.Details["provider"] != "google_drive" || event.Details["integration_id"] != float64(integration) {
+		t.Fatalf("connection audit event = %+v", event)
+	}
+	_, otherWorkspace := e.otherWorkspace(owner)
+	otherAudits, err := audit.ListWorkspace(context.Background(), e.db, otherWorkspace, query)
+	if err != nil || len(otherAudits.Events) != 0 {
+		t.Fatalf("connection visible in another workspace: %v, %v", otherAudits.Events, err)
 	}
 	audittest.NoSecrets(t, e.db, map[string]string{
 		"connection state": q.Get("state"), "code": "one-time-code", "access token": fakeDriveAccess,
@@ -201,11 +243,35 @@ func beginDriveOAuth(t *testing.T, owner *client, route string) (*url.URL, *http
 }
 
 func finishDriveOAuth(e *env, login, stateCookie *http.Cookie, state string) *httptest.ResponseRecorder {
+	return driveCallback(e, http.MethodPost, "same-origin", login, stateCookie, state)
+}
+
+func driveCallback(e *env, method, fetchSite string, login, stateCookie *http.Cookie, state string) *httptest.ResponseRecorder {
 	q := url.Values{"state": {state}, "code": {"one-time-code"}}
-	r := httptest.NewRequest(http.MethodGet, oauthCallbackPath+"?"+q.Encode(), nil)
+	var r *http.Request
+	if method == http.MethodPost {
+		r = httptest.NewRequest(method, oauthCallbackPath, strings.NewReader(q.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(method, oauthCallbackPath+"?"+q.Encode(), nil)
+	}
+	r.Header.Set("Sec-Fetch-Site", fetchSite)
 	r.AddCookie(login)
 	r.AddCookie(stateCookie)
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, r)
 	return rec
+}
+
+func TestGoogleDriveOAuthAcceptsReadAccessInArchivedSpace(t *testing.T) {
+	e := newEnv(t, "https://work.example")
+	owner, workspace := e.setup()
+	member := e.invite(owner, workspace, "viewer@example.com", "member")
+	_, route := setupDriveOAuth(t, e, owner, workspace)
+	space := e.sharedSpace(owner, workspace, "Shared")
+	spaceRoute := wsPath(workspace, fmt.Sprintf("spaces/%d", space))
+	expect(t, owner.do(http.MethodPost, spaceRoute+"/members", map[string]any{"user_id": member.id, "role": "viewer"}), http.StatusNoContent)
+	expect(t, owner.do(http.MethodPut, strings.TrimSuffix(route, "/connect")+"/spaces", map[string]any{"spaces": []int64{space}}), http.StatusOK)
+	expect(t, owner.do(http.MethodPatch, spaceRoute, map[string]bool{"archived": true}), http.StatusOK)
+	beginDriveOAuth(t, member, route)
 }

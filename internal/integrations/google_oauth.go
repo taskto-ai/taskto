@@ -50,20 +50,43 @@ func (googleDrive) AuthURL() string  { return "https://accounts.google.com/o/oau
 func (googleDrive) TokenURL() string { return "https://oauth2.googleapis.com/token" }
 func (googleDrive) scopes() []string { return []string{driveScope, "openid", "email"} }
 func (googleDrive) authOptions(settings map[string]string) []oauth2.AuthCodeOption {
-	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"), oauth2.SetAuthURLParam("include_granted_scopes", "true")}
+	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent")}
 	if domain := settings[settingHostedDomain]; domain != "" {
 		opts = append(opts, oauth2.SetAuthURLParam("hd", domain))
 	}
 	return opts
 }
 
-func (googleDrive) account(ctx context.Context, client *Client, settings map[string]string, token *oauth2.Token) (string, string, error) {
-	if raw := token.Extra("scope"); raw != nil {
-		granted, ok := raw.(string)
-		if !ok || !slices.Contains(strings.Fields(granted), driveScope) {
-			return "", "", errOAuthRefused
+func (p googleDrive) grantedScopes(token *oauth2.Token) ([]string, error) {
+	raw := token.Extra("scope")
+	if raw == nil {
+		// OAuth omits scope when the granted set equals the requested set.
+		return p.scopes(), nil
+	}
+	value, ok := raw.(string)
+	if !ok {
+		return nil, errOAuthRefused
+	}
+	var verified []string
+	for _, scope := range strings.Fields(value) {
+		switch scope {
+		case "https://www.googleapis.com/auth/userinfo.email":
+			scope = "email"
+		case driveScope, "openid", "email":
+		default:
+			return nil, errOAuthRefused
+		}
+		if !slices.Contains(verified, scope) {
+			verified = append(verified, scope)
 		}
 	}
+	if !slices.Contains(verified, driveScope) {
+		return nil, errOAuthRefused
+	}
+	return verified, nil
+}
+
+func (googleDrive) account(ctx context.Context, client *Client, settings map[string]string, token *oauth2.Token) (string, string, error) {
 	data, err := (driveReader{client: client, token: token.AccessToken}).get(ctx, "/oauth2/v3/userinfo", nil, 16<<10)
 	if err != nil {
 		return "", "", errOAuthRefused

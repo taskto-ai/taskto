@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/text/language"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -38,6 +40,7 @@ var (
 type consentProvider interface {
 	OAuthProvider
 	scopes() []string
+	grantedScopes(*oauth2.Token) ([]string, error)
 	authOptions(settings map[string]string) []oauth2.AuthCodeOption
 	account(context.Context, *Client, map[string]string, *oauth2.Token) (subject, label string, err error)
 }
@@ -80,15 +83,17 @@ func (p *pendingConnections) put(now time.Time, state string, entry pendingConne
 	return true
 }
 
-func (p *pendingConnections) take(now time.Time, state string, user, session int64) (pendingConnection, bool) {
+func (p *pendingConnections) match(now time.Time, state string, user, session int64, consume bool) (pendingConnection, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	entry, ok := p.states[state]
-	if !ok || entry.actor.user != user || entry.actor.session != session {
+	if !ok || entry.actor.user != user || entry.actor.session != session || !now.Before(entry.expires) {
 		return pendingConnection{}, false
 	}
-	delete(p.states, state)
-	return entry, now.Before(entry.expires)
+	if consume {
+		delete(p.states, state)
+	}
+	return entry, true
 }
 
 type oauthClient struct {
@@ -116,7 +121,7 @@ func (s *Service) connectionClient(ctx context.Context, tx *sql.Tx, actor connec
 		if err != nil {
 			return oauthClient{}, err
 		}
-		if sp.WorkspaceID == actor.workspace && sp.ArchivedAt == nil {
+		if sp.WorkspaceID == actor.workspace {
 			readable = true
 			break
 		}
@@ -174,9 +179,9 @@ func (c oauthClient) config(redirect string) oauth2.Config {
 	}
 }
 
-func (s *Service) oauthCookie(state string, age int) *http.Cookie {
+func oauthCookie(state string) *http.Cookie {
 	return &http.Cookie{ // #nosec G124 -- The HTTPS-only provider callback requires SameSite=Lax.
-		Name: oauthCookieName, Value: state, MaxAge: age, Path: oauthCallbackPath,
+		Name: oauthCookieName, Value: state, MaxAge: int(oauthPendingTTL / time.Second), Path: oauthCallbackPath,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	}
 }
@@ -219,14 +224,48 @@ func (s *Service) startConnection(w http.ResponseWriter, r *http.Request, accoun
 	}
 	cfg := client.config(redirect)
 	opts := append(client.provider.authOptions(client.settings), oauth2.S256ChallengeOption(verifier))
-	http.SetCookie(w, s.oauthCookie(state, int(oauthPendingTTL/time.Second)))
+	http.SetCookie(w, oauthCookie(state))
 	writeJSON(w, http.StatusOK, ConnectStart{URL: cfg.AuthCodeURL(state, opts...)})
 }
 
-func (s *Service) finishConnection(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
+var oauthCrossOrigin = http.NewCrossOriginProtection()
+
+var oauthPage = template.Must(template.New("oauth").Parse(`<!doctype html>
+<html lang="{{.Lang}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title><main><h1>{{.Title}}</h1>
+{{if .Code}}<form method="post" action="/oauth/callback">
+<input type="hidden" name="code" value="{{.Code}}">
+<input type="hidden" name="state" value="{{.State}}">
+<button type="submit">{{.Button}}</button></form>
+{{else}}<p><a href="{{.Home}}">{{.Button}}</a></p>{{end}}
+</main></html>`))
+
+func (s *Service) oauthCallback(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	state := r.URL.Query().Get("state")
+	w.Header().Set("Referrer-Policy", "origin")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	finish := r.Method == http.MethodPost
+	values := r.URL.Query()
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if oauthCrossOrigin.Check(r) != nil {
+			writeError(w, http.StatusForbidden, apierr.CodeCrossOrigin, "cross-origin request refused")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		if err := r.ParseForm(); err != nil {
+			fail(w, r, errOAuthState)
+			return
+		}
+		values = r.PostForm
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	state, code := values.Get("state"), values.Get("code")
 	cookie, err := r.Cookie(oauthCookieName)
 	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) != 1 {
 		fail(w, r, errOAuthState)
@@ -242,24 +281,40 @@ func (s *Service) finishConnection(w http.ResponseWriter, r *http.Request, accou
 		fail(w, r, errOAuthState)
 		return
 	}
-	pending, ok := s.oauthPending.take(s.now(), state, user.ID, session)
+	pending, ok := s.oauthPending.match(s.now(), state, user.ID, session, finish)
 	if !ok {
 		fail(w, r, errOAuthState)
 		return
 	}
-	http.SetCookie(w, s.oauthCookie("", -1))
-	code := r.URL.Query().Get("code")
-	if code == "" || len(code) > 4096 || r.URL.Query().Has("error") {
+	if code == "" || len(code) > 4096 || values.Has("error") {
 		fail(w, r, errOAuthRefused)
 		return
 	}
-	if err := s.exchangeConnection(r.Context(), pending, code); err != nil {
-		fail(w, r, err)
-		return
+
+	page := struct{ Lang, Title, Button, Code, State, Home string }{
+		Lang: "en", Title: "Connect Google Drive", Button: "Finish connecting", Code: code, State: state,
 	}
-	actor := pending.actor
-	http.Redirect(w, r, "/w/"+strconv.FormatInt(actor.workspace, 10)+"/settings/connections?connected="+strconv.FormatInt(actor.integration, 10), http.StatusSeeOther)
+	locale, _ := accounts.UserLocale(r.Context(), user.ID)
+	if _, index := language.MatchStrings(oauthLanguages, locale, r.Header.Get("Accept-Language")); index == 1 {
+		page.Lang, page.Title, page.Button = "pt-BR", "Conectar o Google Drive", "Concluir conexão"
+	}
+	if finish {
+		if err := s.exchangeConnection(r.Context(), pending, code); err != nil {
+			fail(w, r, err)
+			return
+		}
+		page.Code, page.State = "", ""
+		page.Home = "/w/" + strconv.FormatInt(pending.actor.workspace, 10) + "/home"
+		page.Title, page.Button = "Google Drive connected", "Return to workspace"
+		if page.Lang == "pt-BR" {
+			page.Title, page.Button = "Google Drive conectado", "Voltar ao espaço de trabalho"
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = oauthPage.Execute(w, page)
 }
+
+var oauthLanguages = language.NewMatcher([]language.Tag{language.English, language.BrazilianPortuguese})
 
 func (s *Service) exchangeConnection(ctx context.Context, pending pendingConnection, code string) error {
 	actor := pending.actor
@@ -286,6 +341,10 @@ func (s *Service) exchangeConnection(ctx context.Context, pending pendingConnect
 	if err != nil || token.AccessToken == "" || token.RefreshToken == "" {
 		return errOAuthRefused
 	}
+	scopes, err := client.provider.grantedScopes(token)
+	if err != nil {
+		return errOAuthRefused
+	}
 	subject, label, err := client.provider.account(ctx, guarded, client.settings, token)
 	if err != nil {
 		return errOAuthRefused
@@ -299,12 +358,12 @@ func (s *Service) exchangeConnection(ctx context.Context, pending pendingConnect
 			return errOAuthState
 		}
 		if _, err := s.store.saveConnection(ctx, tx, actor.workspace, actor.integration, actor.user, newConnection{
-			subject: subject, label: label, scopes: cfg.Scopes, token: token,
+			subject: subject, label: label, scopes: scopes, token: token,
 		}); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{
-			Actor: actor.user, Action: audit.IntegrationConnectionCreated, TargetType: audit.TargetIntegration, Target: actor.integration,
+			Workspace: actor.workspace, Actor: actor.user, Action: audit.IntegrationConnectionCreated, TargetType: audit.TargetIntegration, Target: actor.integration,
 			Details: audit.Details{"provider": client.provider.ID(), "integration_id": actor.integration},
 		})
 	})

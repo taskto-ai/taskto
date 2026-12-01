@@ -5577,11 +5577,16 @@ Open the returned URL in the same browser to authorize the connection.
 
 ### `GET /oauth/callback`
 
-The provider redirects the browser here. The request can save a connection only when the state
-matches the callback cookie, a live browser session and an unexpired, unused attempt. The token
-exchange uses PKCE. The server rechecks the session, integration credentials and space access
-when saving the person's sealed tokens, then redirects to the workspace's connection settings.
-The response never includes any provider tokens.
+The provider redirects the browser here. The request validates the callback cookie, live
+browser session and unexpired attempt, then shows a confirmation form. The GET leaves
+the attempt unused. HEAD returns `405`.
+
+### `POST /oauth/callback`
+
+The same-origin confirmation form submits the provider code and state. The server consumes
+the attempt, exchanges the code using PKCE, verifies the grant, and rechecks the session,
+integration credentials and space access when saving the person's sealed tokens. Success
+shows a confirmation with a link to the workspace. The response never includes provider tokens.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/integrations`
 

@@ -4,7 +4,7 @@ const PRECACHE = ['__PRECACHE__']
 const PREFIX = 'taskto-shell-'
 const CACHE = PREFIX + VERSION
 const SHELL = '/index.html'
-const SERVER_PATHS = ['/api', '/mcp', '/cli-mcp', '/healthz']
+const SERVER_PATHS = ['/api', '/mcp', '/cli-mcp', '/healthz', '/oauth/callback']
 
 function isServerPath(pathname) {
   return SERVER_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
