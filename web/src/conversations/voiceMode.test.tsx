@@ -33,6 +33,7 @@ afterEach(() => {
   player.play.mockReset()
   player.cancel.mockReset()
   player.enabled = true
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -214,9 +215,12 @@ test('plays the exact submitted reply and reopens the microphone after completio
     }),
   )
   let reads = 0
+  let recordings = 0
   const calls = fakeFetch({
     'GET /api/workspaces/1/dictation': { body: status },
-    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    'POST /api/workspaces/1/dictation/transcriptions': () => ({
+      body: { text: ++recordings === 1 ? 'Hello' : 'send' },
+    }),
     [`POST ${base}/messages`]: { body: { submission_id: 42 } },
     [`GET ${base}/submissions/42/reply`]: () => ({
       body: ++reads === 1 ? { status: 'pending' } : { status: 'ready', entry: 17, index: 2 },
@@ -224,11 +228,15 @@ test('plays the exact submitted reply and reopens the microphone after completio
   })
   render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
   await record()
-  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
   await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'), { timeout: 2500 })
   expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1)
   await act(async () => complete('completed'))
-  expect(await screen.findByRole('button', { name: 'Finish recording' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
+  expect(await screen.findByText('send')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeTruthy()
+  expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1)
 })
 
 test('session change cancels playback and never reopens recording', async () => {
@@ -277,4 +285,59 @@ test('disabling during playback cancels it without reopening the microphone', as
   await act(async () => complete('completed'))
   view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
   expect(screen.queryByRole('button', { name: 'Finish recording' })).toBeNull()
+})
+
+test('does not request a ready reply again while posting remains disabled', async () => {
+  let ready!: (answer: { body: unknown }) => void
+  const pending = new Promise<{ body: unknown }>((resolve) => {
+    ready = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: () => pending,
+  })
+  player.play.mockResolvedValue('completed')
+  const onSent = vi.fn()
+  const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  const reads = () => calls.filter((c) => c.path.endsWith('/reply'))
+  await waitFor(() => expect(reads()).toHaveLength(1))
+  view.rerender(<VoiceMode workspace={1} base={base} disabled onSent={onSent} />)
+  vi.useFakeTimers()
+  await act(async () => ready({ body: { status: 'ready', entry: 17, index: 2 } }))
+  await act(async () => vi.advanceTimersByTimeAsync(1500))
+  expect(reads()).toHaveLength(1)
+  expect(player.play).not.toHaveBeenCalled()
+  vi.useRealTimers()
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'))
+  expect(reads()).toHaveLength(1)
+})
+
+test('ends reply lookup at its deadline and ignores a late result', async () => {
+  let ready!: (answer: { body: unknown }) => void
+  const pending = new Promise<{ body: unknown }>((resolve) => {
+    ready = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: () => pending,
+  })
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  const send = await screen.findByRole('button', { name: 'Send message' })
+  vi.useFakeTimers()
+  await act(async () => fireEvent.click(send))
+  const lookup = calls.find((c) => c.path.endsWith('/reply'))
+  expect(lookup).toBeDefined()
+  await act(async () => vi.advanceTimersByTimeAsync(5 * 60_000))
+  expect(lookup?.signal?.aborted).toBe(true)
+  expect(screen.getByText(/taking longer than expected/)).toBeTruthy()
+  await act(async () => ready({ body: { status: 'ready', entry: 17, index: 2 } }))
+  expect(player.play).not.toHaveBeenCalled()
 })
