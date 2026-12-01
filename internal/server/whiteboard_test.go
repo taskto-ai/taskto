@@ -1191,7 +1191,7 @@ func TestABoardThatStillHasALogIsSavedAtStart(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var saved []string
-	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{AfterSnapshotPut: func(p string) {
+	restarted := whiteboard.New(w.sqlDB, knowledge.New(w.dir, knowledge.Options{}), w.hub, w.checker, whiteboard.Options{AfterSnapshotPut: func(p string) {
 		mu.Lock()
 		saved = append(saved, p)
 		mu.Unlock()
