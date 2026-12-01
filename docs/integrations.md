@@ -517,7 +517,7 @@ cannot read an app in someone else's private space.
 
 ### Google Drive
 
-Create a Google OAuth web client with `<public-url>/oauth/callback` as an authorized redirect
+Configure an HTTPS public URL. Create a Google OAuth web client with `<public-url>/oauth/callback` as an authorized redirect
 URI. In the workspace's integrations, select `google_drive`, enter the client ID and secret,
 and allow the spaces where members may connect. An optional `hosted_domain` restricts connections
 to a Google Workspace domain. TaskTo verifies that domain against the connected Google account.

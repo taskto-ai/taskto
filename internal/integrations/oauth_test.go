@@ -23,6 +23,16 @@ const (
 	fakeDriveRefresh   = "fake-drive-refresh"
 )
 
+func TestGoogleDriveOAuthRequiresHTTPS(t *testing.T) {
+	e := newEnv(t, "http://localhost:8080")
+	owner, workspace := e.setup()
+	rec := owner.do(http.MethodPost, wsPath(workspace, "integrations/1/connect"), nil)
+	expectCode(t, rec, http.StatusConflict, "integration_oauth_needs_public_url")
+	if got := rec.Result().Cookies(); len(got) != 0 {
+		t.Fatal("plain HTTP issued a callback cookie")
+	}
+}
+
 func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 	var challenge string
 	policy := egress.MustParse("127.0.0.1")

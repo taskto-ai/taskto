@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -31,7 +30,7 @@ const (
 )
 
 var (
-	errOAuthURL     = apierr.New(http.StatusConflict, apierr.CodeIntegrationOAuthNeedsPublicURL, "OAuth requires a public server URL")
+	errOAuthURL     = apierr.New(http.StatusConflict, apierr.CodeIntegrationOAuthNeedsPublicURL, "OAuth requires an HTTPS public server URL")
 	errOAuthState   = apierr.New(http.StatusBadRequest, apierr.CodeIntegrationOAuthState, "this connection attempt expired or is invalid")
 	errOAuthRefused = apierr.New(http.StatusBadGateway, apierr.CodeIntegrationOAuthRefused, "the provider did not connect this account")
 )
@@ -160,11 +159,8 @@ func (s *Service) connectionClient(ctx context.Context, tx *sql.Tx, actor connec
 
 func (s *Service) oauthRedirect() (string, bool) {
 	base, err := url.Parse(s.publicURL)
-	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" ||
+	if err != nil || base.Scheme != "https" || base.Host == "" ||
 		base.User != nil || base.RawQuery != "" || base.Fragment != "" {
-		return "", false
-	}
-	if base.Scheme == "http" && base.Hostname() != "localhost" && !net.ParseIP(base.Hostname()).IsLoopback() {
 		return "", false
 	}
 	return strings.TrimRight(base.String(), "/") + oauthCallbackPath, true
@@ -179,15 +175,10 @@ func (c oauthClient) config(redirect string) oauth2.Config {
 }
 
 func (s *Service) oauthCookie(state string, age int) *http.Cookie {
-	cookie := &http.Cookie{ // #nosec G124 -- The provider callback needs Lax. HTTP is allowed only on loopback.
+	return &http.Cookie{ // #nosec G124 -- The HTTPS-only provider callback requires SameSite=Lax.
 		Name: oauthCookieName, Value: state, MaxAge: age, Path: oauthCallbackPath,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	}
-	// oauthRedirect accepts plain HTTP only on loopback for development.
-	if strings.HasPrefix(s.publicURL, "http://") {
-		cookie.Secure = false
-	}
-	return cookie
 }
 
 func (s *Service) startConnection(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {

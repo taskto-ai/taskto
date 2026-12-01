@@ -387,7 +387,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `provider_model_invalid` | 400 | A model's ID must be 1 to `max` printable characters. |
 | `too_many_providers` | 409 | The workspace, or the user, has `max` provider accounts. |
 | `integration_not_found` | 404 | No such integration in the workspace. |
-| `integration_oauth_needs_public_url` | 409 | Connecting requires a configured public URL. |
+| `integration_oauth_needs_public_url` | 409 | Connecting requires a configured HTTPS public URL. |
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
 | `integration_connection_not_found` | 404 | The person has no connection to this integration in this workspace (also: it is disabled, or the person is no longer a member). |

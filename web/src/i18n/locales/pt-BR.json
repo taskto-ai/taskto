@@ -1358,7 +1358,7 @@
     "provider_model_invalid": "Cada ID de modelo precisa ter de 1 a {max} caracteres imprimíveis.",
     "too_many_providers": "Você pode ter no máximo {max} contas de provedor aqui: remova uma antes.",
     "integration_not_found": "Integração não encontrada.",
-    "integration_oauth_needs_public_url": "OAuth exige um URL público do servidor.",
+    "integration_oauth_needs_public_url": "OAuth exige um URL público HTTPS do servidor.",
     "integration_oauth_state": "Esta tentativa de conexão expirou ou é inválida.",
     "integration_oauth_refused": "O provedor não conectou esta conta.",
     "integration_connection_not_found": "Esta conexão não existe.",

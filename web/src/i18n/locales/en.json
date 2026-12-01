@@ -1347,7 +1347,7 @@
     "provider_model_invalid": "Each model ID needs 1 to {max} printable characters.",
     "too_many_providers": "You can have at most {max} provider accounts here: remove one first.",
     "integration_not_found": "Integration not found.",
-    "integration_oauth_needs_public_url": "OAuth requires a public server URL.",
+    "integration_oauth_needs_public_url": "OAuth requires an HTTPS public server URL.",
     "integration_oauth_state": "This connection attempt expired or is invalid.",
     "integration_oauth_refused": "The provider did not connect this account.",
     "integration_connection_not_found": "This connection doesn't exist.",
