@@ -454,7 +454,10 @@ export type OfflineApp = {
     entry?: string
     screens?: { name: string; record?: boolean }[]
     actions: Record<string, { kind: AppActionKind; screen?: string; then?: string }>
-    summaries?: Record<string, { kind: 'count' | 'sum'; field?: string; where?: unknown }>
+    summaries?: Record<
+      string,
+      { kind: 'count' | 'sum'; field?: string; where?: unknown; month_of?: string; day_of?: string }
+    >
     series?: Record<
       string,
       {
@@ -1281,6 +1284,9 @@ export type Publication = {
   updated_at: string
   views: number
 }
+export type PublishRequest = { kind: string; subject: string; title: string; access: string; password?: string | null }
+export type PublicationUpdate = { access: string; password?: string | null }
+export type UnlockRequest = { password: string }
 export type PublicationCreated = { publication: Publication; url: string }
 export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
 export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
@@ -1295,6 +1301,15 @@ export const readPublicPage = (token: string, signal: AbortSignal): Promise<Resp
     referrerPolicy: 'no-referrer',
     headers: { Accept: 'application/json' },
     signal,
+  })
+
+export const unlockPublicPage = (token: string, password: string): Promise<Response> =>
+  fetch(`/api/public/p/${encodeURIComponent(token)}/unlock`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
   })
 
 export type BrowserKind = 'personal' | 'testing'

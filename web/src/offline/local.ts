@@ -338,10 +338,12 @@ function dataModelOf(messages: unknown[]): Record<string, unknown> | undefined {
   return undefined
 }
 
-function summarize(s: { kind: string; field?: string; where?: unknown; month_of?: string }, rows: Item[]): string {
-  const month = new Date().toISOString().slice(0, 7)
-  const dated = s.month_of ? rows.filter((r) => isInMonth(r[s.month_of as string], month)) : rows
-  const kept = s.where ? dated.filter((r) => holds(s.where as Rule, r)) : dated
+function summarize(s: NonNullable<Definition['summaries']>[string], rows: Item[]): string {
+  const today = new Date().toISOString().slice(0, 10)
+  const { day_of, month_of } = s
+  const dated = month_of ? rows.filter((r) => isInMonth(r[month_of], today.slice(0, 7))) : rows
+  const daily = day_of ? dated.filter((r) => r[day_of] === today) : dated
+  const kept = s.where ? daily.filter((r) => holds(s.where as Rule, r)) : daily
   if (s.kind === 'count') return String(kept.length)
   if (s.kind === 'sum') {
     let total = 0

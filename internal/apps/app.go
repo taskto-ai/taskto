@@ -97,6 +97,7 @@ type Summary struct {
 	Field   string `json:"field,omitempty"`
 	Where   *Rule  `json:"where,omitempty"`
 	MonthOf string `json:"month_of,omitempty"`
+	DayOf   string `json:"day_of,omitempty"`
 }
 
 const (
@@ -335,7 +336,7 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if len(d.Summaries) > maxSummaries {
 		return Definition{}, invalidf("summaries: at most %d", maxSummaries)
 	}
-	monthly := false
+	monthly, daily := false, false
 	for name, s := range d.Summaries {
 		if !namePattern.MatchString(name) || reserved[name] {
 			return Definition{}, invalidf("summaries: %q: a name is a lowercase letter, then up to 39 lowercase letters, digits or _, and not items, draft or id", name)
@@ -357,6 +358,16 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 			}
 		default:
 			return Definition{}, invalidf("summaries: %q: kind must be count or sum", name)
+		}
+		if s.MonthOf != "" && s.DayOf != "" {
+			return Definition{}, invalidf("summaries: %q: day_of and month_of cannot be combined", name)
+		}
+		if s.DayOf != "" {
+			uses2 = append(uses2, "a summary's day_of")
+			daily = true
+			if fields[s.DayOf].Type != TypeDate {
+				return Definition{}, invalidf("summaries: %q: day_of names %q, which is not a date field", name, s.DayOf)
+			}
 		}
 		if s.MonthOf != "" {
 			uses2 = append(uses2, "a summary's month_of")
@@ -405,6 +416,9 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	}
 	if usesLabels(out.Screens, out.Components) {
 		requires = sortedKeys(setOf(append(requires, LabelsCapability)))
+	}
+	if daily {
+		requires = sortedKeys(setOf(append(requires, SummaryDayCapability)))
 	}
 	if monthly {
 		requires = sortedKeys(setOf(append(requires, SummaryMonthCapability)))
@@ -666,6 +680,8 @@ func declared(def Definition, data map[string]any) map[string]any {
 	return out
 }
 
+var currentDay = func() string { return time.Now().UTC().Format("2006-01-02") }
+
 var currentMonth = func() string { return time.Now().UTC().Format("2006-01") }
 
 func inMonth(c Collection, name string, row map[string]any, month string) bool {
@@ -678,15 +694,28 @@ func inMonth(c Collection, name string, row map[string]any, month string) bool {
 	return present && ofType(f, v) && strings.HasPrefix(d, month+"-")
 }
 
+func inDay(c Collection, name string, row map[string]any, day string) bool {
+	f, ok := c.field(name)
+	if !ok {
+		return false
+	}
+	v, present := row[name]
+	return present && ofType(f, v) && v == day
+}
+
 func summarize(s Summary, c Collection, rows []Row) string {
-	if s.Where != nil || s.MonthOf != "" {
+	if s.Where != nil || s.MonthOf != "" || s.DayOf != "" {
 		month := currentMonth()
+		day := currentDay()
 		var kept []Row
 		for _, r := range rows {
 			if s.Where != nil && !c.holds(*s.Where, r.Data) {
 				continue
 			}
 			if s.MonthOf != "" && !inMonth(c, s.MonthOf, r.Data, month) {
+				continue
+			}
+			if s.DayOf != "" && !inDay(c, s.DayOf, r.Data, day) {
 				continue
 			}
 			kept = append(kept, r)

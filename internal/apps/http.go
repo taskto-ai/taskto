@@ -35,6 +35,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST "+apps+"/{app}/duplicate", read(s.handleDuplicate))
 	mux.Handle("POST "+apps+"/{app}/effect-board", write(s.handleChooseBoard))
 	mux.Handle("POST "+"/api/workspaces/{workspace}/spaces/{space}/app-templates/{template}/install", write(s.handleInstall))
+	mux.Handle("POST /api/workspaces/{workspace}/spaces/{space}/app-gallery/{galleryApp}/install", write(s.handleGalleryInstall))
 	mux.Handle("GET "+apps+"/{app}/surface", tokenRead(s.handleSurface))
 	mux.Handle("POST "+apps+"/{app}/actions", tokenRead(s.handleAction))
 	mux.Handle("POST "+apps+"/{app}/actions/preview", read(s.handlePreviewAction))

@@ -6,7 +6,7 @@ makes readable outside the workspace, so every rule below is checked on each rea
 the link is made.
 
 This page describes what the server and the web app do today: publishing a document, through the
-API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Password access and the publishing of app forms come after.
+API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Publishing of app forms comes later.
 
 ## What is public
 
@@ -52,8 +52,8 @@ The link is `<public-url>/p/<token>`. The token is 32 random bytes, base64url, m
 It is stored **only as a keyed hash** (an HMAC with the server's own key) so the database alone
 cannot give a link back; a copy is also kept sealed with the server's key so that the person who
 published it, or an admin, can copy the link again. The token is never in a list, an audit event
-or a log. Workspace links use a separate hash domain so older readers can only
-resolve public links.
+or a log. Workspace and password links use a separate hash domain. Changing modes keeps the URL and
+updates its stored hash when switching to or from public access.
 
 ## Every read checks again
 
@@ -63,7 +63,7 @@ answers only when all of these hold:
 1. It has not been withdrawn.
 2. Its space still exists with the generation it had when published (a space that later gets the
    same id is another space) and is not archived.
-3. For a public link, the workspace's switch is `on`. For a workspace link, the reader has a current browser session and workspace membership.
+3. For a public or password link, the workspace's switch is `on`. For a workspace link, the reader has a current browser session and workspace membership.
 4. The person who published it is still an enabled member of the workspace who can read the
    space.
 5. The document has not been removed from the path it was published from since the copy was
@@ -99,7 +99,7 @@ an admin; they answer `404` while it is archived anyway.
 ## What a response carries
 
 The public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
-`Referrer-Policy: no-referrer`, and never sets a cookie. Workspace links use the browser session; bearer tokens are not accepted. The page at `/p/<token>` that the web app serves
+`Referrer-Policy: no-referrer`, and never sets a cookie on a read. Workspace links use the browser session; bearer tokens are not accepted. The page at `/p/<token>` that the web app serves
 has the last two headers too, so a link inside a published document cannot carry the token to
 another site in a `Referer`. Each client address may read 120 times a minute, unknown tokens
 included, and each token (by its keyed hash, whoever asks) 120 times a minute
@@ -134,8 +134,7 @@ way. See [docs/audit.md](audit.md).
 - **Settings → Spaces → a shared space → Published pages** lists that space's links, with
   **Withdraw**, for admins (the admin routes, which see shared spaces only).
 - **The public page** is at `/p/<token>`, outside the app's shell and its sign-in: `main.tsx`
-  draws it before the app starts. Requests include the same-origin browser session cookie so
-  workspace links can check membership. They carry no account header and read the server on every load
+  draws it before the app starts, so it uses the browser session and unlock cookie without an account header (`credentials: 'same-origin'`), and it asks the server on every load
   (`cache: 'no-store'`), again when the browser restores it from its back-forward cache. A link
   that was withdrawn, ended or never existed shows one "This page isn't available" screen, as the
   server's `404` says. The text is drawn by the app's one Markdown renderer, which never makes
@@ -144,3 +143,16 @@ way. See [docs/audit.md](audit.md).
   at the bottom.
 
 When creating a link, send `access: "team"` for workspace members or `access: "public"` for anyone with the link. Omitting `access` preserves the public default. The web app offers both choices; a reader who needs to sign in can open sign-in and then retry the link.
+
+## Access modes
+
+A publisher may choose public, password, or workspace access. Public and password links require
+the workspace's public-links switch. Workspace links require a current member session and continue
+to work when the switch is off. Paused public and password links remain listed.
+
+A password is 8–128 characters and is stored as an Argon2id hash. A visitor submits it to the
+unlock endpoint and receives a secure, HTTP-only, same-site cookie valid for 12 hours. Changing
+the password or access mode invalidates earlier unlocks. Wrong attempts are limited per link and
+client address. Requests over the limit receive `429` before password hashing. Publication
+passwords have their own hashing concurrency limit, separate from account logins. The publisher or an admin with write access can change the mode and rotate the
+password; the audit event records the mode and whether the password changed, never its value.
