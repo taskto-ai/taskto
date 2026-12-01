@@ -110,7 +110,7 @@ func TestExpiryAndCapacity(t *testing.T) {
 	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	state, poll, _ = s.Start(verifier)
+	state, _, _ = s.Start(verifier)
 	claim, _, _ = s.Claim(state)
 	now = now.Add(time.Minute)
 	s.Cleanup()

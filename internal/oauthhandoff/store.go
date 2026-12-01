@@ -67,13 +67,14 @@ func key(s string) ([32]byte, bool) {
 	return sha256.Sum256(b), true
 }
 
-// Start keeps a PKCE verifier separately from the state and polling secret.
 func (s *Store) Start(verifier string) (state, poll string, err error) {
 	if len(verifier) < 43 || len(verifier) > maxVerifier {
 		return "", "", ErrInvalid
 	}
 	for _, c := range verifier {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~') {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '.', c == '_', c == '~':
+		default:
 			return "", "", ErrInvalid
 		}
 	}
@@ -104,8 +105,6 @@ func (s *Store) Start(verifier string) (state, poll string, err error) {
 	return state, poll, nil
 }
 
-// Claim consumes state before the provider exchange. A failed exchange cannot be retried.
-// The returned claim alone authorizes completion, until the original expiry.
 func (s *Store) Claim(state string) (claim, verifier string, err error) {
 	stateKey, ok := key(state)
 	if !ok {
