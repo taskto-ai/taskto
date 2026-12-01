@@ -33,9 +33,9 @@ type managedHandoffs struct {
 	entries map[string]managedEntry
 }
 
-func (s *Service) managedRevision(ctx context.Context, a connectActor) ([sha256.Size]byte, error) {
+func (s *Service) managedRevisionTx(ctx context.Context, tx *sql.Tx, a connectActor) ([sha256.Size]byte, error) {
 	var revision [sha256.Size]byte
-	err := s.store.read(ctx, func(tx *sql.Tx) error {
+	err := func() error {
 		rec, err := s.store.get(ctx, tx, a.workspace, a.integration)
 		if err != nil {
 			return err
@@ -78,8 +78,17 @@ func (s *Service) managedRevision(ctx context.Context, a connectActor) ([sha256.
 		}
 		revision = sha256.Sum256(snapshot)
 		return nil
-	})
+	}()
 	return revision, err
+}
+
+func (s *Service) managedRevision(ctx context.Context, a connectActor) (revision [sha256.Size]byte, err error) {
+	err = s.store.read(ctx, func(tx *sql.Tx) error {
+		var e error
+		revision, e = s.managedRevisionTx(ctx, tx, a)
+		return e
+	})
+	return
 }
 
 func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker, a connectActor) (string, string, error) {
@@ -161,12 +170,21 @@ func (p *managedHandoffs) result(ctx context.Context, s *Service, b managedBroke
 	if err != nil {
 		return oauthbrokerclient.Tokens{}, err
 	}
-	fresh, err = s.managedRevision(ctx, a)
-	if err != nil {
-		return oauthbrokerclient.Tokens{}, err
+	if tokens.AccessToken == "" || tokens.RefreshToken == "" || tokens.ExpiresIn <= 0 || tokens.ExpiresIn > int64((365*24*time.Hour)/time.Second) {
+		return oauthbrokerclient.Tokens{}, oauthbrokerclient.ErrUnavailable
 	}
-	if fresh != e.revision || !s.now().Before(e.expires) {
-		return oauthbrokerclient.Tokens{}, errOAuthState
-	}
-	return tokens, nil
+	err = s.store.write(ctx, func(tx *sql.Tx) error {
+		fresh, err := s.managedRevisionTx(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		if fresh != e.revision || !s.now().Before(e.expires) {
+			return errOAuthState
+		}
+		_, err = s.store.saveConnection(ctx, tx, a.workspace, a.integration, a.user, newConnection{
+			subject: "managed", managed: true, scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: s.now().Add(time.Duration(tokens.ExpiresIn) * time.Second)},
+		})
+		return err
+	})
+	return oauthbrokerclient.Tokens{}, err
 }
