@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,18 @@ func TestGateBootstrapChild(t *testing.T) {
 	if os.Getenv("TASKTO_BOOTSTRAP_CHILD") != "1" {
 		return
 	}
-	err := bootstrapGate(12345, 12346, 12347, 12348, os.Getenv("TASKTO_BOOTSTRAP_HOME"))
+	err := bootstrapGateWith(12345, 12346, 12347, 12348, os.Getenv("TASKTO_BOOTSTRAP_HOME"), func() error {
+		fd := uintptr(gateSocketFD + 1)
+		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
+		if err != nil {
+			return fmt.Errorf("fixture descriptor was not kept open until exec: %w", err)
+		}
+		if flags&unix.FD_CLOEXEC == 0 {
+			return fmt.Errorf("fixture descriptor not marked close-on-exec: flags %d", flags)
+		}
+		fixture := os.Getenv("TASKTO_BOOTSTRAP_FIXTURE")
+		return unix.Exec(fixture, []string{fixture}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
+	})
 	t.Fatalf("bootstrap failed: %v", err)
 }
 
@@ -40,18 +52,22 @@ func TestGateBootstrapFixture(t *testing.T) {
 	if os.Getenv("TASKTO_BOOTSTRAP_TEST") != "1" {
 		t.Skip("requires a disposable privileged Linux container")
 	}
-	if err := os.MkdirAll(filepath.Dir(nodeExecutable), 0755); err != nil {
+	dir, err := os.MkdirTemp("/tmp", "taskto-gate-bootstrap-")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(nodeExecutable, []byte("#!/bin/sh\nid -u; id -g; id -G; test ! -e /proc/self/fd/4 || exit 2; test ! -e /tmp/taskto-bootstrap-home/marker || exit 3; echo gate-ran\n"), 0755); err != nil {
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Remove(nodeExecutable) })
-	home := "/tmp/taskto-bootstrap-home"
-	if err := os.MkdirAll(home, 0755); err != nil {
+	fixture := filepath.Join(dir, "gate")
+	if err := os.WriteFile(fixture, []byte("#!/bin/sh\nid -u; id -g; id -G; test ! -e /proc/self/fd/4 || exit 2; test ! -e \"$(dirname \"$0\")/home/marker\" || exit 3; echo gate-ran\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chown(home, 12347, 12348); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +93,7 @@ func TestGateBootstrapFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
-		cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HOME="+test.home)
+		cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HOME="+test.home, "TASKTO_BOOTSTRAP_FIXTURE="+fixture)
 		cmd.ExtraFiles = []*os.File{socket, extra}
 		output, err := cmd.CombinedOutput()
 		_ = socket.Close()

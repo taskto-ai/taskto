@@ -11,6 +11,12 @@ import (
 )
 
 func bootstrapGate(gateUID, gateGID, nodeUID, nodeGID uint32, home string) error {
+	return bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID, home, func() error {
+		return unix.Exec(nodeExecutable, []string{nodeExecutable, "node", "gate"}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
+	})
+}
+
+func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, execGate func() error) error {
 	if gateUID == 0 || gateGID == 0 || nodeUID == 0 || nodeGID == 0 || gateUID == ^uint32(0) || gateGID == ^uint32(0) || nodeUID == ^uint32(0) || nodeGID == ^uint32(0) || gateUID == nodeUID || gateGID == nodeGID || !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" {
 		return errors.New("invalid gate bootstrap identity or home")
 	}
@@ -30,8 +36,8 @@ func bootstrapGate(gateUID, gateGID, nodeUID, nodeGID uint32, home string) error
 	if err != nil || socketType != unix.SOCK_STREAM {
 		return errors.New("invalid gate bootstrap socket")
 	}
-	if err := unix.CloseRange(gateSocketFD+1, ^uint(0), 0); err != nil {
-		return fmt.Errorf("close gate descriptors: %w", err)
+	if err := unix.CloseRange(gateSocketFD+1, ^uint(0), unix.CLOSE_RANGE_CLOEXEC); err != nil {
+		return fmt.Errorf("mark gate descriptors close-on-exec: %w", err)
 	}
 	if err := unix.Unshare(unix.CLONE_NEWNS); err != nil {
 		return fmt.Errorf("create gate mount namespace: %w", err)
@@ -70,7 +76,7 @@ func bootstrapGate(gateUID, gateGID, nodeUID, nodeGID uint32, home string) error
 			return errors.New("gate retains capabilities")
 		}
 	}
-	if err := unix.Exec(nodeExecutable, []string{nodeExecutable, "node", "gate"}, []string{"PATH=/usr/bin:/bin", "LANG=C"}); err != nil {
+	if err := execGate(); err != nil {
 		return fmt.Errorf("exec gate: %w", err)
 	}
 	return nil
