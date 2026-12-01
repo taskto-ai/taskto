@@ -3255,18 +3255,20 @@
     "new": "New routine",
     "newTitle": "New routine",
     "none": "No routines yet",
-    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards. Each run opens its own conversation.",
+    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards. For now they’re only saved here: running them comes later.",
     "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
-    "pause": "Pause",
-    "resume": "Resume",
-    "delete": "Delete",
-    "deleteTitle": "Delete this routine?",
-    "deleteConfirm": "“{title}” will stop running and be removed. Conversations from its past runs stay.",
-    "next": "Next run {when}",
+    "next": "Next on the schedule: {when}",
     "last": "Last run {when}",
     "neverRan": "Hasn’t run yet",
     "retry": "Try again",
+    "notRunning": "Routines are saved, but they don’t run yet. Nothing is started and no notifications are sent.",
+    "leave": {
+      "title": "Discard your changes to this routine?",
+      "body": "What you changed here isn’t saved. Keep editing to go back to it, or discard it.",
+      "discard": "Discard changes",
+      "keep": "Keep editing"
+    },
     "settings": "Settings",
     "saved": "Saved.",
     "notify": {
@@ -3275,14 +3277,14 @@
       "agent": "When the agent says so"
     },
     "notifyHelp": {
-      "always": "You get a notification after every run.",
-      "on_error": "You get a notification only when a run fails.",
-      "agent": "You get a notification only when the agent decides the run is worth telling you about."
+      "always": "Once routines run, you’ll get a notification after every run.",
+      "on_error": "Once routines run, you’ll get a notification only when a run fails.",
+      "agent": "Once routines run, you’ll get a notification only when the agent decides the run is worth telling you about."
     },
     "notifyShort": {
-      "always": "Notifies after every run",
-      "on_error": "Notifies on error",
-      "agent": "Notifies when the agent says so"
+      "always": "Notification: after every run",
+      "on_error": "Notification: only on error",
+      "agent": "Notification: when the agent says so"
     },
     "runs": {
       "state": {

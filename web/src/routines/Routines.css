@@ -2,7 +2,7 @@
   .ui-routines-layout {
     block-size: 100%;
     display: grid;
-    grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+    grid-template-columns: minmax(var(--width-sidebar), var(--width-menu-max)) minmax(0, 1fr);
   }
 
   .ui-routines-list {
@@ -54,13 +54,17 @@
     display: grid;
     align-content: start;
     gap: var(--space-3);
-    max-inline-size: 44rem;
+    max-inline-size: var(--width-reading);
     padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
   }
 
   .ui-routine-back {
     display: none;
     justify-self: start;
+  }
+
+  .ui-routine-back-shown {
+    display: inline-flex;
   }
 
   .ui-routine-head {
@@ -115,6 +119,31 @@
   @media (pointer: coarse) {
     .ui-routine-day-buttons .ui-button {
       min-inline-size: var(--control-touch);
+    }
+  }
+
+  .ui-routine-segments {
+    display: flex;
+    flex-wrap: wrap;
+    block-size: auto;
+    padding: 0;
+    border-radius: var(--radius-lg);
+  }
+
+  .ui-routine-segments .ui-segment {
+    flex: 1 1 auto;
+    min-block-size: var(--control-md);
+  }
+
+  .ui-routine-segments .ui-segment-face {
+    inline-size: 100%;
+    justify-content: center;
+    white-space: normal;
+  }
+
+  @media (pointer: coarse) {
+    .ui-routine-segments .ui-segment {
+      min-block-size: var(--control-touch);
     }
   }
 

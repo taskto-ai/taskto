@@ -13,14 +13,15 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { emptyFields } from './fields'
-import { BackLink, RoutineDetail } from './RoutineDetail'
+import { BackLink, Retry, RoutineDetail } from './RoutineDetail'
 import { RoutineForm } from './RoutineForm'
 import './Routines.css'
 
 export const ROUTINES_ITEM = 'routines'
 
-export const isRoutinesItem = (item: string | undefined): item is string =>
-  item === ROUTINES_ITEM || (item?.startsWith(`${ROUTINES_ITEM}:`) ?? false)
+const ITEM = new RegExp(`^${ROUTINES_ITEM}(:new|:[1-9]\\d*)?$`)
+
+export const isRoutinesItem = (item: string | undefined): item is string => item !== undefined && ITEM.test(item)
 
 export const routinesItem = (part?: number | 'new') => (part === undefined ? ROUTINES_ITEM : `${ROUTINES_ITEM}:${part}`)
 
@@ -30,8 +31,8 @@ type Selected = { kind: 'none' } | { kind: 'new' } | { kind: 'one'; id: number }
 
 function selection(item: string): Selected {
   const part = item.slice(ROUTINES_ITEM.length + 1)
-  if (part === 'new') return { kind: 'new' }
-  return /^[1-9]\d*$/.test(part) ? { kind: 'one', id: Number(part) } : { kind: 'none' }
+  if (part === '') return { kind: 'none' }
+  return part === 'new' ? { kind: 'new' } : { kind: 'one', id: Number(part) }
 }
 
 export function RoutinesPage({ workspace, item }: { workspace: number; item: string }) {
@@ -58,7 +59,8 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
             {t('routines.new')}
           </ButtonLink>
         </div>
-        {list.error && <Notice tone="danger">{list.error}</Notice>}
+        <p className="ui-routine-help">{t('routines.notRunning')}</p>
+        {list.error && <Retry message={list.error} onRetry={list.reload} />}
         {list.data === undefined && !list.error && (
           <div className="ui-routines-loading" aria-busy="true">
             <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
@@ -135,7 +137,6 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
             id={chosen.id}
             backHref={link()}
             onChanged={list.reload}
-            onDeleted={() => go(link())}
           />
         )}
       </section>

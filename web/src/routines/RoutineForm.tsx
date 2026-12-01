@@ -1,29 +1,21 @@
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorText, type Routine, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { steps } from '../session'
+import { useBeforeLeave } from '../router'
+import { sameLogin } from '../session'
 import { timeZones } from '../timezone'
 import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
-import {
-  bodyFrom,
-  dayIndex,
-  HOURS_MAX,
-  modelKey,
-  NOTIFY_MODES,
-  PROMPT_MAX,
-  type RoutineFields,
-  TITLE_MAX,
-  WEEK,
-} from './fields'
+import { bodyFrom, dayIndex, HOURS_MAX, modelKey, NOTIFY_MODES, PROMPT_MAX, type RoutineFields, WEEK } from './fields'
 
 type Props = {
   workspace: number
@@ -39,6 +31,10 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
   const f = useFormat()
   const mounted = useMounted()
   const [fields, setFields] = useState(initial)
+  const [first] = useState(initial)
+  const dirty = JSON.stringify(fields) !== JSON.stringify(first)
+  const [leaveDialog, confirmLeave] = useConfirm()
+  const quiet = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const models = useLoad(
@@ -56,20 +52,40 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
   const toggle = (day: string) =>
     set({ days: fields.days.includes(day) ? fields.days.filter((d) => d !== day) : [...fields.days, day] })
 
+  useBeforeLeave((go) => {
+    if (!dirty || quiet.current) return go()
+    void confirmLeave({
+      title: t('routines.leave.title'),
+      body: t('routines.leave.body'),
+      confirmLabel: t('routines.leave.discard'),
+      cancelLabel: t('routines.leave.keep'),
+      tone: 'danger',
+    }).then((discard) => discard && go())
+  })
+  useEffect(() => {
+    if (!dirty) return
+    const unload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', unload)
+    return () => window.removeEventListener('beforeunload', unload)
+  }, [dirty])
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy || fields.days.length === 0) return
     setBusy(true)
     setError(null)
-    const s = steps(mounted)
+    const mine = sameLogin()
     try {
       const body = bodyFrom(fields)
       const saved = routineId
         ? await api<Routine>(`${ws(workspace)}/routines/${routineId}`, { method: 'PATCH', body })
         : await api<Routine>(`${ws(workspace)}/routines`, { method: 'POST', body })
-      if (s.ok()) onSaved(saved)
+      if (mine() && mounted.current) {
+        quiet.current = true
+        onSaved(saved)
+      }
     } catch (err) {
-      if (s.ok()) setError(errorText(err))
+      if (mine() && mounted.current) setError(errorText(err))
     } finally {
       if (mounted.current) setBusy(false)
     }
@@ -77,14 +93,9 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
 
   return (
     <form className="ui-routine-form" onSubmit={submit} noValidate>
-      {error && <Notice tone="danger">{error}</Notice>}
+      {leaveDialog}
       <Field label={t('routines.form.name')} required>
-        <Input
-          value={fields.title}
-          maxLength={TITLE_MAX}
-          onChange={(e) => set({ title: e.target.value })}
-          disabled={busy}
-        />
+        <Input value={fields.title} onChange={(e) => set({ title: e.target.value })} disabled={busy} />
       </Field>
       <Field
         label={t('routines.form.prompt')}
@@ -112,6 +123,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         {fields.days.length === 0 && <p className="ui-routine-help">{t('routines.form.noDays')}</p>}
       </fieldset>
       <SegmentedControl
+        className="ui-routine-segments"
         label={t('routines.form.when')}
         value={fields.mode}
         onChange={(mode) => set({ mode })}
@@ -167,6 +179,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         </Select>
       </Field>
       <SegmentedControl
+        className="ui-routine-segments"
         label={t('routines.form.notify')}
         value={fields.notify}
         onChange={(notify) => set({ notify })}
@@ -174,6 +187,8 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         options={NOTIFY_MODES.map((m) => ({ value: m, label: t(`routines.notify.${m}` as Key) }))}
       />
       <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
+      <p className="ui-routine-help">{t('routines.notRunning')}</p>
+      {error && <Notice tone="danger">{error}</Notice>}
       <div className="ui-routine-actions">
         <Button type="submit" variant="primary" loading={busy} disabled={fields.days.length === 0}>
           {submitLabel}

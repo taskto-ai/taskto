@@ -47,3 +47,9 @@ test('a saved routine fills the form and sends back the same calendar', () => {
 test('a calendar with no days is every day', () => {
   expect(fieldsFrom(saved({ calendar: { at: '07:30', time_zone: 'UTC' } })).days).toHaveLength(7)
 })
+
+test('an interval that is not whole hours is sent back exactly when the hours are left alone', () => {
+  const fields = fieldsFrom(saved({ title: 'Renamed', calendar: { every_minutes: 90, time_zone: 'UTC' } }))
+  expect(bodyFrom(fields).calendar).toEqual({ days: [...fields.days], every_minutes: 90, time_zone: 'UTC' })
+  expect(bodyFrom({ ...fields, hours: 3 }).calendar).toMatchObject({ every_minutes: 180 })
+})

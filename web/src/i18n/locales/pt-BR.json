@@ -3282,18 +3282,20 @@
     "new": "Nova rotina",
     "newTitle": "Nova rotina",
     "none": "Nenhuma rotina ainda",
-    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros. Cada execução abre a sua própria conversa.",
+    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros. Por enquanto elas só ficam salvas aqui: rodá-las vem depois.",
     "pick": "Escolha uma rotina ou crie uma nova.",
     "paused": "Pausada",
-    "pause": "Pausar",
-    "resume": "Retomar",
-    "delete": "Excluir",
-    "deleteTitle": "Excluir esta rotina?",
-    "deleteConfirm": "“{title}” deixará de rodar e será removida. As conversas das execuções passadas continuam.",
-    "next": "Próxima execução {when}",
+    "next": "Próxima no horário: {when}",
     "last": "Última execução {when}",
     "neverRan": "Ainda não rodou",
     "retry": "Tentar de novo",
+    "notRunning": "As rotinas ficam salvas, mas ainda não rodam. Nada é iniciado e nenhuma notificação é enviada.",
+    "leave": {
+      "title": "Descartar suas alterações nesta rotina?",
+      "body": "O que você mudou aqui não foi salvo. Continue editando para voltar a isso ou descarte.",
+      "discard": "Descartar alterações",
+      "keep": "Continuar editando"
+    },
     "settings": "Configurações",
     "saved": "Salvo.",
     "notify": {
@@ -3302,14 +3304,14 @@
       "agent": "Quando o agente disser"
     },
     "notifyHelp": {
-      "always": "Você recebe uma notificação após cada execução.",
-      "on_error": "Você recebe uma notificação só quando uma execução falha.",
-      "agent": "Você recebe uma notificação só quando o agente decide que a execução merece aviso."
+      "always": "Quando as rotinas rodarem, você receberá uma notificação após cada execução.",
+      "on_error": "Quando as rotinas rodarem, você receberá uma notificação só quando uma execução falhar.",
+      "agent": "Quando as rotinas rodarem, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
     },
     "notifyShort": {
-      "always": "Avisa após cada execução",
-      "on_error": "Avisa em caso de erro",
-      "agent": "Avisa quando o agente disser"
+      "always": "Notificação: após cada execução",
+      "on_error": "Notificação: só em caso de erro",
+      "agent": "Notificação: quando o agente disser"
     },
     "runs": {
       "state": {

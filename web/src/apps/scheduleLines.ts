@@ -20,11 +20,11 @@ function dayNames(days: string[], f: Pick<Format, 'list'>): string {
   return f.list(days.map((d) => t(`apps.schedule.days.${d}` as Key)))
 }
 
-export function scheduleWhen(calendar: ScheduleCalendar, f: Pick<Format, 'list'>): string {
+export function scheduleWhen(calendar: ScheduleCalendar, f: Pick<Format, 'list' | 'wallClock'>): string {
   const zone = zoneCity(calendar.time_zone)
   const days = chosenDays(calendar)
   if (calendar.at) {
-    const time = calendar.at
+    const time = f.wallClock(calendar.at)
     if (days.length === 0) return t('apps.schedule.everyDayAt', { time, zone })
     if (isWorkdays(days)) return t('apps.schedule.weekdaysAt', { time, zone })
     return t('apps.schedule.daysAt', { days: dayNames(days, f), time, zone })
@@ -39,13 +39,13 @@ export function scheduleWhen(calendar: ScheduleCalendar, f: Pick<Format, 'list'>
   return t('apps.schedule.every', { every, days: on })
 }
 
-export function scheduleLine(schedule: DraftSchedule, f: Pick<Format, 'list'>): string {
+export function scheduleLine(schedule: DraftSchedule, f: Pick<Format, 'list' | 'wallClock'>): string {
   return t('apps.builder.can.schedule', { when: scheduleWhen(schedule.calendar, f), action: schedule.action })
 }
 
 export function scheduleLines(
   schedules: Record<string, DraftSchedule> | undefined,
-  f: Pick<Format, 'list'>,
+  f: Pick<Format, 'list' | 'wallClock'>,
 ): { name: string; line: string }[] {
   return Object.entries(schedules ?? {})
     .sort(([a], [b]) => a.localeCompare(b))
