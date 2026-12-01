@@ -2,7 +2,9 @@ package conversations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -91,5 +93,53 @@ func TestSubmitMentionProof(t *testing.T) {
 	}
 	if got := send(owner.id, "ordinary", original); got != nil {
 		t.Fatalf("changed retry of ordinary message: %v", got)
+	}
+}
+
+func TestNotifyMentionsChecksAccessAndDeduplicates(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	outsider := e.invite(owner, ws, "outsider@example.com")
+	c := owner.create(ws, nil)
+	c, err := e.svc.reach(t.Context(), ws, owner.id, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.share(t.Context(), c, owner.id, reader.id, RoleViewer); err != nil {
+		t.Fatal(err)
+	}
+	recipients := []int64{owner.id, reader.id, outsider.id}
+	for range 2 {
+		skipped, err := e.svc.notifyMentions(t.Context(), c, owner.id, 42, recipients)
+		if err != nil || !reflect.DeepEqual(skipped, []int64{outsider.id}) {
+			t.Fatalf("skipped %v, error %v", skipped, err)
+		}
+	}
+	var raw string
+	if err := e.db.QueryRow(`SELECT ref FROM notifications WHERE user_id = ? AND kind = 'conversation_mention'`, reader.id).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var ref struct {
+		Conversation int64 `json:"conversation"`
+		Runtime      int64 `json:"conversation_runtime"`
+		User         int64 `json:"user"`
+	}
+	if err := json.Unmarshal([]byte(raw), &ref); err != nil || ref.Conversation != c.ID || ref.Runtime != c.agentID || ref.User != owner.id {
+		t.Fatalf("ref %s: %v", raw, err)
+	}
+	if n := e.count(`SELECT count(*) FROM notifications WHERE kind = 'conversation_mention'`); n != 1 {
+		t.Fatalf("got %d notifications", n)
+	}
+	if err := e.svc.unshare(t.Context(), c, owner.id, reader.id); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := e.svc.notifyMentions(t.Context(), c, owner.id, 43, recipients)
+	if err != nil || fmt.Sprint(skipped) != fmt.Sprint([]int64{reader.id, outsider.id}) {
+		t.Fatalf("after unshare: %v, %v", skipped, err)
+	}
+	c.agentID++
+	if _, err := e.svc.notifyMentions(t.Context(), c, owner.id, 44, recipients); !errors.Is(err, errNotFound) {
+		t.Fatalf("changed identity: %v", err)
 	}
 }

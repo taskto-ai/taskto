@@ -5,11 +5,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
+	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
 	mentions "taskto.ai/taskto/internal/mention"
+	"taskto.ai/taskto/internal/notifications"
 )
+
+const mentionDispatchTimeout = 5 * time.Second
 
 type proofRuntime interface {
 	SubmitWithProof(context.Context, int64, agentrt.Input) (agentrt.SubmitResult, error)
@@ -55,4 +61,45 @@ func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, 
 func (s *Service) boundRecipients(ctx context.Context, conversation, agent, sender int64, request string, recipients []int64) ([]int64, bool) {
 	stored, err := s.bindMentions(ctx, conversation, agent, sender, request, recipients)
 	return stored, err == nil
+}
+
+func (s *Service) notifyMentions(ctx context.Context, c Conversation, sender, submission int64, recipients []int64) ([]int64, error) {
+	if len(recipients) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, mentionDispatchTimeout)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := stillReaches(ctx, tx, c, sender); err != nil {
+		return nil, err
+	}
+	var skipped []int64
+	for _, recipient := range recipients {
+		if recipient == sender {
+			continue
+		}
+		err := stillReaches(ctx, tx, c, recipient)
+		if errors.Is(err, errNotFound) {
+			skipped = append(skipped, recipient)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := notifications.Add(ctx, tx, notifications.Notice{
+			UserID: recipient, WorkspaceID: c.WorkspaceID, Kind: notifications.KindConversationMention,
+			Ref:       notifications.Ref{Conversation: c.ID, ConversationRuntime: c.agentID, User: sender},
+			DedupeKey: fmt.Sprintf("msg:%d:%d", c.agentID, submission),
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return skipped, nil
 }
