@@ -43,7 +43,7 @@ func (g *Google) AuthorizationURL(state, challenge string) string {
 
 func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, error) {
 	form := url.Values{"client_id": {g.clientID}, "client_secret": {g.clientSecret}, "code": {code}, "code_verifier": {verifier}, "grant_type": {"authorization_code"}, "redirect_uri": {g.callback}}
-	return g.tokenRequest(ctx, form, "", false)
+	return g.tokenRequest(ctx, form, "")
 }
 
 func (g *Google) Refresh(ctx context.Context, refreshToken string) ([]byte, error) {
@@ -51,10 +51,10 @@ func (g *Google) Refresh(ctx context.Context, refreshToken string) ([]byte, erro
 		return nil, errGoogleExchange
 	}
 	form := url.Values{"client_id": {g.clientID}, "client_secret": {g.clientSecret}, "refresh_token": {refreshToken}, "grant_type": {"refresh_token"}}
-	return g.tokenRequest(ctx, form, refreshToken, true)
+	return g.tokenRequest(ctx, form, refreshToken)
 }
 
-func (g *Google) tokenRequest(ctx context.Context, form url.Values, refreshToken string, refresh bool) ([]byte, error) {
+func (g *Google) tokenRequest(ctx context.Context, form url.Values, refreshToken string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleExchangeEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, errGoogleExchange
@@ -74,7 +74,7 @@ func (g *Google) tokenRequest(ctx context.Context, form url.Values, refreshToken
 		var refusal struct {
 			Error string `json:"error"`
 		}
-		if refresh && resp.StatusCode == http.StatusBadRequest && json.Unmarshal(data, &refusal) == nil && refusal.Error == "invalid_grant" {
+		if refreshToken != "" && resp.StatusCode == http.StatusBadRequest && json.Unmarshal(data, &refusal) == nil && refusal.Error == "invalid_grant" {
 			return nil, ErrGoogleGrantRefused
 		}
 		return nil, errGoogleExchange
@@ -90,7 +90,7 @@ func (g *Google) tokenRequest(ctx context.Context, form url.Values, refreshToken
 	if json.Unmarshal(data, &token) != nil {
 		return nil, errGoogleExchange
 	}
-	if refresh && token.RefreshToken == "" {
+	if token.RefreshToken == "" {
 		token.RefreshToken = refreshToken
 	}
 	if !validGoogleToken(token.AccessToken) || !validGoogleToken(token.RefreshToken) || !strings.EqualFold(token.TokenType, "Bearer") || token.ExpiresIn <= 0 || token.ExpiresIn > int64(365*24*time.Hour/time.Second) {
