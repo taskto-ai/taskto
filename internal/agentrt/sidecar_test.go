@@ -788,3 +788,35 @@ func TestEntriesPagesBackThroughTheHistory(t *testing.T) {
 		t.Fatalf("limit 101: err = %v, want a 400", err)
 	}
 }
+
+func TestACreateWithTheSameRequestIDFindsTheConversationItMade(t *testing.T) {
+	s := startSidecar(t)
+	ctx := ctxFor(t)
+	first, err := s.client.CreateConversationKeyed(ctx, ModelRef{}, "origin:routine-run:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.client.CreateConversationKeyed(ctx, ModelRef{}, "origin:routine-run:1")
+	if err != nil || again != first {
+		t.Fatalf("a second create with the same key = %d, %v; want %d", again, err, first)
+	}
+	other, err := s.client.CreateConversationKeyed(ctx, ModelRef{}, "origin:routine-run:2")
+	if err != nil || other == first {
+		t.Fatalf("a create with another key = %d, %v", other, err)
+	}
+	plain, err := s.client.CreateConversation(ctx)
+	if err != nil || plain == first || plain == other {
+		t.Fatalf("an unkeyed create = %d, %v", plain, err)
+	}
+	if err := s.client.RetireConversation(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := s.client.CreateConversationKeyed(ctx, ModelRef{}, "origin:routine-run:1")
+	if err != nil || fresh == first {
+		t.Fatalf("a create with the key of a retired conversation = %d, %v; want a new one", fresh, err)
+	}
+	list, err := s.client.Conversations(ctx)
+	if err != nil || len(list) != 4 {
+		t.Fatalf("conversations = %+v, %v; want four", list, err)
+	}
+}

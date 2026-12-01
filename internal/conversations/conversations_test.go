@@ -75,6 +75,7 @@ type fakeRuntime struct {
 	cleared  []int64
 	clearErr error
 
+	keyed       map[string]int64
 	attempts    map[string]int64
 	lostAnswer  bool
 	lostWith    error
@@ -129,6 +130,26 @@ func (f *fakeRuntime) CreateConversationOn(_ context.Context, model agentrt.Mode
 	f.models[f.next] = model
 	f.revs[f.next] = 5
 	return f.next, nil
+}
+
+func (f *fakeRuntime) CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error) {
+	f.mu.Lock()
+	known, ok := f.keyed[key]
+	f.mu.Unlock()
+	if ok && key != "" {
+		return known, nil
+	}
+	id, err := f.CreateConversationOn(ctx, model)
+	if err != nil || key == "" {
+		return id, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.keyed == nil {
+		f.keyed = map[string]int64{}
+	}
+	f.keyed[key] = id
+	return id, nil
 }
 
 func (f *fakeRuntime) Submit(ctx context.Context, conv int64, in agentrt.Input) (int64, error) {

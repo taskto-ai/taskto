@@ -339,6 +339,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
 	}
+	if err := routineSvc.Enable(scheduler); err != nil {
+		return err
+	}
+	routineSvc.SetConversations(convs)
+	if err := routineSvc.Reconcile(ctx); err != nil {
+		return fmt.Errorf("arming the routines: %w", err)
+	}
 	stopSchedule := scheduler.Start(ctx)
 	defer func() {
 		if !stopSchedule() {

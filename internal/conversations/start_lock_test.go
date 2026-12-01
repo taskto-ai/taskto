@@ -25,14 +25,18 @@ func newGatedCreate(rt *fakeRuntime, onlyFirst bool) *gatedCreate {
 }
 
 func (g *gatedCreate) CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error) {
+	return g.CreateConversationKeyed(ctx, model, "")
+}
+
+func (g *gatedCreate) CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error) {
 	if g.onlyFirst && !g.first.CompareAndSwap(false, true) {
-		return g.fakeRuntime.CreateConversationOn(ctx, model)
+		return g.fakeRuntime.CreateConversationKeyed(ctx, model, key)
 	}
 	g.inside.Add(1)
 	defer g.inside.Add(-1)
 	g.entered <- struct{}{}
 	<-g.release
-	return g.fakeRuntime.CreateConversationOn(ctx, model)
+	return g.fakeRuntime.CreateConversationKeyed(ctx, model, key)
 }
 
 func (e *env) usersOfKey(key string) int {

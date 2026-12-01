@@ -1214,6 +1214,10 @@
     "routine_prompt_length": "O prompt de uma rotina tem de 1 a 8000 caracteres.",
     "routine_notify_mode": "Escolha quando ser avisado: sempre, só em caso de erro, ou só quando o agente disser.",
     "routine_changed": "A rotina mudou depois que você a abriu. Leia a nova versão e tente de novo.",
+    "routine_agent_unavailable": "O agente não estava disponível na hora desta rotina, então ela não rodou.",
+    "routine_start_failed": "Não foi possível iniciar esta rotina.",
+    "routine_run_failed": "O agente parou antes de terminar esta execução.",
+    "routine_timed_out": "Esta execução passou de 30 minutos e foi interrompida.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
     "space_archived": "Este espaço está arquivado: é somente leitura.",
@@ -3337,14 +3341,14 @@
     "new": "Nova rotina",
     "newTitle": "Nova rotina",
     "none": "Nenhuma rotina ainda",
-    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros. Por enquanto elas só ficam salvas aqui: rodá-las vem depois.",
+    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros.",
     "pick": "Escolha uma rotina ou crie uma nova.",
     "paused": "Pausada",
     "next": "Próxima no horário: {when}",
     "last": "Última execução {when}",
     "neverRan": "Ainda não rodou",
     "retry": "Tentar de novo",
-    "notRunning": "As rotinas ficam salvas, mas ainda não rodam. Nada é iniciado e nenhuma notificação é enviada.",
+    "scheduleStatus": "As rotinas ativas rodam conforme a programação. As notificações de rotinas ainda não são enviadas.",
     "leave": {
       "title": "Descartar suas alterações nesta rotina?",
       "body": "O que você mudou aqui não foi salvo. Continue editando para voltar a isso ou descarte.",
@@ -3359,9 +3363,9 @@
       "agent": "Quando o agente disser"
     },
     "notifyHelp": {
-      "always": "Quando as rotinas rodarem, você receberá uma notificação após cada execução.",
-      "on_error": "Quando as rotinas rodarem, você receberá uma notificação só quando uma execução falhar.",
-      "agent": "Quando as rotinas rodarem, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
+      "always": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação após cada execução.",
+      "on_error": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação só quando uma execução falhar.",
+      "agent": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
     },
     "notifyShort": {
       "always": "Notificação: após cada execução",

@@ -1203,6 +1203,10 @@
     "routine_prompt_length": "A routine's prompt is 1 to 8000 characters.",
     "routine_notify_mode": "Choose when to be told: always, only on error, or only when the agent says so.",
     "routine_changed": "The routine changed since you opened it. Read the new version and try again.",
+    "routine_agent_unavailable": "The agent wasn't available when this routine was due, so it didn't run.",
+    "routine_start_failed": "This routine couldn't be started.",
+    "routine_run_failed": "The agent stopped before it finished this run.",
+    "routine_timed_out": "This run took longer than 30 minutes and was stopped.",
     "space_not_found": "Space not found.",
     "space_read_only": "You can only read this space.",
     "space_archived": "This space is archived: it is read-only.",
@@ -3310,14 +3314,14 @@
     "new": "New routine",
     "newTitle": "New routine",
     "none": "No routines yet",
-    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards. For now they’re only saved here: running them comes later.",
+    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards.",
     "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
     "next": "Next on the schedule: {when}",
     "last": "Last run {when}",
     "neverRan": "Hasn’t run yet",
     "retry": "Try again",
-    "notRunning": "Routines are saved, but they don’t run yet. Nothing is started and no notifications are sent.",
+    "scheduleStatus": "Active routines run on their schedule. Routine notifications aren’t sent yet.",
     "leave": {
       "title": "Discard your changes to this routine?",
       "body": "What you changed here isn’t saved. Keep editing to go back to it, or discard it.",
@@ -3332,9 +3336,9 @@
       "agent": "When the agent says so"
     },
     "notifyHelp": {
-      "always": "Once routines run, you’ll get a notification after every run.",
-      "on_error": "Once routines run, you’ll get a notification only when a run fails.",
-      "agent": "Once routines run, you’ll get a notification only when the agent decides the run is worth telling you about."
+      "always": "When routine notifications are available, you’ll get a notification after every run.",
+      "on_error": "When routine notifications are available, you’ll get a notification only when a run fails.",
+      "agent": "When routine notifications are available, you’ll get a notification only when the agent decides the run is worth telling you about."
     },
     "notifyShort": {
       "always": "Notification: after every run",

@@ -539,6 +539,10 @@ func newGatedRealCreate(rt Runtime) *gatedRealCreate {
 func (g *gatedRealCreate) open() { g.once.Do(func() { close(g.release) }) }
 
 func (g *gatedRealCreate) CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error) {
+	return g.CreateConversationKeyed(ctx, model, "")
+}
+
+func (g *gatedRealCreate) CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error) {
 	g.inside.Add(1)
 	defer g.inside.Add(-1)
 	select {
@@ -546,7 +550,7 @@ func (g *gatedRealCreate) CreateConversationOn(ctx context.Context, model agentr
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
-	return g.Runtime.CreateConversationOn(ctx, model)
+	return g.Runtime.CreateConversationKeyed(ctx, model, key)
 }
 
 func realServerStart(t *testing.T, key string) (*env, *realAgent, Start) {

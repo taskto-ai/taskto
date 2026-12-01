@@ -128,9 +128,15 @@ func (c *Client) CreateConversation(ctx context.Context) (int64, error) {
 }
 
 func (c *Client) CreateConversationOn(ctx context.Context, model ModelRef) (int64, error) {
+	return c.CreateConversationKeyed(ctx, model, "")
+}
+
+func (c *Client) CreateConversationKeyed(ctx context.Context, model ModelRef, key string) (int64, error) {
 	var in struct {
-		Model *ModelRef `json:"model,omitempty"`
+		Model     *ModelRef `json:"model,omitempty"`
+		RequestID string    `json:"requestId,omitempty"`
 	}
+	in.RequestID = key
 	if model != (ModelRef{}) {
 		in.Model = &model
 	}
