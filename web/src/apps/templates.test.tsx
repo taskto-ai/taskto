@@ -2,6 +2,7 @@
 
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import dailyReport from '../../../internal/apps/templates/daily-report.json'
 import equipment from '../../../internal/apps/templates/equipment-checkout.json'
 import expense from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
@@ -124,4 +125,31 @@ test.each([
   const icons = container.querySelectorAll('svg.ui-app-icon')
   expect(icons).toHaveLength(2)
   for (const svg of icons) expect(svg.getAttribute('aria-hidden')).toBe('true')
+})
+
+test('Daily report shows only the rows supplied for today', async () => {
+  const input = messages(dailyReport, 'today', {})
+  const model = input[2].updateDataModel
+  if (!model) throw new Error('no data model')
+  const today = { id: 1, author: 'Today’s author', day: '2026-11-30', done: 'Current work' }
+  const earlier = { id: 2, author: 'Yesterday’s author', day: '2026-11-29', done: 'Past work' }
+  const data = input.map((message, index) =>
+    index === 2
+      ? {
+          ...message,
+          updateDataModel: {
+            ...model,
+            value: {
+              ...model.value,
+              items: [today, earlier],
+              _items_today: [today],
+              reports_today: '1',
+            },
+          },
+        }
+      : message,
+  )
+  render(<AppView surfaceId="app-9" label="Daily report" transport={{ load: async () => data, act: async () => [] }} />)
+  expect(await screen.findByText('Today’s author')).toBeTruthy()
+  expect(screen.queryByText('Yesterday’s author')).toBeNull()
 })

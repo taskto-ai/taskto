@@ -244,4 +244,4 @@ A shared Kanban tracks tasks by status, with an owner name, due date, priority a
 
 ### Daily report
 
-Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The screen shows reports and a chart for the last 14 days; its count and Home widget use the current UTC day. In a private space, only its owner has access.
+Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The report list, count and Home screen widget show the current UTC day. The chart shows the last 14 days. In a private space, only its owner has access.

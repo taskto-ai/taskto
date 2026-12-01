@@ -36,6 +36,7 @@ type Definition struct {
 	Screens           []Screen                   `json:"screens,omitempty"`
 	Entry             string                     `json:"entry,omitempty"`
 	Collection        Collection                 `json:"collection"`
+	ItemsDayOf        string                     `json:"items_day_of,omitempty"`
 	Actions           map[string]Action          `json:"actions" apitypes:"nonnull"`
 	Summaries         map[string]Summary         `json:"summaries,omitempty"`
 	Series            map[string]Series          `json:"series,omitempty"`
@@ -123,13 +124,14 @@ var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 var reserved = map[string]bool{ItemsKey: true, DraftKey: true, "id": true}
 
 const (
-	ItemsKey  = "items"
-	DraftKey  = "draft"
-	ScreenKey = "screen"
-	RecordKey = "record"
-	FilesKey  = "_files"
-	FieldsKey = "_fields"
-	LabelsKey = "_labels"
+	ItemsKey      = "items"
+	TodayItemsKey = "_items_today"
+	DraftKey      = "draft"
+	ScreenKey     = "screen"
+	RecordKey     = "record"
+	FilesKey      = "_files"
+	FieldsKey     = "_fields"
+	LabelsKey     = "_labels"
 )
 
 var ErrInvalid = errors.New("invalid request")
@@ -336,6 +338,12 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if len(d.Summaries) > maxSummaries {
 		return Definition{}, invalidf("summaries: at most %d", maxSummaries)
 	}
+	if d.ItemsDayOf != "" {
+		if fields[d.ItemsDayOf].Type != TypeDate {
+			return Definition{}, invalidf("items_day_of names %q, which is not a date field", d.ItemsDayOf)
+		}
+		uses2 = append(uses2, "items_day_of")
+	}
 	monthly, daily := false, false
 	for name, s := range d.Summaries {
 		if !namePattern.MatchString(name) || reserved[name] {
@@ -416,6 +424,9 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	}
 	if usesLabels(out.Screens, out.Components) {
 		requires = sortedKeys(setOf(append(requires, LabelsCapability)))
+	}
+	if d.ItemsDayOf != "" {
+		requires = sortedKeys(setOf(append(requires, ItemsDayCapability)))
 	}
 	if daily {
 		requires = sortedKeys(setOf(append(requires, SummaryDayCapability)))
@@ -589,7 +600,10 @@ func dataModel(surfaceID string, def Definition, rows []Row, screen string, limi
 	if limit > 0 && len(shown) > limit {
 		shown = shown[len(shown)-limit:]
 	}
-	value := map[string]any{"items": Items(def, shown), "draft": map[string]any{}}
+	value := map[string]any{ItemsKey: Items(def, shown), DraftKey: map[string]any{}}
+	if def.ItemsDayOf != "" {
+		value[TodayItemsKey] = todayItems(def, rows, limit)
+	}
 	now := seriesNow()
 	if files := def.filesModel(); files != nil {
 		value[FilesKey] = files
@@ -618,6 +632,9 @@ func Refreshed(surfaceID string, def Definition, rows []Row, clearDraft bool) []
 		return []Message{DataModel(surfaceID, def, rows)}
 	}
 	msgs := []Message{dataMessage(surfaceID, "/"+ItemsKey, Items(def, rows))}
+	if def.ItemsDayOf != "" {
+		msgs = append(msgs, dataMessage(surfaceID, "/"+TodayItemsKey, todayItems(def, rows, 0)))
+	}
 	now := seriesNow()
 	for _, name := range sortedKeys(def.Summaries) {
 		msgs = append(msgs, dataMessage(surfaceID, "/"+name, summarize(def.Summaries[name], def.Collection, rows)))
@@ -639,6 +656,20 @@ func Items(def Definition, rows []Row) []map[string]any {
 		items[i] = item(def, r)
 	}
 	return items
+}
+
+func todayItems(def Definition, rows []Row, limit int) []map[string]any {
+	var dated []Row
+	day := currentDay()
+	for _, row := range rows {
+		if inDay(def.Collection, def.ItemsDayOf, row.Data, day) {
+			dated = append(dated, row)
+		}
+	}
+	if limit > 0 && len(dated) > limit {
+		dated = dated[len(dated)-limit:]
+	}
+	return Items(def, dated)
 }
 
 func ofType(f Field, v any) bool {

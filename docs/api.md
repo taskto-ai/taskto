@@ -3650,6 +3650,10 @@ saying what is wrong) unless:
   `"day_of"` instead selects the current UTC day; it cannot be combined with `month_of`. A
   definition that uses `day_of` requires `summary.day_of`. A definition that uses `month_of` requires the capability `summary.month_of`, so a client that
   predates it says it must be updated, instead of showing every month's total as this month's.
+- **items_day_of** (optional, version 2) names a date field. A list bound to `/_items_today`
+  shows only readable rows dated on the current UTC day. `/items`, summaries and chart series
+  keep their own behavior. Offline, the device supplies the UTC day. This requires
+  `data.items_day_of`.
 - **contributions** (optional, version 2): what the app offers the platform's [Home page and
   navigation](#home-widgets-and-pins), in versioned slots:
   `{"version": 1, "widgets": […], "pin": {…}}`. `version` is `1` (left out, it is). A widget is

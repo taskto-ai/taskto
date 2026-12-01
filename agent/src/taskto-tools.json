@@ -1552,6 +1552,10 @@
                 "additionalProperties": false
               }
             },
+            "items_day_of": {
+              "type": "string",
+              "description": "date field that makes today's readable rows in UTC available at /_items_today"
+            },
             "summaries": {
               "type": "object",
               "description": "values computed from the rows, at /<name> in the data model",
@@ -2191,6 +2195,10 @@
                 "required": ["kind"],
                 "additionalProperties": false
               }
+            },
+            "items_day_of": {
+              "type": "string",
+              "description": "date field that makes today's readable rows in UTC available at /_items_today"
             },
             "summaries": {
               "type": "object",

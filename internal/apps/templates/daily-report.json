@@ -17,7 +17,7 @@
         {"id": "new-button-label","component": "Text","text": "New report"},
         {"id": "new-button","component": "Button","child": "new-button-label","action": {"event": {"name": "new"}}},
         {"id": "chart","component": "Chart","variant": "bar","label": "Reports by day","data": {"path": "/reports_by_day"}},
-        {"id": "items","component": "List","children": {"componentId": "row","path": "/items"}},
+        {"id": "items","component": "List","children": {"componentId": "row","path": "/_items_today"}},
         {"id": "row","component": "Column","children": ["author","day","done","next","blockers","open-button"]},
         {"id": "author","component": "Text","text": {"path": "author"}},
         {"id": "day","component": "Text","text": {"path": "day"}},
@@ -57,6 +57,7 @@
       ] }
     ],
     "entry": "today",
+    "items_day_of": "day",
     "collection": {"fields": [{"name": "day","type": "date","required": true},{"name": "author","type": "string","required": true,"max_length": 80},{"name": "done","type": "string","required": true,"max_length": 4000},{"name": "next","type": "string","max_length": 4000},{"name": "blockers","type": "string","max_length": 2000},{"name": "mood","type": "choice","options": ["good","okay","difficult"],"option_labels": {"good": "Good","okay": "Okay","difficult": "Difficult"}}]},
     "actions": {"new": {"kind": "navigate","screen": "new"},"back": {"kind": "navigate","screen": "today"},"open_report": {"kind": "navigate","screen": "report"},"add_report": {"kind": "insert","then": "today"},"update_report": {"kind": "update","then": "today"}},
     "summaries": {"reports_today": {"kind": "count","day_of": "day"}},
