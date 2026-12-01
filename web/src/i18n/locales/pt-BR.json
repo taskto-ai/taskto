@@ -1693,8 +1693,7 @@
     "deletion_pending": "Esta conta aguarda exclusão: um operador do servidor pode cancelar.",
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
     "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
-    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
-    "routine_busy": "Esta rotina foi executada recentemente. Tente novamente em um minuto."
+    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página."
   },
   "payment": {
     "done": {
@@ -3532,7 +3531,7 @@
     "runNow": "Executar agora",
     "delete": "Excluir",
     "deleteConfirm": "Excluir rotina?",
-    "deleteHelp": "Isso exclui a rotina e seu histórico de execuções.",
+    "deleteHelp": "Isso exclui a rotina e seu histórico de execuções. Uma execução já iniciada continua na conversa.",
     "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {

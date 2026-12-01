@@ -1682,8 +1682,7 @@
     "deletion_pending": "This account is waiting to be deleted: a server operator can cancel that.",
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
     "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
-    "publication_login_required": "Sign in as a workspace member to read this page.",
-    "routine_busy": "This routine ran recently. Try again in a minute."
+    "publication_login_required": "Sign in as a workspace member to read this page."
   },
   "payment": {
     "done": {
@@ -3505,7 +3504,7 @@
     "runNow": "Run now",
     "delete": "Delete",
     "deleteConfirm": "Delete routine?",
-    "deleteHelp": "This deletes the routine and its run history.",
+    "deleteHelp": "This deletes the routine and its run history. Any turn already in progress continues in its conversation.",
     "saveBeforeDelete": "Save or discard your changes before deleting."
   },
   "conversations": {

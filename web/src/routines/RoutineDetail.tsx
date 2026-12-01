@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, errorText, type Routine, type RoutineRuns, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
@@ -37,6 +37,15 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const [dialog, confirm] = useConfirm()
   const path = `${ws(workspace)}/routines/${id}`
   const runs = useLoad(() => api<RoutineRuns>(`${path}/runs`), [path])
+  const hasOpenRuns = runs.data?.runs.some((run) => run.state === 'starting' || run.state === 'running')
+  useEffect(() => {
+    if (!hasOpenRuns || runs.loading || runs.error) return
+    const mine = sameLogin()
+    const timer = setInterval(() => {
+      if (mine() && document.visibilityState === 'visible') runs.reload()
+    }, 3_000)
+    return () => clearInterval(timer)
+  }, [hasOpenRuns, runs.loading, runs.error, runs.reload])
 
   const act = async (kind: 'pause' | 'resume' | 'run' | 'delete') => {
     if (pending.current || !routine.data) return

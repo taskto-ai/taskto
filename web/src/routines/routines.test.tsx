@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Routine, RoutineRun } from '../api'
 import { ConversationsPage } from '../conversations/ConversationsPage'
 import { rememberLogin } from '../offline/pendingSignOut'
@@ -724,6 +724,43 @@ test('routine controls pause, resume, run and show history', async () => {
   expect(await screen.findByText('Finished')).toBeTruthy()
   expect(screen.getByRole('link', { name: /Nov 30/ }).getAttribute('href')).toBe('/w/1/conversations/41')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
+})
+
+test('run history refreshes until the run settles and then stops polling', async () => {
+  let current = run(1, { state: 'starting', conversation_id: null })
+  const path = '/api/workspaces/1/routines/5/runs'
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': () => ({ body: { runs: [current] } }),
+    'GET /api/workspaces/1/models': { body: models },
+  })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    at('routines%3A5')
+    render(<Page />)
+    const history = within(await screen.findByRole('list', { name: 'Run history' }))
+    expect(history.getByText('Starting')).toBeTruthy()
+
+    current = run(1, { state: 'running' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    expect(history.getByText('Running')).toBeTruthy()
+    expect(history.getByRole('link').getAttribute('href')).toBe('/w/1/conversations/41')
+
+    current = run(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    expect(history.getByText('Done')).toBeTruthy()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000)
+    })
+    expect(count(calls, 'GET', path)).toBe(3)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('deletion asks before sending and cancel keeps the routine', async () => {
