@@ -12,6 +12,8 @@ import { ToolLine } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import type { ChatMessage, ToolUse } from './transcript'
 
+const humanMention = /@\[[^\][\\\n]{1,200}\]\(user:[0-9]{1,18}\)/
+
 export function Message({
   message,
   people = [],
@@ -43,39 +45,27 @@ export function Message({
   }
   if (message.role === 'user') {
     const agent = leadingAgent(message.text)
+    const text = agent?.rest ?? message.text
     return (
       <article className="ui-chat-msg" data-role="user">
         <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>
         {message.text && (
           <div className="ui-chat-msg-text">
-            {agent ? (
-              <>
-                <span className="ui-chat-agent-chip" title={t('conversations.agentChip', { agent: agent.label })}>
-                  {`@${agent.label}`}
-                </span>
-                {agent.rest && (
-                  <>
-                    {' '}
-                    {/\(user:[0-9]{1,18}\)/.test(agent.rest) ? (
-                      <Markdown
-                        text={agent.rest}
-                        mentions={mentionNames(people, t('conversations.formerMember'))}
-                        lineBreaks
-                      />
-                    ) : (
-                      agent.rest
-                    )}
-                  </>
-                )}
-              </>
-            ) : /\(user:[0-9]{1,18}\)/.test(message.text) ? (
+            {agent && (
+              <span className="ui-chat-agent-chip" title={t('conversations.agentChip', { agent: agent.label })}>
+                {`@${agent.label}`}
+              </span>
+            )}
+            {agent && text && ' '}
+            {humanMention.test(text) ? (
               <Markdown
-                text={message.text}
+                text={text}
                 mentions={mentionNames(people, t('conversations.formerMember'))}
                 lineBreaks
+                links="text"
               />
             ) : (
-              message.text
+              text
             )}
           </div>
         )}

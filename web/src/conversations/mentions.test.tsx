@@ -45,3 +45,18 @@ test('renders current names and former members instead of token labels', () => {
   view.rerender(<Message message={message} workspace={1} apps={new Set()} people={[{ id: 2, name: 'Beatrice' }]} />)
   expect(screen.getByText('@Beatrice')).toBeTruthy()
 })
+
+test('a user locator without a human mention keeps the original plain text', () => {
+  const text = '**Example** example(user:2)'
+  const message = { key: 'a', role: 'user' as const, text, tools: [] }
+  render(<Message message={message} workspace={1} apps={new Set()} />)
+  expect(screen.getByText(text)).toBeTruthy()
+})
+
+test('a message with a human mention uses Markdown without activating links', () => {
+  const message = { key: 'a', role: 'user' as const, text: '@[Bo](user:2) [site](https://example.com)', tools: [] }
+  render(<Message message={message} workspace={1} apps={new Set()} people={[{ id: 2, name: 'Bo' }]} />)
+  expect(screen.getByText('@Bo')).toBeTruthy()
+  expect(screen.getByText('site (https://example.com)')).toBeTruthy()
+  expect(screen.queryByRole('link')).toBeNull()
+})
