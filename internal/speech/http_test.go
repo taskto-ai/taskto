@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/egress"
@@ -104,10 +105,13 @@ func (f *fakeAPI) calls() int {
 }
 
 type fakeReplies struct {
-	mu      sync.Mutex
-	texts   map[int64]string
-	readers map[int64]map[int64]bool
-	calls   int
+	mu                 sync.Mutex
+	texts              map[int64]string
+	readers            map[int64]map[int64]bool
+	calls              int
+	permissionOwner    int64
+	permissionText     string
+	permissionIdentity string
 }
 
 func (f *fakeReplies) ReplyText(_ context.Context, _, user, conversation, entry int64, index int) (string, error) {
@@ -121,6 +125,15 @@ func (f *fakeReplies) ReplyText(_ context.Context, _, user, conversation, entry 
 		return "", conversations.ErrNoReply
 	}
 	return f.texts[conversation], nil
+}
+
+func (f *fakeReplies) PermissionText(_ context.Context, _, user, conversation int64, id string) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if user != f.permissionOwner || conversation != 1 || id != "q1" || f.permissionIdentity == "" {
+		return "", "", cliworker.ErrNoPermission
+	}
+	return f.permissionText, f.permissionIdentity, nil
 }
 
 func (f *fakeReplies) allow(conversation, user int64, ok bool) {
@@ -916,4 +929,30 @@ func TestMultipartRejectsOversizeRepliesBeforeSynthesis(t *testing.T) {
 			t.Fatalf("code = %s, the engine got %d texts", codeOf(t, rec), len(local.texts))
 		}
 	}
+}
+
+func TestPermissionSpeechChecksOwnerAndPendingQuestionAgain(t *testing.T) {
+	e := newEnv(t, egress.Policy{})
+	owner, ws := e.setup()
+	reader := e.join(owner, ws, "reader")
+	e.replies.permissionOwner = owner.id
+	e.replies.permissionText = "Bash touch x"
+	e.replies.permissionIdentity = "first"
+	e.useAPI(owner, ws)
+	request := map[string]any{"conversation": 1, "permission": "q1"}
+	expect(t, reader.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
+	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusOK)
+	e.svc.beforeCall = func() { e.replies.permissionIdentity = "" }
+	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
+	if e.api.calls() != 1 {
+		t.Fatalf("calls = %d", e.api.calls())
+	}
+	e.svc.beforeCall = func() { e.replies.permissionIdentity = "replacement" }
+	e.replies.permissionIdentity = "first"
+	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusConflict)
+	e.svc.beforeCall = nil
+	e.replies.permissionIdentity = "first"
+	e.api.onCall = func() { e.replies.mu.Lock(); defer e.replies.mu.Unlock(); e.replies.permissionIdentity = "" }
+	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
+	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), map[string]any{"conversation": 1, "permission": "q1", "entry": 7}), http.StatusBadRequest)
 }

@@ -23,6 +23,10 @@ type Replies interface {
 	ReplyText(ctx context.Context, workspace, user, conversation, entry int64, index int) (string, error)
 }
 
+type Permissions interface {
+	PermissionText(ctx context.Context, workspace, user, conversation int64, id string) (string, string, error)
+}
+
 type Config struct {
 	DB               *sql.DB
 	Key              *serverkey.Key
