@@ -255,6 +255,7 @@ export function ConversationView({
         </span>
       </VisuallyHidden>
       <ChatTranscript
+        conversation={id}
         workspace={workspace}
         messages={messages}
         started={Boolean(view)}

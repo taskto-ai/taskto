@@ -1661,7 +1661,8 @@
       "about": "About",
       "notifications": "Notifications",
       "integrationApprovals": "Integration approvals",
-      "integrationEvents": "Integration events"
+      "integrationEvents": "Integration events",
+      "voice": "Voice"
     },
     "general": {
       "language": "Default language",
@@ -2935,6 +2936,18 @@
         "hash": "Approves exactly this contract: {hash}",
         "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
       }
+    },
+    "voice": {
+      "intro": "Choose how replies are read aloud in this workspace.",
+      "enabled": "Spoken replies are enabled.",
+      "off": "Spoken replies are unavailable.",
+      "settings": "Voice settings",
+      "engine": "Engine",
+      "offOption": "Off",
+      "localOption": "Local voice on the server",
+      "apiOption": "Hosted API",
+      "hostedNote": "Replies are sent to the configured provider.",
+      "voice": "Voice"
     }
   },
   "pwa": {
@@ -3554,6 +3567,11 @@
       "dictate": "Dictate",
       "transcribing": "Turning speech into text…",
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
+    },
+    "voice": {
+      "play": "Play reply",
+      "stop": "Stop playback",
+      "failed": "Could not play the audio. Try again."
     }
   },
   "browser": {

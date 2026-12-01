@@ -1,17 +1,22 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api, type SpeechStatus, speechPath } from '../api'
 import { useT } from '../i18n'
+import { useLoad } from '../load'
+import { onSessionChange } from '../session'
 import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { turnChanges } from './changes'
 import { Message } from './Message'
+import { SpeechProvider } from './Speech'
 import type { ChatMessage, ToolUse } from './transcript'
 
 const FOLLOW_PX = 48
 
 export function ChatTranscript({
   workspace,
+  conversation,
   messages,
   started,
   running,
@@ -23,6 +28,7 @@ export function ChatTranscript({
   footer,
 }: {
   workspace: number
+  conversation?: number
   messages: ChatMessage[]
   started: boolean
   running: boolean
@@ -34,6 +40,9 @@ export function ChatTranscript({
   footer?: ReactNode
 }) {
   const t = useT()
+  const [session, setSession] = useState(0)
+  useEffect(() => onSessionChange(() => setSession((n) => n + 1)), [])
+  const speech = useLoad(() => api<SpeechStatus>(speechPath(workspace)), [workspace, session])
 
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
@@ -64,37 +73,44 @@ export function ChatTranscript({
         atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX
       }}
     >
-      <div className="ui-chat-column">
-        {truncated && (
-          <div className="ui-chat-earlier">
-            <Button size="sm" onClick={loadEarlier} disabled={loadingEarlier}>
-              {loadingEarlier ? t('app.loading') : t('conversations.loadEarlier')}
-            </Button>
-            {earlierError && <Notice tone="danger">{earlierError}</Notice>}
-          </div>
-        )}
-        {started && messages.length === 0 && <EmptyState title={t('conversations.start')} />}
-        {messages.map((m) => (
-          <Message key={m.key} message={m} workspace={workspace} apps={apps} changes={changes.get(m.key)} />
-        ))}
-        {footer}
-        <FollowNewest
-          key={JSON.stringify([
-            last?.key ?? null,
-            last?.text ?? null,
-            Boolean(footer),
-            (last && changes.get(last.key)?.length) ?? 0,
-          ])}
-          scroller={scroller}
-          atBottom={atBottom}
-        />
-        {running && !last?.pending && (
-          <p className="ui-chat-working">
-            <AgentDot />
-            {t('conversations.agentWorkingLive')}
-          </p>
-        )}
-      </div>
+      <SpeechProvider
+        key={`${workspace}:${conversation}:${session}`}
+        workspace={workspace}
+        conversation={conversation}
+        enabled={Boolean(speech.data?.engine)}
+      >
+        <div className="ui-chat-column">
+          {truncated && (
+            <div className="ui-chat-earlier">
+              <Button size="sm" onClick={loadEarlier} disabled={loadingEarlier}>
+                {loadingEarlier ? t('app.loading') : t('conversations.loadEarlier')}
+              </Button>
+              {earlierError && <Notice tone="danger">{earlierError}</Notice>}
+            </div>
+          )}
+          {started && messages.length === 0 && <EmptyState title={t('conversations.start')} />}
+          {messages.map((m) => (
+            <Message key={m.key} message={m} workspace={workspace} apps={apps} changes={changes.get(m.key)} />
+          ))}
+          {footer}
+          <FollowNewest
+            key={JSON.stringify([
+              last?.key ?? null,
+              last?.text ?? null,
+              Boolean(footer),
+              (last && changes.get(last.key)?.length) ?? 0,
+            ])}
+            scroller={scroller}
+            atBottom={atBottom}
+          />
+          {running && !last?.pending && (
+            <p className="ui-chat-working">
+              <AgentDot />
+              {t('conversations.agentWorkingLive')}
+            </p>
+          )}
+        </div>
+      </SpeechProvider>
     </div>
   )
 }

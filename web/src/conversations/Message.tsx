@@ -6,6 +6,7 @@ import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { leadingAgent } from './agentMention'
 import type { Changed } from './changes'
+import { SpeakButton } from './Speech'
 import { ToolLine } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import type { ChatMessage, ToolUse } from './transcript'
@@ -83,6 +84,9 @@ export function Message({
           <div className="ui-chat-markdown">
             <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
           </div>
+        )}
+        {message.text && !message.pending && (
+          <SpeakButton key={message.text} messageKey={message.key} text={message.text} />
         )}
         {message.tools.map((tool) => (
           <ToolLine key={tool.id} tool={tool} workspace={workspace} launched={apps.has(tool)} />

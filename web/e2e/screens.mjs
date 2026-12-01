@@ -203,6 +203,7 @@ export const SETTINGS_HEADINGS = {
   skills: 'Skills',
   search: 'Search',
   dictation: 'Dictation',
+  voice: 'Voice',
   storage: 'Storage',
   notifications: 'Notifications',
   password: 'Password',

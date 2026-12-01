@@ -21,6 +21,7 @@ import { SkillsTab } from './SkillsTab'
 import { SpacesTab } from './SpacesTab'
 import { StorageTab } from './StorageTab'
 import { TokensTab } from './TokensTab'
+import { VoiceTab } from './VoiceTab'
 import './Settings.css'
 
 type Tab =
@@ -36,6 +37,7 @@ type Tab =
   | 'skills'
   | 'search'
   | 'dictation'
+  | 'voice'
   | 'notifications'
   | 'password'
   | 'sessions'
@@ -59,6 +61,7 @@ const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
   { tab: 'skills', label: 'settings.tabs.skills', admin: false, group: 'workspace' },
   { tab: 'search', label: 'settings.tabs.search', admin: false, group: 'workspace' },
   { tab: 'dictation', label: 'settings.tabs.dictation', admin: false, group: 'workspace' },
+  { tab: 'voice', label: 'settings.tabs.voice', admin: true, group: 'workspace' },
   { tab: 'storage', label: 'settings.tabs.storage', admin: false, group: 'workspace' },
   { tab: 'notifications', label: 'settings.tabs.notifications', admin: false, group: 'you' },
   { tab: 'password', label: 'settings.tabs.password', admin: false, group: 'you' },
@@ -165,6 +168,8 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <SkillsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'search':
       return <SearchTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+    case 'voice':
+      return <VoiceTab workspace={workspace.id} />
     case 'dictation':
       return <DictationTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'notifications':
