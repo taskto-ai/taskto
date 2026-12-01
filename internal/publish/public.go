@@ -132,7 +132,10 @@ func (s *Service) Page(ctx context.Context, token string, userID int64) (page Pu
 		}
 		if mode == "team" {
 			var member bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`, workspace, userID).Scan(&member); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+				SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+				WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL
+			)`, workspace, userID).Scan(&member); err != nil {
 				return err
 			}
 			if !member {
