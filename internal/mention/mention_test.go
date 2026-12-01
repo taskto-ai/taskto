@@ -13,6 +13,7 @@ func TestParseMarkdownMentions(t *testing.T) {
 		{"@[One](user:1) @[Again](user:1) @[Two](user:2)", []int64{1, 2}},
 		{"`@[One](user:1)` and @[Two](user:2)", []int64{2}},
 		{"[link](https://example.test/@[One](user:1))", nil},
+		{"[link](/@[One](user:1)) and @[Two](user:2)", []int64{2}},
 		{"\\@[One](user:1)", nil},
 	}
 	for _, c := range cases {
