@@ -165,6 +165,23 @@ it('keeps a zoom made during a drag, wherever the wheel sits', async () => {
   expect(world()).toBe('translate(39.6 -2.2) scale(1.1)')
 })
 
+it('keeps a pan that has not rendered when the wheel turns', async () => {
+  const { board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  const svg = document.querySelector('.wb-svg') as SVGSVGElement
+  const world = () => svg.querySelector('g')?.getAttribute('transform')
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+  act(() => {
+    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+    fireEvent.wheel(stage, { deltaY: -100, clientX: 44, clientY: 22 })
+  })
+  await land()
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 141, clientY: 101 })
+  expect(world()).toBe('translate(39.6 -2.2) scale(1.1)')
+})
+
 it('stops the drag when the pointer is cancelled', async () => {
   const { board, send, land } = mount()
   send(board, 'ready')

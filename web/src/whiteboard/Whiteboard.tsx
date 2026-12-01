@@ -49,6 +49,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
       const v = viewRef.current
       const scale = clamp(v.scale * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP))
       const next = { x: px / v.scale + v.x - px / scale, y: py / v.scale + v.y - py / scale, scale }
+      viewRef.current = next
       setView(next)
       const p = pan.current
       if (p) pan.current = { ...p, x: p.last.x, y: p.last.y, from: next }
@@ -90,6 +91,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
     }
     const at = boardAt(next, e.clientX, e.clientY)
     sendCursor(at.x, at.y)
+    viewRef.current = next
     setView(next)
     pan.current = { ...p, last: { x: e.clientX, y: e.clientY } }
   }
