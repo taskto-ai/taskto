@@ -1,14 +1,12 @@
 # Publishing a document to a link
 
 A person who can write a space may publish one of its Markdown documents to a link on the
-server's own public address: a read-only page that anyone who has the link can open, with no
-account. The link can be updated or withdrawn at any time. This is the first thing taskto.ai
+server's own public address: a read-only page for anyone with the link, or for signed-in members of the workspace. The link can be updated or withdrawn at any time. This is the first thing taskto.ai
 makes readable outside the workspace, so every rule below is checked on each read, not only when
 the link is made.
 
 This page describes what the server and the web app do today: publishing a document, through the
-API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Password or
-team access and the publishing of app forms come after.
+API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Password access and the publishing of app forms come after.
 
 ## What is public
 
@@ -41,11 +39,9 @@ team access and the publishing of app forms come after.
   and nothing changes). A link is public text under the space's name, so the space's writers can end
   it, but replacing what the publisher chose to show is the publisher's (or an admin's) to do.
 - Each workspace has a switch, **public links**, `off` by default, that an admin sets with
-  `PATCH /api/workspaces/{workspace}` (`{"public_links": "on"}`). While it is `off`, nothing can
-  be published or updated and **every existing link answers as if it did not exist**; turning it
-  back on brings the links back. The server also needs its public address (`-public-url`):
+  `PATCH /api/workspaces/{workspace}` (`{"public_links": "on"}`). While it is `off`, public links cannot be published or updated and existing public links answer as if they did not exist; turning it back on brings them back. Workspace links can still be created, updated and read. The server also needs its public address (`-public-url`):
   without it no link can be made.
-- Private spaces can publish too: the person who owns the space writes it. Workspace admins see
+- Private spaces can publish too (a workspace link grants every signed-in member of the workspace access to its snapshot): the person who owns the space writes it. Workspace admins see
   and withdraw the links of **shared** spaces only; the links of someone's private space are that
   person's to withdraw (or an admin turns the switch off).
 
@@ -65,7 +61,7 @@ answers only when all of these hold:
 1. It has not been withdrawn.
 2. Its space still exists with the generation it had when published (a space that later gets the
    same id is another space) and is not archived.
-3. The workspace's switch is `on`.
+3. For a public link, the workspace's switch is `on`. For a workspace link, the reader has a current browser session and workspace membership.
 4. The person who published it is still an enabled member of the workspace who can read the
    space.
 5. The document has not been removed from the path it was published from since the copy was
@@ -85,7 +81,7 @@ answers only when all of these hold:
    generation of the same space id never counts.
 
 In every other case, and for a token that was never made, is malformed or was withdrawn, the
-answer is the same `404 publication_not_found`. Nothing says which case it was.
+answer is the same `404 publication_not_found`. A valid workspace link instead answers `401 publication_login_required` to a logged-out reader, a nonmember, or a bearer-token caller.
 
 ## Withdrawing
 
@@ -101,8 +97,7 @@ an admin; they answer `404` while it is archived anyway.
 ## What a response carries
 
 The public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
-`Referrer-Policy: no-referrer`, no cookie and no session of any kind: a request that sends a
-session cookie is answered as one that does not. The page at `/p/<token>` that the web app serves
+`Referrer-Policy: no-referrer`, and never sets a cookie. Workspace links use the browser session; bearer tokens are not accepted. The page at `/p/<token>` that the web app serves
 has the last two headers too, so a link inside a published document cannot carry the token to
 another site in a `Referer`. Each client address may read 120 times a minute, unknown tokens
 included, and each token (by its keyed hash, whoever asks) 120 times a minute
@@ -145,3 +140,5 @@ way. See [docs/audit.md](audit.md).
   HTML; a link to another document is plain text, a link to another site opens with
   `rel="noopener noreferrer"`. It adapts to a phone's width and shows "Published with taskto.ai"
   at the bottom.
+
+When creating a link, send `access: "team"` for workspace members or `access: "public"` for anyone with the link. Omitting `access` preserves the public default. The web app offers both choices; a reader who needs to sign in can open sign-in and then retry the link.

@@ -14,12 +14,13 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
 )
 
 const maxTokenLength = 64
 
-func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler) {
-	mux.HandleFunc("GET /api/public/p/{token}", s.handlePublic)
+func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler, accounts *auth.Service) {
+	mux.HandleFunc("GET /api/public/p/{token}", func(w http.ResponseWriter, r *http.Request) { s.handlePublic(w, r, accounts) })
 	mux.Handle("GET "+PagePrefix+"{token}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		harden(w)
 		web.ServeHTTP(w, r)
@@ -56,7 +57,7 @@ func tooManyReads(w http.ResponseWriter, wait time.Duration) {
 	apierr.Write(w, http.StatusTooManyRequests, apierr.CodePublicationRateLimited, "too many requests")
 }
 
-func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
+func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
 	harden(w)
 	if ok, wait := s.reads.Take("client:" + client(r)); !ok {
 		tooManyReads(w, wait)
@@ -71,7 +72,20 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 		tooManyReads(w, wait)
 		return
 	}
-	page, id, err := s.Page(r.Context(), token)
+	user, ok, err := accounts.PublicationUser(r)
+	if err != nil {
+		apierr.Internal(w)
+		return
+	}
+	var userID int64
+	if ok {
+		userID = user.ID
+	}
+	page, id, err := s.Page(r.Context(), token, userID)
+	if errors.Is(err, errLoginRequired) {
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodePublicationLoginRequired, "workspace login required")
+		return
+	}
 	if errors.Is(err, ErrNotFound) {
 		apierr.WriteError(w, ErrNotFound)
 		return
@@ -89,19 +103,22 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
-func (s *Service) Page(ctx context.Context, token string) (page PublicPage, id int64, err error) {
+var errLoginRequired = errors.New("publication: workspace login required")
+
+func (s *Service) Page(ctx context.Context, token string, userID int64) (page PublicPage, id int64, err error) {
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
-		var space, creator int64
+		var space, creator, workspace int64
+		var mode string
 		err := tx.QueryRowContext(ctx, `
-			SELECT p.id, p.space_id, p.created_by, p.kind, p.title, n.content, n.taken_at
+			SELECT p.id, p.space_id, p.created_by, p.workspace_id, p.access, p.kind, p.title, n.content, n.taken_at
 			FROM publications p
 			JOIN publication_snapshots n ON n.publication_id = p.id
 			JOIN workspaces w ON w.id = p.workspace_id
 			JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
-			WHERE p.token_hash = ? AND p.revoked_at IS NULL AND p.created_by IS NOT NULL AND (p.access != 'public' OR w.public_links = 'on')
+			WHERE p.token_hash = ? AND p.revoked_at IS NULL AND p.created_by IS NOT NULL AND ((p.access = 'public' AND w.public_links = 'on') OR p.access = 'team')
 			AND NOT EXISTS (SELECT 1 FROM document_removals r
 				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`, s.hash(token)).
-			Scan(&id, &space, &creator, &page.Kind, &page.Title, &page.Content, &page.UpdatedAt)
+			Scan(&id, &space, &creator, &workspace, &mode, &page.Kind, &page.Title, &page.Content, &page.UpdatedAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -110,7 +127,19 @@ func (s *Service) Page(ctx context.Context, token string) (page PublicPage, id i
 		if _, err = snap.CheckTx(ctx, tx, creator, space); errors.Is(err, access.ErrNotFound) {
 			return ErrNotFound
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		if mode == "team" {
+			var member bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`, workspace, userID).Scan(&member); err != nil {
+				return err
+			}
+			if !member {
+				return errLoginRequired
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return PublicPage{}, 0, err

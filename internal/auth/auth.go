@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -180,6 +181,15 @@ func (s *Service) currentUser(r *http.Request) (u User, ok bool, err error) {
 		return User{}, false, err
 	}
 	return u, true, nil
+}
+
+// PublicationUser accepts browser sessions only, never bearer credentials.
+func (s *Service) PublicationUser(r *http.Request) (User, bool, error) {
+	scheme, _, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if strings.EqualFold(scheme, "Bearer") {
+		return User{}, false, nil
+	}
+	return s.currentUser(r)
 }
 
 func (s *Service) SessionID(r *http.Request) (id int64, ok bool, err error) {

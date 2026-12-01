@@ -68,6 +68,7 @@ type PublicationCreated struct {
 
 type PublicationList struct {
 	Enabled      bool          `json:"enabled"`
+	Available    bool          `json:"available"`
 	Publications []Publication `json:"publications" apitypes:"nonnull"`
 }
 
@@ -87,6 +88,7 @@ type PublishRequest struct {
 	Kind    string `json:"kind"`
 	Subject string `json:"subject"`
 	Title   string `json:"title"`
+	Access  string `json:"access"`
 }
 
 type Service struct {
@@ -233,6 +235,12 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	if req.Kind != KindDocument || req.Subject == "" || len(req.Subject) > MaxSubject {
 		return PublicationCreated{}, errInvalid
 	}
+	if req.Access == "" {
+		req.Access = "public"
+	}
+	if req.Access != "public" && req.Access != "team" {
+		return PublicationCreated{}, errInvalid
+	}
 	title, err := cleanTitle(req.Title, req.Subject)
 	if err != nil {
 		return PublicationCreated{}, err
@@ -253,11 +261,11 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		return PublicationCreated{}, err
 	}
 	var created Publication
-	err = s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
+	err = s.writeSpace(ctx, actor, sp, req.Access == "public", func(tx *sql.Tx) error {
 		created, err = scan(tx.QueryRowContext(ctx, `
-			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
-			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor))
+			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by, access)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
+			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor, req.Access))
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				return errExists
@@ -295,7 +303,7 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 	if err != nil {
 		return err
 	}
-	return s.writeSpace(ctx, actor, sp, true, func(tx *sql.Tx) error {
+	return s.writeSpace(ctx, actor, sp, p.Access == "public", func(tx *sql.Tx) error {
 		if err := s.mustPublisher(ctx, tx, actor, sp, id); err != nil {
 			return err
 		}
@@ -417,7 +425,7 @@ func (s *Service) list(ctx context.Context, workspace int64, query string, args 
 
 func (s *Service) List(ctx context.Context, sp access.Space) (PublicationList, error) {
 	on, all, err := s.list(ctx, sp.WorkspaceID, liveRows+`space_id = ? AND space_generation = ? ORDER BY id`, sp.ID, sp.Generation)
-	return PublicationList{Enabled: s.publicURL != "" && on == "on", Publications: all}, err
+	return PublicationList{Enabled: s.publicURL != "" && on == "on", Available: s.publicURL != "", Publications: all}, err
 }
 
 func (s *Service) ListWorkspace(ctx context.Context, workspace int64) (WorkspacePublications, error) {

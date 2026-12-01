@@ -33,7 +33,7 @@ const pub = (over: Partial<Publication> = {}): Publication => ({
 
 function server(state: { live: Publication[]; enabled?: boolean }, extra: Parameters<typeof fakeFetch>[0] = {}) {
   return fakeFetch({
-    [`GET ${BASE}/publications`]: () => ({ body: { enabled: state.enabled ?? true, publications: state.live } }),
+    [`GET ${BASE}/publications`]: () => ({ body: { enabled: state.enabled ?? true, available: true, publications: state.live } }),
     [`GET ${BASE}/publications/7`]: () => ({ body: { publication: pub(), url: LINK } }),
     [`POST ${BASE}/publications`]: (call) => {
       const { subject, title } = call.body as { subject: string; title: string }
@@ -69,6 +69,7 @@ test('an unpublished document is published under the typed title, and the link t
     kind: 'document',
     subject: 'notes/plan.md',
     title: 'The plan',
+    access: 'team',
   })
 })
 
@@ -106,11 +107,12 @@ test('Enter pressed twice with the first answer on its way sends one publication
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
 
-test('with public links off nothing is published or updated, and a link already made can still be withdrawn', async () => {
+test('with public links off workspace links can be published while public links cannot be updated', async () => {
   server({ live: [], enabled: false })
   const { unmount } = open()
   await screen.findByText(/Public links are off/)
-  expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false)
+  expect((screen.getByRole('option', { name: 'Anyone with the link' }) as HTMLOptionElement).disabled).toBe(true)
   unmount()
   server({ live: [pub()], enabled: false })
   open()
@@ -228,4 +230,13 @@ test("another person's link is shown as theirs, with no link and no update, and 
   await screen.findByLabelText('Title of the page')
   expect(calls.some((c) => c.method === 'GET' && c.path === `${BASE}/publications/7`)).toBe(false)
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
+
+
+test('the publisher can choose a public link', async () => {
+  const calls = server({ live: [] })
+  open()
+  fireEvent.change(await screen.findByLabelText('Who can read'), { target: { value: 'public' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ access: 'public' }))
 })

@@ -998,6 +998,7 @@ export type PublicationCreated = {
 
 export type PublicationList = {
   enabled: boolean
+  available: boolean
   publications: PublishPublication[]
 }
 
