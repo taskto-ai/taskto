@@ -153,6 +153,9 @@ const (
 	CodeAppEffectGaveUp       Code = "app_effect_gave_up"
 	CodeAppEffectSpaceChanged Code = "app_effect_space_changed"
 	CodeAppAgentModelCLI      Code = "app_agent_model_cli"
+	CodeAppAgentNoConsent     Code = "app_agent_no_consent"
+	CodeAppAgentDailyLimit    Code = "app_agent_daily_limit"
+	CodeAppAgentUnavailable   Code = "app_agent_unavailable"
 
 	CodeAppQueryCursor    Code = "app_query_cursor"
 	CodeAppQueryField     Code = "app_query_field"

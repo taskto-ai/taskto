@@ -279,6 +279,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_roles_not_member` | 400 | A role is for someone who can't read the space. |
 | `app_roles_lockout` | 400 | The assignments would take the caller's own right to manage the app's roles. |
 | `app_agent_model_cli` | 400 | The model chosen for an app's agent turns is one of a CLI subscription login (a provider whose id starts with `cli-`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
+| `app_agent_no_consent` | — | A failed `run_agent` entry: the person who ran the action has no consent for this app, or the model it names isn't one they may use now (the provider was removed or isn't theirs any more). Nothing was sent to a model; they grant the consent again, then retry ([Agent turns](#agent-turns)). |
+| `app_agent_daily_limit` | — | A waiting `run_agent` entry (not a failure): the person has started 50 agent turns in the last 24 hours, or has 3 running; it runs when a place frees up (params: `per_day`, `at_once`). |
+| `app_agent_unavailable` | — | A waiting `run_agent` entry (not a failure): the server's agent runtime is off or not answering; it runs when it is back. |
 | `app_row_not_found` | 422 | The action names a row the app doesn't have (any more), or one the caller may not change. |
 | `app_record_conflict` | 409 | The record changed since the client read it (or isn't deleted, for a restore); `params.id` is its ID, and `current` is the record as an item as it is now, only when the caller may read it. |
 | `app_query_cursor` | 400 | The `cursor` of a records query isn't one this query gave (it is another query's, another person's or damaged): start again from the first page. |
@@ -3459,6 +3462,7 @@ saying what is wrong) unless:
   [integrations](#integrations-of-an-app) and [reminders](#reminders-of-records): a definition that
   says `1` or `2` can't declare them or use the `create_payment_link` effect (`400`). **Version 4** adds
   [schedules](#schedules-of-an-app): a definition that says `1`, `2` or `3` can't declare them (`400`).
+  **Version 5** adds the [`run_agent` effect](#agent-turns): a definition that says `1` to `4` can't use it (`400`).
 - **series** declares up to 10 count, sum or average aggregates grouped by a choice, boolean, text or
   date field. A date group needs a `day`, `week` or `month` bucket; it keeps the latest 12 buckets by
   default, or 1–90 when `last` is set. A series can filter rows with `where` and split into one line
@@ -4514,6 +4518,7 @@ later (`create_payment_link` needs 3, which also reads the other effects), and i
 | `create_document` | `space_id`, `path`, `content`? | a Markdown document, never over another |
 | `open_route` | `route`: `board` (`space_id`, `board_id`), `card` (`card`) or `document` (`space_id`, `path`) | a place to open in the web app, as a kind and IDs; never an address |
 | `create_payment_link` | `integration`, `amount_field`, `currency` or `currency_field`, `url_field`, `id_field`, `description`? | asks the slot `integration` ([integrations](#integrations-of-an-app)) for a link to pay the amount of the record, and writes the link to `url_field` and its id to `id_field` (see [Payment links](#payment-links)); a version 3 effect that holds no provider, address or key. It is checked, put in the contract and gates publishing, and it needs the capability `effect.create_payment_link`. An action has at most one |
+| `run_agent` | `prompt`, `result_field`, `when`? | starts an agent turn for the person who ran the action, with `prompt` (a template) as its message, on the model they chose when they allowed the app to ([Agent turns](#agent-turns)); a version 5 effect that needs the capability `effect.run_agent`. An action has at most one. `result_field` names a `string` field with a `max_length` of at least 200, where the card for the reply's writeback will put it: it is checked now and not written yet |
 
 Every kind may have `when`, a rule ([Fields and rules](#fields-and-rules)) over the record as the change leaves it: the
 effect applies only then. `title`, `body`, `content`, `path` and `docs` are **templates**: text
@@ -4615,6 +4620,35 @@ for a caller who can't read the space an effect targets, `detail` keeps only the
 record's fields (`detail.title`, `detail.path`, a result's `title` and `path`, and the `path` of an
 error's `params`) is shown only while the live release still declares every field the entry was filled
 from, with the type it had: after a release removes or retypes one, those are left out.
+
+#### Agent turns
+
+A `run_agent` effect starts a conversation with the agent for the person who ran the action, with
+the template `prompt` (at most 4000 characters, holes as above, none of a photo, signature or
+location field, which are not text) filled from the record and cut at
+16 KiB. It runs only for a person who allowed it: their [consent](#agent-consent-of-an-app) names the
+provider and the model, and the entry reads it **again when it runs**, in the same transaction that
+writes the turn's row, together with the entry's lease and the person's access to the app. Without a
+consent, or with a model they may not use now (a removed provider, another person's), nothing is sent
+and the entry fails with `app_agent_no_consent`; a CLI login's provider is never used. The turn runs
+with the taskto tools **off**, in a conversation the person owns and nobody else is given, with the
+origin `app` (the app's badge) and the title `<app name> · #<record>`. The entry never waits for the
+reply: it is done when the turn was started, and its `result` is `{"workspace_id", "space_id",
+"conversation_id"}`, shown only to the person who ran the action.
+
+One turn is started for an entry whatever happens: the entry's row in `app_agent_turns` is written
+before anything is sent and the conversation is keyed by the entry, so an entry done again after a
+crash finds both. A retry whose consent names another model than the one the turn was admitted with
+starts nothing (`app_agent_no_consent`). A refusal by the runtime that sent nothing (a model the
+person may not use, a person who left the workspace) gives the entry's place back.
+
+Each person has at most 50 turns in any 24 hours (over all apps) and 3 running at once (a turn counts
+as running for up to 10 minutes after it started, and an entry that waited for the runtime is held to
+the limits again when it resumes); an entry over a limit stays pending and tries
+again when a place is free (`app_agent_daily_limit`), and when the agent runtime is off or down it
+stays pending too (`app_agent_unavailable`), without using its tries. A person who lost the app or
+the space gets `app_effect_app_access` and nothing is sent; a disabled account is held, as for every
+kind.
 
 #### Payment links
 

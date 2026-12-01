@@ -50,6 +50,9 @@ func TestToolsComeBackWhenTheLastParticipantLeavesAndStayForReaders(t *testing.T
 	w.status(http.StatusForbidden, w.aliceConv, "list_spaces", map[string]any{})
 
 	w.exec(`DELETE FROM conversation_members WHERE conversation_id = ?`, w.aliceConv)
+	w.status(http.StatusForbidden, w.aliceConv, "list_spaces", map[string]any{})
+	// Model the conversation service confirming no shared turns remain.
+	w.exec(`UPDATE conversations SET tools_held = 0 WHERE id = ?`, w.aliceConv)
 	w.ok(w.aliceConv, "list_spaces", map[string]any{})
 	if len(rec.calls) != 1 {
 		t.Fatalf("browser calls = %v, want only the one before and after", rec.calls)

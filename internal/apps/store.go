@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -165,6 +166,7 @@ type Service struct {
 	deletedRetention time.Duration
 	budget           *tokenBudget
 	sched            *schedule.Service
+	agentTurns       atomic.Pointer[AgentTurns]
 }
 
 type outboxHooks struct {

@@ -20,11 +20,13 @@ const ProtocolVersion = "v0.9"
 
 const CatalogID = "https://taskto.ai/catalogs/apps/v1.json"
 
-const DefinitionVersion = 4
+const DefinitionVersion = 5
 
 const firstVersion = 1
 
 const integrationsVersion = 3
+
+const agentEffectsVersion = 5
 
 type Definition struct {
 	DefinitionVersion int `json:"definition_version"`
@@ -445,6 +447,10 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	if usesIntegrations && d.DefinitionVersion < integrationsVersion {
 		return Definition{}, invalidf("definition_version %d can't use integrations: they are for version %d (leave definition_version out for the current one)",
 			d.DefinitionVersion, integrationsVersion)
+	}
+	if slices.Contains(effects, EffectCapability(EffectRunAgent)) && d.DefinitionVersion < agentEffectsVersion {
+		return Definition{}, invalidf("definition_version %d can't use the run_agent effect: it is for version %d (leave definition_version out for the current one)",
+			d.DefinitionVersion, agentEffectsVersion)
 	}
 	usesSources, err := d.checkDataSources()
 	if err != nil {
