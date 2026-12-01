@@ -14,9 +14,13 @@ func TestGateBootstrapDispatch(t *testing.T) {
 		main()
 		return
 	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{nil, {"--help"}, {"--", "123"}} {
 		commandArgs := append([]string{"-test.run=^TestGateBootstrapDispatch$", "--"}, args...)
-		cmd := exec.Command(os.Args[0], commandArgs...)
+		cmd := exec.Command(executable, commandArgs...)
 		cmd.Env = append(os.Environ(), "TASKTO_TEST_GATE_DISPATCH=1")
 		out, err := cmd.CombinedOutput()
 		var exit *exec.ExitError
