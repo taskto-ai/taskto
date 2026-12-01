@@ -46,19 +46,20 @@ const (
 const timeFormat = "2006-01-02T15:04:05.000Z"
 
 type Ref struct {
-	Space        int64  `json:"space,omitempty"`
-	Board        int64  `json:"board,omitempty"`
-	Card         int64  `json:"card,omitempty"`
-	App          int64  `json:"app,omitempty"`
-	Effect       int64  `json:"effect,omitempty"`
-	Record       int64  `json:"record,omitempty"`
-	Reminder     string `json:"reminder,omitempty"`
-	Integration  int64  `json:"integration,omitempty"`
-	Event        int64  `json:"event,omitempty"`
-	Message      int64  `json:"message,omitempty"`
-	Due          string `json:"due,omitempty"`
-	Conversation int64  `json:"conversation,omitempty"`
-	User         int64  `json:"user,omitempty"`
+	Space               int64  `json:"space,omitempty"`
+	Board               int64  `json:"board,omitempty"`
+	Card                int64  `json:"card,omitempty"`
+	App                 int64  `json:"app,omitempty"`
+	Effect              int64  `json:"effect,omitempty"`
+	Record              int64  `json:"record,omitempty"`
+	Reminder            string `json:"reminder,omitempty"`
+	Integration         int64  `json:"integration,omitempty"`
+	Event               int64  `json:"event,omitempty"`
+	Message             int64  `json:"message,omitempty"`
+	Due                 string `json:"due,omitempty"`
+	Conversation        int64  `json:"conversation,omitempty"`
+	ConversationRuntime int64  `json:"conversation_runtime,omitempty"`
+	User                int64  `json:"user,omitempty"`
 }
 
 type Notice struct {
@@ -125,7 +126,7 @@ type Options struct {
 }
 
 type ConversationReader interface {
-	Readable(ctx context.Context, workspace, user, conversation int64) (title, owner string, ok bool, err error)
+	Readable(ctx context.Context, workspace, user, conversation, runtimeID int64) (title, owner string, ok bool, err error)
 }
 
 func (s *Service) SetConversations(c ConversationReader) { s.conversations = c }

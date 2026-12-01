@@ -124,10 +124,10 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		return map[string]string{"integration": name}, Target{Section: "settings"}, true, nil
 	case KindConversationShared, KindConversationMention:
-		if r.s.conversations == nil {
+		if r.s.conversations == nil || (n.kind == KindConversationMention && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil
 		}
-		title, owner, readable, err := r.s.conversations.Readable(ctx, n.workspaceID, r.userID, n.ref.Conversation)
+		title, owner, readable, err := r.s.conversations.Readable(ctx, n.workspaceID, r.userID, n.ref.Conversation, n.ref.ConversationRuntime)
 		if err != nil || !readable {
 			return nil, Target{}, false, err
 		}

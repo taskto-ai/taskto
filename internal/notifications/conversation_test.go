@@ -89,7 +89,7 @@ func TestAConversationMentionIsHiddenWhenAccessEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: w.bob.id, WorkspaceID: w.ws, Kind: notifications.KindConversationMention, Ref: notifications.Ref{Conversation: conv, User: w.owner.id}, DedupeKey: "msg:42"}); err != nil {
+	if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: w.bob.id, WorkspaceID: w.ws, Kind: notifications.KindConversationMention, Ref: notifications.Ref{Conversation: conv, ConversationRuntime: 42, User: w.owner.id}, DedupeKey: "msg:42"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -105,5 +105,18 @@ func TestAConversationMentionIsHiddenWhenAccessEnds(t *testing.T) {
 	got = w.inbox(w.bob, "").Notifications
 	if len(got) != 1 || got[0].Kind != notifications.KindChanged || len(got[0].Params) != 0 || got[0].Target.Item != "" {
 		t.Fatalf("inbox after unshare = %+v", got)
+	}
+	if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, 43, 'Replacement')`, conv, w.ws, w.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, conv, w.bob.id, w.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	got = w.inbox(w.bob, "").Notifications
+	if len(got) != 1 || got[0].Kind != notifications.KindChanged || len(got[0].Params) != 0 || got[0].Target.Item != "" {
+		t.Fatalf("inbox after conversation replacement = %+v", got)
 	}
 }
