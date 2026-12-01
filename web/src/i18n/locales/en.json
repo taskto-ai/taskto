@@ -108,6 +108,7 @@
       "agent": "{name} (through the agent)",
       "unknownUser": "Deleted user",
       "system": {
+        "agent": "Agent",
         "generic": "an integration",
         "named": "{name} (integration)",
         "providerNamed": "{provider} · {name}",

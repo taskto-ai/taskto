@@ -21,7 +21,10 @@ func (e *systemFieldError) Error() string {
 }
 func (e *systemFieldError) Is(target error) bool { return target == ErrSystemField }
 
-const SystemKindIntegration = "integration"
+const (
+	SystemKindIntegration = "integration"
+	SystemKindAgent       = "agent"
+)
 
 type SystemActor struct {
 	Kind string
@@ -49,8 +52,8 @@ type SystemResult struct {
 }
 
 func (s *Service) SystemWrite(ctx context.Context, w SystemWrite) (SystemResult, error) {
-	if w.Actor.Kind != SystemKindIntegration || w.Actor.ID < 1 {
-		return SystemResult{}, invalidf("a system write needs its actor: an integration and its id")
+	if (w.Actor.Kind != SystemKindIntegration && w.Actor.Kind != SystemKindAgent) || w.Actor.ID < 1 {
+		return SystemResult{}, invalidf("a system write needs its actor: an integration or agent and its id")
 	}
 	if !systemActionPattern.MatchString(w.Action) {
 		return SystemResult{}, invalidf("a system write needs the action that caused it, such as payment.succeeded")
@@ -180,18 +183,23 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 	if size-len(data)+len(raw) > MaxDataSize {
 		return SystemResult{}, appFull(fmt.Sprintf("an app holds at most %d MiB", MaxDataSize>>20))
 	}
-	at, actor := now(), w.Actor.column()
+	at := now()
+	var actor any = w.Actor.column()
+	var agentEffect any
+	if w.Actor.Kind == SystemKindAgent {
+		actor, agentEffect = nil, w.Actor.ID
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE app_rows SET data = ?, revision = ?, updated_at = ?, updated_by = NULL, updated_by_agent = 0, updated_via = NULL,
-			updated_action = ?, updated_system = ?
+			updated_action = ?, updated_system = ?, updated_agent_effect = ?
 		WHERE id = ? AND app_id = ?`,
-		string(raw), revision+1, at, w.Action, actor, w.RecordID, w.AppID); err != nil {
+		string(raw), revision+1, at, w.Action, actor, agentEffect, w.RecordID, w.AppID); err != nil {
 		return SystemResult{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, action)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?)`,
-		w.AppID, w.RecordID, revision+1, opUpdate, string(raw), at, actor, w.Action); err != nil {
+		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, actor_agent_effect, action)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?)`,
+		w.AppID, w.RecordID, revision+1, opUpdate, string(raw), at, actor, agentEffect, w.Action); err != nil {
 		return SystemResult{}, err
 	}
 	if err := s.syncRecordReminders(ctx, tx, w.AppID, w.RecordID); err != nil {
@@ -294,7 +302,10 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 	return id, nil
 }
 
-func authorOrSystem(id sql.NullInt64, name string, agent bool, via, system sql.NullString) *Author {
+func authorOrSystem(id sql.NullInt64, name string, agent bool, via, system sql.NullString, agentEffect sql.NullInt64) *Author {
+	if agentEffect.Valid {
+		return &Author{System: &SystemAuthor{Kind: SystemKindAgent, ID: agentEffect.Int64}}
+	}
 	if system.Valid {
 		if kind, rest, ok := strings.Cut(system.String, ":"); ok {
 			if n, err := strconv.ParseInt(rest, 10, 64); err == nil {
