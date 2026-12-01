@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
 	mentions "taskto.ai/taskto/internal/mention"
 	"taskto.ai/taskto/internal/notifications"
 )
+
+const mentionDispatchTimeout = 5 * time.Second
 
 type proofRuntime interface {
 	SubmitWithProof(context.Context, int64, agentrt.Input) (agentrt.SubmitResult, error)
@@ -64,6 +67,8 @@ func (s *Service) notifyMentions(ctx context.Context, c Conversation, sender, su
 	if len(recipients) == 0 {
 		return nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, mentionDispatchTimeout)
+	defer cancel()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

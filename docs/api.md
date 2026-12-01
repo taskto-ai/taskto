@@ -6822,6 +6822,13 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 `202 {"submission_id": 12}`; the answer arrives through the events stream. `409` for an
 archived conversation.
 
+A message with a `request_id` can mention conversation readers with `@[Name](user:ID)`.
+The response may include `not_notified` with the IDs of mentioned people who could not
+read the conversation during notification dispatch. An accepted message and its
+notifications are stored separately. If dispatch fails or is interrupted, a retry with
+the same request ID, sender and mention recipients can complete dispatch without sending
+the message again or duplicating existing notifications.
+
 A message that starts with an agent token, `@[Codex](agent:<provider>/<model id>)` (the label
 is up to 100 characters with no brackets, backslash or line break; the token is followed by
 whitespace or ends the message), moves the conversation to that model before the message is
