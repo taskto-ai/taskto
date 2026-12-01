@@ -1198,6 +1198,19 @@ export type SendReply = {
   skipped?: ConversationsLinkSkip[]
 }
 
+export type ShapesShape = {
+  id: string
+  type: string
+  x: number
+  y: number
+  w: number
+  h: number
+  rotation: number
+  text?: string
+  color: string
+  points?: number[][]
+}
+
 export type Skill = {
   id: number
   scope: string
@@ -1393,6 +1406,17 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type WhiteboardOpsReply = {
+  seq: number
+}
+
+export type WhiteboardSnapshot = {
+  version: number
+  shapes: ShapesShape[]
+  seq: number
+  discarded: number
 }
 
 export type Widget = {

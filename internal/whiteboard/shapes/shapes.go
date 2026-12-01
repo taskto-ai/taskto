@@ -72,7 +72,7 @@ type Shape struct {
 
 type Board struct {
 	Version int     `json:"version"`
-	Shapes  []Shape `json:"shapes"`
+	Shapes  []Shape `json:"shapes" apitypes:"nonnull"`
 }
 
 type Op struct {
