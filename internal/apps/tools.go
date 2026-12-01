@@ -81,7 +81,7 @@ func (s *Service) InstallTemplate(ctx context.Context, a Actor, spaceID int64, t
 	if err != nil {
 		return App{}, err
 	}
-	ap, err := s.installTemplate(ctx, sp, a, templateID, in)
+	ap, err := s.installBundledTemplate(ctx, sp, a, templateID, in)
 	var status *statusError
 	if errors.As(err, &status) && status.code == apierr.CodeAppTemplateNotFound {
 		return App{}, invalidf("no template %q: list_app_templates has the ids", templateID)

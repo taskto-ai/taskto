@@ -749,3 +749,19 @@ func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
 	}
 	return out, rows.Err()
 }
+
+// GalleryTemplate returns the stored bytes for an install; the caller validates them again.
+func (s *Service) GalleryTemplate(ctx context.Context, id string) ([]byte, error) {
+	if s == nil {
+		return nil, apps.ErrGalleryNotFound
+	}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT template FROM gallery_apps WHERE id = ?`, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, apps.ErrGalleryNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []byte(raw), nil
+}

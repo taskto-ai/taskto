@@ -150,6 +150,7 @@ const (
 )
 
 type Service struct {
+	gallery          GallerySource
 	db               *sql.DB
 	access           *access.Checker
 	platform         Platform

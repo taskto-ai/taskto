@@ -145,3 +145,11 @@ The server does not accept, review or publish apps to a gallery. Submitting, rev
 are the catalog maintainers' process, in their own repository and with their own key.
 
 Members can browse `GET /api/workspaces/{workspace}/skill-gallery` and install a copy with `POST /api/workspaces/{workspace}/skill-gallery/{id}/install`, selecting `user`, `space` (with `space_id`) or `workspace`. The usual skill permissions apply.
+
+### Installing through the API
+
+A writer can install a listed app with `POST /api/workspaces/{workspace}/spaces/{space}/app-gallery/{app}/install`.
+It accepts the same name and board choices as a bundled template and creates an independent draft
+with no records or integration approvals. The stored template is checked again before installation.
+See [the template install API](api.md#post-apiworkspacesworkspacespacesspaceapp-templatestemplateinstall)
+for board and role rules.

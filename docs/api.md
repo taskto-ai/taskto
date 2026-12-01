@@ -3845,6 +3845,12 @@ without roles of their own `roles.members`, so the app is restricted from its fi
 the equipment checkout: members read and change their own records, the installer reads all). In a
 private space there is nothing to restrict and no roles are made.
 
+#### `POST /api/workspaces/{workspace}/spaces/{space}/app-gallery/{app}/install`
+
+Installs a gallery app as a draft with the same request, access, board and role rules as a
+bundled template. An unknown gallery app returns `404 app_gallery_not_found`. The stored
+template is validated again on installation; records and integration approvals are never copied.
+
 #### `POST …/apps/{app}/duplicate`
 
 Anyone who may view the app (a space reader included), copying into a space they write.

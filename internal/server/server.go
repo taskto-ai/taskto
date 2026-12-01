@@ -140,7 +140,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Integrations != nil {
 		platform.Payments = opts.Integrations
 	}
-	appsService := apps.New(sqlDB, spaces).WithFiles(opts.DataDir).WithPlatform(platform)
+	appsService := apps.New(sqlDB, spaces).WithFiles(opts.DataDir).WithPlatform(platform).WithGallery(opts.Gallery)
 	if opts.Scheduler != nil {
 		appsService.WithScheduler(opts.Scheduler)
 	}

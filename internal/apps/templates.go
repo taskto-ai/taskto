@@ -209,7 +209,7 @@ type Install struct {
 	Board *BoardRef `json:"board"`
 }
 
-func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor, id string, in Install) (App, error) {
+func (s *Service) installBundledTemplate(ctx context.Context, sp access.Space, a Actor, id string, in Install) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
@@ -225,6 +225,13 @@ func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor,
 	}
 	if t == nil {
 		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppTemplateNotFound, "no such template", nil}
+	}
+	return s.installTemplate(ctx, sp, a, *t, in)
+}
+
+func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor, t Template, in Install) (App, error) {
+	if err := may(sp, access.Write); err != nil {
+		return App{}, err
 	}
 	def, err := cloneDefinition(t.Definition)
 	if err != nil {
@@ -430,7 +437,7 @@ func (s *Service) handleInstall(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	a, err := s.installTemplate(r.Context(), req.space, req.actor, r.PathValue("template"), in)
+	a, err := s.installBundledTemplate(r.Context(), req.space, req.actor, r.PathValue("template"), in)
 	if err != nil {
 		fail(w, r, err)
 		return

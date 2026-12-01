@@ -133,6 +133,7 @@ const (
 
 	CodeAppEffectTarget       Code = "app_effect_target"
 	CodeAppEffectTargetUnset  Code = "app_effect_target_unset"
+	CodeAppGalleryNotFound    Code = "app_gallery_not_found"
 	CodeAppTemplateNotFound   Code = "app_template_not_found"
 	CodeAppTemplateBoard      Code = "app_template_board"
 	CodeAppOperationInvalid   Code = "app_operation_invalid"
