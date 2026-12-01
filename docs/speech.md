@@ -86,6 +86,12 @@ Only the agent's own words are read, never a tool's output.
 The text is made plain first: Markdown marks are dropped, links and images keep their words,
 and a code block becomes "code omitted" in the person's language. Long replies are read in order in parts of at most 4000 characters, preferring paragraph boundaries. Each part is selected by the server from the authorized reply and checked again after synthesis. A fingerprint binds the parts to the same reply; a changed reply stops playback.
 
+For a pending CLI permission question, the conversation owner can request speech using the
+question's ID. Local synthesis reads the tool name and input. With hosted synthesis, the
+provider receives a fixed notice asking the owner to review the details and respond in the
+conversation. The tool name and input stay in Taskto. The server verifies that the same
+question is still pending before synthesis and again before releasing the audio.
+
 ## Limits
 
 One synthesis per person at a time, at most 4 on the server at once, and 60 seconds for each (the API call's own limit and the whole synthesis's).

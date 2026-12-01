@@ -5969,6 +5969,14 @@ Any member who can read the conversation. The body names a reply and never carri
 {"conversation": 12, "entry": 34, "index": 0, "language": "pt-BR"}
 ```
 
+A conversation owner may instead name a still-pending CLI permission question with
+`{"conversation": 12, "permission": "question-id", "language": "pt-BR"}`. The server
+reads the pending question itself. Local synthesis uses the question's tool and input.
+Hosted synthesis uses a fixed notice directing the owner to the conversation. The question
+and owner access are checked again before and after synthesis. An answered, replaced, or
+foreign question is refused. A permission locator cannot be combined with an entry or
+index. The same size and multipart limits apply.
+
 For ordered playback, add the request header `X-Speech-Parts: 1` to the first request.
 An older server ignores this header and returns its regular single-part response.
 Clients may also start multipart playback with `offset: 0` and an empty `digest` in the body.

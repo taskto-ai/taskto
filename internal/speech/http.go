@@ -17,6 +17,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/providers"
@@ -242,6 +243,7 @@ const (
 
 type synthesisRequest struct {
 	Conversation int64  `json:"conversation"`
+	Permission   string `json:"permission,omitempty"`
 	Entry        int64  `json:"entry"`
 	Index        int    `json:"index"`
 	Language     string `json:"language"`
@@ -249,19 +251,33 @@ type synthesisRequest struct {
 	Digest       string `json:"digest"`
 }
 
-func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.Request, workspace, user int64, req synthesisRequest, language string) (string, bool) {
-	text, err := s.replies.ReplyText(ctx, workspace, user, req.Conversation, req.Entry, req.Index)
+func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.Request, workspace, user int64, req synthesisRequest, language, engine string) (string, string, bool) {
+	var text, identity string
+	var err error
+	if req.Permission != "" {
+		permissions, ok := s.replies.(Permissions)
+		if !ok {
+			err = cliworker.ErrNoPermission
+		} else {
+			text, identity, err = permissions.PermissionText(ctx, workspace, user, req.Conversation, req.Permission)
+		}
+	} else {
+		text, err = s.replies.ReplyText(ctx, workspace, user, req.Conversation, req.Entry, req.Index)
+	}
 	switch {
 	case err == nil:
-	case errors.Is(err, conversations.ErrNotFound):
+	case errors.Is(err, conversations.ErrNotFound), errors.Is(err, cliworker.ErrNoPermission):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, "conversation not found")
-		return "", false
+		return "", "", false
 	case errors.Is(err, conversations.ErrNoTranscript), errors.Is(err, conversations.ErrGone):
 		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "the agent runtime isn't answering")
-		return "", false
-	case !errors.Is(err, conversations.ErrNoReply):
+		return "", "", false
+	case req.Permission != "" || !errors.Is(err, conversations.ErrNoReply):
 		serverError(w, r, err)
-		return "", false
+		return "", "", false
+	}
+	if req.Permission != "" && engine == EngineAPI {
+		return permissionNotice(language), identity, true
 	}
 	maxRunes := MaxRunes
 	if req.Offset != nil {
@@ -269,18 +285,18 @@ func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.
 	}
 	if len(text) > maxReplyBytes {
 		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": maxRunes})
-		return "", false
+		return "", "", false
 	}
 	text = Plain(text, language)
 	switch {
 	case text == "":
 		apierr.Write(w, http.StatusNotFound, apierr.CodeSpeechReplyNotFound, "that message is not an agent reply with text")
-		return "", false
+		return "", "", false
 	case utf8.RuneCountInString(text) > maxRunes:
 		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": maxRunes})
-		return "", false
+		return "", "", false
 	}
-	return text, true
+	return text, identity, true
 }
 
 func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
@@ -295,7 +311,7 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		first := 0
 		req.Offset = &first
 	}
-	if !auth.ValidLocale(req.Language) || req.Index < 0 || req.Entry < 1 || req.Conversation < 1 {
+	if !auth.ValidLocale(req.Language) || req.Index < 0 || req.Conversation < 1 || len(req.Permission) > 256 || (req.Permission == "" && req.Entry < 1) || (req.Permission != "" && (req.Entry != 0 || req.Index != 0)) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "conversation, entry, index and language are invalid")
 		return
 	}
@@ -315,7 +331,12 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	if language == "" && s.language != nil {
 		language = s.language(r, "")
 	}
-	text, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language)
+	st, err := s.load(r.Context(), m.WorkspaceID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	text, identity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
 	if !ok {
 		return
 	}
@@ -323,7 +344,11 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	next := 0
 	digest := ""
 	if req.Offset != nil {
-		sum := sha256.Sum256([]byte(whole))
+		digestInput := whole
+		if req.Permission != "" {
+			digestInput = identity + "\x00" + whole
+		}
+		sum := sha256.Sum256([]byte(digestInput))
 		digest = hex.EncodeToString(sum[:])
 		if (*req.Offset > 0 && req.Digest != digest) || (*req.Offset == 0 && req.Digest != "") {
 			apierr.Write(w, http.StatusConflict, apierr.CodeSpeechReplyChanged, "the reply changed: try again")
@@ -344,11 +369,6 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		}
 		text = string(runes[*req.Offset:end])
 	}
-	st, err := s.load(r.Context(), m.WorkspaceID)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
 	engineName, engine, err := s.engine(m.WorkspaceID, st)
 	if un, ok := unavailable(err); ok {
 		apierr.Write(w, http.StatusServiceUnavailable, un.Code, un.Reason)
@@ -360,6 +380,16 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.beforeCall != nil {
 		s.beforeCall()
+	}
+	if req.Permission != "" {
+		current, currentIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
+		if !ok {
+			return
+		}
+		if current != whole || currentIdentity != identity {
+			apierr.Write(w, http.StatusConflict, apierr.CodeSpeechReplyChanged, "the question changed: try again")
+			return
+		}
 	}
 	audio, held, err := s.speakUnderSettings(w, r, m.WorkspaceID, st, engine, text, language)
 	if !held {
@@ -390,11 +420,11 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadGateway, apierr.CodeSpeechFailed, "the text-to-speech engine failed; the server log has the details")
 		return
 	}
-	again, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language)
+	again, againIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
 	if !ok {
 		return
 	}
-	if again != whole {
+	if again != whole || againIdentity != identity {
 		apierr.Write(w, http.StatusConflict, apierr.CodeSpeechReplyChanged, "the reply changed while it was being made into speech: try again")
 		return
 	}

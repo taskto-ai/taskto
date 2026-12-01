@@ -24,6 +24,14 @@ var codeOmitted = map[string]string{
 	"pt": "código omitido",
 }
 
+func permissionNotice(language string) string {
+	primary, _, _ := strings.Cut(language, "-")
+	if strings.EqualFold(primary, "pt") {
+		return "O agente precisa de sua permissão. Consulte os detalhes e responda na conversa."
+	}
+	return "The agent needs your permission. Review the details and respond in the conversation."
+}
+
 func Plain(markdown, language string) string {
 	omitted := codeOmitted["en"]
 	if p, _, _ := strings.Cut(language, "-"); codeOmitted[strings.ToLower(p)] != "" {

@@ -2,8 +2,10 @@ package conversations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
@@ -15,6 +17,38 @@ type CLIQuestions interface {
 }
 
 func (s *Service) SetCLIQuestions(q CLIQuestions) { s.questions = q }
+
+func (s *Service) PermissionText(ctx context.Context, workspace, user, conversation int64, id string) (string, string, error) {
+	c, err := s.reach(ctx, workspace, user, conversation)
+	if err != nil {
+		return "", "", err
+	}
+	if c.Role != RoleOwner || s.questions == nil || id == "" || len(id) > 256 {
+		return "", "", cliworker.ErrNoPermission
+	}
+	callCtx, cancel := context.WithTimeout(ctx, s.exportTimeout)
+	defer cancel()
+	questions, err := s.questions.Questions(callCtx, user, conversation)
+	if callCtx.Err() != nil {
+		return "", "", callCtx.Err()
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if err := s.stillSame(ctx, c); err != nil {
+		return "", "", err
+	}
+	for _, q := range questions {
+		if q.ID == id {
+			identity, err := json.Marshal(q)
+			if err != nil {
+				return "", "", err
+			}
+			return strings.TrimSpace(q.Tool + "\n\n" + q.Input), string(identity), nil
+		}
+	}
+	return "", "", cliworker.ErrNoPermission
+}
 
 func (s *Service) handleQuestions(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.ownedInPath(w, r)

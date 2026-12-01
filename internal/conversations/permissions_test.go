@@ -83,3 +83,33 @@ func TestCLIPermissions(t *testing.T) {
 	member.expect(http.StatusNotFound, http.MethodPost, one+"/cli-permissions/q1", map[string]any{"allow": true})
 	member.expect(http.StatusNotFound, http.MethodPatch, one, map[string]any{"cli_permissions": "allow_all"})
 }
+
+func TestPermissionTextIsOwnerOnlyAndPending(t *testing.T) {
+	r := newReplyEnv(t)
+	q := &fakeQuestions{user: r.owner.id, conv: r.conv.ID, q: cliworker.PermissionRequest{ID: "q1", Tool: "Bash", Input: "touch x"}}
+	r.e.svc.SetCLIQuestions(q)
+	lookup := func(user, ws int64, id string) (string, string, error) {
+		return r.e.svc.PermissionText(context.Background(), ws, user, r.conv.ID, id)
+	}
+	text, identity, err := lookup(r.owner.id, r.ws, "q1")
+	if err != nil || text != "Bash\n\ntouch x" || identity == "" {
+		t.Fatalf("lookup: %q %q %v", text, identity, err)
+	}
+	for _, who := range []int64{r.reader.id, r.outsider.id} {
+		if text, _, err := lookup(who, r.ws, "q1"); err == nil || text != "" {
+			t.Fatalf("foreign lookup: %q %v", text, err)
+		}
+	}
+	if _, _, err := lookup(r.owner.id, r.ws+1, "q1"); err == nil {
+		t.Fatal("other workspace accepted")
+	}
+	if _, _, err := lookup(r.owner.id, r.ws, "q2"); err == nil {
+		t.Fatal("other question accepted")
+	}
+	if err := q.Answer(context.Background(), r.owner.id, r.conv.ID, "q1", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := lookup(r.owner.id, r.ws, "q1"); err == nil {
+		t.Fatal("answered question accepted")
+	}
+}
