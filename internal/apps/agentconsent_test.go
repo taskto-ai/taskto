@@ -164,6 +164,7 @@ func TestAPersonWhoCannotOpenTheAppCannotReadGrantOrRevoke(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			expect(t, u.do(http.MethodGet, c.path(), nil), http.StatusNotFound)
 			expect(t, c.grant(u, mine(u, "own"), "small"), http.StatusNotFound)
+			expect(t, u.do(http.MethodPut, c.path(), map[string]string{"provider": mine(u, "own"), "model_id": "small", "extra": "x"}), http.StatusNotFound)
 			expect(t, c.revoke(u), http.StatusNotFound)
 		})
 	}

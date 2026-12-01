@@ -143,6 +143,10 @@ func (s *Service) handleGrantAgentConsent(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	if _, err := s.appAccess(r.Context(), req.actor, req.space.ID, req.app); err != nil {
+		fail(w, r, err)
+		return
+	}
 	var body agentConsentBody
 	if !readJSON(w, r, &body) {
 		return
