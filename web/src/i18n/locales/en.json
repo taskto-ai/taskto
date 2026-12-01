@@ -3248,6 +3248,69 @@
       "behind": "The index is catching up with recent changes: some results may be missing or out of date."
     }
   },
+  "routines": {
+    "title": "Routines",
+    "backToConversations": "Conversations",
+    "list": "Your routines",
+    "new": "New routine",
+    "newTitle": "New routine",
+    "none": "No routines yet",
+    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards. Each run opens its own conversation.",
+    "pick": "Pick a routine, or make a new one.",
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteTitle": "Delete this routine?",
+    "deleteConfirm": "“{title}” will stop running and be removed. Conversations from its past runs stay.",
+    "next": "Next run {when}",
+    "last": "Last run {when}",
+    "neverRan": "Hasn’t run yet",
+    "retry": "Try again",
+    "settings": "Settings",
+    "saved": "Saved.",
+    "notify": {
+      "always": "Always",
+      "on_error": "Only on error",
+      "agent": "When the agent says so"
+    },
+    "notifyHelp": {
+      "always": "You get a notification after every run.",
+      "on_error": "You get a notification only when a run fails.",
+      "agent": "You get a notification only when the agent decides the run is worth telling you about."
+    },
+    "notifyShort": {
+      "always": "Notifies after every run",
+      "on_error": "Notifies on error",
+      "agent": "Notifies when the agent says so"
+    },
+    "runs": {
+      "state": {
+        "starting": "Starting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      }
+    },
+    "form": {
+      "name": "Name",
+      "prompt": "What should the agent do?",
+      "promptCount": "{count} of {max} characters",
+      "days": "Days",
+      "when": "When",
+      "atATime": "At a time",
+      "everyHours": "Every few hours",
+      "time": "Time",
+      "hours": "Every how many hours (1 to 24)",
+      "zone": "Time zone",
+      "model": "Model",
+      "modelDefault": "My default model",
+      "notify": "Tell me",
+      "create": "Create routine",
+      "save": "Save changes",
+      "noDays": "Pick at least one day."
+    }
+  },
   "conversations": {
     "archived": "Archived",
     "showArchivedTitle": "Show archived conversations",

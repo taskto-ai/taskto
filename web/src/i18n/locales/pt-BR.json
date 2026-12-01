@@ -3275,6 +3275,69 @@
       "behind": "O índice está se atualizando com as mudanças recentes: alguns resultados podem faltar ou estar desatualizados."
     }
   },
+  "routines": {
+    "title": "Rotinas",
+    "backToConversations": "Conversas",
+    "list": "Suas rotinas",
+    "new": "Nova rotina",
+    "newTitle": "Nova rotina",
+    "none": "Nenhuma rotina ainda",
+    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros. Cada execução abre a sua própria conversa.",
+    "pick": "Escolha uma rotina ou crie uma nova.",
+    "paused": "Pausada",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "delete": "Excluir",
+    "deleteTitle": "Excluir esta rotina?",
+    "deleteConfirm": "“{title}” deixará de rodar e será removida. As conversas das execuções passadas continuam.",
+    "next": "Próxima execução {when}",
+    "last": "Última execução {when}",
+    "neverRan": "Ainda não rodou",
+    "retry": "Tentar de novo",
+    "settings": "Configurações",
+    "saved": "Salvo.",
+    "notify": {
+      "always": "Sempre",
+      "on_error": "Só em caso de erro",
+      "agent": "Quando o agente disser"
+    },
+    "notifyHelp": {
+      "always": "Você recebe uma notificação após cada execução.",
+      "on_error": "Você recebe uma notificação só quando uma execução falha.",
+      "agent": "Você recebe uma notificação só quando o agente decide que a execução merece aviso."
+    },
+    "notifyShort": {
+      "always": "Avisa após cada execução",
+      "on_error": "Avisa em caso de erro",
+      "agent": "Avisa quando o agente disser"
+    },
+    "runs": {
+      "state": {
+        "starting": "Iniciando",
+        "running": "Rodando",
+        "done": "Concluída",
+        "failed": "Falhou"
+      }
+    },
+    "form": {
+      "name": "Nome",
+      "prompt": "O que o agente deve fazer?",
+      "promptCount": "{count} de {max} caracteres",
+      "days": "Dias",
+      "when": "Quando",
+      "atATime": "Em um horário",
+      "everyHours": "A cada algumas horas",
+      "time": "Horário",
+      "hours": "A cada quantas horas (1 a 24)",
+      "zone": "Fuso horário",
+      "model": "Modelo",
+      "modelDefault": "Meu modelo padrão",
+      "notify": "Avisar",
+      "create": "Criar rotina",
+      "save": "Salvar alterações",
+      "noDays": "Escolha pelo menos um dia."
+    }
+  },
   "conversations": {
     "archived": "Arquivadas",
     "showArchivedTitle": "Mostrar as conversas arquivadas",

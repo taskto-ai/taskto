@@ -5,6 +5,7 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate, usePlaceTitle } from '../router'
+import { isRoutinesItem, RoutinesPage, routinesItem } from '../routines/RoutinesPage'
 import { steps } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -19,15 +20,18 @@ import './Conversations.css'
 import { conversationTitle } from './title'
 import type { EventSourceFactory } from './useConversationStream'
 
-export function ConversationsPage({
-  workspace,
-  open,
-  streams,
-}: {
+type Props = {
   workspace: number
   open?: string
   streams?: EventSourceFactory
-}) {
+}
+
+export function ConversationsPage(props: Props) {
+  if (isRoutinesItem(props.open)) return <RoutinesPage workspace={props.workspace} item={props.open} />
+  return <Conversations {...props} />
+}
+
+function Conversations({ workspace, open, streams }: Props) {
   const t = useT()
   const go = useNavigate()
   const f = useFormat()
@@ -81,6 +85,11 @@ export function ConversationsPage({
           <Button variant="ghost" size="sm" aria-pressed={shared} onClick={() => setShared((s) => !s)}>
             {t('conversations.sharedWithMe')}
           </Button>
+          <IconButton
+            icon="clock"
+            label={t('routines.title')}
+            onClick={() => go(routePath({ workspace, section: 'conversations', item: routinesItem() }))}
+          />
           <IconButton
             icon="archive"
             label={t('conversations.showArchivedTitle')}
