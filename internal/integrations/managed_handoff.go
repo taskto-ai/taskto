@@ -134,12 +134,12 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker
 	return id, started.AuthorizationURL, nil
 }
 
-func (p *managedHandoffs) result(ctx context.Context, s *Service, b managedBroker, id string, a connectActor) (oauthbrokerclient.Tokens, error) {
+func (p *managedHandoffs) complete(ctx context.Context, s *Service, b managedBroker, id string, a connectActor) error {
 	p.mu.Lock()
 	e, ok := p.entries[id]
 	if !ok || e.actor != a || e.busy || !s.now().Before(e.expires) {
 		p.mu.Unlock()
-		return oauthbrokerclient.Tokens{}, errOAuthState
+		return errOAuthState
 	}
 	e.busy = true
 	p.entries[id] = e
@@ -157,23 +157,23 @@ func (p *managedHandoffs) result(ctx context.Context, s *Service, b managedBroke
 	}()
 	fresh, err := s.managedRevision(ctx, a)
 	if err != nil {
-		return oauthbrokerclient.Tokens{}, err
+		return err
 	}
 	if fresh != e.revision {
-		return oauthbrokerclient.Tokens{}, errOAuthState
+		return errOAuthState
 	}
 	tokens, err := b.Result(ctx, e.poll)
 	if errors.Is(err, oauthbrokerclient.ErrPending) {
 		terminal = false
-		return oauthbrokerclient.Tokens{}, err
+		return err
 	}
 	if err != nil {
-		return oauthbrokerclient.Tokens{}, err
+		return err
 	}
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" || tokens.ExpiresIn <= 0 || tokens.ExpiresIn > int64((365*24*time.Hour)/time.Second) {
-		return oauthbrokerclient.Tokens{}, oauthbrokerclient.ErrUnavailable
+		return oauthbrokerclient.ErrUnavailable
 	}
-	err = s.store.write(ctx, func(tx *sql.Tx) error {
+	return s.store.write(ctx, func(tx *sql.Tx) error {
 		fresh, err := s.managedRevisionTx(ctx, tx, a)
 		if err != nil {
 			return err
@@ -186,5 +186,4 @@ func (p *managedHandoffs) result(ctx context.Context, s *Service, b managedBroke
 		})
 		return err
 	})
-	return oauthbrokerclient.Tokens{}, err
 }

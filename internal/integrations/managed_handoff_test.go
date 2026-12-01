@@ -48,24 +48,23 @@ func TestManagedHandoffBindingAndRetry(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	for _, other := range []connectActor{{workspace: a.workspace + 1, integration: a.integration, user: a.user, session: a.session}, {workspace: a.workspace, integration: a.integration + 1, user: a.user, session: a.session}, {workspace: a.workspace, integration: a.integration, user: a.user + 1, session: a.session}, {workspace: a.workspace, integration: a.integration, user: a.user, session: a.session + 1}} {
-		if _, err := p.result(ctx, e.svc, b, id, other); !errors.Is(err, errOAuthState) {
+		if err := p.complete(ctx, e.svc, b, id, other); !errors.Is(err, errOAuthState) {
 			t.Fatalf("wrong actor: %v", err)
 		}
 	}
 	if b.calls.Load() != 0 {
 		t.Fatal("wrong actor contacted broker")
 	}
-	if _, err := p.result(ctx, e.svc, b, id, a); !errors.Is(err, oauthbrokerclient.ErrPending) {
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, oauthbrokerclient.ErrPending) {
 		t.Fatal(err)
 	}
 	b.result = func() (oauthbrokerclient.Tokens, error) {
 		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresIn: 3600}, nil
 	}
-	tok, err := p.result(ctx, e.svc, b, id, a)
-	if err != nil || tok.AccessToken != "" {
+	if err := p.complete(ctx, e.svc, b, id, a); err != nil {
 		t.Fatalf("result: %v", err)
 	}
-	if _, err := p.result(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
 		t.Fatal("result replayed")
 	}
 }
@@ -84,9 +83,9 @@ func TestManagedHandoffRevocationAndConcurrentPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { _, err := p.result(ctx, e.svc, b, id, a); done <- err }()
+	go func() { err := p.complete(ctx, e.svc, b, id, a); done <- err }()
 	<-entered
-	if _, err := p.result(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
 		t.Fatal("concurrent poll accepted")
 	}
 	if _, err := e.db.Exec(`DELETE FROM sessions WHERE id = ?`, a.session); err != nil {
@@ -94,7 +93,7 @@ func TestManagedHandoffRevocationAndConcurrentPoll(t *testing.T) {
 	}
 	close(release)
 	if err := <-done; err == nil {
-		t.Fatal("released token after session revocation")
+		t.Fatal("completed handoff after session revocation")
 	}
 	if _, err := e.store.connectionOf(ctx, e.db, a.workspace, a.integration, a.user); !errors.Is(err, errConnectionNotFound) {
 		t.Fatal("credential persisted after revocation")
@@ -102,7 +101,7 @@ func TestManagedHandoffRevocationAndConcurrentPoll(t *testing.T) {
 	if b.calls.Load() != 1 {
 		t.Fatal("concurrent broker calls")
 	}
-	if _, err := p.result(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
 		t.Fatal("revoked result retained")
 	}
 }
@@ -121,7 +120,7 @@ func TestManagedHandoffChecksAccessBeforePolling(t *testing.T) {
 	if _, err := e.db.Exec(`DELETE FROM integration_spaces WHERE integration_id = ?`, a.integration); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.result(ctx, e.svc, b, id, a); err == nil {
+	if err := p.complete(ctx, e.svc, b, id, a); err == nil {
 		t.Fatal("lost access accepted")
 	}
 	if b.calls.Load() != 0 {
@@ -140,10 +139,10 @@ func TestManagedHandoffAmbiguousFailureIsTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.result(ctx, e.svc, b, id, a); !errors.Is(err, oauthbrokerclient.ErrUnavailable) {
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, oauthbrokerclient.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := p.result(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, errOAuthState) {
 		t.Fatal("ambiguous result retried")
 	}
 	if b.calls.Load() != 1 {
@@ -162,7 +161,7 @@ func TestManagedHandoffSealsAndDoesNotRefreshAsCustom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.result(ctx, e.svc, b, id, a); err != nil {
+	if err = p.complete(ctx, e.svc, b, id, a); err != nil {
 		t.Fatal(err)
 	}
 	c, err := e.store.connectionOf(ctx, e.db, a.workspace, a.integration, a.user)
