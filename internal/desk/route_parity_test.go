@@ -30,7 +30,7 @@ func loadRouteTable(t *testing.T) routeCases {
 
 func TestTheRoutePathTableHasAnAcceptedAndARefusedItemForEveryRoute(t *testing.T) {
 	table := loadRouteTable(t)
-	for _, route := range []string{"home", "conversations", "knowledge", "boards", "apps", "notifications", "settings"} {
+	for _, route := range []string{"home", "conversations", "knowledge", "boards", "apps", "files", "notifications", "settings"} {
 		accepted, refused := 0, 0
 		for _, c := range table.Cases {
 			if !strings.HasPrefix(c.Path, "/w/12/"+route+"/") {
