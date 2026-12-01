@@ -259,10 +259,7 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64) (Routine
 		}
 		return s.track(ctx, tx, job.UserID, r, &run)
 	})
-	if err != nil {
-		return Routine{}, runRow{}, err
-	}
-	return r, run, nil
+	return r, run, err
 }
 
 func (s *Service) track(ctx context.Context, tx *sql.Tx, owner int64, r Routine, run *runRow) error {
@@ -364,7 +361,6 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 	case errors.Is(err, conversations.ErrModelUnknown):
 		return nil, string(apierr.CodeRoutineModelUnknown), nil
 	case errors.Is(err, conversations.ErrRuntimeDown):
-		slog.Warn("routines: the agent didn't answer; the run is tried again", "routine", r.ID, "run", run.ID, "err", err)
 		return nil, "", nil
 	}
 	slog.Warn("routines: a run could not be started", "routine", r.ID, "run", run.ID, "err", err)
