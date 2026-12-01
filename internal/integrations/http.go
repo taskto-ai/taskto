@@ -34,6 +34,7 @@ type ChatSender interface {
 }
 
 type Service struct {
+	imapCheck       func(context.Context, string, string, string, string, string) imapCheckResult
 	chat            ChatSender
 	store           *Store
 	spaces          *access.Checker
@@ -399,17 +400,21 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	ws := workspaceOf(r)
 	var res CheckResult
+	var remote func() CheckResult
 	err := s.store.read(r.Context(), func(tx *sql.Tx) error {
 		rec, err := s.store.get(r.Context(), tx, ws, id)
 		if err != nil {
 			return err
 		}
-		res, err = s.check(r.Context(), tx, ws, rec)
+		res, remote, err = s.prepareCheck(r.Context(), tx, ws, rec)
 		return err
 	})
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	if remote != nil {
+		res = remote()
 	}
 	writeJSON(w, http.StatusOK, res)
 }
@@ -422,39 +427,52 @@ func settingsCheck(p Provider, settings map[string]string) (CheckResult, bool) {
 	return CheckResult{Code: err.Code, Params: err.Params}, true
 }
 
-func (s *Service) check(ctx context.Context, tx *sql.Tx, workspace int64, rec record) (CheckResult, error) {
+func (s *Service) prepareCheck(ctx context.Context, tx *sql.Tx, workspace int64, rec record) (CheckResult, func() CheckResult, error) {
 	p := Lookup(rec.Provider)
 	if p == nil {
-		return CheckResult{Code: apierr.CodeIntegrationProviderUnknown}, nil
+		return CheckResult{Code: apierr.CodeIntegrationProviderUnknown}, nil, nil
 	}
 	if res, bad := settingsCheck(p, rec.Settings); bad {
-		return res, nil
+		return res, nil, nil
 	}
 	for _, spec := range p.Secrets() {
 		if spec.Required && rec.Secrets[spec.Name] != secretSet {
-			return CheckResult{Code: apierr.CodeIntegrationSecretRequired, Params: apierr.Params{"secret": spec.Name}}, nil
+			return CheckResult{Code: apierr.CodeIntegrationSecretRequired, Params: apierr.Params{"secret": spec.Name}}, nil, nil
 		}
 	}
 	creds, err := s.store.openCredentials(ctx, tx, workspace, rec.ID)
 	if err != nil {
 		var bad unreadableError
 		if errors.As(err, &bad) {
-			return CheckResult{Code: apierr.CodeIntegrationSecretUnreadable, Params: apierr.Params{"secret": bad.secret}}, nil
+			return CheckResult{Code: apierr.CodeIntegrationSecretUnreadable, Params: apierr.Params{"secret": bad.secret}}, nil, nil
 		}
-		return CheckResult{}, err
+		return CheckResult{}, nil, err
+	}
+	if rec.Provider == "email_imap" {
+		check := s.imapCheck
+		if check == nil {
+			check = (&imapCheckClient{dialer: egress.Dialer{Policy: s.egress}}).check
+		}
+		return CheckResult{}, func() CheckResult {
+			result := check(ctx, rec.Settings["host"], rec.Settings["port"], rec.Settings["username"], creds.Extra["password"].Reveal(), rec.Settings["folder"])
+			if result == imapCheckOK {
+				return CheckResult{OK: true, Remote: true}
+			}
+			return CheckResult{Remote: true, Code: apierr.Code(result)}
+		}, nil
 	}
 	current, previous, err := s.store.sharedWebhookSecrets(ctx, tx, rec.ID, creds)
 	if err != nil {
-		return CheckResult{}, err
+		return CheckResult{}, nil, err
 	}
 	if current || previous {
 		name := SecretWebhookSecret
 		if !current {
 			name = SecretWebhookSecretPrevious
 		}
-		return CheckResult{Code: apierr.CodeIntegrationWebhookSecretShared, Params: apierr.Params{"secret": name}}, nil
+		return CheckResult{Code: apierr.CodeIntegrationWebhookSecretShared, Params: apierr.Params{"secret": name}}, nil, nil
 	}
-	return CheckResult{OK: true}, nil
+	return CheckResult{OK: true}, nil, nil
 }
 
 func (s *Service) handleForSpace(w http.ResponseWriter, r *http.Request) {

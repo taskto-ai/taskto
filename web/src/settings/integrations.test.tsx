@@ -37,8 +37,8 @@ const registry = (over: Partial<IntegrationRegistry> = {}): IntegrationRegistry 
         { name: 'webhook_secret', required: false },
       ],
       settings: [
-        { name: 'environment', options: ['sandbox', 'production'], required: true },
-        { name: 'location_id', options: [], required: true },
+        { name: 'environment', kind: '', options: ['sandbox', 'production'], required: true },
+        { name: 'location_id', kind: '', options: [], required: true },
       ],
     },
   ],
@@ -120,7 +120,7 @@ const filesProvider: IntegrationRegistry['providers'][number] = {
   id: 'files_test',
   kinds: ['files'],
   secrets: [{ name: 'client_secret', required: true }],
-  settings: [{ name: 'client_id', options: [], required: true }],
+  settings: [{ name: 'client_id', kind: '', options: [], required: true }],
 }
 
 const drive: Integration = {

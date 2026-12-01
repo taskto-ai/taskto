@@ -847,7 +847,7 @@ export type Integration = {
 }
 
 export type IntegrationSecretSpec = { name: string; required: boolean }
-export type IntegrationSettingSpec = { name: string; options: string[]; required: boolean }
+export type IntegrationSettingSpec = { name: string; kind: string; options: string[]; required: boolean }
 export type IntegrationProvider = {
   id: string
   kinds: string[]

@@ -2,11 +2,14 @@ package integrations
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/apierr"
 )
@@ -37,6 +40,7 @@ type SecretSpec struct {
 
 type SettingSpec struct {
 	Name     string   `json:"name"`
+	Kind     string   `json:"kind"`
 	Options  []string `json:"options" apitypes:"nonnull"`
 	Required bool     `json:"required"`
 	pattern  *regexp.Regexp
@@ -73,7 +77,7 @@ func settingPattern(name string) *regexp.Regexp {
 	return settingRe
 }
 
-var registry = []Provider{stripe{}, square{}, googleDrive{}}
+var registry = []Provider{stripe{}, square{}, googleDrive{}, emailIMAP{}}
 
 func pays(p Provider) bool { return slices.Contains(p.Kinds(), KindPayments) }
 
@@ -142,6 +146,14 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 	for name, spec := range known {
 		v, given := settings[name]
 		pattern := spec.pattern
+		switch spec.Kind {
+		case "host":
+			pattern = hostRe
+		case "login":
+			pattern = loginRe
+		case "folder":
+			pattern = folderRe
+		}
 		if pattern == nil {
 			pattern = settingPattern(name)
 		}
@@ -150,6 +162,8 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 			return bad(name)
 		case !given:
 		case len(spec.Options) > 0 && !slices.Contains(spec.Options, v):
+			return bad(name)
+		case spec.Kind == "host" && (len(v) > 253 || net.ParseIP(v) != nil):
 			return bad(name)
 		case len(spec.Options) == 0 && !pattern.MatchString(v):
 			return bad(name)
@@ -238,4 +252,58 @@ func (square) Mode(settings map[string]string, _ string) string {
 		return ModeLive
 	}
 	return ModeTest
+}
+
+var (
+	hostRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	loginRe  = regexp.MustCompile(`^[!-~]{1,320}$`)
+	folderRe = regexp.MustCompile(`^[A-Za-z0-9 ._/\[\]-]{1,100}$`)
+)
+
+type emailIMAP struct{}
+
+func (emailIMAP) ID() string            { return "email_imap" }
+func (emailIMAP) Kinds() []string       { return []string{KindMessages} }
+func (emailIMAP) Secrets() []SecretSpec { return []SecretSpec{{Name: "password", Required: true}} }
+func (emailIMAP) Settings() []SettingSpec {
+	return []SettingSpec{
+		{Name: "host", Kind: "host", Required: true, Options: []string{}},
+		{Name: "port", Required: true, Options: []string{"993"}},
+		{Name: "username", Kind: "login", Required: true, Options: []string{}},
+		{Name: "folder", Kind: "folder", Required: true, Options: []string{}},
+	}
+}
+func (emailIMAP) Hosts(settings map[string]string) []string { return []string{settings["host"]} }
+func (emailIMAP) APIVersion() string                        { return "" }
+func (emailIMAP) Mode(map[string]string, string) string     { return ModeLive }
+func (emailIMAP) CheckSecret(name, value string) error {
+	if name == "password" && len(value) > 0 && len(value) <= 512 && utf8.ValidString(value) {
+		valid := true
+		for _, r := range value {
+			if !unicode.IsPrint(r) {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return nil
+		}
+	}
+	return invalidSecret(name)
+}
+func normalizeSettings(p Provider, settings map[string]string) map[string]string {
+	if p.ID() != "email_imap" {
+		return settings
+	}
+	out := make(map[string]string, len(settings)+1)
+	for k, v := range settings {
+		out[k] = v
+	}
+	if host, ok := asciiLower(out["host"]); ok {
+		out["host"] = host
+	}
+	if _, ok := out["folder"]; !ok {
+		out["folder"] = "INBOX"
+	}
+	return out
 }

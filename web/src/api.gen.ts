@@ -918,6 +918,7 @@ export type IntegrationsSecretSpec = {
 
 export type IntegrationsSettingSpec = {
   name: string
+  kind: string
   options: string[]
   required: boolean
 }

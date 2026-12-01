@@ -175,7 +175,7 @@ func TestSquareHostsFollowTheEnvironment(t *testing.T) {
 
 func TestEveryProviderOwnsAFixedHost(t *testing.T) {
 	for _, p := range Providers() {
-		for _, settings := range []map[string]string{nil, {"environment": "sandbox"}, {"environment": "production"}} {
+		for _, settings := range []map[string]string{{"host": "mail.example.com"}, {"host": "mail.example.com", "environment": "sandbox"}, {"host": "mail.example.com", "environment": "production"}} {
 			hosts := p.Hosts(settings)
 			if len(hosts) == 0 {
 				t.Errorf("%s owns no host", p.ID())
