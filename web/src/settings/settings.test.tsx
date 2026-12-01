@@ -180,6 +180,7 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
     ['Skills', '/w/1/settings/skills'],
     ['Search', '/w/1/settings/search'],
     ['Dictation', '/w/1/settings/dictation'],
+    ['Voice', '/w/1/settings/voice'],
     ['Storage', '/w/1/settings/storage'],
     ['Notifications', '/w/1/settings/notifications'],
     ['Password', '/w/1/settings/password'],
