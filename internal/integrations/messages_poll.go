@@ -72,7 +72,10 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 			if err := s.store.saveIMAPCursorTx(ctx, tx, workspace, integration, snapshot.Revision, expected, next); err != nil {
 				return err
 			}
-			return s.store.insertMessages(ctx, tx, integration, messages, SourcePoll)
+			if len(messages) == 0 {
+				return nil
+			}
+			return s.store.recordMessagesTx(ctx, tx, integration, messages, SourcePoll, s.store.now())
 		})
 		if err == nil && len(messages) > 0 {
 			s.pokeMessages()

@@ -78,18 +78,26 @@ func TestMailboxPollProgressAndGuards(t *testing.T) {
 		}
 		return n
 	}
+	hasEvent := func() bool {
+		t.Helper()
+		var seen bool
+		if err := e.db.QueryRow(`SELECT last_event_at IS NOT NULL FROM integrations WHERE id = ?`, in.ID).Scan(&seen); err != nil {
+			t.Fatal(err)
+		}
+		return seen
+	}
 	if err := poll(); !errors.Is(err, errMessageTargetLost) || opens != 0 {
 		t.Fatalf("unapproved: %v, opens %d", err, opens)
 	}
 	targets.allowed = true
-	if err := poll(); err != nil || cursor().NextUID != 10 || count() != 0 {
+	if err := poll(); err != nil || cursor().NextUID != 10 || count() != 0 || hasEvent() {
 		t.Fatalf("first observation: %v", err)
 	}
 	box.mailbox.UIDNext = 40
 	for uid := uint32(10); uid < 40; uid++ {
 		box.uids = append(box.uids, uid)
 	}
-	if err := poll(); err != nil || cursor().NextUID != 30 || count() != 20 {
+	if err := poll(); err != nil || cursor().NextUID != 30 || count() != 20 || !hasEvent() {
 		t.Fatalf("bounded: %v, cursor %+v, count %d", err, cursor(), count())
 	}
 	if err := poll(); err != nil || cursor().NextUID != 40 || count() != 30 {
