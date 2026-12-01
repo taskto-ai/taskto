@@ -2,7 +2,7 @@ import { errorText, type Me } from '../api'
 import { type Key, type T, t as translate } from '../i18n'
 import { useInstall } from '../pwa/install'
 import { navigate, routePath } from '../router'
-import { type Theme, useTheme } from '../theme'
+import type { Theme } from '../theme'
 import { Avatar } from '../ui/Avatar'
 import type { IconName } from '../ui/Icon'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
@@ -16,10 +16,23 @@ const THEMES = [
   { theme: 'dark', icon: 'moon', label: 'shell.theme.dark' },
 ] as const satisfies readonly { theme: Theme; icon: IconName; label: Key }[]
 
-export function AccountMenu({ me, workspace, onLogout, t }: { me: Me; workspace: number; onLogout: () => void; t: T }) {
+export function AccountMenu({
+  me,
+  workspace,
+  onLogout,
+  t,
+  theme,
+  setTheme,
+}: {
+  me: Me
+  workspace: number
+  onLogout: () => void
+  t: T
+  theme: Theme
+  setTheme: (theme: Theme) => void
+}) {
   const { name, email } = me.user
   const { installed } = useInstall()
-  const [theme, setTheme] = useTheme()
   const language = useLanguagePick(me.user.locale ?? '', (e) =>
     toast({ message: translate('language.notSaved', { error: errorText(e) }), tone: 'danger' }),
   )

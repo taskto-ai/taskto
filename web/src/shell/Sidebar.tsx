@@ -5,6 +5,7 @@ import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
 import { useUnread } from '../notifications/useUnread'
 import { type Route, routePath } from '../router'
+import type { Theme } from '../theme'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Tooltip } from '../ui/Tooltip'
@@ -26,6 +27,8 @@ export interface SidebarProps {
   t: T
   shortcut: string
   onSearch: () => void
+  theme: Theme
+  setTheme: (theme: Theme) => void
 }
 
 export function Sidebar({
@@ -39,6 +42,8 @@ export function Sidebar({
   t,
   shortcut,
   onSearch,
+  theme,
+  setTheme,
 }: SidebarProps) {
   return (
     <div id={SIDEBAR_ID} ref={sidebarRef} className="ui-shell-sidebar">
@@ -75,7 +80,7 @@ export function Sidebar({
           />
         </span>
       </nav>
-      <AccountMenu me={me} workspace={workspace.id} onLogout={onLogout} t={t} />
+      <AccountMenu me={me} workspace={workspace.id} onLogout={onLogout} t={t} theme={theme} setTheme={setTheme} />
     </div>
   )
 }
