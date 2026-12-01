@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { useT } from '../i18n'
+import type { MentionPerson } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -13,6 +14,7 @@ const FOLLOW_PX = 48
 export function ChatTranscript({
   workspace,
   messages,
+  people,
   started,
   running,
   truncated,
@@ -24,6 +26,7 @@ export function ChatTranscript({
 }: {
   workspace: number
   messages: ChatMessage[]
+  people: MentionPerson[]
   started: boolean
   running: boolean
   truncated: boolean
@@ -39,11 +42,18 @@ export function ChatTranscript({
   const last = messages.at(-1)
   const changes = turnChanges(messages)
 
-  const before = useRef<{ first: string | undefined; fromBottom: number } | null>(null)
+  const before = useRef<{
+    first: string | undefined
+    fromBottom: number
+  } | null>(null)
   const firstKey = messages[0]?.key
   const loadEarlier = () => {
     const el = scroller.current
-    if (el) before.current = { first: firstKey, fromBottom: el.scrollHeight - el.scrollTop }
+    if (el)
+      before.current = {
+        first: firstKey,
+        fromBottom: el.scrollHeight - el.scrollTop,
+      }
     onLoadEarlier()
   }
   useLayoutEffect(() => {
@@ -74,7 +84,14 @@ export function ChatTranscript({
         )}
         {started && messages.length === 0 && <EmptyState title={t('conversations.start')} />}
         {messages.map((m) => (
-          <Message key={m.key} message={m} workspace={workspace} apps={apps} changes={changes.get(m.key)} />
+          <Message
+            key={m.key}
+            message={m}
+            people={people}
+            workspace={workspace}
+            apps={apps}
+            changes={changes.get(m.key)}
+          />
         ))}
         {footer}
         <FollowNewest

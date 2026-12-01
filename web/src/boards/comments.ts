@@ -1,6 +1,4 @@
 import type { Comment } from '../api'
-import type { MentionNames } from '../markdown'
-import type { Person } from './people'
 
 export function withComments(have: Comment[], read: Comment[]): Comment[] {
   const server = new Map(read.map((c) => [c.id, c]))
@@ -15,10 +13,3 @@ export function withComments(have: Comment[], read: Comment[]): Comment[] {
   const added = read.filter((c) => !known.has(c.id))
   return !changed && added.length === 0 ? have : [...merged, ...added].sort((a, b) => a.id - b.id)
 }
-
-export const mentionOf = (p: Person) => `@[${p.name.replace(/[[\]()\\\r\n]+/g, ' ').trim() || p.id}](user:${p.id})`
-
-export const mentionNames = (c: Comment, unknown: string): MentionNames => ({
-  names: new Map(c.mentions.map((m) => [String(m.id), m.name])),
-  unknown,
-})

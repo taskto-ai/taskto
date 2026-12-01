@@ -233,7 +233,7 @@ test('the dialog reads who it is shared with each time it opens', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Share' }))
   const again = await screen.findByRole('dialog', { name: 'Share this conversation' })
   expect(await within(again).findByRole('button', { name: 'Stop sharing with Cy' })).toBeTruthy()
-  expect(calls.filter((c) => c.path === '/api/workspaces/1/conversations/7/members')).toHaveLength(2)
+  expect(calls.filter((c) => c.path === '/api/workspaces/1/conversations/7/members')).toHaveLength(3)
 })
 
 test('the owner has the composer and no read only notice', async () => {
@@ -276,4 +276,53 @@ test('nothing shared says so', async () => {
   await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
   expect(await screen.findByText('Nobody has shared a conversation with you.')).toBeTruthy()
+})
+
+test('a participant can mention a conversation reader in a message', async () => {
+  fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role: 'participant' }) },
+    'GET /api/workspaces/1/conversations/7/members': {
+      body: { members: [{ user: { id: 2, name: 'Bo' }, role: 'viewer', added_at: '2026-11-19T10:00:00.000Z' }] },
+    },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Bo' }))
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('@[Bo](user:2) ')
+  expect(screen.queryByText('This conversation is read-only.')).toBeNull()
+  expect(screen.queryByLabelText('Model')).toBeNull()
+})
+
+test('a roster refresh stops offering removed members and drops stale results on failure', async () => {
+  let roster: 'initial' | 'changed' | 'failed' = 'initial'
+  fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/conversations/7/members': () => {
+      if (roster === 'failed') return { status: 500, body: { error: 'unavailable', code: 'internal' } }
+      return {
+        body: {
+          members: [
+            { user: { id: 2, name: roster === 'initial' ? 'Bo' : 'Beatrice' }, role: 'viewer', added_at: '2026-11-19' },
+            ...(roster === 'initial' ? [{ user: { id: 3, name: 'Cy' }, role: 'viewer', added_at: '2026-11-19' }] : []),
+          ],
+        },
+      }
+    },
+  })
+  const { sources, factory } = fakeStreams()
+  render(view(factory))
+  act(() => sources[0].open())
+  fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
+  expect(await screen.findByRole('menuitem', { name: 'Cy' })).toBeTruthy()
+
+  roster = 'changed'
+  fireEvent.focus(window)
+  expect(await screen.findByRole('menuitem', { name: 'Beatrice' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Cy' })).toBeNull()
+
+  roster = 'failed'
+  fireEvent.focus(window)
+  await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Beatrice' })).toBeNull())
 })

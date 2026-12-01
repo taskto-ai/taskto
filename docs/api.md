@@ -6829,7 +6829,10 @@ The response may include `not_notified` with the IDs of mentioned people who cou
 read the conversation during notification dispatch. An accepted message and its
 notifications are stored separately. If dispatch fails or is interrupted, a retry with
 the same request ID, sender and mention recipients can complete dispatch without sending
-the message again or duplicating existing notifications.
+the message again or duplicating existing notifications. The web app offers the owner and current
+members in its mention menu and displays their current names. A person who has left or been deleted
+is shown as a former member; the token remains in the agent runtime history. The skipped-recipient
+notice does not reveal names unavailable to the sender.
 
 A message that starts with an agent token, `@[Codex](agent:<provider>/<model id>)` (the label
 is up to 100 characters with no brackets, backslash or line break; the token is followed by

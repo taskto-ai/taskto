@@ -3659,6 +3659,7 @@
       "discard": "Discard",
       "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
     },
+    "notNotified": "One or more mentioned people could not be notified because they cannot see this conversation.",
     "formerMember": "a former member"
   },
   "browser": {

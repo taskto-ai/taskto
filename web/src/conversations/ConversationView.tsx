@@ -7,6 +7,7 @@ import {
   CLI_ACCOUNTS,
   type CliAccounts,
   type Conversation,
+  type ConversationMembers,
   cliOfProvider,
   ws,
 } from '../api'
@@ -74,8 +75,33 @@ export function ConversationView({
       },
     )
   }, [base])
+  const members = useLoad(
+    () =>
+      api<ConversationMembers>(`${base}/members`).then(
+        (r) => ({ base, members: r.members ?? [] }),
+        () => ({ base, members: [] }),
+      ),
+    [base],
+  )
   const { view, status } = useConversationStream(`${base}/events`, streams)
   const unreadable = (refused && !meta.data) || status === 'gone'
+  const people =
+    refused || unreadable
+      ? []
+      : [
+          ...(meta.data?.id === id ? [meta.data.owner] : []),
+          ...(members.data?.base === base ? members.data.members.map((m) => m.user) : []),
+        ]
+  const reloadMembers = members.reload
+  useEffect(() => {
+    if (status !== 'live') return
+    const timer = window.setInterval(reloadMembers, 30_000)
+    window.addEventListener('focus', reloadMembers)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', reloadMembers)
+    }
+  }, [status, reloadMembers])
   const reloadMeta = meta.reload
   const metaFailed = Boolean(meta.error)
   const retryMeta = useEffectEvent(() => {
@@ -87,10 +113,18 @@ export function ConversationView({
   const loadPage = useCallback((before: number) => api<History>(`${base}/entries?before=${before}`), [base])
   const older = useHistory(view, loadPage)
   const { messages, lastEntry, running, truncated } = transcript(
-    view && older.history ? { ...view, entries: older.history.entries, before: older.history.before } : view,
+    view && older.history
+      ? {
+          ...view,
+          entries: older.history.entries,
+          before: older.history.before,
+        }
+      : view,
   )
   const archived = Boolean(meta.data?.archived_at)
   const readOnly = meta.data?.role !== 'owner'
+  const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
+  const unavailableComposer = unreadable && !meta.data
   const apps = embedApps ? liveApps(messages) : new Set<ToolUse>()
   const saved = lastSavedApp(messages, savedAfter)
   const savedKey = saved?.save
@@ -105,7 +139,10 @@ export function ConversationView({
     () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
     [workspace],
   )
-  const [picked, setPicked] = useState<{ base: string; model: ModelRef } | null>(null)
+  const [picked, setPicked] = useState<{
+    base: string
+    model: ModelRef
+  } | null>(null)
   const ordering = useRef({ base, next: 0, shown: 0, changed: 0 })
   if (ordering.current.base !== base) ordering.current = { base, next: 0, shown: 0, changed: 0 }
   const claimModel = () => {
@@ -176,6 +213,7 @@ export function ConversationView({
   if (helpChanged && help) browser.reload()
   const changed = () => {
     meta.reload()
+    members.reload()
     onChanged()
   }
 
@@ -211,7 +249,7 @@ export function ConversationView({
               workspace={workspace}
               base={base}
               disabled={running || continuing}
-              onSent={onChanged}
+              onSent={changed}
               permission={cliName ? questions.data?.requests[0]?.id : undefined}
             >
               {cliName && <CliQuestions url={base} cli={cliName} questions={questions} />}
@@ -231,8 +269,12 @@ export function ConversationView({
               {meta.error}
             </Notice>
           )}
-          {readOnly && meta.data && (
-            <Notice>{t('conversations.sharedReadOnly', { owner: meta.data.owner.name })}</Notice>
+          {meta.data?.role === 'viewer' && (
+            <Notice>
+              {t('conversations.sharedReadOnly', {
+                owner: meta.data.owner.name,
+              })}
+            </Notice>
           )}
           {reconnect && !readOnly && <ReconnectBanner account={reconnect} onConnected={cli.reload} />}
           {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
@@ -281,6 +323,7 @@ export function ConversationView({
         <ChatTranscript
           workspace={workspace}
           messages={messages}
+          people={people}
           started={Boolean(view)}
           running={running}
           truncated={truncated}
@@ -302,18 +345,20 @@ export function ConversationView({
             ) : undefined
           }
         />
-        {(!readOnly || (unreadable && !meta.data)) && (
+        {(canPost || unavailableComposer) && (
           <Composer
             workspace={workspace}
             base={base}
             archived={archived}
             unreadable={unreadable}
             running={running}
-            onSent={onChanged}
-            agents={agents}
+            onSent={changed}
+            agents={readOnly ? [] : agents}
+            people={people}
+            canNote={!readOnly}
             onSwitching={startRead}
           >
-            {providers.data && model && (
+            {(!readOnly || unavailableComposer) && providers.data && model && (
               <ModelPicker
                 workspace={workspace}
                 url={`${base}/model`}

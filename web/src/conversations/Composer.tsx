@@ -10,8 +10,10 @@ import {
 } from 'react'
 import { api, errorText, type LinkSkip, type SendReply } from '../api'
 import { browserLocale, useT } from '../i18n'
+import { type MentionPerson, mentionOf } from '../mentions'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Textarea } from '../ui/Textarea'
@@ -37,6 +39,8 @@ export function Composer({
   running,
   onSent,
   agents = [],
+  people = [],
+  canNote = true,
   onSwitching,
   children,
 }: {
@@ -47,6 +51,8 @@ export function Composer({
   running: boolean
   onSent: () => void
   agents?: AgentChoice[]
+  people?: MentionPerson[]
+  canNote?: boolean
   onSwitching?: () => () => void
   children?: ReactNode
 }) {
@@ -60,12 +66,15 @@ export function Composer({
     note: readDraft(noteKey) ?? '',
   }))
   const [mode, setMode] = useState<Mode>(() =>
-    readDraft(noteKey)?.trim() && !readDraft(messageKey)?.trim() ? 'note' : 'message',
+    canNote && readDraft(noteKey)?.trim() && !readDraft(messageKey)?.trim() ? 'note' : 'message',
   )
   const noting = mode === 'note'
   const text = drafts[mode]
   const setText = (next: string | ((current: string) => string)) =>
-    setDrafts((all) => ({ ...all, [mode]: typeof next === 'function' ? next(all[mode]) : next }))
+    setDrafts((all) => ({
+      ...all,
+      [mode]: typeof next === 'function' ? next(all[mode]) : next,
+    }))
   const keepDrafts = useEffectEvent((all: Record<Mode, string>) => {
     writeDraft(messageKey, all.message.trim() ? all.message : null)
     writeDraft(noteKey, all.note.trim() ? all.note : null)
@@ -74,7 +83,14 @@ export function Composer({
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [skipped, setSkipped] = useState<{ base: string; items: LinkSkip[] } | null>(null)
+  const [skipped, setSkipped] = useState<{
+    base: string
+    items: LinkSkip[]
+  } | null>(null)
+  const [notNotified, setNotNotified] = useState<{
+    base: string
+    count: number
+  } | null>(null)
   const pendingId = useRef<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -119,9 +135,13 @@ export function Composer({
     setBusy(true)
     setError(null)
     setSkipped(null)
+    setNotNotified(null)
     try {
       if (noting) {
-        await api(`${base}/notes`, { method: 'POST', body: { content, request_id: pendingId.current } })
+        await api(`${base}/notes`, {
+          method: 'POST',
+          body: { content, request_id: pendingId.current },
+        })
       } else {
         const body = {
           content,
@@ -129,7 +149,11 @@ export function Composer({
           browser_locale: browserLocale(),
           ...(whenBusy ? { when_busy: whenBusy } : {}),
         }
-        const reply = await api<SendReply>(`${base}/messages`, { method: 'POST', body })
+        const reply = await api<SendReply>(`${base}/messages`, {
+          method: 'POST',
+          body,
+        })
+        if (reply?.not_notified?.length) setNotNotified({ base, count: reply.not_notified.length })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
         if (reply?.skipped?.length) setSkipped({ base, items: reply.skipped })
       }
@@ -208,6 +232,9 @@ export function Composer({
         )}
         {error && <Notice tone="danger">{error}</Notice>}
         {skipped?.base === base && <SkippedLinks items={skipped.items} />}
+        {notNotified?.base === base && (
+          <Notice tone="warning">{t('conversations.notNotified', { count: notNotified.count })}</Notice>
+        )}
         {dictation.message}
         <div className="ui-chat-box" data-disabled={off || undefined} data-mode={mode}>
           <VisuallyHidden>
@@ -270,7 +297,7 @@ export function Composer({
             </div>
           )}
           <div className="ui-chat-box-row">
-            {!off && (
+            {!off && canNote && (
               <SegmentedControl
                 size="sm"
                 label={t('conversations.note.toggle')}
@@ -280,10 +307,40 @@ export function Composer({
                   pendingId.current = null
                 }}
                 options={[
-                  { value: 'message', label: t('conversations.note.modeMessage') },
+                  {
+                    value: 'message',
+                    label: t('conversations.note.modeMessage'),
+                  },
                   { value: 'note', label: t('conversations.note.modeNote') },
                 ]}
               />
+            )}
+            {!noting && people.length > 0 && (
+              <Menu align="start">
+                <MenuButton size="sm" icon="at" label={t('boards.mention')} disabled={off || busy} />
+                <MenuList>
+                  {people.map((person) => (
+                    <MenuItem
+                      key={person.id}
+                      onSelect={() => {
+                        const el = box.current
+                        const start = el?.selectionStart ?? text.length
+                        const end = el?.selectionEnd ?? start
+                        const before = text.slice(0, start)
+                        const token = `${before && !/\s$/.test(before) ? ' ' : ''}${mentionOf(person)} `
+                        setText(before + token + text.slice(end))
+                        pendingId.current = null
+                        requestAnimationFrame(() => {
+                          el?.focus()
+                          el?.setSelectionRange(before.length + token.length, before.length + token.length)
+                        })
+                      }}
+                    >
+                      {person.name}
+                    </MenuItem>
+                  ))}
+                </MenuList>
+              </Menu>
             )}
             {children}
             <span className="ui-chat-box-spacer" />

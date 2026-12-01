@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
+import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { AgentDot } from '../ui/AgentDot'
 import { Notice } from '../ui/Notice'
@@ -11,13 +13,37 @@ import { ToolLine } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import type { ChatMessage, ToolUse } from './transcript'
 
+const humanMention = /(?<!\\)((?:\\\\)*)@\[[^\][\\\n]{1,200}\]\(user:([0-9]{1,18})\)/g
+
+function renderHumanMentions(text: string, people: MentionPerson[], formerMember: string): ReactNode {
+  const { names } = mentionNames(people, formerMember)
+  const parts: ReactNode[] = []
+  let from = 0
+  for (const match of text.matchAll(humanMention)) {
+    const start = match.index + match[1].length
+    const id = match[2].replace(/^0+(?=\d)/, '')
+    parts.push(text.slice(from, start))
+    parts.push(
+      <span key={start} className="tt-mention">
+        {`@${names.get(id) ?? formerMember}`}
+      </span>,
+    )
+    from = match.index + match[0].length
+  }
+  if (from === 0) return text
+  parts.push(text.slice(from))
+  return parts
+}
+
 export function Message({
   message,
+  people = [],
   workspace,
   apps,
   changes,
 }: {
   message: ChatMessage
+  people?: MentionPerson[]
   workspace: number
   apps: Set<ToolUse>
   changes?: Changed[]
@@ -40,21 +66,19 @@ export function Message({
   }
   if (message.role === 'user') {
     const agent = leadingAgent(message.text)
+    const text = agent?.rest ?? message.text
     return (
       <article className="ui-chat-msg" data-role="user">
         <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>
         {message.text && (
           <div className="ui-chat-msg-text">
-            {agent ? (
-              <>
-                <span className="ui-chat-agent-chip" title={t('conversations.agentChip', { agent: agent.label })}>
-                  {`@${agent.label}`}
-                </span>
-                {agent.rest ? ` ${agent.rest}` : ''}
-              </>
-            ) : (
-              message.text
+            {agent && (
+              <span className="ui-chat-agent-chip" title={t('conversations.agentChip', { agent: agent.label })}>
+                {`@${agent.label}`}
+              </span>
             )}
+            {agent && text && ' '}
+            {renderHumanMentions(text, people, t('conversations.formerMember'))}
           </div>
         )}
         {message.attached && message.attached.length > 0 && (
@@ -63,9 +87,15 @@ export function Message({
               <li key={a.conversation}>
                 <Link
                   className="ui-chat-attached-chip"
-                  href={routePath({ workspace, section: 'conversations', item: String(a.conversation) })}
+                  href={routePath({
+                    workspace,
+                    section: 'conversations',
+                    item: String(a.conversation),
+                  })}
                 >
-                  {t('conversations.attached', { title: a.title || `#${a.conversation}` })}
+                  {t('conversations.attached', {
+                    title: a.title || `#${a.conversation}`,
+                  })}
                 </Link>
               </li>
             ))}
