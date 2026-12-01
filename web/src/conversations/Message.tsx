@@ -54,19 +54,28 @@ export function Message({
                   {`@${agent.label}`}
                 </span>
                 {agent.rest && (
-                  <Markdown
-                    text={agent.rest}
-                    mentions={mentionNames(people, t('conversations.formerMember'))}
-                    lineBreaks
-                  />
+                  <>
+                    {' '}
+                    {/\(user:[0-9]{1,18}\)/.test(agent.rest) ? (
+                      <Markdown
+                        text={agent.rest}
+                        mentions={mentionNames(people, t('conversations.formerMember'))}
+                        lineBreaks
+                      />
+                    ) : (
+                      agent.rest
+                    )}
+                  </>
                 )}
               </>
-            ) : (
+            ) : /\(user:[0-9]{1,18}\)/.test(message.text) ? (
               <Markdown
                 text={message.text}
                 mentions={mentionNames(people, t('conversations.formerMember'))}
                 lineBreaks
               />
+            ) : (
+              message.text
             )}
           </div>
         )}
