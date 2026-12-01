@@ -3398,7 +3398,7 @@ server's value, and a write that sets what is already there changes nothing. In 
  "system": {"kind": "integration", "id": 7, "provider": "Stripe", "name": "payments"}}
 ```
 
-`kind` is what acted (`integration`), `id` its id; `provider` and `name` are the integration's
+`kind` is what acted (`integration` or `agent`); for an agent, `id` is the effect that caused the write. For an integration, `id` is its id; `provider` and `name` are the integration's
 labels once the server can name it (absent until then), and `removed: true` stands in their place
 for an integration that no longer exists. The version's `action` is the normalized event that
 caused it (such as `payment.succeeded`). A `null` author still means only that an account was
