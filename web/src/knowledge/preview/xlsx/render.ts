@@ -69,6 +69,11 @@ function rowsDrawnWithin(order: number[], start: number, end: number): number {
   return count
 }
 
+function styleSheet(workbook: Workbook): string {
+  const rules = workbook.xfs.map((css, at) => (css ? `.x-xf${at}{${css}}` : ''))
+  return `${FRAME_STYLE}${rules.join('')}`
+}
+
 function colLimit(sheet: Sheet): number {
   let max = -1
   for (const row of sheet.rows) {
@@ -92,7 +97,7 @@ export function renderSheet(
 ): void {
   const doc = into.ownerDocument
   const style = element(doc, 'style')
-  style.textContent = FRAME_STYLE
+  style.textContent = styleSheet(workbook)
   into.append(style)
   if (labels.formulas) {
     const note = element(doc, 'p', labels.formulas)
@@ -127,6 +132,7 @@ export function renderSheet(
   const rowOrder = sheet.rows.map((row) => row.r).sort((a, b) => a - b)
   for (const row of sheet.rows) {
     const tr = doc.createElement('tr')
+    if (row.ht !== undefined) tr.style.height = `${row.ht}pt`
     const th = element(doc, 'th', String(row.r + 1))
     th.setAttribute('scope', 'row')
     tr.append(th)
@@ -135,7 +141,10 @@ export function renderSheet(
       if (covered.has(spanKey(row.r, col))) continue
       const td = doc.createElement('td')
       const cell = cells.get(col)
-      if (cell) td.textContent = formatValue(cell.value, cell.fmt, workbook.formats, workbook.date1904, locale)
+      if (cell) {
+        td.textContent = formatValue(cell.value, cell.fmt, workbook.formats, workbook.date1904, locale)
+        if (cell.xf >= 0 && workbook.xfs[cell.xf]) td.className = `x-xf${cell.xf}`
+      }
       const span = spans.get(spanKey(row.r, col))
       if (span) {
         if (span.cols > 1) td.colSpan = span.cols

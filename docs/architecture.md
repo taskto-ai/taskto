@@ -212,7 +212,12 @@ An Excel workbook (`.xlsx`) uses them too, with a tab per sheet: each sheet is d
 table of the values Excel saved — number, date and percentage formats in the person's language,
 merged cells (clipped to those same limits, so a workbook cannot make the preview enumerate more
 than the window shows) and column widths — and no formula is ever evaluated, so a cell shows what
-it held when the file was last saved (the page says so). At most 50 sheets, and 5000 rows by 200
+it held when the file was last saved (the page says so). Cell styles are kept where they change
+what the table looks like — bold, italic, underline, font size and colour, solid fills, borders
+and alignment, each from the file's own fonts, fills, borders and cell formats, with colours by
+ARGB value, by the legacy indexed palette, or by the workbook's theme part with its tint — and
+every colour is rebuilt into CSS from closed lists, so nothing from the file reaches the frame as
+a URL or a script; row heights are kept too. At most 50 sheets, and 5000 rows by 200
 columns, are drawn; the rest stays in the download, and `.xls` and `.ods` stay download-only.
 
 ## Integrations with outside services

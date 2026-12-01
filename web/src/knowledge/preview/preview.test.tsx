@@ -599,7 +599,9 @@ const SS_OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relatio
 const SS_PKG = 'http://schemas.openxmlformats.org/package/2006/relationships'
 const XLSX = '/api/workspaces/1/spaces/3/docs/budget.xlsx?raw=true'
 
-async function workbookBytes(sheets: { name: string; rows: string }[]): Promise<ArrayBuffer> {
+const DEFAULT_XFS = `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${SS_MAIN}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="4"/></cellXfs></styleSheet>`
+
+async function workbookBytes(sheets: { name: string; rows: string }[], styles = DEFAULT_XFS): Promise<ArrayBuffer> {
   const zip = new JSZip()
   const sheetTags = sheets
     .map((sheet, i) => `<sheet name="${sheet.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
@@ -618,10 +620,7 @@ async function workbookBytes(sheets: { name: string; rows: string }[]): Promise<
     'xl/_rels/workbook.xml.rels',
     `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${SS_PKG}">${relTags}</Relationships>`,
   )
-  zip.file(
-    'xl/styles.xml',
-    `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${SS_MAIN}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="4"/></cellXfs></styleSheet>`,
-  )
+  zip.file('xl/styles.xml', styles)
   for (const [i, sheet] of sheets.entries()) {
     zip.file(
       `xl/worksheets/sheet${i + 1}.xml`,
@@ -683,4 +682,23 @@ test('changing the language redraws the sheet in that language’s formats', asy
   await act(async () => {
     await setPreferences({ user: null })
   })
+})
+
+test('a styled cell keeps its font and fill in the frame', async () => {
+  const bytes = await workbookBytes(
+    [{ name: 'Sales', rows: '<row r="1" ht="24"><c r="A1" s="1"><v>1234.5</v></c></row>' }],
+    `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${SS_MAIN}"><fonts count="1"><font><b/><color rgb="FFFF0000"/></font></fonts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="4" fontId="0" applyFont="1"/></cellXfs></styleSheet>`,
+  )
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(bytes)),
+  )
+  render(<FilePreview src={XLSX} name="budget.xlsx" size={bytes.byteLength} />)
+  await waitFor(() => expect(sheetFrame().contentDocument?.body.textContent).toContain('1,234.50'))
+  const frame = sheetFrame().contentDocument
+  expect(frame?.querySelector('tbody td')?.className).toBe('x-xf1')
+  const sheet = [...(frame?.body.querySelectorAll('style') ?? [])].map((el) => el.textContent).join('')
+  expect(sheet).toContain('font-weight:700')
+  expect(sheet).toContain('color:#FF0000')
+  expect(frame?.querySelector('tbody tr')?.getAttribute('style')).toBe('height: 24pt;')
 })

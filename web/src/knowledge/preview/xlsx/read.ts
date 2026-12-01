@@ -3,11 +3,13 @@ import { ARCHIVE_LIMITS, type ArchiveLimits, ArchiveTooLarge, openArchive } from
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 const PACKAGE_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships'
 const OFFICE_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const THEME_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 
 export const MAX_SHEETS = 50
 export const MAX_ROWS = 5000
 export const MAX_COLS = 200
 export const MAX_MERGES = 10_000
+export const MAX_XFS = 4096
 
 export class WorkbookUnreadable extends Error {
   constructor() {
@@ -25,11 +27,13 @@ export type CellValue =
 export interface Cell {
   col: number
   fmt: number
+  xf: number
   value: CellValue
 }
 
 export interface Row {
   r: number
+  ht?: number
   cells: Cell[]
 }
 
@@ -54,6 +58,7 @@ export interface Workbook {
   cutSheets: boolean
   date1904: boolean
   formats: Map<number, string>
+  xfs: string[]
 }
 
 type Archive = Awaited<ReturnType<typeof openArchive>>
@@ -89,6 +94,7 @@ function resolve(base: string, target: string): string | null {
 interface Rel {
   id: string
   target: string
+  type: string
 }
 
 function relationships(doc: XMLDocument, base: string): Rel[] {
@@ -100,7 +106,7 @@ function relationships(doc: XMLDocument, base: string): Rel[] {
     if (!id || !target) continue
     const path = resolve(base, target)
     if (!path) continue
-    out.push({ id, target: path })
+    out.push({ id, target: path, type: el.getAttribute('Type') ?? '' })
   }
   return out
 }
@@ -162,58 +168,238 @@ async function sharedStrings(zip: Archive): Promise<string[]> {
   return out
 }
 
-async function styleFormats(zip: Archive): Promise<{ formats: Map<number, string>; xfFmt: number[] }> {
+async function styleInfo(
+  zip: Archive,
+  theme: string[],
+): Promise<{ formats: Map<number, string>; xfFmt: number[]; xfs: string[] }> {
   const formats = new Map<number, string>()
   const xfFmt: number[] = []
+  const xfs: string[] = []
   const file = zip.file('xl/styles.xml')
-  if (!file || file.dir) return { formats, xfFmt }
+  if (!file || file.dir) return { formats, xfFmt, xfs }
   const doc = xml(await file.async('string'))
   for (const numFmt of doc.getElementsByTagNameNS(MAIN, 'numFmt')) {
     const id = Number(numFmt.getAttribute('numFmtId'))
     const code = numFmt.getAttribute('formatCode')
     if (Number.isInteger(id) && id >= 0 && code !== null) formats.set(id, code)
   }
+  const fonts: string[] = []
+  for (const fontEl of doc.getElementsByTagNameNS(MAIN, 'font')) {
+    if (fonts.length >= MAX_XFS) break
+    fonts.push(fontCss(fontEl, theme))
+  }
+  const fills: string[] = []
+  for (const fillEl of doc.getElementsByTagNameNS(MAIN, 'fill')) {
+    if (fills.length >= MAX_XFS) break
+    fills.push(fillCss(fillEl, theme))
+  }
+  const borders: string[] = []
+  for (const borderEl of doc.getElementsByTagNameNS(MAIN, 'border')) {
+    if (borders.length >= MAX_XFS) break
+    borders.push(borderCss(borderEl, theme))
+  }
   for (const cellXfs of doc.getElementsByTagNameNS(MAIN, 'cellXfs')) {
     for (const xf of cellXfs.getElementsByTagNameNS(MAIN, 'xf')) {
+      if (xfs.length >= MAX_XFS) break
       const id = Number(xf.getAttribute('numFmtId'))
       xfFmt.push(Number.isInteger(id) && id >= 0 ? id : 0)
+      xfs.push(xfCss(xf, fonts, fills, borders))
     }
   }
-  return { formats, xfFmt }
+  return { formats, xfFmt, xfs }
 }
 
-function cellOf(el: Element, shared: string[], xfFmt: number[]): { fmt: number; value: CellValue } | null {
+const INDEXED_PALETTE =
+  '00000000,FFFFFFFF,FFFF0000,FF00FF00,FF0000FF,FFFFFF00,FFFF00FF,FF00FFFF,FF000000,FFFFFFFF,FFFF0000,FF00FF00,FF0000FF,FFFFFF00,FFFF00FF,FF00FFFF,FF800000,FF008000,FF000080,FF808000,FF800080,FF008080,FFC0C0C0,FF808080,FF9999FF,FF993366,FFFFFFCC,FFCCFFFF,FF660066,FFFF8080,FF0066CC,FFCCCCFF,FF000080,FFFF00FF,FFFFFF00,FF00FFFF,FF800080,FF800000,FF008080,FF0000FF,FF00CCFF,FFCCFFFF,FFCCFFCC,FFFFFF99,FF99CCFF,FFFF99CC,FFCC99FF,FFFFCC99,FF3366FF,FF33CCCC,FF99CC00,FFFFCC00,FFFF9900,FFFF6600,FF666699,FF969696,FF003366,FF339966,FF003300,FF333300,FF993300,FF993366,FF333399,FF333333,FF000000,FFFFFFFF'.split(
+    ',',
+  )
+
+const DEFAULT_THEME = [
+  'FFFFFF',
+  '000000',
+  'E7E6E6',
+  '44546A',
+  '4472C4',
+  'ED7D31',
+  'A5A5A5',
+  'FFC000',
+  '5B9BD5',
+  '70AD47',
+  '0563C1',
+  '954F72',
+]
+
+const THEME_TAGS = [
+  'dk1',
+  'lt1',
+  'dk2',
+  'lt2',
+  'accent1',
+  'accent2',
+  'accent3',
+  'accent4',
+  'accent5',
+  'accent6',
+  'hlink',
+  'folHlink',
+]
+
+function tinted(hex: string, tint: number): string {
+  let out = ''
+  for (const at of [0, 2, 4]) {
+    const value = parseInt(hex.slice(at, at + 2), 16)
+    const shifted = tint < 0 ? value * (1 + tint) : value + (255 - value) * tint
+    out += Math.round(Math.min(255, Math.max(0, shifted)))
+      .toString(16)
+      .padStart(2, '0')
+      .toUpperCase()
+  }
+  return out
+}
+
+function attrNumber(el: Element, name: string): number {
+  const raw = el.getAttribute(name)
+  return raw === null ? Number.NaN : Number(raw)
+}
+
+function colorValue(el: Element | undefined, theme: string[]): string | null {
+  if (!el) return null
+  const rgb = el.getAttribute('rgb')
+  if (rgb !== null && /^[0-9A-Fa-f]{8}$/.test(rgb)) return `#${rgb.slice(2)}`
+  const indexed = attrNumber(el, 'indexed')
+  const legacy = Number.isInteger(indexed) && indexed >= 0 ? INDEXED_PALETTE[indexed] : undefined
+  if (legacy !== undefined) return `#${legacy.slice(2)}`
+  const themeAt = attrNumber(el, 'theme')
+  if (Number.isInteger(themeAt) && themeAt >= 0 && themeAt < theme.length) {
+    const tint = attrNumber(el, 'tint')
+    const hex = theme[themeAt]
+    return `#${Number.isFinite(tint) && tint > -1 && tint < 1 ? tinted(hex, tint) : hex}`
+  }
+  return null
+}
+
+async function themeColors(zip: Archive, rels: Rel[]): Promise<string[]> {
+  const rel = rels.find((r) => r.type === `${OFFICE_RELS}/theme`)
+  if (!rel) return [...DEFAULT_THEME]
+  let doc: XMLDocument
+  try {
+    doc = xml(await textPart(zip, rel.target))
+  } catch {
+    return [...DEFAULT_THEME]
+  }
+  const schemeEl = doc.getElementsByTagNameNS(THEME_NS, 'clrScheme')[0]
+  if (!schemeEl) return [...DEFAULT_THEME]
+  const scheme: string[] = []
+  for (const tag of THEME_TAGS) {
+    const holder = schemeEl.getElementsByTagNameNS(THEME_NS, tag)[0]
+    const srgb = holder?.getElementsByTagNameNS(THEME_NS, 'srgbClr')[0]?.getAttribute('val')
+    const sys = holder?.getElementsByTagNameNS(THEME_NS, 'sysClr')[0]?.getAttribute('lastClr')
+    scheme.push(
+      /^[0-9A-Fa-f]{6}$/.test(srgb ?? '')
+        ? (srgb as string)
+        : /^[0-9A-Fa-f]{6}$/.test(sys ?? '')
+          ? (sys as string)
+          : '000000',
+    )
+  }
+  return [scheme[1], scheme[0], scheme[3], scheme[2], ...scheme.slice(4)]
+}
+
+function flagOn(el: Element, name: string): boolean {
+  const child = el.getElementsByTagNameNS(MAIN, name)[0]
+  return child !== undefined && child.getAttribute('val') !== '0'
+}
+
+function fontCss(fontEl: Element, theme: string[]): string {
+  const css: string[] = []
+  if (flagOn(fontEl, 'b')) css.push('font-weight:700')
+  if (flagOn(fontEl, 'i')) css.push('font-style:italic')
+  if (flagOn(fontEl, 'u')) css.push('text-decoration:underline')
+  const sz = Number(fontEl.getElementsByTagNameNS(MAIN, 'sz')[0]?.getAttribute('val'))
+  if (sz > 0 && sz <= 400) css.push(`font-size:${sz}pt`)
+  const color = colorValue(fontEl.getElementsByTagNameNS(MAIN, 'color')[0], theme)
+  if (color) css.push(`color:${color}`)
+  return css.join(';')
+}
+
+function fillCss(fillEl: Element, theme: string[]): string {
+  const pattern = fillEl.getElementsByTagNameNS(MAIN, 'patternFill')[0]
+  if (pattern?.getAttribute('patternType') !== 'solid') return ''
+  const color = colorValue(pattern.getElementsByTagNameNS(MAIN, 'fgColor')[0], theme)
+  return color ? `background:${color}` : ''
+}
+
+function borderSide(sideEl: Element | undefined, theme: string[]): string {
+  if (!sideEl) return ''
+  const style = sideEl.getAttribute('style')
+  if (!style || style === 'none') return ''
+  const width = { thin: '1px', medium: '2px', thick: '3px', double: '3px' }[style] ?? '1px'
+  const kind = { dotted: 'dotted', dashed: 'dashed', double: 'double' }[style] ?? 'solid'
+  const color = colorValue(sideEl.getElementsByTagNameNS(MAIN, 'color')[0], theme)
+  return `${width} ${kind} ${color ?? '#000'}`
+}
+
+function borderCss(borderEl: Element, theme: string[]): string {
+  const css: string[] = []
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const line = borderSide(borderEl.getElementsByTagNameNS(MAIN, side)[0], theme)
+    if (line) css.push(`border-${side}:${line}`)
+  }
+  return css.join(';')
+}
+
+function xfCss(el: Element, fonts: string[], fills: string[], borders: string[]): string {
+  const css: string[] = []
+  const font = fonts[Number(el.getAttribute('fontId'))]
+  if (font) css.push(font)
+  const fill = fills[Number(el.getAttribute('fillId'))]
+  if (fill) css.push(fill)
+  const border = borders[Number(el.getAttribute('borderId'))]
+  if (border) css.push(border)
+  const align = el.getElementsByTagNameNS(MAIN, 'alignment')[0]
+  if (align) {
+    const h = align.getAttribute('horizontal') ?? ''
+    if (h === 'left' || h === 'center' || h === 'right' || h === 'justify') css.push(`text-align:${h}`)
+    const v = align.getAttribute('vertical') ?? ''
+    if (v === 'top' || v === 'bottom') css.push(`vertical-align:${v}`)
+    else if (v === 'center') css.push('vertical-align:middle')
+  }
+  return css.join(';')
+}
+
+function cellOf(el: Element, shared: string[], xfFmt: number[]): { fmt: number; xf: number; value: CellValue } | null {
   const type = el.getAttribute('t') ?? 'n'
   const style = Number(el.getAttribute('s') ?? '0')
-  const fmt = Number.isInteger(style) && style >= 0 && style < xfFmt.length ? xfFmt[style] : 0
+  const xf = Number.isInteger(style) && style >= 0 && style < xfFmt.length ? style : -1
+  const fmt = xf >= 0 ? xfFmt[xf] : 0
   if (type === 'inlineStr') {
     const text = joinedText(el, 't')
     if (!text) return null
-    return { fmt, value: { kind: 'text', text } }
+    return { fmt, xf, value: { kind: 'text', text } }
   }
   const raw = firstText(el, 'v')
   if (type === 'b') {
     if (raw !== '1' && raw !== '0') return null
-    return { fmt, value: { kind: 'boolean', value: raw === '1' } }
+    return { fmt, xf, value: { kind: 'boolean', value: raw === '1' } }
   }
   if (type === 'e') {
     if (!raw) return null
-    return { fmt, value: { kind: 'error', text: raw } }
+    return { fmt, xf, value: { kind: 'error', text: raw } }
   }
   if (type === 'str') {
     if (!raw) return null
-    return { fmt, value: { kind: 'text', text: raw } }
+    return { fmt, xf, value: { kind: 'text', text: raw } }
   }
   if (type === 's') {
     const index = Number(raw)
     const text = Number.isInteger(index) && index >= 0 && index < shared.length ? shared[index] : ''
     if (!text) return null
-    return { fmt, value: { kind: 'text', text } }
+    return { fmt, xf, value: { kind: 'text', text } }
   }
   if (raw === '') return null
   const value = Number(raw)
   if (!Number.isFinite(value)) return null
-  return { fmt, value: { kind: 'number', value } }
+  return { fmt, xf, value: { kind: 'number', value } }
 }
 
 async function readSheet(zip: Archive, path: string, name: string, shared: string[], xfFmt: number[]): Promise<Sheet> {
@@ -250,9 +436,12 @@ async function readSheet(zip: Archive, path: string, name: string, shared: strin
           continue
         }
         const cell = cellOf(cellEl, shared, xfFmt)
-        if (cell) cells.push({ col, fmt: cell.fmt, value: cell.value })
+        if (cell) cells.push({ col, fmt: cell.fmt, xf: cell.xf, value: cell.value })
       }
-      if (cells.length > 0) rows.push({ r: row, cells })
+      if (cells.length > 0) {
+        const ht = Number(rowEl.getAttribute('ht'))
+        rows.push({ r: row, ht: Number.isFinite(ht) && ht > 0 && ht <= 409.5 ? ht : undefined, cells })
+      }
     }
   }
   for (const mergeEl of doc.getElementsByTagNameNS(MAIN, 'mergeCell')) {
@@ -298,9 +487,11 @@ export async function readWorkbook(bytes: ArrayBuffer, limits: ArchiveLimits = A
     const flag = workbookPr.getAttribute('date1904')
     date1904 = flag === '1' || flag === 'true'
   }
-  const { formats, xfFmt } = await styleFormats(zip)
+  const wbRels = relationships(rels, 'xl/workbook.xml')
+  const theme = await themeColors(zip, wbRels)
+  const { formats, xfFmt, xfs } = await styleInfo(zip, theme)
   const shared = await sharedStrings(zip)
-  const byId = new Map(relationships(rels, 'xl/workbook.xml').map((rel) => [rel.id, rel]))
+  const byId = new Map(wbRels.map((rel) => [rel.id, rel]))
   const sheets: Sheet[] = []
   let cutSheets = false
   for (const sheetEl of workbook.getElementsByTagNameNS(MAIN, 'sheet')) {
@@ -316,5 +507,5 @@ export async function readWorkbook(bytes: ArrayBuffer, limits: ArchiveLimits = A
     sheets.push(await readSheet(zip, rel.target, name, shared, xfFmt))
   }
   if (sheets.length === 0) throw new WorkbookUnreadable()
-  return { sheets, cutSheets, date1904, formats }
+  return { sheets, cutSheets, date1904, formats, xfs }
 }
