@@ -121,7 +121,8 @@
         "update_card": "Move a card",
         "create_document": "Create a document",
         "open_route": "Open a place",
-        "create_payment_link": "Create a payment link"
+        "create_payment_link": "Create a payment link",
+        "run_agent": "Start an agent turn"
       },
       "status": {
         "pending": "Waiting",
@@ -364,6 +365,7 @@
           "createDocument": "Creates a document at {path} in {space}",
           "createPaymentLink": "Asks the “{slot}” integration for a link to pay {amount} in {currency}, and puts the link in {url} and its id in {id}",
           "createPaymentLinkField": "Asks the “{slot}” integration for a link to pay {amount} in the currency of {currencyField}, and puts the link in {url} and its id in {id}",
+          "runAgent": "Sends this record’s fields to the agent as the person who acted, only if they allowed it, and starts a conversation they own",
           "openBoard": "Offers a link to {board}",
           "openCard": "Offers a link to the card this record made",
           "openDocument": "Offers a link to the document {path} in {space}"
@@ -1464,6 +1466,9 @@
     "app_effect_app_offline": "The app is offline or its space is archived.",
     "app_effect_record_gone": "The record this came from was deleted. Restore it and retry.",
     "app_effect_gave_up": "It kept failing for a reason that may pass: retry it.",
+    "app_agent_no_consent": "Nothing was sent to a model: you haven’t allowed this app’s agent turns, or the model you chose isn’t available to you now. Allow them again, then retry.",
+    "app_agent_daily_limit": "Agent turns are limited to {per_day} a day and {at_once} at a time. This one waits for its turn.",
+    "app_agent_unavailable": "The agent isn’t available right now. This will run when it is back.",
     "app_agent_model_cli": "Choose a model from a provider account: a CLI login can’t run turns without someone to answer its prompts.",
     "app_effect_space_changed": "The app was moved to another space after this payment was started, so it was never approved there. Start the payment again.",
     "integration_unavailable": "This app’s payments integration can’t be used right now: an admin may have revoked it, switched it off or taken this space away. Ask an admin, then retry.",

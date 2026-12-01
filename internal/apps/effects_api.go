@@ -113,7 +113,7 @@ func (s *Service) view(e effectRow, caller Actor, canRead func(int64) bool, live
 			}
 		}
 	}
-	if e.state == StateDone && e.result.Valid {
+	if e.state == StateDone && e.result.Valid && (e.kind != EffectRunAgent || e.userID == caller.UserID) {
 		var res map[string]any
 		if err := json.Unmarshal([]byte(e.result.String), &res); err != nil {
 			return EffectView{}, err

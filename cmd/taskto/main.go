@@ -316,6 +316,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	appSvc.SetAgentTurns(appTurns{conversations: convs})
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})

@@ -101,7 +101,7 @@ func TestAnAppWithAScheduleIsSavedByTheAppTools(t *testing.T) {
 	created := w.ok(w.aliceConv, "create_app", map[string]any{"space_id": w.alicePrivate, "name": "Lunches", "definition": scheduled(t)})
 	draft, _ := created["draft"].(map[string]any)
 	got, _ := draft["schedules"].(map[string]any)["weekday_lunch"].(map[string]any)
-	if got["action"] != "add_expense" || got["calendar"].(map[string]any)["at"] != "09:00" || id(draft["definition_version"]) != 4 {
+	if got["action"] != "add_expense" || got["calendar"].(map[string]any)["at"] != "09:00" || id(draft["definition_version"]) != apps.DefinitionVersion {
 		t.Fatalf("create_app = %v", created)
 	}
 	var requires []string
