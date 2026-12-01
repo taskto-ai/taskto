@@ -60,8 +60,7 @@ function LaunchedAppInner({
   }
   const t = useT()
   const data = info.data
-  const needsAgent = data?.live?.requires.includes('effect.run_agent') ?? false
-  const consent = useAgentConsent(base, workspace, needsAgent)
+  const consent = useAgentConsent(base, workspace, !!data?.live && !data.archived_at)
   const restore = async () => {
     if (!data) return
     try {
@@ -116,7 +115,7 @@ function LaunchedAppInner({
                   onToggle={() => (recordsOpen ? closeRecords(false) : setRecordsOpen(true))}
                 />
               )}
-              {running && needsAgent && consent.consent?.granted && (
+              {running && consent.consent?.granted && (
                 <Button variant="ghost" disabled={consent.busy} onClick={consent.revoke}>
                   {t('apps.agentConsent.revoke')}
                 </Button>
@@ -183,11 +182,7 @@ function LaunchedAppInner({
             app={data}
             reloadKey={restored}
             screen={screen}
-            beforeAction={(name) =>
-              data.live?.definition?.actions[name]?.effects?.some((effect) => effect.kind === 'run_agent')
-                ? consent.ask()
-                : Promise.resolve(true)
-            }
+            onAgentConsentRequired={() => consent.ask(false, true)}
             onAction={() => setActions((n) => n + 1)}
           />
           <AppEffects
@@ -195,7 +190,7 @@ function LaunchedAppInner({
             base={base}
             writable={writable}
             reloadKey={actions}
-            allowAgentRetry={() => consent.ask(true)}
+            allowAgentRetry={(force) => consent.ask(true, force)}
           />
           <AppSchedules base={base} canChange={writable && data.access.publish} />
           <AppRecords

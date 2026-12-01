@@ -25,7 +25,7 @@ export function AppEffects({
   base: string
   writable: boolean
   reloadKey?: number
-  allowAgentRetry?: () => Promise<boolean>
+  allowAgentRetry?: (force: boolean) => Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
   const [failedOnly, setFailedOnly] = useState(false)
@@ -124,7 +124,11 @@ export function AppEffects({
             onRetry={
               writable
                 ? async (e) => {
-                    if (e.error?.code === 'app_agent_no_consent' && allowAgentRetry && !(await allowAgentRetry()))
+                    if (
+                      e.kind === 'run_agent' &&
+                      allowAgentRetry &&
+                      !(await allowAgentRetry(e.error?.code === 'app_agent_no_consent'))
+                    )
                       return null
                     return retry(base, e)
                   }

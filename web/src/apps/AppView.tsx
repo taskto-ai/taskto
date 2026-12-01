@@ -30,7 +30,7 @@ export function AppView({
   reloadKey = 0,
   onAction,
   frame = 'panel',
-  beforeAction,
+  onAgentConsentRequired,
 }: {
   surfaceId: string
   label: string
@@ -39,12 +39,12 @@ export function AppView({
   reloadKey?: number
   onAction?: () => void
   frame?: 'panel' | 'bare'
-  beforeAction?: (name: string) => Promise<boolean>
+  onAgentConsentRequired?: () => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
   const [simulated, setSimulated] = useState<AppEffect[] | null>(null)
-  const beforeActionRef = useRef(beforeAction)
-  beforeActionRef.current = beforeAction
+  const onAgentConsentRequiredRef = useRef(onAgentConsentRequired)
+  onAgentConsentRequiredRef.current = onAgentConsentRequired
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
   const [surface, setSurface] = useState<SurfaceModel<ReactCatalogComponent> | null>(null)
@@ -100,7 +100,6 @@ export function AppView({
         captures.current.once(action, async () => {
           const s = steps()
           try {
-            if (beforeActionRef.current && !(await beforeActionRef.current(action.name))) return
             if (!live || !s.ok()) return
             const prepared = await captures.current.apply(action)
             if (!s.ok()) return
@@ -110,7 +109,14 @@ export function AppView({
             }
             const pressed = withRevision({ ...action, context: prepared.context ?? action.context })
             const at = ask()
-            const answer = await transportRef.current.act(pressed)
+            const transport = transportRef.current
+            const answer = await transport.act(pressed).catch(async (e: unknown) => {
+              const allow = onAgentConsentRequiredRef.current
+              if (!(e instanceof ApiError) || e.code !== 'app_agent_no_consent' || !allow) throw e
+              if (!live || !s.ok() || !(await allow()) || !live || !s.ok()) return null
+              return transport.act(pressed)
+            })
+            if (answer === null) return
             if (!s.ok()) return
             apply(answer, at)
             setError(null)

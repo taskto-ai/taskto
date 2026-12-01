@@ -4284,6 +4284,11 @@ name the app and the integration, never the slot's name or any record.
 
 ### Agent consent of an app
 
+A live action can send `"require_agent_consent": true` to ask for consent before
+committing a record change that queues an applicable agent effect. If the person has
+no grant, the server returns `422 app_agent_no_consent` and rolls back the action.
+An action whose agent effect condition is false can still save the record.
+
 An app's agent turns (the `run_agent` effect of a later release) run with nobody to answer a
 prompt, so they start only for a person who said yes, for that app, and chose the model. The
 consent is one row per app and person: nobody reads or changes another person's, and a copy of an

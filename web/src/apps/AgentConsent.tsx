@@ -44,10 +44,7 @@ export function useAgentConsent(base: string, workspace: number, enabled: boolea
           if (live && at === version.current) setConsent(value)
           return live && at === version.current ? value : null
         },
-        (e: unknown) => {
-          if (live) setError(errorText(e))
-          return null
-        },
+        () => null,
       )
     return () => {
       live = false
@@ -57,12 +54,26 @@ export function useAgentConsent(base: string, workspace: number, enabled: boolea
       current.current = null
     }
   }, [base, enabled])
-  const ask = async (retry = false): Promise<boolean> => {
+  const ask = async (retry = false, force = false): Promise<boolean> => {
     const same = sameSession()
-    const loaded = loading.current ? await loading.current : consent
-    if (!same() || !alive.current) return false
-    if (!retry && (loaded?.granted || consent?.granted)) return true
-    if (current.current) return false
+    if (mutation.current || current.current) return false
+    let loaded = consent
+    try {
+      if (!force) {
+        loaded = retry
+          ? await api<AppAgentConsent>(`${base}/agent-consent`)
+          : loading.current
+            ? await loading.current
+            : consent
+      }
+    } catch (e) {
+      if (same() && alive.current) setError(errorText(e))
+      return false
+    }
+    if (!same() || !alive.current || mutation.current || current.current) return false
+    if (retry && !force) setConsent(loaded)
+    if (!force && loaded?.granted) return true
+    setError(null)
     return new Promise((resolve) => {
       const request = { resolve, retry }
       current.current = request
@@ -202,6 +213,7 @@ function ConsentDialog({
     >
       <p>{t('apps.agentConsent.noTools')}</p>
       <p>{t('apps.agentConsent.limit')}</p>
+      {retry && <p>{t('apps.agentConsent.retryGrant')}</p>}
       <Field label={t('apps.agentConsent.model')}>
         <Select value={model} onChange={(e) => setModel(e.target.value)} disabled={busy || !model}>
           {!model && <option value="">{t('apps.agentConsent.noModels')}</option>}

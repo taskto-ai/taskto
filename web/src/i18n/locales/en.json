@@ -22,6 +22,7 @@
       "noModels": "No models available",
       "allow": "Allow",
       "allowRetry": "Allow and retry",
+      "retryGrant": "This grants permission for future actions in this app, even if this retry fails.",
       "revoke": "Stop letting this app ask the agent",
       "revoked": "This app can no longer ask the agent."
     },

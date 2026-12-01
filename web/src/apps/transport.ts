@@ -41,7 +41,7 @@ export function previewTransport(base: string): AppTransport {
 export function httpTransport(
   base: string,
   release?: number | 'draft',
-  opts: { screen?: string; widget?: string } = {},
+  opts: { screen?: string; widget?: string; requireAgentConsent?: boolean } = {},
 ): AppTransport {
   const query = (params: Record<string, string | number | undefined>) => {
     const q = new URLSearchParams()
@@ -55,7 +55,12 @@ export function httpTransport(
     withOperation(scope, action, (operation) =>
       api<unknown[]>(path, {
         method: 'POST',
-        body: release === undefined ? { ...action, operation } : { ...action, release, operation },
+        body: {
+          ...action,
+          operation,
+          ...(release === undefined ? {} : { release }),
+          ...(opts.requireAgentConsent ? { require_agent_consent: true } : {}),
+        },
       }),
     )
   if (opts.widget !== undefined) {

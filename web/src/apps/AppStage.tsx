@@ -14,7 +14,7 @@ export function AppStage({
   screen,
   onAction,
   builder,
-  beforeAction,
+  onAgentConsentRequired,
 }: {
   base: string
   app: App
@@ -22,7 +22,7 @@ export function AppStage({
   screen?: string
   onAction?: () => void
   builder?: boolean
-  beforeAction?: (name: string) => Promise<boolean>
+  onAgentConsentRequired?: () => Promise<boolean>
 }) {
   const t = useT()
   const [wantsDraft, setWantsDraft] = useState(builder ?? false)
@@ -33,7 +33,11 @@ export function AppStage({
   const draft = !!app.draft && reviewer && unpublished && (wantsDraft || !live)
   const liveNumber = live?.number
   const version = app.version
-  const liveTransport = useMemo(() => httpTransport(base, liveNumber, { screen }), [base, liveNumber, screen])
+  const requireAgentConsent = onAgentConsentRequired !== undefined
+  const liveTransport = useMemo(
+    () => httpTransport(base, liveNumber, { screen, requireAgentConsent }),
+    [base, liveNumber, screen, requireAgentConsent],
+  )
 
   if (!live && !draft) {
     return <p className="apps-note">{t('apps.stage.notPublished')}</p>
@@ -71,7 +75,7 @@ export function AppStage({
             release={live}
             reloadKey={reloadKey}
             onAction={onAction}
-            beforeAction={beforeAction}
+            onAgentConsentRequired={onAgentConsentRequired}
             transport={liveTransport}
           />
         </div>

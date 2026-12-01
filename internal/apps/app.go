@@ -567,16 +567,17 @@ type Row struct {
 }
 
 type ClientAction struct {
-	Name              string         `json:"name"`
-	SurfaceID         string         `json:"surfaceId"`
-	SourceComponentID string         `json:"sourceComponentId"`
-	Timestamp         string         `json:"timestamp"`
-	Context           map[string]any `json:"context"`
-	Release           *int64         `json:"release,omitempty"`
-	ExpectedRevision  *int64         `json:"expectedRevision,omitempty"`
-	Operation         string         `json:"operation,omitempty"`
-	Exact             bool           `json:"-"`
-	occurrence        string
+	Name                string         `json:"name"`
+	SurfaceID           string         `json:"surfaceId"`
+	SourceComponentID   string         `json:"sourceComponentId"`
+	Timestamp           string         `json:"timestamp"`
+	Context             map[string]any `json:"context"`
+	Release             *int64         `json:"release,omitempty"`
+	ExpectedRevision    *int64         `json:"expectedRevision,omitempty"`
+	Operation           string         `json:"operation,omitempty"`
+	RequireAgentConsent bool           `json:"require_agent_consent,omitempty"`
+	Exact               bool           `json:"-"`
+	occurrence          string
 }
 
 type Message map[string]any
