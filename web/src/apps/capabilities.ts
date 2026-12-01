@@ -64,6 +64,7 @@ export const catalogCapabilities: ReadonlySet<string> = new Set([
   'field.signature',
   'field.barcode',
   'summary.month_of',
+  'summary.day_of',
   'data.series',
   'data.labels',
   'show.item',

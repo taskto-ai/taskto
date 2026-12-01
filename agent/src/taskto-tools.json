@@ -1566,6 +1566,14 @@
                     "type": "string",
                     "description": "the number field a sum adds"
                   },
+                  "day_of": {
+                    "type": "string",
+                    "description": "date field: only rows dated today (UTC); cannot be combined with month_of"
+                  },
+                  "month_of": {
+                    "type": "string",
+                    "description": "date field: only rows dated in the current UTC month"
+                  },
                   "where": {
                     "type": "object",
                     "description": "count or sum only the rows this rule holds of (the same rule as required_when)"
@@ -2197,6 +2205,14 @@
                   "field": {
                     "type": "string",
                     "description": "the number field a sum adds"
+                  },
+                  "day_of": {
+                    "type": "string",
+                    "description": "date field: only rows dated today (UTC); cannot be combined with month_of"
+                  },
+                  "month_of": {
+                    "type": "string",
+                    "description": "date field: only rows dated in the current UTC month"
                   },
                   "where": {
                     "type": "object",

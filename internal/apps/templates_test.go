@@ -1226,3 +1226,40 @@ func TestRemindersAreEachPersonsOwn(t *testing.T) {
 		t.Fatalf("bob sees alice's reminders: %v", got)
 	}
 }
+
+func TestADayOfSummaryCountsTodayOnly(t *testing.T) {
+	was := currentDay
+	currentDay = func() string { return "2026-11-23" }
+	t.Cleanup(func() { currentDay = was })
+	c := Collection{Fields: []Field{{Name: "day", Type: TypeDate}, {Name: "amount", Type: TypeNumber}}}
+	rows := []Row{{Data: map[string]any{"day": "2026-11-23", "amount": 3.0}}, {Data: map[string]any{"day": "2026-11-22", "amount": 4.0}}, {Data: map[string]any{"day": "bad", "amount": 5.0}}}
+	if got := summarize(Summary{Kind: "count", DayOf: "day"}, c, rows); got != "1" {
+		t.Fatalf("count = %s", got)
+	}
+	if got := summarize(Summary{Kind: "sum", Field: "amount", DayOf: "day"}, c, rows); got != "3.00" {
+		t.Fatalf("sum = %s", got)
+	}
+	d := example(t)
+	d.Summaries = map[string]Summary{"today": {Kind: "count", DayOf: "spent_on"}}
+	if _, err := d.Check(); err == nil {
+		t.Fatal("nonexistent date field accepted")
+	}
+	d.Summaries = map[string]Summary{"today": {Kind: "count", DayOf: "description"}}
+	if _, err := d.Check(); err == nil {
+		t.Fatal("text field accepted")
+	}
+}
+
+func TestDayOfAndMonthOfTogetherAreRefused(t *testing.T) {
+	d := example(t)
+	d.Collection.Fields = append(d.Collection.Fields, Field{Name: "day", Type: TypeDate})
+	d.Summaries = map[string]Summary{"today": {Kind: "count", DayOf: "day", MonthOf: "day"}}
+	if _, err := d.Check(); err == nil {
+		t.Fatal("both filters accepted")
+	}
+	d.Summaries = map[string]Summary{"today": {Kind: "count", DayOf: "day"}}
+	got, err := d.Check()
+	if err != nil || !slices.Contains(got.Requires, SummaryDayCapability) || !slices.Contains(Capabilities(), SummaryDayCapability) {
+		t.Fatalf("requires = %v, error = %v", got.Requires, err)
+	}
+}
