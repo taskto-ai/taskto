@@ -52,10 +52,12 @@ function shownParams(
   params: NotificationItem['params'],
   calendarDate: (ymd: string) => string,
   untitled: string,
+  formerMember: string,
 ): NotificationItem['params'] {
   if (!params) return params
   const shown = { ...params }
   if (shown.due) shown.due = calendarDate(shown.due)
+  if (shown.by === '') shown.by = formerMember
   if (shown.title === '') shown.title = untitled
   return shown
 }
@@ -156,7 +158,12 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
                     {!item.read && <VisuallyHidden>{`${t('notifications.unread')} `}</VisuallyHidden>}
                     {t(
                       `notifications.kind.${item.kind}`,
-                      shownParams(item.params, f.calendarDate, t('conversations.untitledShort')),
+                      shownParams(
+                        item.params,
+                        f.calendarDate,
+                        t('conversations.untitledShort'),
+                        t('conversations.formerMember'),
+                      ),
                     )}
                   </span>
                 }

@@ -3655,7 +3655,8 @@
       "send": "Send message",
       "discard": "Discard",
       "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
-    }
+    },
+    "formerMember": "a former member"
   },
   "browser": {
     "yours": "Your browser",
@@ -4039,7 +4040,8 @@
       "app_schedule_failed": "A scheduled run in {app} didn't happen and needs your attention",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "conversation_shared": "{owner} shared a conversation with you: {title}",
-      "changed": "Something changed. Open it to see what you can still see."
+      "changed": "Something changed. Open it to see what you can still see.",
+      "conversation_mention": "{by} mentioned you in a conversation: {title}"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -4052,7 +4054,8 @@
       "app_schedule_failed": "A scheduled app action needs your attention",
       "integration_event": "A payment needs an admin",
       "conversation_shared": "A conversation was shared with you",
-      "changed": "Something changed"
+      "changed": "Something changed",
+      "conversation_mention": "You were mentioned in a conversation"
     },
     "settings": {
       "inbox": "Notifications always appear in your inbox, whether or not this browser can show push notifications.",
@@ -4087,7 +4090,8 @@
         "card_overdue": "A card of yours is overdue",
         "app_effect_failed": "An app action needs your attention",
         "app_reminder": "A reminder from one of your apps",
-        "app_schedule_failed": "A scheduled app action needs your attention"
+        "app_schedule_failed": "A scheduled app action needs your attention",
+        "conversation_mention": "You were mentioned in a conversation"
       },
       "emailOff": "Don't email me",
       "emailInstant": "Email me soon after",

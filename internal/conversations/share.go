@@ -33,13 +33,16 @@ var (
 	errNotShared          = errors.New("not shared with that person")
 )
 
-func (s *Service) Readable(ctx context.Context, workspace, user, id int64) (title, owner string, ok bool, err error) {
+func (s *Service) Readable(ctx context.Context, workspace, user, id, runtimeID int64) (title, owner string, ok bool, err error) {
 	c, err := s.reach(ctx, workspace, user, id)
 	if errors.Is(err, errNotFound) {
 		return "", "", false, nil
 	}
 	if err != nil {
 		return "", "", false, err
+	}
+	if runtimeID != 0 && c.agentID != runtimeID {
+		return "", "", false, nil
 	}
 	return c.Title, c.Owner.Name, true, nil
 }

@@ -116,6 +116,15 @@
         "Se você não esperava por isto, ignore esta mensagem: nada acontece até que alguém aceite."
       ],
       "action": "Aceitar o convite"
+    },
+    "notification_conversation_mention": {
+      "subject": "Você foi mencionado em uma conversa",
+      "title": "Você foi mencionado em uma conversa",
+      "paragraphs": [
+        "Abra o taskto.ai para vê-lo.",
+        "Você recebe este e-mail porque o ativou em Configurações, Notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
     }
   }
 }
