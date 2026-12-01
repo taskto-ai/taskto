@@ -218,6 +218,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_migration_invalid` | 400 | An acknowledgement that is malformed: an unknown `change`, a field that is no name, or one twice. |
 | `app_effect_target` | 400 | An effect of the definition targets space `space_id` (or a board of it) that the person saving, publishing or rolling back the app can't use (write, for an effect that makes or moves something; read, for a route), or that is in another workspace than the app's, whatever they may do there. |
 | `app_effect_target_unset` | 400 | The draft has an effect with no board chosen yet (a template's, or a copy's whose boards its copier can't write): choose one (`POST …/effect-board`) before publishing; `action` names the first. |
+| `app_gallery_not_found` | 404 | No gallery app has that id. |
 | `app_template_not_found` | 404 | No app template has that id. |
 | `app_template_board` | 400 | The template needs a board and none was given, or takes none and one was. |
 | `app_operation_invalid` | 422 | An action's `operation` isn't 8 to 64 letters, digits, `-` or `_`. |

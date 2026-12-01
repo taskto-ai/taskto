@@ -1456,6 +1456,7 @@
     "app_roles_lockout": "Você não pode remover o seu próprio direito de gerenciar os papéis deste app.",
     "app_effect_target": "Um efeito deste app aponta para um espaço ou quadro em que você não pode escrever: escolha um em que possa.",
     "app_effect_target_unset": "Os cartões deste app ainda não têm um quadro escolhido: escolha um em que você possa escrever antes de publicar.",
+    "app_gallery_not_found": "Esse aplicativo da galeria não existe.",
     "app_template_not_found": "Esse modelo não existe.",
     "app_template_board": "Escolha um quadro em que você possa escrever para os cartões deste modelo (um modelo sem cartões não usa nenhum).",
     "app_operation_invalid": "A chave da operação deve ter de 8 a 64 letras, dígitos, - ou _.",
