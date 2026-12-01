@@ -75,8 +75,14 @@ export function ConversationView({
       },
     )
   }, [base])
-  const members = useLoad(() => api<ConversationMembers>(`${base}/members`).then((r) => r.members ?? []), [base])
-  const people = [...(meta.data?.owner ? [meta.data.owner] : []), ...(members.data ?? []).map((m) => m.user)]
+  const members = useLoad(
+    () => api<ConversationMembers>(`${base}/members`).then((r) => ({ base, members: r.members ?? [] })),
+    [base],
+  )
+  const people = [
+    ...(meta.data?.id === id ? [meta.data.owner] : []),
+    ...(members.data?.base === base ? members.data.members.map((m) => m.user) : []),
+  ]
   const { view, status } = useConversationStream(`${base}/events`, streams)
   const unreadable = (refused && !meta.data) || status === 'gone'
   const reloadMeta = meta.reload
