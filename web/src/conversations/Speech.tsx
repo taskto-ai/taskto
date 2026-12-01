@@ -1,4 +1,13 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { apiBytesResponse, errorText, speechPath } from '../api'
 import { browserLocale, useT } from '../i18n'
 import { onSessionChange, sameSession } from '../session'
@@ -53,13 +62,10 @@ export function SpeechProvider({
       stop()
     }
   }, [stop])
-  useEffect(() => {
-    if (current.current && (current.current.workspace !== workspace || current.current.conversation !== conversation))
-      stop()
-  }, [workspace, conversation, stop])
-  useEffect(() => {
-    if (!enabled) stop()
-  }, [enabled, stop])
+  useLayoutEffect(() => {
+    const job = current.current
+    if (job && (!enabled || job.workspace !== workspace || job.conversation !== conversation)) stop()
+  }, [workspace, conversation, enabled, stop])
   const toggle = (key: string) => {
     const was = active === key
     stop()
@@ -82,20 +88,27 @@ export function SpeechProvider({
           const response = await apiBytesResponse(`${speechPath(workspace)}/synthesis`, {
             method: 'POST',
             signal: job.controller.signal,
+            ...(offset === 0 ? { headers: { 'X-Speech-Parts': '1' } } : {}),
             body: {
               conversation,
               entry: Number(match[1]),
               index: Number(match[2]),
               language,
-              offset,
-              digest,
+              ...(offset === 0 ? {} : { offset, digest }),
             },
           })
           const bytes = await response.arrayBuffer()
           if (current.current !== job || !same()) return
-          digest = response.headers.get('X-Speech-Digest') ?? ''
-          const next = Number(response.headers.get('X-Speech-Next'))
-          if (!digest || !Number.isSafeInteger(next) || (next !== 0 && next <= offset)) throw new Error('audio')
+          const nextHeader = response.headers.get('X-Speech-Next')
+          const partDigest = response.headers.get('X-Speech-Digest')
+          const next = Number(nextHeader)
+          const legacy = offset === 0 && nextHeader === null && partDigest === null
+          if (
+            !legacy &&
+            (!partDigest || nextHeader === null || !Number.isSafeInteger(next) || (next !== 0 && next <= offset))
+          )
+            throw new Error('audio')
+          digest = partDigest ?? ''
           job.url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }))
           job.audio = new Audio(job.url)
           await new Promise<void>((resolve, reject) => {

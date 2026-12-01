@@ -193,6 +193,10 @@ type client struct {
 }
 
 func (c *client) do(method, target string, body any) *httptest.ResponseRecorder {
+	return c.doWithHeaders(method, target, body, nil)
+}
+
+func (c *client) doWithHeaders(method, target string, body any, headers http.Header) *httptest.ResponseRecorder {
 	c.e.t.Helper()
 	var r *http.Request
 	if body == nil {
@@ -204,6 +208,9 @@ func (c *client) do(method, target string, body any) *httptest.ResponseRecorder 
 		}
 		r = httptest.NewRequest(method, target, bytes.NewReader(raw))
 		r.Header.Set("Content-Type", "application/json")
+	}
+	for name, values := range headers {
+		r.Header[name] = values
 	}
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	if c.cookie != nil {
@@ -862,8 +869,9 @@ func TestReplyPartsAreBoundedAndBoundToTheReply(t *testing.T) {
 	original := strings.Repeat("é", 3999) + "\n\n" + strings.Repeat("界", 4001)
 	e.replies.texts[1] = original
 	request := ask(1)
-	request["offset"] = 0
-	rec := owner.do(http.MethodPost, route(ws, "synthesis"), request)
+	headers := make(http.Header)
+	headers.Set("X-Speech-Parts", "1")
+	rec := owner.doWithHeaders(http.MethodPost, route(ws, "synthesis"), request, headers)
 	expect(t, rec, http.StatusOK)
 	digest := rec.Header().Get("X-Speech-Digest")
 	offset := 4000
@@ -888,4 +896,24 @@ func TestReplyPartsAreBoundedAndBoundToTheReply(t *testing.T) {
 	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusConflict)
 	e.replies.allow(1, owner.id, false)
 	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
+}
+
+func TestMultipartRejectsOversizeRepliesBeforeSynthesis(t *testing.T) {
+	local := &fakeLocal{}
+	e := newEnv(t, egress.Policy{}, func(c *Config) { c.Local = local })
+	owner, ws := e.setup()
+	e.replies.allow(1, owner.id, true)
+	request := ask(1)
+	request["offset"] = 0
+	for _, input := range []string{
+		strings.Repeat("a", maxReplyRunes+1),
+		strings.Repeat(" ", maxReplyBytes) + "a",
+	} {
+		e.replies.texts[1] = input
+		rec := owner.do(http.MethodPost, route(ws, "synthesis"), request)
+		expect(t, rec, http.StatusRequestEntityTooLarge)
+		if codeOf(t, rec) != apierr.CodeSpeechReplyTooLong || len(local.texts) != 0 {
+			t.Fatalf("code = %s, the engine got %d texts", codeOf(t, rec), len(local.texts))
+		}
+	}
 }

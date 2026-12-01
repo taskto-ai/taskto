@@ -50,6 +50,7 @@ func omitCode(s, omitted string) string {
 	var fence byte
 	length := 0
 	indented := false
+	paragraph := false
 	for _, line := range lines {
 		trimmed := strings.TrimLeft(line, " ")
 		indent := len(line) - len(trimmed)
@@ -68,22 +69,27 @@ func omitCode(s, omitted string) string {
 			for n < len(trimmed) && trimmed[n] == trimmed[0] {
 				n++
 			}
-			if n >= 3 {
+			if n >= 3 && (trimmed[0] == '~' || !strings.ContainsRune(trimmed[n:], '`')) {
 				fence, length = trimmed[0], n
 				out = append(out, "", omitted, "")
 				indented = false
+				paragraph = false
 				continue
 			}
 		}
-		if strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t") {
+		blank := strings.TrimSpace(line) == ""
+		if !blank && !paragraph && (indent >= 4 || strings.HasPrefix(trimmed, "\t")) {
 			if !indented {
 				out = append(out, "", omitted, "")
 				indented = true
 			}
 			continue
 		}
-		if strings.TrimSpace(line) != "" {
+		if blank {
+			paragraph = false
+		} else if indent <= 3 && !strings.HasPrefix(trimmed, "\t") {
 			indented = false
+			paragraph = !strings.HasPrefix(blockRe.FindString(trimmed), "#") && !ruleRe.MatchString(line)
 		}
 		out = append(out, line)
 	}

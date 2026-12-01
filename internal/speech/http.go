@@ -235,6 +235,11 @@ func hostOf(baseURL string) string {
 	return strings.TrimSuffix(strings.ToLower(u.Host), ".")
 }
 
+const (
+	maxReplyBytes = 256 * 1024
+	maxReplyRunes = 8 * MaxRunes
+)
+
 type synthesisRequest struct {
 	Conversation int64  `json:"conversation"`
 	Entry        int64  `json:"entry"`
@@ -258,13 +263,21 @@ func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.
 		serverError(w, r, err)
 		return "", false
 	}
+	maxRunes := MaxRunes
+	if req.Offset != nil {
+		maxRunes = maxReplyRunes
+	}
+	if len(text) > maxReplyBytes {
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": maxRunes})
+		return "", false
+	}
 	text = Plain(text, language)
 	switch {
 	case text == "":
 		apierr.Write(w, http.StatusNotFound, apierr.CodeSpeechReplyNotFound, "that message is not an agent reply with text")
 		return "", false
-	case req.Offset == nil && utf8.RuneCountInString(text) > MaxRunes:
-		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": MaxRunes})
+	case utf8.RuneCountInString(text) > maxRunes:
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": maxRunes})
 		return "", false
 	}
 	return text, true
@@ -276,6 +289,11 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	var req synthesisRequest
 	if !readJSON(w, r, &req, maxRequest) {
 		return
+	}
+	// The first request can keep the legacy JSON shape so older servers can play short replies.
+	if req.Offset == nil && r.Header.Get("X-Speech-Parts") == "1" {
+		first := 0
+		req.Offset = &first
 	}
 	if !auth.ValidLocale(req.Language) || req.Index < 0 || req.Entry < 1 || req.Conversation < 1 {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "conversation, entry, index and language are invalid")

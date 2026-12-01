@@ -19,6 +19,9 @@ func TestPlainSpeaksTheWordsNotTheMarkup(t *testing.T) {
 		"unknown language":        {"a\n```\nx\n```\nb", "de", "a\n\ncode omitted\n\nb"},
 		"matching fences":         {"start\n````go\nsecret\n```\nstill secret\n~~~~\nsecret too\n````\nend", "en", "start code omitted end"},
 		"indented code":           {"before\n\n    secret\n    more\n\nafter", "en", "before code omitted after"},
+		"backticks in fence info": {"```status```\n\nDeployment succeeded.", "en", "status Deployment succeeded."},
+		"indented paragraph":      {"Summary:\n    Deployment succeeded.", "en", "Summary: Deployment succeeded."},
+		"indented after heading":  {"# Summary\n    secret", "en", "Summary code omitted"},
 		"snake case kept":         {"use snake_case_name here", "en", "use snake_case_name here"},
 	}
 	for name, c := range cases {

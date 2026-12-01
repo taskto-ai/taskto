@@ -4,8 +4,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { beginSession, resetSession } from '../session'
 import { SpeakButton, SpeechProvider } from './Speech'
 
-const view = (enabled = true) => (
-  <SpeechProvider workspace={1} conversation={7} enabled={enabled}>
+const view = (enabled = true, conversation = 7) => (
+  <SpeechProvider workspace={1} conversation={conversation} enabled={enabled}>
     <SpeakButton messageKey="12.0" text="hello" />
     <SpeakButton messageKey="13.1" text="next" />
   </SpeechProvider>
@@ -30,20 +30,18 @@ test('plays the referenced reply and stops it before playing another', async () 
   )
   vi.stubGlobal(
     'fetch',
-    vi.fn(
-      async () =>
-        new Response(new Uint8Array([1]), { status: 200, headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': '0' } }),
-    ),
+    vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })),
   )
   URL.createObjectURL = vi.fn().mockReturnValue('blob:test')
   URL.revokeObjectURL = vi.fn()
   render(view())
   fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1))
-  expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toMatchObject({
+  expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toEqual({
     conversation: 7,
     entry: 12,
     index: 0,
+    language: expect.any(String),
   })
   fireEvent.click(screen.getByRole('button', { name: 'Play reply' }))
   await waitFor(() => expect(play).toHaveBeenCalledTimes(2))
@@ -53,7 +51,7 @@ test('plays the referenced reply and stops it before playing another', async () 
   expect(pause).toHaveBeenCalledTimes(2)
 })
 
-test('discards a late response when the session changes', async () => {
+test.each(['session', 'conversation'])('discards a late response when the %s changes', async (change) => {
   beginSession(1)
   let resolve!: (r: Response) => void
   vi.stubGlobal(
@@ -67,9 +65,10 @@ test('discards a late response when the session changes', async () => {
   )
   const audio = vi.fn()
   vi.stubGlobal('Audio', audio)
-  render(view())
+  const { rerender } = render(view())
   fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
-  act(() => beginSession(2))
+  if (change === 'session') act(() => beginSession(2))
+  else rerender(view(true, 8))
   await act(async () => {
     resolve(
       new Response(new Uint8Array([1]), { status: 200, headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': '0' } }),
@@ -130,10 +129,13 @@ test('plays parts in order and stops before requesting the next part', async () 
   fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
   await waitFor(() => expect(audios).toHaveLength(1))
   expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(fetcher.mock.calls[0][1].headers).toMatchObject({ 'X-Speech-Parts': '1' })
   act(() => audios[0].onended?.())
   await waitFor(() => expect(audios).toHaveLength(2))
   expect(JSON.parse(fetcher.mock.calls[1][1]?.body as string)).toMatchObject({ offset: 4000, digest: 'abc' })
-  fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }))
-  act(() => audios[1].onended?.())
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }))
+    audios[1].onended?.()
+  })
   expect(fetcher).toHaveBeenCalledTimes(2)
 })
