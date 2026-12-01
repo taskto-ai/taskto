@@ -280,6 +280,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_roles_not_member` | 400 | A role is for someone who can't read the space. |
 | `app_roles_lockout` | 400 | The assignments would take the caller's own right to manage the app's roles. |
 | `app_agent_model_cli` | 400 | The model chosen for an app's agent turns is one of a CLI subscription login (a provider whose id starts with `cli-`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
+| `app_agent_timed_out` | — | The agent turn exceeded 30 minutes and was stopped. |
+| `app_agent_no_reply` | — | The agent turn ended unsuccessfully or without a reply. |
 | `app_agent_no_consent` | — | A failed `run_agent` entry: the person who ran the action has no consent for this app, or the model it names isn't one they may use now (the provider was removed or isn't theirs any more). Nothing was sent to a model; they grant the consent again, then retry ([Agent turns](#agent-turns)). |
 | `app_agent_daily_limit` | — | A waiting `run_agent` entry (not a failure): the person has started 50 agent turns in the last 24 hours, or has 3 running; it runs when a place frees up (params: `per_day`, `at_once`). |
 | `app_agent_unavailable` | — | A waiting `run_agent` entry (not a failure): the server's agent runtime is off or not answering; it runs when it is back. |
@@ -4579,7 +4581,7 @@ later (`create_payment_link` needs 3, which also reads the other effects), and i
 | `create_document` | `space_id`, `path`, `content`? | a Markdown document, never over another |
 | `open_route` | `route`: `board` (`space_id`, `board_id`), `card` (`card`) or `document` (`space_id`, `path`) | a place to open in the web app, as a kind and IDs; never an address |
 | `create_payment_link` | `integration`, `amount_field`, `currency` or `currency_field`, `url_field`, `id_field`, `description`? | asks the slot `integration` ([integrations](#integrations-of-an-app)) for a link to pay the amount of the record, and writes the link to `url_field` and its id to `id_field` (see [Payment links](#payment-links)); a version 3 effect that holds no provider, address or key. It is checked, put in the contract and gates publishing, and it needs the capability `effect.create_payment_link`. An action has at most one |
-| `run_agent` | `prompt`, `result_field`, `when`? | starts an agent turn for the person who ran the action, with `prompt` (a template) as its message, on the model they chose when they allowed the app to ([Agent turns](#agent-turns)); a version 5 effect that needs the capability `effect.run_agent`. An action has at most one. `result_field` names a `string` field with a `max_length` of at least 200, where the card for the reply's writeback will put it: it is checked now and not written yet |
+| `run_agent` | `prompt`, `result_field`, `when`? | starts an agent turn for the person who ran the action, with `prompt` (a template) as its message, on the model they chose when they allowed the app to ([Agent turns](#agent-turns)); a version 5 effect that needs the capability `effect.run_agent`. An action has at most one. `result_field` names a `string` field with a `max_length` of at least 200, where the final reply is written |
 
 Every kind may have `when`, a rule ([Fields and rules](#fields-and-rules)) over the record as the change leaves it: the
 effect applies only then. `title`, `body`, `content`, `path` and `docs` are **templates**: text
@@ -4693,9 +4695,7 @@ writes the turn's row, together with the entry's lease and the person's access t
 consent, or with a model they may not use now (a removed provider, another person's), nothing is sent
 and the entry fails with `app_agent_no_consent`; a CLI login's provider is never used. The turn runs
 with the taskto tools **off**, in a conversation the person owns and nobody else is given, with the
-origin `app` (the app's badge) and the title `<app name> · #<record>`. The entry never waits for the
-reply: it is done when the turn was started, and its `result` is `{"workspace_id", "space_id",
-"conversation_id"}`, shown only to the person who ran the action.
+origin `app` (the app's badge) and the title `<app name> · #<record>`. The entry waits for the final reply and writes it to the declared field as Agent, after checking access again. The reply is cut to the field’s maximum length. A newer completed turn for the same field supersedes an older one. The entry is done only after the write and its `result` is `{"workspace_id", "space_id", "conversation_id", "field"}`, shown only to the person who ran the action. A turn still running after 30 minutes is stopped and fails with `app_agent_timed_out`; an unsuccessful or empty reply fails with `app_agent_no_reply`. Retrying a terminal turn preserves its outcome and never starts another conversation.
 
 One turn is started for an entry whatever happens: the entry's row in `app_agent_turns` is written
 before anything is sent and the conversation is keyed by the entry, so an entry done again after a

@@ -312,7 +312,7 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 		at := s.stamp(s.clock())
 		res, err := tx.ExecContext(ctx, `
 			UPDATE app_effects SET state = 'pending', attempts = 0, next_attempt_at = ?, lease_until = NULL,
-				error_code = NULL, error_params = NULL, updated_at = ?
+				error_code = CASE WHEN kind = 'run_agent' AND error_code IN ('app_agent_timed_out', 'app_agent_no_reply') THEN error_code ELSE NULL END, error_params = NULL, updated_at = ?
 			WHERE id = ? AND state = 'failed'`, at, at, id)
 		if err != nil {
 			return err

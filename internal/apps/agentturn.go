@@ -108,6 +108,9 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 			return agentResult(adm, e), nil
 		}
 		if adm.state == "failed" {
+			if e.errCode.String == string(apierr.CodeAppAgentTimedOut) {
+				return nil, refuse(apierr.CodeAppAgentTimedOut)
+			}
 			return nil, refuse(apierr.CodeAppAgentNoReply)
 		}
 		turn := AgentTurn{Workspace: adm.workspace, User: e.userID, OriginKey: agentOrigin(e.id)}
@@ -115,21 +118,21 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		if err != nil {
 			return nil, err
 		}
-		if !s.clock().Before(at.Add(agentTurnMax)) {
-			if err := (*turns).StopAppTurn(ctx, turn, adm.conversation); err != nil {
-				return nil, err
-			}
-			return nil, s.failAgentTurn(ctx, e, apierr.CodeAppAgentTimedOut)
+		if e.errCode.String == string(apierr.CodeAppAgentTimedOut) {
+			return nil, s.stopTimedOutAgent(ctx, *turns, turn, adm.conversation, e)
 		}
 		out, err := (*turns).OutcomeAppTurn(ctx, turn, adm.conversation, adm.submission, 20*time.Second)
 		if err != nil {
-			return nil, err
+			return nil, agentStartError(err)
 		}
 		if !out.Settled {
+			if !s.clock().Before(at.Add(agentTurnMax)) {
+				return nil, s.stopTimedOutAgent(ctx, *turns, turn, adm.conversation, e)
+			}
 			return nil, &effectError{waiting: true, wait: agentPoll}
 		}
 		if out.Status != "done" || strings.TrimSpace(out.Reply) == "" {
-			return nil, s.failAgentTurn(ctx, e, apierr.CodeAppAgentNoReply)
+			return nil, refuse(apierr.CodeAppAgentNoReply)
 		}
 		return s.writeAgentReply(ctx, e, adm, out.Reply)
 	}
@@ -156,6 +159,27 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		return nil, err
 	}
 	return nil, &effectError{waiting: true, wait: agentPoll}
+}
+
+func (s *Service) stopTimedOutAgent(ctx context.Context, turns AgentTurns, turn AgentTurn, conversation int64, e effectRow) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE app_effects SET error_code = ? WHERE id = ? AND state = 'running' AND lease = ?`, string(apierr.CodeAppAgentTimedOut), e.id, e.lease)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errLeaseLost
+	}
+	if err := turns.StopAppTurn(ctx, turn, conversation); err != nil {
+		if errors.Is(err, ErrAgentUnavailable) {
+			return &effectError{code: apierr.CodeAppAgentTimedOut, wait: agentWait}
+		}
+		return &effectError{code: apierr.CodeAppAgentTimedOut, transient: true}
+	}
+	return refuse(apierr.CodeAppAgentTimedOut)
 }
 
 func (s *Service) releaseAgentTurn(ctx context.Context, effectID int64) error {
@@ -292,27 +316,6 @@ func agentResult(a agentAdmission, e effectRow) map[string]any {
 	r := a.result()
 	r["field"] = e.payload.ResultField
 	return r
-}
-
-func (s *Service) failAgentTurn(ctx context.Context, e effectRow, code apierr.Code) error {
-	err := s.write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE app_agent_turns SET state = 'failed', finished_at = ? WHERE effect_id = ? AND state = 'started' AND EXISTS (SELECT 1 FROM app_effects WHERE id = ? AND state = 'running' AND lease = ?)`, s.stamp(s.clock()), e.id, e.id, e.lease)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return errLeaseLost
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	return refuse(code)
 }
 
 func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmission, reply string) (map[string]any, error) {

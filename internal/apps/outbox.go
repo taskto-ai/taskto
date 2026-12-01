@@ -507,6 +507,11 @@ func (s *Service) fail(ctx context.Context, e effectRow, cause error) error {
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return err
 		}
+		if e.kind == EffectRunAgent && (ee.code == apierr.CodeAppAgentTimedOut || ee.code == apierr.CodeAppAgentNoReply) {
+			if _, err := tx.ExecContext(ctx, `UPDATE app_agent_turns SET state = 'failed', finished_at = ? WHERE effect_id = ? AND state = 'started'`, s.stamp(t), e.id); err != nil {
+				return err
+			}
+		}
 		return notifyEffectFailed(ctx, tx, e.id)
 	})
 }

@@ -11,13 +11,17 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
 )
 
 type fakeTurns struct {
-	mu      sync.Mutex
-	calls   []AgentTurn
-	started map[string]AgentTurnStarted
-	failing []error
+	mu         sync.Mutex
+	calls      []AgentTurn
+	started    map[string]AgentTurnStarted
+	failing    []error
+	outcome    *AgentOutcome
+	outcomeErr error
+	stops      int
 }
 
 func newFakeTurns() *fakeTurns { return &fakeTurns{started: map[string]AgentTurnStarted{}} }
@@ -43,9 +47,15 @@ func (f *fakeTurns) StartAppTurn(_ context.Context, t AgentTurn) (AgentTurnStart
 }
 
 func (f *fakeTurns) OutcomeAppTurn(_ context.Context, _ AgentTurn, _, _ int64, _ time.Duration) (AgentOutcome, error) {
+	if f.outcomeErr != nil {
+		return AgentOutcome{}, f.outcomeErr
+	}
+	if f.outcome != nil {
+		return *f.outcome, nil
+	}
 	return AgentOutcome{Settled: true, Status: "done", Reply: "summary"}, nil
 }
-func (f *fakeTurns) StopAppTurn(_ context.Context, _ AgentTurn, _ int64) error { return nil }
+func (f *fakeTurns) StopAppTurn(_ context.Context, _ AgentTurn, _ int64) error { f.stops++; return nil }
 
 func (f *fakeTurns) called() int {
 	f.mu.Lock()
@@ -104,6 +114,8 @@ func newAgentFXWith(t *testing.T, def Definition) *agentFX {
 	f.e.s.SetAgentTurns(a.turns)
 	return a
 }
+
+func (a *agentFX) settle() { a.later(agentPoll); a.work() }
 
 func (a *agentFX) own(u *user) string { return mine(u, "own") }
 
@@ -208,6 +220,7 @@ func TestARunAgentEntryStartsOneTurnForThePersonWhoActed(t *testing.T) {
 		t.Fatal("a turn started before the worker ran")
 	}
 	a.work()
+	a.settle()
 	e := a.entry()
 	if e.State != StateDone || e.Result["conversation_id"] != float64(101) || e.Result["space_id"] != float64(a.shared.ID) || e.Result["workspace_id"] != float64(a.ws) {
 		t.Fatalf("entry = %+v", e)
@@ -224,7 +237,7 @@ func TestARunAgentEntryStartsOneTurnForThePersonWhoActed(t *testing.T) {
 	if got != want {
 		t.Fatalf("turn = %+v, want %+v", got, want)
 	}
-	if a.turnState(e.ID) != turnStarted || a.turnRows() != 1 {
+	if a.turnState(e.ID) != "done" || a.turnRows() != 1 {
 		t.Fatalf("turn rows = %d, state %s", a.turnRows(), a.turnState(e.ID))
 	}
 	a.work()
@@ -286,6 +299,8 @@ func TestOneConversationWhateverCrashes(t *testing.T) {
 			return nil
 		}
 		a.work()
+		a.later(agentPoll)
+		a.work()
 		if a.turns.called() != 1 || a.entry().State != StateRunning {
 			t.Fatalf("%d calls, entry %+v", a.turns.called(), a.entry())
 		}
@@ -293,6 +308,7 @@ func TestOneConversationWhateverCrashes(t *testing.T) {
 		a.revoke(a.alice)
 		a.later(leaseTime + time.Second)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || e.Result["conversation_id"] != float64(101) {
 			t.Fatalf("entry = %+v", e)
 		}
@@ -313,10 +329,11 @@ func TestOneConversationWhateverCrashes(t *testing.T) {
 		restore()
 		a.later(time.Minute)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || e.Result["conversation_id"] != float64(101) {
 			t.Fatalf("entry = %+v", e)
 		}
-		if a.turns.conversations() != 1 || a.turnRows() != 1 || a.turnState(e.ID) != turnStarted {
+		if a.turns.conversations() != 1 || a.turnRows() != 1 || a.turnState(e.ID) != "done" {
 			t.Fatalf("%d conversations, %d rows: a second turn was made", a.turns.conversations(), a.turnRows())
 		}
 	})
@@ -332,6 +349,7 @@ func TestOneConversationWhateverCrashes(t *testing.T) {
 		}
 		a.later(time.Minute)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || a.turns.conversations() != 1 || a.turnRows() != 1 {
 			t.Fatalf("entry %+v, %d conversations, %d rows", e, a.turns.conversations(), a.turnRows())
 		}
@@ -438,6 +456,7 @@ func TestAPersonsTurnsAreLimitedPerDayAndInFlight(t *testing.T) {
 		}
 		a.later(2 * time.Minute)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || a.turns.called() != 1 {
 			t.Fatalf("entry = %+v, %d calls once a place was free", e, a.turns.called())
 		}
@@ -453,6 +472,7 @@ func TestAPersonsTurnsAreLimitedPerDayAndInFlight(t *testing.T) {
 		}
 		a.later(11 * time.Minute)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || a.turns.called() != 1 {
 			t.Fatalf("entry = %+v, %d calls once the turns were older than the window", e, a.turns.called())
 		}
@@ -469,6 +489,7 @@ func TestAPersonsTurnsAreLimitedPerDayAndInFlight(t *testing.T) {
 		}
 		a.later(time.Minute)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone {
 			t.Fatalf("entry = %+v: the retry was held back by its own row", e)
 		}
@@ -486,6 +507,7 @@ func TestAPersonsTurnsAreLimitedPerDayAndInFlight(t *testing.T) {
 		}
 		a.later(time.Minute)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || a.turns.conversations() != 1 {
 			t.Fatalf("entry = %+v, %d conversations: the retry was held back by its own row", e, a.turns.conversations())
 		}
@@ -508,6 +530,7 @@ func TestWithoutTheRuntimeAnEntryWaitsAndIsNeverFailed(t *testing.T) {
 		}
 		a.e.s.SetAgentTurns(a.turns)
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || a.turns.called() != 1 {
 			t.Fatalf("entry = %+v, %d calls", e, a.turns.called())
 		}
@@ -526,6 +549,7 @@ func TestWithoutTheRuntimeAnEntryWaitsAndIsNeverFailed(t *testing.T) {
 			t.Fatalf("entry = %+v", e)
 		}
 		a.work()
+		a.settle()
 		if e := a.entry(); e.State != StateDone || a.turns.conversations() != 1 || a.turnRows() != 1 {
 			t.Fatalf("entry = %+v, %d conversations", e, a.turns.conversations())
 		}
@@ -570,6 +594,7 @@ func TestWhatATurnReturnsIsToldOnlyToThePersonWhoActed(t *testing.T) {
 	a.allow(a.alice)
 	a.add(a.alice, "x")
 	a.work()
+	a.settle()
 	list := func(u *user) EffectView {
 		rec := u.do(http.MethodGet, appPath(a.shared, a.notes.ID, "/effects"), nil)
 		expect(t, rec, http.StatusOK)
@@ -597,6 +622,7 @@ func TestARefusalThatSentNothingReleasesItsPlace(t *testing.T) {
 	}
 	a.add(a.alice, "y")
 	a.work()
+	a.settle()
 	if e := a.entry(); e.State != StateDone {
 		t.Fatalf("entry = %+v: refused attempts held the person's places", e)
 	}
@@ -616,6 +642,7 @@ func TestAnEntryResumedAfterALongOutageIsHeldToTheLimitsAgain(t *testing.T) {
 	}
 	a.later(11 * time.Minute)
 	a.work()
+	a.settle()
 	e := a.entry()
 	if e.State != StateDone || a.turns.conversations() != 1 {
 		t.Fatalf("entry = %+v, %d conversations", e, a.turns.conversations())
@@ -626,5 +653,153 @@ func TestAnEntryResumedAfterALongOutageIsHeldToTheLimitsAgain(t *testing.T) {
 	}
 	if want := a.e.s.stamp(a.e.s.clock()); at < a.e.s.stamp(a.e.s.clock().Add(-time.Minute)) || at > want {
 		t.Fatalf("the turn counts from %s, not from when it started (%s)", at, want)
+	}
+}
+
+func TestAgentWaitsForAReplyAndWritesItOnceAfterCrash(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.turns.outcome = &AgentOutcome{}
+	a.work()
+	a.settle()
+	if e := a.entry(); e.State != StatePending || e.Code != "" || e.Attempts != 0 {
+		t.Fatalf("waiting entry = %+v", e)
+	}
+	a.turns.outcome = &AgentOutcome{Settled: true, Status: "done", Reply: "answer"}
+	a.e.s.hooks.afterWork = func(e effectRow) error {
+		if e.kind == EffectRunAgent {
+			return errCrash
+		}
+		return nil
+	}
+	a.settle()
+	if e := a.entry(); e.State != StateRunning || a.turnState(e.ID) != "done" {
+		t.Fatalf("crashed entry = %+v", e)
+	}
+	count := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`)
+	if count != 1 {
+		t.Fatalf("history rows = %d", count)
+	}
+	a.e.s.hooks.afterWork = nil
+	a.later(leaseTime + time.Second)
+	a.work()
+	if e := a.entry(); e.State != StateDone || a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`) != count || a.turns.called() != 1 {
+		t.Fatalf("replayed entry = %+v", e)
+	}
+}
+
+func TestAgentTimeoutRetainsItsReasonOnRetry(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.turns.outcome = &AgentOutcome{}
+	a.work()
+	a.later(agentTurnMax)
+	a.work()
+	e := a.entry()
+	if e.State != StateFailed || e.Code != "app_agent_timed_out" || a.turnState(e.ID) != "failed" || a.turns.stops != 1 {
+		t.Fatalf("timed out entry = %+v, stops %d", e, a.turns.stops)
+	}
+	rec := a.alice.do(http.MethodPost, appPath(a.shared, a.notes.ID, fmt.Sprintf("/effects/%d/retry", e.ID)), map[string]any{})
+	expect(t, rec, http.StatusOK)
+	a.work()
+	if e := a.entry(); e.State != StateFailed || e.Code != "app_agent_timed_out" || a.turns.called() != 1 {
+		t.Fatalf("retried entry = %+v", e)
+	}
+}
+
+func TestAgentRuntimeOutageWhileWaitingDoesNotUseAttempts(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.work()
+	a.turns.outcomeErr = ErrAgentUnavailable
+	for i := 0; i < maxAttempts+1; i++ {
+		a.later(2 * agentWait)
+		a.work()
+	}
+	if e := a.entry(); e.State != StatePending || e.Code != "app_agent_unavailable" || e.Attempts != 0 {
+		t.Fatalf("entry = %+v", e)
+	}
+	a.turns.outcomeErr = nil
+	a.later(2 * agentWait)
+	a.work()
+	if e := a.entry(); e.State != StateDone || a.turns.called() != 1 {
+		t.Fatalf("entry = %+v", e)
+	}
+}
+
+func TestAgentReplyRefusedAfterSpaceAccessLost(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.work()
+	expect(t, a.owner.do(http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/spaces/%d/members/%d", a.ws, a.shared.ID, a.alice.id), nil), http.StatusNoContent)
+	a.settle()
+	if e := a.entry(); e.State != StateFailed || e.Code != "app_effect_app_access" {
+		t.Fatalf("entry = %+v", e)
+	}
+	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 0 {
+		t.Fatalf("agent history rows = %d", n)
+	}
+}
+
+func TestAgentTimeoutSurvivesCrashAfterStop(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.turns.outcome = &AgentOutcome{}
+	a.work()
+	a.later(agentTurnMax)
+	e, found, err := a.e.s.claim(context.Background())
+	if err != nil || !found {
+		t.Fatalf("claim: %v, %v", found, err)
+	}
+	if _, err := a.e.s.runAgent(context.Background(), e); !isCode(err, apierr.CodeAppAgentTimedOut) {
+		t.Fatalf("timeout = %v", err)
+	}
+	a.later(leaseTime + time.Second)
+	a.work()
+	if got := a.entry(); got.State != StateFailed || got.Code != "app_agent_timed_out" {
+		t.Fatalf("entry after crash = %+v", got)
+	}
+}
+
+func TestNewerAgentReplySupersedesOlder(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "first")
+	old := a.entry().ID
+	if _, err := a.e.db.Exec(`UPDATE app_effects SET next_attempt_at = ? WHERE id = ?`, a.e.s.stamp(a.e.s.clock().Add(time.Hour)), old); err != nil {
+		t.Fatal(err)
+	}
+	a.add(a.alice, "second")
+	newer := a.entry().ID
+	if _, err := a.e.db.Exec(`UPDATE app_effects SET record_id = (SELECT record_id FROM app_effects WHERE id = ?) WHERE id = ?`, newer, old); err != nil {
+		t.Fatal(err)
+	}
+	a.turns.outcome = &AgentOutcome{Settled: true, Status: "done", Reply: "new"}
+	a.work()
+	a.settle()
+	a.turns.outcome.Reply = "old"
+	if _, err := a.e.db.Exec(`UPDATE app_effects SET next_attempt_at = ? WHERE id = ?`, a.e.s.stamp(a.e.s.clock()), old); err != nil {
+		t.Fatal(err)
+	}
+	a.work()
+	a.settle()
+	var result string
+	if err := a.e.db.QueryRow(`SELECT result FROM app_effects WHERE id = ?`, old).Scan(&result); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(result), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["superseded"] != true {
+		t.Fatalf("result = %s", result)
+	}
+	if n := a.count(`SELECT count(*) FROM app_row_history WHERE actor_agent_effect IS NOT NULL`); n != 1 {
+		t.Fatalf("agent history rows = %d", n)
 	}
 }

@@ -43,5 +43,9 @@ func (a appTurns) OutcomeAppTurn(ctx context.Context, t apps.AgentTurn, conversa
 	return apps.AgentOutcome{Settled: o.Settled, Status: o.Status, Reply: o.Reply}, err
 }
 func (a appTurns) StopAppTurn(ctx context.Context, t apps.AgentTurn, conversation int64) error {
-	return a.conversations.Stop(ctx, conversations.Ref{Workspace: t.Workspace, User: t.User, Conversation: conversation, OriginKey: t.OriginKey})
+	err := a.conversations.Stop(ctx, conversations.Ref{Workspace: t.Workspace, User: t.User, Conversation: conversation, OriginKey: t.OriginKey})
+	if errors.Is(err, conversations.ErrRuntimeDown) {
+		return apps.ErrAgentUnavailable
+	}
+	return err
 }
