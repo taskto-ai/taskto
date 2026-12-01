@@ -10,8 +10,6 @@ import (
 	"taskto.ai/taskto/internal/currency"
 )
 
-// readMercadoPagoNotice accepts only the ID obtained from a verified notice. The
-// expected account must come from the integration's independently checked account.
 func readMercadoPagoNotice(ctx context.Context, creds Credentials, c *Client, id, account string) ([]Event, error) {
 	if !digitsRe.MatchString(id) || !digitsRe.MatchString(account) || (creds.Mode != ModeLive && creds.Mode != ModeTest) {
 		return nil, &CallError{Kind: CallRefused, NotExecuted: true}

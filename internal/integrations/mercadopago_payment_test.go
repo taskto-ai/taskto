@@ -58,8 +58,10 @@ func TestMercadoPagoPaymentReadBoundaries(t *testing.T) {
 	defer s.Close()
 	c := &Client{http: s.Client(), testHost: strings.TrimPrefix(s.URL, "http://")}
 	creds := Credentials{Mode: ModeTest}
-	if _, err := readMercadoPagoNotice(context.Background(), creds, c, "../123", "456"); err == nil || calls != 0 {
-		t.Fatalf("invalid id: err=%v calls=%d", err, calls)
+	for _, id := range []string{"../123", strings.Repeat("1", 16)} {
+		if _, err := readMercadoPagoNotice(context.Background(), creds, c, id, "456"); err == nil || calls != 0 {
+			t.Fatalf("invalid id: err=%v calls=%d", err, calls)
+		}
 	}
 	if _, err := readMercadoPagoNotice(context.Background(), creds, c, "123", "456"); err == nil || calls != 1 {
 		t.Fatalf("oversized response: err=%v calls=%d", err, calls)
