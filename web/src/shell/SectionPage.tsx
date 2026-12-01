@@ -3,6 +3,7 @@ import type { Me, Workspace } from '../api'
 import { WorkspaceAdmin } from '../apps/admin'
 import { BoardsPage } from '../boards/BoardsPage'
 import { ConversationsPage } from '../conversations/ConversationsPage'
+import { FilesPage } from '../files/FilesPage'
 import { useT } from '../i18n'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { NotificationsPage } from '../notifications/NotificationsPage'
@@ -44,6 +45,8 @@ export function SectionPage({ route, me, workspace }: { route: Route; me: Me; wo
           </Suspense>
         </WorkspaceAdmin>
       )
+    case 'files':
+      return <FilesPage key={route.workspace} workspace={route.workspace} />
     case 'settings':
       return <SettingsPage me={me} workspace={workspace} tab={route.item} />
     case 'notifications':

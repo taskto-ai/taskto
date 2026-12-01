@@ -340,13 +340,22 @@ export function usePlacePath(): string {
   return useContext(PlaceContext)?.path ?? path
 }
 
-export type Section = 'home' | 'conversations' | 'knowledge' | 'boards' | 'apps' | 'settings' | 'notifications'
+export type Section =
+  | 'home'
+  | 'conversations'
+  | 'knowledge'
+  | 'boards'
+  | 'apps'
+  | 'files'
+  | 'settings'
+  | 'notifications'
 export const SECTIONS: readonly Section[] = [
   'home',
   'conversations',
   'knowledge',
   'boards',
   'apps',
+  'files',
   'settings',
   'notifications',
 ]

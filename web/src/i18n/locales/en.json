@@ -12,6 +12,30 @@
     "signOutNoAnswer": "The server didn't answer in time.",
     "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
   },
+  "files": {
+    "title": "Files",
+    "sourcesError": "Could not load file sources. Try again later.",
+    "noSources": "No file sources available",
+    "askAdmin": "Ask a workspace admin to set up Google Drive for a space you can read.",
+    "source": "File source",
+    "root": "My Drive",
+    "search": "Search files",
+    "breadcrumbs": "Folders",
+    "notConnected": "Connect Google Drive",
+    "connect": "Connect Google Drive",
+    "connectHelp": "Connect your Google account to browse its files.",
+    "empty": "No files found",
+    "more": "Load more",
+    "preview": "File preview",
+    "close": "Close preview",
+    "unsupported": "This file cannot be previewed here.",
+    "conversation": "Conversation",
+    "newConversation": "Start a new conversation",
+    "untitled": "Untitled conversation",
+    "sharedNotice": "People who can read a shared conversation can see the file reference and the agent’s reply.",
+    "sent": "Sent to chat.",
+    "send": "Send to chat"
+  },
   "apps": {
     "agentConsent": {
       "title": "Allow this app to ask the agent?",

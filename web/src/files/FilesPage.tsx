@@ -1,0 +1,345 @@
+import { useEffect, useState } from 'react'
+import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } from '../api'
+import type { FileItem, FileList, IntegrationConnectStart } from '../api.gen'
+import { useFormat, useT } from '../i18n'
+import { useMounted } from '../mounted'
+import { steps } from '../session'
+import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { Icon } from '../ui/Icon'
+import { Input } from '../ui/Input'
+import { Notice } from '../ui/Notice'
+import { Page } from '../ui/Page'
+import { PageHeader } from '../ui/PageHeader'
+import { Row, Rows } from '../ui/Rows'
+import { Select } from '../ui/Select'
+import { useFileSources } from './sources'
+import './Files.css'
+
+export function FilesPage({ workspace }: { workspace: number }) {
+  const t = useT()
+  const { sources, error } = useFileSources(workspace)
+  const [chosen, setChosen] = useState<number | null>(null)
+  const source = sources?.find((s) => s.id === chosen) ?? sources?.[0]
+  return (
+    <Page>
+      <PageHeader title={t('files.title')} />
+      {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
+      {sources && sources.length === 0 && <EmptyState title={t('files.noSources')}>{t('files.askAdmin')}</EmptyState>}
+      {source && (
+        <>
+          {sources && sources.length > 1 && (
+            <label htmlFor="files-source">
+              {t('files.source')}{' '}
+              <Select id="files-source" value={source.id} onChange={(e) => setChosen(Number(e.target.value))}>
+                {sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.display_name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          <Browser key={`${workspace}:${source.id}`} workspace={workspace} integration={source.id} />
+        </>
+      )}
+    </Page>
+  )
+}
+
+function Browser({ workspace, integration }: { workspace: number; integration: number }) {
+  const t = useT()
+  const f = useFormat()
+  const base = `${ws(workspace)}/files/${integration}/items`
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([{ id: 'root', name: t('files.root') }])
+  const [input, setInput] = useState('')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState<{ token: string } | null>(null)
+  const [loadingPage, setLoadingPage] = useState(false)
+  const [list, setList] = useState<FileList | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [selected, setSelected] = useState<FileItem | null>(null)
+  const [connecting, setConnecting] = useState(false)
+  const [connectError, setConnectError] = useState<unknown>(null)
+  const mounted = useMounted()
+  const folder = folders[folders.length - 1].id
+  useEffect(() => {
+    const controller = new AbortController()
+    setError(null)
+    const params = new URLSearchParams(query ? { q: query } : { folder })
+    if (page) params.set('page', page.token)
+    setLoadingPage(page !== null)
+    void api<FileList>(`${base}${query ? '/search' : ''}?${params}`, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted)
+          setList((old) => (page && old ? { ...data, items: [...old.items, ...data.items] } : data))
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(e)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPage(false)
+      })
+    return () => controller.abort()
+  }, [base, folder, query, page])
+  const reset = () => {
+    setPage(null)
+    setList(null)
+    setSelected(null)
+  }
+  const connect = async () => {
+    setConnecting(true)
+    setConnectError(null)
+    const step = steps(mounted)
+    try {
+      const result = await api<IntegrationConnectStart>(`${ws(workspace)}/integrations/${integration}/connect`, {
+        method: 'POST',
+      })
+      if (step.ok()) window.location.assign(result.url)
+    } catch (e) {
+      if (step.ok()) {
+        setConnectError(e)
+        setConnecting(false)
+      }
+    }
+  }
+  if (error instanceof ApiError && error.code === 'files_not_connected')
+    return (
+      <EmptyState
+        title={t('files.notConnected')}
+        actions={
+          <Button onClick={connect} loading={connecting}>
+            {t('files.connect')}
+          </Button>
+        }
+      >
+        {t('files.connectHelp')}
+        {connectError !== null && <Notice tone="danger">{errorText(connectError)}</Notice>}
+      </EmptyState>
+    )
+  return (
+    <div className="files-browser">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (query !== input.trim()) {
+            reset()
+            setQuery(input.trim())
+          }
+        }}
+        className="files-search"
+      >
+        <label htmlFor="files-search">
+          {t('files.search')}{' '}
+          <Input id="files-search" value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} />
+        </label>
+        <Button type="submit" icon="search">
+          {t('files.search')}
+        </Button>
+      </form>
+      <nav aria-label={t('files.breadcrumbs')} className="files-breadcrumbs">
+        {folders.map((part, i) => (
+          <Button
+            key={part.id}
+            variant="ghost"
+            onClick={() => {
+              if (!query && i === folders.length - 1) return
+              reset()
+              setQuery('')
+              setInput('')
+              setFolders(folders.slice(0, i + 1))
+            }}
+          >
+            {part.name}
+          </Button>
+        ))}
+      </nav>
+      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+      {list && list.items.length === 0 && <EmptyState title={t('files.empty')} />}
+      {list && list.items.length > 0 && (
+        <Rows>
+          {list.items.map((item) => (
+            <Row
+              key={item.id}
+              title={item.name}
+              leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
+              detail={[item.modifiedAt ? f.dateTime(item.modifiedAt) : '', item.size !== null ? f.bytes(item.size) : '']
+                .filter(Boolean)
+                .join(' · ')}
+              onOpen={() => {
+                if (item.kind === 'folder') {
+                  reset()
+                  setQuery('')
+                  setInput('')
+                  setFolders([...folders, { id: item.id, name: item.name }])
+                } else setSelected(item)
+              }}
+            />
+          ))}
+        </Rows>
+      )}
+      {list?.next && (
+        <Button onClick={() => setPage({ token: list.next })} loading={loadingPage}>
+          {t('files.more')}
+        </Button>
+      )}
+      {selected && (
+        <Preview key={selected.id} workspace={workspace} base={base} item={selected} close={() => setSelected(null)} />
+      )}
+    </div>
+  )
+}
+
+function Preview({
+  workspace,
+  base,
+  item,
+  close,
+}: {
+  workspace: number
+  base: string
+  item: FileItem
+  close: () => void
+}) {
+  const t = useT()
+  const [sending, setSending] = useState(false)
+  const [content, setContent] = useState<{ text?: string; url?: string; type: string } | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    let url: string | undefined
+    void apiBytesResponse(`${base}/${encodeURIComponent(item.id)}/content`, { signal: controller.signal })
+      .then(async (response) => {
+        const type = (response.headers.get('content-type') ?? '').split(';')[0].toLowerCase()
+        if (type === 'application/pdf' || ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(type)) {
+          const blob = await response.blob()
+          if (!controller.signal.aborted) {
+            url = URL.createObjectURL(blob)
+            setContent({ url, type })
+          }
+        } else if (type === 'text/plain' || type === 'text/csv') {
+          const text = await response.text()
+          if (!controller.signal.aborted) setContent({ text, type })
+        } else if (!controller.signal.aborted) setContent({ type })
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(e)
+      })
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [base, item.id])
+  return (
+    <section className="files-preview" aria-label={t('files.preview')}>
+      <div className="files-preview-heading">
+        <h2>{item.name}</h2>
+        <Button variant="ghost" onClick={close} disabled={sending}>
+          {t('files.close')}
+        </Button>
+      </div>
+      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+      {content?.text !== undefined && <pre>{content.text}</pre>}
+      {content?.url &&
+        (content.type === 'application/pdf' ? (
+          <iframe title={item.name} sandbox="" src={content.url} />
+        ) : (
+          <img src={content.url} alt={item.name} />
+        ))}
+      {content && !content.url && content.text === undefined && <p>{t('files.unsupported')}</p>}
+      <SendFile workspace={workspace} base={base} item={item} busy={sending} setBusy={setSending} />
+    </section>
+  )
+}
+
+function SendFile({
+  workspace,
+  base,
+  item,
+  busy,
+  setBusy,
+}: {
+  workspace: number
+  base: string
+  item: FileItem
+  busy: boolean
+  setBusy: (busy: boolean) => void
+}) {
+  const t = useT()
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [target, setTarget] = useState('new')
+  const [request, setRequest] = useState(() => crypto.randomUUID())
+  const [created, setCreated] = useState<number | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [sent, setSent] = useState(false)
+  const mounted = useMounted()
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<{ conversations: Conversation[] }>(`${ws(workspace)}/conversations`, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setConversations(result.conversations.filter((c) => c.role === 'owner'))
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(e)
+      })
+    return () => controller.abort()
+  }, [workspace])
+  const send = async () => {
+    setBusy(true)
+    setError(null)
+    const step = steps(mounted)
+    try {
+      let id = target === 'new' ? created : Number(target)
+      if (!id) {
+        const conversation = await api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} })
+        if (!step.ok()) return
+        id = conversation.id
+        setCreated(id)
+      }
+      await api(`${base}/${encodeURIComponent(item.id)}/send`, {
+        method: 'POST',
+        body: { conversation_id: id, request_id: request },
+      })
+      if (step.ok()) setSent(true)
+    } catch (e) {
+      if (step.ok()) setError(e)
+    } finally {
+      if (step.ok()) setBusy(false)
+    }
+  }
+  return (
+    <div className="files-send">
+      <label htmlFor="files-conversation">
+        {t('files.conversation')}{' '}
+        <Select
+          id="files-conversation"
+          value={target}
+          disabled={busy}
+          onChange={(e) => {
+            setTarget(e.target.value)
+            setRequest(crypto.randomUUID())
+            setCreated(null)
+            setError(null)
+            setSent(false)
+          }}
+        >
+          <option value="new">{t('files.newConversation')}</option>
+          {conversations.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title || t('files.untitled')}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <p>{t('files.sharedNotice')}</p>
+      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+      {sent ? (
+        <Notice tone="success">{t('files.sent')}</Notice>
+      ) : (
+        <Button onClick={send} loading={busy}>
+          {t('files.send')}
+        </Button>
+      )}
+    </div>
+  )
+}

@@ -1,5 +1,5 @@
 const MAX_PATH_BYTES = 512
-export const PAGES = ['home', 'conversations', 'knowledge', 'boards', 'apps', 'notifications', 'settings']
+export const PAGES = ['home', 'conversations', 'knowledge', 'boards', 'apps', 'files', 'notifications', 'settings']
 const PREFIX = /^\/w\/(0|[1-9]\d*)\//
 
 const NON_ASCII_BYTE = '\ufffd'

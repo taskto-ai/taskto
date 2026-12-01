@@ -18,12 +18,14 @@ export const SECTION_LABEL: Record<Section, Key> = {
   knowledge: 'shell.sections.knowledge',
   boards: 'shell.sections.boards',
   apps: 'shell.sections.apps',
+  files: 'files.title',
   settings: 'shell.sections.settings',
   notifications: 'notifications.title',
 }
 
 export const SECTION_ICON: Record<Section, IconName> = {
   ...Object.fromEntries(NAV.map((n) => [n.section, n.icon])),
+  files: 'folder',
   settings: 'settings',
   notifications: 'bell',
 } as Record<Section, IconName>

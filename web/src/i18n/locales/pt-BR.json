@@ -12,6 +12,30 @@
     "signOutNoAnswer": "O servidor não respondeu a tempo.",
     "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."
   },
+  "files": {
+    "title": "Arquivos",
+    "sourcesError": "Não foi possível carregar as fontes de arquivos. Tente novamente mais tarde.",
+    "noSources": "Nenhuma fonte de arquivos disponível",
+    "askAdmin": "Peça a um administrador para configurar o Google Drive em um espaço que você possa ler.",
+    "source": "Fonte de arquivos",
+    "root": "Meu Drive",
+    "search": "Buscar arquivos",
+    "breadcrumbs": "Pastas",
+    "notConnected": "Conectar Google Drive",
+    "connect": "Conectar Google Drive",
+    "connectHelp": "Conecte sua conta Google para navegar pelos arquivos.",
+    "empty": "Nenhum arquivo encontrado",
+    "more": "Carregar mais",
+    "preview": "Prévia do arquivo",
+    "close": "Fechar prévia",
+    "unsupported": "Não é possível pré-visualizar este arquivo aqui.",
+    "conversation": "Conversa",
+    "newConversation": "Iniciar uma nova conversa",
+    "untitled": "Conversa sem título",
+    "sharedNotice": "Quem pode ler uma conversa compartilhada pode ver a referência ao arquivo e a resposta do agente.",
+    "sent": "Enviado para a conversa.",
+    "send": "Enviar para a conversa"
+  },
   "apps": {
     "agentConsent": {
       "title": "Permitir que este app consulte o agente?",
