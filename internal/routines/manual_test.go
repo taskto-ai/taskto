@@ -2,6 +2,7 @@ package routines
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -13,14 +14,14 @@ func TestManualRunIsPrivateRateLimitedAndStartsWhilePaused(t *testing.T) {
 	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Paused: &paused}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.svc.RunNow(context.Background(), w.ws, w.bob, r.ID); err != ErrNotFound {
+	if _, err := w.svc.RunNow(context.Background(), w.ws, w.bob, r.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other user: %v", err)
 	}
 	run, err := w.svc.RunNow(context.Background(), w.ws, w.ann, r.ID)
 	if err != nil || run.State != RunStarting {
 		t.Fatalf("run: %+v %v", run, err)
 	}
-	if _, err := w.svc.RunNow(context.Background(), w.ws, w.ann, r.ID); err != ErrBusy {
+	if _, err := w.svc.RunNow(context.Background(), w.ws, w.ann, r.ID); !errors.Is(err, ErrBusy) {
 		t.Fatalf("rate limit: %v", err)
 	}
 	w.runDue()

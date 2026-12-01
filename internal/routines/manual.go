@@ -5,11 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
-
-	"taskto.ai/taskto/internal/schedule"
 )
 
-// RunNow records a run and its recovery job atomically. The scheduler starts the turn.
 func (s *Service) RunNow(ctx context.Context, workspace, user, id int64) (Run, error) {
 	var result Run
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -38,8 +35,7 @@ func (s *Service) RunNow(ctx context.Context, workspace, user, id int64) (Run, e
 		if err != nil {
 			return err
 		}
-		_, err = s.sch.Schedule(ctx, tx, schedule.Job{Kind: KindFinish, UserID: user, WorkspaceID: workspace,
-			DedupeKey: finishKey(runID), Payload: jobPayload("run", runID), RunAt: now})
+		_, err = s.sch.Schedule(ctx, tx, s.finishJob(runID, user, workspace, now))
 		if err != nil {
 			return err
 		}
