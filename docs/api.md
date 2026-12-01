@@ -7079,3 +7079,18 @@ once, across their conversations: one more is `429`. A stream has no time limit,
 client that leaves one event unread for a minute is disconnected. Events are passed on one at
 a time, so a slow client slows the agent runtime's stream, which merges the changes it
 holds back rather than queueing them.
+
+## Send a Google Drive file to chat
+
+`POST /api/workspaces/{workspace}/files/{integration}/items/{id}/send` accepts
+`{"conversation_id": 123, "request_id": "drive-send-1"}` from a browser session. The
+conversation must belong to the caller in the same workspace, and the caller must have a
+connected Drive account and access to a space where the integration is allowed.
+On success it returns `202` with the conversation submission response. An optional
+`request_id` follows the normal message rules. Reuse it when retrying the same send.
+
+The message contains the validated file reference. The agent reads the file through
+the caller's connection. In a shared conversation, viewers and participants can read the
+reference and the agent's reply under the conversation's existing access rules. The
+reference grants no Drive access. The same CSRF and admission rules apply as for a normal
+message.

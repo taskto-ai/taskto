@@ -1640,3 +1640,12 @@ exported as plain text, CSV and PDF respectively. Only PNG, JPEG, GIF, WebP and 
 are served inline; all other content is an attachment. Every response containing file
 bytes has a sandbox content security policy and disables MIME sniffing. The routes do
 not write to Drive or copy files into a space.
+
+A browser session can send a file reference to its owner's conversation with
+`POST /api/workspaces/{workspace}/files/{integration}/items/{id}/send` and
+`{"conversation_id": 123, "request_id": "drive-send-1"}`. The response is `202` with the
+usual conversation submission. Reuse the optional request ID when retrying the same send.
+The server checks the caller's connection and current access again after fetching metadata.
+The message contains the file reference and the agent can read it using the owner's
+connection. In a shared conversation, other readers can see the reference and the agent's
+reply under the conversation's existing access rules.

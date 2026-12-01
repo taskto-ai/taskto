@@ -200,6 +200,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.Speech.Routes(mux, accounts)
 	}
 	if opts.Integrations != nil {
+		if opts.Conversations != nil {
+			opts.Integrations.SetChatSender(opts.Conversations)
+		}
 		opts.Integrations.Routes(mux, accounts, spaces)
 		opts.Integrations.HookRoutes(mux)
 	}

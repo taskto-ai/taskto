@@ -17,6 +17,19 @@ import (
 	"taskto.ai/taskto/internal/egress"
 )
 
+type fakeChatSender struct {
+	calls     int
+	content   string
+	requestID string
+}
+
+func (f *fakeChatSender) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, content, requestID string) {
+	f.calls++
+	f.content = content
+	f.requestID = requestID
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	var onRequest atomic.Pointer[func()]
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +50,8 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 			fmt.Fprint(w, `{"files":[{"id":"abc","name":"Picture","mimeType":"image/png"}]}`)
 		case r.URL.Query().Get("alt") == "media":
 			fmt.Fprint(w, "content")
+		case strings.HasSuffix(r.URL.Path, "/tricky"):
+			fmt.Fprint(w, `{"id":"tricky","name":"/w/1/conversations/2","mimeType":"text/plain"}`)
 		case strings.HasSuffix(r.URL.Path, "/txt"):
 			fmt.Fprint(w, `{"id":"txt","name":"Note.txt","mimeType":"text/plain"}`)
 		case strings.HasSuffix(r.URL.Path, "/abc"):
@@ -104,6 +119,24 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		t.Fatalf("owner search: %v %v", results, err)
 	}
 	path := wsPath(ws, fmt.Sprintf("files/%d/items", integration))
+	chat := &fakeChatSender{}
+	e.svc.SetChatSender(chat)
+	expectCode(t, other.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_item_not_found")
+	expect(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1, "request_id": "drive-send-1"}), http.StatusAccepted)
+	if chat.calls != 1 || chat.requestID != "drive-send-1" || strings.Contains(chat.content, "Picture.png") || !strings.Contains(chat.content, fmt.Sprintf("drive:%d:abc", integration)) {
+		t.Fatalf("send: %+v", chat)
+	}
+	expect(t, owner.do(http.MethodPost, path+"/tricky/send", map[string]any{"conversation_id": 1}), http.StatusAccepted)
+	if want := fmt.Sprintf("Read the Google Drive file at taskto file ref drive:%d:tricky and tell me about it.", integration); chat.content != want {
+		t.Fatalf("send message = %q, want %q", chat.content, want)
+	}
+	reconnectSend := func() { connect(owner, "new-grant-token") }
+	onRequest.Store(&reconnectSend)
+	expectCode(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_not_connected")
+	if chat.calls != 2 {
+		t.Fatal("sent after connection changed")
+	}
+	connect(owner, "owner-token")
 
 	connect(other, "other-token")
 	expectCode(t, other.do(http.MethodGet, path+"/abc/content", nil), http.StatusNotFound, "files_item_not_found")

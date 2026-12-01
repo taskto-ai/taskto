@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"mime"
 	"net/http"
 	"net/url"
@@ -25,6 +26,11 @@ type FileItem struct {
 	ModifiedAt string `json:"modifiedAt"`
 	WebURL     string `json:"webURL"`
 }
+type FileSendRequest struct {
+	ConversationID int64  `json:"conversation_id"`
+	RequestID      string `json:"request_id,omitempty"`
+}
+
 type FileList struct {
 	Items []FileItem `json:"items" apitypes:"nonnull"`
 	Next  string     `json:"next"`
@@ -101,6 +107,16 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	if !ok {
 		return
 	}
+	var send FileSendRequest
+	if action == "send" {
+		if !readJSON(w, r, &send) {
+			return
+		}
+		if send.ConversationID <= 0 {
+			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid conversation_id")
+			return
+		}
+	}
 	workspace, user := workspaceOf(r), actorOf(r)
 	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0, nil)
 	if err != nil {
@@ -145,6 +161,17 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		} else {
 			list, err = reader.search(r.Context(), query, page)
 		}
+	case "send":
+		var f driveFile
+		f, err = reader.metadata(r.Context(), r.PathValue("id"))
+		if err == nil {
+			var item FileItem
+			var valid bool
+			item, valid = fileItem(f)
+			if !valid || item.Kind == "folder" || item.ID == "root" {
+				err = errDriveRefused
+			}
+		}
 	case "content":
 		var f driveFile
 		f, content, contentType, err = reader.content(r.Context(), r.PathValue("id"), driveContentLimit)
@@ -156,6 +183,15 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	}
 	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, source.id, sealed); err != nil {
 		fileError(w, r, err)
+		return
+	}
+	if action == "send" {
+		if s.chat == nil {
+			writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "agent unavailable")
+			return
+		}
+		message := fmt.Sprintf("Read the Google Drive file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
+		s.chat.SendOwned(w, r, send.ConversationID, message, send.RequestID)
 		return
 	}
 	if action != "content" {

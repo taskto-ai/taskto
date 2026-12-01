@@ -820,6 +820,11 @@ export type FileList = {
   next: string
 }
 
+export type FileSendRequest = {
+  conversation_id: number
+  request_id?: string
+}
+
 export type GallerySkill = {
   id: string
   version: number
