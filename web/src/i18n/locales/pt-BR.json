@@ -1605,7 +1605,8 @@
     "deletion_last_operator": "Esta conta é a única administradora de {workspace}, que administra este servidor: torne outra pessoa administradora lá primeiro.",
     "deletion_pending": "Esta conta aguarda exclusão: um operador do servidor pode cancelar.",
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
-    "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar."
+    "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
+    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página."
   },
   "payment": {
     "done": {
@@ -3202,7 +3203,7 @@
   "publish": {
     "title": "Publicar em um link",
     "off": "Os links públicos estão desativados, ou este servidor não tem endereço público, então nada pode ser publicado nem atualizado. Um administrador ativa os links públicos em Configurações, em Geral. Os links criados antes não funcionam até lá.",
-    "snapshot": "Qualquer pessoa com o link lê, sem conta, uma cópia deste documento como ele está agora. Edições posteriores só chegam à página quando você toca em Atualizar.",
+    "snapshot": "A página é uma cópia deste documento. Alterações posteriores aparecem somente após atualizar.",
     "pageTitle": "Título da página",
     "publish": "Publicar",
     "live": "Publicado. A cópia foi tirada em {date}.",
@@ -3220,8 +3221,16 @@
       "updated": "Atualizado em {date}",
       "failed": "A página não carregou",
       "failedHelp": "Algo deu errado ao carregá-la. Tente de novo em instantes.",
-      "footer": "Publicado com taskto.ai"
-    }
+      "footer": "Publicado com taskto.ai",
+      "loginTitle": "Entre para ler esta página",
+      "loginHelp": "Entre como membro deste espaço de trabalho, volte aqui e tente novamente.",
+      "signIn": "Entrar"
+    },
+    "access": "Quem pode ler",
+    "team": "Membros do espaço de trabalho com o link",
+    "anyone": "Qualquer pessoa com o link",
+    "noAddress": "Este servidor não tem endereço público, então não é possível criar ou atualizar links.",
+    "publicOff": "Links públicos estão desativados. Membros ainda podem usar links do espaço de trabalho."
   },
   "search": {
     "box": {

@@ -26,7 +26,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acc
 	mux.Handle("DELETE "+base+"/{id}", write(s.handleRevoke))
 	mux.Handle("GET /api/workspaces/{workspace}/publications", accounts.RequireAdmin(http.HandlerFunc(s.handleListWorkspace)))
 	mux.Handle("DELETE /api/workspaces/{workspace}/publications/{id}", accounts.RequireAdmin(http.HandlerFunc(s.handleRevokeAny)))
-	s.PublicRoutes(mux, web)
+	s.PublicRoutes(mux, web, accounts)
 }
 
 func caller(r *http.Request) int64 {

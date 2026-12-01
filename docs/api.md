@@ -487,6 +487,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_login_required` | 401 | This link requires a current browser session for a workspace member. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
 | `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
 | `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
@@ -1769,8 +1770,7 @@ characters in any JSON encoding, `\uXXXX` escapes and surrogate pairs included.
 
 ## Publishing
 
-A person who can write a space publishes one of its Markdown documents to a link that anyone can
-open, as a snapshot they can update or withdraw ([docs/publishing.md](publishing.md): what is
+A person who can write a space publishes one of its Markdown documents to a public or workspace-member link, as a snapshot they can update or withdraw ([docs/publishing.md](publishing.md): what is
 public, who may publish, what every read checks). These routes take a session only (`403
 token_refused` with an access token), and the title, the document's name and the link are never
 in the [audit log](audit.md).
@@ -1789,18 +1789,17 @@ carries the token except where it says so.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications`
 
-Anyone who can read the space. `{"enabled", "publications": [...]}`: the space's live publications
+Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications
 by id, with no link. `enabled` is `true` when the server has a public address and an admin turned
-public links on, which is when publishing is possible.
+public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
-(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left
-out; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
+(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default) or `team` for workspace members; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
 "https://…/p/<token>"}`. This reply and the detail below are the only places the link is. Refusals:
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
-space_read_only` or `403 space_archived`, `403 publication_public_off` (an admin has not turned
+space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
 public links on), `409 publication_no_public_url` (the server has none), `400 publication_invalid`
 (a kind other than `document`, a title that doesn't fit, a document that isn't Markdown), `404
 doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 publication_exists`
@@ -1843,9 +1842,11 @@ checked again in the transaction.
 
 ### `GET /api/public/p/{token}`
 
-No session, no CSRF (a read): the one route a person with no account calls. `{"kind": "document",
+A `team` link requires a current browser session for a workspace member. Logged-out readers, nonmembers and bearer-token callers receive `401 publication_login_required`. The public-links switch does not affect team links.
+
+No CSRF (a read): public links need no session; workspace links check the browser session. `{"kind": "document",
 "title", "content", "updated_at"}`, with `Cache-Control: no-store`, `X-Robots-Tag: noindex,
-nofollow` and `Referrer-Policy: no-referrer`, and never a cookie. Every case in which the link
+nofollow` and `Referrer-Policy: no-referrer`, and never sets a cookie. Every case in which the link
 doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
 publication_rate_limited` (120 reads a minute per client address, unknown tokens included, and 120

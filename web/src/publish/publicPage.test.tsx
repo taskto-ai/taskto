@@ -25,13 +25,13 @@ test('the page is the title and the text the server sent, under the page title, 
   await waitFor(() => expect(document.title).toBe('Plan'))
 })
 
-test('the request is never cached and carries no credentials', async () => {
+test('the request is never cached and carries the browser session', async () => {
   fakeFetch({ [`GET ${PATH}`]: page('Text') })
   render(<PublicPageScreen token="token-one" />)
   await screen.findByText('Text')
   const init = vi.mocked(fetch).mock.calls[0][1]
   expect(init?.cache).toBe('no-store')
-  expect(init?.credentials).toBe('omit')
+  expect(init?.credentials).toBe('same-origin')
   expect(init?.referrerPolicy).toBe('no-referrer')
   expect(new Headers(init?.headers).has('X-Taskto-Expected-User')).toBe(false)
 })
@@ -127,4 +127,12 @@ test('an answer of an older request never replaces a newer one', async () => {
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.queryByText('First answer')).toBeNull()
   expect(screen.getByText('Second answer')).toBeTruthy()
+})
+
+test('workspace pages ask the reader to sign in and retry', async () => {
+  fakeFetch({ [`GET ${PATH}`]: { status: 401, body: { code: 'publication_login_required' } } })
+  render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByRole('heading', { name: 'Sign in to read this page' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/')
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
 })

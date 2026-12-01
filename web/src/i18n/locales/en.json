@@ -1594,7 +1594,8 @@
     "deletion_last_operator": "This account is the only admin of {workspace}, which runs this server: make someone else an admin there first.",
     "deletion_pending": "This account is waiting to be deleted: a server operator can cancel that.",
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
-    "deletion_purging": "This account is being deleted now: it can’t be cancelled any more."
+    "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
+    "publication_login_required": "Sign in as a workspace member to read this page."
   },
   "payment": {
     "done": {
@@ -3176,7 +3177,7 @@
   "publish": {
     "title": "Publish to a link",
     "off": "Public links are off, or this server has no public address, so nothing can be published or updated. An admin turns public links on in Settings, under General. Links made earlier don’t work until then.",
-    "snapshot": "Anyone with the link can read a copy of this document as it is now, with no account. Later edits don’t reach the page until you press Update.",
+    "snapshot": "The page is a copy of this document. Later edits appear only after you update it.",
     "pageTitle": "Title of the page",
     "publish": "Publish",
     "live": "Published. The copy was taken {date}.",
@@ -3194,8 +3195,16 @@
       "updated": "Updated {date}",
       "failed": "The page didn’t load",
       "failedHelp": "Something went wrong while loading it. Try again in a moment.",
-      "footer": "Published with taskto.ai"
-    }
+      "footer": "Published with taskto.ai",
+      "loginTitle": "Sign in to read this page",
+      "loginHelp": "Sign in as a member of this workspace, then return here and try again.",
+      "signIn": "Sign in"
+    },
+    "access": "Who can read",
+    "team": "Workspace members with the link",
+    "anyone": "Anyone with the link",
+    "noAddress": "This server has no public address, so links cannot be created or updated.",
+    "publicOff": "Public links are off. Workspace members can still use workspace links."
   },
   "search": {
     "box": {
