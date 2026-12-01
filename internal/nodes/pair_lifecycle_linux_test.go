@@ -41,6 +41,8 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 					_ = nodeCmd.Wait()
 					return nil, err
 				}
+				ipc.supervisorSocket = nil
+				t.Cleanup(func() { _ = passed.Close() })
 				return nodeCommand{nodeCmd}, nil
 			}
 			prepare := func(ctx context.Context, _, _, _, _ uint32, socket *os.File) (*exec.Cmd, error) {
