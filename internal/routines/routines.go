@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -227,6 +228,17 @@ func (s *Service) List(ctx context.Context, workspace, user int64) ([]Routine, e
 	return all, nil
 }
 
+func (s *Service) Owns(ctx context.Context, workspace, user, id int64) error {
+	var found bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routines WHERE routines.id = ? AND `+mine+`)`, id, workspace, user).Scan(&found); err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Service) Runs(ctx context.Context, workspace, user, id int64) ([]Run, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -243,16 +255,20 @@ func (s *Service) Runs(ctx context.Context, workspace, user, id int64) ([]Run, e
 	return listRuns(ctx, tx, id, MaxRuns)
 }
 
+func hasControl(text string, allowed string) bool {
+	return strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && !strings.ContainsRune(allowed, r) }) >= 0
+}
+
 func cleanTitle(title string) (string, error) {
 	title = strings.TrimSpace(title)
-	if n := utf8.RuneCountInString(title); n == 0 || n > MaxTitle || !utf8.ValidString(title) {
+	if n := utf8.RuneCountInString(title); n == 0 || n > MaxTitle || !utf8.ValidString(title) || hasControl(title, "") {
 		return "", ErrTitle
 	}
 	return title, nil
 }
 
 func cleanPrompt(prompt string) (string, error) {
-	if strings.TrimSpace(prompt) == "" || utf8.RuneCountInString(prompt) > MaxPrompt || !utf8.ValidString(prompt) {
+	if strings.TrimSpace(prompt) == "" || utf8.RuneCountInString(prompt) > MaxPrompt || !utf8.ValidString(prompt) || hasControl(prompt, "\n\r\t") {
 		return "", ErrPrompt
 	}
 	return prompt, nil
@@ -362,9 +378,6 @@ func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (
 }
 
 func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch) (Routine, error) {
-	if p.empty() {
-		return Routine{}, errNoFields
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Routine{}, err
@@ -373,6 +386,9 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	current, err := s.find(ctx, tx, workspace, user, id)
 	if err != nil {
 		return Routine{}, err
+	}
+	if p.empty() {
+		return Routine{}, errNoFields
 	}
 	in := Input{Title: current.Title, Prompt: current.Prompt, Calendar: current.Calendar, Model: current.Model, Notify: current.Notify}
 	if p.Title != nil {

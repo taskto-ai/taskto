@@ -1706,12 +1706,17 @@ A change to a space's or the workspace's skills records `skill_created`, `skill_
 
 ## Routines
 
-A **routine** is a prompt a person has the agent run on a schedule: "every weekday at 8:00, summarize
-what changed on my boards". Each run is a new conversation in the owner's list, started by the
-server on the owner's own model while nobody is present. A routine is **private to its owner**: it
+A **routine** is a prompt a person asks the agent to run on a schedule: "every weekday at 8:00,
+summarize what changed on my boards". For now routines are **stored only**: these routes make, list,
+change, pause, resume and delete them, and nothing runs them yet. No conversation is started, no run
+is recorded and no notification is sent when a routine's time comes; running them, with the runs that
+`last_run` and `/runs` will list, comes with a later change. A routine is **private to its owner**: it
 is listed, read, changed and deleted only by the person who made it, and only while they are a member
-of its workspace and not disabled; any other request, from a member of the same workspace, an admin,
-a member of another workspace, a removed member, answers `404 routine_not_found` and changes nothing.
+of its workspace and not disabled. A request for a routine that isn't the caller's, from a member of
+the same workspace, an admin or a removed member of it, answers `404 routine_not_found` and changes
+nothing; that is decided before the request's body is read, so a body that is empty, invalid or refused
+gets the same answer from someone who doesn't own the routine. A person who is not a member of the
+workspace at all is refused earlier, like on every workspace route, with `404 workspace_not_found`.
 These routes take a session only (`403 token_refused` with an access token). A person has at most 20
 routines in a workspace (`409 routine_limit`); a routine goes with its owner's membership of the
 workspace, and is not restored if they are added again.
@@ -1719,7 +1724,9 @@ workspace, and is not restored if they are added again.
 A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "notify", "paused_at",
 "next_run_at", "last_run", "created_at", "updated_at"}`:
 
-- `title` is 1 to 200 characters and `prompt` 1 to 8000 (`routine_title_length`, `routine_prompt_length`).
+- `title` is 1 to 200 characters and `prompt` 1 to 8000, counted as characters, not bytes
+  (`routine_title_length`, `routine_prompt_length`). A control character is refused with the same
+  code, in a title any, in a prompt any but line breaks (`\n`, `\r`) and tabs.
 - `calendar` is the wall-clock calendar of the scheduler (`{"days": ["mon", ...], "at": "08:00",
   "time_zone": "America/Sao_Paulo"}`, or `every_minutes` between 60 and 1440 in place of `at`); it is
   stored in its normal form and refused with `routine_calendar` when it isn't valid.
@@ -1727,11 +1734,13 @@ A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "no
   agent's provider (`cli-…`) is refused with `routine_model_cli`: nobody is there to answer its permission
   prompts, and only the owner may turn those off, for one conversation. A provider that belongs to another
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
-- `notify` is when the owner is told of a run: `always`, `on_error`, or `agent` (only when the agent asks
-  for it). Anything else is `routine_notify_mode`.
+- `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (only when the agent
+  asks for it). Anything else is `routine_notify_mode`. It is the saved choice only: nothing sends a
+  notification until routines run.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
-- `next_run_at` is the next time the calendar is due after now, from the calendar alone.
-- `last_run` is the newest run, or `null`. A run is `{"id", "state" ("starting", "running", "done" or
+- `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
+  now. It is not a queued job, and reaching that time does nothing yet.
+- `last_run` is the newest run, or `null`; until routines run it is always `null`. A run is `{"id", "state" ("starting", "running", "done" or
   "failed"), "conversation_id" (or `null`), "error_code", "note", "started_at", "finished_at"}`.
 
 ### `GET /api/workspaces/{workspace}/routines`
@@ -1745,7 +1754,12 @@ A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "no
 ### `GET`, `PATCH` and `DELETE /api/workspaces/{workspace}/routines/{routine}`
 
 `PATCH` takes any of `title`, `prompt`, `calendar`, `model`, `notify` and `paused` (`true` pauses, `false`
-resumes); an empty body is `400 bad_request`, and a refused change changes nothing. `DELETE` answers `204`.
+resumes), and a refused change changes nothing. For the owner, a body that is missing, isn't one JSON
+object or has a field it doesn't know is `400 invalid_json`, and an object with none of the fields (`{}`)
+is `400 bad_request`; anyone else gets `404 routine_not_found` first. `DELETE` answers `204`.
+
+A request body may be up to 128 KiB (`400 invalid_json` above that), enough for a prompt of 8000
+characters in any JSON encoding, `\uXXXX` escapes and surrogate pairs included.
 
 ### `GET /api/workspaces/{workspace}/routines/{routine}/runs`
 

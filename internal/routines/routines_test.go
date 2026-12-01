@@ -295,6 +295,12 @@ func TestARoutineIsInvisibleToEveryoneButItsOwnerOnEveryMethod(t *testing.T) {
 		if _, err := w.svc.Update(ctx, c.workspace, c.user, r.ID, Patch{Title: &title}); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s update: %v", name, err)
 		}
+		if _, err := w.svc.Update(ctx, c.workspace, c.user, r.ID, Patch{}); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s empty update: %v", name, err)
+		}
+		if err := w.svc.Owns(ctx, c.workspace, c.user, r.ID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s owns: %v", name, err)
+		}
 		if _, err := w.svc.Runs(ctx, c.workspace, c.user, r.ID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s runs: %v", name, err)
 		}
@@ -304,6 +310,9 @@ func TestARoutineIsInvisibleToEveryoneButItsOwnerOnEveryMethod(t *testing.T) {
 		if list, err := w.svc.List(ctx, c.workspace, c.user); err != nil || len(list) != 0 {
 			t.Errorf("%s list: %v %v", name, list, err)
 		}
+	}
+	if err := w.svc.Owns(ctx, w.ws, w.ann, r.ID); err != nil {
+		t.Fatalf("the owner owns it: %v", err)
 	}
 	if got, err := w.svc.Get(ctx, w.ws, w.ann, r.ID); err != nil || got.Title != "Private" {
 		t.Fatalf("the owner's routine changed: %+v %v", got, err)
@@ -404,6 +413,147 @@ func TestRunsAreListedNewestFirstAndCapped(t *testing.T) {
 	got, err := w.svc.Get(context.Background(), w.ws, w.ann, r.ID)
 	if err != nil || got.LastRun == nil || got.LastRun.ID != runs[0].ID || got.LastRun.Note != "n" {
 		t.Fatalf("last run = %+v, %v", got.LastRun, err)
+	}
+}
+
+func TestAControlCharacterInATitleOrPromptIsRefusedWithTheFieldsCode(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	r := w.create(w.ann, "Kept")
+	for _, bad := range []string{"\x00text", "te\x00xt", "text\x00", "te\x07xt", "te\x1bxt", "te\u0085xt"} {
+		in := input("Case")
+		in.Title = bad
+		if _, err := w.svc.Create(ctx, w.ws, w.ann, in); code(err) != apierr.CodeRoutineTitleLength {
+			t.Errorf("title %q: %v", bad, err)
+		}
+		in = input("Case")
+		in.Prompt = bad
+		if _, err := w.svc.Create(ctx, w.ws, w.ann, in); code(err) != apierr.CodeRoutinePromptLength {
+			t.Errorf("prompt %q: %v", bad, err)
+		}
+		if _, err := w.svc.Update(ctx, w.ws, w.ann, r.ID, Patch{Title: &bad}); code(err) != apierr.CodeRoutineTitleLength {
+			t.Errorf("patched title %q: %v", bad, err)
+		}
+		if _, err := w.svc.Update(ctx, w.ws, w.ann, r.ID, Patch{Prompt: &bad}); code(err) != apierr.CodeRoutinePromptLength {
+			t.Errorf("patched prompt %q: %v", bad, err)
+		}
+	}
+	lines := "one\r\n\ttwo\nthree"
+	if _, err := w.svc.Update(ctx, w.ws, w.ann, r.ID, Patch{Prompt: &lines}); err != nil {
+		t.Fatalf("line breaks and tabs in a prompt: %v", err)
+	}
+	if n := w.scalar(`SELECT count(*) FROM routines`); n != 1 {
+		t.Fatalf("%d routines stored", n)
+	}
+}
+
+func TestACreateForADisabledOwnerNeverReachesTheInsert(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`CREATE TRIGGER probe_insert BEFORE INSERT ON routines
+		WHEN EXISTS (SELECT 1 FROM users WHERE id = NEW.owner_id AND disabled_at IS NOT NULL)
+		BEGIN SELECT RAISE(ABORT, 'insert for a disabled owner'); END`)
+	w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.bob)
+	if _, err := w.svc.Create(context.Background(), w.ws, w.bob, input("Disabled")); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want not found without an insert attempt", err)
+	}
+}
+
+func TestAnUpdateChecksTheStoredModelEvenWhenItIsNotChanged(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	yes := true
+	title := "Changed"
+	for name, stored := range map[string]struct {
+		model Model
+		want  apierr.Code
+	}{
+		"a CLI model":          {Model{Provider: "cli-codex", ModelID: "default"}, apierr.CodeRoutineModelCLI},
+		"another person's one": {Model{Provider: "u" + itoa(w.bob) + "-acme", ModelID: "big"}, apierr.CodeRoutineModelUnknown},
+		"another workspace's":  {Model{Provider: "ws" + itoa(w.other) + "-shared", ModelID: "big"}, apierr.CodeRoutineModelUnknown},
+	} {
+		r := w.create(w.ann, "Held")
+		w.exec(`UPDATE routines SET provider = ?, model_id = ? WHERE id = ?`, stored.model.Provider, stored.model.ModelID, r.ID)
+		before, err := w.svc.Get(ctx, w.ws, w.ann, r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for what, patch := range map[string]Patch{"a title": {Title: &title}, "a pause": {Paused: &yes}} {
+			if _, err := w.svc.Update(ctx, w.ws, w.ann, r.ID, patch); code(err) != stored.want {
+				t.Errorf("%s held, %s changed: err = %v, want %s", name, what, err, stored.want)
+			}
+		}
+		after, err := w.svc.Get(ctx, w.ws, w.ann, r.ID)
+		if err != nil || after.Title != before.Title || after.PausedAt != nil || after.UpdatedAt != before.UpdatedAt || after.Model != before.Model {
+			t.Errorf("%s held: row changed to %+v from %+v (%v)", name, after, before, err)
+		}
+	}
+}
+
+func TestACalendarWithNoNextOccurrenceIsRefusedAtTheEndOfTime(t *testing.T) {
+	w := newWorld(t)
+	w.now = schedule.MaxRunAt
+	if _, err := w.svc.Create(context.Background(), w.ws, w.ann, input("Too late")); code(err) != apierr.CodeRoutineCalendar {
+		t.Fatalf("create at the last instant: %v", err)
+	}
+	if n := w.scalar(`SELECT count(*) FROM routines`); n != 0 {
+		t.Fatalf("%d routines stored", n)
+	}
+	w.now = time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	r := w.create(w.ann, "Fine")
+	w.now = schedule.MaxRunAt
+	at := schedule.Calendar{Days: []string{"mon"}, At: "09:00", Zone: "UTC"}
+	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Calendar: &at}); code(err) != apierr.CodeRoutineCalendar {
+		t.Fatalf("calendar change at the last instant: %v", err)
+	}
+}
+
+func TestAProviderOrModelIDOverTheLimitIsRefusedWithTheRoutineCode(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	shared := "ws" + itoa(w.ws) + "-"
+	longProvider := shared + strings.Repeat("a", maxModelField-len(shared)+1)
+	longID := strings.Repeat("b", maxModelField+1)
+	cases := map[string]Model{
+		"a long provider": {Provider: longProvider, ModelID: "big"},
+		"a long model id": {Provider: shared + "acme", ModelID: longID},
+	}
+	for name, m := range cases {
+		in := input("Long")
+		in.Model = m
+		if _, err := w.svc.Create(ctx, w.ws, w.ann, in); code(err) != apierr.CodeRoutineModelUnknown {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	in := input("At the limit")
+	in.Model = Model{Provider: longProvider[:maxModelField], ModelID: longID[:maxModelField]}
+	if _, err := w.svc.Create(ctx, w.ws, w.ann, in); err != nil {
+		t.Fatalf("fields at the limit: %v", err)
+	}
+}
+
+func TestTheTableRefusesWhatTheServiceWouldNotStore(t *testing.T) {
+	w := newWorld(t)
+	insert := func(title, prompt, provider, model string) error {
+		_, err := w.db.Exec(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify)
+			VALUES (?, ?, ?, ?, '{}', ?, ?, 'always')`, w.ws, w.ann, title, prompt, provider, model)
+		return err
+	}
+	cases := map[string][4]string{
+		"an empty title":          {"", "p", "", ""},
+		"a title over the limit":  {strings.Repeat("t", MaxTitle+1), "p", "", ""},
+		"an empty prompt":         {"t", "", "", ""},
+		"a prompt over the limit": {"t", strings.Repeat("p", MaxPrompt+1), "", ""},
+		"a long provider":         {"t", "p", strings.Repeat("a", maxModelField+1), "m"},
+		"a long model id":         {"t", "p", "a", strings.Repeat("m", maxModelField+1)},
+		"a provider alone":        {"t", "p", "a", ""},
+	}
+	for name, c := range cases {
+		if err := insert(c[0], c[1], c[2], c[3]); err == nil {
+			t.Errorf("%s was stored", name)
+		}
+	}
+	if err := insert(strings.Repeat("t", MaxTitle), strings.Repeat("p", MaxPrompt), strings.Repeat("a", maxModelField), strings.Repeat("m", maxModelField)); err != nil {
+		t.Fatalf("a row at every limit: %v", err)
 	}
 }
 

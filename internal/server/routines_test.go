@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/routines"
@@ -166,4 +168,109 @@ func TestARemovedOrDisabledMemberReachesNoRoutine(t *testing.T) {
 	if got := s.scalar(`SELECT count(*) FROM routines WHERE owner_id = ?`, s.bob.id); got != 0 {
 		t.Fatalf("%d routines of a removed member", got)
 	}
+}
+
+func (s *stack) rawBrowser(cookie, method, path, raw string) (int, map[string]any) {
+	s.t.Helper()
+	r := httptest.NewRequest(method, path, strings.NewReader(raw))
+	r.Header.Set("Content-Type", "application/json")
+	sameOrigin(cookie)(r)
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, r)
+	return rec.Code, decode(rec)
+}
+
+func (s *stack) rawRefused(cookie, method, path, raw string, status int, code string) {
+	s.t.Helper()
+	got, reply := s.rawBrowser(cookie, method, path, raw)
+	if got != status || reply["code"] != code {
+		s.t.Errorf("%s %s with %q = %d %v, want %d %s", method, path, raw, got, reply, status, code)
+	}
+}
+
+func TestANonOwnerGetsTheSameNotFoundBeforeAnyBodyIsRead(t *testing.T) {
+	s := newRoutinesStack(t)
+	mine := s.makeRoutine(s.bob.cookie, s.one, "Morning")
+	one := s.routinesPath(s.one, fmt.Sprintf("/%d", mine))
+	bodies := []string{
+		"", "{}", "{", "[]", "null", `{"owner_id": 1}`, `{"title": ""}`, `{"paused": "yes"}`,
+		`{"calendar": {"at": "25:00", "time_zone": "UTC"}}`, `{"model": {"provider": "cli-claude", "model_id": "default"}}`,
+		`{"paused": true}`, `{"paused": false}`, `{"title": "Taken"} {"title": "Again"}`,
+	}
+	missing := s.routinesPath(s.one, "/999999")
+	for name, cookie := range map[string]string{"carol, a member": s.carol.cookie, "alice, an admin": s.alice.cookie} {
+		for _, raw := range bodies {
+			for _, path := range []string{one, missing, s.routinesPath(s.one, "/zero")} {
+				s.rawRefused(cookie, http.MethodPatch, path, raw, http.StatusNotFound, "routine_not_found")
+			}
+			s.rawRefused(cookie, http.MethodDelete, one, raw, http.StatusNotFound, "routine_not_found")
+			s.rawRefused(cookie, http.MethodGet, one+"/runs", raw, http.StatusNotFound, "routine_not_found")
+		}
+		if t.Failed() {
+			t.Fatalf("%s got something other than routine_not_found", name)
+		}
+	}
+	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "{}", http.StatusBadRequest, "bad_request")
+	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "", http.StatusBadRequest, "invalid_json")
+	s.rawRefused(s.bob.cookie, http.MethodPatch, one, `{"owner_id": 1}`, http.StatusBadRequest, "invalid_json")
+	if got := s.scalar(`SELECT count(*) FROM routines WHERE id = ? AND title = 'Morning' AND paused_at IS NULL`, mine); got != 1 {
+		t.Fatal("a refused request changed the routine")
+	}
+}
+
+func TestATitleOrPromptWithAControlCharacterIsRefusedNotAnInternalError(t *testing.T) {
+	s := newRoutinesStack(t)
+	mine := s.makeRoutine(s.bob.cookie, s.one, "Morning")
+	one := s.routinesPath(s.one, fmt.Sprintf("/%d", mine))
+	for _, bad := range []string{"\x00text", "te\x00xt", "text\x00", "te\x07xt", "te\x1bxt"} {
+		titled := routineBody("x")
+		titled["title"] = bad
+		s.refused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), titled, http.StatusBadRequest, "routine_title_length")
+		prompted := routineBody("x")
+		prompted["prompt"] = bad
+		s.refused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), prompted, http.StatusBadRequest, "routine_prompt_length")
+		s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"title": bad}, http.StatusBadRequest, "routine_title_length")
+		s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"prompt": bad}, http.StatusBadRequest, "routine_prompt_length")
+	}
+	multiline := routineBody("Lines")
+	multiline["prompt"] = "First line\r\n\tSecond line\n"
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), multiline); code != http.StatusCreated {
+		t.Fatalf("a prompt with line breaks and tabs = %d %v", code, body)
+	}
+	if got := s.scalar(`SELECT count(*) FROM routines WHERE owner_id = ?`, s.bob.id); got != 2 {
+		t.Fatalf("%d routines stored", got)
+	}
+}
+
+func emojiJSON(n int, escaped bool) string {
+	if escaped {
+		return strings.Repeat(`\ud83d\ude00`, n)
+	}
+	return strings.Repeat("\U0001F600", n)
+}
+
+func routineJSON(prompt string) string {
+	return `{"title":"Emoji","prompt":"` + prompt + `","notify":"agent","calendar":{"days":["mon"],"at":"08:00","time_zone":"UTC"}}`
+}
+
+func TestAPromptAtTheLimitFitsTheBodyInAnyJSONEncoding(t *testing.T) {
+	s := newRoutinesStack(t)
+	for name, escaped := range map[string]bool{"literal": false, "escaped surrogate pairs": true} {
+		raw := routineJSON(emojiJSON(routines.MaxPrompt, escaped))
+		code, body := s.rawBrowser(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), raw)
+		if code != http.StatusCreated {
+			t.Fatalf("%s create (%d bytes) = %d %v", name, len(raw), code, body)
+		}
+		patch := `{"prompt":"` + emojiJSON(routines.MaxPrompt, escaped) + `"}`
+		one := s.routinesPath(s.one, fmt.Sprintf("/%d", id(body["id"])))
+		if code, body := s.rawBrowser(s.bob.cookie, http.MethodPatch, one, patch); code != http.StatusOK {
+			t.Fatalf("%s patch (%d bytes) = %d %v", name, len(patch), code, body)
+		}
+		s.rawRefused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), routineJSON(emojiJSON(routines.MaxPrompt+1, escaped)), http.StatusBadRequest, "routine_prompt_length")
+	}
+	if got := s.scalar(`SELECT count(*) FROM routines WHERE length(prompt) = ?`, routines.MaxPrompt); got != 2 {
+		t.Fatalf("%d routines with a prompt at the limit", got)
+	}
+	huge := routineJSON(strings.Repeat("a", 300<<10))
+	s.rawRefused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), huge, http.StatusBadRequest, "invalid_json")
 }

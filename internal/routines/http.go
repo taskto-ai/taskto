@@ -13,7 +13,7 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
-const maxRequestBody = 64 << 10
+const maxRequestBody = 128 << 10
 
 type createRequest struct {
 	Title    string            `json:"title"`
@@ -98,6 +98,10 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	id, ok := routineID(r)
 	if !ok {
 		fail(w, r, ErrNotFound)
+		return
+	}
+	if err := s.Owns(r.Context(), workspace, user, id); err != nil {
+		fail(w, r, err)
 		return
 	}
 	var req patchRequest
