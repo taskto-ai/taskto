@@ -1511,6 +1511,8 @@
     "app_effect_app_offline": "O app está offline ou o seu espaço está arquivado.",
     "app_effect_record_gone": "O registro de onde isto veio foi excluído. Restaure-o e tente de novo.",
     "app_effect_gave_up": "Continuou falhando por um motivo que pode passar: tente de novo.",
+    "app_agent_timed_out": "O turno do agente excedeu o tempo limite.",
+    "app_agent_no_reply": "O turno do agente terminou sem resposta.",
     "app_agent_no_consent": "Nada foi enviado a um modelo: você não permitiu os turnos do agente deste app, ou o modelo escolhido não está disponível para você agora. Permita de novo e tente outra vez.",
     "app_agent_daily_limit": "Os turnos do agente são limitados a {per_day} por dia e {at_once} ao mesmo tempo. Este espera a sua vez.",
     "app_agent_unavailable": "O agente não está disponível agora. Isto vai rodar quando ele voltar.",

@@ -57,6 +57,11 @@ type Settled struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+type SubmissionStatus struct {
+	Status string `json:"status"`
+	Answer int64  `json:"answer,omitempty"`
+}
+
 type ModelRef struct {
 	Provider string `json:"provider"`
 	ModelID  string `json:"modelId"`
@@ -256,6 +261,12 @@ func (c *Client) Note(ctx context.Context, conversation int64, n NoteInput) (int
 func (c *Client) Wait(ctx context.Context, submission int64) (Settled, error) {
 	var out Settled
 	err := c.do(ctx, http.MethodPost, "/submissions/"+itoa(submission)+"/wait", nil, &out)
+	return out, err
+}
+
+func (c *Client) SubmissionStatus(ctx context.Context, submission int64) (SubmissionStatus, error) {
+	var out SubmissionStatus
+	err := c.do(ctx, http.MethodGet, "/submissions/"+itoa(submission), nil, &out)
 	return out, err
 }
 

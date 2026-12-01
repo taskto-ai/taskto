@@ -36,15 +36,7 @@ func (s *Service) ReplyText(ctx context.Context, workspace, user, conversation, 
 	if err := s.stillSame(ctx, c); err != nil {
 		return "", err
 	}
-	var page struct {
-		Entries []struct {
-			ID    int64 `json:"id"`
-			Model []struct {
-				Role    string          `json:"role"`
-				Content json.RawMessage `json:"content"`
-			} `json:"model"`
-		} `json:"entries"`
-	}
+	var page replyPage
 	if err := json.Unmarshal(raw, &page); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNoTranscript, err)
 	}
@@ -57,6 +49,16 @@ func (s *Service) ReplyText(ctx context.Context, workspace, user, conversation, 
 		}
 	}
 	return "", ErrNoReply
+}
+
+type replyPage struct {
+	Entries []struct {
+		ID    int64 `json:"id"`
+		Model []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"model"`
+	} `json:"entries"`
 }
 
 func textOf(content json.RawMessage) string {

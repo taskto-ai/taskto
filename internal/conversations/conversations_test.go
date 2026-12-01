@@ -339,6 +339,20 @@ func (f *fakeRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error
 	return agentrt.Settled{Status: "done"}, err
 }
 
+func (f *fakeRuntime) SubmissionStatus(_ context.Context, _ int64) (agentrt.SubmissionStatus, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	status := "done"
+	if f.settle != nil {
+		select {
+		case <-f.settle:
+		default:
+			status = "placed"
+		}
+	}
+	return agentrt.SubmissionStatus{Status: status}, f.err
+}
+
 func (f *fakeRuntime) Model(_ context.Context, conv int64) (agentrt.ModelState, error) {
 	f.read("model")
 	f.mu.Lock()

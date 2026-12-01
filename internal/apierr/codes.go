@@ -157,6 +157,8 @@ const (
 	CodeAppAgentNoConsent     Code = "app_agent_no_consent"
 	CodeAppAgentDailyLimit    Code = "app_agent_daily_limit"
 	CodeAppAgentUnavailable   Code = "app_agent_unavailable"
+	CodeAppAgentTimedOut      Code = "app_agent_timed_out"
+	CodeAppAgentNoReply       Code = "app_agent_no_reply"
 
 	CodeAppQueryCursor    Code = "app_query_cursor"
 	CodeAppQueryField     Code = "app_query_field"
