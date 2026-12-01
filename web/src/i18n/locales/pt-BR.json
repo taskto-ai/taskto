@@ -1198,6 +1198,7 @@
     "routine_title_length": "O nome de uma rotina tem de 1 a 200 caracteres.",
     "routine_prompt_length": "O prompt de uma rotina tem de 1 a 8000 caracteres.",
     "routine_notify_mode": "Escolha quando ser avisado: sempre, só em caso de erro, ou só quando o agente disser.",
+    "routine_changed": "A rotina mudou depois que você a abriu. Leia a nova versão e tente de novo.",
     "space_not_found": "Espaço não encontrado.",
     "space_read_only": "Você só pode ler este espaço.",
     "space_archived": "Este espaço está arquivado: é somente leitura.",
@@ -3446,6 +3447,28 @@
       "dictate": "Ditar",
       "transcribing": "Transformando a fala em texto…",
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
+    }
+  },
+  "routines": {
+    "proposal": {
+      "label": "Rotina proposta pelo agente: {name}",
+      "when": "Quando",
+      "model": "Modelo",
+      "modelOn": "{model} em {provider}",
+      "modelDefault": "Seu modelo padrão",
+      "notify": "Avisa você",
+      "notifyMode": {
+        "always": "depois de cada execução",
+        "on_error": "só quando uma execução falha",
+        "agent": "só quando o agente pedir"
+      },
+      "prompt": "O que ela vai fazer",
+      "turnOn": "Ativar",
+      "paused": "Pausada: não faz nada até você ativar.",
+      "on": "Ativa.",
+      "onNext": "Ativa. Próxima execução {when}.",
+      "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
+      "gone": "Esta rotina não está mais disponível."
     }
   },
   "browser": {

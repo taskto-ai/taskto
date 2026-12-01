@@ -500,4 +500,5 @@ const (
 	CodeRoutineTitleLength  Code = "routine_title_length"
 	CodeRoutinePromptLength Code = "routine_prompt_length"
 	CodeRoutineNotifyMode   Code = "routine_notify_mode"
+	CodeRoutineChanged      Code = "routine_changed"
 )

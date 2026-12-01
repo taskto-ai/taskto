@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { RoutineProposal } from './RoutineProposal'
 import { type AppRef, CLI_TOOL, HELP_TOOL, type ToolUse } from './transcript'
 
 const AppPreview = lazy(() => {
@@ -49,6 +50,7 @@ export function ToolLine({ tool, workspace, launched }: { tool: ToolUse; workspa
         </p>
       )}
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
+      {tool.routine && <RoutineProposal workspace={workspace} routine={tool.routine.id} />}
     </div>
   )
 }
