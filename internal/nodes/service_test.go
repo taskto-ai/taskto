@@ -4,11 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -25,7 +29,7 @@ func setup(t *testing.T) (*Service, *sql.DB) {
 	if _, err = db.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`INSERT INTO users(id,email,name,password_hash) VALUES(1,'a@example.com','a','x'),(2,'b@example.com','b','x')`, `INSERT INTO workspaces(id,name) VALUES(1,'a'),(2,'b')`, `INSERT INTO memberships(workspace_id,user_id,role) VALUES(1,1,'member'),(2,2,'member')`} {
+	for _, q := range []string{`INSERT INTO users(id,email,name,password_hash) VALUES(1,'a@example.com','a','x'),(2,'b@example.com','b','x')`, `INSERT INTO workspaces(id,name) VALUES(1,'a'),(2,'b'),(3,'c')`, `INSERT INTO memberships(workspace_id,user_id,role) VALUES(1,1,'member'),(2,2,'member'),(3,1,'member')`} {
 		if _, err = d.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +66,7 @@ func TestLifecycle(t *testing.T) {
 	if err = s.Confirm(ctx, 1, n.ID, []int64{2}); !errors.Is(err, ErrRefused) {
 		t.Fatalf("other workspace: %v", err)
 	}
-	if err = s.Confirm(ctx, 1, n.ID, []int64{1}); err != nil {
+	if err = s.Confirm(ctx, 1, n.ID, []int64{1, 3}); err != nil {
 		t.Fatal(err)
 	}
 	if id, user, err := s.Authenticate(ctx, n.Credential); err != nil || id != n.ID || user != 1 {
@@ -83,6 +87,51 @@ func TestLifecycle(t *testing.T) {
 	}
 	if _, _, err = s.Authenticate(ctx, n.Credential); !errors.Is(err, ErrRefused) {
 		t.Fatal("revoked credential accepted")
+	}
+	checkLifecycleAudit(t, ctx, d, n.ID)
+	audittest.NoSecrets(t, d, map[string]string{"pairing code": p.Code, "node credential": n.Credential, "check phrase": n.Phrase})
+}
+
+func checkLifecycleAudit(t *testing.T, ctx context.Context, d *sql.DB, node int64) {
+	t.Helper()
+	grants := []audit.Event{
+		{Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: node, Details: audit.Details{"allowed": false}},
+		{Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: node, Details: audit.Details{"allowed": true}},
+	}
+	want := map[int64][]audit.Event{
+		0: {
+			{Action: audit.NodeRemoved, TargetType: audit.TargetNode, Target: node, Details: audit.Details{"confirmed": true}},
+			{Action: audit.NodePaired, TargetType: audit.TargetNode, Target: node},
+			{Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: 1},
+		},
+		1: grants,
+		3: grants,
+	}
+	rows, err := audit.List(ctx, d, audit.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		var workspace int64
+		if row.WorkspaceID != nil {
+			workspace = *row.WorkspaceID
+		}
+		events := want[workspace]
+		if len(events) == 0 {
+			t.Fatalf("unexpected audit action %s in workspace %d", row.Action, workspace)
+		}
+		event := events[0]
+		if row.ActorID == nil || *row.ActorID != 1 || row.Action != event.Action ||
+			row.TargetType != event.TargetType || row.TargetID == nil || *row.TargetID != event.Target ||
+			row.TargetCreatedAt == nil || !maps.Equal(row.Details, event.Details) {
+			t.Fatalf("incorrect audit actor, target or details for %s in workspace %d", event.Action, workspace)
+		}
+		want[workspace] = events[1:]
+	}
+	for workspace, missing := range want {
+		if len(missing) != 0 {
+			t.Fatalf("missing audit events %v for workspace %d", missing, workspace)
+		}
 	}
 }
 func TestExpiryLimitAndRace(t *testing.T) {
@@ -139,5 +188,51 @@ func TestExpiryLimitAndRace(t *testing.T) {
 	s.now = func() time.Time { return p.ExpiresAt.Add(10 * time.Minute) }
 	if err = s.Confirm(ctx, 1, n.ID, nil); !errors.Is(err, ErrRefused) {
 		t.Fatal("expired pending", err)
+	}
+}
+
+func TestRedeemChecksExpiryAfterWaitingForWriteTransaction(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s, d := setup(t)
+	d.SetMaxOpenConns(1)
+	p, err := s.Create(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var expired atomic.Bool
+	s.now = func() time.Time {
+		if expired.Load() {
+			return p.ExpiresAt
+		}
+		return p.ExpiresAt.Add(-time.Millisecond)
+	}
+	waitCount := d.Stats().WaitCount
+	result := make(chan error, 1)
+	go func() {
+		_, err := s.Redeem(ctx, p.Code, Metadata{Name: "computer"})
+		result <- err
+	}()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for d.Stats().WaitCount == waitCount {
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatal("redemption did not wait for the write transaction")
+		}
+	}
+	expired.Store(true)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrRefused) {
+		t.Fatalf("redeemed a code that expired while waiting: %v", err)
 	}
 }

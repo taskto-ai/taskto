@@ -2557,7 +2557,9 @@
       },
       "details": {
         "account": "Account",
+        "allowed": "Access allowed",
         "allowed_by": "Allowed by",
+        "confirmed": "Computer confirmed",
         "already_member": "Already a member",
         "api_key_changed": "Key changed",
         "api_key_set": "Key set",

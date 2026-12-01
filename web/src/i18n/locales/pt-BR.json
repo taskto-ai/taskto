@@ -2578,7 +2578,9 @@
       },
       "details": {
         "account": "Conta",
+        "allowed": "Acesso permitido",
         "allowed_by": "Permitido por",
+        "confirmed": "Computador confirmado",
         "already_member": "Já era membro",
         "api_key_changed": "Chave alterada",
         "api_key_set": "Chave definida",

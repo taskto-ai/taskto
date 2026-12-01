@@ -107,8 +107,8 @@ const (
 )
 
 const (
-	TargetNode           = "node"
 	TargetUser           = "user"
+	TargetNode           = "node"
 	TargetWorkspace      = "workspace"
 	TargetInvite         = "invite"
 	TargetAccessToken    = "access_token"

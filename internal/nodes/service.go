@@ -68,9 +68,10 @@ func (s *Service) Create(ctx context.Context, user int64) (Pairing, error) {
 		groups = append(groups, raw[i:i+4])
 	}
 	code := strings.Join(groups, "-")
-	now := s.now().UTC()
-	expiry := now.Add(10 * time.Minute)
+	var expiry time.Time
 	err = s.write(ctx, func(tx *sql.Tx) error {
+		now := s.now().UTC()
+		expiry = now.Add(10 * time.Minute)
 		identity, e := active(ctx, tx, user)
 		if e != nil {
 			return e
@@ -109,9 +110,9 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		return Pending{}, err
 	}
 	phrase := fmt.Sprintf("%s %s %s", words[int(p[0])%len(words)], words[int(p[1])%len(words)], words[int(p[2])%len(words)])
-	now := s.now().UTC().UnixMilli()
 	var id int64
 	err = s.write(ctx, func(tx *sql.Tx) error {
+		now := s.now().UnixMilli()
 		var user int64
 		var identity string
 		err := tx.QueryRowContext(ctx, `UPDATE node_pairings SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=node_pairings.user_id AND u.cli_identity=node_pairings.identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id)) RETURNING user_id,identity`, now, s.key.MAC("node pairing code v1", []byte(code)), now).Scan(&user, &identity)
@@ -141,7 +142,8 @@ func (s *Service) Confirm(ctx context.Context, user, id int64, workspaces []int6
 		if err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, s.now().UnixMilli(), id, user, identity, s.now().UnixMilli())
+		now := s.now().UnixMilli()
+		result, err := tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)
 		if err != nil {
 			return err
 		}
@@ -189,8 +191,26 @@ func (s *Service) Revoke(ctx context.Context, user, id int64) error {
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM node_workspaces WHERE node_id=?`, id); err != nil {
+		rows, err := tx.QueryContext(ctx, `DELETE FROM node_workspaces WHERE node_id=? RETURNING workspace_id`, id)
+		if err != nil {
 			return err
+		}
+		defer rows.Close()
+		var workspaces []int64
+		for rows.Next() {
+			var workspace int64
+			if err := rows.Scan(&workspace); err != nil {
+				return err
+			}
+			workspaces = append(workspaces, workspace)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, workspace := range workspaces {
+			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": false}}); err != nil {
+				return err
+			}
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodeRemoved, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"confirmed": confirmed.Valid}})
 	})
