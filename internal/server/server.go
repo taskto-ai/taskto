@@ -174,6 +174,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	skillStore := skills.New(sqlDB, spaces)
 	skillStore.Routes(mux, accounts, spaces)
+	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).Routes(mux, accounts)
 	if opts.Providers != nil {
 		opts.Providers.Routes(mux, accounts)

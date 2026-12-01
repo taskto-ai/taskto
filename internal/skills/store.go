@@ -356,8 +356,12 @@ func (s *Store) Create(ctx context.Context, o Owner, actor int64, in Input) (Ski
 		if !o.audited() {
 			return nil
 		}
+		details := o.details(in.Name, nil)
+		if strings.HasPrefix(in.Origin, "gallery:") {
+			details["origin_gallery"] = true
+		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillCreated,
-			TargetType: audit.TargetSkill, Target: id, Details: o.details(in.Name, nil)})
+			TargetType: audit.TargetSkill, Target: id, Details: details})
 	})
 	return created, err
 }
@@ -445,4 +449,12 @@ func (s *Store) ForUser(ctx context.Context, workspaceID, userID int64) (list []
 		return err
 	})
 	return list, err
+}
+
+func ValidateInput(in Input) error {
+	_, err := in.normalized()
+	if err != nil {
+		return err
+	}
+	return nil
 }

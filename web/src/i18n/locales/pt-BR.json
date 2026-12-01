@@ -2563,6 +2563,7 @@
         "provider": "Provedor",
         "reason": "Motivo",
         "role": "Papel",
+        "origin_gallery": "Da galeria",
         "scope": "Escopo",
         "spaces": "Espaços compartilhados",
         "to": "Para",
@@ -2694,6 +2695,16 @@
     "skills": {
       "title": "Habilidades",
       "intro": "Uma habilidade é um conjunto de instruções que você ensina ao agente uma vez, como a forma de escrever um orçamento ou o tom das respostas do suporte. É só texto: ela nunca dá mais permissões ao agente, e o agente continua perguntando antes de agir.",
+      "gallery": {
+        "browse": "Explorar a galeria",
+        "title": "Galeria de habilidades",
+        "installTo": "Instalar em",
+        "me": "Eu",
+        "workspace": "Espaço de trabalho",
+        "empty": "Nenhuma habilidade disponível na galeria.",
+        "install": "Instalar",
+        "origin": "Galeria: {origin}"
+      },
       "mine": {
         "title": "Minhas habilidades",
         "help": "Só você vê e usa estas."

@@ -139,3 +139,7 @@ person, and are not in it.
 ## Limits
 
 An owner (a person, a space, the workspace) holds at most 200 skills.
+
+## Installing from the gallery
+
+In Settings → Skills, choose **Browse the gallery**, select where to install, and choose a skill. You can install for yourself, into a shared space you can write, or, as an admin, for the workspace. The result is an enabled copy you can edit; later gallery updates do not change it. Its origin shows the gallery ID and version. Skills do not grant the agent extra permissions.

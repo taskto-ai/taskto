@@ -2542,6 +2542,7 @@
         "provider": "Provider",
         "reason": "Reason",
         "role": "Role",
+        "origin_gallery": "From gallery",
         "scope": "Scope",
         "spaces": "Shared spaces",
         "to": "To",
@@ -2673,6 +2674,16 @@
     "skills": {
       "title": "Skills",
       "intro": "A skill is a set of instructions you teach the agent once, such as how you write a quote or the tone of your support replies. It is text only: it never gives the agent more permissions, and the agent still asks before it acts.",
+      "gallery": {
+        "browse": "Browse the gallery",
+        "title": "Skill gallery",
+        "installTo": "Install to",
+        "me": "Me",
+        "workspace": "Workspace",
+        "empty": "No skills are available in the gallery.",
+        "install": "Install",
+        "origin": "Gallery: {origin}"
+      },
       "mine": {
         "title": "My skills",
         "help": "Only you see and use these."
