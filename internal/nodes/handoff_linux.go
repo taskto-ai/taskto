@@ -16,7 +16,7 @@ func CheckHandoffPolicy() error {
 func checkHandoffPolicy(readFile func(string) ([]byte, error), path string) error {
 	value, err := readFile(path)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrHandoffPolicy, err)
+		return fmt.Errorf("%w: %w", ErrHandoffPolicy, err)
 	}
 	switch strings.TrimSuffix(string(value), "\n") {
 	case "1", "2", "3":
