@@ -123,6 +123,25 @@ func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 		t.Fatal("confirmation must show success without returning the code or clearing a newer state cookie")
 	}
 	expectCode(t, finishDriveOAuth(e, owner.cookie, stateCookie, q.Get("state")), http.StatusBadRequest, "integration_oauth_state")
+	statusRoute := wsPath(workspace, fmt.Sprintf("integrations/%d/connection", integration))
+	status := owner.do(http.MethodGet, statusRoute, nil)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"connected"`) || strings.Contains(status.Body.String(), fakeDriveAccess) {
+		t.Fatalf("owner status: %d %s", status.Code, status.Body.String())
+	}
+	otherStatus := stranger.do(http.MethodGet, statusRoute, nil)
+	if otherStatus.Code == http.StatusOK && !strings.Contains(otherStatus.Body.String(), `"state":"disconnected"`) {
+		t.Fatalf("other member status: %s", otherStatus.Body.String())
+	}
+	if _, err := e.db.Exec("UPDATE integration_connections SET state = 'refresh_failed' WHERE integration_id = ? AND user_id = ?", integration, owner.id); err != nil {
+		t.Fatal(err)
+	}
+	status = owner.do(http.MethodGet, statusRoute, nil)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"reconnect"`) {
+		t.Fatalf("expired status: %s", status.Body.String())
+	}
+	if _, err := e.db.Exec("UPDATE integration_connections SET state = 'active' WHERE integration_id = ? AND user_id = ?", integration, owner.id); err != nil {
+		t.Fatal(err)
+	}
 	if n := e.count("SELECT count(*) FROM integration_connections WHERE integration_id = ? AND user_id = ?", integration, owner.id); n != 1 {
 		t.Fatalf("saved connections = %d", n)
 	}

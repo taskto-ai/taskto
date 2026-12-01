@@ -5584,6 +5584,14 @@ reconciles it in the provider's account. The flow is in
 Admin only. `204`, with its secrets and allowed spaces; `404`; `409 integration_in_use` while
 something names it (an app's approval): disable it instead.
 
+### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
+
+A browser session member may read their own Google Drive connection state for an enabled
+integration allowed in a space they can read. The response is `{"state":"connected"}`,
+`{"state":"disconnected"}`, or `{"state":"reconnect"}` after a failed renewal. It contains
+no credentials or other members' information and is not cached. An inaccessible integration is
+`404`; access tokens are refused.
+
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/connect`
 
 A browser session for a workspace member who can read at least one space allowed by the

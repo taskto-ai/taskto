@@ -134,6 +134,7 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
       .map((a) => a.textContent),
   ).toEqual([
     'Model providers',
+    'Connections',
     'CLI accounts',
     'Skills',
     'Search',
@@ -176,6 +177,7 @@ test('members see the providers, CLI accounts, skills, search, dictation, notifi
     ['Integrations', '/w/1/settings/integrations'],
     ['Integration approvals', '/w/1/settings/integration-approvals'],
     ['Integration events', '/w/1/settings/integration-events'],
+    ['Connections', '/w/1/settings/connections'],
     ['CLI accounts', '/w/1/settings/cli-accounts'],
     ['Skills', '/w/1/settings/skills'],
     ['Search', '/w/1/settings/search'],

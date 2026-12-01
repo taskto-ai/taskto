@@ -83,6 +83,11 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		}
 	}
 	connect(owner, "owner-token")
+	statusPath := wsPath(ws, fmt.Sprintf("integrations/%d/connection", integration))
+	status := other.do(http.MethodGet, statusPath, nil)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"disconnected"`) {
+		t.Fatalf("other member saw a connection: %d %s", status.Code, status.Body.String())
+	}
 	ctx := context.Background()
 	sources, err := e.svc.FileSources(ctx, ws, owner.id)
 	if err != nil || len(sources) != 1 {

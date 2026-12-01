@@ -533,6 +533,20 @@ changes or loss of access before saving cancel the connection attempt. If Google
 granted access, TaskTo discards the unsaved credentials. The grant can remain in the person's
 Google Account, where the person can remove it.
 
+Members connect and reconnect their own accounts under Settings → Connections. Files links there
+when a connection is missing or expired. Connection status is only available to the signed-in
+member for an integration allowed in a space they can read.
+
+#### Manual Google Drive smoke test
+
+Use a test Google account and a separately configured OAuth client; never put credentials in CI.
+Allow the integration in a readable space, then open Settings → Connections and connect the account.
+Confirm the Google consent and TaskTo confirmation screens, return to Settings, and check that the
+connection is shown as connected. Open Files, browse a folder, search, preview a document and send
+it to a conversation. Sign in as a second member and verify that the first member's connection and
+files are not available. Revoke the test grant in Google, exercise Files until renewal fails, and
+verify that Settings offers reconnect. Reconnect and confirm browsing works again.
+
 A person's connection to an OAuth integration is theirs alone: it is a row of
 `integration_connections` (the integration, the person, the provider's id of the account, the
 label they read, the scopes, a state of `active` or `refresh_failed`) and a row of

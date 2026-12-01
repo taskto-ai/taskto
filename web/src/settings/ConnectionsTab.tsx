@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { api, errorText, ws } from '../api'
+import type { IntegrationConnectStart } from '../api.gen'
+import { useFileSources } from '../files/sources'
+import { useT } from '../i18n'
+import { useMounted } from '../mounted'
+import { steps } from '../session'
+import { Button } from '../ui/Button'
+import { Notice } from '../ui/Notice'
+import { Row, Rows } from '../ui/Rows'
+import { SettingsTab } from './parts'
+
+type State = 'connected' | 'reconnect' | 'disconnected'
+
+export function ConnectionsTab({ workspace }: { workspace: number }) {
+  const t = useT()
+  const { sources, error } = useFileSources(workspace)
+  return (
+    <SettingsTab title={t('settings.connections.title')}>
+      <p className="settings-muted">{t('settings.connections.intro')}</p>
+      {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
+      {sources?.length === 0 && <p>{t('files.askAdmin')}</p>}
+      {sources && sources.length > 0 && (
+        <Rows>
+          {sources.map((s) => (
+            <Connection key={s.id} workspace={workspace} id={s.id} name={s.display_name} />
+          ))}
+        </Rows>
+      )}
+    </SettingsTab>
+  )
+}
+
+function Connection({ workspace, id, name }: { workspace: number; id: number; name: string }) {
+  const t = useT()
+  const [state, setState] = useState<State | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const mounted = useMounted()
+  const base = `${ws(workspace)}/integrations/${id}`
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<{ state: State }>(`${base}/connection`, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setState(result.state)
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(e)
+      })
+    return () => controller.abort()
+  }, [base])
+  const connect = async () => {
+    setBusy(true)
+    setError(null)
+    const step = steps(mounted)
+    try {
+      const result = await api<IntegrationConnectStart>(`${base}/connect`, { method: 'POST' })
+      if (step.ok()) window.location.assign(result.url)
+    } catch (e) {
+      if (step.ok()) setError(e)
+    } finally {
+      if (step.ok()) setBusy(false)
+    }
+  }
+  return (
+    <Row
+      title={name}
+      detail={state && t(`settings.connections.${state}`)}
+      actions={
+        state &&
+        state !== 'connected' && (
+          <Button onClick={connect} loading={busy}>
+            {t(state === 'reconnect' ? 'settings.connections.reconnectAction' : 'files.connect')}
+          </Button>
+        )
+      }
+    >
+      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+    </Row>
+  )
+}

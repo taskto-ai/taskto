@@ -1718,7 +1718,8 @@
       "notifications": "Notifications",
       "integrationApprovals": "Integration approvals",
       "integrationEvents": "Integration events",
-      "voice": "Voice"
+      "voice": "Voice",
+      "connections": "Connections"
     },
     "general": {
       "language": "Default language",
@@ -3005,6 +3006,14 @@
       "apiOption": "Hosted API",
       "hostedNote": "Replies are sent to the configured provider.",
       "voice": "Voice"
+    },
+    "connections": {
+      "title": "Connections",
+      "intro": "Connect your own Google Drive account to browse files in this workspace.",
+      "connected": "Connected",
+      "reconnect": "Connection expired",
+      "disconnected": "Not connected",
+      "reconnectAction": "Reconnect Google Drive"
     }
   },
   "pwa": {

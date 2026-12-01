@@ -6,6 +6,7 @@ import { AboutTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
 import { CliAccountsTab } from './CliAccountsTab'
+import { ConnectionsTab } from './ConnectionsTab'
 import { DataTab } from './DataTab'
 import { DictationTab } from './DictationTab'
 import { IntegrationEventsTab } from './EventsTab'
@@ -33,6 +34,7 @@ type Tab =
   | 'integrations'
   | 'integration-approvals'
   | 'integration-events'
+  | 'connections'
   | 'cli-accounts'
   | 'skills'
   | 'search'
@@ -57,6 +59,7 @@ const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
   { tab: 'integrations', label: 'settings.tabs.integrations', admin: true, group: 'workspace' },
   { tab: 'integration-approvals', label: 'settings.tabs.integrationApprovals', admin: true, group: 'workspace' },
   { tab: 'integration-events', label: 'settings.tabs.integrationEvents', admin: true, group: 'workspace' },
+  { tab: 'connections', label: 'settings.tabs.connections', admin: false, group: 'workspace' },
   { tab: 'cli-accounts', label: 'settings.tabs.cliAccounts', admin: false, group: 'workspace' },
   { tab: 'skills', label: 'settings.tabs.skills', admin: false, group: 'workspace' },
   { tab: 'search', label: 'settings.tabs.search', admin: false, group: 'workspace' },
@@ -162,6 +165,8 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <ApprovalsTab workspace={workspace.id} />
     case 'integration-events':
       return <IntegrationEventsTab workspace={workspace.id} />
+    case 'connections':
+      return <ConnectionsTab workspace={workspace.id} />
     case 'cli-accounts':
       return <CliAccountsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'skills':

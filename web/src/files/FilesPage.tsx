@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } from '../api'
-import type { FileItem, FileList, IntegrationConnectStart } from '../api.gen'
+import type { FileItem, FileList } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
+import { Link, routePath } from '../router'
 import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -59,9 +60,6 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
   const [list, setList] = useState<FileList | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<FileItem | null>(null)
-  const [connecting, setConnecting] = useState(false)
-  const [connectError, setConnectError] = useState<unknown>(null)
-  const mounted = useMounted()
   const folder = folders[folders.length - 1].id
   useEffect(() => {
     const controller = new AbortController()
@@ -87,34 +85,18 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
     setList(null)
     setSelected(null)
   }
-  const connect = async () => {
-    setConnecting(true)
-    setConnectError(null)
-    const step = steps(mounted)
-    try {
-      const result = await api<IntegrationConnectStart>(`${ws(workspace)}/integrations/${integration}/connect`, {
-        method: 'POST',
-      })
-      if (step.ok()) window.location.assign(result.url)
-    } catch (e) {
-      if (step.ok()) {
-        setConnectError(e)
-        setConnecting(false)
-      }
-    }
-  }
-  if (error instanceof ApiError && error.code === 'files_not_connected')
+  if (
+    error instanceof ApiError &&
+    (error.code === 'files_not_connected' || error.code === 'integration_connection_expired')
+  )
     return (
       <EmptyState
         title={t('files.notConnected')}
         actions={
-          <Button onClick={connect} loading={connecting}>
-            {t('files.connect')}
-          </Button>
+          <Link href={routePath({ workspace, section: 'settings', item: 'connections' })}>{t('files.connect')}</Link>
         }
       >
         {t('files.connectHelp')}
-        {connectError !== null && <Notice tone="danger">{errorText(connectError)}</Notice>}
       </EmptyState>
     )
   return (
