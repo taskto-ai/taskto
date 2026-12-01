@@ -82,8 +82,8 @@ func (s *Service) messagePollPass(ctx context.Context, state map[int64]messagePo
 		if ctx.Err() != nil {
 			return
 		}
-		if err == nil || errors.Is(err, errIMAPCredentialsRefused) {
-			if noticeErr := s.store.mailboxNotice(ctx, target.workspace, target.id, target.revision, errors.Is(err, errIMAPCredentialsRefused)); noticeErr != nil {
+		if errors.Is(err, errIMAPCredentialsRefused) {
+			if noticeErr := s.store.recordMailboxRefusal(ctx, target.workspace, target.id, target.revision); noticeErr != nil {
 				slog.Warn("integrations: mailbox notice failed")
 			}
 		}

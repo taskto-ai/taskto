@@ -1696,8 +1696,9 @@ The server polls enabled mailboxes with an approved app target every two minutes
 first poll starts at the mailbox’s current end, so it does not import old mail. Failed
 polls retry after two minutes, doubling up to one hour; a successful poll resets the
 delay. The schedule is held in memory and starts again when the server restarts.
-A credential refusal notifies current workspace admins once per failure streak; a successful
-poll starts a new streak. The notice contains no server response or credentials.
+A credential refusal notifies the current workspace admins once per failure streak. A successful
+poll clears the streak in the transaction that advances the cursor. The notice contains no
+server response or credentials.
 
 The polling client examines the mailbox read-only, searches within bounded UID windows,
 and uses `BODY.PEEK` for message content. For messages above 1 MiB, it reads bounded headers

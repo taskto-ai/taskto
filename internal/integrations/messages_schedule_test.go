@@ -130,11 +130,36 @@ func TestMailboxCredentialNoticeStreak(t *testing.T) {
 	if count() != 1 {
 		t.Fatal("restart repeated notice", count())
 	}
-	result = nil
+	if _, err := e.db.Exec(`DELETE FROM notifications WHERE kind = 'mailbox_login_refused'`); err != nil {
+		t.Fatal(err)
+	}
 	pass()
+	if count() != 0 {
+		t.Fatal("retention caused another notice", count())
+	}
+	e.svc.UseMessages(nil, &pollTargets{allowed: true})
+	open := func(context.Context, Credentials) (mailboxPoll, error) {
+		return &fixtureMailbox{mailbox: imapMailbox{UIDValidity: 1, UIDNext: 2}}, nil
+	}
+	poll := func() error { return e.svc.pollMailboxWith(t.Context(), ws, in.ID, open) }
+	if _, err := e.db.Exec(`CREATE TRIGGER reject_mailbox_reset BEFORE DELETE ON integration_mailbox_refusals BEGIN SELECT RAISE(ABORT, 'failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := poll(); err == nil {
+		t.Fatal("poll succeeded without committing the streak reset")
+	}
+	if snapshot, err := e.store.imapSnapshot(t.Context(), ws, in.ID); err != nil || snapshot.Cursor != nil {
+		t.Fatalf("cursor committed without streak reset: %+v %v", snapshot.Cursor, err)
+	}
+	if _, err := e.db.Exec(`DROP TRIGGER reject_mailbox_reset`); err != nil {
+		t.Fatal(err)
+	}
+	if err := poll(); err != nil {
+		t.Fatal(err)
+	}
 	result = errIMAPCredentialsRefused
 	pass()
-	if count() != 2 {
+	if count() != 1 {
 		t.Fatal("new streak was not notified", count())
 	}
 }
@@ -151,7 +176,7 @@ func TestMailboxNoticeRetriesAtomicallyAndChecksRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := e.svc.store.mailboxNotice(ctx, ws, in.ID, revision, true); err == nil {
+	if err := e.svc.store.recordMailboxRefusal(ctx, ws, in.ID, revision); err == nil {
 		t.Fatal("notice failure lost")
 	}
 	var count int
@@ -161,16 +186,20 @@ func TestMailboxNoticeRetriesAtomicallyAndChecksRevision(t *testing.T) {
 	if _, err := e.db.Exec(`DROP TRIGGER reject_mailbox_notice`); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.store.mailboxNotice(ctx, ws, in.ID, revision, true); err != nil {
+	if err := e.svc.store.recordMailboxRefusal(ctx, ws, in.ID, revision); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.db.Exec(`UPDATE integrations SET mailbox_revision = mailbox_revision + 1 WHERE id = ?`, in.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.store.mailboxNotice(ctx, ws, in.ID, revision, false); err != nil {
+	if err := e.svc.store.recordMailboxRefusal(ctx, ws, in.ID, revision+1); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.db.QueryRow(`SELECT count(*) FROM integration_mailbox_refusals`).Scan(&count); err != nil || count != 1 {
-		t.Fatalf("stale success cleared streak: %d %v", count, err)
+	if err := e.svc.store.recordMailboxRefusal(ctx, ws, in.ID, revision); err != nil {
+		t.Fatal(err)
+	}
+	var streakRevision int64
+	if err := e.db.QueryRow(`SELECT revision FROM integration_mailbox_refusals WHERE integration_id = ?`, in.ID).Scan(&streakRevision); err != nil || streakRevision != revision+1 {
+		t.Fatalf("stale refusal replaced streak: %d %v", streakRevision, err)
 	}
 }
