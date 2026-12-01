@@ -1095,4 +1095,11 @@ and verify the complete isolation boundary before activation.
 The Linux supervisor's reserved static launch metadata is `/etc/taskto/node/supervisor.json`.
 It contains only `gate_uid`, `gate_gid`, `node_uid`, `node_gid` (unsigned numeric IDs)
 and `node_home` (an absolute, clean path). Its reader requires the file and every ancestor
-to be root-owned and not writable by group or others, and refuses symbolic links. An unwired disposable-child entry helper reads this fixed path, requires real and effective root, and checks that descriptor 3 is a connected UNIX stream socket before calling the bootstrap. Its caller must exit on error. Installation must create the metadata from trusted local identity choices; command dispatch, supervisor integration and verification of the complete isolation boundary remain necessary before activation.
+to be root-owned and not writable by group or others, and refuses symbolic links. The
+supervisor checks the metadata against its selected identities and home before launch.
+It gives the fixed bootstrap command only the connected socket and a clean environment
+with a fingerprint of those values. The bootstrap requires real and effective root,
+reads the metadata again, and refuses a fingerprint mismatch or an invalid socket on
+descriptor 3 before setup. Installation must create the metadata from trusted local
+identity choices. Verification of the complete isolation boundary remains necessary
+before activation.

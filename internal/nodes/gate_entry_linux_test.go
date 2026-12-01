@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -14,7 +15,7 @@ func TestGateEntryFixture(t *testing.T) {
 		return
 	}
 	called := false
-	err := gateBootstrapEntryAt(os.Getenv("TASKTO_GATE_ENTRY_METADATA"), func(guid, ggid, nuid, ngid uint32, home string) error {
+	err := gateBootstrapEntryAt(os.Getenv("TASKTO_GATE_ENTRY_METADATA"), os.Getenv(gateMetadataFingerprintEnv), func(guid, ggid, nuid, ngid uint32, home string) error {
 		called = true
 		if guid != 100 || ggid != 101 || nuid != 102 || ngid != 103 || home != "/home/person" {
 			t.Fatal("wrong metadata")
@@ -51,10 +52,11 @@ func TestGateEntryGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := func(name, metadata string, inherited *os.File, accept bool) {
+	selected := supervisorMetadata{100, 101, 102, 103, "/home/person"}
+	run := func(name, metadata, fingerprint string, inherited *os.File, accept bool) {
 		t.Helper()
 		cmd := exec.Command(binary, "-test.run=^TestGateEntryFixture$")
-		cmd.Env = append(os.Environ(), "TASKTO_GATE_ENTRY_FIXTURE=1", "TASKTO_GATE_ENTRY_METADATA="+metadata)
+		cmd.Env = append(os.Environ(), "TASKTO_GATE_ENTRY_FIXTURE=1", "TASKTO_GATE_ENTRY_METADATA="+metadata, gateMetadataFingerprintEnv+"="+fingerprint)
 		if accept {
 			cmd.Env = append(cmd.Env, "TASKTO_GATE_ENTRY_ACCEPT=1")
 		}
@@ -65,11 +67,20 @@ func TestGateEntryGuards(t *testing.T) {
 			t.Fatalf("%s: %v: %s", name, err, out)
 		}
 	}
-	run("valid", path, socket, true)
-	run("missing metadata", path+".missing", socket, false)
-	run("missing socket", path, nil, false)
+	run("valid", path, selected.fingerprint(), socket, true)
+	run("missing metadata", path+".missing", selected.fingerprint(), socket, false)
+	run("missing socket", path, selected.fingerprint(), nil, false)
+	run("missing fingerprint", path, "", socket, false)
+	changed := strings.Replace(validSupervisorMetadata, "/home/person", "/home/other", 1)
+	if err := os.WriteFile(path, []byte(changed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("changed metadata", path, selected.fingerprint(), socket, false)
+	if err := os.WriteFile(path, []byte(validSupervisorMetadata), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chmod(path, 0620); err != nil {
 		t.Fatal(err)
 	}
-	run("untrusted metadata", path, socket, false)
+	run("untrusted metadata", path, selected.fingerprint(), socket, false)
 }

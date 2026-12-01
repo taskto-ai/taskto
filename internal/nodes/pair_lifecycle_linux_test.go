@@ -12,7 +12,7 @@ import (
 func TestPairLifecycleStopsPeer(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := runNodePair(ctx, 1, 2, 3, 4); err == nil {
+	if err := runNodePair(ctx, 1, 2, 3, 4, "/home/person"); err == nil {
 		t.Fatal("cancelled startup succeeded")
 	}
 	for _, gateFirst := range []bool{false, true} {
@@ -45,7 +45,7 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 				t.Cleanup(func() { _ = passed.Close() })
 				return nodeCommand{nodeCmd}, nil
 			}
-			prepare := func(ctx context.Context, _, _, _, _ uint32, socket *os.File) (*exec.Cmd, error) {
+			prepare := func(ctx context.Context, _, _, _, _ uint32, _ string, socket *os.File) (*exec.Cmd, error) {
 				script := "exec sleep 30"
 				if gateFirst {
 					script = "exit 0"
@@ -54,7 +54,7 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 				gateCmd.ExtraFiles = []*os.File{socket}
 				return gateCmd, nil
 			}
-			_ = runNodePairWith(ctx, 1, 2, 3, 4, start, prepare)
+			_ = runNodePairWith(ctx, 1, 2, 3, 4, "/home/person", start, prepare)
 			if ctx.Err() != nil {
 				t.Fatal("pair did not stop promptly")
 			}

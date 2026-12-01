@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 )
 
 const supervisorMetadataLimit = 4096
+const gateMetadataFingerprintEnv = "TASKTO_GATE_METADATA_FINGERPRINT"
 
 type supervisorMetadata struct {
 	GateUID  uint32 `json:"gate_uid"`
@@ -21,6 +23,11 @@ type supervisorMetadata struct {
 	NodeUID  uint32 `json:"node_uid"`
 	NodeGID  uint32 `json:"node_gid"`
 	NodeHome string `json:"node_home"`
+}
+
+func (m supervisorMetadata) fingerprint() string {
+	fields := fmt.Sprintf("%d:%d:%d:%d:%s", m.GateUID, m.GateGID, m.NodeUID, m.NodeGID, m.NodeHome)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fields)))
 }
 
 func readSupervisorMetadataAt(path string) (supervisorMetadata, error) {
