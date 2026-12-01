@@ -213,7 +213,7 @@ function IntegrationRow({
             {' · '}
             {label(t, 'kind', i.kind)}
             {' · '}
-            {label(t, 'mode', i.mode)}
+            {i.kind === 'messages' ? t('settings.integrations.modeConnected') : label(t, 'mode', i.mode)}
           </span>
           <span>
             {Object.entries(i.secrets)
@@ -257,11 +257,17 @@ function IntegrationRow({
             <span>{t('settings.integrations.squareSignsAddress')}</span>
           )}
           <span role="status" className="settings-check-status">
-            {checking ? t('settings.integrations.checking') : check?.ok ? t('settings.integrations.checkOk') : ''}
+            {checking
+              ? t('settings.integrations.checking')
+              : check?.ok
+                ? t(check.remote ? 'settings.integrations.checkRemoteOk' : 'settings.integrations.checkOk')
+                : ''}
           </span>
           {check && !check.ok && (
             <span role="alert" className="settings-error-text">
-              {codeText(check.code, check.params, '')}
+              {i.provider === 'email_imap' && check.code === 'integration_credentials_refused'
+                ? t('settings.integrations.emailImap.credentialsRefused')
+                : codeText(check.code, check.params, '')}
             </span>
           )}
           {action.error && (
@@ -436,7 +442,7 @@ function IntegrationForm({
     setForm((x) => ({ ...x, [key]: e.target.value }))
   const pickProvider = (e: { target: { value: string } }) => {
     set('provider')(e)
-    setSettings({})
+    setSettings(e.target.value === 'email_imap' ? { port: '993', folder: 'INBOX' } : {})
     setSecrets({})
   }
   const ceiling = Number(form.max_amount_minor)
@@ -527,6 +533,7 @@ function IntegrationForm({
         <Field label={t('settings.providers.displayName')}>
           <Input value={form.display_name} onChange={set('display_name')} maxLength={100} placeholder={form.name} />
         </Field>
+        {provider?.id === 'email_imap' && <p className="settings-text">{t('settings.integrations.emailImap.help')}</p>}
         {provider?.settings.map((spec) => (
           <Field key={spec.name} label={label(t, 'setting', spec.name)} required={spec.required}>
             {spec.options.length > 0 ? (
@@ -544,7 +551,17 @@ function IntegrationForm({
             ) : (
               <Input
                 value={settings[spec.name] ?? ''}
-                maxLength={spec.name === 'client_id' ? 128 : 64}
+                maxLength={
+                  spec.kind === 'host'
+                    ? 253
+                    : spec.kind === 'login'
+                      ? 320
+                      : spec.kind === 'folder'
+                        ? 100
+                        : spec.name === 'client_id'
+                          ? 128
+                          : 64
+                }
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setSettings((x) => ({ ...x, [spec.name]: e.target.value }))}
@@ -559,7 +576,13 @@ function IntegrationForm({
             <Field
               key={spec.name}
               label={stored ? t('settings.integrations.newSecret', { name }) : name}
-              hint={stored ? t('settings.integrations.secretHintStored') : t('settings.integrations.secretHint')}
+              hint={
+                provider.id === 'email_imap'
+                  ? t('settings.integrations.emailImap.passwordHint')
+                  : stored
+                    ? t('settings.integrations.secretHintStored')
+                    : t('settings.integrations.secretHint')
+              }
               required={spec.required && !stored}
             >
               <Input
