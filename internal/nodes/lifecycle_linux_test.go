@@ -48,7 +48,7 @@ func TestNodeLifecycle(t *testing.T) {
 			called := false
 			var socket *os.File
 			gateErr := errors.New("gate failure")
-			process, err := startNodeLifecycleWith(context.Background(), 1, 1, 100*time.Millisecond, prepare, func(f *os.File) error {
+			process, err := startNodeLifecycleWith(t.Context(), 1, 1, 100*time.Millisecond, prepare, func(f *os.File) error {
 				called = true
 				if ipc.nodeSocket != nil || ipc.readinessWriter != nil {
 					t.Error("parent still owns child descriptors")
@@ -80,17 +80,15 @@ func TestNodeLifecycle(t *testing.T) {
 				if readErr != nil || string(data) != "socket" {
 					t.Fatalf("socket: %q, %v", data, readErr)
 				}
-				if _, err := process.Wait(); err != nil {
+				if err := process.Wait(); err != nil {
 					t.Fatal(err)
 				}
-			} else {
-				if cmd.Process != nil && cmd.ProcessState != nil {
-					t.Fatal("unexpected command wait state")
+				if cmd.ProcessState == nil {
+					t.Fatal("child command was not waited on")
 				}
-				if cmd.Process != nil {
-					if _, waitErr := cmd.Process.Wait(); waitErr == nil {
-						t.Fatal("child was not reaped")
-					}
+			} else {
+				if cmd.Process != nil && cmd.ProcessState == nil {
+					t.Fatal("child command was not waited on")
 				}
 				if socket != nil {
 					if _, writeErr := socket.Write([]byte("x")); writeErr == nil {

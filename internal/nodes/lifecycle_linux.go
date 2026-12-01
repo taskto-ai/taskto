@@ -10,12 +10,18 @@ import (
 
 const nodeReadinessTimeout = 10 * time.Second
 
-func startNodeLifecycle(ctx context.Context, uid, gid uint32, startGate func(*os.File) error) (*os.Process, error) {
+type nodeCommand struct {
+	*exec.Cmd
+}
+
+func (cmd nodeCommand) Kill() error { return cmd.Process.Kill() }
+
+func startNodeLifecycle(ctx context.Context, uid, gid uint32, startGate func(*os.File) error) (nodeChild, error) {
 	return startNodeLifecycleWith(ctx, uid, gid, nodeReadinessTimeout, prepareNodeChild, startGate)
 }
 
-func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.Duration, prepare func(context.Context, uint32, uint32, *supervisorIPC) (*exec.Cmd, error), startGate func(*os.File) error) (*os.Process, error) {
-	if timeout <= 0 || timeout > nodeReadinessTimeout || startGate == nil {
+func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.Duration, prepare func(context.Context, uint32, uint32, *supervisorIPC) (*exec.Cmd, error), startGate func(*os.File) error) (nodeChild, error) {
+	if ctx == nil || timeout <= 0 || timeout > nodeReadinessTimeout || startGate == nil {
 		return nil, fmt.Errorf("invalid lifecycle configuration")
 	}
 	ipc, err := newSupervisorIPC()
@@ -34,7 +40,11 @@ func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.D
 	ipc.nodeSocket = nil
 	ipc.readinessWriter.Close()
 	ipc.readinessWriter = nil
-	err = startGateWhenReady(cmd.Process, ipc.readinessReader, time.Now().Add(timeout), func() error {
+	child := nodeCommand{Cmd: cmd}
+	err = startGateWhenReady(child, ipc.readinessReader, time.Now().Add(timeout), func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := startGate(ipc.supervisorSocket); err != nil {
 			return err
 		}
@@ -45,5 +55,5 @@ func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.D
 	if err != nil {
 		return nil, err
 	}
-	return cmd.Process, nil
+	return child, nil
 }

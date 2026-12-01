@@ -9,7 +9,7 @@ import (
 
 type nodeChild interface {
 	Kill() error
-	Wait() (*os.ProcessState, error)
+	Wait() error
 }
 
 func startGateWhenReady(child nodeChild, reader *os.File, deadline time.Time, startGate func() error) error {
@@ -21,6 +21,6 @@ func startGateWhenReady(child nodeChild, reader *os.File, deadline time.Time, st
 		return nil
 	}
 	killErr := child.Kill()
-	_, waitErr := child.Wait()
+	waitErr := child.Wait()
 	return errors.Join(fmt.Errorf("start gate: %w", err), killErr, waitErr)
 }

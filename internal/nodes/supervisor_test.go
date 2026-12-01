@@ -2,15 +2,14 @@ package nodes
 
 import (
 	"errors"
-	"os"
 	"testing"
 	"time"
 )
 
 type testNodeChild struct{ killed, waited bool }
 
-func (c *testNodeChild) Kill() error                     { c.killed = true; return nil }
-func (c *testNodeChild) Wait() (*os.ProcessState, error) { c.waited = true; return nil, nil }
+func (c *testNodeChild) Kill() error { c.killed = true; return nil }
+func (c *testNodeChild) Wait() error { c.waited = true; return nil }
 
 func TestStartGateWhenReady(t *testing.T) {
 	for _, tc := range []struct {
