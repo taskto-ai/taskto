@@ -175,6 +175,8 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       app_effect_failed: 'An app action needs your attention',
       app_reminder: 'A reminder from one of your apps',
       app_schedule_failed: 'A scheduled app action needs your attention',
+      routine_finished: 'A routine finished',
+      routine_failed: 'A routine failed',
       integration_event: 'A payment needs an admin',
       conversation_shared: 'A conversation was shared with you',
       conversation_mention: 'You were mentioned in a conversation',
@@ -731,6 +733,8 @@ const emailChoices = (over: Record<string, unknown> = {}) => ({
     app_effect_failed: 'off',
     app_reminder: 'off',
     app_schedule_failed: 'off',
+    routine_finished: 'off',
+    routine_failed: 'off',
   },
   digest: { hour: 8, timezone: 'UTC', chosen: false },
   ...over,
@@ -793,6 +797,8 @@ test('every kind that can be mailed has a choice of its own, off until chosen', 
     app_effect_failed: 'An app action needs your attention',
     app_reminder: 'A reminder from one of your apps',
     app_schedule_failed: 'A scheduled app action needs your attention',
+    routine_finished: 'A routine finished',
+    routine_failed: 'A routine failed',
   }
   for (const [kind, label] of Object.entries(labels)) {
     const select = (await screen.findByLabelText(label)) as HTMLSelectElement

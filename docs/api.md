@@ -1738,9 +1738,8 @@ A **routine** is a prompt a person asks the agent to run on a schedule: "every w
 summarize what changed on my boards". At its time the server starts a **new conversation** on the owner's
 own model, with the routine's prompt as its first message and the owner's own tools (each call checked for
 the owner as in any conversation); it appears in the owner's conversation list titled with the routine's name
-and the date in the routine's time zone. Each run is recorded and listed by `last_run` and `/runs`. Nothing
-tells the owner yet: `notify` is stored, and a notification and the agent's way to ask for one come
-with a later change.
+and the date in the routine's time zone. Scheduled and manual runs are recorded and listed by
+`last_run` and `/runs`. The owner is notified according to the routine's choice.
 
 How a routine runs:
 
@@ -1798,9 +1797,7 @@ A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "no
   agent's provider (`cli-…`) is refused with `routine_model_cli`: nobody is there to answer its permission
   prompts, and only the owner may turn those off, for one conversation. A provider that belongs to another
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
-- `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (only when the agent
-  asks for it). Anything else is `routine_notify_mode`. It is the saved choice only: it is stored until
-  notification support ships, and nothing sends a notification for a run.
+- `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (successful runs only when the agent asks for it). `always` sends a finished notice for every run; `on_error` sends a failed notice only for failures; `agent` sends a finished notice when requested and a failed notice on failure. Anything else is `routine_notify_mode`. The notice is rendered only for the owner while the routine exists.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
   now.

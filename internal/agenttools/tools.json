@@ -3276,5 +3276,19 @@
       "required": ["ref"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "routine_notify",
+    "read_only": false,
+    "no_mcp": true,
+    "description": "In a routine run, request a notification for the owner when there is something worth seeing.",
+    "conversation_only": true,
+    "no_token": true,
+    "input_schema": {
+      "type": "object",
+      "properties": { "message": { "type": "string", "maxLength": 500 } },
+      "required": ["message"],
+      "additionalProperties": false
+    }
   }
 ]

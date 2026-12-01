@@ -57,8 +57,8 @@ describe('tool selection', () => {
     testHooks.extraToolSpecs = []
   })
 
-  it('offers every tool that is not conversation-only while the browser is off', () => {
-    const expected = specs.filter((s) => !s.conversation_only).map((s) => s.name)
+  it('offers conversation tools that do not need the browser while it is off', () => {
+    const expected = specs.filter((s) => !s.conversation_only || s.no_mcp).map((s) => s.name)
     expect(names()).toEqual(expected)
     expect(names({})).toEqual(expected)
     expect(names({ browser: false })).toEqual(expected)

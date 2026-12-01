@@ -90,6 +90,18 @@
       ],
       "action": "Abrir a notificação"
     },
+    "notification_routine_finished": {
+      "subject": "Uma rotina foi concluída",
+      "title": "Uma rotina foi concluída",
+      "paragraphs": ["Abra o taskto.ai para ver."],
+      "action": "Abrir a notificação"
+    },
+    "notification_routine_failed": {
+      "subject": "Uma rotina falhou",
+      "title": "Uma rotina falhou",
+      "paragraphs": ["Abra o taskto.ai para ver."],
+      "action": "Abrir a notificação"
+    },
     "verify_email": {
       "subject": "Confirme seu endereço de e-mail para as notificações do taskto.ai",
       "title": "Confirme seu endereço de e-mail",

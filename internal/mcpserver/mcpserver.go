@@ -58,7 +58,7 @@ func serve(version, instructions string, tools *agenttools.Service, withBrowser,
 		&mcp.ServerOptions{Instructions: instructions})
 	closed := false
 	for _, d := range agenttools.Definitions() {
-		if (d.ConversationOnly && !withBrowser) || (d.NoToken && tokens) {
+		if d.NoMCP || (d.ConversationOnly && !withBrowser) || (d.NoToken && tokens) {
 			continue
 		}
 		s.AddTool(&mcp.Tool{
