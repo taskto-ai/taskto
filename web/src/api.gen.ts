@@ -1066,6 +1066,7 @@ export type Routine = {
   paused_at: string | null
   next_run_at: string | null
   last_run: RoutineRun | null
+  version: number
   created_at: string
   updated_at: string
 }

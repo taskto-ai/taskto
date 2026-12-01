@@ -465,3 +465,53 @@ test('a result for a call the transcript has not seen is not given to another ca
   const t = transcript(write({ role: 'toolResult', toolCallId: 'other', toolName: 'write_doc', ...saved }))
   expect(t.messages.flatMap((m) => m.tools).map((u) => u.changed)).toEqual([undefined])
 })
+
+test('a tool use names a routine only from a successful propose or update result', () => {
+  const call = (id: string, name: string) => ({ type: 'toolCall', id, name, arguments: { routine_id: 9 } })
+  const result = (toolCallId: string, toolName: string, text: string, isError = false) => ({
+    role: 'toolResult',
+    toolCallId,
+    toolName,
+    content: [{ type: 'text', text }],
+    isError,
+  })
+  const proposed = JSON.stringify({ routine: { id: 4, title: 'Overdue' }, needs_confirmation: true })
+  const t = transcript({
+    entries: [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [
+              call('new', 'propose_routine'),
+              call('changed', 'update_routine'),
+              call('refused', 'propose_routine'),
+              call('odd', 'update_routine'),
+              call('bad-id', 'propose_routine'),
+              call('listed', 'list_routines'),
+              call('paused', 'pause_routine'),
+            ],
+          },
+          result('new', 'propose_routine', proposed),
+          result('changed', 'update_routine', JSON.stringify({ routine: { id: 7 }, needs_confirmation: true })),
+          result('refused', 'propose_routine', proposed, true),
+          result('odd', 'update_routine', 'not JSON'),
+          result('bad-id', 'propose_routine', JSON.stringify({ routine: { id: '4' } })),
+          result('listed', 'list_routines', proposed),
+          result('paused', 'pause_routine', proposed),
+        ],
+      },
+    ],
+  })
+  expect(t.messages[0].tools.map((tool) => [tool.id, tool.routine ?? null])).toEqual([
+    ['new', { id: 4 }],
+    ['changed', { id: 7 }],
+    ['refused', null],
+    ['odd', null],
+    ['bad-id', null],
+    ['listed', null],
+    ['paused', null],
+  ])
+})
