@@ -60,7 +60,7 @@ func TestHandoff(t *testing.T) {
 	}
 }
 func TestOriginAndRedirect(t *testing.T) {
-	for _, origin := range []string{"http://broker.example", "https://user@broker.example", "https://broker.example/path", "https://broker.example?x=1", "https://broker.example/#x"} {
+	for _, origin := range []string{"http://broker.example", "https://user@broker.example", "https://broker.example/path", "https://broker.example?x=1", "https://broker.example#x", "https://broker.example#"} {
 		if _, err := New(origin, egress.Any); err == nil {
 			t.Fatal("accepted origin", origin)
 		}

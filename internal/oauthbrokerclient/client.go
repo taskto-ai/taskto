@@ -42,7 +42,7 @@ type Tokens struct {
 
 func New(origin string, policy egress.Policy) (*Client, error) {
 	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || strings.Contains(origin, "#") || u.Opaque != "" {
 		return nil, ErrUnavailable
 	}
 	return &Client{origin: origin, http: policy.Client(15 * time.Second)}, nil
