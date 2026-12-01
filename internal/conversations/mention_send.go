@@ -32,11 +32,14 @@ func mentionProof(conversation, agent, sender int64, request string, recipients 
 
 func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original string, in agentrt.Input) (int64, []int64, error) {
 	p, ok := rt.(proofRuntime)
-	if !ok || in.RequestID == "" {
+	var recipients []int64
+	if ok && in.RequestID != "" {
+		recipients = mentions.Parse(original)
+	}
+	if len(recipients) == 0 {
 		id, err := rt.Submit(ctx, agent, in)
 		return id, nil, err
 	}
-	recipients := mentions.Parse(original)
 	stored, bindingOK := s.boundRecipients(ctx, conversation, agent, sender, in.RequestID, recipients)
 	in.AdmissionProof = mentionProof(conversation, agent, sender, in.RequestID, recipients)
 	result, err := p.SubmitWithProof(ctx, agent, in)

@@ -16,6 +16,11 @@ type mentionRuntime struct {
 	reject  bool
 }
 
+func (r *mentionRuntime) Submit(ctx context.Context, agent int64, in agentrt.Input) (int64, error) {
+	result, err := r.SubmitWithProof(ctx, agent, in)
+	return result.SubmissionID, err
+}
+
 func (r *mentionRuntime) SubmitWithProof(_ context.Context, _ int64, in agentrt.Input) (agentrt.SubmitResult, error) {
 	if r.reject {
 		r.reject = false
@@ -76,5 +81,15 @@ func TestSubmitMentionProof(t *testing.T) {
 	rt.results["legacy"] = agentrt.SubmitResult{SubmissionID: 2}
 	if got := send(owner.id, "legacy", original); got != nil {
 		t.Fatalf("legacy: %v", got)
+	}
+	if got := send(owner.id, "ordinary", "Hello"); got != nil {
+		t.Fatalf("ordinary message: %v", got)
+	}
+	var bindings int
+	if err := e.db.QueryRow(`SELECT count(*) FROM conversation_mention_bindings WHERE conversation_id = ? AND request_id = ?`, id, "ordinary").Scan(&bindings); err != nil || bindings != 0 {
+		t.Fatalf("ordinary message used %d bindings: %v", bindings, err)
+	}
+	if got := send(owner.id, "ordinary", original); got != nil {
+		t.Fatalf("changed retry of ordinary message: %v", got)
 	}
 }
