@@ -8,20 +8,47 @@ import {
   useRef,
   useState,
 } from 'react'
-import { apiBytesResponse, errorText, speechPath } from '../api'
+import { api, apiBytesResponse, errorText, type SpeechStatus, speechPath } from '../api'
 import { browserLocale, useT } from '../i18n'
+import { useLoad } from '../load'
 import { onSessionChange, sameSession } from '../session'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
+
+export type PlaybackResult = 'completed' | 'cancelled' | 'failed'
 
 type Speech = {
   enabled: boolean
   active: string | null
   error: { key: string; text: string } | null
+  play: (key: string) => Promise<PlaybackResult>
   toggle: (key: string) => void
   cancel: (key: string) => void
 }
 const Context = createContext<Speech | null>(null)
+
+export function SpeechScope({
+  workspace,
+  conversation,
+  children,
+}: {
+  workspace: number
+  conversation?: number
+  children: ReactNode
+}) {
+  const [session, setSession] = useState(0)
+  useEffect(() => onSessionChange(() => setSession((n) => n + 1)), [])
+  const speech = useLoad(() => api<SpeechStatus>(speechPath(workspace)), [workspace, session])
+  return (
+    <SpeechProvider workspace={workspace} conversation={conversation} enabled={Boolean(speech.data?.engine)}>
+      {children}
+    </SpeechProvider>
+  )
+}
+
+export function useSpeech() {
+  return useContext(Context)
+}
 
 export function SpeechProvider({
   workspace,
@@ -41,12 +68,14 @@ export function SpeechProvider({
     workspace: number
     conversation: number
     controller: AbortController
+    settle: (result: PlaybackResult) => void
     audio?: HTMLAudioElement
     url?: string
   } | null>(null)
-  const stop = useCallback(() => {
+  const stop = useCallback((result: PlaybackResult = 'cancelled') => {
     const job = current.current
     current.current = null
+    job?.settle(result)
     job?.controller.abort()
     if (job?.audio) {
       job.audio.pause()
@@ -56,24 +85,34 @@ export function SpeechProvider({
     setActive(null)
   }, [])
   useLayoutEffect(() => {
-    const off = onSessionChange(stop)
+    const off = onSessionChange(() => {
+      stop()
+      setError(null)
+    })
     return () => {
       off()
       stop()
     }
   }, [stop])
+  const identity = useRef({ workspace, conversation })
   useLayoutEffect(() => {
     const job = current.current
     if (job && (!enabled || job.workspace !== workspace || job.conversation !== conversation)) stop()
+    if (identity.current.workspace !== workspace || identity.current.conversation !== conversation) {
+      identity.current = { workspace, conversation }
+      setError(null)
+    }
   }, [workspace, conversation, enabled, stop])
-  const toggle = (key: string) => {
-    const was = active === key
+  const play = (key: string): Promise<PlaybackResult> => {
     stop()
     setError(null)
-    if (was || !enabled || !conversation) return
     const match = /^(\d+)\.(\d+)$/.exec(key)
-    if (!match) return
-    const job = { key, workspace, conversation, controller: new AbortController() } as NonNullable<
+    if (!enabled || !conversation || !match) return Promise.resolve('cancelled')
+    let settle!: (result: PlaybackResult) => void
+    const result = new Promise<PlaybackResult>((resolve) => {
+      settle = resolve
+    })
+    const job = { key, workspace, conversation, controller: new AbortController(), settle } as NonNullable<
       typeof current.current
     >
     current.current = job
@@ -125,13 +164,18 @@ export function SpeechProvider({
           job.audio = undefined
           offset = next
         } while (offset !== 0)
-        if (current.current === job) stop()
+        if (current.current === job) stop('completed')
       } catch (e) {
         if (current.current !== job || !same()) return
-        stop()
+        stop('failed')
         setError({ key, text: e instanceof Error && e.message === 'audio' ? 'audio' : errorText(e) })
       }
     })()
+    return result
+  }
+  const toggle = (key: string) => {
+    if (current.current?.key === key) stop()
+    else void play(key)
   }
   const cancel = useCallback(
     (key: string) => {
@@ -143,6 +187,7 @@ export function SpeechProvider({
     <Context.Provider
       value={{
         enabled,
+        play,
         active,
         error,
         toggle,
