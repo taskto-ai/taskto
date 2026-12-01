@@ -28,6 +28,26 @@ type linkResult struct {
 	body string
 }
 
+func TestSharingCannotCommitDuringLinkedTextAdmission(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	reader := l.invite(owner, l.ws, "reader@example.com")
+	earlier := l.withTranscript(owner, "Earlier", "private context")
+	current := owner.create(l.ws, nil)
+	member := path(l.ws, fmt.Sprintf("/%d/members/%d", current.ID, reader.id))
+	called := false
+	l.rt.mu.Lock()
+	l.rt.onSubmit = func() {
+		called = true
+		owner.expectCode(http.StatusConflict, "conversation_busy", http.MethodPut, member, map[string]any{"role": "viewer"})
+	}
+	l.rt.mu.Unlock()
+
+	l.post(owner, current, map[string]any{"content": l.link(earlier.ID)})
+	if !called {
+		t.Fatal("the linked send did not reach runtime admission")
+	}
+}
+
 func TestASendIsRefusedWhenTheConversationIsArchivedWhileALinkIsRead(t *testing.T) {
 	l, owner := newLinkEnv(t)
 	earlier := l.withTranscript(owner, "Earlier", "a line of the earlier one")
