@@ -1,9 +1,7 @@
 package apps
 
 import (
-	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -22,12 +20,14 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 		return FormSpec{}, fmt.Errorf("screen shows a record")
 	}
 	fields := map[string]Field{}
+	components := make([]map[string]any, 0, len(s.Components))
 	var button map[string]any
 	for _, raw := range s.Components {
 		obj, err := decodeObject(raw)
 		if err != nil {
 			return FormSpec{}, fmt.Errorf("invalid component")
 		}
+		components = append(components, obj)
 		name, _ := obj["component"].(string)
 		switch name {
 		case "Row", "Column", "Card", "Tabs", "Modal", "Divider", "Text", "Markdown", "Icon":
@@ -74,9 +74,8 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 			return FormSpec{}, fmt.Errorf("button context must submit the input fields")
 		}
 	}
-	for _, raw := range s.Components {
-		var value any
-		if json.Unmarshal(raw, &value) != nil || !publicPaths(value, fields) {
+	for _, component := range components {
+		if !publicPaths(component, fields) {
 			return FormSpec{}, fmt.Errorf("binding must read a form input")
 		}
 	}
@@ -115,12 +114,13 @@ func publicPaths(v any, fields map[string]Field) bool {
 		if p, exists := x["path"]; exists {
 			path, ok := p.(string)
 			name, found := strings.CutPrefix(path, "/"+DraftKey+"/")
-			if !ok || !found || len(x) != 1 || !slices.Contains(sortedKeys(fields), name) {
+			_, declared := fields[name]
+			if !ok || !found || len(x) != 1 || !declared {
 				return false
 			}
 		}
-		for _, key := range sortedKeys(x) {
-			if !publicPaths(x[key], fields) {
+		for _, item := range x {
+			if !publicPaths(item, fields) {
 				return false
 			}
 		}
