@@ -1,0 +1,142 @@
+package oauthbrokerclient
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"taskto.ai/taskto/internal/egress"
+)
+
+var (
+	ErrPending             = errors.New("broker handoff pending")
+	ErrExpired             = errors.New("broker handoff invalid or expired")
+	ErrAuthorizationFailed = errors.New("broker authorization failed")
+	ErrUnavailable         = errors.New("broker unavailable")
+)
+
+const responseLimit = 32 << 10
+
+type Client struct {
+	origin string
+	http   *http.Client
+}
+type Start struct {
+	AuthorizationURL string `json:"authorization_url"`
+	Poll             string `json:"poll"`
+}
+type Tokens struct {
+	AccessToken  string  `json:"access_token"`
+	RefreshToken string  `json:"refresh_token"`
+	TokenType    string  `json:"token_type"`
+	ExpiresIn    int64   `json:"expires_in"`
+	Scope        *string `json:"scope,omitempty"`
+}
+
+func New(origin string, policy egress.Policy) (*Client, error) {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || strings.Contains(origin, "#") || u.Opaque != "" {
+		return nil, ErrUnavailable
+	}
+	return &Client{origin: origin, http: policy.Client(15 * time.Second)}, nil
+}
+
+func (c *Client) Start(ctx context.Context) (Start, error) {
+	var out Start
+	status, data, err := c.post(ctx, "/start", nil)
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &out) != nil || !validPoll(out.Poll) || !validConsent(out.AuthorizationURL) {
+		return Start{}, ErrUnavailable
+	}
+	return out, nil
+}
+
+func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
+	if !validPoll(poll) {
+		return Tokens{}, ErrExpired
+	}
+	body, _ := json.Marshal(struct {
+		Poll string `json:"poll"`
+	}{poll})
+	status, data, err := c.post(ctx, "/result", body)
+	if err != nil {
+		return Tokens{}, ErrUnavailable
+	}
+	switch status {
+	case http.StatusAccepted:
+		return Tokens{}, ErrPending
+	case http.StatusBadRequest:
+		return Tokens{}, ErrExpired
+	case http.StatusOK:
+	default:
+		return Tokens{}, ErrUnavailable
+	}
+	var result struct {
+		Tokens
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(data, &result) != nil {
+		return Tokens{}, ErrUnavailable
+	}
+	if result.Error == "authorization_failed" && result.AccessToken == "" && result.RefreshToken == "" {
+		return Tokens{}, ErrAuthorizationFailed
+	}
+	if result.Error != "" || result.AccessToken == "" || result.RefreshToken == "" || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresIn <= 0 || (result.Scope != nil && !validScope(*result.Scope)) {
+		return Tokens{}, ErrUnavailable
+	}
+	return result.Tokens, nil
+}
+
+func (c *Client) post(ctx context.Context, path string, body []byte) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.origin+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, ErrUnavailable
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, ErrUnavailable
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, responseLimit+1))
+	if err != nil || len(data) > responseLimit {
+		return 0, nil, ErrUnavailable
+	}
+	return resp.StatusCode, data, nil
+}
+
+func validPoll(poll string) bool {
+	if len(poll) != base64.RawURLEncoding.EncodedLen(32) {
+		return false
+	}
+	b, err := base64.RawURLEncoding.Strict().DecodeString(poll)
+	return err == nil && len(b) == 32
+}
+func validConsent(raw string) bool {
+	if len(raw) > 4096 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host == "accounts.google.com" && u.User == nil && u.Path == "/o/oauth2/v2/auth" && u.RawPath == "" && u.Fragment == "" && u.Opaque == "" && u.RawQuery != ""
+}
+func validScope(scope string) bool {
+	drive := false
+	for _, s := range strings.Fields(scope) {
+		switch s {
+		case "https://www.googleapis.com/auth/drive.readonly":
+			drive = true
+		case "openid", "email", "https://www.googleapis.com/auth/userinfo.email":
+		default:
+			return false
+		}
+	}
+	return drive
+}
