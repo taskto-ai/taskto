@@ -5917,11 +5917,21 @@ Any member who can read the conversation. The body names a reply and never carri
 {"conversation": 12, "entry": 34, "index": 0, "language": "pt-BR"}
 ```
 
+For ordered playback, add the request header `X-Speech-Parts: 1` to the first request.
+An older server ignores this header and returns its regular single-part response.
+Clients may also start multipart playback with `offset: 0` and an empty `digest` in the body.
+The response headers `X-Speech-Next` (a Unicode character offset, or 0 when finished)
+and `X-Speech-Digest` identify the next part and the reply. Send both as `offset` and
+`digest` on the next request. Each part is at most 4000 characters, and access and
+reply identity are checked again for every part. A request without the header or `offset`
+uses the 4000-character single-part limit. Multipart playback accepts up to 32,000 characters
+of plain text. Both modes limit the source Markdown to 256 KiB.
+
 `entry` is the conversation entry's ID and `index` the message's place in it (the two halves
 of a message's key in the web app, `34.0`); `language` is optional and defaults to the person's
 own. The answer is `200 audio/wav`. Errors: `404` `conversation_not_found` (not
 yours to read, or in another workspace), `404` `speech_reply_not_found` (not an agent reply
-with text), `413` `speech_reply_too_long` (over 4000 characters once made plain), `400` for a bad field, `409` `speech_reply_changed` (the
+with text), `413` `speech_reply_too_long` (over the applicable size limit), `400` for a bad field, `409` `speech_reply_changed` (the
 reply changed while the voice was made) or `speech_settings_changed` (an admin changed the
 settings after the engine was chosen: nothing was sent to the old endpoint), `429` `speech_busy` (one per person) or
 `speech_server_busy` (4 at once), `422` `speech_language_unsupported` (the local voice has none for that language, `language`), `503` `speech_off`, `speech_local_off`, `speech_local_not_downloaded`, `speech_local_downloading` (`percent`), `speech_local_no_build` (`platform`), `speech_local_failed` or `agent_off`,

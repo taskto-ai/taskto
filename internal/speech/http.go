@@ -2,12 +2,15 @@ package speech
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -232,11 +235,18 @@ func hostOf(baseURL string) string {
 	return strings.TrimSuffix(strings.ToLower(u.Host), ".")
 }
 
+const (
+	maxReplyBytes = 256 * 1024
+	maxReplyRunes = 8 * MaxRunes
+)
+
 type synthesisRequest struct {
 	Conversation int64  `json:"conversation"`
 	Entry        int64  `json:"entry"`
 	Index        int    `json:"index"`
 	Language     string `json:"language"`
+	Offset       *int   `json:"offset"`
+	Digest       string `json:"digest"`
 }
 
 func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.Request, workspace, user int64, req synthesisRequest, language string) (string, bool) {
@@ -253,13 +263,21 @@ func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.
 		serverError(w, r, err)
 		return "", false
 	}
+	maxRunes := MaxRunes
+	if req.Offset != nil {
+		maxRunes = maxReplyRunes
+	}
+	if len(text) > maxReplyBytes {
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": maxRunes})
+		return "", false
+	}
 	text = Plain(text, language)
 	switch {
 	case text == "":
 		apierr.Write(w, http.StatusNotFound, apierr.CodeSpeechReplyNotFound, "that message is not an agent reply with text")
 		return "", false
-	case utf8.RuneCountInString(text) > MaxRunes:
-		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": MaxRunes})
+	case utf8.RuneCountInString(text) > maxRunes:
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeSpeechReplyTooLong, "that reply is too long to read aloud", apierr.Params{"max": maxRunes})
 		return "", false
 	}
 	return text, true
@@ -271,6 +289,11 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	var req synthesisRequest
 	if !readJSON(w, r, &req, maxRequest) {
 		return
+	}
+	// The first request can keep the legacy JSON shape so older servers can play short replies.
+	if req.Offset == nil && r.Header.Get("X-Speech-Parts") == "1" {
+		first := 0
+		req.Offset = &first
 	}
 	if !auth.ValidLocale(req.Language) || req.Index < 0 || req.Entry < 1 || req.Conversation < 1 {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "conversation, entry, index and language are invalid")
@@ -295,6 +318,31 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	text, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language)
 	if !ok {
 		return
+	}
+	whole := text
+	next := 0
+	digest := ""
+	if req.Offset != nil {
+		sum := sha256.Sum256([]byte(whole))
+		digest = hex.EncodeToString(sum[:])
+		if (*req.Offset > 0 && req.Digest != digest) || (*req.Offset == 0 && req.Digest != "") {
+			apierr.Write(w, http.StatusConflict, apierr.CodeSpeechReplyChanged, "the reply changed: try again")
+			return
+		}
+		runes := []rune(whole)
+		if *req.Offset < 0 || *req.Offset >= len(runes) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid reply offset")
+			return
+		}
+		end := min(*req.Offset+MaxRunes, len(runes))
+		if end < len(runes) {
+			segment := string(runes[*req.Offset:end])
+			if i := strings.LastIndex(segment, "\n\n"); i > 0 {
+				end = *req.Offset + utf8.RuneCountInString(segment[:i+2])
+			}
+			next = end
+		}
+		text = string(runes[*req.Offset:end])
 	}
 	st, err := s.load(r.Context(), m.WorkspaceID)
 	if err != nil {
@@ -346,9 +394,13 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if again != text {
+	if again != whole {
 		apierr.Write(w, http.StatusConflict, apierr.CodeSpeechReplyChanged, "the reply changed while it was being made into speech: try again")
 		return
+	}
+	if req.Offset != nil {
+		w.Header().Set("X-Speech-Digest", digest)
+		w.Header().Set("X-Speech-Next", strconv.Itoa(next))
 	}
 	w.Header().Set("Content-Type", "audio/wav")
 	w.Header().Set("Cache-Control", "no-store")

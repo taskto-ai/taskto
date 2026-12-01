@@ -84,9 +84,7 @@ old endpoint once the change has returned. A request still reading its body hold
 Only the agent's own words are read, never a tool's output.
 
 The text is made plain first: Markdown marks are dropped, links and images keep their words,
-and a code block becomes "code omitted" in the person's language. A reply that is longer
-than 4000 characters once plain is refused (`speech_reply_too_long`) for now; reading longer
-replies in pieces is a later change.
+and a code block becomes "code omitted" in the person's language. Long replies are read in order in parts of at most 4000 characters, preferring paragraph boundaries. Each part is selected by the server from the authorized reply and checked again after synthesis. A fingerprint binds the parts to the same reply; a changed reply stops playback.
 
 ## Limits
 

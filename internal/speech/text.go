@@ -8,7 +8,6 @@ import (
 const MaxRunes = 4000
 
 var (
-	fenceRe      = regexp.MustCompile("(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*(?:```|~~~)[ \t]*$|\\z)")
 	imageRe      = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
 	linkRe       = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	tagRe        = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
@@ -31,7 +30,7 @@ func Plain(markdown, language string) string {
 		omitted = codeOmitted[strings.ToLower(p)]
 	}
 	s := strings.ReplaceAll(markdown, "\r\n", "\n")
-	s = fenceRe.ReplaceAllString(s, "\n"+omitted+"\n")
+	s = omitCode(s, omitted)
 	s = ruleRe.ReplaceAllString(s, "")
 	s = imageRe.ReplaceAllString(s, "$1")
 	s = linkRe.ReplaceAllString(s, "$1")
@@ -43,4 +42,56 @@ func Plain(markdown, language string) string {
 	s = spacesRe.ReplaceAllString(s, " ")
 	s = blanksRe.ReplaceAllString(s, "\n\n")
 	return strings.TrimSpace(s)
+}
+
+func omitCode(s, omitted string) string {
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	var fence byte
+	length := 0
+	indented := false
+	paragraph := false
+	for _, line := range lines {
+		trimmed := strings.TrimLeft(line, " ")
+		indent := len(line) - len(trimmed)
+		if fence != 0 {
+			n := 0
+			for n < len(trimmed) && trimmed[n] == fence {
+				n++
+			}
+			if indent <= 3 && n >= length && strings.TrimSpace(trimmed[n:]) == "" {
+				fence = 0
+			}
+			continue
+		}
+		if indent <= 3 && len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+			n := 0
+			for n < len(trimmed) && trimmed[n] == trimmed[0] {
+				n++
+			}
+			if n >= 3 && (trimmed[0] == '~' || !strings.ContainsRune(trimmed[n:], '`')) {
+				fence, length = trimmed[0], n
+				out = append(out, "", omitted, "")
+				indented = false
+				paragraph = false
+				continue
+			}
+		}
+		blank := strings.TrimSpace(line) == ""
+		if !blank && !paragraph && (indent >= 4 || strings.HasPrefix(trimmed, "\t")) {
+			if !indented {
+				out = append(out, "", omitted, "")
+				indented = true
+			}
+			continue
+		}
+		if blank {
+			paragraph = false
+		} else if indent <= 3 && !strings.HasPrefix(trimmed, "\t") {
+			indented = false
+			paragraph = !strings.HasPrefix(blockRe.FindString(trimmed), "#") && !ruleRe.MatchString(line)
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }
