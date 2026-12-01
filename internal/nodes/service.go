@@ -1,0 +1,240 @@
+// Package nodes holds the unwired storage operations for pairing computers.
+package nodes
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base32"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/serverkey"
+)
+
+var ErrRefused = errors.New("nodes: refused")
+
+// Service has no routes or background workers. now is replaceable by package tests.
+type Service struct {
+	db  *sql.DB
+	key *serverkey.Key
+	now func() time.Time
+}
+
+func New(db *sql.DB, key *serverkey.Key) *Service { return &Service{db: db, key: key, now: time.Now} }
+
+type Pairing struct {
+	Code      string
+	ExpiresAt time.Time
+}
+type Pending struct {
+	ID                 int64
+	Credential, Phrase string
+}
+type Metadata struct{ Name, OS, Version, Address string }
+
+func random(n int) ([]byte, error) { b := make([]byte, n); _, err := rand.Read(b); return b, err }
+func (s *Service) write(ctx context.Context, f func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+func active(ctx context.Context, tx *sql.Tx, user int64) (string, error) {
+	var identity string
+	err := tx.QueryRowContext(ctx, `SELECT cli_identity FROM users WHERE id=? AND disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id=users.id)`, user).Scan(&identity)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrRefused
+	}
+	return identity, err
+}
+func (s *Service) Create(ctx context.Context, user int64) (Pairing, error) {
+	b, err := random(20)
+	if err != nil {
+		return Pairing{}, err
+	}
+	raw := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
+	groups := make([]string, 0, 8)
+	for i := 0; i < len(raw); i += 4 {
+		groups = append(groups, raw[i:i+4])
+	}
+	code := strings.Join(groups, "-")
+	var expiry time.Time
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		now := s.now().UTC()
+		expiry = now.Add(10 * time.Minute)
+		identity, e := active(ctx, tx, user)
+		if e != nil {
+			return e
+		}
+		var count int
+		if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM node_pairings WHERE user_id=? AND used_at IS NULL AND expires_at>?`, user, now.UnixMilli()).Scan(&count); e != nil {
+			return e
+		}
+		if count >= 3 {
+			return ErrRefused
+		}
+		if _, e = tx.ExecContext(ctx, `INSERT INTO node_pairings(code_hash,user_id,identity,expires_at) VALUES(?,?,?,?)`, s.key.MAC("node pairing code v1", []byte(code)), user, identity, expiry.UnixMilli()); e != nil {
+			return e
+		}
+		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user})
+	})
+	if err != nil {
+		return Pairing{}, err
+	}
+	return Pairing{code, expiry}, nil
+}
+
+var words = []string{"amber", "apple", "birch", "blue", "brisk", "cedar", "cloud", "coral", "dawn", "dune", "fern", "field", "flint", "forest", "frost", "gold", "green", "harbor", "hazel", "hill", "lake", "leaf", "maple", "moon", "north", "ocean", "pine", "river", "stone", "sun", "valley", "wind"}
+
+func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending, error) {
+	if len(code) != 39 || len(m.Name) == 0 || len(m.Name) > 200 || len(m.OS) > 100 || len(m.Version) > 100 || len(m.Address) > 255 {
+		return Pending{}, ErrRefused
+	}
+	b, err := random(32)
+	if err != nil {
+		return Pending{}, err
+	}
+	credential := base64.RawURLEncoding.EncodeToString(b)
+	p, err := random(3)
+	if err != nil {
+		return Pending{}, err
+	}
+	phrase := fmt.Sprintf("%s %s %s", words[int(p[0])%len(words)], words[int(p[1])%len(words)], words[int(p[2])%len(words)])
+	var id int64
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		now := s.now().UnixMilli()
+		var user int64
+		var identity string
+		err := tx.QueryRowContext(ctx, `UPDATE node_pairings SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=node_pairings.user_id AND u.cli_identity=node_pairings.identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id)) RETURNING user_id,identity`, now, s.key.MAC("node pairing code v1", []byte(code)), now).Scan(&user, &identity)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrRefused
+		}
+		if err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `INSERT INTO nodes(user_id,identity,credential_hash,name,os,version,address,phrase,expires_at) VALUES(?,?,?,?,?,?,?,?,?)`, user, identity, s.key.MAC("node credential v1", []byte(credential)), m.Name, m.OS, m.Version, m.Address, phrase, now+int64((10*time.Minute)/time.Millisecond))
+		if err != nil {
+			return err
+		}
+		id, err = result.LastInsertId()
+		return err
+	})
+	if err != nil {
+		return Pending{}, err
+	}
+	return Pending{id, credential, phrase}, nil
+}
+
+// Confirm atomically grants only the requested workspaces, each still belonging to the owner.
+func (s *Service) Confirm(ctx context.Context, user, id int64, workspaces []int64) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		identity, err := active(ctx, tx, user)
+		if err != nil {
+			return err
+		}
+		now := s.now().UnixMilli()
+		result, err := tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrRefused
+		}
+		seen := map[int64]bool{}
+		for _, ws := range workspaces {
+			if seen[ws] {
+				return ErrRefused
+			}
+			seen[ws] = true
+			result, err = tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`, id, ws, user)
+			if err != nil {
+				return err
+			}
+			n, err = result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return ErrRefused
+			}
+			if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": true}}); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id})
+	})
+}
+func (s *Service) Revoke(ctx context.Context, user, id int64) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := active(ctx, tx, user); err != nil {
+			return err
+		}
+		var confirmed sql.NullInt64
+		err := tx.QueryRowContext(ctx, `UPDATE nodes SET removed_at=? WHERE id=? AND user_id=? AND removed_at IS NULL RETURNING confirmed_at`, s.now().UnixMilli(), id, user).Scan(&confirmed)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrRefused
+		}
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `DELETE FROM node_workspaces WHERE node_id=? RETURNING workspace_id`, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var workspaces []int64
+		for rows.Next() {
+			var workspace int64
+			if err := rows.Scan(&workspace); err != nil {
+				return err
+			}
+			workspaces = append(workspaces, workspace)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, workspace := range workspaces {
+			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": false}}); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodeRemoved, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"confirmed": confirmed.Valid}})
+	})
+}
+
+// Authenticate only identifies confirmed, active nodes; callers must separately enforce workspace policy.
+func (s *Service) Authenticate(ctx context.Context, credential string) (int64, int64, error) {
+	var id, user int64
+	err := s.db.QueryRowContext(ctx, `SELECT n.id,n.user_id FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.credential_hash=? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id)`, s.key.MAC("node credential v1", []byte(credential))).Scan(&id, &user)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, ErrRefused
+	}
+	return id, user, err
+}
+
+// Prune removes expired codes and unconfirmed nodes. A future scheduler may call it;
+// expiry is enforced independently even when no sweep has run.
+func (s *Service) Prune(ctx context.Context) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		now := s.now().UnixMilli()
+		if _, err := tx.ExecContext(ctx, `DELETE FROM node_pairings WHERE expires_at<=?`, now); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE confirmed_at IS NULL AND expires_at<=?`, now)
+		return err
+	})
+}
