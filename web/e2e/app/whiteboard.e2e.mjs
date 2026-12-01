@@ -20,7 +20,11 @@ scenario('two people draw on one whiteboard and each sees the other', async (s) 
   const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
   const invite = await api(context, 'POST', '/api/workspaces/1/invites', { email: 'bob@example.com', role: 'member' })
   const bob = await browser.newContext({ baseURL: s.base, viewport: { width: 1280, height: 900 } })
-  await api(bob, 'POST', '/api/invites/accept', { token: invite.token, name: 'Bob', password: 'correct horse battery staple' })
+  await api(bob, 'POST', '/api/invites/accept', {
+    token: invite.token,
+    name: 'Bob',
+    password: 'correct horse battery staple',
+  })
   const me = await api(bob, 'GET', '/api/me')
   await api(context, 'POST', `/api/workspaces/1/spaces/${team.id}/members`, { user_id: me.user.id, role: 'editor' })
   await api(context, 'PUT', `/api/workspaces/1/spaces/${team.id}/docs/plan.whiteboard.json`, {
