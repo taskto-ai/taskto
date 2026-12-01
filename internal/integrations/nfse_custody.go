@@ -8,8 +8,6 @@ import (
 	"taskto.ai/taskto/internal/integrations/nfse"
 )
 
-// saveNFSECertificate is internal until authenticated production roots are available.
-// The caller must update the integration's CNPJ in the same transaction.
 func (s *Store) saveNFSECertificate(ctx context.Context, tx *sql.Tx, ref sealRef, bundle []byte, password, cnpj string, roots *x509.CertPool) error {
 	if _, err := nfse.OpenCertificate(bundle, password, cnpj, roots, s.now()); err != nil {
 		return err

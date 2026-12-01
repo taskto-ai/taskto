@@ -87,6 +87,11 @@ func TestNFSECustody(t *testing.T) {
 	if err := save(ar, bundle, "first password"); err != nil {
 		t.Fatal(err)
 	}
+	stale := ar
+	stale.publicID = br.publicID
+	if err := save(stale, bundle, "first password"); err == nil {
+		t.Fatal("different public identity replaced the certificate")
+	}
 	if err := open(ar); err != nil {
 		t.Fatal(err)
 	}
