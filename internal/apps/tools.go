@@ -89,6 +89,15 @@ func (s *Service) InstallTemplate(ctx context.Context, a Actor, spaceID int64, t
 	return forAgent(ap), err
 }
 
+func (s *Service) InstallGallery(ctx context.Context, a Actor, spaceID int64, galleryID string, in Install) (App, error) {
+	sp, err := s.space(ctx, a, spaceID)
+	if err != nil {
+		return App{}, err
+	}
+	ap, err := s.installGallery(ctx, sp, a, galleryID, in)
+	return forAgent(ap), err
+}
+
 func (s *Service) DuplicateApp(ctx context.Context, a Actor, spaceID, appID int64, req DuplicateRequest) (App, error) {
 	sp, err := s.space(ctx, a, spaceID)
 	if err != nil {

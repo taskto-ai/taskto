@@ -2501,6 +2501,62 @@
     }
   },
   {
+    "name": "list_gallery_apps",
+    "description": "List the verified gallery apps and catalog status. Install an app with install_gallery_app.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "install_gallery_app",
+    "description": "Install a verified gallery app as an independent draft in a writable space. Nothing is published or approved. Board and role rules match starter templates.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the space the app is made in, from list_spaces"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "the app's name; the template's if left out"
+        },
+        "board": {
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "the space of the board, from list_spaces"
+            },
+            "board_id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "the board, from list_boards"
+            }
+          },
+          "required": ["space_id", "board_id"],
+          "additionalProperties": false,
+          "description": "required when the template has needs_board, refused when it doesn't: the board its effects make cards on"
+        },
+        "gallery_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "the gallery app ID from list_gallery_apps"
+        }
+      },
+      "required": ["space_id", "gallery_id"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "list_app_templates",
     "description": "List the bundled starter templates for apps: id, name, description, whether installing one needs a board (needs_board: its effects make cards on one), the phone hardware it uses (captures), the role assignments an install makes (roles) and the Home widgets it offers. Install one with install_app_template.",
     "read_only": true,

@@ -13,6 +13,13 @@
     "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."
   },
   "apps": {
+    "gallery": {
+      "title": "Galeria de aplicativos",
+      "origin": "Origem: {origin}",
+      "adapt": "Adapte este aplicativo ao seu negócio com o agente antes de publicar.",
+      "adaptAction": "Adaptar ao meu negócio",
+      "adaptPrompt": "Este aplicativo foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique."
+    },
     "intro": "Apps pessoais são telas que o agente cria para você: peça uma em uma conversa, como “um controle de despesas no meu espaço privado”. Os apps de um espaço compartilhado são de todos os membros: mova um app para lá para compartilhá-lo.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} linha",

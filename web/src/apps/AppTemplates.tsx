@@ -20,7 +20,7 @@ import { Select } from '../ui/Select'
 import { appError, PublishPanel } from './AppPublish'
 import { AppStage } from './AppStage'
 import { LoadingRows } from './AppsLoading'
-import { appPath, installedPath } from './route'
+import { appPath, builderPath, installedPath } from './route'
 import { type Where, WhereChoice, writableSpaces } from './WhereChoice'
 import './Apps.css'
 
@@ -106,8 +106,12 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
     () => api<{ templates: AppTemplate[] }>(`${ws(workspace)}/app-templates`).then((r) => r.templates),
     [workspace],
   )
+  const gallery = useLoad(
+    () => api<{ apps: AppTemplate[]; status: string; expires_at: string | null }>(`${ws(workspace)}/app-gallery`),
+    [workspace],
+  )
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
-  const [chosen, setChosen] = useState<AppTemplate | null>(null)
+  const [chosen, setChosen] = useState<{ template: AppTemplate; gallery: boolean } | null>(null)
 
   return (
     <Page width="list">
@@ -138,7 +142,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
                     <Button
                       size="sm"
                       aria-label={t('apps.templates.useNamed', { name })}
-                      onClick={() => setChosen(tpl)}
+                      onClick={() => setChosen({ template: tpl, gallery: false })}
                     >
                       {t('apps.templates.use')}
                     </Button>
@@ -149,11 +153,44 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
           </Rows>
         </Panel>
       )}
+      {gallery.error && <Notice tone="danger">{gallery.error}</Notice>}
+      {gallery.data && gallery.data.apps.length > 0 && (
+        <>
+          <h2>{t('apps.gallery.title')}</h2>
+          <Panel>
+            <Rows label={t('apps.gallery.title')}>
+              {gallery.data.apps.map((tpl) => (
+                <Row
+                  key={tpl.id}
+                  leading={<Avatar name={tpl.name} shape="square" size="lg" decorative />}
+                  title={tpl.name}
+                  detail={
+                    <>
+                      <span className="apps-detail-line">{tpl.description}</span>
+                      <TemplateFacts template={tpl} />
+                    </>
+                  }
+                  actions={
+                    <Button
+                      size="sm"
+                      aria-label={t('apps.templates.useNamed', { name: tpl.name })}
+                      onClick={() => setChosen({ template: tpl, gallery: true })}
+                    >
+                      {t('apps.templates.use')}
+                    </Button>
+                  }
+                />
+              ))}
+            </Rows>
+          </Panel>
+        </>
+      )}
       {chosen && (
         <InstallDialog
-          key={chosen.id}
+          key={`${chosen.gallery}:${chosen.template.id}`}
           workspace={workspace}
-          template={chosen}
+          template={chosen.template}
+          gallery={chosen.gallery}
           spaces={spaces.data}
           onClose={() => setChosen(null)}
         />
@@ -174,11 +211,13 @@ export function BackToApps({ workspace }: { workspace: number }) {
 function InstallDialog({
   workspace,
   template,
+  gallery,
   spaces,
   onClose,
 }: {
   workspace: number
   template: AppTemplate
+  gallery: boolean
   spaces: Space[] | undefined
   onClose: () => void
 }) {
@@ -186,7 +225,7 @@ function InstallDialog({
   const go = useNavigate()
   const formId = useId()
   const { mine, shared: sharedSpaces } = writableSpaces(spaces)
-  const [name, setName] = useState(templateText(template, 'name', t))
+  const [name, setName] = useState(gallery ? template.name : templateText(template, 'name', t))
   const [where, setWhere] = useState<Where>('private')
   const [shared, setShared] = useState('')
   const [board, setBoard] = useState('')
@@ -205,11 +244,19 @@ function InstallDialog({
     setError(null)
     const s = steps(mounted)
     try {
-      const made = await api<App>(`${ws(workspace)}/spaces/${space.id}/app-templates/${template.id}/install`, {
-        method: 'POST',
-        body: { name: name.trim(), ...(template.needs_board && target ? { board: target } : {}) },
-      })
-      if (s.ok()) return go(installedPath(workspace, space.id, made.id))
+      const made = await api<App>(
+        `${ws(workspace)}/spaces/${space.id}/${gallery ? 'app-gallery' : 'app-templates'}/${template.id}/install`,
+        {
+          method: 'POST',
+          body: { name: name.trim(), ...(template.needs_board && target ? { board: target } : {}) },
+        },
+      )
+      if (s.ok())
+        return go(
+          gallery
+            ? builderPath(workspace, { kind: 'edit', space: space.id, app: made.id })
+            : installedPath(workspace, space.id, made.id),
+        )
     } catch (err) {
       if (s.ok()) setError(appError(err))
     }
@@ -221,7 +268,7 @@ function InstallDialog({
       open
       onClose={onClose}
       dismissible={!busy}
-      title={t('apps.templates.useNamed', { name: templateText(template, 'name', t) })}
+      title={t('apps.templates.useNamed', { name: gallery ? template.name : templateText(template, 'name', t) })}
       description={t('apps.templates.draftNote')}
       actions={
         <>
@@ -347,6 +394,7 @@ export function InstalledApp({ workspace, space, app }: { workspace: number; spa
       {!info.data && !info.error && <LoadingRows count={1} />}
       {info.data && (
         <>
+          {info.data.origin && <p>{t('apps.gallery.origin', { origin: info.data.origin })}</p>}
           {mayReview ? (
             <AppStage key={base} base={base} app={info.data} builder />
           ) : (

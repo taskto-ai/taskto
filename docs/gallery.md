@@ -154,3 +154,9 @@ with no records or integration approvals. The stored template is checked again b
 Apps stay visible when their catalog expires, and new installations require an unexpired catalog.
 See [the template install API](api.md#post-apiworkspacesworkspacespacesspaceapp-templatestemplateinstall)
 for board and role rules.
+
+### Installing and adapting an app
+
+Choose an app in the gallery on the templates page and select a writable space and, when needed, a writable board. Installation makes an independent draft with no records or approvals. Its origin appears in the app details. The builder offers to start a guided conversation to adapt the draft; it starts only when the person selects the action. The person reviews and publishes the result. The agent can use the knowledge base through its usual permissions.
+
+Agents can also use `list_gallery_apps` and `install_gallery_app`. Both the web and agent installations check the catalog again, including its expiry.

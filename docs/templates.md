@@ -253,3 +253,5 @@ capability publishes. It can also read an app's effects, releases and roles to d
 (`list_app_effects`, `list_app_releases`, `show_app_roles`), as far as the owner's own roles let
 them. The agent still builds apps of its own with `create_app` and `update_app`, and the bundled
 templates' definitions are good examples to ask it for.
+
+Apps from a signed gallery can also be installed as independent drafts; see [gallery installation](gallery.md#installing-and-adapting-an-app).

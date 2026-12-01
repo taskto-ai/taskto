@@ -136,6 +136,7 @@ afterEach(async () => {
 const base = {
   'GET /api/workspaces/1/spaces': { body: spaces },
   'GET /api/workspaces/1/app-templates': { body: { templates } },
+  'GET /api/workspaces/1/app-gallery': { body: { apps: [], status: 'off', expires_at: null } },
 }
 
 test('the Apps page starts from a template, listing each with what it needs', async () => {
@@ -498,4 +499,27 @@ test('an install whose session changed while it waited leaves its button ready, 
     expect(within(form).getByRole('button', { name: 'Install as a draft' }).getAttribute('aria-busy')).toBeNull(),
   )
   expect(window.location.pathname).toBe('/w/1/apps/templates')
+})
+
+test('a gallery app installs as a draft and opens the builder', async () => {
+  const galleryApp = { ...templates[1], id: 'gallery-expenses', name: 'Gallery expenses' }
+  let installed = false
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/app-gallery': {
+      body: { apps: [galleryApp], status: 'ok', expires_at: '2099-01-01T00:00:00Z' },
+    },
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } },
+    'POST /api/workspaces/1/spaces/2/app-gallery/gallery-expenses/install': () => {
+      installed = true
+      return { body: app({ origin: 'gallery:gallery-expenses@1' }) }
+    },
+    'GET /api/workspaces/1/spaces/2/apps/9': { body: app({ origin: 'gallery:gallery-expenses@1' }) },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('link', { name: 'Start from a template' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Use the template Gallery expenses' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Install as a draft' }))
+  await waitFor(() => expect(installed).toBe(true))
+  expect(await screen.findByRole('button', { name: 'Adapt to my business' })).toBeTruthy()
 })

@@ -247,7 +247,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
 	stopHostMetrics := hostSampler.Start(ctx)
 	defer stopHostMetrics()
-	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention())
+	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
+	if err != nil {
+		return err
+	}
+	defer stopGallery()
+	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention()).WithGallery(gallerySvc)
 	integrationSvc.UseRecords(appSvc)
 	integrationSvc.UseMessages(appSvc, appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {
@@ -285,7 +290,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc, Gallery: gallerySvc,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 
@@ -385,11 +390,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer stopIntegrationPolling()
 	stopIntegrationMessages := integrationSvc.StartMessages(ctx)
 	defer stopIntegrationMessages()
-	gallerySvc, stopGallery, err := startGallery(ctx, cfg, sqlDB)
-	if err != nil {
-		return err
-	}
-	defer stopGallery()
 	var accounts *auth.Service
 	var whiteboards *whiteboard.Service
 	handler, err := server.New(version, sqlDB, server.Options{
