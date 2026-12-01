@@ -1660,7 +1660,8 @@
       "about": "Sobre",
       "notifications": "Notificações",
       "integrationApprovals": "Aprovações de integrações",
-      "integrationEvents": "Eventos das integrações"
+      "integrationEvents": "Eventos das integrações",
+      "voice": "Voz"
     },
     "general": {
       "language": "Idioma padrão",
@@ -2938,6 +2939,18 @@
         "hash": "Aprova exatamente este contrato: {hash}",
         "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo."
       }
+    },
+    "voice": {
+      "intro": "Escolha como as respostas são lidas em voz alta neste espaço de trabalho.",
+      "enabled": "As respostas faladas estão ativadas.",
+      "off": "As respostas faladas estão indisponíveis.",
+      "settings": "Configurações de voz",
+      "engine": "Mecanismo",
+      "offOption": "Desligado",
+      "localOption": "Voz local no servidor",
+      "apiOption": "API hospedada",
+      "hostedNote": "As respostas são enviadas ao provedor configurado.",
+      "voice": "Voz"
     }
   },
   "pwa": {
@@ -3562,6 +3575,11 @@
       "dictate": "Ditar",
       "transcribing": "Transformando a fala em texto…",
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
+    },
+    "voice": {
+      "play": "Ouvir resposta",
+      "stop": "Parar reprodução",
+      "failed": "Não foi possível reproduzir o áudio. Tente novamente."
     }
   },
   "browser": {

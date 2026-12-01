@@ -146,7 +146,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T
 }
 
-export async function apiBytes(path: string, init: Pick<RequestInit, 'signal' | 'headers'> = {}): Promise<ArrayBuffer> {
+export async function apiBytes(path: string, init: RequestInit = {}): Promise<ArrayBuffer> {
   const sent = await send(path, init)
   if (!sent.res.ok) {
     const data = await sent.res.json().catch((e) => {
@@ -1329,3 +1329,6 @@ export type BrowserStatus = {
   browsers: Partial<Record<BrowserKind, BrowserState>>
 }
 export const BROWSER = '/api/me/browser'
+
+export type { SpeechStatus } from './api.gen'
+export const speechPath = (workspace: number) => `${ws(workspace)}/speech`

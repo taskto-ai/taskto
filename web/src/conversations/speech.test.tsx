@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { beginSession, resetSession } from '../session'
+import { SpeakButton, SpeechProvider } from './Speech'
+
+const view = (enabled = true) => (
+  <SpeechProvider workspace={1} conversation={7} enabled={enabled}>
+    <SpeakButton messageKey="12.0" text="hello" />
+    <SpeakButton messageKey="13.1" text="next" />
+  </SpeechProvider>
+)
+afterEach(() => {
+  cleanup()
+  resetSession()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+test('plays the referenced reply and stops it before playing another', async () => {
+  const play = vi.fn().mockResolvedValue(undefined)
+  const pause = vi.fn()
+  vi.stubGlobal(
+    'Audio',
+    class {
+      play = play
+      pause = pause
+      src = ''
+    },
+  )
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })),
+  )
+  URL.createObjectURL = vi.fn().mockReturnValue('blob:test')
+  URL.revokeObjectURL = vi.fn()
+  render(view())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+  expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toMatchObject({
+    conversation: 7,
+    entry: 12,
+    index: 0,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Play reply' }))
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2))
+  expect(pause).toHaveBeenCalledTimes(1)
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test')
+  fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }))
+  expect(pause).toHaveBeenCalledTimes(2)
+})
+
+test('discards a late response when the session changes', async () => {
+  beginSession(1)
+  let resolve!: (r: Response) => void
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((r) => {
+          resolve = r
+        }),
+    ),
+  )
+  const audio = vi.fn()
+  vi.stubGlobal('Audio', audio)
+  render(view())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
+  act(() => beginSession(2))
+  await act(async () => {
+    resolve(new Response(new Uint8Array([1]), { status: 200 }))
+    await Promise.resolve()
+  })
+  expect(audio).not.toHaveBeenCalled()
+})
+
+test('hides controls when off and shows synthesis errors', async () => {
+  const { rerender } = render(view(false))
+  expect(screen.queryByRole('button', { name: 'Play reply' })).toBeNull()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'speech_reply_too_long' }), { status: 422 })),
+  )
+  rerender(view())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
+  expect(await screen.findByText('That reply is too long to read aloud.')).toBeTruthy()
+})
+
+test('reports a network failure without playing stale audio', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')))
+  const audio = vi.fn()
+  vi.stubGlobal('Audio', audio)
+  render(view())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
+  expect(await screen.findByText('Offline')).toBeTruthy()
+  expect(audio).not.toHaveBeenCalled()
+})
