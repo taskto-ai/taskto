@@ -72,6 +72,11 @@ func TestNodeChildDescriptorMapping(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
+	for _, file := range []*os.File{ipc.nodeSocket, ipc.readinessWriter} {
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct {
 		file *os.File
 		want string
