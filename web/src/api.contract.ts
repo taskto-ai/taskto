@@ -50,6 +50,7 @@ export type Contract = [
   Is<Check<Gen.EffectTarget, Api.EffectTarget>>,
   Is<Check<Gen.AppSchedule, Api.AppSchedule>>,
   Is<Check<Gen.AppSchedules, Api.AppSchedules>>,
+  Is<Check<Gen.AppAgentConsent, Api.AppAgentConsent>>,
   Is<Check<Gen.ScheduleCalendar, Api.ScheduleCalendar>>,
   Is<Check<Gen.OfflineApp, Api.OfflineApp>>,
   Is<Check<Gen.AppTemplate, Api.AppTemplate>>,

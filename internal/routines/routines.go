@@ -40,6 +40,7 @@ var (
 	ErrTitle        = apierr.New(http.StatusBadRequest, apierr.CodeRoutineTitleLength, "the title is 1 to 200 characters", apierr.Params{"max": MaxTitle})
 	ErrPrompt       = apierr.New(http.StatusBadRequest, apierr.CodeRoutinePromptLength, "the prompt is 1 to 8000 characters", apierr.Params{"max": MaxPrompt})
 	ErrNotify       = apierr.New(http.StatusBadRequest, apierr.CodeRoutineNotifyMode, "notify is always, on_error or agent")
+	ErrChanged      = apierr.New(http.StatusConflict, apierr.CodeRoutineChanged, "the routine changed since you saw it")
 	errNoFields     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change")
 )
 
@@ -69,6 +70,7 @@ type Routine struct {
 	PausedAt    *string           `json:"paused_at"`
 	NextRunAt   *string           `json:"next_run_at"`
 	LastRun     *Run              `json:"last_run"`
+	Version     int64             `json:"version"`
 	CreatedAt   string            `json:"created_at"`
 	UpdatedAt   string            `json:"updated_at"`
 }
@@ -96,6 +98,13 @@ type Patch struct {
 	Model    *Model
 	Notify   *string
 	Paused   *bool
+
+	IfVersion *int64
+}
+
+func (p Patch) onlyPausesAPausedRoutine(current Routine) bool {
+	return p.Title == nil && p.Prompt == nil && p.Calendar == nil && p.Model == nil && p.Notify == nil &&
+		p.Paused != nil && *p.Paused && current.PausedAt != nil
 }
 
 func (p Patch) empty() bool {
@@ -130,7 +139,7 @@ const activeOwner = `EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = 
 const mine = `routines.workspace_id = ? AND routines.owner_id = ? AND ` + activeOwner
 
 const columns = `routines.id, routines.workspace_id, routines.title, routines.prompt, routines.calendar,
-	routines.provider, routines.model_id, routines.notify, routines.paused_at, routines.created_at, routines.updated_at`
+	routines.provider, routines.model_id, routines.notify, routines.paused_at, routines.version, routines.created_at, routines.updated_at`
 
 func (s *Service) stamp() string { return s.clock().UTC().Format(timeFormat) }
 
@@ -140,7 +149,7 @@ func (s *Service) scan(row scanner) (Routine, error) {
 	var r Routine
 	var calendar string
 	if err := row.Scan(&r.ID, &r.WorkspaceID, &r.Title, &r.Prompt, &calendar, &r.Model.Provider, &r.Model.ModelID,
-		&r.Notify, &r.PausedAt, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		&r.Notify, &r.PausedAt, &r.Version, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return Routine{}, err
 	}
 	if err := json.Unmarshal([]byte(calendar), &r.Calendar); err != nil {
@@ -283,6 +292,11 @@ func cleanPrompt(prompt string) (string, error) {
 	return prompt, nil
 }
 
+func CheckModel(m Model, workspace, user int64) error {
+	_, err := cleanModel(m, workspace, user)
+	return err
+}
+
 func (s *Service) cleanCalendar(c schedule.Calendar) (schedule.Calendar, error) {
 	normal, err := c.Normal()
 	if err != nil {
@@ -341,6 +355,14 @@ func (s *Service) check(in Input, workspace, user int64) (checked, error) {
 }
 
 func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
+	return s.create(ctx, workspace, user, in, false)
+}
+
+func (s *Service) CreatePaused(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
+	return s.create(ctx, workspace, user, in, true)
+}
+
+func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool) (Routine, error) {
 	c, err := s.check(in, workspace, user)
 	if err != nil {
 		return Routine{}, err
@@ -355,15 +377,19 @@ func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (
 	}
 	defer func() { _ = tx.Rollback() }()
 	at := s.stamp()
+	var pausedAt *string
+	if paused {
+		pausedAt = &at
+	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at, paused_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
 				WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL)
 			AND (SELECT count(*) FROM routines WHERE workspace_id = ? AND owner_id = ?) < ?
 		RETURNING id`,
-		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at,
+		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at, pausedAt,
 		workspace, user, workspace, user, MaxPerPerson).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		var member bool
@@ -399,8 +425,14 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	if err != nil {
 		return Routine{}, err
 	}
+	if p.IfVersion != nil && *p.IfVersion != current.Version {
+		return Routine{}, ErrChanged
+	}
 	if p.empty() {
 		return Routine{}, errNoFields
+	}
+	if p.onlyPausesAPausedRoutine(current) {
+		return current, nil
 	}
 	currentCalendar, err := json.Marshal(current.Calendar)
 	if err != nil {
@@ -440,7 +472,7 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 		paused = nil
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE routines SET title = ?, prompt = ?, calendar = ?, provider = ?, model_id = ?, notify = ?,
-		paused_at = ?, updated_at = ? WHERE routines.id = ? AND `+mine,
+		paused_at = ?, updated_at = ?, version = version + 1 WHERE routines.id = ? AND `+mine,
 		c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, paused, at, id, workspace, user)
 	if err != nil {
 		return Routine{}, err

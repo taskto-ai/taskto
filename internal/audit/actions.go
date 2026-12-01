@@ -88,6 +88,9 @@ const (
 	AppDataSourceRejected   = "app_data_source_rejected"
 	AppDataSourceRevoked    = "app_data_source_revoked"
 
+	AppAgentConsentGranted = "app_agent_consent_granted"
+	AppAgentConsentRevoked = "app_agent_consent_revoked"
+
 	SkillCreated = "skill_created"
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
