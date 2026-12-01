@@ -20,7 +20,20 @@ var errNoMessageHandler = errors.New("the app declares no handler for this messa
 var errChannelExcluded = errors.New("the message's channel is not one of the field's options")
 
 func (s *Service) MessageTargets(ctx context.Context, workspaceID, integrationID int64) ([]inbound.Target, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	var out []inbound.Target
+	err := s.snapshot(ctx, func(q queryer) (err error) {
+		out, err = messageTargets(ctx, q, workspaceID, integrationID)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) MessageTargetsTx(ctx context.Context, tx *sql.Tx, workspaceID, integrationID int64) ([]inbound.Target, error) {
+	return messageTargets(ctx, tx, workspaceID, integrationID)
+}
+
+func messageTargets(ctx context.Context, q queryer, workspaceID, integrationID int64) ([]inbound.Target, error) {
+	rows, err := q.QueryContext(ctx, `
 		SELECT a.app_id, a.slot
 		FROM app_integration_approvals a
 		JOIN apps ap ON ap.id = a.app_id
@@ -45,7 +58,7 @@ func (s *Service) MessageTargets(ctx context.Context, workspaceID, integrationID
 	}
 	out := []inbound.Target{}
 	for _, t := range found {
-		b, err := s.Binding(ctx, t.AppID, t.Slot)
+		b, err := liveBinding(ctx, q, t.AppID, t.Slot)
 		switch {
 		case errors.Is(err, ErrNotFound), errors.Is(err, ErrOffline), errors.Is(err, ErrNotPublished), errors.Is(err, ErrIntegrationUnapproved):
 			continue

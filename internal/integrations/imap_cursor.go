@@ -50,6 +50,12 @@ func (s *Store) imapSnapshot(ctx context.Context, workspace, integration int64) 
 }
 
 func (s *Store) saveIMAPCursor(ctx context.Context, workspace, integration, revision int64, expected *imapCursor, next imapCursor) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return s.saveIMAPCursorTx(ctx, tx, workspace, integration, revision, expected, next)
+	})
+}
+
+func (s *Store) saveIMAPCursorTx(ctx context.Context, tx *sql.Tx, workspace, integration, revision int64, expected *imapCursor, next imapCursor) error {
 	if revision < 1 || next.UIDValidity == 0 || next.NextUID == 0 {
 		return errCursorInvalid
 	}
@@ -58,34 +64,32 @@ func (s *Store) saveIMAPCursor(ctx context.Context, workspace, integration, revi
 			return errCursorInvalid
 		}
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		var current int64
-		err := tx.QueryRowContext(ctx, `SELECT mailbox_revision FROM integrations WHERE id = ? AND workspace_id = ? AND provider = 'email_imap' AND disabled_at IS NULL`, integration, workspace).Scan(&current)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errCursorStale
-		}
-		if err != nil {
-			return err
-		}
-		if current != revision {
-			return errCursorStale
-		}
-		var result sql.Result
-		if expected == nil {
-			result, err = tx.ExecContext(ctx, `INSERT INTO integration_cursors (integration_id, uidvalidity, next_uid, rescan_since, version, updated_at) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT DO NOTHING`, integration, next.UIDValidity, next.NextUID, nullString(next.RescanSince), s.stamp(s.now()))
-		} else {
-			result, err = tx.ExecContext(ctx, `UPDATE integration_cursors SET uidvalidity = ?, next_uid = ?, rescan_since = ?, version = version + 1, updated_at = ? WHERE integration_id = ? AND version = ?`, next.UIDValidity, next.NextUID, nullString(next.RescanSince), s.stamp(s.now()), integration, expected.Version)
-		}
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return errCursorStale
-		}
-		return nil
-	})
+	var current int64
+	err := tx.QueryRowContext(ctx, `SELECT mailbox_revision FROM integrations WHERE id = ? AND workspace_id = ? AND provider = 'email_imap' AND disabled_at IS NULL`, integration, workspace).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errCursorStale
+	}
+	if err != nil {
+		return err
+	}
+	if current != revision {
+		return errCursorStale
+	}
+	var result sql.Result
+	if expected == nil {
+		result, err = tx.ExecContext(ctx, `INSERT INTO integration_cursors (integration_id, uidvalidity, next_uid, rescan_since, version, updated_at) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT DO NOTHING`, integration, next.UIDValidity, next.NextUID, nullString(next.RescanSince), s.stamp(s.now()))
+	} else {
+		result, err = tx.ExecContext(ctx, `UPDATE integration_cursors SET uidvalidity = ?, next_uid = ?, rescan_since = ?, version = version + 1, updated_at = ? WHERE integration_id = ? AND version = ?`, next.UIDValidity, next.NextUID, nullString(next.RescanSince), s.stamp(s.now()), integration, expected.Version)
+	}
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errCursorStale
+	}
+	return nil
 }
