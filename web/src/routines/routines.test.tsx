@@ -13,6 +13,7 @@ import { isRoutinesItem } from './RoutinesPage'
 const routine = (id: number, over: Partial<Routine> = {}): Routine => ({
   id,
   workspace_id: 1,
+  version: 1,
   title: 'Morning summary',
   prompt: 'Summarize what changed on my boards',
   calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '08:00', time_zone: 'Europe/Lisbon' },

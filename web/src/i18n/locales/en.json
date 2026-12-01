@@ -3328,6 +3328,26 @@
       "create": "Create routine",
       "save": "Save changes",
       "noDays": "Pick at least one day."
+    },
+    "proposal": {
+      "label": "Routine proposed by the agent: {name}",
+      "when": "When",
+      "model": "Model",
+      "modelOn": "{model} on {provider}",
+      "modelDefault": "Your default model",
+      "notify": "Tells you",
+      "notifyMode": {
+        "always": "after every run",
+        "on_error": "only when a run fails",
+        "agent": "only when the agent asks to"
+      },
+      "prompt": "What it will do",
+      "turnOn": "Turn on",
+      "paused": "Paused: it does nothing until you turn it on.",
+      "on": "On.",
+      "onNext": "On. Next run {when}.",
+      "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
+      "gone": "This routine isn’t available any more."
     }
   },
   "conversations": {
@@ -3485,28 +3505,6 @@
       "dictate": "Dictate",
       "transcribing": "Turning speech into text…",
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
-    }
-  },
-  "routines": {
-    "proposal": {
-      "label": "Routine proposed by the agent: {name}",
-      "when": "When",
-      "model": "Model",
-      "modelOn": "{model} on {provider}",
-      "modelDefault": "Your default model",
-      "notify": "Tells you",
-      "notifyMode": {
-        "always": "after every run",
-        "on_error": "only when a run fails",
-        "agent": "only when the agent asks to"
-      },
-      "prompt": "What it will do",
-      "turnOn": "Turn on",
-      "paused": "Paused: it does nothing until you turn it on.",
-      "on": "On.",
-      "onNext": "On. Next run {when}.",
-      "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
-      "gone": "This routine isn’t available any more."
     }
   },
   "browser": {

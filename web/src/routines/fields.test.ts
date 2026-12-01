@@ -5,6 +5,7 @@ import { bodyFrom, emptyFields, fieldsFrom, modelKey } from './fields'
 const saved = (over: Partial<Routine>): Routine => ({
   id: 1,
   workspace_id: 1,
+  version: 1,
   title: 'T',
   prompt: 'P',
   calendar: { days: ['sat'], every_minutes: 120, time_zone: 'UTC' },
