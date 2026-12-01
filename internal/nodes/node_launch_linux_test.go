@@ -40,6 +40,10 @@ func TestPrepareNodeChildRejectsInvalidIdentityAndIPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ipc.close()
+	var noContext context.Context
+	if cmd, err := prepareNodeChild(noContext, 1, 1, ipc); err == nil || cmd != nil {
+		t.Fatal("accepted a missing context")
+	}
 	for _, tc := range []struct {
 		uid, gid uint32
 		ipc      *supervisorIPC
