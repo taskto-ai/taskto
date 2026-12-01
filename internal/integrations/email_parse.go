@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -26,6 +27,7 @@ const maxEmailParts = 256
 const maxEmailDepth = 16
 
 type emailBodies struct {
+	hasPlain    bool
 	plain       string
 	html        string
 	attachments int
@@ -77,7 +79,7 @@ func parseEmail(r io.Reader, uidValidity, uid uint32, now time.Time) (inbound.Me
 		return inbound.Message{}, err
 	}
 	body := bodies.plain
-	if body == "" {
+	if !bodies.hasPlain {
 		body = bodies.html
 	}
 	out := inbound.Message{ProviderID: id, Channel: inbound.ChannelEmail, ThreadKey: thread, FromAddress: address, FromName: name, Subject: emailText(subject, inbound.MaxSubject, false), Body: emailText(body, inbound.MaxBody, true), Attachments: bodies.attachments, OccurredAt: occurred}
@@ -121,7 +123,7 @@ func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int) error
 		mr := multipart.NewReader(r, params["boundary"])
 		for {
 			part, e := mr.NextRawPart()
-			if e == io.EOF {
+			if errors.Is(e, io.EOF) {
 				return nil
 			}
 			if e != nil {
@@ -158,7 +160,8 @@ func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int) error
 	if len(data) > maxEmailBytes {
 		return fmt.Errorf("decoded email exceeds size limit")
 	}
-	if media == "text/plain" && b.plain == "" {
+	if media == "text/plain" && !b.hasPlain {
+		b.hasPlain = true
 		b.plain = string(data)
 	}
 	if media == "text/html" && b.html == "" {
