@@ -151,6 +151,11 @@ func (s *Service) load(ctx context.Context, sp access.Space, k key) (*board, err
 	s.mu.Lock()
 	s.open[k] = b
 	s.mu.Unlock()
+	b.mu.Lock()
+	if b.seq > b.committed && b.stop == nil {
+		b.stop = s.schedule(b)
+	}
+	b.mu.Unlock()
 	return b, nil
 }
 
@@ -166,11 +171,12 @@ func (b *board) restore(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var version string
+	var version, pendingVersion string
+	var pendingSeq int64
 	var editor sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT id, version, seq, committed_seq, discarded, editor_id FROM whiteboards
-		WHERE space_id = ? AND generation = ? AND path = ?`, b.key.space, b.key.generation, b.key.path).
-		Scan(&b.id, &version, &b.seq, &b.committed, &b.discarded, &editor)
+	err = tx.QueryRowContext(ctx, `SELECT id, version, seq, committed_seq, discarded, editor_id, pending_version, pending_seq
+		FROM whiteboards WHERE space_id = ? AND generation = ? AND path = ?`, b.key.space, b.key.generation, b.key.path).
+		Scan(&b.id, &version, &b.seq, &b.committed, &b.discarded, &editor, &pendingVersion, &pendingSeq)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		err = tx.QueryRowContext(ctx, `INSERT INTO whiteboards (space_id, generation, path, version)
@@ -179,12 +185,27 @@ func (b *board) restore(ctx context.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = access.ErrNotFound
 		}
+	case err == nil && version != b.version && pendingVersion == b.version && pendingSeq <= b.seq:
+		if _, err = tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ?, pending_version = '', pending_seq = 0
+			WHERE id = ? AND version = ?`, b.version, pendingSeq, b.id, version); err == nil {
+			_, err = tx.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, pendingSeq)
+		}
+		if err == nil {
+			b.editor = editor.Int64
+			b.committed = pendingSeq
+			err = b.replay(ctx, tx)
+		}
 	case err == nil && version != b.version:
 		b.id, b.seq, b.discarded, err = resetIn(ctx, tx, b.key, b.version)
 		b.committed = b.seq
 	case err == nil:
 		b.editor = editor.Int64
-		err = b.replay(ctx, tx)
+		if pendingVersion != "" {
+			_, err = tx.ExecContext(ctx, `UPDATE whiteboards SET pending_version = '', pending_seq = 0 WHERE id = ?`, b.id)
+		}
+		if err == nil {
+			err = b.replay(ctx, tx)
+		}
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -194,7 +215,8 @@ func (b *board) restore(ctx context.Context) error {
 
 func resetIn(ctx context.Context, tx *sql.Tx, k key, version string) (id, seq, dropped int64, err error) {
 	err = tx.QueryRowContext(ctx, `UPDATE whiteboards SET version = ?, seq = seq + 1, committed_seq = seq + 1,
-		discarded = CASE WHEN seq > committed_seq THEN seq - committed_seq ELSE discarded END
+		discarded = CASE WHEN seq > committed_seq THEN seq - committed_seq ELSE discarded END,
+		pending_version = '', pending_seq = 0
 		WHERE space_id = ? AND generation = ? AND path = ? RETURNING id, seq, discarded`,
 		version, k.space, k.generation, k.path).Scan(&id, &seq, &dropped)
 	if err == nil {
@@ -394,6 +416,9 @@ func (b *board) save(ctx context.Context) error {
 	want := plumbing.ComputeHash(plumbing.BlobObject, content).String()
 	b.writing.Store(&want)
 	defer b.writing.Store(nil)
+	if err := b.intend(ctx, want); err != nil {
+		return err
+	}
 	sp := b.sp
 	sp.Access = access.Write
 	res, err := b.svc.kb.Put(ctx, sp, b.key.path, content, b.version, by, SnapshotNote)
@@ -414,14 +439,84 @@ func (b *board) save(ctx context.Context) error {
 	return nil
 }
 
+func (b *board) intend(ctx context.Context, version string) error {
+	tx, err := b.svc.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET pending_version = ?, pending_seq = ?
+		WHERE id = ? AND version = ? AND seq = ? AND pending_version = ''`, version, b.seq, b.id, b.version, b.seq)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		return tx.Commit()
+	}
+	var rowVersion, pending string
+	var rowSeq, pendingSeq int64
+	err = tx.QueryRowContext(ctx, `SELECT version, seq, pending_version, pending_seq FROM whiteboards WHERE id = ?`, b.id).
+		Scan(&rowVersion, &rowSeq, &pending, &pendingSeq)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (rowVersion != b.version || rowSeq != b.seq)) {
+		b.evict()
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	stopped, err := b.reconcile(ctx, tx, pending, pendingSeq)
+	if err != nil || stopped {
+		return err
+	}
+	res, err = tx.ExecContext(ctx, `UPDATE whiteboards SET pending_version = ?, pending_seq = ?
+		WHERE id = ? AND version = ? AND seq = ?`, version, b.seq, b.id, b.version, b.seq)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		b.evict()
+		return nil
+	}
+	return tx.Commit()
+}
+
+func (b *board) reconcile(ctx context.Context, tx *sql.Tx, pending string, pendingSeq int64) (stopped bool, err error) {
+	doc, err := b.svc.kb.Read(ctx, b.sp, b.key.path, "")
+	if err != nil {
+		return false, err
+	}
+	switch doc.Version {
+	case pending:
+		res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ?, pending_version = '', pending_seq = 0
+			WHERE id = ? AND version = ? AND seq = ?`, pending, pendingSeq, b.id, b.version, b.seq)
+		if err != nil {
+			return false, err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			b.evict()
+			return true, nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, pendingSeq); err != nil {
+			return false, err
+		}
+		b.version, b.committed = pending, pendingSeq
+		return false, nil
+	case b.version:
+		return false, nil
+	default:
+		b.evict()
+		return true, nil
+	}
+}
+
 func (b *board) finish(ctx context.Context, version string) error {
 	tx, err := b.svc.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ? WHERE id = ? AND version = ? AND seq = ?`,
-		version, b.seq, b.id, b.version, b.seq)
+	res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ?, pending_version = '', pending_seq = 0
+		WHERE id = ? AND version = ? AND seq = ?`, version, b.seq, b.id, b.version, b.seq)
 	if err != nil {
 		return err
 	}

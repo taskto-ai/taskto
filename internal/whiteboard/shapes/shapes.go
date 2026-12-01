@@ -31,17 +31,43 @@ var (
 	idForm   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
+type Point [2]float64
+
+func (p *Point) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var pair []any
+	if err := dec.Decode(&pair); err != nil {
+		return err
+	}
+	if len(pair) != 2 {
+		return fmt.Errorf("a point is exactly two numbers, not %d", len(pair))
+	}
+	for i, v := range pair {
+		n, ok := v.(json.Number)
+		if !ok {
+			return fmt.Errorf("a point is two numbers, not %v", v)
+		}
+		f, err := n.Float64()
+		if err != nil {
+			return err
+		}
+		p[i] = f
+	}
+	return nil
+}
+
 type Shape struct {
-	ID       string       `json:"id"`
-	Type     string       `json:"type"`
-	X        float64      `json:"x"`
-	Y        float64      `json:"y"`
-	W        float64      `json:"w"`
-	H        float64      `json:"h"`
-	Rotation float64      `json:"rotation"`
-	Text     string       `json:"text,omitempty"`
-	Color    string       `json:"color"`
-	Points   [][2]float64 `json:"points,omitempty"`
+	ID       string  `json:"id"`
+	Type     string  `json:"type"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	W        float64 `json:"w"`
+	H        float64 `json:"h"`
+	Rotation float64 `json:"rotation"`
+	Text     string  `json:"text,omitempty"`
+	Color    string  `json:"color"`
+	Points   []Point `json:"points,omitempty"`
 }
 
 type Board struct {
@@ -89,6 +115,9 @@ func Parse(content []byte) (Board, error) {
 	}
 	if b.Shapes == nil {
 		b.Shapes = []Shape{}
+	}
+	if _, err := Encode(b); err != nil {
+		return Board{}, err
 	}
 	return b, nil
 }
@@ -154,7 +183,37 @@ func (s Shape) check() error {
 	return nil
 }
 
+func checkSet(set map[string]json.RawMessage) error {
+	for key, value := range set {
+		if !slices.Contains(settable, key) {
+			return invalid("%q can't be changed", key)
+		}
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return invalid("%q can't be null", key)
+		}
+		var err error
+		switch key {
+		case "text", "color":
+			var text string
+			err = json.Unmarshal(value, &text)
+		case "points":
+			var pts []Point
+			err = json.Unmarshal(value, &pts)
+		default:
+			var n float64
+			err = json.Unmarshal(value, &n)
+		}
+		if err != nil {
+			return invalid("%q is a value of the wrong kind", key)
+		}
+	}
+	return nil
+}
+
 func (s Shape) merge(set map[string]json.RawMessage) (Shape, error) {
+	if err := checkSet(set); err != nil {
+		return Shape{}, err
+	}
 	fields := map[string]json.RawMessage{}
 	current, err := json.Marshal(s)
 	if err == nil {
@@ -164,9 +223,6 @@ func (s Shape) merge(set map[string]json.RawMessage) (Shape, error) {
 		return Shape{}, err
 	}
 	for key, value := range set {
-		if !slices.Contains(settable, key) {
-			return Shape{}, invalid("%q can't be changed", key)
-		}
 		fields[key] = value
 	}
 	merged, err := json.Marshal(fields)
@@ -220,6 +276,9 @@ func (b *Board) apply(op Op) error {
 	case "update":
 		if op.Shape != nil || op.To != "" || len(op.Set) == 0 {
 			return invalid("update takes an id and the properties to set")
+		}
+		if err := checkSet(op.Set); err != nil {
+			return err
 		}
 		i := b.index(op.ID)
 		if i < 0 {
