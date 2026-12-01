@@ -291,3 +291,56 @@ test('standalone, an offline app or one that fails to load still has the way to 
   await screen.findByRole('alert')
   expect(screen.getByRole('link', { name: 'Open in taskto' }).getAttribute('href')).toBe('/w/1/apps/2-1')
 })
+
+test('an applicable agent action is retried after granting consent', async () => {
+  const live = app().live
+  let granted = false
+  const calls = fakeFetch({
+    [`GET ${base}`]: {
+      body: app({
+        live: {
+          ...live,
+          requires: [...live.requires, 'effect.run_agent'],
+          definition: { ...definition, actions: { add_expense: { kind: 'insert', effects: [{ kind: 'run_agent' }] } } },
+        },
+      }),
+    },
+    [`GET ${base}/agent-consent`]: { body: { granted: false } },
+    'GET /api/workspaces/1/models': {
+      body: {
+        providers: [{ provider: 'user-1', name: 'Account', scope: 'user', models: [{ id: 'model', name: 'Model' }] }],
+      },
+    },
+    [`PUT ${base}/agent-consent`]: () => {
+      granted = true
+      return { body: { granted, provider: 'user-1', model_id: 'model' } }
+    },
+    [`GET ${base}/surface?release=1`]: { body: surface },
+    [`POST ${base}/actions`]: () =>
+      granted ? { body: surface } : { status: 422, body: { error: 'Consent required', code: 'app_agent_no_consent' } },
+    [`GET ${base}/effects`]: { body: { effects: [], active: 0, failed: 0 } },
+  })
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }))
+  await screen.findByRole('option', { name: 'Model' })
+  const actions = () => calls.filter((c) => c.method === 'POST' && c.path === `${base}/actions`)
+  expect(actions()).toHaveLength(1)
+  expect(actions()[0].body).toMatchObject({ require_agent_consent: true })
+  expect(granted).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+  await waitFor(() => expect(actions()).toHaveLength(2))
+})
+
+test('a grant can be revoked after publishing a release without agent effects', async () => {
+  const calls = fakeFetch({
+    [`GET ${base}`]: { body: app() },
+    [`GET ${base}/surface?release=1`]: { body: surface },
+    [`GET ${base}/effects`]: { body: { effects: [], active: 0, failed: 0 } },
+    [`GET ${base}/agent-consent`]: { body: { granted: true } },
+    [`DELETE ${base}/agent-consent`]: { status: 204 },
+  })
+  render(<LaunchedApp workspace={1} space={2} app={1} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop letting this app ask the agent' }))
+  await screen.findByText('This app can no longer ask the agent.')
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === `${base}/agent-consent`)).toBe(true)
+})

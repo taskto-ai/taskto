@@ -13,6 +13,19 @@
     "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
   },
   "apps": {
+    "agentConsent": {
+      "title": "Allow this app to ask the agent?",
+      "intro": "The agent reads the fields named in the prompt and runs on the model you choose, billed to that account. It writes its answer only into the result field.",
+      "noTools": "The agent has no tools.",
+      "limit": "This app can run the agent at most 50 times a day.",
+      "model": "Model",
+      "noModels": "No models available",
+      "allow": "Allow",
+      "allowRetry": "Allow and retry",
+      "retryGrant": "This grants permission for future actions in this app, even if this retry fails.",
+      "revoke": "Stop letting this app ask the agent",
+      "revoked": "This app can no longer ask the agent."
+    },
     "gallery": {
       "title": "App gallery",
       "origin": "Origin: {origin}",

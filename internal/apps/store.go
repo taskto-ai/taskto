@@ -999,6 +999,20 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 			return out, err
 		}
 	}
+	if action.RequireAgentConsent && ap.changed {
+		for _, effect := range effects {
+			if effect.Kind == EffectRunAgent && effect.applies(live.Collection, ap.data) {
+				consent, err := readAgentConsent(ctx, tx, appID, actor.UserID)
+				if err != nil {
+					return out, err
+				}
+				if !consent.Granted {
+					return out, invalidAs(apierr.CodeAppAgentNoConsent, nil, "allow this app to ask the agent before running this action")
+				}
+				break
+			}
+		}
+	}
 	n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, live.Actions[action.Name], ap)
 	if err != nil {
 		return out, err

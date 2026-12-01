@@ -835,3 +835,35 @@ func TestAgentEffectConversationIsOnlyVisibleToActor(t *testing.T) {
 		t.Fatalf("completed effect has pending conversation: %s", rec.Body.String())
 	}
 }
+
+func TestActionConsentFollowsApplicableAgentEffect(t *testing.T) {
+	def := notesDefinition()
+	def.Actions["add_note"].Effects[0].When = &Rule{Field: "text", Op: OpEq, Value: "summarize"}
+	a := newAgentFXWith(t, def)
+	path := appPath(a.shared, a.notes.ID, "/actions")
+	ordinary := action(a.notes, "add_note", map[string]any{"text": "save only"})
+	ordinary.RequireAgentConsent = true
+	ordinary.Operation = "skip-agent-01"
+	expect(t, a.alice.do(http.MethodPost, path, ordinary), http.StatusOK)
+	agent := action(a.notes, "add_note", map[string]any{"text": "summarize"})
+	agent.RequireAgentConsent = true
+	agent.Operation = "use-agent-01"
+	expectCode(t, a.alice.do(http.MethodPost, path, agent), http.StatusUnprocessableEntity, "app_agent_no_consent")
+
+	count := func() (rows, effects int) {
+		t.Helper()
+		if err := a.e.db.QueryRow(`SELECT (SELECT count(*) FROM app_rows WHERE app_id = ?),
+			(SELECT count(*) FROM app_effects WHERE app_id = ?)`, a.notes.ID, a.notes.ID).Scan(&rows, &effects); err != nil {
+			t.Fatal(err)
+		}
+		return rows, effects
+	}
+	if rows, effects := count(); rows != 1 || effects != 0 {
+		t.Fatalf("before consent: %d rows, %d effects", rows, effects)
+	}
+	a.allow(a.alice)
+	expect(t, a.alice.do(http.MethodPost, path, agent), http.StatusOK)
+	if rows, effects := count(); rows != 2 || effects != 1 {
+		t.Fatalf("after consent: %d rows, %d effects", rows, effects)
+	}
+}

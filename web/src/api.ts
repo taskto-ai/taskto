@@ -383,7 +383,10 @@ export type AppField = {
   editable?: boolean
 }
 
-export type AppDefinition = { collection: { fields: AppField[] }; actions: Record<string, { kind: string }> }
+export type AppDefinition = {
+  collection: { fields: AppField[] }
+  actions: Record<string, { kind: string; effects?: DraftEffect[] }>
+}
 
 export type SchemaChange = { change: string; field: string }
 
