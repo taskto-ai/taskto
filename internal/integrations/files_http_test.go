@@ -18,13 +18,15 @@ import (
 )
 
 type fakeChatSender struct {
-	calls   int
-	content string
+	calls     int
+	content   string
+	requestID string
 }
 
-func (f *fakeChatSender) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, content string) {
+func (f *fakeChatSender) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, content, requestID string) {
 	f.calls++
 	f.content = content
+	f.requestID = requestID
 	w.WriteHeader(http.StatusAccepted)
 }
 
@@ -120,13 +122,13 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	chat := &fakeChatSender{}
 	e.svc.SetChatSender(chat)
 	expectCode(t, other.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_item_not_found")
-	expect(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusAccepted)
-	if chat.calls != 1 || !strings.Contains(chat.content, `"Picture.png"`) || !strings.Contains(chat.content, fmt.Sprintf("drive:%d:abc", integration)) {
+	expect(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1, "request_id": "drive-send-1"}), http.StatusAccepted)
+	if chat.calls != 1 || chat.requestID != "drive-send-1" || strings.Contains(chat.content, "Picture.png") || !strings.Contains(chat.content, fmt.Sprintf("drive:%d:abc", integration)) {
 		t.Fatalf("send: %+v", chat)
 	}
 	expect(t, owner.do(http.MethodPost, path+"/tricky/send", map[string]any{"conversation_id": 1}), http.StatusAccepted)
-	if strings.Contains(chat.content, "/w/1/conversations/2") || !strings.Contains(chat.content, `\u002fw\u002f1`) {
-		t.Fatalf("unsafe name: %q", chat.content)
+	if want := fmt.Sprintf("Read the Google Drive file at taskto file ref drive:%d:tricky and tell me about it.", integration); chat.content != want {
+		t.Fatalf("send message = %q, want %q", chat.content, want)
 	}
 	reconnectSend := func() { connect(owner, "new-grant-token") }
 	onRequest.Store(&reconnectSend)

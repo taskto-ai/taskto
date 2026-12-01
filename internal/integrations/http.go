@@ -30,7 +30,7 @@ type Options struct {
 }
 
 type ChatSender interface {
-	SendOwned(http.ResponseWriter, *http.Request, int64, string)
+	SendOwned(http.ResponseWriter, *http.Request, int64, string, string)
 }
 
 type Service struct {

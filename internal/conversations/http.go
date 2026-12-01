@@ -356,7 +356,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 
 var whenBusy = map[string]string{"": "", "follow_up": "followUp", "steer": "steer"}
 
-func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation int64, content string) {
+func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation int64, content, requestID string) {
 	r.SetPathValue("conversation", strconv.FormatInt(conversation, 10))
 	c, ok := s.conversationInPath(w, r)
 	if !ok {
@@ -367,8 +367,9 @@ func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation
 		return
 	}
 	body, err := json.Marshal(struct {
-		Content string `json:"content"`
-	}{content})
+		Content   string `json:"content"`
+		RequestID string `json:"request_id,omitempty"`
+	}{Content: content, RequestID: requestID})
 	if err != nil {
 		serverError(w, r, err)
 		return

@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
@@ -28,7 +27,8 @@ type FileItem struct {
 	WebURL     string `json:"webURL"`
 }
 type FileSendRequest struct {
-	ConversationID int64 `json:"conversation_id"`
+	ConversationID int64  `json:"conversation_id"`
+	RequestID      string `json:"request_id,omitempty"`
 }
 
 type FileList struct {
@@ -170,8 +170,6 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			item, valid = fileItem(f)
 			if !valid || item.Kind == "folder" || item.ID == "root" {
 				err = errDriveRefused
-			} else {
-				name = item.Name
 			}
 		}
 	case "content":
@@ -192,8 +190,8 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "agent unavailable")
 			return
 		}
-		message := fmt.Sprintf("Read the Google Drive file named %s (taskto file ref drive:%d:%s) and tell me about it.", strings.ReplaceAll(strconv.Quote(name), "/", `\u002f`), id, r.PathValue("id"))
-		s.chat.SendOwned(w, r, send.ConversationID, message)
+		message := fmt.Sprintf("Read the Google Drive file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
+		s.chat.SendOwned(w, r, send.ConversationID, message, send.RequestID)
 		return
 	}
 	if action != "content" {

@@ -7071,10 +7071,14 @@ holds back rather than queueing them.
 ## Send a Google Drive file to chat
 
 `POST /api/workspaces/{workspace}/files/{integration}/items/{id}/send` accepts
-`{"conversation_id": 123}` from a browser session. The conversation must belong to
-the caller in the same workspace, and the caller must have a connected Drive account
-and access to a space where the integration is allowed. On success it returns `202`
-with the conversation submission response. The message contains a validated file
-reference and its quoted name; it contains no file bytes. The agent reads the file
-through the caller's connection. The same CSRF and conversation admission rules apply
-as for a normal message.
+`{"conversation_id": 123, "request_id": "drive-send-1"}` from a browser session. The
+conversation must belong to the caller in the same workspace, and the caller must have a
+connected Drive account and access to a space where the integration is allowed.
+On success it returns `202` with the conversation submission response. An optional
+`request_id` follows the normal message rules. Reuse it when retrying the same send.
+
+The message contains the validated file reference. The agent reads the file through
+the caller's connection. In a shared conversation, viewers and participants can read the
+reference and the agent's reply under the conversation's existing access rules. The
+reference grants no Drive access. The same CSRF and admission rules apply as for a normal
+message.
