@@ -1116,3 +1116,57 @@ func TestAJobOfAnotherWorkspaceNeverRunsARoutineOfThisOne(t *testing.T) {
 		t.Fatalf("a job of another workspace started %d turns", len(w.st.starts))
 	}
 }
+
+func TestRunNotificationModes(t *testing.T) {
+	for _, tc := range []struct {
+		mode, state string
+		requested   bool
+		want        string
+	}{
+		{NotifyAlways, RunDone, false, "routine_finished"},
+		{NotifyOnError, RunDone, false, ""},
+		{NotifyAgent, RunDone, false, ""},
+		{NotifyAgent, RunDone, true, "routine_finished"},
+		{NotifyAlways, RunFailed, false, "routine_finished"},
+		{NotifyOnError, RunFailed, false, "routine_failed"},
+		{NotifyAgent, RunFailed, false, "routine_failed"},
+	} {
+		t.Run(tc.mode+tc.state+itoa(boolInt(tc.requested)), func(t *testing.T) {
+			w := newRunWorld(t)
+			r := w.create(w.ann, "Notice")
+			w.exec(`UPDATE routines SET notify = ? WHERE id = ?`, tc.mode, r.ID)
+			run := w.scalar(`INSERT INTO routine_runs (routine_id, occurrence, state, notify_requested) VALUES (?, 'notice', 'running', ?) RETURNING id`, r.ID, tc.requested)
+			tx, err := w.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if err := w.svc.close(context.Background(), tx, run, r.ID, tc.state, ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.svc.close(context.Background(), tx, run, r.ID, tc.state, ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			n := w.scalar(`SELECT count(*) FROM notifications WHERE user_id = ?`, w.ann)
+			if tc.want == "" {
+				if n != 0 {
+					t.Fatalf("got %d notices", n)
+				}
+				return
+			}
+			if n != 1 || w.scalar(`SELECT count(*) FROM notifications WHERE user_id = ? AND kind = ?`, w.ann, tc.want) != 1 {
+				t.Fatalf("got %d notices, want %s", n, tc.want)
+			}
+		})
+	}
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}

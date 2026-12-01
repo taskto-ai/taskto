@@ -106,10 +106,10 @@ func newFixture(t *testing.T) *fixture {
 	f.endpoint = New("test", accounts, f.tools)
 	for _, d := range agenttools.Definitions() {
 		f.definitions[d.Name] = d
-		if d.ConversationOnly {
+		if d.ConversationOnly && !d.NoMCP {
 			f.browserTools = append(f.browserTools, d.Name)
 		}
-		if d.NoToken {
+		if d.NoToken && !d.NoMCP {
 			f.noTokenTools = append(f.noTokenTools, d.Name)
 		}
 	}
@@ -215,7 +215,7 @@ func TestMCPListsNoConversationOnlyTools(t *testing.T) {
 	f := newFixture(t)
 	var want []string
 	for name, d := range f.definitions {
-		if !d.ConversationOnly && !d.NoToken {
+		if !d.ConversationOnly && !d.NoToken && !d.NoMCP {
 			want = append(want, name)
 		}
 	}
@@ -249,6 +249,9 @@ func TestForTurnsListsBrowserToolsOnlyWhenOn(t *testing.T) {
 		t.Errorf("turns' tools with the browser off = %v, want /mcp's and the conversations' %v", off, wantOff)
 	}
 	on := names(listTools(t, f.forTurns(true, f.callerA), "any-turn-token"))
+	if slices.Contains(off, "routine_notify") || slices.Contains(on, "routine_notify") {
+		t.Fatal("routine_notify must never be exposed through MCP")
+	}
 	wantOn := slices.Concat(wantOff, f.browserTools)
 	slices.Sort(wantOn)
 	if !slices.Equal(on, wantOn) {

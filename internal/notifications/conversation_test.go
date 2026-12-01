@@ -120,3 +120,51 @@ func TestAConversationMentionIsHiddenWhenAccessEnds(t *testing.T) {
 		t.Fatalf("inbox after conversation replacement = %+v", got)
 	}
 }
+
+func TestRoutineNoticeIsOnlyRenderedForTheOwner(t *testing.T) {
+	w := newWorld(t, true)
+	var routine, run, conv int64
+	if err := w.db.QueryRow(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify) VALUES (?, ?, 'Private routine', 'prompt', '{}', 'agent') RETURNING id`, w.ws, w.owner.id).Scan(&routine); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 987, 'Run') RETURNING id`, w.ws, w.owner.id).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.db.QueryRow(`INSERT INTO routine_runs (routine_id, occurrence, state, conversation_id, note) VALUES (?, 'notice-test', 'done', ?, 'Private note') RETURNING id`, routine, conv).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []*user{w.owner, w.bob} {
+		if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: who.id, WorkspaceID: w.ws, Kind: notifications.KindRoutineFinished, Ref: notifications.Ref{Routine: routine, Run: run}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	own := w.inbox(w.owner, "").Notifications
+	if len(own) != 1 || own[0].Kind != notifications.KindRoutineFinished || own[0].Params["title"] != "Private routine" || own[0].Params["note"] != "Private note" || own[0].Target.Item != fmt.Sprint(conv) {
+		t.Fatalf("owner: %+v", own)
+	}
+	other := w.inbox(w.bob, "").Notifications
+	if len(other) != 1 || other[0].Kind != notifications.KindChanged || len(other[0].Params) != 0 {
+		t.Fatalf("other: %+v", other)
+	}
+	if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	own = w.inbox(w.owner, "").Notifications
+	if own[0].Target.Section != "home" {
+		t.Fatalf("deleted conversation: %+v", own)
+	}
+	if _, err := w.db.Exec(`DELETE FROM routines WHERE id = ?`, routine); err != nil {
+		t.Fatal(err)
+	}
+	own = w.inbox(w.owner, "").Notifications
+	if own[0].Kind != notifications.KindChanged {
+		t.Fatalf("deleted routine: %+v", own)
+	}
+}

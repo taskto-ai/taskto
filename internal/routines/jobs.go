@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -167,7 +168,7 @@ func (s *Service) cancelStarting(ctx context.Context, tx *sql.Tx, owner, routine
 		return err
 	}
 	for _, id := range unsent {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE id = ? AND routine_id = ?`, id, routine); err != nil {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE id = ? AND routine_id = ?`, id, routine); err != nil {
 			return err
 		}
 		if _, err := s.sch.Cancel(ctx, tx, owner, KindFinish, finishKey(id)); err != nil {
@@ -419,11 +420,38 @@ func (s *Service) rearm(ctx context.Context, job schedule.Job, r Routine) error 
 }
 
 func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, state, code string) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?, error_code = ?, finished_at = ?
-		WHERE id = ? AND routine_id = ? AND state IN ('starting', 'running')`, state, code, s.stamp(), run, routine); err != nil {
+	res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?, error_code = ?, finished_at = ?
+		WHERE id = ? AND routine_id = ? AND state IN ('starting', 'running')`, state, code, s.stamp(), run, routine)
+	if err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed')
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return err
+	}
+	var owner, workspace int64
+	var mode string
+	var requested bool
+	if err := tx.QueryRowContext(ctx, `SELECT r.owner_id, r.workspace_id, r.notify, rr.notify_requested
+		FROM routines r JOIN routine_runs rr ON rr.routine_id = r.id WHERE r.id = ? AND rr.id = ?`, routine, run).
+		Scan(&owner, &workspace, &mode, &requested); err != nil {
+		return err
+	}
+	kind := ""
+	if mode == NotifyAlways {
+		kind = notifications.KindRoutineFinished
+	} else if state == RunFailed {
+		kind = notifications.KindRoutineFailed
+	} else if mode == NotifyAgent && requested {
+		kind = notifications.KindRoutineFinished
+	}
+	if kind != "" {
+		if err := notifications.Add(ctx, tx, notifications.Notice{UserID: owner, WorkspaceID: workspace, Kind: kind,
+			Ref: notifications.Ref{Routine: routine, Run: run}, DedupeKey: finishKey(run)}); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed')
 		AND id NOT IN (SELECT id FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed') ORDER BY id DESC LIMIT ?)`, routine, routine, MaxRuns)
 	return err
 }

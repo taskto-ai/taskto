@@ -123,6 +123,30 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return nil, Target{}, false, err
 		}
 		return map[string]string{"integration": name}, Target{Section: "settings"}, true, nil
+	case KindRoutineFinished, KindRoutineFailed:
+		var title string
+		var note sql.NullString
+		var conversation sql.NullInt64
+		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, rr.note, rr.conversation_id
+			FROM routines JOIN routine_runs rr ON rr.routine_id = routines.id
+			JOIN memberships m ON m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id
+			WHERE routines.id = ? AND rr.id = ? AND routines.owner_id = ? AND routines.workspace_id = ?`,
+			n.ref.Routine, n.ref.Run, r.userID, n.workspaceID).Scan(&title, &note, &conversation)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		params := map[string]string{"title": title}
+		if note.Valid && note.String != "" {
+			params["note"] = note.String
+		}
+		target := Target{Section: "home"}
+		if conversation.Valid {
+			target = Target{Section: "conversations", Item: strconv.FormatInt(conversation.Int64, 10)}
+		}
+		return params, target, true, nil
 	case KindConversationShared, KindConversationMention:
 		if r.s.conversations == nil || (n.kind == KindConversationMention && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil

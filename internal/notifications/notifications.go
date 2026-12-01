@@ -29,6 +29,8 @@ const (
 	KindCardDue             = "card_due"
 	KindCardOverdue         = "card_overdue"
 	KindIntegrationEvent    = "integration_event"
+	KindRoutineFinished     = "routine_finished"
+	KindRoutineFailed       = "routine_failed"
 	KindChanged             = "changed"
 	KindConversationMention = "conversation_mention"
 	KindConversationShared  = "conversation_shared"
@@ -46,6 +48,8 @@ const (
 const timeFormat = "2006-01-02T15:04:05.000Z"
 
 type Ref struct {
+	Routine             int64  `json:"routine,omitempty"`
+	Run                 int64  `json:"run,omitempty"`
 	Space               int64  `json:"space,omitempty"`
 	Board               int64  `json:"board,omitempty"`
 	Card                int64  `json:"card,omitempty"`
@@ -73,7 +77,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindConversationShared, KindConversationMention:
+	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindConversationShared, KindConversationMention, KindRoutineFinished, KindRoutineFailed:
 	default:
 		return errUnknownKind
 	}

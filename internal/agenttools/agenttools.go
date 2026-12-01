@@ -87,6 +87,7 @@ type Definition struct {
 	ReadOnly         bool            `json:"read_only"`
 	InputSchema      json.RawMessage `json:"input_schema"`
 	ConversationOnly bool            `json:"conversation_only,omitempty"`
+	NoMCP            bool            `json:"no_mcp,omitempty"`
 	NoToken          bool            `json:"no_token,omitempty"`
 }
 
@@ -108,6 +109,7 @@ func New(o Options) *Service {
 		"propose_routine":      s.proposeRoutine,
 		"update_routine":       s.updateRoutine,
 		"pause_routine":        s.pauseRoutine,
+		"routine_notify":       s.routineNotify,
 		"read_skill":           s.readSkill,
 		"search_docs":          s.searchDocs,
 		"search_cards":         s.searchCards,

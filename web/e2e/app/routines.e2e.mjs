@@ -35,7 +35,7 @@ async function radiosAreTouchTargets(page, what) {
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
 }
 
-const scheduleStatus = /Active routines run on their schedule\. Routine notifications aren’t sent yet\./
+const scheduleStatus = /Active routines run on their schedule\. Notifications follow your choice\./
 
 const closeTabCancelled = (page) =>
   page.evaluate(() => {

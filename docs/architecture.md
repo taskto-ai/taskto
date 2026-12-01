@@ -376,7 +376,7 @@ no extra process); it has no feature of its own.
   minutes without an answer; a pause or calendar change deletes a `starting` run whose turn was not
   sent. The finish job drives `starting` and `running` runs: it asks for the outcome every 30 seconds,
   ends the run in one claimed conditional update, and for a turn still going 30 minutes after it was sent
-  it first writes the timeout code, then asks the agent to stop, and only then ends the run. `routines.Starter` (`Start`, `Outcome`, `Stop`) is the
+  it first writes the timeout code, then asks the agent to stop, and only then ends the run. The same transaction that ends a run adds the owner’s notice according to the selected mode; `routine_notify` binds an agent request to the open run by its conversation origin. `routines.Starter` (`Start`, `Outcome`, `Stop`) is the
   whole of what the package needs from conversations, so other work that starts a turn with nobody
   present can use the same shape.
 - **First user: due-date reminders.** A card with a due date and a person as its assignee has two

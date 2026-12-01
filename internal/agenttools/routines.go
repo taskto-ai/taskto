@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/conversations"
@@ -187,4 +188,40 @@ func (s *Service) pauseRoutine(ctx context.Context, c *call, args json.RawMessag
 	return struct {
 		Routine routineChange `json:"routine"`
 	}{changeOf(r, routines.Patch{})}, nil
+}
+
+// routineNotify ties the request to the conversation's immutable origin, including while Start
+// has returned a conversation but the scheduler has yet to attach it to the run.
+func (s *Service) routineNotify(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	var a struct {
+		Message *string `json:"message"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	if a.Message == nil || !utf8.ValidString(*a.Message) || utf8.RuneCountInString(*a.Message) > 500 || strings.ContainsRune(*a.Message, 0) {
+		return nil, invalidf("message must be at most 500 characters")
+	}
+	if c.Conversation <= 0 || c.Token != "" {
+		return nil, errNotFound
+	}
+	res, err := s.o.DB.ExecContext(ctx, `UPDATE routine_runs SET notify_requested = 1, note = ?
+ WHERE state IN ('starting', 'running') AND EXISTS (
+ SELECT 1 FROM routines r JOIN conversations c ON c.origin_routine_id = r.id
+ JOIN memberships m ON m.workspace_id = r.workspace_id AND m.user_id = r.owner_id
+ JOIN users u ON u.id = r.owner_id AND u.disabled_at IS NULL
+ WHERE r.id = routine_runs.routine_id AND r.owner_id = ? AND r.workspace_id = ?
+ AND c.id = ? AND c.owner_id = r.owner_id AND c.workspace_id = r.workspace_id AND c.origin_kind = 'routine'
+ AND (c.origin = 'routine-run:' || routine_runs.id OR c.origin = 'routine-now:' || routine_runs.id))`, *a.Message, c.User, c.Workspace, c.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if n != 1 {
+		return nil, errNotFound
+	}
+	return map[string]bool{"requested": true}, nil
 }
