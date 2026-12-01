@@ -1080,3 +1080,12 @@ error that child must terminate. It must never run in the supervisor or node pro
 supervisor must select and verify all home paths that need masking, close inherited descriptors,
 perform the remaining isolation and privilege checks, and prove the gate account cannot read the
 person's files before enabling the gate. This helper alone does not establish those guarantees.
+
+An additional unwired Linux bootstrap core validates distinct non-root gate and node identities,
+a canonical node-owned home directory and the inherited stream socket, marks descriptors above the
+socket close-on-exec, creates the private mount and masks the home, and then clears groups, drops
+all user and group IDs, sets `no_new_privs`, and verifies IDs and capabilities before the fixed gate
+exec. This helper runs only in a disposable privileged child on Linux 5.11 or later. The child must
+exit on error. The future trusted supervisor must still
+validate and protect its inputs against filesystem changes, arrange the fixed bootstrap entry point,
+and verify the complete isolation boundary before activation.
