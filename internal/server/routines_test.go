@@ -168,6 +168,8 @@ func TestARemovedOrDisabledMemberReachesNoRoutine(t *testing.T) {
 	if got := s.scalar(`SELECT count(*) FROM routines WHERE owner_id = ?`, s.bob.id); got != 0 {
 		t.Fatalf("%d routines of a removed member", got)
 	}
+	s.rawRefused(s.bob.cookie, http.MethodGet, one, "", http.StatusNotFound, "workspace_not_found")
+	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "{", http.StatusNotFound, "workspace_not_found")
 }
 
 func (s *stack) rawBrowser(cookie, method, path, raw string) (int, map[string]any) {
@@ -185,6 +187,32 @@ func (s *stack) rawRefused(cookie, method, path, raw string, status int, code st
 	got, reply := s.rawBrowser(cookie, method, path, raw)
 	if got != status || reply["code"] != code {
 		s.t.Errorf("%s %s with %q = %d %v, want %d %s", method, path, raw, got, reply, status, code)
+	}
+}
+
+type countingBody struct {
+	reads int
+	rest  *strings.Reader
+}
+
+func (b *countingBody) Read(p []byte) (int, error) {
+	b.reads++
+	return b.rest.Read(p)
+}
+
+func TestARefusedPatchNeverReadsItsBody(t *testing.T) {
+	s := newRoutinesStack(t)
+	mine := s.makeRoutine(s.bob.cookie, s.one, "Morning")
+	for _, path := range []string{s.routinesPath(s.one, fmt.Sprintf("/%d", mine)), s.routinesPath(s.one, "/999999")} {
+		body := &countingBody{rest: strings.NewReader(`{"title": "Taken"}`)}
+		r := httptest.NewRequest(http.MethodPatch, path, body)
+		r.Header.Set("Content-Type", "application/json")
+		sameOrigin(s.carol.cookie)(r)
+		rec := httptest.NewRecorder()
+		s.h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound || body.reads != 0 {
+			t.Fatalf("%s: status %d after %d reads of the body", path, rec.Code, body.reads)
+		}
 	}
 }
 
@@ -211,6 +239,8 @@ func TestANonOwnerGetsTheSameNotFoundBeforeAnyBodyIsRead(t *testing.T) {
 		}
 	}
 	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "{}", http.StatusBadRequest, "bad_request")
+	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "null", http.StatusBadRequest, "invalid_json")
+	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "[]", http.StatusBadRequest, "invalid_json")
 	s.rawRefused(s.bob.cookie, http.MethodPatch, one, "", http.StatusBadRequest, "invalid_json")
 	s.rawRefused(s.bob.cookie, http.MethodPatch, one, `{"owner_id": 1}`, http.StatusBadRequest, "invalid_json")
 	if got := s.scalar(`SELECT count(*) FROM routines WHERE id = ? AND title = 'Morning' AND paused_at IS NULL`, mine); got != 1 {
@@ -231,6 +261,12 @@ func TestATitleOrPromptWithAControlCharacterIsRefusedNotAnInternalError(t *testi
 		s.refused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), prompted, http.StatusBadRequest, "routine_prompt_length")
 		s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"title": bad}, http.StatusBadRequest, "routine_title_length")
 		s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"prompt": bad}, http.StatusBadRequest, "routine_prompt_length")
+	}
+	for _, edge := range []string{"\tMorning", "\u0085Morning", "Morning\r\n", " Morning\n"} {
+		titled := routineBody("x")
+		titled["title"] = edge
+		s.refused(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), titled, http.StatusBadRequest, "routine_title_length")
+		s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"title": edge}, http.StatusBadRequest, "routine_title_length")
 	}
 	multiline := routineBody("Lines")
 	multiline["prompt"] = "First line\r\n\tSecond line\n"

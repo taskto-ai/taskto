@@ -340,9 +340,15 @@ func TestADisabledOwnersRoutinesAreNotShownOrChanged(t *testing.T) {
 	if _, err := w.svc.Create(ctx, w.ws, w.bob, input("New")); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("create: %v", err)
 	}
+	if err := w.svc.Owns(ctx, w.ws, w.bob, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owns: %v", err)
+	}
 	w.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, w.bob)
 	if _, err := w.svc.Get(ctx, w.ws, w.bob, r.ID); err != nil {
 		t.Fatalf("enabled again: %v", err)
+	}
+	if err := w.svc.Owns(ctx, w.ws, w.bob, r.ID); err != nil {
+		t.Fatalf("owns when enabled again: %v", err)
 	}
 }
 

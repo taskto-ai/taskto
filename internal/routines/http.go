@@ -1,6 +1,7 @@
 package routines
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -146,14 +147,20 @@ func (s *Service) handleRuns(w http.ResponseWriter, r *http.Request) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
+	var raw json.RawMessage
+	outer := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
+	if err := outer.Decode(&raw); err != nil || !bytes.HasPrefix(raw, []byte("{")) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		return false
+	}
+	if _, err := outer.Token(); !errors.Is(err, io.EOF) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return false
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: one object expected")
 		return false
 	}
 	return true

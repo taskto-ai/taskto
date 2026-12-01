@@ -260,6 +260,9 @@ func hasControl(text string, allowed string) bool {
 }
 
 func cleanTitle(title string) (string, error) {
+	if hasControl(title, "") {
+		return "", ErrTitle
+	}
 	title = strings.TrimSpace(title)
 	if n := utf8.RuneCountInString(title); n == 0 || n > MaxTitle || !utf8.ValidString(title) || hasControl(title, "") {
 		return "", ErrTitle

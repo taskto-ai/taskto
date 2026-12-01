@@ -1713,10 +1713,11 @@ is recorded and no notification is sent when a routine's time comes; running the
 `last_run` and `/runs` will list, comes with a later change. A routine is **private to its owner**: it
 is listed, read, changed and deleted only by the person who made it, and only while they are a member
 of its workspace and not disabled. A request for a routine that isn't the caller's, from a member of
-the same workspace, an admin or a removed member of it, answers `404 routine_not_found` and changes
+the same workspace who isn't its owner (an admin included), answers `404 routine_not_found` and changes
 nothing; that is decided before the request's body is read, so a body that is empty, invalid or refused
 gets the same answer from someone who doesn't own the routine. A person who is not a member of the
-workspace at all is refused earlier, like on every workspace route, with `404 workspace_not_found`.
+workspace at all, a removed member included, is refused earlier, like on every workspace route, with
+`404 workspace_not_found`.
 These routes take a session only (`403 token_refused` with an access token). A person has at most 20
 routines in a workspace (`409 routine_limit`); a routine goes with its owner's membership of the
 workspace, and is not restored if they are added again.
