@@ -1103,3 +1103,10 @@ reads the metadata again, and refuses a fingerprint mismatch or an invalid socke
 descriptor 3 before setup. Installation must create the metadata from trusted local
 identity choices. Verification of the complete isolation boundary remains necessary
 before activation.
+
+The Linux metadata provisioning component is internal and is not an install command.
+Its eventual caller must select both accounts and the node home from trusted local
+account records, create the root-owned destination directories, and verify the rest of
+the installation before enabling a service. It creates the metadata once and refuses
+to replace an existing different or invalid file. This component does not create
+accounts, install a service, pair a computer, or activate a release.
