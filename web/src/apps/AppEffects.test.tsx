@@ -444,3 +444,29 @@ test('shows the prompt and destination of a simulated agent effect', () => {
   )
   expect(screen.getByText(/summary · Summarize: Tea/)).toBeTruthy()
 })
+
+test('a consent failure retries only after permission is granted', async () => {
+  const calls = fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [
+          effect(2, { kind: 'run_agent', status: 'failed', error: { code: 'app_agent_no_consent' }, can_retry: true }),
+        ],
+        active: 0,
+        failed: 1,
+      },
+    },
+    [`POST ${base}/effects/2/retry`]: { body: effect(2, { status: 'pending' }) },
+  })
+  const allow = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  render(<AppEffects workspace={1} base={base} writable allowAgentRetry={allow} />)
+  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Allow and retry' }))
+  await waitFor(() => expect(allow).toHaveBeenCalledTimes(1))
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Allow and retry' }).hasAttribute('disabled')).toBe(false),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Allow and retry' }))
+  await waitFor(() => expect(calls.some((c) => c.path === `${base}/effects/2/retry` && c.method === 'POST')).toBe(true))
+})
