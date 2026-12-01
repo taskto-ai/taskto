@@ -8,7 +8,6 @@ import (
 
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/conversations"
-	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -37,6 +36,23 @@ type routineList struct {
 type routineProposal struct {
 	Routine           routines.Routine `json:"routine"`
 	NeedsConfirmation bool             `json:"needs_confirmation"`
+}
+
+type routineChange struct {
+	ID       int64              `json:"id"`
+	Title    string             `json:"title"`
+	Paused   bool               `json:"paused"`
+	Version  int64              `json:"version"`
+	Prompt   *string            `json:"prompt,omitempty"`
+	Calendar *schedule.Calendar `json:"calendar,omitempty"`
+	Notify   *string            `json:"notify,omitempty"`
+}
+
+func changeOf(r routines.Routine, p routines.Patch) routineChange {
+	return routineChange{
+		ID: r.ID, Title: r.Title, Paused: r.PausedAt != nil, Version: r.Version,
+		Prompt: p.Prompt, Calendar: p.Calendar, Notify: p.Notify,
+	}
 }
 
 func (s *Service) listRoutines(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -84,10 +100,11 @@ func (s *Service) conversationModel(ctx context.Context, c *call) routines.Model
 		slog.WarnContext(ctx, "agent tools: reading a conversation's model for a routine", "conversation", c.Conversation, "err", err)
 		return routines.Model{}
 	}
-	if provider == "" || modelID == "" || strings.HasPrefix(provider, providers.CLIProviderPrefix) || !providers.Usable(provider, c.User, c.Workspace) {
+	model := routines.Model{Provider: provider, ModelID: modelID}
+	if provider == "" || modelID == "" || routines.CheckModel(model, c.Workspace, c.User) != nil {
 		return routines.Model{}
 	}
-	return routines.Model{Provider: provider, ModelID: modelID}
+	return model
 }
 
 func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -146,7 +163,10 @@ func (s *Service) updateRoutine(ctx context.Context, c *call, args json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	return routineProposal{Routine: r, NeedsConfirmation: true}, nil
+	return struct {
+		Routine           routineChange `json:"routine"`
+		NeedsConfirmation bool          `json:"needs_confirmation"`
+	}{changeOf(r, patch), true}, nil
 }
 
 func (s *Service) pauseRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -165,6 +185,6 @@ func (s *Service) pauseRoutine(ctx context.Context, c *call, args json.RawMessag
 		return nil, err
 	}
 	return struct {
-		Routine routineEntry `json:"routine"`
-	}{entryOf(r)}, nil
+		Routine routineChange `json:"routine"`
+	}{changeOf(r, routines.Patch{})}, nil
 }

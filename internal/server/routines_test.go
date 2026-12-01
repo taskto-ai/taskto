@@ -320,14 +320,14 @@ func TestTurningARoutineOnNamesTheVersionThePersonSaw(t *testing.T) {
 		t.Fatalf("pause = %d %v", code, body)
 	}
 
-	s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_updated_at": "2000-01-01T00:00:00.000Z"}, http.StatusConflict, "routine_changed")
+	s.refused(s.bob.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_version": 0}, http.StatusConflict, "routine_changed")
 	code, body = s.browser(s.bob.cookie, http.MethodGet, one, nil)
 	if code != http.StatusOK || body["paused_at"] == nil {
 		t.Fatalf("after the refusal = %d %v, want still paused", code, body)
 	}
-	code, body = s.browser(s.bob.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_updated_at": body["updated_at"]})
+	code, body = s.browser(s.bob.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_version": body["version"]})
 	if code != http.StatusOK || body["paused_at"] != nil {
 		t.Fatalf("turn on = %d %v", code, body)
 	}
-	s.refused(s.alice.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_updated_at": "2000-01-01T00:00:00.000Z"}, http.StatusNotFound, "routine_not_found")
+	s.refused(s.alice.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_version": 0}, http.StatusNotFound, "routine_not_found")
 }

@@ -502,7 +502,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_title_length` | 400 | A routine's `title` is empty or over 200 characters. |
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
-| `routine_changed` | 409 | A `PATCH` named, in `if_updated_at`, a version of the routine that isn't the current one: it changed since the person saw it. Nothing was changed. |
+| `routine_changed` | 409 | A `PATCH` named, in `if_version`, a version of the routine that isn't the current one: it changed since the person saw it. Nothing was changed. |
 
 ### Sessions
 
@@ -1724,7 +1724,11 @@ routines in a workspace (`409 routine_limit`); a routine goes with its owner's m
 workspace, and is not restored if they are added again.
 
 A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "notify", "paused_at",
-"next_run_at", "last_run", "created_at", "updated_at"}`:
+"next_run_at", "last_run", "version", "created_at", "updated_at"}`:
+
+- `version` starts at 1 and grows by one with every change to the routine, in the same write, so two
+  changes never share one, whatever the clock says. A change that changes nothing, such as pausing a
+  routine that is already paused, leaves it as it was.
 
 - `title` is 1 to 200 characters and `prompt` 1 to 8000, counted as characters, not bytes
   (`routine_title_length`, `routine_prompt_length`). A control character is refused with the same
@@ -1760,8 +1764,8 @@ resumes), and a refused change changes nothing. For the owner, a body that is mi
 object or has a field it doesn't know is `400 invalid_json`, and an object with none of the fields (`{}`)
 is `400 bad_request`; anyone else gets `404 routine_not_found` first. `DELETE` answers `204`.
 
-`PATCH` also takes `if_updated_at`, the `updated_at` of the routine as the caller saw it: it is not a
-change (a body with only that is `400 bad_request`), and when the routine's `updated_at` is anything
+`PATCH` also takes `if_version`, the `version` of the routine as the caller saw it: it is not a
+change (a body with only that is `400 bad_request`), and when the routine's `version` is anything
 else the request is refused with `409 routine_changed` and changes nothing. The chat's "Turn on" sends
 it, so a routine the agent edited after the person read it is never turned on by their answer to the
 old text; the person reads the new version and decides again.

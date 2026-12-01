@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type Routine, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
-import { type Key, useFormat, useT } from '../i18n'
+import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { Link, routePath } from '../router'
-import { sameSession } from '../session'
-import { Button, buttonClass } from '../ui/Button'
+import { sameLogin } from '../session'
+import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
+import type { ModelProvider } from './ModelPicker'
 import './RoutineProposal.css'
 
 type Problem = { kind: 'changed' } | { kind: 'error'; text: string }
+
+function modelLine(model: Routine['model'], providers: ModelProvider[], t: T): string {
+  if (model.provider === '') return t('routines.proposal.modelDefault')
+  const account = providers.find((p) => p.provider === model.provider)
+  const name = account?.models.find((m) => m.id === model.model_id)?.name || model.model_id
+  return t('routines.proposal.modelOn', { model: name, provider: account?.name || model.provider })
+}
 
 export function RoutineProposal({ workspace, routine }: { workspace: number; routine: number }) {
   const t = useT()
@@ -24,7 +31,14 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
       }),
     [path],
   )
-  const [session] = useState(sameSession)
+  const providers = useLoad(
+    () =>
+      api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`)
+        .then((r) => r.providers)
+        .catch(() => [] as ModelProvider[]),
+    [workspace],
+  )
+  const [login] = useState(sameLogin)
   const [turned, setTurned] = useState<Routine | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -37,14 +51,14 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
   }, [])
 
   const turnOn = async (seen: Routine) => {
-    if (!session()) return
+    if (!login()) return
     setBusy(true)
     setProblem(null)
-    const same = sameSession()
+    const same = login
     try {
       const updated = await api<Routine>(path, {
         method: 'PATCH',
-        body: { paused: false, if_updated_at: seen.updated_at },
+        body: { paused: false, if_version: seen.version },
       })
       if (same() && alive.current) setTurned(updated)
     } catch (e) {
@@ -82,17 +96,20 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
     return (
       <div className="ui-routine">
         <Notice tone="danger">{state.error}</Notice>
+        <Button variant="ghost" onClick={state.reload}>
+          {t('conversations.tryAgain')}
+        </Button>
       </div>
     )
   }
   const on = shown.paused_at === null
-  const model = shown.model.provider === '' ? t('routines.proposal.modelDefault') : shown.model.model_id
+  const model = modelLine(shown.model, providers.data ?? [], t)
   return (
     <section className="ui-routine" aria-label={t('routines.proposal.label', { name: shown.title })}>
       <h4 className="ui-routine-title">{shown.title}</h4>
       <dl className="ui-routine-facts">
         <dt>{t('routines.proposal.when')}</dt>
-        <dd>{scheduleWhen(shown.calendar, f)}</dd>
+        <dd>{scheduleWhen(shown.calendar, f, (zone) => zone)}</dd>
         <dt>{t('routines.proposal.model')}</dt>
         <dd>{model}</dd>
         <dt>{t('routines.proposal.notify')}</dt>
@@ -124,12 +141,6 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
             <p className="ui-routine-state">{t('routines.proposal.paused')}</p>
           </>
         )}
-        <Link
-          className={buttonClass({ variant: 'ghost' })}
-          href={routePath({ workspace, section: 'conversations', item: `routines:${shown.id}` })}
-        >
-          {t('routines.proposal.edit')}
-        </Link>
       </div>
     </section>
   )

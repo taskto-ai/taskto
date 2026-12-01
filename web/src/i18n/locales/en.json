@@ -3411,6 +3411,7 @@
       "label": "Routine proposed by the agent: {name}",
       "when": "When",
       "model": "Model",
+      "modelOn": "{model} on {provider}",
       "modelDefault": "Your default model",
       "notify": "Tells you",
       "notifyMode": {
@@ -3423,7 +3424,6 @@
       "paused": "Paused: it does nothing until you turn it on.",
       "on": "On.",
       "onNext": "On. Next run {when}.",
-      "edit": "Edit",
       "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
       "gone": "This routine isn’t available any more."
     }

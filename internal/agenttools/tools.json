@@ -3048,7 +3048,7 @@
   },
   {
     "name": "update_routine",
-    "description": "Change a routine of the user's (title, prompt, calendar or notify). Whatever it was, the routine is paused again by the change, so the user confirms the new version with the button on the card, which only they can press; say so in your reply. Returns the routine and needs_confirmation: true.",
+    "description": "Change a routine of the user's (title, prompt, calendar or notify). Whatever it was, the routine is paused again by the change, so the user confirms the new version with the button on the card, which only they can press; say so in your reply. Returns the routine's id, title, paused state and version, and the fields this call set, with needs_confirmation: true.",
     "read_only": false,
     "input_schema": {
       "type": "object",

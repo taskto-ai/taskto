@@ -3438,6 +3438,7 @@
       "label": "Rotina proposta pelo agente: {name}",
       "when": "Quando",
       "model": "Modelo",
+      "modelOn": "{model} em {provider}",
       "modelDefault": "Seu modelo padrão",
       "notify": "Avisa você",
       "notifyMode": {
@@ -3450,7 +3451,6 @@
       "paused": "Pausada: não faz nada até você ativar.",
       "on": "Ativa.",
       "onNext": "Ativa. Próxima execução {when}.",
-      "edit": "Editar",
       "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
       "gone": "Esta rotina não está mais disponível."
     }

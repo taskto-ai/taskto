@@ -202,7 +202,7 @@ func TestUpdatingARunningRoutinePausesItAgain(t *testing.T) {
 		"routine_id": r.ID, "prompt": "Something else entirely.", "calendar": map[string]any{"at": "09:30"},
 	})
 	got := routineOf(t, out)
-	if out["needs_confirmation"] != true || got["paused_at"] == nil || got["prompt"] != "Something else entirely." {
+	if out["needs_confirmation"] != true || got["paused"] != true || got["prompt"] != "Something else entirely." {
 		t.Fatalf("update_routine = %v", out)
 	}
 	if zone := got["calendar"].(map[string]any)["time_zone"]; zone != "UTC" {
@@ -210,6 +210,40 @@ func TestUpdatingARunningRoutinePausesItAgain(t *testing.T) {
 	}
 	if paused, _ := w.stored(r.ID); !paused {
 		t.Fatal("the stored routine is still running")
+	}
+}
+
+func TestATitleOnlyUpdateAndAPauseNeverCarryTheStoredPrompt(t *testing.T) {
+	w := newWorld(t)
+	r := w.running(w.alice, w.one, "Running")
+	renamed := routineOf(t, w.ok(w.aliceConv, "update_routine", map[string]any{"routine_id": r.ID, "title": "Renamed"}))
+	if _, has := renamed["prompt"]; has {
+		t.Fatalf("a title-only update returned the stored prompt: %v", renamed)
+	}
+	if renamed["id"] != float64(r.ID) || renamed["title"] != "Renamed" || renamed["paused"] != true || renamed["version"] == nil {
+		t.Fatalf("a title-only update = %v, want id, title, paused and version", renamed)
+	}
+	paused := routineOf(t, w.ok(w.aliceConv, "pause_routine", map[string]any{"routine_id": r.ID}))
+	for _, field := range []string{"prompt", "calendar", "notify", "model"} {
+		if _, has := paused[field]; has {
+			t.Fatalf("pause_routine returned %s: %v", field, paused)
+		}
+	}
+	if paused["version"] != renamed["version"] {
+		t.Fatalf("pausing a paused routine moved its version: %v then %v", renamed["version"], paused["version"])
+	}
+}
+
+func TestAConversationModelTheRoutineRefusesFallsBackToTheDefault(t *testing.T) {
+	w := newWorld(t)
+	w.reader("openai", strings.Repeat("m", 201), nil)
+	out := w.ok(w.aliceConv, "propose_routine", proposal("long id"))
+	if m := routineModel(t, routineOf(t, out)); m != (routines.Model{}) {
+		t.Fatalf("a model id over the routine's limit = %+v, want the default", m)
+	}
+	w.reader("openai", strings.Repeat("m", 200), nil)
+	if m := routineModel(t, routineOf(t, w.ok(w.aliceConv, "propose_routine", proposal("limit id")))); m.ModelID != strings.Repeat("m", 200) {
+		t.Fatalf("a model id at the limit = %+v, want it kept", m)
 	}
 }
 
@@ -229,7 +263,7 @@ func TestPausingARoutineIsAlwaysAllowedAndRepeatable(t *testing.T) {
 	r := w.running(w.alice, w.one, "Running")
 	for i := 0; i < 2; i++ {
 		out := routineOf(t, w.ok(w.aliceConv, "pause_routine", map[string]any{"routine_id": r.ID}))
-		if out["paused"] != true || out["next_run_at"] != nil {
+		if out["paused"] != true {
 			t.Fatalf("pause %d = %v", i, out)
 		}
 	}

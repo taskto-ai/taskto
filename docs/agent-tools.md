@@ -125,8 +125,8 @@ results, `error: <message>`.
 | `show_app_roles` | `space_id`, `app_id` | Who holds which role in an app: `grants` (each for one `user_id` from `list_members`, or `null` for everyone else) and every role there is. Read-only, for people who manage the app's roles, as over HTTP ([api.md](api.md#app-roles)); the agent has no tool to change roles. |
 | `list_routines` | | The user's routines in the conversation's workspace ([api.md](api.md#routines)): `id`, `title`, `calendar`, `notify`, `paused` and `next_run_at`; never the prompt. Read-only. |
 | `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `notify` | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. The routine runs on the conversation's model when that is a model provider the user may use, and on the user's default otherwise (a CLI conversation, a provider that isn't theirs, an access token, which has no conversation). Returns `{routine, needs_confirmation: true}`. At most 20 routines a person has (`409 routine_limit`). |
-| `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`. |
-| `pause_routine` | `routine_id` | Pauses one of the user's routines; always allowed, and repeating it changes nothing. |
+| `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). |
+| `pause_routine` | `routine_id` | Pauses one of the user's routines; always allowed, and repeating it changes nothing, its version included. Returns `{routine}` with `id`, `title`, `paused` and `version`. |
 
 Only Markdown documents (`.md`) are written; `read_doc` also reads plain-text files. Other files
 are uploads, which only `list_docs` shows, with `versioned: false` for the unversioned ones (large files, audio
@@ -143,8 +143,8 @@ a routine of another person, or of another workspace than the conversation's or 
 routine_not_found`, as are the routes' answers. The agent can make a routine and take one off the
 schedule, never turn one on or delete one: the schemas have no `paused`, no model and no such tool, so
 a person's confirmation is the only way a routine the agent wrote starts to run. The chat shows each
-`propose_routine` and `update_routine` result as a card (title, when, model, how it notifies, the
-prompt behind a disclosure) with **Turn on**, which sends `PATCH {paused: false, if_updated_at}`
+`propose_routine` and `update_routine` result as a card (title, when, the provider and model, how it notifies, the
+prompt behind a disclosure, all read by the card itself from the owner's own route) with **Turn on**, which sends `PATCH {paused: false, if_version}`
 with the version shown; a routine changed since is refused (`routine_changed`) and the card shows the
 new version instead.
 
