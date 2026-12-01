@@ -148,6 +148,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
               <Field label={t('publish.password')}>
                 <Input
                   type="password"
+                  autoComplete="new-password"
                   value={password}
                   minLength={8}
                   maxLength={128}
@@ -186,6 +187,7 @@ export function PublishDialog({ base, path, onClose }: { base: string; path: str
                   <Field label={t('publish.password')}>
                     <Input
                       type="password"
+                      autoComplete="new-password"
                       value={password}
                       minLength={8}
                       maxLength={128}

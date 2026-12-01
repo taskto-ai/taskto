@@ -39,14 +39,13 @@ const (
 
 var errBadHash = errors.New("auth: malformed password hash")
 
-// HashSecret and VerifySecret share the login hasher's concurrency limit.
 func (s *Service) HashSecret(ctx context.Context, plain string) (string, error) {
-	return s.hasher.hash(ctx, plain)
+	return s.publicationHasher.hash(ctx, plain)
 }
 func (s *Service) VerifySecret(ctx context.Context, plain, encoded string) (bool, error) {
-	return s.hasher.verify(ctx, plain, encoded)
+	return s.publicationHasher.verify(ctx, plain, encoded)
 }
-func (s *Service) BurnSecret(ctx context.Context, plain string) { s.hasher.burn(ctx, plain) }
+func (s *Service) BurnSecret(ctx context.Context, plain string) { s.publicationHasher.burn(ctx, plain) }
 
 type hasher struct {
 	params Params

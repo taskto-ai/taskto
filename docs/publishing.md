@@ -153,5 +153,6 @@ to work when the switch is off. Paused public and password links remain listed.
 A password is 8–128 characters and is stored as an Argon2id hash. A visitor submits it to the
 unlock endpoint and receives a secure, HTTP-only, same-site cookie valid for 12 hours. Changing
 the password or access mode invalidates earlier unlocks. Wrong attempts are limited per link and
-client address. The publisher or an admin with write access can change the mode and rotate the
+client address. Requests over the limit receive `429` before password hashing. Publication
+passwords have their own hashing concurrency limit, separate from account logins. The publisher or an admin with write access can change the mode and rotate the
 password; the audit event records the mode and whether the password changed, never its value.

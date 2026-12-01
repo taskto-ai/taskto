@@ -138,7 +138,6 @@ func (s *Service) handleUnlock(w http.ResponseWriter, r *http.Request, accounts 
 		if okToken {
 			s.unlockPublications.Give(tokenKey)
 		}
-		accounts.BurnSecret(r.Context(), req.Password)
 		tooManyReads(w, max(waitClient, waitToken))
 		return
 	}
