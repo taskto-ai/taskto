@@ -83,6 +83,10 @@ export const AUDIT_ACTIONS = [
   'skill_created',
   'skill_updated',
   'skill_removed',
+  'node_pairing_created',
+  'node_paired',
+  'node_removed',
+  'node_workspaces_changed',
   'publication_access_changed',
   'publication_created',
   'publication_updated',
@@ -99,6 +103,7 @@ export const AUDIT_ACTIONS = [
 
 export const AUDIT_TARGETS = [
   'user',
+  'node',
   'workspace',
   'invite',
   'space',
@@ -119,7 +124,9 @@ export const AUDIT_DETAILS = [
   'access_grants',
   'account',
   'added',
+  'allowed',
   'allowed_by',
+  'confirmed',
   'app_id',
   'already_member',
   'api_key_changed',
