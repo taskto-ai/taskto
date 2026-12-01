@@ -2566,6 +2566,7 @@
         "provider": "Provedor",
         "reason": "Motivo",
         "role": "Papel",
+        "origin_gallery": "Da galeria",
         "scope": "Escopo",
         "spaces": "Espaços compartilhados",
         "to": "Para",
@@ -2697,6 +2698,16 @@
     "skills": {
       "title": "Habilidades",
       "intro": "Uma habilidade é um conjunto de instruções que você ensina ao agente uma vez, como a forma de escrever um orçamento ou o tom das respostas do suporte. É só texto: ela nunca dá mais permissões ao agente, e o agente continua perguntando antes de agir.",
+      "gallery": {
+        "browse": "Explorar a galeria",
+        "title": "Galeria de habilidades",
+        "installTo": "Instalar em",
+        "me": "Eu",
+        "workspace": "Espaço de trabalho",
+        "empty": "Nenhuma habilidade disponível na galeria.",
+        "install": "Instalar",
+        "origin": "Galeria: {origin}"
+      },
       "mine": {
         "title": "Minhas habilidades",
         "help": "Só você vê e usa estas."
@@ -4135,6 +4146,65 @@
       "openPage": "Abrir uma página (um link)",
       "menuChoices": "Uma escolha entre várias, num grupo com nome",
       "switchBoard": "Trocar de quadro"
+    }
+  },
+  "palette": {
+    "title": "Busca",
+    "placeholder": "Buscar ou executar um comando",
+    "open": "Buscar",
+    "shortcut": "{keys}",
+    "noResults": "Nada encontrado.",
+    "searching": "Buscando…",
+    "recent": "Recentes",
+    "groups": {
+      "actions": "Ações",
+      "apps": "Apps",
+      "boards": "Quadros",
+      "spaces": "Espaços",
+      "documents": "Documentos",
+      "cards": "Cartões",
+      "records": "Registros",
+      "conversations": "Conversas"
+    },
+    "actions": {
+      "goHome": "Início",
+      "goConversations": "Conversas",
+      "goKnowledge": "Base de conhecimento",
+      "goBoards": "Quadros",
+      "goApps": "Apps",
+      "goInbox": "Caixa de entrada",
+      "goSettings": "Configurações",
+      "newConversation": "Nova conversa",
+      "buildApp": "Criar um app",
+      "browseTemplates": "Ver modelos",
+      "switchWorkspace": "Mudar para {name}",
+      "themeLight": "Tema claro",
+      "themeDark": "Tema escuro",
+      "themeSystem": "Tema do sistema",
+      "settingsTokens": "Tokens de acesso",
+      "settingsSessions": "Sessões",
+      "settingsMembers": "Membros",
+      "settingsSpaces": "Espaços compartilhados"
+    },
+    "keywords": {
+      "goHome": "início inicio começar",
+      "goConversations": "conversas chat",
+      "goKnowledge": "conhecimento documentos arquivos",
+      "goBoards": "quadros cartões",
+      "goApps": "apps aplicativos",
+      "goInbox": "caixa de entrada notificações",
+      "goSettings": "ajustes preferências",
+      "newConversation": "nova conversa chat",
+      "buildApp": "criar app aplicativo",
+      "browseTemplates": "modelos galeria",
+      "switchWorkspace": "espaço de trabalho trocar",
+      "themeLight": "tema claro aparência",
+      "themeDark": "tema escuro aparência",
+      "themeSystem": "tema sistema aparência",
+      "settingsTokens": "tokens chaves",
+      "settingsSessions": "sessões dispositivos",
+      "settingsMembers": "membros pessoas convites",
+      "settingsSpaces": "espaços compartilhados"
     }
   }
 }

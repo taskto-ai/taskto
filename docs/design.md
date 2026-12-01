@@ -517,8 +517,9 @@ The fonts' licence text and copyright lines go with the build, in `/assets/THIRD
 
 The frame around every page is led by the sidebar (`web/src/shell/`), with no top bar on a wide
 screen. From top to bottom: the logo; the workspace switcher (a menu: the current workspace with a
-square avatar, the person's workspaces, and "New workspace" when the server lets them); the
-sections (Home, Conversations, Knowledge base, Boards, Apps), the current one marked; the inbox with
+square avatar, the person's workspaces, and "New workspace" when the server lets them); Search,
+with the command palette's shortcut; the sections (Home, Conversations, Knowledge base, Boards,
+Apps), the current one marked; the inbox with
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
 foot, Settings and the account (avatar, name and email), whose menu has the theme, the language,
 "Install the app" while it isn't installed, and log out. The page owns its title: the shell never
@@ -592,7 +593,7 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   gives a page with its own list and detail (conversations, the knowledge base, settings) the
   room for both; the labels would take a fifth of the width. The end to end suite
   (`web/e2e/app/shell.e2e.mjs`) checks in Chromium that every link of the rail has a name.
-- **Phone** (48rem and narrower): a slim bar with the menu button and the logo's mark, a landmark
+- **Phone** (48rem and narrower): a slim bar with the menu button, the logo's mark and Search, a landmark
   named "App bar"; the section's name is the page's own title under it (in Settings, whose title is
   the tab's, the line above it says "Settings"). The sidebar is a drawer from the start edge, over a scrim: focus moves into it,
   the page behind it is inert, Escape (one no menu or dialog took) closes it, a press on the scrim
@@ -628,6 +629,24 @@ Opened with no connection, the run address of an app downloaded on this device o
 the offline view (the same local copy, queue and writer checks as the offline list), with the app's
 name as the page and the tab's title and the same "Open in taskto" link; "Back to the downloaded
 apps" shows the list. A run address of an app that isn't downloaded says so above the list.
+
+## Command palette
+
+Ctrl+K, or ⌘K on a Mac, opens a search from anywhere in the shell (`web/src/palette/`). It does not
+open while a dialog is already open, and it takes the shortcut before the browser uses Ctrl+K for
+its own search. The same search is a button under the workspace switcher, and on the phone bar, so
+it can be opened without a keyboard. The hint reads ⌘K or Ctrl+K from the browser's platform.
+
+The dialog is a combobox: the field and a list of options grouped as Apps, Boards, Spaces,
+Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
+End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
+that opener is registered, and the same navigation otherwise), and Escape closes. The active option
+scrolls into view. A private space is matched here against the translated label "Private", which the
+search itself does not know.
+
+With nothing typed, the list shows the last five things opened from the palette on this
+device, kept per person and workspace and cleared on sign-out. Typing waits 150 ms and asks only
+once the text has two characters; a newer query cancels the one still running.
 
 ## The desk
 

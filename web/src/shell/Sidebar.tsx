@@ -5,7 +5,9 @@ import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
 import { useUnread } from '../notifications/useUnread'
 import { type Route, routePath } from '../router'
+import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { Tooltip } from '../ui/Tooltip'
 import { AccountMenu } from './AccountMenu'
 import { ErrorBoundary } from './ErrorBoundary'
 import { NavLink } from './NavLink'
@@ -22,15 +24,34 @@ export interface SidebarProps {
   onMe?: StartWorkspace
   sidebarRef: Ref<HTMLDivElement>
   t: T
+  shortcut: string
+  onSearch: () => void
 }
 
-export function Sidebar({ me, workspace, route, path, onLogout, onMe, sidebarRef, t }: SidebarProps) {
+export function Sidebar({
+  me,
+  workspace,
+  route,
+  path,
+  onLogout,
+  onMe,
+  sidebarRef,
+  t,
+  shortcut,
+  onSearch,
+}: SidebarProps) {
   return (
     <div id={SIDEBAR_ID} ref={sidebarRef} className="ui-shell-sidebar">
       <span className="ui-shell-logo">
         <BrandLogo name={BRAND} />
       </span>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />
+      <Tooltip content={t('palette.open')} describes={false} side="inline-end">
+        <Button variant="secondary" icon="search" className="ui-shell-search" onClick={onSearch}>
+          <span className="ui-shell-search-label">{t('palette.open')}</span>
+          <kbd className="ui-shell-search-keys">{t('palette.shortcut', { keys: shortcut })}</kbd>
+        </Button>
+      </Tooltip>
       <nav className="ui-shell-nav" aria-label={t('shell.sectionsNav')}>
         {NAV.map((n) => (
           <NavLink

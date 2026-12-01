@@ -2545,6 +2545,7 @@
         "provider": "Provider",
         "reason": "Reason",
         "role": "Role",
+        "origin_gallery": "From gallery",
         "scope": "Scope",
         "spaces": "Shared spaces",
         "to": "To",
@@ -2676,6 +2677,16 @@
     "skills": {
       "title": "Skills",
       "intro": "A skill is a set of instructions you teach the agent once, such as how you write a quote or the tone of your support replies. It is text only: it never gives the agent more permissions, and the agent still asks before it acts.",
+      "gallery": {
+        "browse": "Browse the gallery",
+        "title": "Skill gallery",
+        "installTo": "Install to",
+        "me": "Me",
+        "workspace": "Workspace",
+        "empty": "No skills are available in the gallery.",
+        "install": "Install",
+        "origin": "Gallery: {origin}"
+      },
       "mine": {
         "title": "My skills",
         "help": "Only you see and use these."
@@ -4101,6 +4112,65 @@
       "openPage": "Open a page (a link)",
       "menuChoices": "One choice of several, in a named group",
       "switchBoard": "Switch board"
+    }
+  },
+  "palette": {
+    "title": "Search",
+    "placeholder": "Search or run a command",
+    "open": "Search",
+    "shortcut": "{keys}",
+    "noResults": "Nothing matches.",
+    "searching": "Searching…",
+    "recent": "Recent",
+    "groups": {
+      "actions": "Actions",
+      "apps": "Apps",
+      "boards": "Boards",
+      "spaces": "Spaces",
+      "documents": "Documents",
+      "cards": "Cards",
+      "records": "Records",
+      "conversations": "Conversations"
+    },
+    "actions": {
+      "goHome": "Home",
+      "goConversations": "Conversations",
+      "goKnowledge": "Knowledge base",
+      "goBoards": "Boards",
+      "goApps": "Apps",
+      "goInbox": "Inbox",
+      "goSettings": "Settings",
+      "newConversation": "New conversation",
+      "buildApp": "Build an app",
+      "browseTemplates": "Browse templates",
+      "switchWorkspace": "Switch to {name}",
+      "themeLight": "Light theme",
+      "themeDark": "Dark theme",
+      "themeSystem": "System theme",
+      "settingsTokens": "Access tokens",
+      "settingsSessions": "Sessions",
+      "settingsMembers": "Members",
+      "settingsSpaces": "Shared spaces"
+    },
+    "keywords": {
+      "goHome": "home start",
+      "goConversations": "conversations chat",
+      "goKnowledge": "knowledge documents files",
+      "goBoards": "boards cards",
+      "goApps": "apps",
+      "goInbox": "inbox notifications",
+      "goSettings": "settings preferences",
+      "newConversation": "new chat conversation",
+      "buildApp": "build create app",
+      "browseTemplates": "templates gallery",
+      "switchWorkspace": "workspace switch",
+      "themeLight": "theme light appearance",
+      "themeDark": "theme dark appearance",
+      "themeSystem": "theme system appearance",
+      "settingsTokens": "tokens keys",
+      "settingsSessions": "sessions devices",
+      "settingsMembers": "members people invites",
+      "settingsSpaces": "spaces shared"
     }
   }
 }

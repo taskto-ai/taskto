@@ -796,6 +796,14 @@ export type EffectTarget = {
   board?: string
 }
 
+export type GallerySkill = {
+  id: string
+  version: number
+  title: string
+  description: string
+  categories: string[]
+}
+
 export type HomeItem = {
   id?: number
   default_id?: number
@@ -1138,6 +1146,15 @@ export type Skill = {
   enabled: boolean
   origin: string
   updated_at: string
+}
+
+export type SkillGalleryList = {
+  skills: GallerySkill[]
+}
+
+export type SkillInstall = {
+  scope: string
+  space_id?: number
 }
 
 export type SkillList = {

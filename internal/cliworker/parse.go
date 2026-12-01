@@ -138,9 +138,11 @@ func (p *parser) streamJSON(typ string, b []byte) {
 				status = "failed"
 			}
 			text := contentText(bl.Content)
+			name, input := p.tools[bl.ToolUseID], p.inputs[bl.ToolUseID]
+			ok := !bl.IsError
 			p.emit(Event{Type: EventTool, Tool: &Tool{
-				ID: bl.ToolUseID, Name: p.tools[bl.ToolUseID], Status: status,
-				Output: cut(text, maxToolText), Saved: savedApp(p.tools[bl.ToolUseID], p.inputs[bl.ToolUseID], text, !bl.IsError),
+				ID: bl.ToolUseID, Name: name, Status: status,
+				Output: cut(text, maxToolText), Saved: savedApp(name, input, text, ok), Changed: changedOf(name, input, text, ok),
 			}})
 		}
 	case "rate_limit_event":
@@ -330,6 +332,7 @@ type codexItem struct {
 
 func (p *parser) codexItem(it codexItem, completed bool) {
 	var saved *SavedApp
+	var changed *Changed
 	tool := func(name, input, output string, failed bool) {
 		status := "in_progress"
 		if completed {
@@ -340,7 +343,7 @@ func (p *parser) codexItem(it codexItem, completed bool) {
 		}
 		p.emit(Event{Type: EventTool, Tool: &Tool{
 			ID: it.ID, Name: name, Status: status, Input: cut(input, maxToolText), Output: cut(output, maxToolText),
-			Saved: saved,
+			Saved: saved, Changed: changed,
 		}})
 	}
 	switch it.Type {
@@ -371,7 +374,10 @@ func (p *parser) codexItem(it codexItem, completed bool) {
 			Content json.RawMessage `json:"content"`
 		}
 		_ = json.Unmarshal(it.Result, &answer)
-		saved = savedApp(name, input, contentText(answer.Content), completed && it.Status != "failed")
+		text := contentText(answer.Content)
+		ok := completed && it.Status != "failed"
+		saved = savedApp(name, input, text, ok)
+		changed = changedOf(name, input, text, ok)
 		tool(name, input, "", it.Status == "failed")
 	case "web_search":
 		tool("web_search", it.Query, "", false)
@@ -460,20 +466,7 @@ func savedApp(name, input, answer string, ok bool) *SavedApp {
 	if !ok {
 		return nil
 	}
-	tool, found := strings.CutPrefix(name, "mcp__"+toolsServer+"__")
-	if !found {
-		tool, found = strings.CutPrefix(name, toolsServer+"__")
-	}
-	if !found {
-		tool, found = strings.CutPrefix(name, toolsServer+".")
-	}
-	if name == "use_tool" {
-		var call struct {
-			ToolName string `json:"tool_name"`
-		}
-		_ = json.Unmarshal([]byte(input), &call)
-		tool, found = strings.CutPrefix(call.ToolName, toolsServer+"__")
-	}
+	tool, found := taskTool(name, input)
 	if !found || !saveTools[tool] {
 		return nil
 	}

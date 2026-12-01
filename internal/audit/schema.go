@@ -202,7 +202,7 @@ var schemas = map[string]map[string]kind{
 	AppAgentConsentGranted: {"app_id": number},
 	AppAgentConsentRevoked: {"app_id": number},
 
-	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName},
+	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName, "origin_gallery": boolean},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
 

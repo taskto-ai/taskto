@@ -1,6 +1,6 @@
 import { type CliName, isCliName } from '../api'
 import { t } from '../i18n'
-import { type Changed, changeOf, isId } from './changes'
+import { type Changed, changeOf, checkChanged, isId } from './changes'
 
 export type ConversationView = {
   entries?: { id: number; kind: string; data?: unknown; model?: unknown[] }[]
@@ -17,6 +17,7 @@ export type ToolUse = {
   app?: AppRef
   cli?: CliName
   changed?: Changed
+  changes?: Changed[]
   output?: string
   running?: boolean
   help?: { reason: string; message: string }
@@ -67,7 +68,7 @@ function callsOf(content: unknown, key: string): { part: Part; at: string }[] {
     .filter(({ part }) => part?.type === 'toolCall' && typeof part.name === 'string')
 }
 
-type CliKept = { transcript?: string; help?: ToolUse['help']; apps?: AppRef[] }
+type CliKept = { transcript?: string; help?: ToolUse['help']; apps?: AppRef[]; changes?: Changed[] }
 
 type Kept = { saved: Map<string, AppRef>; done: Map<string, CliKept>; changed: Map<string, Changed> }
 
@@ -91,6 +92,7 @@ function toolsOf(content: unknown, key: string, { saved, done, changed }: Kept):
     if (kept?.help) use.help = kept.help
     const apps = kept?.apps
     if (apps?.length) use.app = apps[apps.length - 1]
+    if (kept?.changes?.length) use.changes = kept.changes
     return use
   })
 }
@@ -99,7 +101,7 @@ function cliKept(message: unknown): CliKept | undefined {
   const m = message as {
     role?: unknown
     toolName?: unknown
-    details?: { transcript?: unknown; help?: unknown; apps?: unknown }
+    details?: { transcript?: unknown; help?: unknown; apps?: unknown; changes?: unknown }
   }
   if (m?.role !== 'toolResult' || m.toolName !== CLI_TOOL) return undefined
   const kept: CliKept = {}
@@ -112,7 +114,14 @@ function cliKept(message: unknown): CliKept | undefined {
     (a: { space?: unknown; app?: unknown }) => (isId(a?.space) && isId(a.app) ? [{ space: a.space, app: a.app }] : []),
   )
   if (apps.length > 0) kept.apps = apps
-  return kept.transcript || kept.help || kept.apps ? kept : undefined
+  const changes = (Array.isArray(m.details?.changes) ? m.details.changes : [])
+    .flatMap((item) => {
+      const change = checkChanged(item)
+      return change ? [change] : []
+    })
+    .slice(-50)
+  if (changes.length > 0) kept.changes = changes
+  return kept.transcript || kept.help || kept.apps || kept.changes ? kept : undefined
 }
 
 function savedApp(message: unknown): [string, AppRef] | null {
