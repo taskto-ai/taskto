@@ -53,10 +53,15 @@ test('a user locator without a human mention keeps the original plain text', () 
   expect(screen.getByText(text)).toBeTruthy()
 })
 
-test('a message with a human mention uses Markdown without activating links', () => {
-  const message = { key: 'a', role: 'user' as const, text: '@[Bo](user:2) [site](https://example.com)', tools: [] }
+test('a human mention preserves surrounding text verbatim', () => {
+  const message = {
+    key: 'a',
+    role: 'user' as const,
+    text: '**Hi** @[Bo](user:2) [site](https://example.com)',
+    tools: [],
+  }
   render(<Message message={message} workspace={1} apps={new Set()} people={[{ id: 2, name: 'Bo' }]} />)
   expect(screen.getByText('@Bo')).toBeTruthy()
-  expect(screen.getByText('site (https://example.com)')).toBeTruthy()
+  expect(screen.getByText('**Hi** [site](https://example.com)')).toBeTruthy()
   expect(screen.queryByRole('link')).toBeNull()
 })

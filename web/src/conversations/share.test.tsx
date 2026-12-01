@@ -291,4 +291,38 @@ test('a participant can mention a conversation reader in a message', async () =>
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Bo' }))
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('@[Bo](user:2) ')
   expect(screen.queryByText('This conversation is read-only.')).toBeNull()
+  expect(screen.queryByLabelText('Model')).toBeNull()
+})
+
+test('a roster refresh stops offering removed members and drops stale results on failure', async () => {
+  let roster: 'initial' | 'changed' | 'failed' = 'initial'
+  fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation() },
+    'GET /api/workspaces/1/conversations/7/members': () => {
+      if (roster === 'failed') return { status: 500, body: { error: 'unavailable', code: 'internal' } }
+      return {
+        body: {
+          members: [
+            { user: { id: 2, name: roster === 'initial' ? 'Bo' : 'Beatrice' }, role: 'viewer', added_at: '2026-11-19' },
+            ...(roster === 'initial' ? [{ user: { id: 3, name: 'Cy' }, role: 'viewer', added_at: '2026-11-19' }] : []),
+          ],
+        },
+      }
+    },
+  })
+  const { sources, factory } = fakeStreams()
+  render(view(factory))
+  act(() => sources[0].open())
+  fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
+  expect(await screen.findByRole('menuitem', { name: 'Cy' })).toBeTruthy()
+
+  roster = 'changed'
+  fireEvent.focus(window)
+  expect(await screen.findByRole('menuitem', { name: 'Beatrice' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Cy' })).toBeNull()
+
+  roster = 'failed'
+  fireEvent.focus(window)
+  await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Beatrice' })).toBeNull())
 })

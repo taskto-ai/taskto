@@ -76,15 +76,32 @@ export function ConversationView({
     )
   }, [base])
   const members = useLoad(
-    () => api<ConversationMembers>(`${base}/members`).then((r) => ({ base, members: r.members ?? [] })),
+    () =>
+      api<ConversationMembers>(`${base}/members`).then(
+        (r) => ({ base, members: r.members ?? [] }),
+        () => ({ base, members: [] }),
+      ),
     [base],
   )
-  const people = [
-    ...(meta.data?.id === id ? [meta.data.owner] : []),
-    ...(members.data?.base === base ? members.data.members.map((m) => m.user) : []),
-  ]
   const { view, status } = useConversationStream(`${base}/events`, streams)
   const unreadable = (refused && !meta.data) || status === 'gone'
+  const people =
+    refused || unreadable
+      ? []
+      : [
+          ...(meta.data?.id === id ? [meta.data.owner] : []),
+          ...(members.data?.base === base ? members.data.members.map((m) => m.user) : []),
+        ]
+  const reloadMembers = members.reload
+  useEffect(() => {
+    if (status !== 'live') return
+    const timer = window.setInterval(reloadMembers, 30_000)
+    window.addEventListener('focus', reloadMembers)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', reloadMembers)
+    }
+  }, [status, reloadMembers])
   const reloadMeta = meta.reload
   const metaFailed = Boolean(meta.error)
   const retryMeta = useEffectEvent(() => {
@@ -340,7 +357,7 @@ export function ConversationView({
             canNote={!readOnly}
             onSwitching={startRead}
           >
-            {providers.data && model && (
+            {!readOnly && providers.data && model && (
               <ModelPicker
                 workspace={workspace}
                 url={`${base}/model`}
