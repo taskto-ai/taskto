@@ -962,7 +962,7 @@ test('a leading agent token shows as a chip in the sent message, and a later one
   expect(screen.getByText('ask @[Codex](agent:cli-codex/default) again')).toBeTruthy()
 })
 
-test('when the model cannot be read back after a switching send, the picker shows the reloaded one', async () => {
+test('when the model cannot be read back after a switching send, the picker keeps its last model', async () => {
   const answers = [
     { body: { provider: 'script', model_id: 'script-1' } },
     { body: { provider: 'cli-codex', model_id: 'default' } },
@@ -988,7 +988,8 @@ test('when the model cannot be read back after a switching send, the picker show
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) two' } })
   fireEvent.keyDown(box, { key: 'Enter' })
-  await waitFor(() => expect(select.value).toBe(JSON.stringify(['script', 'script-1'])))
+  await waitFor(() => expect(read).toBe(3))
+  expect(select.value).toBe(JSON.stringify(['cli-codex', 'default']))
 })
 
 test('a send with no agent token does not read the model back', async () => {
