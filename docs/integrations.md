@@ -515,6 +515,23 @@ cannot read an app in someone else's private space.
 
 ## OAuth connections
 
+### Google Drive
+
+Create a Google OAuth web client with `<public-url>/oauth/callback` as an authorized redirect
+URI. In the workspace's integrations, select `google_drive`, enter the client ID and secret,
+and allow the spaces where members may connect. An optional `hosted_domain` restricts connections
+to a Google Workspace domain. TaskTo verifies that domain against the connected Google account.
+
+TaskTo requests read-only access to Drive and a verified Google account identity. Drive read-only
+is a restricted Google scope. Use an Internal OAuth app for a Google Workspace organization.
+External production clients may need Google's verification and assessment. Testing mode is
+limited to named test users, and Google normally expires their refresh tokens after seven days.
+
+A member's browser starts the connection through the connect API. The callback uses PKCE and a
+single-use state tied to the browser session. Client changes or loss of access before saving
+cancel the connection attempt. Each person has separate sealed tokens.
+
+
 A person's connection to an OAuth integration is theirs alone: it is a row of
 `integration_connections` (the integration, the person, the provider's id of the account, the
 label they read, the scopes, a state of `active` or `refresh_failed`) and a row of

@@ -39,6 +39,7 @@ type SettingSpec struct {
 	Name     string   `json:"name"`
 	Options  []string `json:"options" apitypes:"nonnull"`
 	Required bool     `json:"required"`
+	pattern  *regexp.Regexp
 }
 
 type Provider interface {
@@ -72,7 +73,7 @@ func settingPattern(name string) *regexp.Regexp {
 	return settingRe
 }
 
-var registry = []Provider{stripe{}, square{}}
+var registry = []Provider{stripe{}, square{}, googleDrive{}}
 
 func pays(p Provider) bool { return slices.Contains(p.Kinds(), KindPayments) }
 
@@ -96,7 +97,7 @@ func clientChanged(p OAuthProvider, old, now map[string]string, secrets map[stri
 	if _, set := secrets[SecretClientSecret]; set {
 		return true
 	}
-	return old[SettingClientID] != now[SettingClientID] || !slices.Equal(p.Hosts(old), p.Hosts(now))
+	return old[SettingClientID] != now[SettingClientID] || old[settingHostedDomain] != now[settingHostedDomain] || !slices.Equal(p.Hosts(old), p.Hosts(now))
 }
 
 func Providers() []Provider { return slices.Clone(registry) }
@@ -140,13 +141,17 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 	}
 	for name, spec := range known {
 		v, given := settings[name]
+		pattern := spec.pattern
+		if pattern == nil {
+			pattern = settingPattern(name)
+		}
 		switch {
 		case !given && spec.Required:
 			return bad(name)
 		case !given:
 		case len(spec.Options) > 0 && !slices.Contains(spec.Options, v):
 			return bad(name)
-		case len(spec.Options) == 0 && !settingPattern(name).MatchString(v):
+		case len(spec.Options) == 0 && !pattern.MatchString(v):
 			return bad(name)
 		}
 	}

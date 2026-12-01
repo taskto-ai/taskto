@@ -107,6 +107,7 @@ func Roots() []Root {
 		root[integrations.Integration]("Integration"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
+		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
 
 		root[skills.Skill]("Skill"),
