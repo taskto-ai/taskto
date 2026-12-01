@@ -428,3 +428,19 @@ test('shows a working agent turn and only its available conversation link', asyn
   expect(items[1].textContent).toContain('Working…')
   expect(within(items[1]).queryByRole('link')).toBeNull()
 })
+
+test('shows the prompt and destination of a simulated agent effect', () => {
+  render(
+    <EffectPreview
+      workspace={1}
+      effects={[
+        effect(0, {
+          kind: 'run_agent',
+          status: 'simulated',
+          detail: { prompt: 'Summarize: Tea', result_field: 'summary' },
+        }),
+      ]}
+    />,
+  )
+  expect(screen.getByText(/summary · Summarize: Tea/)).toBeTruthy()
+})

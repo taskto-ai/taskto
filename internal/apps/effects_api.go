@@ -43,12 +43,14 @@ type EffectError struct {
 }
 
 type EffectDetail struct {
-	Title    string `json:"title,omitempty"`
-	Column   string `json:"column,omitempty"`
-	Path     string `json:"path,omitempty"`
-	Route    string `json:"route,omitempty"`
-	Amount   string `json:"amount,omitempty"`
-	Currency string `json:"currency,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Column      string `json:"column,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Route       string `json:"route,omitempty"`
+	Amount      string `json:"amount,omitempty"`
+	Currency    string `json:"currency,omitempty"`
+	Prompt      string `json:"prompt,omitempty"`
+	ResultField string `json:"result_field,omitempty"`
 }
 
 func detailOf(p payload) EffectDetail {
@@ -437,6 +439,10 @@ func (s *Service) simulatedEffects(ctx context.Context, userID int64, def Defini
 		v := EffectView{
 			Position: i, Kind: e.Kind, Name: e.Name, Action: ch.Name, Record: id, Status: StateSimulated,
 			Detail: detailOf(p), NextAttemptAt: nil, DoneAt: nil,
+		}
+		if e.Kind == EffectRunAgent {
+			v.Detail.Prompt = cutRunes(p.Prompt, 200)
+			v.Detail.ResultField = p.ResultField
 		}
 		if e.Kind == EffectCreatePaymentLink {
 			var code apierr.Code

@@ -228,3 +228,5 @@ with the sidecar and its scripted model (`make agent-it`).
 sidecar's copy is current, `internal/mcpserver`'s tests the endpoint's tool lists and hints and
 its refusals, and `internal/server/tokens_test.go` the tools over MCP with access tokens, through
 the whole server.
+
+An app action may declare `run_agent` with a `prompt` template of up to 4000 characters using `{{field}}` holes and a `result_field` naming a string field with `max_length` at least 200. Keep that result field out of screen inputs. The person who acts must consent to the model used, and the agent has no tools for the turn.

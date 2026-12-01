@@ -4903,6 +4903,8 @@ or change some (otherwise `403 app_forbidden`; a viewer of the space is `403` as
 [CSRF guard](#csrf). Every one of an upload's routes belongs to its **uploader**: anyone else, in the
 space or not, gets `404`, as for an upload that doesn't exist.
 
+A simulated `run_agent` detail includes `result_field` and the first 200 Unicode characters of the rendered `prompt`. Ordinary effect lists do not expose this prompt.
+
 #### `POST …/apps/{app}/uploads`
 
 `{"field": "photos", "size": 2345678}`: starts an upload for an attachment field of the live release

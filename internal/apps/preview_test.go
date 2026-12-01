@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -427,5 +428,20 @@ func TestPreviewNeverReferencesASignature(t *testing.T) {
 	}
 	if out, _ := jsonString(reply); strings.Contains(out, id) {
 		t.Fatalf("the preview returned a signature's id: %s", out)
+	}
+}
+
+func TestAgentEffectPreviewBoundsPromptAndKeepsItOutOfEffectLists(t *testing.T) {
+	w := newWorld(t)
+	def := withAgentEffect(nil)
+	value := strings.Repeat("é", 210)
+	rows := []Row{{ID: 7, Data: map[string]any{"text": value}}}
+	got := w.e.s.simulatedEffects(context.Background(), w.alice.id, def, Change{Kind: ActionInsert, Name: "add_note"}, rows)
+	if len(got) != 1 || got[0].Detail.Prompt != cutRunes("Summarize: "+value, 200) || got[0].Detail.ResultField != "summary" {
+		t.Fatalf("preview = %+v", got)
+	}
+	view, err := w.e.s.view(effectRow{kind: EffectRunAgent, payload: payload{Prompt: value, ResultField: "summary"}}, Actor{}, func(int64) bool { return true }, nil)
+	if err != nil || view.Detail.Prompt != "" || view.Detail.ResultField != "" {
+		t.Fatalf("effect view = %+v, %v", view, err)
 	}
 }
