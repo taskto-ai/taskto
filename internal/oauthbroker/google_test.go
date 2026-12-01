@@ -115,3 +115,79 @@ func TestGoogleExchangeRejectsUnapprovedScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleRefresh(t *testing.T) {
+	for _, rotated := range []bool{false, true} {
+		g, _ := NewGoogle("https://broker.example", "client", "secret", egress.Any)
+		var requestAt time.Time
+		g.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			requestAt = time.Now()
+			if r.URL.String() != googleExchangeEndpoint || r.Method != http.MethodPost {
+				t.Fatal("wrong token endpoint")
+			}
+			if err := r.ParseForm(); err != nil {
+				t.Fatal(err)
+			}
+			for k, v := range map[string]string{"client_id": "client", "client_secret": "secret", "grant_type": "refresh_token", "refresh_token": "old"} {
+				if r.Form.Get(k) != v {
+					t.Errorf("%s = %q", k, r.Form.Get(k))
+				}
+			}
+			body := `{"access_token":"access","token_type":"Bearer","expires_in":3600}`
+			if rotated {
+				body = `{"access_token":"access","refresh_token":"new","token_type":"Bearer","expires_in":3600}`
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		before := time.Now()
+		data, err := g.Refresh(t.Context(), "old")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var token struct {
+			RefreshToken string    `json:"refresh_token"`
+			ExpiresAt    time.Time `json:"expires_at"`
+		}
+		if err := json.Unmarshal(data, &token); err != nil {
+			t.Fatal(err)
+		}
+		want := "old"
+		if rotated {
+			want = "new"
+		}
+		if token.RefreshToken != want || token.ExpiresAt.Before(before.Add(time.Hour)) || token.ExpiresAt.After(requestAt.Add(time.Hour)) {
+			t.Fatalf("unexpected token: %+v", token)
+		}
+	}
+}
+
+func TestGoogleRefreshRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		body    string
+		refused bool
+	}{
+		{400, `{"error":"invalid_grant","error_description":"private"}`, true},
+		{500, `{"error":"invalid_grant"}`, false},
+		{400, `{"error":"invalid_client"}`, false},
+		{400, `{"error":"invalid_grant"}` + strings.Repeat(" ", googleResponseLimit), false},
+		{200, `{"access_token":"access","token_type":"Bearer","expires_in":3600,"scope":"openid"}`, false},
+		{200, `{"access_token":"access","refresh_token":"bad token","token_type":"Bearer","expires_in":3600}`, false},
+		{200, `{"access_token":"` + strings.Repeat("a", (16<<10)+1) + `","token_type":"Bearer","expires_in":3600}`, false},
+		{200, `{"access_token":"access","token_type":"Bearer","expires_in":0}`, false},
+	} {
+		g, _ := NewGoogle("https://broker.example", "id", "secret", egress.Any)
+		g.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+		})
+		data, err := g.Refresh(t.Context(), "old")
+		if data != nil || err == nil || errors.Is(err, ErrGoogleGrantRefused) != tc.refused || strings.Contains(err.Error(), "private") {
+			t.Fatalf("status %d: result %q, error %v", tc.status, data, err)
+		}
+	}
+	g, _ := NewGoogle("https://broker.example", "id", "secret", egress.Any)
+	g.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) { t.Fatal("invalid token sent"); return nil, nil })
+	if _, err := g.Refresh(t.Context(), "bad token"); err == nil {
+		t.Fatal("accepted invalid refresh token")
+	}
+}

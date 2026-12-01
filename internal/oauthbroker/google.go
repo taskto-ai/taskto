@@ -21,6 +21,8 @@ const googleResponseLimit = 32 << 10
 
 var errGoogleExchange = errors.New("google authorization failed")
 
+var ErrGoogleGrantRefused = errors.New("google grant refused")
+
 type Google struct {
 	clientID, clientSecret, callback string
 	client                           *http.Client
@@ -41,6 +43,18 @@ func (g *Google) AuthorizationURL(state, challenge string) string {
 
 func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, error) {
 	form := url.Values{"client_id": {g.clientID}, "client_secret": {g.clientSecret}, "code": {code}, "code_verifier": {verifier}, "grant_type": {"authorization_code"}, "redirect_uri": {g.callback}}
+	return g.tokenRequest(ctx, form, "", false)
+}
+
+func (g *Google) Refresh(ctx context.Context, refreshToken string) ([]byte, error) {
+	if !validGoogleToken(refreshToken) {
+		return nil, errGoogleExchange
+	}
+	form := url.Values{"client_id": {g.clientID}, "client_secret": {g.clientSecret}, "refresh_token": {refreshToken}, "grant_type": {"refresh_token"}}
+	return g.tokenRequest(ctx, form, refreshToken, true)
+}
+
+func (g *Google) tokenRequest(ctx context.Context, form url.Values, refreshToken string, refresh bool) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleExchangeEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, errGoogleExchange
@@ -53,7 +67,16 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, e
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, googleResponseLimit+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(data) > googleResponseLimit {
+	if err != nil || len(data) > googleResponseLimit {
+		return nil, errGoogleExchange
+	}
+	if resp.StatusCode != http.StatusOK {
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		if refresh && resp.StatusCode == http.StatusBadRequest && json.Unmarshal(data, &refusal) == nil && refusal.Error == "invalid_grant" {
+			return nil, ErrGoogleGrantRefused
+		}
 		return nil, errGoogleExchange
 	}
 	var token struct {
@@ -64,7 +87,13 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, e
 		ExpiresAt    time.Time `json:"expires_at"`
 		Scope        *string   `json:"scope,omitempty"`
 	}
-	if json.Unmarshal(data, &token) != nil || token.AccessToken == "" || token.RefreshToken == "" || !strings.EqualFold(token.TokenType, "Bearer") || token.ExpiresIn <= 0 || token.ExpiresIn > int64(365*24*time.Hour/time.Second) {
+	if json.Unmarshal(data, &token) != nil {
+		return nil, errGoogleExchange
+	}
+	if refresh && token.RefreshToken == "" {
+		token.RefreshToken = refreshToken
+	}
+	if !validGoogleToken(token.AccessToken) || !validGoogleToken(token.RefreshToken) || !strings.EqualFold(token.TokenType, "Bearer") || token.ExpiresIn <= 0 || token.ExpiresIn > int64(365*24*time.Hour/time.Second) {
 		return nil, errGoogleExchange
 	}
 	if token.Scope != nil && !validGoogleGrant(*token.Scope) {
@@ -91,4 +120,16 @@ func validGoogleGrant(scopes string) bool {
 		}
 	}
 	return readOnly
+}
+
+func validGoogleToken(token string) bool {
+	if len(token) == 0 || len(token) > 16<<10 {
+		return false
+	}
+	for _, c := range token {
+		if c < 0x21 || c > 0x7e {
+			return false
+		}
+	}
+	return true
 }
