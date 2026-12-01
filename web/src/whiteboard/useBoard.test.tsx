@@ -109,7 +109,7 @@ describe('useBoard', () => {
     expect(view.result.current.replaced).toBeNull()
   })
 
-  it('applies a batch as it is sent, takes the seq the server gives back and undoes it when refused', async () => {
+  it('applies a batch as it is sent, keeps what the stream echoes back and undoes it when refused', async () => {
     let refused = false
     let shapes = ['a1']
     let seq = 5
@@ -128,14 +128,45 @@ describe('useBoard', () => {
     act(() => view.result.current.send([add('b2')]))
     expect(view.result.current.shapes.map((s) => s.id)).toEqual(['a1', 'b2'])
     await land()
-    expect(view.result.current.seq).toBe(6)
     expect(view.result.current.refused).toBeNull()
+    send('ops', { seq: 6, ops: [add('b2')] })
+    expect(view.result.current.shapes.map((s) => s.id)).toEqual(['a1', 'b2'])
+    expect(view.result.current.seq).toBe(6)
     refused = true
     act(() => view.result.current.send([add('c3')]))
     expect(view.result.current.shapes.map((s) => s.id)).toEqual(['a1', 'b2', 'c3'])
     await land()
     expect(view.result.current.refused?.code).toBe('whiteboard_invalid')
     expect(view.result.current.shapes.map((s) => s.id)).toEqual(['a1', 'b2'])
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2)
+  })
+
+  it('keeps another person’s earlier batch even when its own reply lands first', async () => {
+    const { view, land, send } = mount(() => ({ body: snapshot([sticky('a1')], 5) }), () => ({ body: { seq: 7 } }))
+    send('ready')
+    await land()
+    act(() => view.result.current.send([add('b2')]))
+    await land()
+    send('ops', { seq: 6, ops: [{ op: 'update', id: 'a1', set: { x: 40 } }] })
+    send('ops', { seq: 7, ops: [add('b2')] })
+    await land()
+    expect(view.result.current.shapes.map((s) => s.id)).toEqual(['a1', 'b2'])
+    expect(view.result.current.shapes.find((s) => s.id === 'a1')?.x).toBe(40)
+    expect(view.result.current.seq).toBe(7)
+  })
+
+  it('drops the read it had in flight when the document is replaced under it', async () => {
+    let reads = 0
+    const { calls, view, send, land } = mount(() => {
+      reads++
+      return { body: reads === 1 ? snapshot([sticky('a1')], 5) : snapshot([sticky('z9')], 8) }
+    })
+    send('ready')
+    send('replaced', { seq: 8, discarded: 0 })
+    await land()
+    await land()
+    expect(view.result.current.shapes.map((s) => s.id)).toEqual(['z9'])
+    expect(view.result.current.replaced).toEqual({ seq: 8, discarded: 0 })
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2)
   })
 

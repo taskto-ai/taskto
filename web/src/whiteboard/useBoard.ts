@@ -157,6 +157,11 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
               reconnect()
               break
             }
+            if (reading) {
+              generation++
+              reading = false
+              buffered = []
+            }
             if (note.seq > seq) seq = note.seq
             setState((s) => ({ ...s, replaced: note }))
             readSnapshot(note)
@@ -178,10 +183,9 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
       setState((s) => ({ ...s, shapes: applyOps(s.shapes, ops) }))
       const gen = generation
       whiteboardOps(opsUrl, ops)
-        .then((reply) => {
+        .then(() => {
           if (stopped || gen !== generation) return
-          seq = Math.max(seq, reply.seq)
-          setState((s) => ({ ...s, seq, refused: null }))
+          setState((s) => ({ ...s, refused: null }))
         })
         .catch((e: unknown) => {
           if (stopped || gen !== generation) return
