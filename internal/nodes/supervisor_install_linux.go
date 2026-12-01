@@ -25,8 +25,12 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 	if len(data) > supervisorMetadataLimit {
 		return errors.New("metadata too large")
 	}
-	if _, err = decodeSupervisorMetadata(data); err != nil {
+	decoded, err := decodeSupervisorMetadata(data)
+	if err != nil {
 		return err
+	}
+	if decoded != selected {
+		return errors.New("metadata cannot be encoded without loss")
 	}
 	home, err := openGateHome(selected.NodeHome, selected.NodeUID)
 	if err != nil {

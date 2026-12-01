@@ -49,6 +49,21 @@ func TestProvisionSupervisorMetadata(t *testing.T) {
 	if got, e := readSupervisorMetadataAt(path); e != nil || got != selected {
 		t.Fatal("existing metadata changed")
 	}
+	lossy := selected
+	lossy.NodeHome = filepath.Join(dir, "home-\xff")
+	if err = os.Mkdir(lossy.NodeHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chown(lossy.NodeHome, int(lossy.NodeUID), int(lossy.NodeGID)); err != nil {
+		t.Fatal(err)
+	}
+	lossyPath := filepath.Join(config, "lossy.json")
+	if err = provisionSupervisorMetadataAt(lossyPath, lossy); err == nil {
+		t.Fatal("accepted a lossy home path")
+	}
+	if _, err = os.Lstat(lossyPath); !os.IsNotExist(err) {
+		t.Fatalf("lossy metadata destination: %v", err)
+	}
 	if err = os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
