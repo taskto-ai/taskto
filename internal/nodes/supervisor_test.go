@@ -64,3 +64,29 @@ func TestStartGateWhenReady(t *testing.T) {
 		})
 	}
 }
+
+func TestStartGateWhenReadyCleansUpOnPanic(t *testing.T) {
+	reader, writer, err := newReadinessPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if err := signalNodeReady(writer, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	child := &testNodeChild{}
+	const panicValue = "gate startup panic"
+	func() {
+		defer func() {
+			if got := recover(); got != panicValue {
+				t.Fatalf("recovered %v, want %v", got, panicValue)
+			}
+		}()
+		_ = startGateWhenReady(child, reader, time.Now().Add(time.Second), func() error {
+			panic(panicValue)
+		})
+	}()
+	if !child.killed || !child.waited {
+		t.Fatalf("child left running after panic: %+v", child)
+	}
+}
