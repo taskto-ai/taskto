@@ -1,0 +1,358 @@
+{
+  "template_version": 1,
+  "id": "sales-pipeline",
+  "version": 1,
+  "name": "Sales pipeline",
+  "description": "Track deals, next steps and value through each stage of your sales pipeline.",
+  "recommended_space": "shared",
+  "roles": {
+    "installer": [
+      "builder",
+      "publisher",
+      "data_manager"
+    ],
+    "members": [
+      "user",
+      "data_manager"
+    ]
+  },
+  "definition": {
+    "screens": [
+      {
+        "name": "pipeline",
+        "root": "pipeline-root",
+        "components": [
+          { "id": "pipeline-root", "component": "Column", "children": [ "icon", "heading", "stats", "p-new", "p-table", "p-cal", "board", "chart" ] },
+          { "id": "heading", "component": "Text", "text": "Sales pipeline", "variant": "h2" },
+          { "id": "icon", "component": "Icon", "name": { "svgPath": "M3 4h18v3H3zm3 6h12v3H6zm3 6h6v3H9z" } },
+          { "id": "stats", "component": "Row", "children": [ "open-value", "won-value" ] },
+          { "id": "open-value", "component": "Stat", "label": "Open value (all currencies)", "value": { "path": "/open_value" } },
+          { "id": "won-value", "component": "Stat", "label": "Won this month (all currencies)", "value": { "path": "/won_this_month" } },
+          { "id": "p-new-label", "component": "Text", "text": "New deal" },
+          { "id": "p-new", "component": "Button", "child": "p-new-label", "action": { "event": { "name": "new_deal" } } },
+          { "id": "p-table-label", "component": "Text", "text": "Table" },
+          { "id": "p-table", "component": "Button", "child": "p-table-label", "action": { "event": { "name": "to_table" } } },
+          { "id": "p-cal-label", "component": "Text", "text": "Calendar" },
+          { "id": "p-cal", "component": "Button", "child": "p-cal-label", "action": { "event": { "name": "to_calendar" } } },
+          { "id": "board", "component": "Kanban", "items": { "path": "/items" }, "field": "stage", "title": "title", "label": "Deals", "move": "set_stage", "open": "open_deal", "details": [ { "field": "client", "label": "Client" }, { "field": "value", "label": "Value" }, { "field": "next_step_on", "label": "Next step" } ] },
+          { "id": "chart", "component": "Chart", "variant": "bar", "label": "Value by stage (all currencies)", "data": { "path": "/value_by_stage" } }
+        ]
+      },
+      {
+        "name": "table",
+        "root": "table-root",
+        "components": [
+          { "id": "table-root", "component": "Column", "children": [ "table-heading", "table-back", "table-view" ] },
+          { "id": "table-heading", "component": "Text", "text": "Table", "variant": "h2" },
+          { "id": "table-back-label", "component": "Text", "text": "Pipeline" },
+          { "id": "table-back", "component": "Button", "child": "table-back-label", "action": { "event": { "name": "to_pipeline" } } },
+          { "id": "table-view", "component": "Table", "items": { "path": "/items" }, "label": "Deals", "open": "open_deal", "columns": [ { "field": "title", "label": "Deal" }, { "field": "client", "label": "Client" }, { "field": "stage", "label": "Stage" }, { "field": "value", "label": "Value" }, { "field": "next_step_on", "label": "Next step" } ] }
+        ]
+      },
+      {
+        "name": "calendar",
+        "root": "calendar-root",
+        "components": [
+          { "id": "calendar-root", "component": "Column", "children": [ "calendar-heading", "calendar-back", "cal-view" ] },
+          { "id": "calendar-heading", "component": "Text", "text": "Calendar", "variant": "h2" },
+          { "id": "calendar-back-label", "component": "Text", "text": "Pipeline" },
+          { "id": "calendar-back", "component": "Button", "child": "calendar-back-label", "action": { "event": { "name": "to_pipeline" } } },
+          { "id": "cal-view", "component": "Calendar", "items": { "path": "/items" }, "label": "Next steps", "date": "next_step_on", "title": "title", "open": "open_deal" }
+        ]
+      },
+      {
+        "name": "deal",
+        "root": "deal-root",
+        "components": [
+          { "id": "deal-root", "component": "Column", "children": [ "deal-heading", "deal-title", "deal-client", "deal-contact", "deal-value", "deal-currency", "deal-stage", "deal-next_step", "deal-next_step_on", "deal-closed_on", "deal-instalments", "deal-instalments_paid", "deal-notes", "deal-preview", "deal-save", "deal-back", "deal-delete" ] },
+          { "id": "deal-heading", "component": "Text", "text": "Deal", "variant": "h2" },
+          { "id": "deal-title", "component": "TextField", "label": "Title", "value": { "path": "/record/title" } },
+          { "id": "deal-client", "component": "TextField", "label": "Client", "value": { "path": "/record/client" } },
+          { "id": "deal-contact", "component": "TextField", "label": "Contact", "value": { "path": "/record/contact" } },
+          { "id": "deal-value", "component": "TextField", "label": "Value", "value": { "path": "/record/value" }, "variant": "number" },
+          { "id": "deal-currency", "component": "ChoicePicker", "label": "Currency", "variant": "mutuallyExclusive", "displayStyle": "chips", "options": [ { "label": "EUR", "value": "EUR" }, { "label": "USD", "value": "USD" }, { "label": "GBP", "value": "GBP" }, { "label": "BRL", "value": "BRL" } ], "value": { "path": "/record/currency" } },
+          { "id": "deal-stage", "component": "ChoicePicker", "label": "Stage", "variant": "mutuallyExclusive", "displayStyle": "chips", "options": [ { "label": "Lead", "value": "lead" }, { "label": "Proposal sent", "value": "proposal" }, { "label": "Negotiation", "value": "negotiation" }, { "label": "Won", "value": "won" }, { "label": "Lost", "value": "lost" } ], "value": { "path": "/record/stage" } },
+          { "id": "deal-next_step", "component": "TextField", "label": "Next step", "value": { "path": "/record/next_step" } },
+          { "id": "deal-next_step_on", "component": "DateTimeInput", "label": "Next step on", "enableDate": true, "value": { "path": "/record/next_step_on" } },
+          { "id": "deal-closed_on", "component": "DateTimeInput", "label": "Closed on", "enableDate": true, "value": { "path": "/record/closed_on" } },
+          { "id": "deal-instalments", "component": "TextField", "label": "Instalments", "value": { "path": "/record/instalments" }, "variant": "number" },
+          { "id": "deal-instalments_paid", "component": "TextField", "label": "Instalments paid", "value": { "path": "/record/instalments_paid" }, "variant": "number" },
+          { "id": "deal-notes", "component": "MarkdownInput", "field": "notes", "label": "Notes", "value": { "path": "/record/notes" } },
+          { "id": "deal-preview", "component": "Markdown", "text": { "path": "/record/notes" } },
+          { "id": "deal-save-label", "component": "Text", "text": "Save" },
+          { "id": "deal-save", "component": "Button", "child": "deal-save-label", "action": { "event": { "name": "save_deal", "context": { "title": { "path": "/record/title" }, "client": { "path": "/record/client" }, "contact": { "path": "/record/contact" }, "value": { "path": "/record/value" }, "currency": { "path": "/record/currency" }, "stage": { "path": "/record/stage" }, "next_step": { "path": "/record/next_step" }, "next_step_on": { "path": "/record/next_step_on" }, "closed_on": { "path": "/record/closed_on" }, "instalments": { "path": "/record/instalments" }, "instalments_paid": { "path": "/record/instalments_paid" }, "notes": { "path": "/record/notes" }, "id": { "path": "/record/id" } } } } },
+          { "id": "deal-back-label", "component": "Text", "text": "Back" },
+          { "id": "deal-back", "component": "Button", "child": "deal-back-label", "action": { "event": { "name": "to_pipeline" } } },
+          { "id": "deal-delete-label", "component": "Text", "text": "Delete" },
+          { "id": "deal-delete", "component": "Button", "child": "deal-delete-label", "action": { "event": { "name": "delete_deal", "context": { "id": { "path": "/record/id" } } } } }
+        ],
+        "record": true
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          { "id": "new-root", "component": "Column", "children": [ "new-heading", "new-title", "new-client", "new-contact", "new-value", "new-currency", "new-stage", "new-next_step", "new-next_step_on", "new-closed_on", "new-instalments", "new-instalments_paid", "new-notes", "new-save", "new-back" ] },
+          { "id": "new-heading", "component": "Text", "text": "New deal", "variant": "h2" },
+          { "id": "new-title", "component": "TextField", "label": "Title", "value": { "path": "/draft/title" } },
+          { "id": "new-client", "component": "TextField", "label": "Client", "value": { "path": "/draft/client" } },
+          { "id": "new-contact", "component": "TextField", "label": "Contact", "value": { "path": "/draft/contact" } },
+          { "id": "new-value", "component": "TextField", "label": "Value", "value": { "path": "/draft/value" }, "variant": "number" },
+          { "id": "new-currency", "component": "ChoicePicker", "label": "Currency", "variant": "mutuallyExclusive", "displayStyle": "chips", "options": [ { "label": "EUR", "value": "EUR" }, { "label": "USD", "value": "USD" }, { "label": "GBP", "value": "GBP" }, { "label": "BRL", "value": "BRL" } ], "value": { "path": "/draft/currency" } },
+          { "id": "new-stage", "component": "ChoicePicker", "label": "Stage", "variant": "mutuallyExclusive", "displayStyle": "chips", "options": [ { "label": "Lead", "value": "lead" }, { "label": "Proposal sent", "value": "proposal" }, { "label": "Negotiation", "value": "negotiation" }, { "label": "Won", "value": "won" }, { "label": "Lost", "value": "lost" } ], "value": { "path": "/draft/stage" } },
+          { "id": "new-next_step", "component": "TextField", "label": "Next step", "value": { "path": "/draft/next_step" } },
+          { "id": "new-next_step_on", "component": "DateTimeInput", "label": "Next step on", "enableDate": true, "value": { "path": "/draft/next_step_on" } },
+          { "id": "new-closed_on", "component": "DateTimeInput", "label": "Closed on", "enableDate": true, "value": { "path": "/draft/closed_on" } },
+          { "id": "new-instalments", "component": "TextField", "label": "Instalments", "value": { "path": "/draft/instalments" }, "variant": "number" },
+          { "id": "new-instalments_paid", "component": "TextField", "label": "Instalments paid", "value": { "path": "/draft/instalments_paid" }, "variant": "number" },
+          { "id": "new-notes", "component": "MarkdownInput", "field": "notes", "label": "Notes", "value": { "path": "/draft/notes" } },
+          { "id": "new-save-label", "component": "Text", "text": "Save" },
+          { "id": "new-save", "component": "Button", "child": "new-save-label", "action": { "event": { "name": "add_deal", "context": { "title": { "path": "/draft/title" }, "client": { "path": "/draft/client" }, "contact": { "path": "/draft/contact" }, "value": { "path": "/draft/value" }, "currency": { "path": "/draft/currency" }, "stage": { "path": "/draft/stage" }, "next_step": { "path": "/draft/next_step" }, "next_step_on": { "path": "/draft/next_step_on" }, "closed_on": { "path": "/draft/closed_on" }, "instalments": { "path": "/draft/instalments" }, "instalments_paid": { "path": "/draft/instalments_paid" }, "notes": { "path": "/draft/notes" } } } } },
+          { "id": "new-back-label", "component": "Text", "text": "Back" },
+          { "id": "new-back", "component": "Button", "child": "new-back-label", "action": { "event": { "name": "to_pipeline" } } }
+        ]
+      }
+    ],
+    "entry": "pipeline",
+    "collection": {
+      "fields": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "max_length": 120
+        },
+        {
+          "name": "client",
+          "type": "string",
+          "required": true,
+          "max_length": 120
+        },
+        {
+          "name": "contact",
+          "type": "string",
+          "max_length": 200
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "min": 0
+        },
+        {
+          "name": "currency",
+          "type": "choice",
+          "options": [
+            "EUR",
+            "USD",
+            "GBP",
+            "BRL"
+          ],
+          "option_labels": {
+            "EUR": "EUR",
+            "USD": "USD",
+            "GBP": "GBP",
+            "BRL": "BRL"
+          }
+        },
+        {
+          "name": "stage",
+          "type": "choice",
+          "required": true,
+          "options": [
+            "lead",
+            "proposal",
+            "negotiation",
+            "won",
+            "lost"
+          ],
+          "option_labels": {
+            "lead": "Lead",
+            "proposal": "Proposal sent",
+            "negotiation": "Negotiation",
+            "won": "Won",
+            "lost": "Lost"
+          }
+        },
+        {
+          "name": "next_step",
+          "type": "string",
+          "max_length": 200
+        },
+        {
+          "name": "next_step_on",
+          "type": "date"
+        },
+        {
+          "name": "closed_on",
+          "type": "date",
+          "required_when": {
+            "any": [
+              {
+                "field": "stage",
+                "op": "eq",
+                "value": "won"
+              },
+              {
+                "field": "stage",
+                "op": "eq",
+                "value": "lost"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instalments",
+          "type": "number",
+          "min": 0
+        },
+        {
+          "name": "instalments_paid",
+          "type": "number",
+          "min": 0
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "max_length": 10000
+        }
+      ]
+    },
+    "actions": {
+      "add_deal": {
+        "kind": "insert",
+        "then": "pipeline"
+      },
+      "save_deal": {
+        "kind": "update"
+      },
+      "set_stage": {
+        "kind": "update"
+      },
+      "delete_deal": {
+        "kind": "delete",
+        "then": "pipeline"
+      },
+      "open_deal": {
+        "kind": "navigate",
+        "screen": "deal"
+      },
+      "new_deal": {
+        "kind": "navigate",
+        "screen": "new"
+      },
+      "to_pipeline": {
+        "kind": "navigate",
+        "screen": "pipeline"
+      },
+      "to_table": {
+        "kind": "navigate",
+        "screen": "table"
+      },
+      "to_calendar": {
+        "kind": "navigate",
+        "screen": "calendar"
+      }
+    },
+    "summaries": {
+      "open_value": {
+        "kind": "sum",
+        "field": "value",
+        "where": {
+          "all": [
+            {
+              "field": "stage",
+              "op": "ne",
+              "value": "won"
+            },
+            {
+              "field": "stage",
+              "op": "ne",
+              "value": "lost"
+            }
+          ]
+        }
+      },
+      "won_this_month": {
+        "kind": "sum",
+        "field": "value",
+        "month_of": "closed_on",
+        "where": {
+          "field": "stage",
+          "op": "eq",
+          "value": "won"
+        }
+      },
+      "open_deals": {
+        "kind": "count",
+        "where": {
+          "all": [
+            {
+              "field": "stage",
+              "op": "ne",
+              "value": "won"
+            },
+            {
+              "field": "stage",
+              "op": "ne",
+              "value": "lost"
+            }
+          ]
+        }
+      }
+    },
+    "series": {
+      "value_by_stage": {
+        "kind": "sum",
+        "field": "value",
+        "group_by": "stage"
+      },
+      "won_by_month": {
+        "kind": "sum",
+        "field": "value",
+        "group_by": "closed_on",
+        "bucket": "month",
+        "last": 12,
+        "where": {
+          "field": "stage",
+          "op": "eq",
+          "value": "won"
+        }
+      }
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "pipeline",
+          "title": "Sales pipeline",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [
+            {
+              "summary": "open_value",
+              "label": "Open value (all currencies)"
+            },
+            {
+              "summary": "open_deals",
+              "label": "Open deals"
+            },
+            {
+              "summary": "won_this_month",
+              "label": "Won this month (all currencies)"
+            }
+          ]
+        },
+        {
+          "id": "pipeline_screen",
+          "title": "Sales pipeline",
+          "kind": "screen",
+          "size": "large",
+          "screen": "pipeline"
+        }
+      ],
+      "pin": {
+        "label": "Sales pipeline",
+        "screen": "pipeline"
+      }
+    }
+  }
+}

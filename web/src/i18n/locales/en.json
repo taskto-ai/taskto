@@ -640,6 +640,10 @@
       "liveNote": "This app is live. Changes you make to its draft aren’t live until you publish them.",
       "noReview": "You can’t review this app’s draft: that needs the builder or publisher role in it.",
       "items": {
+        "sales_pipeline": {
+          "name": "Sales pipeline",
+          "description": "Track deals, next steps and value through each stage of your sales pipeline."
+        },
         "reminders": {
           "name": "Reminders",
           "description": "Keep reminders with a date, optional time and notes, and get notified when they are due."

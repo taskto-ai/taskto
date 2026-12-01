@@ -647,6 +647,10 @@
       "liveNote": "Este app está no ar. As mudanças no rascunho só entram no ar quando você as publicar.",
       "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
       "items": {
+        "sales_pipeline": {
+          "name": "Funil de vendas",
+          "description": "Acompanhe negócios, próximos passos e valores em cada etapa do funil de vendas."
+        },
         "reminders": {
           "name": "Lembretes",
           "description": "Guarde lembretes com data, horário opcional e notas, e receba uma notificação na hora."
