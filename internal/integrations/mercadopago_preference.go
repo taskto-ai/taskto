@@ -15,7 +15,6 @@ import (
 	"taskto.ai/taskto/internal/currency"
 )
 
-// This creation-only adapter is deliberately not registered as a payment provider.
 const mercadoPagoAPIHost = "api.mercadopago.com"
 
 var mercadoPagoPreferenceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,192}$`)
@@ -47,7 +46,6 @@ type mercadoPagoBackURLs struct {
 	Failure string `json:"failure,omitempty"`
 }
 
-// Only hosts directly evidenced by the provider's documentation are admitted for now.
 func mercadoPagoCheckoutHost(settings map[string]string) string {
 	var domain string
 	switch settings["country"] {
@@ -121,7 +119,12 @@ func createMercadoPagoPreference(ctx context.Context, creds Credentials, c *Clie
 }
 
 func mercadoPagoPreferenceLink(settings map[string]string, l NewLink, requested, p mercadoPagoPreference) (Link, bool) {
-	if !p.BinaryMode || !p.Expires || p.PaymentMethods.Installments != 1 || p.BackURLs != requested.BackURLs || p.AutoReturn != requested.AutoReturn || p.ExpirationDateTo != requested.ExpirationDateTo || !mercadoPagoPreferenceID.MatchString(p.ID) || p.ExternalReference != l.Token || p.Metadata["taskto_ref"] != l.Token || len(p.Items) != 1 {
+	if !p.BinaryMode || !p.Expires || p.PaymentMethods.Installments != 1 || p.BackURLs != requested.BackURLs || p.AutoReturn != requested.AutoReturn || !mercadoPagoPreferenceID.MatchString(p.ID) || p.ExternalReference != l.Token || p.Metadata["taskto_ref"] != l.Token || len(p.Items) != 1 {
+		return Link{}, false
+	}
+	expiry, err := time.Parse(time.RFC3339, p.ExpirationDateTo)
+	requestedExpiry, requestErr := time.Parse(time.RFC3339, requested.ExpirationDateTo)
+	if err != nil || requestErr != nil || !expiry.Equal(requestedExpiry) {
 		return Link{}, false
 	}
 	item := p.Items[0]
