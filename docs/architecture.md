@@ -210,9 +210,10 @@ the file's cover picture when it has one plus a read-only outline of each slide'
 speaker notes; `.ppt` and `.odp` stay download-only, and the slides are not drawn as they look.
 An Excel workbook (`.xlsx`) uses them too, with a tab per sheet: each sheet is drawn as a read-only
 table of the values Excel saved — number, date and percentage formats in the person's language,
-merged cells and column widths — and no formula is ever evaluated, so a cell shows what it held
-when the file was last saved (the page says so). At most 50 sheets, and 5000 rows by 200 columns,
-are drawn; the rest stays in the download, and `.xls` and `.ods` stay download-only.
+merged cells (clipped to those same limits, so a workbook cannot make the preview enumerate more
+than the window shows) and column widths — and no formula is ever evaluated, so a cell shows what
+it held when the file was last saved (the page says so). At most 50 sheets, and 5000 rows by 200
+columns, are drawn; the rest stays in the download, and `.xls` and `.ods` stay download-only.
 
 ## Integrations with outside services
 

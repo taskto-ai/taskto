@@ -43,17 +43,35 @@ function mergeIndex(merges: Merge[]): Map<string, Merge> {
   return index
 }
 
+const COVER_BUDGET = 100_000
+
 function coveredSet(merges: Merge[]): Set<string> {
   const covered = new Set<string>()
   for (const merge of merges) {
     for (let row = merge.row; row < merge.row + merge.rows; row++) {
       for (let col = merge.col; col < merge.col + merge.cols; col++) {
         if (row === merge.row && col === merge.col) continue
+        if (covered.size >= COVER_BUDGET) return covered
         covered.add(spanKey(row, col))
       }
     }
   }
   return covered
+}
+
+function lowerBound(values: number[], at: number): number {
+  let lo = 0
+  let hi = values.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (values[mid] < at) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+function rowsDrawnWithin(order: number[], start: number, end: number): number {
+  return lowerBound(order, end) - lowerBound(order, start)
 }
 
 function colLimit(sheet: Sheet): number {
@@ -111,6 +129,7 @@ export function renderSheet(
   const body = doc.createElement('tbody')
   const spans = mergeIndex(sheet.merges)
   const covered = coveredSet(sheet.merges)
+  const rowOrder = sheet.rows.map((row) => row.r).sort((a, b) => a - b)
   for (const row of sheet.rows) {
     const tr = doc.createElement('tr')
     const th = element(doc, 'th', String(row.r + 1))
@@ -125,7 +144,8 @@ export function renderSheet(
       const span = spans.get(spanKey(row.r, col))
       if (span) {
         if (span.cols > 1) td.colSpan = span.cols
-        if (span.rows > 1) td.rowSpan = span.rows
+        const rows = rowsDrawnWithin(rowOrder, span.row, span.row + span.rows)
+        if (rows > 1) td.rowSpan = rows
       }
       tr.append(td)
     }

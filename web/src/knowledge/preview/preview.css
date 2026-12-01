@@ -20,4 +20,10 @@
   .kb-preview-frame[hidden] {
     display: none;
   }
+
+  .kb-preview-cut {
+    margin: 0 0 var(--space-2);
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
 }

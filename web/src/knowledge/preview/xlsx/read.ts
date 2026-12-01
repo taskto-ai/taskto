@@ -7,6 +7,7 @@ const OFFICE_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relat
 export const MAX_SHEETS = 50
 export const MAX_ROWS = 5000
 export const MAX_COLS = 200
+export const MAX_MERGES = 10_000
 
 export class WorkbookUnreadable extends Error {
   constructor() {
@@ -252,17 +253,21 @@ async function readSheet(zip: Archive, path: string, name: string, shared: strin
     }
   }
   for (const mergeEl of doc.getElementsByTagNameNS(MAIN, 'mergeCell')) {
+    if (merges.length >= MAX_MERGES) break
     const ref = mergeEl.getAttribute('ref') ?? ''
     const parts = ref.split(':')
     const start = cellRef(parts[0])
     const end = parts.length > 1 ? cellRef(parts[1]) : start
     if (!start || !end) continue
     if (start.row >= MAX_ROWS || start.col >= MAX_COLS) continue
+    if (end.row < start.row || end.col < start.col) continue
+    const endRow = Math.min(end.row, MAX_ROWS - 1)
+    const endCol = Math.min(end.col, MAX_COLS - 1)
     merges.push({
       row: start.row,
       col: start.col,
-      rows: end.row - start.row + 1,
-      cols: end.col - start.col + 1,
+      rows: endRow - start.row + 1,
+      cols: endCol - start.col + 1,
     })
   }
   for (const colEl of doc.getElementsByTagNameNS(MAIN, 'col')) {
@@ -270,6 +275,7 @@ async function readSheet(zip: Archive, path: string, name: string, shared: strin
     const max = Number(colEl.getAttribute('max'))
     const width = Number(colEl.getAttribute('width'))
     if (!Number.isInteger(min) || !Number.isInteger(max) || !Number.isFinite(width) || width <= 0) continue
+    if (min < 1) continue
     for (let col = min - 1; col <= Math.min(max - 1, MAX_COLS - 1); col++) widths.set(col, width)
   }
   return { name, rows, merges, widths, cutRows, cutCols }

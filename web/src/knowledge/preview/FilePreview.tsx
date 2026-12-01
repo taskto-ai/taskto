@@ -136,6 +136,7 @@ export function FilePreview({ src, name, size }: FilePreviewProps) {
           hidden={!drawn}
           labels={{
             sheets: t('knowledge.preview.sheets'),
+            cutSheets: t('knowledge.preview.cutSheets'),
             truncated: (rows, cols) => t('knowledge.preview.truncated', { rows, cols }),
             formulas: t('knowledge.preview.formulasNote'),
           }}
@@ -153,7 +154,7 @@ interface SheetPreviewProps {
   hidden: boolean
   onRendered: () => void
   onFailed: () => void
-  labels: SheetLabels & { sheets: string }
+  labels: SheetLabels & { sheets: string; cutSheets: string }
 }
 
 function SheetPreview({ src, workbook, title, locale, hidden, onRendered, onFailed, labels }: SheetPreviewProps) {
@@ -163,6 +164,7 @@ function SheetPreview({ src, workbook, title, locale, hidden, onRendered, onFail
   const items = workbook.sheets.map((sheet, sheetAt) => ({ id: String(sheetAt), label: sheet.name }))
   return (
     <>
+      {workbook.cutSheets && <p className="kb-preview-cut">{labels.cutSheets}</p>}
       {items.length > 1 && (
         <Tabs
           label={labels.sheets}
@@ -174,7 +176,7 @@ function SheetPreview({ src, workbook, title, locale, hidden, onRendered, onFail
       )}
       <div {...tabPanelProps(base, String(index))}>
         <PreviewFrame
-          key={`${src}#${index}`}
+          key={`${src}#${index}#${locale}`}
           title={title}
           render={(body) => {
             renderSheet(workbook.sheets[index], workbook, body, locale, labels)

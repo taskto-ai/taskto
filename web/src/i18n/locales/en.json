@@ -3039,6 +3039,7 @@
       "outlineNote": "Text of each slide; download the file to see the design",
       "cut": "The rest of this deck is left out.",
       "sheets": "Sheets",
+      "cutSheets": "The rest of this workbook's sheets are left out.",
       "truncated": "Showing the first {rows} rows and {cols} columns; the rest is in the download.",
       "formulasNote": "Values as last saved in Excel."
     },

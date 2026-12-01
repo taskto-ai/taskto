@@ -3062,6 +3062,7 @@
       "outlineNote": "O texto de cada slide; baixe o arquivo para ver o visual.",
       "cut": "O restante desta apresentação fica de fora.",
       "sheets": "Planilhas",
+      "cutSheets": "O restante das planilhas desta pasta de trabalho fica de fora.",
       "truncated": "Mostrando as primeiras {rows} linhas e {cols} colunas; o resto está no download.",
       "formulasNote": "Valores como foram salvos pela última vez no Excel."
     },

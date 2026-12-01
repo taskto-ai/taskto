@@ -79,15 +79,16 @@ function stripLiterals(code: string): string {
 }
 
 function skeletonOf(code: string): { digits: string; start: number; end: number } | null {
-  const match = /[#0][#0,]*\.?[0#]*/.exec(code)
+  const match = /[#0][#0,]*\.?[0#]*(?:[Ee][+-]?[0#]+)?/.exec(code)
   if (!match) return null
   return { digits: match[0], start: match.index, end: match.index + match[0].length }
 }
 
 function decimalsOf(digits: string): { min: number; max: number } {
-  const dot = digits.indexOf('.')
+  const mantissa = digits.split(/[Ee]/)[0]
+  const dot = mantissa.indexOf('.')
   if (dot === -1) return { min: 0, max: 0 }
-  const frac = digits.slice(dot + 1)
+  const frac = mantissa.slice(dot + 1)
   const zeros = frac.split('0').length - 1
   const hashes = frac.split('#').length - 1
   return { min: zeros, max: zeros + hashes }
@@ -103,10 +104,38 @@ interface NumericPlan {
   suffix: string
 }
 
+function barePercent(text: string): boolean {
+  let quoted = false
+  let escaped = false
+  for (const char of text) {
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (char === '\\') {
+      escaped = true
+      continue
+    }
+    if (char === '"') quoted = !quoted
+    if (char === '%' && !quoted) return true
+  }
+  return false
+}
+
 function dropBarePercent(text: string): string {
   let out = ''
   let quoted = false
+  let escaped = false
   for (const char of text) {
+    if (escaped) {
+      escaped = false
+      out += char
+      continue
+    }
+    if (char === '\\') {
+      escaped = true
+      continue
+    }
     if (char === '"') quoted = !quoted
     if (char !== '%' || quoted) out += char
   }
@@ -119,7 +148,7 @@ function numericPlan(section: string): NumericPlan | null {
   const skeleton = skeletonOf(body)
   if (!skeleton) return null
   const { min, max } = decimalsOf(skeleton.digits)
-  const percent = body.includes('%')
+  const percent = barePercent(body)
   const raw = body.slice(0, skeleton.start) + body.slice(skeleton.end)
   let prefix = raw.slice(0, skeleton.start)
   let suffix = raw.slice(skeleton.start)
@@ -231,5 +260,9 @@ export function formatValue(
   if (value.kind === 'text') return value.text
   const code = formats.get(fmt) ?? BUILTINS[fmt]
   if (code === undefined) return generalFormat(value.value)
-  return formatNumber(value.value, code, date1904, locale)
+  try {
+    return formatNumber(value.value, code, date1904, locale)
+  } catch {
+    return generalFormat(value.value)
+  }
 }

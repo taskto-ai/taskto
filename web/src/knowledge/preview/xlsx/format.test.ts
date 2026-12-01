@@ -14,6 +14,9 @@ const formats = new Map<number, string>([
   [172, 'mmmm d, yyyy'],
   [173, '"%"0.0%'],
   [174, '0.0%%'],
+  [175, '0.0"%"'],
+  [176, '0.0E+00'],
+  [177, `0.${'0'.repeat(101)}`],
 ])
 
 const number = (value: number, fmt: number): string =>
@@ -67,6 +70,17 @@ test('minutes next to seconds, and elapsed brackets, never read as months', () =
 test('a literal percent sign beside a percent format never doubles', () => {
   expect(number(0.125, 173)).toBe('%12.5%')
   expect(number(0.125, 174)).toBe('12.5%')
+  expect(number(0.125, 175)).toBe('0.1%')
+})
+
+test('the exponent syntax is one exponent, not two', () => {
+  expect(number(1500, 11)).toBe('1.50E3')
+  expect(number(1500, 176)).toBe('1.5E3')
+})
+
+test('a format the engine cannot honour falls back to the general value, never aborting the sheet', () => {
+  expect(number(1e100, 14)).toBe('1e+100')
+  expect(number(1234.5, 177)).toBe(generalFormat(1234.5))
 })
 
 test('text, boolean and error cells pass through', () => {

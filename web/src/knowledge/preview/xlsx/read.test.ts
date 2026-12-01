@@ -3,7 +3,7 @@
 import JSZip from 'jszip'
 import { expect, test } from 'vitest'
 import { ArchiveTooLarge } from '../archive'
-import { MAX_COLS, MAX_ROWS, MAX_SHEETS, readWorkbook, type Sheet, WorkbookUnreadable } from './read'
+import { MAX_COLS, MAX_MERGES, MAX_ROWS, MAX_SHEETS, readWorkbook, type Sheet, WorkbookUnreadable } from './read'
 
 const M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 const O = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -165,6 +165,35 @@ test('marks rows, columns and sheets past the limits as cut', async () => {
   expect(cut.sheets[0]?.rows).toHaveLength(MAX_ROWS)
   expect(cut.sheets[1]?.cutCols).toBe(true)
   expect(cut.sheets[1]?.rows[0]?.cells).toHaveLength(MAX_COLS)
+})
+
+test('a merge past the limits is clipped, a reversed one is skipped, and their count is capped', async () => {
+  const sheetWith = (inner: string): Record<string, string> => ({
+    'xl/workbook.xml': workbookXml([{ name: 'Plan', rid: 'rId1' }]),
+    'xl/_rels/workbook.xml.rels': relsXml({ rId1: 'worksheets/sheet1.xml' }),
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${M}"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>${inner}</worksheet>`,
+  })
+  const clipped = await readWorkbook(
+    await xlsx(
+      sheetWith(`<mergeCells count="2"><mergeCell ref="A1:XFD1048576"/><mergeCell ref="B2:A1"/></mergeCells>`),
+    ),
+  )
+  expect(clipped.sheets[0]?.merges).toEqual([{ row: 0, col: 0, rows: MAX_ROWS, cols: MAX_COLS }])
+
+  const many = `<mergeCells count="${MAX_MERGES + 1}">${'<mergeCell ref="A1"/>'.repeat(MAX_MERGES + 1)}</mergeCells>`
+  const capped = await readWorkbook(await xlsx(sheetWith(many)))
+  expect(capped.sheets[0]?.merges).toHaveLength(MAX_MERGES)
+
+  const noMin = await readWorkbook(
+    await xlsx(
+      sheetWith(
+        `<cols><col min="-2147483648" max="1" width="10"/><col max="3" width="9"/><col min="2" max="3" width="12.5"/></cols>`,
+      ),
+    ),
+  )
+  expect(noMin.sheets[0]?.widths.has(0)).toBe(false)
+  expect(noMin.sheets[0]?.widths.get(1)).toBe(12.5)
+  expect(noMin.sheets[0]?.widths.get(2)).toBe(12.5)
 })
 
 test('positions cells and rows without a reference by order', async () => {

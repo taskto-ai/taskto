@@ -125,6 +125,29 @@ test('a cut sheet says what is shown', () => {
   expect(into.querySelector('.x-cut')?.textContent).toBe('first 1 rows 1 cols')
 })
 
+test('a merge across a missing row spans only the rows drawn, so later rows stay in place', () => {
+  const into = document.createElement('div')
+  renderSheet(
+    sheet(
+      {
+        A1: { col: 0, fmt: 0, value: { kind: 'text', text: 'head' } },
+        A3: { col: 0, fmt: 0, value: { kind: 'number', value: 5 } },
+        B3: { col: 1, fmt: 0, value: { kind: 'number', value: 6 } },
+      },
+      [{ row: 0, col: 0, rows: 2, cols: 2 }],
+    ),
+    workbook,
+    into,
+    'en',
+    labels,
+  )
+  const rows = into.querySelectorAll('tbody tr')
+  const first = rows[0]?.querySelector('td')
+  expect(first?.getAttribute('rowspan')).toBeNull()
+  expect(first?.getAttribute('colspan')).toBe('2')
+  expect([...(rows[1]?.querySelectorAll('td') ?? [])].map((td) => td.textContent)).toEqual(['5', '6'])
+})
+
 test('column letters run past Z', () => {
   expect(columnLetters(0)).toBe('A')
   expect(columnLetters(25)).toBe('Z')
