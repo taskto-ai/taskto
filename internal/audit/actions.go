@@ -95,6 +95,11 @@ const (
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
 
+	NodePairingCreated    = "node_pairing_created"
+	NodePaired            = "node_paired"
+	NodeRemoved           = "node_removed"
+	NodeWorkspacesChanged = "node_workspaces_changed"
+
 	PublicationAccessChanged = "publication_access_changed"
 	PublicationCreated       = "publication_created"
 	PublicationUpdated       = "publication_updated"
@@ -102,6 +107,7 @@ const (
 )
 
 const (
+	TargetNode           = "node"
 	TargetUser           = "user"
 	TargetWorkspace      = "workspace"
 	TargetInvite         = "invite"

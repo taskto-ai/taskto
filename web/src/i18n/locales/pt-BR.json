@@ -2541,6 +2541,10 @@
         "skill_updated": "Habilidade alterada",
         "skill_removed": "Habilidade removida",
         "publication_access_changed": "Acesso à publicação alterado",
+        "node_pairing_created": "Pareamento de computador iniciado",
+        "node_paired": "Computador confirmado",
+        "node_removed": "Computador removido",
+        "node_workspaces_changed": "Acesso do computador ao espaço de trabalho alterado",
         "publication_created": "Documento publicado em um link",
         "publication_updated": "Documento publicado atualizado",
         "publication_revoked": "Link publicado revogado",
@@ -2569,6 +2573,7 @@
         "app_integration_approval": "Aprovação de integração de app",
         "app_data_source_approval": "Aprovação de fonte de dados de app",
         "skill": "Habilidade",
+        "node": "Computador",
         "publication": "Link publicado"
       },
       "details": {

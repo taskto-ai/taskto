@@ -67,6 +67,7 @@ type Execer interface {
 }
 
 var targetTables = map[string]string{
+	TargetNode:          "nodes",
 	TargetUser:          "users",
 	TargetWorkspace:     "workspaces",
 	TargetInvite:        "invites",
