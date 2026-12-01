@@ -36,8 +36,14 @@ function routes(transcribe: () => { body: unknown } | Promise<{ body: unknown }>
     [`POST ${base}/messages`]: { body: {} },
   })
 }
+async function startRecording() {
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Record voice message' })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+}
+
 async function record() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Record voice message' }))
+  await startRecording()
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
 }
 
@@ -73,9 +79,7 @@ test('closing while the microphone starts cancels the late recording', async () 
   recorder.cancelled = 0
   routes(() => ({ body: { text: 'Hello' } }))
   const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
-  const button = await screen.findByRole('button', { name: 'Record voice message' })
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
-  fireEvent.click(button)
+  await startRecording()
   view.unmount()
   await waitFor(() => expect(recorder.cancelled).toBe(1))
 })
@@ -87,7 +91,7 @@ test('shows microphone acquisition before listening', async () => {
   })
   routes(() => ({ body: { text: 'Hello' } }))
   render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Record voice message' }))
+  await startRecording()
   expect(screen.getByRole('status').textContent).toBe('Requesting microphone access…')
   expect(screen.queryByText('Listening…')).toBeNull()
   await act(async () => allow())
