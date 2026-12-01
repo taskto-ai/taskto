@@ -43,7 +43,7 @@ func (s *Service) write(ctx context.Context, f func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = f(tx); err != nil {
 		return err
 	}
