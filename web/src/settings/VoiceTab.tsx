@@ -16,20 +16,14 @@ export function VoiceTab({ workspace }: { workspace: number }) {
     <SettingsTab title={t('settings.tabs.voice')} help={t('settings.voice.intro')}>
       <Alert error={status.error} />
       {!status.data && !status.error && <Loading />}
-      {status.data && (
-        <VoiceForm
-          key={`${workspace}:${status.data.settings.updated_at ?? ''}`}
-          workspace={workspace}
-          status={status.data}
-          onSaved={status.reload}
-        />
-      )}
+      {status.data && <VoiceForm key={workspace} workspace={workspace} initial={status.data} />}
     </SettingsTab>
   )
 }
 
-function VoiceForm({ workspace, status, onSaved }: { workspace: number; status: SpeechStatus; onSaved: () => void }) {
+function VoiceForm({ workspace, initial }: { workspace: number; initial: SpeechStatus }) {
   const t = useT()
+  const [status, setStatus] = useState(initial)
   const s = status.settings
   const [engine, setEngine] = useState(s.engine)
   const [baseURL, setBaseURL] = useState(s.api.base_url)
@@ -37,15 +31,20 @@ function VoiceForm({ workspace, status, onSaved }: { workspace: number; status: 
   const [voice, setVoice] = useState(s.api.voice)
   const [key, setKey] = useState('')
   const action = useAction()
-  const save = (body: object) =>
-    void action
-      .run(() => api(speechPath(workspace), { method: 'PATCH', body }))
-      .then((ok) => {
-        if (ok) {
-          setKey('')
-          onSaved()
-        }
-      })
+  const save = async (body: object) => {
+    let saved: SpeechStatus | undefined
+    const ok = await action.run(async () => {
+      saved = await api<SpeechStatus>(speechPath(workspace), { method: 'PATCH', body })
+    })
+    if (!ok || !saved) return
+    const next = saved.settings
+    setStatus(saved)
+    setEngine((current) => (current === engine ? next.engine : current))
+    setBaseURL((current) => (current === baseURL ? next.api.base_url : current))
+    setModel((current) => (current === model ? next.api.model : current))
+    setVoice((current) => (current === voice ? next.api.voice : current))
+    setKey((current) => (current === key ? '' : current))
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const part: Record<string, string> = {}
@@ -53,7 +52,11 @@ function VoiceForm({ workspace, status, onSaved }: { workspace: number; status: 
     if (model.trim() !== s.api.model) part.model = model.trim()
     if (voice.trim() !== s.api.voice) part.voice = voice.trim()
     if (key.trim()) part.api_key = key.trim()
-    save({ engine, ...(Object.keys(part).length ? { api: part } : {}) })
+    const change = {
+      ...(engine !== s.engine ? { engine } : {}),
+      ...(Object.keys(part).length ? { api: part } : {}),
+    }
+    if (!action.busy && Object.keys(change).length) void save(change)
   }
   return (
     <>
