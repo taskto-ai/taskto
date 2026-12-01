@@ -33,7 +33,7 @@ A batch is 1 to 100 operations that are applied in order and either all take eff
 | Operation | Effect |
 |---|---|
 | `{"op":"add","shape":{…}}` | Appends a shape. An id that exists is left as it is, so a resent `add` does nothing twice; a batch as a whole is not idempotent (resending an `update` or an `order` applies it again, over what others did meanwhile, and takes a `seq` of its own). |
-| `{"op":"update","id":"…","set":{…}}` | Sets `x`, `y`, `w`, `h`, `rotation`, `text`, `color` or `points`, each a value of the property's own kind and never `null`; `id` and `type` never change. The properties are checked even when the shape is not there, so a batch that names a missing shape cannot log a change that would break the board when it comes back. |
+| `{"op":"update","id":"…","set":{…}}` | Sets `x`, `y`, `w`, `h`, `rotation`, `text`, `color` or `points`, each a value of the property's own kind and never `null`; `id` and `type` never change. The properties are checked even when the shape is not there, so a batch that names a missing shape is refused for a bad value just the same, never logged unseen. |
 | `{"op":"delete","id":"…"}` | Removes the shape. |
 | `{"op":"order","id":"…","to":"front"\|"back"}` | Moves the shape to the end or the start of the list. |
 
