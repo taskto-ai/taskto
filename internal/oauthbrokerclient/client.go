@@ -1,4 +1,3 @@
-// Package oauthbrokerclient implements the instance side of the Google OAuth handoff.
 package oauthbrokerclient
 
 import (
@@ -17,8 +16,7 @@ import (
 )
 
 var (
-	ErrPending = errors.New("broker handoff pending")
-	// ErrExpired also covers invalid and already consumed polls, as the broker does not distinguish them.
+	ErrPending             = errors.New("broker handoff pending")
 	ErrExpired             = errors.New("broker handoff invalid or expired")
 	ErrAuthorizationFailed = errors.New("broker authorization failed")
 	ErrUnavailable         = errors.New("broker unavailable")
@@ -42,7 +40,6 @@ type Tokens struct {
 	Scope        *string `json:"scope,omitempty"`
 }
 
-// New accepts only a trusted instance configuration, never browser or workspace input.
 func New(origin string, policy egress.Policy) (*Client, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {

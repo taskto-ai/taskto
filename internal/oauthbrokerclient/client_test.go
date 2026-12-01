@@ -3,6 +3,7 @@ package oauthbrokerclient
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -42,7 +43,7 @@ func TestHandoff(t *testing.T) {
 	}{{202, "", ErrPending}, {400, "secret", ErrExpired}, {200, `{"error":"authorization_failed"}`, ErrAuthorizationFailed}, {500, "secret", ErrUnavailable}, {200, strings.Repeat("x", responseLimit+1), ErrUnavailable}, {200, `{"access_token":"secret","refresh_token":"refresh","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive"}`, ErrUnavailable}} {
 		status, body = tc.status, tc.body
 		_, err = c.Result(context.Background(), poll)
-		if err != tc.want {
+		if !errors.Is(err, tc.want) {
 			t.Fatalf("status %d: %v", status, err)
 		}
 	}
@@ -53,7 +54,7 @@ func TestHandoff(t *testing.T) {
 	}
 	for _, bad := range []string{"https://evil.example/o/oauth2/v2/auth?x=1", "https://accounts.google.com.evil/o/oauth2/v2/auth?x=1", "https://accounts.google.com/o/oauth2/v2/auth?x=1#fragment"} {
 		body = `{"authorization_url":"` + bad + `","poll":"` + poll + `"}`
-		if _, err := c.Start(context.Background()); err != ErrUnavailable {
+		if _, err := c.Start(context.Background()); !errors.Is(err, ErrUnavailable) {
 			t.Fatal("accepted consent URL")
 		}
 	}
@@ -70,7 +71,7 @@ func TestOriginAndRedirect(t *testing.T) {
 		calls++
 		return &http.Response{StatusCode: 307, Header: http.Header{"Location": []string{"https://evil.example/"}}, Body: io.NopCloser(strings.NewReader("secret"))}, nil
 	})
-	if _, err := c.Start(context.Background()); err != ErrUnavailable || calls != 1 {
+	if _, err := c.Start(context.Background()); !errors.Is(err, ErrUnavailable) || calls != 1 {
 		t.Fatal("redirect followed")
 	}
 }
