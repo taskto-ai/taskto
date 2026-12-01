@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const supervisorMetadataPath = "/etc/taskto/node/supervisor.json"
 const supervisorMetadataLimit = 4096
 
 type supervisorMetadata struct {
@@ -22,10 +21,6 @@ type supervisorMetadata struct {
 	NodeUID  uint32 `json:"node_uid"`
 	NodeGID  uint32 `json:"node_gid"`
 	NodeHome string `json:"node_home"`
-}
-
-func readSupervisorMetadata() (supervisorMetadata, error) {
-	return readSupervisorMetadataAt(supervisorMetadataPath)
 }
 
 func readSupervisorMetadataAt(path string) (supervisorMetadata, error) {

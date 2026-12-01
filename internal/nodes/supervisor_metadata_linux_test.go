@@ -30,7 +30,6 @@ func TestSupervisorMetadataFileGuards(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("requires root-owned fixture and ancestors")
 	}
-	// /tmp is writable, so create the fixture below root instead.
 	dir, err := os.MkdirTemp("/", "taskto-metadata-test-")
 	if err != nil {
 		t.Fatal(err)
