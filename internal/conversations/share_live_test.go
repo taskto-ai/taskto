@@ -3,7 +3,6 @@ package conversations
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -201,12 +200,49 @@ func TestAParticipantMaySendThirtyMessagesInTenMinutes(t *testing.T) {
 
 func (l liveEnv) another() *client { return l.invite(l.owner, l.ws, "second@example.com") }
 
-func TestAFailedPostIsNotCountedAgainstTheParticipant(t *testing.T) {
+func TestPrivateAttachmentOnAnOlderPagePreventsSharing(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	reader := l.invite(owner, l.ws, "reader@example.com")
+	c := owner.create(l.ws, nil)
+	agentID := c.agentIDForTest(t, l.env)
+	entries := []json.RawMessage{json.RawMessage(`{"id":1,"kind":"taskto.input","data":{"attached":[{"conversation":42}]}}`)}
+	for id := 2; id < exportPage+3; id++ {
+		entries = append(entries, json.RawMessage(fmt.Sprintf(`{"id":%d,"kind":"user"}`, id)))
+	}
+	l.rt.mu.Lock()
+	l.rt.rawEntries = map[int64][]json.RawMessage{agentID: entries}
+	l.rt.mu.Unlock()
+
+	member := path(l.ws, fmt.Sprintf("/%d/members/%d", c.ID, reader.id))
+	for _, role := range []string{"viewer", "participant"} {
+		owner.expectCode(http.StatusConflict, "conversation_private_attachments", http.MethodPut, member, map[string]any{"role": role})
+	}
+}
+
+func TestFirstParticipantWaitsForPrivateWorkToFinish(t *testing.T) {
+	l := newLiveEnv(t)
+	l.grant(l.poster, "viewer")
+	l.say(l.owner, "private turn")
+	agentID := l.conv.agentIDForTest(t, l.env)
+	l.rt.mu.Lock()
+	l.rt.busy = map[int64]bool{agentID: true}
+	l.rt.mu.Unlock()
+
+	l.owner.expectCode(http.StatusConflict, "conversation_busy", http.MethodPut, l.one(fmt.Sprintf("/members/%d", l.poster.id)), map[string]any{
+		"role": "participant",
+	})
+	l.rt.mu.Lock()
+	l.rt.busy[agentID] = false
+	l.rt.mu.Unlock()
+	l.grant(l.poster, "participant")
+}
+
+func TestADefinitelyRefusedPostIsNotCountedAgainstTheParticipant(t *testing.T) {
 	l := newLiveEnv(t)
 	clock := &postClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	l.svc.postLimiter = ratelimit.New(maxParticipantPosts, participantPostWindow, clock.Now)
 	l.rt.mu.Lock()
-	l.rt.submitErr = errors.New("the agent runtime failed")
+	l.rt.submitErr = &agentrt.StatusError{Code: http.StatusConflict, Message: "the runtime refused the post"}
 	l.rt.mu.Unlock()
 
 	for i := 0; i < 5; i++ {

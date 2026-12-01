@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
@@ -386,24 +387,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, workspace := caller(r)
-	accepted := true
-	if c.Role == RoleParticipant {
-		if _, ok := agentMention(req.Content); ok {
-			writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can switch its model")
-			return
-		}
-		key := fmt.Sprintf("%d:%d", c.ID, user)
-		if ok, wait := s.postLimiter.Take(key); !ok {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-			writeError(w, http.StatusTooManyRequests, apierr.CodeConversationRateLimited, "too many messages in this conversation: try again later")
-			return
-		}
-		accepted = false
-		defer func() {
-			if !accepted {
-				s.postLimiter.Give(key)
-			}
-		}()
+	if _, ok := agentMention(req.Content); ok && c.Role == RoleParticipant {
+		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can switch its model")
+		return
 	}
 	var switchTo *agentrt.ModelRef
 	var reply SendReply
@@ -419,8 +405,35 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.stillPostable(w, r) {
+	if c.Role == RoleOwner {
+		if err := s.settleTools(r.Context(), rt, c); err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
+	}
+	releaseSharing, ok := s.useSharing(w, r, c.ID)
+	if !ok {
 		return
+	}
+	defer releaseSharing()
+	if c, ok = s.postable(w, r); !ok {
+		return
+	}
+	var reservation ratelimit.Reservation
+	maybeSent := false
+	if c.Role == RoleParticipant {
+		var ok bool
+		var wait time.Duration
+		if reservation, ok, wait = s.postLimiter.Reserve(fmt.Sprintf("%d:%d:%d", c.ID, c.agentID, user)); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+			writeError(w, http.StatusTooManyRequests, apierr.CodeConversationRateLimited, "too many messages in this conversation: try again later")
+			return
+		}
+		defer func() {
+			if !maybeSent {
+				reservation.Give()
+			}
+		}()
 	}
 	others, err := s.hasOtherPeople(r.Context(), c.ID)
 	if err != nil {
@@ -430,9 +443,6 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
-		return
-	}
-	if !s.stillPostable(w, r) {
 		return
 	}
 	reply.Skipped = skipped
@@ -452,6 +462,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	state, err := rt.Model(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
+		return
+	}
+	if !s.stillPostable(w, r) {
 		return
 	}
 	before, model, revision := state.ModelRef, state.ModelRef, state.Revision
@@ -487,8 +500,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
 		}
 	}
+	maybeSent = true
 	sub, err := rt.Submit(ctx, c.agentID, in)
 	if err != nil {
+		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
 		if switchTo != nil {
 			backCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), s.putBackLimit)
@@ -503,7 +518,6 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
 		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
 	}
-	accepted = true
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)
 	reply.SubmissionID = sub
 	writeJSON(w, http.StatusAccepted, reply)
@@ -593,6 +607,10 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	rt, ok := s.runtime(w, r)
 	if !ok {
+		return
+	}
+	if err := s.settleTools(r.Context(), rt, c); err != nil {
+		conversationError(w, r, c, err)
 		return
 	}
 	if err := s.ensureUsageMark(r.Context(), rt, c.ID, c.agentID); err != nil {
@@ -691,6 +709,14 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	releaseSharing, ok := s.useSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer releaseSharing()
+	if c, ok = s.postableInPath(w, r); !ok {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), abortTimeout)
 	defer cancel()
 	if err := rt.Abort(ctx, c.agentID); err != nil {
@@ -782,6 +808,10 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	}
 	rt, ok := s.runtime(w, r)
 	if !ok {
+		return
+	}
+	if err := s.settleTools(r.Context(), rt, c); err != nil {
+		conversationError(w, r, c, err)
 		return
 	}
 	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)

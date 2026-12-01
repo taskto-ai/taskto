@@ -30,6 +30,8 @@ type Runtime interface {
 	Model(ctx context.Context, conversation int64) (agentrt.ModelState, error)
 	SetModel(ctx context.Context, conversation, revision int64, model agentrt.ModelRef) (int64, error)
 	Abort(ctx context.Context, conversation int64) error
+	Busy(ctx context.Context, conversation int64) (bool, error)
+	ClearSkills(ctx context.Context, conversation int64) error
 	Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error)
 	Watch(ctx context.Context, conversation int64) (Watch, error)
 }
@@ -90,16 +92,21 @@ type Service struct {
 	sched *schedule.Service
 
 	postLimiter *ratelimit.Limiter
+	gate        *Gate
 
 	heartbeatTicks func() (<-chan time.Time, func())
 }
+
+func (s *Service) SetGate(g *Gate) { s.gate = g }
+
+func (s *Service) Gate() *Gate { return s.gate }
 
 func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, originGuards: map[string]*originGuard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
-		maxStreams: 16, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now),
+		maxStreams: 16, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
 	}
 }
 

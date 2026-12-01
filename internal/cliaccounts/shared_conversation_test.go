@@ -26,6 +26,10 @@ func (e *turnEnv) removeParticipants(conv int64) {
 	if _, err := e.db.Exec(`DELETE FROM conversation_members WHERE conversation_id = ?`, conv); err != nil {
 		e.t.Fatal(err)
 	}
+	// Model the conversation service confirming no shared turns remain.
+	if _, err := e.db.Exec(`UPDATE conversations SET tools_held = 0 WHERE id = ?`, conv); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func TestACLITurnIsRefusedInAConversationOthersPostIn(t *testing.T) {

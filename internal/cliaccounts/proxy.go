@@ -174,6 +174,14 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 		proxyError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
+	holdCtx, stopWaiting := context.WithTimeout(r.Context(), holdWait)
+	release, err := s.gate.Use(holdCtx, c.Conversation)
+	stopWaiting()
+	if err != nil {
+		proxyError(w, http.StatusServiceUnavailable, "the conversation is changing who can use it: try again shortly")
+		return
+	}
+	defer release()
 	a, refusal, err := s.proxyAccount(r.Context(), c)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "cli proxy: checking a token", "err", err)

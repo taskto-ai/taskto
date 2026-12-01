@@ -37,7 +37,7 @@ func PrincipalOf(ctx context.Context, q Querier, id int64) (Principal, error) {
 	p := Principal{Conversation: id}
 	var shared bool
 	err := q.QueryRowContext(ctx, `SELECT c.agent_id, c.workspace_id, c.owner_id,
-			EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.role = 'participant')
+			c.tools_held = 1 OR EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.role = 'participant')
 		FROM conversations c
 		WHERE c.id = ? AND c.archived_at IS NULL
 		AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id

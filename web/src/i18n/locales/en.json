@@ -1294,6 +1294,7 @@
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
     "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",
+    "conversation_private_attachments": "This conversation contains attached private transcripts and cannot be shared.",
     "conversation_shared_cli": "A Claude Code, Codex or Grok conversation can't be shared for others to post in: its turns run with the owner's own login. Choose another model first.",
     "conversation_shared_tools": "Tools are off in a conversation that others can post in.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",

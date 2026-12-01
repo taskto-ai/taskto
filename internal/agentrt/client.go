@@ -263,6 +263,18 @@ func (c *Client) Abort(ctx context.Context, conversation int64) error {
 	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/abort", nil, nil)
 }
 
+func (c *Client) Busy(ctx context.Context, conversation int64) (bool, error) {
+	var out struct {
+		Busy bool `json:"busy"`
+	}
+	err := c.do(ctx, http.MethodGet, "/conversations/"+itoa(conversation)+"/busy", nil, &out)
+	return out.Busy, err
+}
+
+func (c *Client) ClearSkills(ctx context.Context, conversation int64) error {
+	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/clear-skills", nil, nil)
+}
+
 func (c *Client) Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error) {
 	q := url.Values{"limit": {strconv.Itoa(limit)}}
 	if before > 0 {

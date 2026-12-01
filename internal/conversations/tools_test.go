@@ -107,6 +107,7 @@ func TestPrincipalOfRefusesWhileAParticipantExists(t *testing.T) {
 		t.Fatalf("with a participant: PrincipalOf = %v, want ErrShared, which is also ErrInactive", err)
 	}
 	l.grant(l.poster, "viewer")
+	l.say(l.owner, "resume after downgrade")
 	if err := principalErr(ctx, l); err != nil {
 		t.Fatalf("with viewers only: %v, want tools on: a reader changes nothing", err)
 	}
@@ -115,6 +116,10 @@ func TestPrincipalOfRefusesWhileAParticipantExists(t *testing.T) {
 		t.Fatalf("a viewer made a participant: %v", err)
 	}
 	l.owner.expect(http.StatusNoContent, http.MethodDelete, member(l.reader), nil)
+	if err := principalErr(ctx, l); !errors.Is(err, ErrShared) {
+		t.Fatalf("before the runtime confirms idleness: %v, want ErrShared", err)
+	}
+	l.say(l.owner, "resume after removal")
 	if err := principalErr(ctx, l); err != nil {
 		t.Fatalf("after the last participant was removed: %v", err)
 	}
