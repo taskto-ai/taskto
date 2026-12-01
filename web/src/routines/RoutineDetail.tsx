@@ -1,12 +1,17 @@
-import { useState } from 'react'
-import { api, type Routine, ws } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { api, errorText, type Routine, type RoutineRuns, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
-import { useFormat, useT } from '../i18n'
+import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { useMounted } from '../mounted'
+import { routePath, useNavigate } from '../router'
+import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
+import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom } from './fields'
 import { RoutineForm } from './RoutineForm'
@@ -22,7 +27,64 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const t = useT()
   const f = useFormat()
   const routine = useLoad(() => api<Routine>(`${ws(workspace)}/routines/${id}`), [workspace, id])
+  const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const mounted = useMounted()
+  const go = useNavigate()
+  const [dialog, confirm] = useConfirm()
+  const path = `${ws(workspace)}/routines/${id}`
+  const runs = useLoad(() => api<RoutineRuns>(`${path}/runs`), [path])
+  const hasOpenRuns = runs.data?.runs.some((run) => run.state === 'starting' || run.state === 'running')
+  useEffect(() => {
+    if (!hasOpenRuns || runs.loading || runs.error) return
+    const mine = sameLogin()
+    const timer = setInterval(() => {
+      if (mine() && document.visibilityState === 'visible') runs.reload()
+    }, 3_000)
+    return () => clearInterval(timer)
+  }, [hasOpenRuns, runs.loading, runs.error, runs.reload])
+
+  const act = async (kind: 'pause' | 'resume' | 'run' | 'delete') => {
+    if (pending.current || !routine.data) return
+    pending.current = true
+    const mine = sameLogin()
+    if (kind === 'delete') {
+      const yes = await confirm({
+        title: t('routines.deleteConfirm'),
+        body: t('routines.deleteHelp'),
+        confirmLabel: t('routines.delete'),
+        tone: 'danger',
+      })
+      if (!yes || !mine() || !mounted.current) {
+        pending.current = false
+        return
+      }
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      if (kind === 'delete') await api(path, { method: 'DELETE' })
+      else if (kind === 'run') await api(`${path}/run`, { method: 'POST', body: {} })
+      else await api(path, { method: 'PATCH', body: { paused: kind === 'pause' } })
+      if (!mine() || !mounted.current) return
+      if (kind === 'delete') {
+        onChanged()
+        go(backHref)
+        return
+      }
+      routine.reload()
+      runs.reload()
+      onChanged()
+    } catch (e) {
+      if (mine() && mounted.current) setError(errorText(e))
+    } finally {
+      pending.current = false
+      if (mine() && mounted.current) setBusy(false)
+    }
+  }
 
   if (!routine.data) {
     return (
@@ -37,6 +99,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
 
   return (
     <section className="ui-routine-detail" aria-labelledby={`routine-${id}-title`}>
+      {dialog}
       <BackLink href={backHref} />
       <header className="ui-routine-head">
         <Heading level={2} size="title" id={`routine-${id}-title`}>
@@ -45,6 +108,46 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
       </header>
       <p className="ui-routine-when">{scheduleWhen(r.calendar, f)}</p>
+      <div className="ui-routine-form-actions">
+        <Button disabled={busy} onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}>
+          {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
+        </Button>
+        <Button disabled={busy} onClick={() => void act('run')}>
+          {t('routines.runNow')}
+        </Button>
+        <Button variant="danger" disabled={busy || dirty} onClick={() => void act('delete')}>
+          {t('routines.delete')}
+        </Button>
+      </div>
+      {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      <Heading level={3} size="section">
+        {t('routines.runs.title')}
+      </Heading>
+      {runs.error && <Retry message={runs.error} onRetry={runs.reload} />}
+      {!runs.data && !runs.error && <Skeleton width="60%" />}
+      {runs.data?.runs.length === 0 && <p>{t('routines.runs.empty')}</p>}
+      {runs.data && runs.data.runs.length > 0 && (
+        <Rows label={t('routines.runs.title')}>
+          {runs.data.runs.map((run) => (
+            <Row
+              key={run.id}
+              title={f.dateTime(run.started_at)}
+              href={
+                run.conversation_id
+                  ? routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })
+                  : undefined
+              }
+              detail={run.note || undefined}
+              status={
+                <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
+                  {t(`routines.runs.state.${run.state}` as Key)}
+                </Badge>
+              }
+            />
+          ))}
+        </Rows>
+      )}
       {routine.error && <Retry message={routine.error} onRetry={routine.reload} />}
       <Heading level={3} size="section">
         {t('routines.settings')}
@@ -52,6 +155,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       {saved && <Notice tone="success">{t('routines.saved')}</Notice>}
       <RoutineForm
         workspace={workspace}
+        onDirtyChange={setDirty}
         routineId={id}
         initial={fieldsFrom(r)}
         submitLabel={t('routines.form.save')}

@@ -3482,7 +3482,10 @@
         "running": "Rodando",
         "done": "Concluída",
         "failed": "Falhou"
-      }
+      },
+      "title": "Histórico de execuções",
+      "empty": "Nenhuma execução ainda.",
+      "conversation": "Abrir conversa"
     },
     "form": {
       "name": "Nome",
@@ -3520,8 +3523,16 @@
       "on": "Ativa.",
       "onNext": "Ativa. Próxima execução {when}.",
       "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
-      "gone": "Esta rotina não está mais disponível."
-    }
+      "gone": "Esta rotina não está mais disponível.",
+      "edit": "Editar"
+    },
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "runNow": "Executar agora",
+    "delete": "Excluir",
+    "deleteConfirm": "Excluir rotina?",
+    "deleteHelp": "Isso exclui a rotina e seu histórico de execuções. Uma execução já iniciada continua na conversa.",
+    "saveBeforeDelete": "Salve ou descarte suas alterações antes de excluir."
   },
   "conversations": {
     "archived": "Arquivadas",
