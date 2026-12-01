@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
 )
 
@@ -34,6 +35,7 @@ const Output = "../../web/src/api.gen.ts"
 
 func Roots() []Root {
 	return []Root{
+		root[speech.Status]("SpeechStatus"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
 		root[auth.Member]("Member"),

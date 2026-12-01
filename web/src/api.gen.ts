@@ -1244,6 +1244,46 @@ export type SpaceIntegration = {
   status: string
 }
 
+export type SpeechAPIReply = {
+  base_url: string
+  model: string
+  voice: string
+  api_key: string
+}
+
+export type SpeechCredit = {
+  name: string
+  by: string
+  url: string
+  licence: string
+  licence_url: string
+  note?: string
+}
+
+export type SpeechLocalState = {
+  state: string
+  progress?: number
+  error?: string
+  error_code?: string
+  error_params?: Record<string, string | number>
+}
+
+export type SpeechSettingsReply = {
+  engine: string
+  api: SpeechAPIReply
+  updated_at?: string
+}
+
+export type SpeechStatus = {
+  engine: string
+  reason?: string
+  reason_code?: string
+  reason_params?: Record<string, string | number>
+  local?: SpeechLocalState
+  credits?: SpeechCredit[]
+  settings: SpeechSettingsReply
+}
+
 export type SubmissionReply = {
   submission_id: number
   model: ConversationsModelRef

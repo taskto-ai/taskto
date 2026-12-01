@@ -254,6 +254,8 @@ capability publishes. It can also read an app's effects, releases and roles to d
 them. The agent still builds apps of its own with `create_app` and `update_app`, and the bundled
 templates' definitions are good examples to ask it for.
 
+Apps from a signed gallery can also be installed as independent drafts; see [gallery installation](gallery.md#installing-and-adapting-an-app).
+
 ### Team tasks
 
 A shared Kanban tracks tasks by status, with an owner name, due date, priority and notes. Members can work on every task. The board and Home widget show open tasks and those due today; today means the current UTC day. For dedicated team boards with assigned members, see [Boards](architecture.md).

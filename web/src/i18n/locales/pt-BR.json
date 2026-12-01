@@ -13,6 +13,13 @@
     "deviceNotCleared": "Você saiu, mas não foi possível limpar todas as cópias da sua conta neste dispositivo. Ele vai tentar de novo na próxima vez que o app abrir."
   },
   "apps": {
+    "gallery": {
+      "title": "Galeria de aplicativos",
+      "origin": "Origem: {origin}",
+      "adapt": "Adapte este aplicativo ao seu negócio com o agente antes de publicar.",
+      "adaptAction": "Adaptar ao meu negócio",
+      "adaptPrompt": "Este aplicativo foi instalado da galeria. Faça algumas perguntas curtas sobre meu negócio e adapte o rascunho: renomeie campos e opções com as palavras que usamos, remova o que não precisamos, acrescente o que falta e mantenha-o válido. Não publique."
+    },
     "intro": "Apps pessoais são telas que o agente cria para você: peça uma em uma conversa, como “um controle de despesas no meu espaço privado”. Os apps de um espaço compartilhado são de todos os membros: mova um app para lá para compartilhá-lo.",
     "noSpaces": "Você não tem espaços neste espaço de trabalho.",
     "rows_one": "{count} linha",
@@ -1675,7 +1682,8 @@
       "about": "Sobre",
       "notifications": "Notificações",
       "integrationApprovals": "Aprovações de integrações",
-      "integrationEvents": "Eventos das integrações"
+      "integrationEvents": "Eventos das integrações",
+      "voice": "Voz"
     },
     "general": {
       "language": "Idioma padrão",
@@ -2961,6 +2969,18 @@
         "hash": "Aprova exatamente este contrato: {hash}",
         "revokeBody": "O app deixa de mostrar esses valores na hora. Ele não pode ser publicado, nem revertido para uma versão, com este contrato até ser aprovado de novo."
       }
+    },
+    "voice": {
+      "intro": "Escolha como as respostas são lidas em voz alta neste espaço de trabalho.",
+      "enabled": "As respostas faladas estão ativadas.",
+      "off": "As respostas faladas estão indisponíveis.",
+      "settings": "Configurações de voz",
+      "engine": "Mecanismo",
+      "offOption": "Desligado",
+      "localOption": "Voz local no servidor",
+      "apiOption": "API hospedada",
+      "hostedNote": "As respostas são enviadas ao provedor configurado.",
+      "voice": "Voz"
     }
   },
   "pwa": {
@@ -3585,6 +3605,11 @@
       "dictate": "Ditar",
       "transcribing": "Transformando a fala em texto…",
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
+    },
+    "voice": {
+      "play": "Ouvir resposta",
+      "stop": "Parar reprodução",
+      "failed": "Não foi possível reproduzir o áudio. Tente novamente."
     }
   },
   "browser": {

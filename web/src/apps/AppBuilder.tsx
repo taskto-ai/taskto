@@ -107,6 +107,8 @@ function BuilderStart({
   const [where, setWhere] = useState<Where>('private')
   const [shared, setShared] = useState('')
   const [busy, setBusy] = useState(false)
+  const adaptKey = editing ? draftKey('gallery-adapt', workspace, editing.space, editing.app) : ''
+  const [adapted, setAdapted] = useState(() => !!adaptKey && readDraft(adaptKey) === '1')
   const [error, setError] = useState<string | null>(null)
 
   const { mine, shared: sharedSpaces } = writableSpaces(spaces.data)
@@ -118,9 +120,9 @@ function BuilderStart({
   const mayEdit = !editing || (target.data?.access.design && chosen?.access === 'write')
   const mounted = useMounted()
 
-  const start = async (e: FormEvent) => {
+  const start = async (e: FormEvent, prepared?: string) => {
     e.preventDefault()
-    const content = description.trim()
+    const content = (prepared ?? description).trim()
     if (!content || !chosen || busy) return
     setBusy(true)
     setError(null)
@@ -155,6 +157,10 @@ function BuilderStart({
           },
         }),
       )
+      if (prepared && adaptKey) {
+        writeDraft(adaptKey, '1')
+        setAdapted(true)
+      }
       if (!conversation) {
         const title = (app?.name ?? content).replace(/\s+/g, ' ').slice(0, 60)
         s.check(
@@ -192,7 +198,20 @@ function BuilderStart({
           {appError(new ApiError(403, '', { code: 'app_forbidden', params: { capability: 'design' } }))}
         </Notice>
       )}
-      <form className="apps-form" onSubmit={start}>
+      {editing &&
+        target.data?.origin?.startsWith('gallery:') &&
+        !target.data.live &&
+        !target.data.archived_at &&
+        !adapted &&
+        mayEdit && (
+          <Notice>
+            <p>{t('apps.gallery.adapt')}</p>
+            <Button disabled={busy} onClick={(e) => void start(e, t('apps.gallery.adaptPrompt'))}>
+              {t('apps.gallery.adaptAction')}
+            </Button>
+          </Notice>
+        )}
+      <form className="apps-form" onSubmit={(e) => void start(e)}>
         <Field label={t(editing ? 'apps.builder.whatChange' : 'apps.builder.what')}>
           <Textarea
             rows={5}

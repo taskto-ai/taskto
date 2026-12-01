@@ -13,6 +13,13 @@
     "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
   },
   "apps": {
+    "gallery": {
+      "title": "App gallery",
+      "origin": "Origin: {origin}",
+      "adapt": "Adapt this app to your business with the agent before publishing.",
+      "adaptAction": "Adapt to my business",
+      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish."
+    },
     "intro": "Personal apps are screens the agent builds for you: ask it in a conversation for one, such as “an expense tracker in my private space”. A shared space’s apps are its members’: move an app to one to share it.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} row",
@@ -1664,7 +1671,8 @@
       "about": "About",
       "notifications": "Notifications",
       "integrationApprovals": "Integration approvals",
-      "integrationEvents": "Integration events"
+      "integrationEvents": "Integration events",
+      "voice": "Voice"
     },
     "general": {
       "language": "Default language",
@@ -2939,6 +2947,18 @@
         "hash": "Approves exactly this contract: {hash}",
         "revokeBody": "The app stops showing these values at once. It can’t be published, or rolled back to, with this contract until it is approved again."
       }
+    },
+    "voice": {
+      "intro": "Choose how replies are read aloud in this workspace.",
+      "enabled": "Spoken replies are enabled.",
+      "off": "Spoken replies are unavailable.",
+      "settings": "Voice settings",
+      "engine": "Engine",
+      "offOption": "Off",
+      "localOption": "Local voice on the server",
+      "apiOption": "Hosted API",
+      "hostedNote": "Replies are sent to the configured provider.",
+      "voice": "Voice"
     }
   },
   "pwa": {
@@ -3558,6 +3578,11 @@
       "dictate": "Dictate",
       "transcribing": "Turning speech into text…",
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
+    },
+    "voice": {
+      "play": "Play reply",
+      "stop": "Stop playback",
+      "failed": "Could not play the audio. Try again."
     }
   },
   "browser": {
