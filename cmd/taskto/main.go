@@ -431,7 +431,14 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Quota:            quotas,
 		HostMetrics:      hostSampler,
 		Mail:             mailer,
-		WhiteboardsReady: func(svc *whiteboard.Service) { whiteboards = svc },
+		WhiteboardsReady: func(svc *whiteboard.Service) {
+			whiteboards = svc
+			maintaining.Add(1)
+			go func() {
+				defer maintaining.Done()
+				svc.Recover(maintainCtx)
+			}()
+		},
 		AppsReady: func(svc *apps.Service) {
 			deletions.SetApps(svc)
 			maintaining.Add(1)

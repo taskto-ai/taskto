@@ -65,6 +65,9 @@ harmless: the later position stays.
   still wins: a document that is not the save's own clears the note and resets the board as below.
 - **A board that comes back with batches still in its log** schedules their save at once, without
   waiting for a new edit.
+- **At start**, every board that still has a log is found and saved without waiting to be opened:
+  a crash could have left them, and the log's batches were acknowledged. A board of an archived
+  space is left alone, its log waiting.
 - **Access.** Every read checks read access to the space; a batch checks write access in the
   transaction that logs it, so a downgrade that commits first refuses it and one that commits
   after it doesn't undo it. A stream's access check is the space check plus the board still
