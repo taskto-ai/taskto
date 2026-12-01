@@ -174,6 +174,14 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 		proxyError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
+	holdCtx, stopWaiting := context.WithTimeout(r.Context(), holdWait)
+	release, err := s.gate.Use(holdCtx, c.Conversation)
+	stopWaiting()
+	if err != nil {
+		proxyError(w, http.StatusServiceUnavailable, "the conversation is changing who can use it: try again shortly")
+		return
+	}
+	defer release()
 	a, refusal, err := s.proxyAccount(r.Context(), c)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "cli proxy: checking a token", "err", err)
@@ -239,7 +247,7 @@ func (s *Service) proxyAccount(ctx context.Context, c proxyClaims) (sharedRow, s
 	}
 	p, err := conversations.PrincipalOf(ctx, s.db, c.Conversation)
 	if errors.Is(err, conversations.ErrInactive) || (err == nil && (p.User != c.User || p.Workspace != c.Workspace)) {
-		return sharedRow{}, "this conversation can't use the workspace's accounts: it is archived, or its owner left the workspace or was disabled", nil
+		return sharedRow{}, "this conversation can't use the workspace's accounts: it is archived, others can post in it, or its owner left the workspace or was disabled", nil
 	}
 	if err != nil {
 		return sharedRow{}, "", err

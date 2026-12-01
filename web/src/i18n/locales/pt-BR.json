@@ -1316,6 +1316,10 @@
     "conversation_member_not_found": "Esta conversa não está compartilhada com essa pessoa.",
     "conversation_busy": "Esta conversa está trabalhando: tente de novo quando ela terminar.",
     "conversation_queued": "Há mensagens esperando nesta conversa: envie a próxima mensagem e elas serão respondidas primeiro, cada uma com a sua resposta, e depois a sua.",
+    "conversation_rate_limited": "Você está enviando mensagens para esta conversa rápido demais. Tente de novo em alguns minutos.",
+    "conversation_private_attachments": "Esta conversa contém transcrições privadas anexadas e não pode ser compartilhada.",
+    "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: seus turnos usam o login do próprio dono. Escolha outro modelo antes.",
+    "conversation_shared_tools": "As ferramentas ficam desligadas numa conversa em que outras pessoas podem escrever.",
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
     "model_unavailable": "Esse modelo não pode ser usado agora: conecte a conta dele ou escolha outro.",
     "agent_off": "O agente está desligado neste servidor.",
@@ -3329,14 +3333,14 @@
     "new": "Nova rotina",
     "newTitle": "Nova rotina",
     "none": "Nenhuma rotina ainda",
-    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros. Por enquanto elas só ficam salvas aqui: rodá-las vem depois.",
+    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros.",
     "pick": "Escolha uma rotina ou crie uma nova.",
     "paused": "Pausada",
     "next": "Próxima no horário: {when}",
     "last": "Última execução {when}",
     "neverRan": "Ainda não rodou",
     "retry": "Tentar de novo",
-    "notRunning": "As rotinas ficam salvas, mas ainda não rodam. Nada é iniciado e nenhuma notificação é enviada.",
+    "scheduleStatus": "As rotinas ativas rodam conforme a programação. As notificações de rotinas ainda não são enviadas.",
     "leave": {
       "title": "Descartar suas alterações nesta rotina?",
       "body": "O que você mudou aqui não foi salvo. Continue editando para voltar a isso ou descarte.",
@@ -3351,9 +3355,9 @@
       "agent": "Quando o agente disser"
     },
     "notifyHelp": {
-      "always": "Quando as rotinas rodarem, você receberá uma notificação após cada execução.",
-      "on_error": "Quando as rotinas rodarem, você receberá uma notificação só quando uma execução falhar.",
-      "agent": "Quando as rotinas rodarem, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
+      "always": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação após cada execução.",
+      "on_error": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação só quando uma execução falhar.",
+      "agent": "Quando as notificações de rotinas estiverem disponíveis, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
     },
     "notifyShort": {
       "always": "Notificação: após cada execução",

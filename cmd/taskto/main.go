@@ -282,10 +282,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	skillStore := skills.New(sqlDB, spaces)
 	routineSvc := routines.New(sqlDB)
+	sharingGate := conversations.NewGate()
+	cliAccounts.SetGate(sharingGate)
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc, Gate: sharingGate,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 
@@ -316,6 +318,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	convs.SetGate(sharingGate)
 	appSvc.SetAgentTurns(appTurns{conversations: convs})
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))
 	convs.SetPublicURL(cfg.PublicURL)

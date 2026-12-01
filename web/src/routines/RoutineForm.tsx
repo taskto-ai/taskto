@@ -203,7 +203,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         options={NOTIFY_MODES.map((m) => ({ value: m, label: t(`routines.notify.${m}` as Key) }))}
       />
       <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
-      <p className="ui-routine-help">{t('routines.notRunning')}</p>
+      <p className="ui-routine-help">{t('routines.scheduleStatus')}</p>
       {error && (
         <div ref={refusal}>
           <Notice tone="danger">{error}</Notice>

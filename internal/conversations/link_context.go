@@ -93,10 +93,17 @@ func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (at
 }
 
 func (s *Service) attach(ctx context.Context, workspace, user, current int64, content string) ([]attachedConversation, []LinkSkip) {
+	ids := s.linkedIn(content, workspace, current)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if s.othersCanRead(ctx, current) {
+		return nil, unavailableAll(ids)
+	}
 	var attached []attachedConversation
 	var skipped []LinkSkip
 	budget := maxLinkedTotalBytes
-	for _, id := range s.linkedIn(content, workspace, current) {
+	for _, id := range ids {
 		a, ok := s.readLinked(ctx, workspace, user, id)
 		if !ok {
 			skipped = append(skipped, LinkSkip{Conversation: id, Reason: skipUnavailable})
@@ -110,7 +117,23 @@ func (s *Service) attach(ctx context.Context, workspace, user, current int64, co
 		budget -= len(a.text)
 		attached = append(attached, a)
 	}
+	if len(attached) > 0 && s.othersCanRead(ctx, current) {
+		return nil, unavailableAll(ids)
+	}
 	return attached, skipped
+}
+
+func (s *Service) othersCanRead(ctx context.Context, current int64) bool {
+	others, err := s.hasOtherPeople(ctx, current)
+	return err != nil || others
+}
+
+func unavailableAll(ids []int64) []LinkSkip {
+	skipped := make([]LinkSkip, 0, len(ids))
+	for _, id := range ids {
+		skipped = append(skipped, LinkSkip{Conversation: id, Reason: skipUnavailable})
+	}
+	return skipped
 }
 
 func withContext(typed string, attached []attachedConversation) string {

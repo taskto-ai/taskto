@@ -70,6 +70,11 @@ type fakeRuntime struct {
 	noModel        map[int64]bool
 	deadlines      []time.Time
 
+	busy     map[int64]bool
+	busyErr  error
+	cleared  []int64
+	clearErr error
+
 	keyed       map[string]int64
 	attempts    map[string]int64
 	lostAnswer  bool
@@ -379,6 +384,19 @@ func (f *fakeRuntime) Abort(ctx context.Context, conv int64) error {
 	}
 	f.aborts[conv]++
 	return nil
+}
+
+func (f *fakeRuntime) Busy(_ context.Context, conv int64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.busy[conv], f.busyErr
+}
+
+func (f *fakeRuntime) ClearSkills(_ context.Context, conv int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleared = append(f.cleared, conv)
+	return f.clearErr
 }
 
 func (f *fakeRuntime) Entries(_ context.Context, conv, before int64, limit int) (json.RawMessage, error) {

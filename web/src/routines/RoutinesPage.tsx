@@ -59,7 +59,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
             {t('routines.new')}
           </ButtonLink>
         </div>
-        <p className="ui-routine-help">{t('routines.notRunning')}</p>
+        <p className="ui-routine-help">{t('routines.scheduleStatus')}</p>
         {list.error && <Retry message={list.error} onRetry={list.reload} />}
         {list.data === undefined && !list.error && (
           <div className="ui-routines-loading" aria-busy="true">

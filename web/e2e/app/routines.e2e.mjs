@@ -35,7 +35,7 @@ async function radiosAreTouchTargets(page, what) {
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
 }
 
-const savedOnly = /Routines are saved, but they don’t run yet\. Nothing is started and no notifications are sent\./
+const scheduleStatus = /Active routines run on their schedule\. Routine notifications aren’t sent yet\./
 
 const closeTabCancelled = (page) =>
   page.evaluate(() => {
@@ -92,7 +92,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('heading', { name: 'New routine', level: 2 }).waitFor()
       await paneFits(page, 'the new routine form')
       await noSideScroll(page, 'the new routine form')
-      await page.locator('.ui-routine-form').getByText(savedOnly).waitFor()
+      await page.locator('.ui-routine-form').getByText(scheduleStatus).waitFor()
       if (phone) await radiosAreTouchTargets(page, 'the new routine form')
 
       const name = page.getByLabel('Name')
@@ -144,7 +144,7 @@ for (const [label, viewport, contextOptions] of [
         .getByText(/at 8:00 AM/)
         .waitFor()
 
-      await page.locator('.ui-routine-form').getByText(savedOnly).waitFor()
+      await page.locator('.ui-routine-form').getByText(scheduleStatus).waitFor()
       assert.equal(await closeTabCancelled(page), false, 'a form with nothing changed holds the tab')
       await page.getByLabel('Name').fill('Weekly digest')
       assert.equal(await closeTabCancelled(page), true, 'a changed form lets the tab close')
@@ -248,7 +248,7 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText(/As rotinas ficam salvas, mas ainda não rodam/)
+        .getByText(/As rotinas ativas rodam conforme a programação/)
         .waitFor()
 
       await page.goto('/w/1/conversations/routines%3Anew')

@@ -23,17 +23,36 @@ type Principal struct {
 
 var ErrInactive = errors.New("this conversation can't use tools: it is archived, or its owner left the workspace or was disabled")
 
+type sharedError struct{}
+
+func (sharedError) Error() string {
+	return "tools are off in a conversation that others can post in: it runs without the owner's tools, browser and CLI accounts"
+}
+
+func (sharedError) Is(target error) bool { return target == ErrInactive }
+
+var ErrShared error = sharedError{}
+
 func PrincipalOf(ctx context.Context, q Querier, id int64) (Principal, error) {
 	p := Principal{Conversation: id}
-	err := q.QueryRowContext(ctx, `SELECT c.agent_id, c.workspace_id, c.owner_id FROM conversations c
+	var shared bool
+	err := q.QueryRowContext(ctx, `SELECT c.agent_id, c.workspace_id, c.owner_id,
+			c.tools_held = 1 OR EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.role = 'participant')
+		FROM conversations c
 		WHERE c.id = ? AND c.archived_at IS NULL
 		AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
 		            WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id AND u.disabled_at IS NULL)`,
-		id).Scan(&p.AgentConversation, &p.Workspace, &p.User)
+		id).Scan(&p.AgentConversation, &p.Workspace, &p.User, &shared)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Principal{}, ErrInactive
 	}
-	return p, err
+	if err != nil {
+		return Principal{}, err
+	}
+	if shared {
+		return Principal{}, ErrShared
+	}
+	return p, nil
 }
 
 func Owns(ctx context.Context, q Querier, workspace, user, id int64) (bool, error) {

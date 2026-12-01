@@ -82,3 +82,20 @@ func TestLimiterSweepCostIsBounded(t *testing.T) {
 		t.Fatalf("%d keys after the windows ended, want 1", n)
 	}
 }
+
+func TestARefundDoesNotTouchAReplacementWindow(t *testing.T) {
+	now := time.Unix(0, 0)
+	limiter := New(1, time.Minute, func() time.Time { return now })
+	old, allowed, _ := limiter.Reserve("key")
+	if !allowed {
+		t.Fatal("first reservation was refused")
+	}
+	now = now.Add(time.Minute)
+	if allowed, _ := limiter.Take("key"); !allowed {
+		t.Fatal("reservation in the new window was refused")
+	}
+	old.Give()
+	if allowed, _ := limiter.Take("key"); allowed {
+		t.Fatal("refund of the old reservation reopened the new window")
+	}
+}

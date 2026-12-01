@@ -95,3 +95,43 @@ func TestOwns(t *testing.T) {
 		}
 	}
 }
+
+func TestPrincipalOfRefusesWhileAParticipantExists(t *testing.T) {
+	l := newLiveEnv(t)
+	ctx := context.Background()
+	member := func(who *client) string {
+		return path(l.ws, fmt.Sprintf("/%d/members/%d", l.conv.ID, who.id))
+	}
+
+	if err := principalErr(ctx, l); !errors.Is(err, ErrShared) || !errors.Is(err, ErrInactive) {
+		t.Fatalf("with a participant: PrincipalOf = %v, want ErrShared, which is also ErrInactive", err)
+	}
+	l.grant(l.poster, "viewer")
+	l.say(l.owner, "resume after downgrade")
+	if err := principalErr(ctx, l); err != nil {
+		t.Fatalf("with viewers only: %v, want tools on: a reader changes nothing", err)
+	}
+	l.grant(l.reader, "participant")
+	if err := principalErr(ctx, l); !errors.Is(err, ErrShared) {
+		t.Fatalf("a viewer made a participant: %v", err)
+	}
+	l.owner.expect(http.StatusNoContent, http.MethodDelete, member(l.reader), nil)
+	if err := principalErr(ctx, l); !errors.Is(err, ErrShared) {
+		t.Fatalf("before the runtime confirms idleness: %v, want ErrShared", err)
+	}
+	l.say(l.owner, "resume after removal")
+	if err := principalErr(ctx, l); err != nil {
+		t.Fatalf("after the last participant was removed: %v", err)
+	}
+
+	l.grant(l.reader, "participant")
+	l.owner.expect(http.StatusOK, http.MethodPatch, path(l.ws, fmt.Sprintf("/%d", l.conv.ID)), map[string]any{"archived": true})
+	if err := principalErr(ctx, l); errors.Is(err, ErrShared) || !errors.Is(err, ErrInactive) {
+		t.Fatalf("an archived conversation with a participant: %v, want the archived refusal", err)
+	}
+}
+
+func principalErr(ctx context.Context, l liveEnv) error {
+	_, err := PrincipalOf(ctx, l.db, l.conv.ID)
+	return err
+}

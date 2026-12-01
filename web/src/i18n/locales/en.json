@@ -1305,6 +1305,10 @@
     "conversation_member_not_found": "That person doesn't have this conversation shared with them.",
     "conversation_busy": "This conversation is working: try again when it has finished.",
     "conversation_queued": "Messages are waiting in this conversation: send your next message and they are answered first, each with its own reply, then yours.",
+    "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",
+    "conversation_private_attachments": "This conversation contains attached private transcripts and cannot be shared.",
+    "conversation_shared_cli": "A Claude Code, Codex or Grok conversation can't be shared for others to post in: its turns run with the owner's own login. Choose another model first.",
+    "conversation_shared_tools": "Tools are off in a conversation that others can post in.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
     "model_unavailable": "That model can't be used right now: connect its account or choose another.",
     "agent_off": "The agent is off on this server.",
@@ -3302,14 +3306,14 @@
     "new": "New routine",
     "newTitle": "New routine",
     "none": "No routines yet",
-    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards. For now they’re only saved here: running them comes later.",
+    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards.",
     "pick": "Pick a routine, or make a new one.",
     "paused": "Paused",
     "next": "Next on the schedule: {when}",
     "last": "Last run {when}",
     "neverRan": "Hasn’t run yet",
     "retry": "Try again",
-    "notRunning": "Routines are saved, but they don’t run yet. Nothing is started and no notifications are sent.",
+    "scheduleStatus": "Active routines run on their schedule. Routine notifications aren’t sent yet.",
     "leave": {
       "title": "Discard your changes to this routine?",
       "body": "What you changed here isn’t saved. Keep editing to go back to it, or discard it.",
@@ -3324,9 +3328,9 @@
       "agent": "When the agent says so"
     },
     "notifyHelp": {
-      "always": "Once routines run, you’ll get a notification after every run.",
-      "on_error": "Once routines run, you’ll get a notification only when a run fails.",
-      "agent": "Once routines run, you’ll get a notification only when the agent decides the run is worth telling you about."
+      "always": "When routine notifications are available, you’ll get a notification after every run.",
+      "on_error": "When routine notifications are available, you’ll get a notification only when a run fails.",
+      "agent": "When routine notifications are available, you’ll get a notification only when the agent decides the run is worth telling you about."
     },
     "notifyShort": {
       "always": "Notification: after every run",

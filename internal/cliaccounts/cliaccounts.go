@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/providers"
 )
 
@@ -188,6 +189,7 @@ type Service struct {
 	catalog    ModelCatalog
 	stops      map[string]time.Time
 	skillIndex SkillIndex
+	gate       *conversations.Gate
 	skillsSent map[string]string
 }
 
