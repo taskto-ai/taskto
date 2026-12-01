@@ -53,6 +53,6 @@ test('an agent turn is said as sending the record to the agent for the person wh
     },
   }
   expect(effectLines({ effect_targets: [] }, draft, f)).toEqual([
-    'Sends this record’s fields to the agent as the person who acted, only if they allowed it, and starts a conversation they own.',
+    'Asks the agent, on the model each person picks, and writes its answer into summary.',
   ])
 })

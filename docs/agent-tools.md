@@ -229,4 +229,6 @@ sidecar's copy is current, `internal/mcpserver`'s tests the endpoint's tool list
 its refusals, and `internal/server/tokens_test.go` the tools over MCP with access tokens, through
 the whole server.
 
+An app action may declare `run_agent` with a `prompt` template of up to 4000 characters using `{{field}}` holes and a `result_field` naming a string field with `max_length` at least 200. Keep that result field out of screen inputs. The person who acts must consent to the model used, and the agent has no tools for the turn.
+
 The read-only file tools use the caller's own connection and current space access. `list_file_sources` lists connected sources, `search_files` searches one source (with an optional `page` from the previous result), and each search item includes a `ref` that can be passed to `read_file`. Text files up to 200 KiB are returned in pieces; pass `next_offset` as `offset` to read the next piece. PDF files and presentations need a text export before the agent can read them.

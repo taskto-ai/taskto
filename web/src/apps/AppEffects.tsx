@@ -283,6 +283,8 @@ function detail(e: AppEffect, t: ReturnType<typeof useT>, f: Pick<Format, 'numbe
         return `${d.amount} ${d.currency}`
       }
     }
+    case 'run_agent':
+      return [d.result_field, d.prompt].filter(Boolean).join(' · ')
     case 'create_card':
       return d.title ?? ''
     case 'update_card':

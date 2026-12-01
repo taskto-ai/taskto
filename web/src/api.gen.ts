@@ -385,6 +385,8 @@ export type AppsEffectDetail = {
   route?: string
   amount?: string
   currency?: string
+  prompt?: string
+  result_field?: string
 }
 
 export type AppsEffectError = {

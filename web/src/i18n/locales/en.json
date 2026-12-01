@@ -375,7 +375,7 @@
           "createDocument": "Creates a document at {path} in {space}",
           "createPaymentLink": "Asks the “{slot}” integration for a link to pay {amount} in {currency}, and puts the link in {url} and its id in {id}",
           "createPaymentLinkField": "Asks the “{slot}” integration for a link to pay {amount} in the currency of {currencyField}, and puts the link in {url} and its id in {id}",
-          "runAgent": "Sends this record’s fields to the agent as the person who acted, only if they allowed it, and starts a conversation they own",
+          "runAgent": "Asks the agent, on the model each person picks, and writes its answer into {field}",
           "openBoard": "Offers a link to {board}",
           "openCard": "Offers a link to the card this record made",
           "openDocument": "Offers a link to the document {path} in {space}"

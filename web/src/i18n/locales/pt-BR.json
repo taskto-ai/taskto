@@ -382,7 +382,7 @@
           "createDocument": "Cria um documento em {path} no espaço {space}",
           "createPaymentLink": "Pede à integração “{slot}” um link para pagar {amount} em {currency} e põe o link em {url} e o seu id em {id}",
           "createPaymentLinkField": "Pede à integração “{slot}” um link para pagar {amount} na moeda de {currencyField} e põe o link em {url} e o seu id em {id}",
-          "runAgent": "Envia os campos deste registro ao agente, como a pessoa que agiu, só se ela permitiu, e inicia uma conversa que é dela",
+          "runAgent": "Pede ao agente, no modelo escolhido por cada pessoa, e escreve a resposta em {field}",
           "openBoard": "Oferece um link para {board}",
           "openCard": "Oferece um link para o cartão que este registro criou",
           "openDocument": "Oferece um link para o documento {path} no espaço {space}"

@@ -90,7 +90,7 @@ export function effectLines(
         break
       }
       case 'run_agent':
-        line = t('apps.builder.can.effect.runAgent')
+        line = t('apps.builder.can.effect.runAgent', { field: e.result_field ?? '' })
         break
       default:
         if (e.route === 'board') line = t('apps.builder.can.effect.openBoard', { board: boardOf(e, targets) })

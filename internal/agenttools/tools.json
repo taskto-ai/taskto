@@ -1458,7 +1458,8 @@
                             "update_card",
                             "create_document",
                             "open_route",
-                            "create_payment_link"
+                            "create_payment_link",
+                            "run_agent"
                           ],
                           "description": "create_card: a card on a board; update_card: moves the card a create_card effect made for this record; create_document: a Markdown document in a space; open_route: a place in taskto.ai to open (route board, card or document); create_payment_link: asks the integration slot named in integration (kind payments, declared in the definition's integrations) for a link to pay an amount of the record (version 3 of the format; the definition is checked and an admin has to approve the app's contract before it can be published, but the effect does not make a link yet, so don't tell anyone a published app creates payment links)"
                         },
@@ -1513,6 +1514,14 @@
                           "type": "string",
                           "enum": ["board", "card", "document"],
                           "description": "open_route: which place to open"
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "description": "run_agent: a template of at most 4000 characters with {{field}} holes; what to ask the agent about the record"
+                        },
+                        "result_field": {
+                          "type": "string",
+                          "description": "run_agent: a string field with max_length of at least 200 that the answer is written into; leave it out of every screen's inputs"
                         },
                         "integration": {
                           "type": "string",
@@ -2102,7 +2111,8 @@
                             "update_card",
                             "create_document",
                             "open_route",
-                            "create_payment_link"
+                            "create_payment_link",
+                            "run_agent"
                           ],
                           "description": "create_card: a card on a board; update_card: moves the card a create_card effect made for this record; create_document: a Markdown document in a space; open_route: a place in taskto.ai to open (route board, card or document); create_payment_link: asks the integration slot named in integration (kind payments, declared in the definition's integrations) for a link to pay an amount of the record (version 3 of the format; the definition is checked and an admin has to approve the app's contract before it can be published, but the effect does not make a link yet, so don't tell anyone a published app creates payment links)"
                         },
@@ -2157,6 +2167,14 @@
                           "type": "string",
                           "enum": ["board", "card", "document"],
                           "description": "open_route: which place to open"
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "description": "run_agent: a template of at most 4000 characters with {{field}} holes; what to ask the agent about the record"
+                        },
+                        "result_field": {
+                          "type": "string",
+                          "description": "run_agent: a string field with max_length of at least 200 that the answer is written into; leave it out of every screen's inputs"
                         },
                         "integration": {
                           "type": "string",
