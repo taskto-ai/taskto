@@ -14,11 +14,7 @@ import (
 
 const installerGateAccount = "taskto-node"
 
-// provisionInstallerAccounts is for a trusted root installer which has explicitly
-// selected a local login name. It accepts no environment-derived identity, NSS
-// result, or caller-supplied account database or metadata path. It does not
-// create accounts or activate the supervisor.
-func provisionInstallerAccounts(name string) error {
+func ProvisionInstallerAccounts(name string) error {
 	return provisionInstallerAccountsAt(name, "/etc/passwd", supervisorMetadataPath)
 }
 
@@ -56,15 +52,13 @@ func validInstallerName(s string) bool {
 		if c < '0' || c > '9' {
 			numeric = false
 		}
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-", c) {
 			return false
 		}
 	}
 	return !numeric
 }
 
-// readInstallerAccounts reads only a root-owned, non-writable local file reached
-// through root-owned, non-writable directories without following symlinks.
 func readInstallerAccounts(path string) (map[string]installerAccount, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return nil, errors.New("invalid account path")
