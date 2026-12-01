@@ -4,8 +4,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { beginSession, resetSession } from '../session'
 import { SpeakButton, SpeechProvider } from './Speech'
 
-const view = (enabled = true, conversation = 7) => (
-  <SpeechProvider workspace={1} conversation={conversation} enabled={enabled}>
+const view = (enabled = true, conversation = 7, key?: number) => (
+  <SpeechProvider key={key} workspace={1} conversation={conversation} enabled={enabled}>
     <SpeakButton messageKey="12.0" text="hello" />
     <SpeakButton messageKey="13.1" text="next" />
   </SpeechProvider>
@@ -51,32 +51,35 @@ test('plays the referenced reply and stops it before playing another', async () 
   expect(pause).toHaveBeenCalledTimes(2)
 })
 
-test.each(['session', 'conversation'])('discards a late response when the %s changes', async (change) => {
-  beginSession(1)
-  let resolve!: (r: Response) => void
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      () =>
-        new Promise<Response>((r) => {
-          resolve = r
-        }),
-    ),
-  )
-  const audio = vi.fn()
-  vi.stubGlobal('Audio', audio)
-  const { rerender } = render(view())
-  fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
-  if (change === 'session') act(() => beginSession(2))
-  else rerender(view(true, 8))
-  await act(async () => {
-    resolve(
-      new Response(new Uint8Array([1]), { status: 200, headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': '0' } }),
+test.each(['session', 'conversation', 'keyed conversation'])(
+  'discards a late response when the %s changes',
+  async (change) => {
+    beginSession(1)
+    let resolve!: (r: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((r) => {
+            resolve = r
+          }),
+      ),
     )
-    await Promise.resolve()
-  })
-  expect(audio).not.toHaveBeenCalled()
-})
+    const audio = vi.fn()
+    vi.stubGlobal('Audio', audio)
+    const { rerender } = render(view())
+    fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
+    if (change === 'session') act(() => beginSession(2))
+    else rerender(view(true, 8, change === 'keyed conversation' ? 8 : undefined))
+    await act(async () => {
+      resolve(
+        new Response(new Uint8Array([1]), { status: 200, headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': '0' } }),
+      )
+      await Promise.resolve()
+    })
+    expect(audio).not.toHaveBeenCalled()
+  },
+)
 
 test('hides controls when off and shows synthesis errors', async () => {
   const { rerender } = render(view(false))

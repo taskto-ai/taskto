@@ -55,7 +55,7 @@ export function SpeechProvider({
     if (job?.url) URL.revokeObjectURL(job.url)
     setActive(null)
   }, [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const off = onSessionChange(stop)
     return () => {
       off()
