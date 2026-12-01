@@ -1,4 +1,3 @@
-// Package oauthbroker implements the unmounted HTTP handoff for a single OAuth provider.
 package oauthbroker
 
 import (
@@ -17,8 +16,6 @@ import (
 	"taskto.ai/taskto/internal/oauthhandoff"
 )
 
-// Provider is configured by the broker operator, never by an HTTP caller.
-// Exchange must bound its own upstream response and must not expose provider errors.
 type Provider interface {
 	AuthorizationURL(state, challenge string) string
 	Exchange(ctx context.Context, code, verifier string) ([]byte, error)
@@ -33,7 +30,6 @@ func New(store *oauthhandoff.Store, provider Provider) *Handler {
 	return &Handler{store: store, provider: provider}
 }
 
-// ServeHTTP exposes only these fixed paths. It is not mounted by the TaskTo server.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -51,7 +47,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
-	// No caller-supplied provider, callback, or other parameters are accepted.
 	if r.URL.RawQuery != "" || r.ContentLength > 0 || len(r.TransferEncoding) != 0 {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
@@ -69,7 +64,6 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authURL := h.provider.AuthorizationURL(state, base64.RawURLEncoding.EncodeToString(sum[:]))
-	// A configured provider must return a bounded HTTPS URL.
 	u, err := url.Parse(authURL)
 	if err != nil || len(authURL) > 4096 || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
@@ -83,7 +77,6 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-	// ParseQuery rejects malformed escaping; duplicates are never accepted.
 	if len(r.URL.RawQuery) > 8192 {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
