@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, type WhiteboardOp, type WhiteboardShape, whiteboardOps, whiteboardSnapshot } from '../api'
+import {
+  ApiError,
+  type WhiteboardOp,
+  type WhiteboardShape,
+  type WhiteboardSnapshot,
+  whiteboardOps,
+  whiteboardSnapshot,
+} from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
 import { onSessionChange, sameSession, sessionUser } from '../session'
 import { applyOps, type LiveEvent, type OpsEvent, parseOpsEvent, parseReplacedEvent, type ReplacedEvent } from './ops'
@@ -44,6 +51,7 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
     let reading = false
     let buffered: OpsEvent[] = []
     let seq = 0
+    let first = true
     setState(EMPTY)
 
     const stop = () => {
@@ -65,8 +73,10 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
       refusals++
     }
 
-    const land = (shapes: WhiteboardShape[], at: number, note: ReplacedNote | null) => {
+    const land = (snap: WhiteboardSnapshot, note: ReplacedNote | null) => {
       reading = false
+      let shapes = snap.shapes
+      let at = snap.seq
       for (const ev of buffered) {
         if (ev.seq > at) {
           shapes = applyOps(shapes, ev.ops)
@@ -75,7 +85,9 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
       }
       buffered = []
       seq = Math.max(seq, at)
-      setState((s) => ({ ...s, status: 'live', shapes, seq, replaced: s.replaced ?? note }))
+      const fromRead = first || snap.discarded <= 0 ? null : { seq: snap.seq, discarded: snap.discarded }
+      first = false
+      setState((s) => ({ ...s, status: 'live', shapes, seq, replaced: s.replaced ?? note ?? fromRead }))
     }
 
     const readSnapshot = (note: ReplacedNote | null) => {
@@ -88,7 +100,7 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
       whiteboardSnapshot(snapshotUrl)
         .then((snap) => {
           if (stopped || gen !== generation) return
-          land(snap.shapes, snap.seq, note)
+          land(snap, note)
         })
         .catch((e: unknown) => {
           if (stopped || gen !== generation) return

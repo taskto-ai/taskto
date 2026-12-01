@@ -194,6 +194,23 @@ describe('useBoard', () => {
     expect(streams.sources[0].closed).toBe(true)
   })
 
+  it('tells the person from a re-read what they missed offline, never on the first read', async () => {
+    let read = 0
+    const { view, source, send, land } = mount(() => {
+      read++
+      return { body: read === 1 ? snapshot([sticky('a1')], 5, 3) : snapshot([sticky('z9')], 8, 2) }
+    })
+    send('ready')
+    await land()
+    expect(view.result.current.replaced).toBeNull()
+    act(() => source().fail(true))
+    act(() => vi.advanceTimersByTime(RECONNECT_MS))
+    send('ready')
+    await land()
+    expect(view.result.current.shapes.map((s) => s.id)).toEqual(['z9'])
+    expect(view.result.current.replaced).toEqual({ seq: 8, discarded: 2 })
+  })
+
   it('closes its stream and sends nothing once the person signs out', async () => {
     const { calls, streams, view, send, land } = mount(() => ({ body: snapshot([sticky('a1')], 5) }))
     send('ready')
