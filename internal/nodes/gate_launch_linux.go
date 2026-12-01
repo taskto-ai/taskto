@@ -47,7 +47,7 @@ func prepareGateChildAt(ctx context.Context, gateUID, gateGID, nodeUID, nodeGID 
 		return nil, errors.New("invalid gate socket peer")
 	}
 	cmd := exec.CommandContext(ctx, nodeExecutable, "internal-gate-bootstrap")
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C", gateMetadataFingerprintEnv + "=" + metadata.fingerprint()}
 	cmd.ExtraFiles = []*os.File{socket}
 	return cmd, nil
 }

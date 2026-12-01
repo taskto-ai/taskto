@@ -39,7 +39,9 @@ func TestPrepareGateChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cmd.Path != nodeExecutable || !reflect.DeepEqual(cmd.Args, []string{nodeExecutable, "internal-gate-bootstrap"}) || !reflect.DeepEqual(cmd.Env, []string{"PATH=/usr/bin:/bin", "LANG=C"}) || gateSocketFD != 3 || !reflect.DeepEqual(cmd.ExtraFiles, []*os.File{ipc.supervisorSocket}) {
+	selected := supervisorMetadata{123, 124, 125, 126, "/home/person"}
+	env := []string{"PATH=/usr/bin:/bin", "LANG=C", gateMetadataFingerprintEnv + "=" + selected.fingerprint()}
+	if cmd.Path != nodeExecutable || !reflect.DeepEqual(cmd.Args, []string{nodeExecutable, "internal-gate-bootstrap"}) || !reflect.DeepEqual(cmd.Env, env) || gateSocketFD != 3 || !reflect.DeepEqual(cmd.ExtraFiles, []*os.File{ipc.supervisorSocket}) {
 		t.Fatal("unexpected gate launch contract")
 	}
 	if cmd.SysProcAttr != nil {

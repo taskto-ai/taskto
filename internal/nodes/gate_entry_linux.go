@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"golang.org/x/sys/unix"
 )
@@ -10,16 +11,19 @@ import (
 const supervisorMetadataPath = "/etc/taskto/node/supervisor.json"
 
 func GateBootstrapEntry() error {
-	return gateBootstrapEntryAt(supervisorMetadataPath, bootstrapGate)
+	return gateBootstrapEntryAt(supervisorMetadataPath, os.Getenv(gateMetadataFingerprintEnv), bootstrapGate)
 }
 
-func gateBootstrapEntryAt(path string, bootstrap func(uint32, uint32, uint32, uint32, string) error) error {
+func gateBootstrapEntryAt(path, fingerprint string, bootstrap func(uint32, uint32, uint32, uint32, string) error) error {
 	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
 		return errors.New("gate entry requires root")
 	}
 	metadata, err := readSupervisorMetadataAt(path)
 	if err != nil {
 		return fmt.Errorf("gate entry metadata: %w", err)
+	}
+	if metadata.fingerprint() != fingerprint {
+		return errors.New("gate entry metadata mismatch")
 	}
 	domain, err := unix.GetsockoptInt(gateSocketFD, unix.SOL_SOCKET, unix.SO_DOMAIN)
 	if err != nil || domain != unix.AF_UNIX {
