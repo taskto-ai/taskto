@@ -282,6 +282,28 @@ test('a routine that is not there says so and offers the list on every width', a
   expect(back.className).toContain('ui-routine-back-shown')
 })
 
+test('a reload that fails after a save shows its error and can be tried again', async () => {
+  let reads = 0
+  at('routines%3A5')
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': () => {
+      reads += 1
+      return reads === 2 ? { status: 500, body: { error: 'down' } } : { body: routine(5) }
+    },
+    'PATCH /api/workspaces/1/routines/5': { body: routine(5, { updated_at: 'later' }) },
+  })
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  fireEvent.click(retry)
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
+  expect(reads).toBe(3)
+})
+
 test('a list that failed to load can be asked for again in place', async () => {
   let fail = true
   const calls = fakeFetch({

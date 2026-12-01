@@ -45,6 +45,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         {r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
       </header>
       <p className="ui-routine-when">{scheduleWhen(r.calendar, f)}</p>
+      {routine.error && <Retry message={routine.error} onRetry={routine.reload} />}
       <Heading level={3} size="section">
         {t('routines.settings')}
       </Heading>
