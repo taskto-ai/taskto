@@ -11,6 +11,7 @@ export type NotificationKind =
   | 'app_reminder'
   | 'app_schedule_failed'
   | 'integration_event'
+  | 'mailbox_credentials'
   | 'conversation_shared'
   | 'conversation_mention'
   | 'changed'

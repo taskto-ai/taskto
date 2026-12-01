@@ -86,3 +86,91 @@ func TestScheduledMailboxRequiresTarget(t *testing.T) {
 		t.Fatalf("unapproved mailbox: opens %d, state %+v", opens, state[in.ID])
 	}
 }
+
+func TestMailboxCredentialNoticeStreak(t *testing.T) {
+	e := newEnv(t, "")
+	owner, ws := e.setup()
+	in := e.create(owner, ws, map[string]any{"provider": "email_imap", "name": "mail", "settings": map[string]string{"host": "mail.example.com", "port": "993", "username": "user@example.com"}, "secrets": map[string]string{"password": "password"}})
+	member := e.invite(owner, ws, "member@example.com", "member")
+	disabled := e.invite(owner, ws, "disabled@example.com", "admin")
+	if _, err := e.db.Exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, "2026-01-01", disabled.id); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e.svc.now = func() time.Time { return now }
+	state := map[int64]messagePollState{}
+	result := errors.New("transient")
+	pass := func() {
+		e.svc.messagePollPass(context.Background(), state, func(context.Context, int64, int64) error { return result })
+		now = state[in.ID].next
+	}
+	count := func() int {
+		var n int
+		if err := e.db.QueryRow(`SELECT count(*) FROM notifications WHERE kind = 'mailbox_credentials'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	pass()
+	if count() != 0 {
+		t.Fatal("transient failure notified")
+	}
+	result = errIMAPCredentialsRefused
+	pass()
+	pass()
+	if count() != 1 {
+		t.Fatal("refusal should notify once", count())
+	}
+	var others int
+	if err := e.db.QueryRow(`SELECT count(*) FROM notifications WHERE kind = 'mailbox_credentials' AND user_id IN (?, ?)`, member.id, disabled.id).Scan(&others); err != nil || others != 0 {
+		t.Fatalf("ineligible recipients: %d %v", others, err)
+	}
+	state = map[int64]messagePollState{}
+	pass()
+	if count() != 1 {
+		t.Fatal("restart repeated notice", count())
+	}
+	result = nil
+	pass()
+	result = errIMAPCredentialsRefused
+	pass()
+	if count() != 2 {
+		t.Fatal("new streak was not notified", count())
+	}
+}
+
+func TestMailboxNoticeRetriesAtomicallyAndChecksRevision(t *testing.T) {
+	e := newEnv(t, "")
+	owner, ws := e.setup()
+	in := e.create(owner, ws, map[string]any{"provider": "email_imap", "name": "mail", "settings": map[string]string{"host": "mail.example.com", "port": "993", "username": "user@example.com"}, "secrets": map[string]string{"password": "password"}})
+	var revision int64
+	if err := e.db.QueryRow(`SELECT mailbox_revision FROM integrations WHERE id = ?`, in.ID).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`CREATE TRIGGER reject_mailbox_notice BEFORE INSERT ON notifications BEGIN SELECT RAISE(ABORT, 'failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := e.svc.store.mailboxNotice(ctx, ws, in.ID, revision, true); err == nil {
+		t.Fatal("notice failure lost")
+	}
+	var count int
+	if err := e.db.QueryRow(`SELECT count(*) FROM integration_mailbox_refusals`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("streak committed without notice: %d %v", count, err)
+	}
+	if _, err := e.db.Exec(`DROP TRIGGER reject_mailbox_notice`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.store.mailboxNotice(ctx, ws, in.ID, revision, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE integrations SET mailbox_revision = mailbox_revision + 1 WHERE id = ?`, in.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.store.mailboxNotice(ctx, ws, in.ID, revision, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.QueryRow(`SELECT count(*) FROM integration_mailbox_refusals`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("stale success cleared streak: %d %v", count, err)
+	}
+}

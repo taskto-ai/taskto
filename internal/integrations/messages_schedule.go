@@ -19,7 +19,7 @@ type messagePollState struct {
 	credentialsRefused bool
 }
 
-type messagePollTarget struct{ id, workspace int64 }
+type messagePollTarget struct{ id, workspace, revision int64 }
 
 func (s *Service) StartMessagePolling(ctx context.Context) func() {
 	ctx, cancel := context.WithCancel(ctx)
@@ -42,7 +42,7 @@ func (s *Service) StartMessagePolling(ctx context.Context) func() {
 }
 
 func (s *Service) messagePollPass(ctx context.Context, state map[int64]messagePollState, poll func(context.Context, int64, int64) error) {
-	rows, err := s.store.db.QueryContext(ctx, `SELECT id, workspace_id FROM integrations WHERE provider = 'email_imap' AND disabled_at IS NULL ORDER BY id`)
+	rows, err := s.store.db.QueryContext(ctx, `SELECT id, workspace_id, mailbox_revision FROM integrations WHERE provider = 'email_imap' AND disabled_at IS NULL ORDER BY id`)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.Warn("integrations: couldn't list mailboxes for polling", "err", err)
@@ -52,7 +52,7 @@ func (s *Service) messagePollPass(ctx context.Context, state map[int64]messagePo
 	var targets []messagePollTarget
 	for rows.Next() {
 		var target messagePollTarget
-		if err := rows.Scan(&target.id, &target.workspace); err != nil {
+		if err := rows.Scan(&target.id, &target.workspace, &target.revision); err != nil {
 			_ = rows.Close()
 			return
 		}
@@ -81,6 +81,11 @@ func (s *Service) messagePollPass(ctx context.Context, state map[int64]messagePo
 		err := poll(ctx, target.workspace, target.id)
 		if ctx.Err() != nil {
 			return
+		}
+		if err == nil || errors.Is(err, errIMAPCredentialsRefused) {
+			if noticeErr := s.store.mailboxNotice(ctx, target.workspace, target.id, target.revision, errors.Is(err, errIMAPCredentialsRefused)); noticeErr != nil {
+				slog.Warn("integrations: mailbox notice failed")
+			}
 		}
 		next := messagePollState{}
 		if err != nil && !errors.Is(err, errMessageTargetLost) {
