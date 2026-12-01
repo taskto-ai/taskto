@@ -67,11 +67,10 @@ export function fieldsFrom(routine: Routine): RoutineFields {
 
 export function bodyFrom(fields: RoutineFields): RoutineBody {
   const days = WEEK.filter((d) => fields.days.includes(d))
-  const kept = fields.minutes > 0 && fields.hours === wholeHours(fields.minutes)
   const calendar: ScheduleCalendar =
     fields.mode === 'at'
       ? { days, at: fields.at, time_zone: fields.zone }
-      : { days, every_minutes: kept ? fields.minutes : fields.hours * 60, time_zone: fields.zone }
+      : { days, every_minutes: fields.minutes > 0 ? fields.minutes : fields.hours * 60, time_zone: fields.zone }
   const [provider, model_id] = fields.model ? (JSON.parse(fields.model) as [string, string]) : ['', '']
   return {
     title: fields.title.trim(),

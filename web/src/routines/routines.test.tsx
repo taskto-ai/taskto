@@ -450,11 +450,22 @@ test('editing only the name keeps an interval that is not whole hours', async ()
   })
 })
 
+const closeTabCancelled = () => {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
+const typePrompt = (value: string) =>
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value } })
+
 test('leaving with an unsaved change asks first, and keeping editing stays with the draft', async () => {
   detail()
   render(<Page />)
   const prompt = await screen.findByRole('textbox', { name: /What should the agent do/ })
+  expect(closeTabCancelled()).toBe(false)
   fireEvent.change(prompt, { target: { value: 'Something else' } })
+  expect(closeTabCancelled()).toBe(true)
   fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
   const dialog = await screen.findByRole('alertdialog')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }))
@@ -477,6 +488,128 @@ test('leaving with nothing changed asks nothing', async () => {
   expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
+function saveThenRefresh(refresh: (reads: number) => Promise<{ status?: number; body: unknown }>) {
+  let reads = 0
+  at('routines%3A5')
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': () => {
+      reads += 1
+      return reads === 1 ? { body: routine(5) } : refresh(reads)
+    },
+    'PATCH /api/workspaces/1/routines/5': { body: routine(5, { title: 'Renamed', updated_at: 'later' }) },
+  })
+  return calls
+}
+
+async function renameAndSave() {
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+}
+
+test('after a save whose refresh failed, a later edit still asks before leaving and before the tab closes', async () => {
+  saveThenRefresh(async () => ({ status: 500, body: { error: 'down' } }))
+  render(<Page />)
+  await renameAndSave()
+  await screen.findByRole('button', { name: 'Try again' })
+  expect(closeTabCancelled()).toBe(false)
+  typePrompt('Something else')
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  expect(await screen.findByRole('alertdialog')).toBeTruthy()
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
+})
+
+test('an edit typed while the refresh after a save is in flight survives its arrival', async () => {
+  const gate = held()
+  saveThenRefresh(async () => {
+    await gate.wait
+    return { body: routine(5, { title: 'Renamed', updated_at: 'later' }) }
+  })
+  render(<Page />)
+  await renameAndSave()
+  await waitFor(() => expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).disabled).toBe(false))
+  typePrompt('Typed meanwhile')
+  gate.release()
+  expect(await screen.findByRole('heading', { name: 'Renamed', level: 2 })).toBeTruthy()
+  expect((screen.getByRole('textbox', { name: /What should the agent do/ }) as HTMLTextAreaElement).value).toBe(
+    'Typed meanwhile',
+  )
+  expect(closeTabCancelled()).toBe(true)
+})
+
+test('a saved edit leaves the form clean until the next change', async () => {
+  detail()
+  render(<Page />)
+  await renameAndSave()
+  expect(await screen.findByText('Saved.')).toBeTruthy()
+  expect(closeTabCancelled()).toBe(false)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('a discard confirmed after another login of the same account goes nowhere', async () => {
+  rememberLogin(1, 'first', 1000)
+  detail()
+  render(<Page />)
+  await screen.findByRole('textbox', { name: /What should the agent do/ })
+  typePrompt('Something else')
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  const dialog = await screen.findByRole('alertdialog')
+  rememberLogin(1, 'second', 2000)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }))
+  await settle()
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
+})
+
+test('turning a day off and on again is not a change', async () => {
+  detail()
+  render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Mondays' }))
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Mondays' }))
+  expect(closeTabCancelled()).toBe(false)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('setting the hours back to the shown value is still a choice and is saved', async () => {
+  const calls = detail({ calendar: { every_minutes: 90, time_zone: 'Europe/Lisbon' } })
+  render(<Page />)
+  const hours = (await screen.findByRole('spinbutton')) as HTMLInputElement
+  expect(hours.value).toBe('2')
+  fireEvent.change(hours, { target: { value: '3' } })
+  fireEvent.change(hours, { target: { value: '2' } })
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ calendar: { every_minutes: 120 } })
+})
+
+test('the forms say routines are only saved, never that they run', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+  })
+  const only = /Routines are saved, but they don’t run yet\. Nothing is started and no notifications are sent\./
+  at('routines%3Anew')
+  const made = render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  expect(within(made.container.querySelector('form') as HTMLFormElement).getByText(only)).toBeTruthy()
+  cleanup()
+  at('routines%3A5')
+  const edited = render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  expect(within(edited.container.querySelector('form') as HTMLFormElement).getByText(only)).toBeTruthy()
+})
+
 test('a title of astral characters has no browser limit and is sent whole', async () => {
   const calls = fakeFetch({
     'GET /api/me': { body: me },
@@ -497,6 +630,30 @@ test('a title of astral characters has no browser limit and is sent whole', asyn
   expect([...posted.title]).toHaveLength(150)
 })
 
+test('a refused save brings its message into view', async () => {
+  const seen: Element[] = []
+  Element.prototype.scrollIntoView = function (this: Element) {
+    seen.push(this)
+  }
+  try {
+    fakeFetch({
+      'GET /api/me': { body: me },
+      'GET /api/workspaces/1/models': { body: models },
+      'GET /api/workspaces/1/routines': { body: { routines: [] } },
+      'POST /api/workspaces/1/routines': { status: 409, body: { error: 'limit', code: 'routine_limit' } },
+    })
+    at('routines%3Anew')
+    render(<Page />)
+    fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+    typePrompt('Go')
+    fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+    const notice = await screen.findByText(/already have 20 routines/)
+    await waitFor(() => expect(seen.some((el) => el.contains(notice))).toBe(true))
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
+})
+
 test('a refused save puts its message beside the button that was pressed', async () => {
   fakeFetch({
     'GET /api/me': { body: me },
@@ -511,7 +668,7 @@ test('a refused save puts its message beside the button that was pressed', async
   fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
   const notice = await screen.findByText(/already have 20 routines/)
   const form = view.container.querySelector('form') as HTMLFormElement
-  expect(notice.closest('.ui-notice')?.nextElementSibling?.className).toContain('ui-routine-actions')
+  expect(notice.closest('.ui-notice')?.parentElement?.nextElementSibling?.className).toContain('ui-routine-actions')
   expect(
     form.querySelector('.ui-routine-actions')?.contains(screen.getByRole('button', { name: 'Create routine' })),
   ).toBe(true)

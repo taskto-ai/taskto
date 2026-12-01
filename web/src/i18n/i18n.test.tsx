@@ -205,11 +205,12 @@ describe('wall-clock times', () => {
   })
 
   it('formats the time that was written, in any time zone', () => {
+    process.env.TZ = 'America/Los_Angeles'
     const { result } = renderHook(() => useFormat())
     expect(result.current.wallClock('08:00')).toBe('8:00 AM')
     process.env.TZ = 'Pacific/Apia'
     expect(result.current.wallClock('18:30')).toBe('6:30 PM')
-    process.env.TZ = 'America/Los_Angeles'
+    process.env.TZ = 'Asia/Kolkata'
     expect(result.current.wallClock('00:05')).toBe('12:05 AM')
   })
 })

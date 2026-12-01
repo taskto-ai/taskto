@@ -31,10 +31,11 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
   const f = useFormat()
   const mounted = useMounted()
   const [fields, setFields] = useState(initial)
-  const [first] = useState(initial)
-  const dirty = JSON.stringify(fields) !== JSON.stringify(first)
+  const [stored, setStored] = useState(() => JSON.stringify(bodyFrom(initial)))
+  const dirty = JSON.stringify(bodyFrom(fields)) !== stored
   const [leaveDialog, confirmLeave] = useConfirm()
   const quiet = useRef(false)
+  const refusal = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const models = useLoad(
@@ -54,13 +55,14 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
 
   useBeforeLeave((go) => {
     if (!dirty || quiet.current) return go()
+    const mine = sameLogin()
     void confirmLeave({
       title: t('routines.leave.title'),
       body: t('routines.leave.body'),
       confirmLabel: t('routines.leave.discard'),
       cancelLabel: t('routines.leave.keep'),
       tone: 'danger',
-    }).then((discard) => discard && go())
+    }).then((discard) => discard && mine() && go())
   })
   useEffect(() => {
     if (!dirty) return
@@ -68,6 +70,10 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
     window.addEventListener('beforeunload', unload)
     return () => window.removeEventListener('beforeunload', unload)
   }, [dirty])
+
+  useEffect(() => {
+    if (error) refusal.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -81,7 +87,8 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
         ? await api<Routine>(`${ws(workspace)}/routines/${routineId}`, { method: 'PATCH', body })
         : await api<Routine>(`${ws(workspace)}/routines`, { method: 'POST', body })
       if (mine() && mounted.current) {
-        quiet.current = true
+        if (routineId) setStored(JSON.stringify(body))
+        else quiet.current = true
         onSaved(saved)
       }
     } catch (err) {
@@ -145,7 +152,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
             min={1}
             max={HOURS_MAX}
             value={Number.isNaN(fields.hours) ? '' : fields.hours}
-            onChange={(e) => set({ hours: e.target.value === '' ? Number.NaN : Number(e.target.value) })}
+            onChange={(e) => set({ hours: e.target.value === '' ? Number.NaN : Number(e.target.value), minutes: 0 })}
             disabled={busy}
           />
         </Field>
@@ -188,7 +195,11 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
       />
       <p className="ui-routine-help">{t(`routines.notifyHelp.${fields.notify}` as Key)}</p>
       <p className="ui-routine-help">{t('routines.notRunning')}</p>
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && (
+        <div ref={refusal}>
+          <Notice tone="danger">{error}</Notice>
+        </div>
+      )}
       <div className="ui-routine-actions">
         <Button type="submit" variant="primary" loading={busy} disabled={fields.days.length === 0}>
           {submitLabel}

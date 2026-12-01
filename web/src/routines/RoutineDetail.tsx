@@ -51,7 +51,6 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       </Heading>
       {saved && <Notice tone="success">{t('routines.saved')}</Notice>}
       <RoutineForm
-        key={r.updated_at}
         workspace={workspace}
         routineId={id}
         initial={fieldsFrom(r)}
