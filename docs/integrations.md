@@ -1710,3 +1710,20 @@ recorded in the server log. Transient fetch failures leave the cursor unchanged 
 After a UIDVALIDITY change, the recent rescan deduplicates mail with a usable Message-ID.
 Mail without one is identified by UIDVALIDITY and UID and can be imported again after a
 reset.
+
+### Mercado Pago contract groundwork
+
+Mercado Pago is not yet available as an integration. The notification signature verifier is
+kept inactive until notice storage and authenticated payment reads are in place. The
+[Checkout Pro preference API](https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro/preferences/create-preference/post)
+shows `external_reference`, expiration, and production and sandbox checkout URLs. It does not
+establish an idempotency guarantee for preference creation; an uncertain result must not be
+retried as if no preference was created.
+
+The [webhook documentation](https://www.mercadopago.com.br/developers/en/docs/your-integrations/notifications/webhooks)
+and its linked [Go SDK verifier](https://github.com/mercadopago/sdk-go/blob/main/pkg/webhook/webhook.go),
+consulted 2026-12-01, specify an HMAC-SHA256 over the query `data.id`, the `x-request-id`
+header and the signature timestamp, with missing pairs omitted and the ID lowercased. The
+body is not signed. The SDK accepts timestamps in seconds or milliseconds and treats the
+secret as text. TaskTo's verifier requires a payment ID and applies a five-minute window in
+both directions; it must only identify a notice, never derive a payment event from its body.
