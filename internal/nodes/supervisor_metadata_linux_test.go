@@ -76,7 +76,12 @@ func TestSupervisorMetadataFileGuards(t *testing.T) {
 	}
 	reject("non-root ancestor")
 	_ = os.Chown(sub, 0, 0)
-	write(strings.Repeat(" ", supervisorMetadataLimit+1))
+	atLimit := validSupervisorMetadata + strings.Repeat(" ", supervisorMetadataLimit-len(validSupervisorMetadata))
+	write(atLimit)
+	if _, err := readSupervisorMetadataAt(path); err != nil {
+		t.Fatalf("metadata at the size limit: %v", err)
+	}
+	write(atLimit + " ")
 	reject("oversized file")
 	target := filepath.Join(sub, "target.json")
 	if err := os.WriteFile(target, []byte(validSupervisorMetadata), 0600); err != nil {
