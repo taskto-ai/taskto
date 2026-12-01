@@ -112,6 +112,11 @@ linters:
         linters: [gosec]
         text: 'G117'
         source: '_ = json\.NewEncoder\(w\)\.Encode\(reply\)'
+      # The broker serializes Google tokens for its private, expiring one-use handoff.
+      - path: '^internal/oauthbroker/google\.go$'
+        linters: [gosec]
+        text: 'G117'
+        source: 'result, err := json\.Marshal\(token\)'
       # A test server parsing its own test request.
       - path: '^internal/dictation/http_test\.go$'
         linters: [gosec]

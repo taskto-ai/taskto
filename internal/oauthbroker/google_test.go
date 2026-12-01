@@ -2,6 +2,7 @@ package oauthbroker
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -31,7 +32,7 @@ func TestGoogleAuthorizationAndExchange(t *testing.T) {
 		}
 	}
 	g.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != googleToken || r.Method != http.MethodPost {
+		if r.URL.String() != "https://oauth2.googleapis.com/token" || r.Method != http.MethodPost {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 		}
 		if err := r.ParseForm(); err != nil {
@@ -56,10 +57,12 @@ func TestGoogleRefusals(t *testing.T) {
 			t.Errorf("accepted %q", origin)
 		}
 	}
+	validToken := `{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":3600}`
+	oversizedToken := validToken + strings.Repeat(" ", googleResponseLimit+1-len(validToken))
 	for _, tc := range []struct {
 		status int
 		body   string
-	}{{400, "sensitive provider error"}, {200, strings.Repeat("x", googleResponseLimit+1)}, {200, `{"access_token":"sensitive"}`}} {
+	}{{400, "sensitive provider error"}, {200, oversizedToken}, {200, `{"access_token":"sensitive"}`}} {
 		g, _ := NewGoogle("https://broker.example", "id", "secret", egress.Any)
 		g.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body)), Header: make(http.Header)}, nil
@@ -67,6 +70,31 @@ func TestGoogleRefusals(t *testing.T) {
 		result, err := g.Exchange(context.Background(), "code", "verifier")
 		if err == nil || err.Error() != "google authorization failed" || result != nil {
 			t.Fatalf("result %q, error %v", result, err)
+		}
+	}
+}
+
+func TestGoogleExchangeRejectsUnapprovedScopes(t *testing.T) {
+	for _, tc := range []struct {
+		scopes string
+		valid  bool
+	}{
+		{googleDriveReadOnly + " openid https://www.googleapis.com/auth/userinfo.email", true},
+		{googleDriveReadOnly + " https://www.googleapis.com/auth/drive", false},
+		{"openid email", false},
+		{"", false},
+	} {
+		g, err := NewGoogle("https://broker.example", "id", "secret", egress.Any)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+			body := `{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":3600,"scope":"` + tc.scopes + `"}`
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		result, err := g.Exchange(t.Context(), "code", "verifier")
+		if tc.valid && (err != nil || result == nil) || !tc.valid && (!errors.Is(err, errGoogleExchange) || result != nil) {
+			t.Fatalf("scope policy for %q: %v", tc.scopes, err)
 		}
 	}
 }

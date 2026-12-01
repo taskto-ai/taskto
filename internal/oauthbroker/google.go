@@ -14,20 +14,18 @@ import (
 )
 
 const googleAuthorization = "https://accounts.google.com/o/oauth2/v2/auth"
-const googleToken = "https://oauth2.googleapis.com/token"
-const googleScopes = "https://www.googleapis.com/auth/drive.readonly openid email"
+const googleExchangeEndpoint = "https://oauth2.googleapis.com/token"
+const googleDriveReadOnly = "https://www.googleapis.com/auth/drive.readonly"
+const googleScopes = googleDriveReadOnly + " openid email"
 const googleResponseLimit = 32 << 10
 
 var errGoogleExchange = errors.New("google authorization failed")
 
-// Google is a confidential Google OAuth client for the broker's fixed origin.
-// It does not retain tokens or perform refreshes.
 type Google struct {
 	clientID, clientSecret, callback string
 	client                           *http.Client
 }
 
-// NewGoogle configures the broker's single HTTPS origin and its confidential client.
 func NewGoogle(origin, clientID, clientSecret string, policy egress.Policy) (*Google, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || clientID == "" || clientSecret == "" {
@@ -43,7 +41,7 @@ func (g *Google) AuthorizationURL(state, challenge string) string {
 
 func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, error) {
 	form := url.Values{"client_id": {g.clientID}, "client_secret": {g.clientSecret}, "code": {code}, "code_verifier": {verifier}, "grant_type": {"authorization_code"}, "redirect_uri": {g.callback}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleToken, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleExchangeEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, errGoogleExchange
 	}
@@ -57,15 +55,17 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, e
 	if err != nil || resp.StatusCode != http.StatusOK || len(data) > googleResponseLimit {
 		return nil, errGoogleExchange
 	}
-	// Only the fields needed by the receiving instance cross the handoff.
 	var token struct {
-		AccessToken  string `json:"access_token"`
-		RefreshToken string `json:"refresh_token"`
-		TokenType    string `json:"token_type"`
-		ExpiresIn    int64  `json:"expires_in"`
-		Scope        string `json:"scope,omitempty"`
+		AccessToken  string  `json:"access_token"`
+		RefreshToken string  `json:"refresh_token"`
+		TokenType    string  `json:"token_type"`
+		ExpiresIn    int64   `json:"expires_in"`
+		Scope        *string `json:"scope,omitempty"`
 	}
 	if json.Unmarshal(data, &token) != nil || token.AccessToken == "" || token.RefreshToken == "" || !strings.EqualFold(token.TokenType, "Bearer") || token.ExpiresIn <= 0 {
+		return nil, errGoogleExchange
+	}
+	if token.Scope != nil && !validGoogleGrant(*token.Scope) {
 		return nil, errGoogleExchange
 	}
 	result, err := json.Marshal(token)
@@ -73,4 +73,18 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, e
 		return nil, errGoogleExchange
 	}
 	return result, nil
+}
+
+func validGoogleGrant(scopes string) bool {
+	readOnly := false
+	for _, scope := range strings.Fields(scopes) {
+		switch scope {
+		case googleDriveReadOnly:
+			readOnly = true
+		case "openid", "email", "https://www.googleapis.com/auth/userinfo.email":
+		default:
+			return false
+		}
+	}
+	return readOnly
 }
