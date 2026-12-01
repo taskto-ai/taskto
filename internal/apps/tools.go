@@ -413,7 +413,7 @@ type CatalogTopic struct {
 
 var topicSummaries = map[string]string{
 	"kanban":        "choice-field columns and moving records: read it before using Kanban",
-	"series":        "charts, series, and date filters for lists and summaries",
+	"series":        "series, Chart, and date filters for lists and summaries",
 	"effects":       "effects (cards and documents made when a record is saved) and reminders: read it before adding either",
 	"contributions": "the widgets and pin an app offers the Home page and the navigation: read it before adding contributions",
 	"icons":         "drawing an Icon from an SVG path you write: read it before using Icon",
