@@ -38,6 +38,29 @@ func TestEmailIMAPSettings(t *testing.T) {
 	}
 }
 
+func TestEmailIMAPAccountChangeRequiresPassword(t *testing.T) {
+	e := newEnv(t, "")
+	owner, ws := e.setup()
+	settings := map[string]string{"host": "mail.example.com", "port": "993", "username": "first@example.com"}
+	in := e.create(owner, ws, map[string]any{
+		"provider": "email_imap", "name": "mail", "settings": settings,
+		"secrets": map[string]string{"password": "app-password"},
+	})
+	path := wsPath(ws, fmt.Sprintf("integrations/%d", in.ID))
+	settings["host"] = "MAIL.EXAMPLE.COM"
+	settings["folder"] = "Support"
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusOK)
+	settings["host"] = "other.example.com"
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusBadRequest)
+	settings["host"] = "mail.example.com"
+	settings["username"] = "other@example.com"
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusBadRequest)
+	settings["host"] = "other.example.com"
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{
+		"settings": settings, "secrets": map[string]string{"password": "new-app-password"},
+	}), http.StatusOK)
+}
+
 func TestEmailIMAPAdminCheck(t *testing.T) {
 	for _, tc := range []struct {
 		failure string

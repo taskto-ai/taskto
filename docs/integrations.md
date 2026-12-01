@@ -1682,7 +1682,8 @@ contents are discarded.
 ### IMAP connection check
 
 The `email_imap` messages provider accepts a DNS host, port 993, a login, a folder
-(defaulting to `INBOX`) and an app password. Email has no single provider host, so this
+(defaulting to `INBOX`) and an app password. Changing the host or login requires entering
+the app password again. Email has no single provider host, so this
 is the one provider whose host an admin supplies. The integration egress policy still
 rejects private, loopback and metadata addresses unless the operator chooses `any`.
 The admin check connects over verified TLS, logs in and examines the folder read-only;
