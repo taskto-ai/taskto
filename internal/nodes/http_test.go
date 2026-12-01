@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -92,11 +93,14 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 	if w = request("POST", path+"/confirm", `{"workspaces":[1]}`, 1, "192.0.2.1"); w.Code != 204 {
 		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
+	if node, owner, err := s.Authenticate(t.Context(), n.Credential); err != nil || node != n.ID || owner != 1 {
+		t.Fatalf("confirmed credential: node %d, owner %d, error %v", node, owner, err)
+	}
 	if w = request("DELETE", path, "", 1, "192.0.2.1"); w.Code != 204 {
 		t.Fatalf("delete: %d", w.Code)
 	}
-	if _, _, err := s.Authenticate(t.Context(), n.Credential); err == nil {
-		t.Fatal("removed credential accepted")
+	if _, _, err := s.Authenticate(t.Context(), n.Credential); !errors.Is(err, ErrRefused) {
+		t.Fatalf("want refusal for removed credential, got %v", err)
 	}
 	r := httptest.NewRequest("POST", "https://taskto.example/api/me/nodes/pairing", nil)
 	r.AddCookie(sessionCookie(1))
