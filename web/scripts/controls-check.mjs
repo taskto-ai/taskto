@@ -44,6 +44,14 @@ export const ALLOWED = new Map([
         "a card on the board: the whole card (its title, badges, labels and who it is for, on several lines) is the button that opens it, which no button component's one-line shape holds",
     },
   ],
+  [
+    'src/whiteboard/tools.tsx',
+    {
+      button: 1,
+      reason:
+        'a colour swatch of the whiteboard toolbar: a toggle drawn as the colour dot it picks, which no component of src/ui/ is',
+    },
+  ],
 ])
 
 export function controls(source, lang = 'tsx') {

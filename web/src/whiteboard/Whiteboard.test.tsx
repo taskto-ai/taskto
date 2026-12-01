@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { WhiteboardShape } from '../api'
+import type { WhiteboardOp, WhiteboardShape } from '../api'
 import { isWhiteboard } from '../knowledge/docs'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
@@ -120,8 +120,8 @@ it('pans with a drag and zooms at the pointer', async () => {
   const svg = document.querySelector('.wb-svg') as SVGSVGElement
   const world = () => svg.querySelector('g')?.getAttribute('transform')
   expect(world()).toBe('translate(0 0) scale(1)')
-  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 300 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 330, clientY: 290 })
   fireEvent.pointerUp(stage, { pointerId: 1 })
   expect(world()).toBe('translate(30 -10) scale(1)')
   fireEvent.wheel(stage, { deltaY: -100, clientX: 0, clientY: 0 })
@@ -142,13 +142,13 @@ it('publishes the cursor for the view it is moving to', async () => {
   send(board, 'ready')
   await land()
   const stage = document.querySelector('.wb-stage') as HTMLElement
-  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 300 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 330, clientY: 290 })
   const last = calls.filter((c) => c.method === 'POST' && c.path === CURSOR).at(-1)?.body as {
     x: number
     y: number
   }
-  expect(last).toEqual({ x: 100, y: 100 })
+  expect(last).toEqual({ x: 300, y: 300 })
 })
 
 it('keeps a zoom made during a drag, wherever the wheel sits', async () => {
@@ -158,10 +158,10 @@ it('keeps a zoom made during a drag, wherever the wheel sits', async () => {
   const stage = document.querySelector('.wb-stage') as HTMLElement
   const svg = document.querySelector('.wb-svg') as SVGSVGElement
   const world = () => svg.querySelector('g')?.getAttribute('transform')
-  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 300 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 330, clientY: 290 })
   fireEvent.wheel(stage, { deltaY: -100, clientX: 44, clientY: 22 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 141, clientY: 101 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 341, clientY: 301 })
   expect(world()).toBe('translate(39.6 -2.2) scale(1.1)')
 })
 
@@ -172,13 +172,13 @@ it('keeps a pan that has not rendered when the wheel turns', async () => {
   const stage = document.querySelector('.wb-stage') as HTMLElement
   const svg = document.querySelector('.wb-svg') as SVGSVGElement
   const world = () => svg.querySelector('g')?.getAttribute('transform')
-  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 300 })
   act(() => {
-    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 330, clientY: 290 })
     fireEvent.wheel(stage, { deltaY: -100, clientX: 44, clientY: 22 })
   })
   await land()
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 141, clientY: 101 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 341, clientY: 301 })
   expect(world()).toBe('translate(39.6 -2.2) scale(1.1)')
 })
 
@@ -189,10 +189,11 @@ it('stops the drag when the pointer is cancelled', async () => {
   const stage = document.querySelector('.wb-stage') as HTMLElement
   const svg = document.querySelector('.wb-svg') as SVGSVGElement
   const world = () => svg.querySelector('g')?.getAttribute('transform')
-  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 300 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 330, clientY: 290 })
   fireEvent.pointerCancel(stage, { pointerId: 1 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 200, clientY: 200 })
-  expect(world()).toBe('translate(0 0) scale(1)')
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 400, clientY: 400 })
+  expect(world()).toBe('translate(30 -10) scale(1)')
 })
 
 it('lets the person put away the notice that the board is gone', async () => {
@@ -215,3 +216,138 @@ it('lets the person put away the notice that the file is not a board', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   expect(screen.queryByText(/not a whiteboard the canvas can draw/)).toBeNull()
 })
+
+it('draws a rectangle with one batch and takes the seq back', async () => {
+  const { calls, board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  fireEvent.click(screen.getByRole('button', { name: 'Rectangle' }))
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 200, clientY: 200 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 280, clientY: 240 })
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 280, clientY: 240 })
+  await land()
+  const ops = opsOf(calls)
+  expect(ops).toHaveLength(1)
+  expect(ops[0].op).toBe('add')
+  const shape = ops[0].shape as WhiteboardShape
+  expect(shape.type).toBe('rect')
+  expect(shape.x).toBe(200)
+  expect(shape.y).toBe(200)
+  expect(shape.w).toBe(80)
+  expect(shape.h).toBe(40)
+  expect(shapesInCanvas()).toEqual(['a1', shape.id])
+})
+
+it('draws an arrow through the points it passes', async () => {
+  const { calls, board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  fireEvent.click(screen.getByRole('button', { name: 'Arrow' }))
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 200, clientY: 200 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 230, clientY: 220 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 260, clientY: 240 })
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 260, clientY: 240 })
+  await land()
+  const ops = opsOf(calls)
+  expect(ops).toHaveLength(1)
+  expect((ops[0].shape as WhiteboardShape).type).toBe('arrow')
+  expect((ops[0].shape as WhiteboardShape).points).toEqual([
+    [200, 200],
+    [230, 220],
+    [260, 240],
+  ])
+})
+
+it('selects a shape, moves it with one update and moves it with the keyboard', async () => {
+  const { calls, board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 60, clientY: 60 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 90, clientY: 50 })
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 90, clientY: 50 })
+  await land()
+  expect(opsOf(calls)).toEqual([{ op: 'update', id: 'a1', set: { x: 40, y: 10 } }])
+  fireEvent.keyDown(stage, { key: 'ArrowRight' })
+  fireEvent.keyDown(stage, { key: 'ArrowDown', shiftKey: true })
+  await land()
+  expect(opsOf(calls)).toEqual([
+    { op: 'update', id: 'a1', set: { x: 40, y: 10 } },
+    { op: 'update', id: 'a1', set: { x: 41, y: 10 } },
+    { op: 'update', id: 'a1', set: { x: 41, y: 20 } },
+  ])
+})
+
+it('resizes through a corner handle and deletes with the keyboard', async () => {
+  const { calls, board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 60, clientY: 60 })
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 60, clientY: 60 })
+  await land()
+  expect(document.querySelectorAll('.wb-handle')).toHaveLength(4)
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 2, clientX: 130, clientY: 100 })
+  fireEvent.pointerMove(stage, { pointerId: 2, clientX: 160, clientY: 120 })
+  fireEvent.pointerUp(stage, { pointerId: 2, clientX: 160, clientY: 120 })
+  await land()
+  expect(opsOf(calls)).toEqual([{ op: 'update', id: 'a1', set: { x: 10, y: 20, w: 150, h: 100 } }])
+  fireEvent.keyDown(stage, { key: 'Delete' })
+  await land()
+  expect(opsOf(calls)[1]).toEqual({ op: 'delete', id: 'a1' })
+})
+
+it('sends the selected shape to the front and the back', async () => {
+  const { calls, board, send, land } = mount(() => ({
+    body: snapshot([sticky('a1'), sticky('b2')], 5),
+  }))
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 60, clientY: 60 })
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 60, clientY: 60 })
+  await land()
+  fireEvent.click(screen.getByRole('button', { name: 'Bring to the front' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send to the back' }))
+  await land()
+  expect(opsOf(calls)).toEqual([
+    { op: 'order', id: 'b2', to: 'front' },
+    { op: 'order', id: 'b2', to: 'back' },
+  ])
+  expect(shapesInCanvas()).toEqual(['b2', 'a1'])
+})
+
+it('writes a text shape through the input and edits a sticky on a double click', async () => {
+  const { calls, board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Text' }))
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 300 })
+  fireEvent.pointerUp(stage, { pointerId: 1 })
+  await land()
+  const input = screen.getByRole('textbox', { name: "The shape's text" })
+  fireEvent.change(input, { target: { value: 'launch day' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await land()
+  const first = opsOf(calls)
+  expect(first).toHaveLength(1)
+  expect(first[0].op).toBe('add')
+  expect(first[0].shape?.type).toBe('text')
+  expect(first[0].shape?.text).toBe('launch day')
+  fireEvent.click(screen.getByRole('button', { name: 'Select and move' }))
+  fireEvent.doubleClick(stage, { clientX: 60, clientY: 60 })
+  await land()
+  const edit = screen.getByRole('textbox', { name: "The shape's text" })
+  fireEvent.change(edit, { target: { value: 'a sticky' } })
+  fireEvent.keyDown(edit, { key: 'Enter' })
+  await land()
+  expect(opsOf(calls)[1]).toEqual({ op: 'update', id: 'a1', set: { text: 'a sticky' } })
+})
+
+const opsOf = (calls: ReadonlyArray<{ method: string; path: string; body: unknown }>): WhiteboardOp[] => {
+  const posts = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/ops'))
+  return posts.flatMap((c) => (c.body as { ops: WhiteboardOp[] }).ops)
+}

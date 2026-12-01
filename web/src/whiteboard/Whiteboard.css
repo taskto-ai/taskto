@@ -14,6 +14,63 @@
     gap: var(--space-2);
   }
 
+  .wb-canvas-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .wb-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .wb-tools-sep {
+    inline-size: 1px;
+    block-size: var(--space-5);
+    margin-inline: var(--space-1);
+    background: var(--color-border);
+  }
+
+  .wb-swatch {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-5);
+    block-size: var(--space-5);
+    border: none;
+    border-radius: var(--radius-pill);
+    background: var(--color-neutral-soft);
+    cursor: pointer;
+  }
+
+  .wb-swatch-dot {
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--hue-text);
+  }
+
+  .wb-swatch[aria-pressed="true"] {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 4px var(--hue-text);
+  }
+
+  .wb-handle {
+    fill: var(--color-surface);
+    stroke: var(--color-border-strong);
+    stroke-width: 1;
+  }
+
+  .wb-text-input {
+    position: absolute;
+    min-inline-size: calc(var(--space-5) * 6);
+    max-inline-size: 60%;
+  }
+
   .wb-canvas-state {
     color: var(--color-text-muted);
     font: var(--type-caption);
