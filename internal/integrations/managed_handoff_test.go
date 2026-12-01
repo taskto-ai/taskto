@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
@@ -59,7 +60,7 @@ func TestManagedHandoffBindingAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.result = func() (oauthbrokerclient.Tokens, error) {
-		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresIn: 3600}, nil
+		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresAt: e.svc.now().Add(time.Hour)}, nil
 	}
 	if err := p.complete(ctx, e.svc, b, id, a); err != nil {
 		t.Fatalf("result: %v", err)
@@ -75,7 +76,7 @@ func TestManagedHandoffRevocationAndConcurrentPoll(t *testing.T) {
 	b := &fakeManagedBroker{result: func() (oauthbrokerclient.Tokens, error) {
 		close(entered)
 		<-release
-		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresIn: 3600}, nil
+		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresAt: e.svc.now().Add(time.Hour)}, nil
 	}}
 	var p managedHandoffs
 	id, _, err := p.start(ctx, e.svc, b, a)
@@ -153,8 +154,9 @@ func TestManagedHandoffAmbiguousFailureIsTerminal(t *testing.T) {
 func TestManagedHandoffSealsAndDoesNotRefreshAsCustom(t *testing.T) {
 	e, a := managedFixture(t)
 	ctx := context.Background()
+	expiresAt := e.svc.now().Add(tokenSkew / 2).Truncate(time.Millisecond)
 	b := &fakeManagedBroker{result: func() (oauthbrokerclient.Tokens, error) {
-		return oauthbrokerclient.Tokens{AccessToken: "managed-access", RefreshToken: "managed-refresh", TokenType: "Bearer", ExpiresIn: 1}, nil
+		return oauthbrokerclient.Tokens{AccessToken: "managed-access", RefreshToken: "managed-refresh", TokenType: "Bearer", ExpiresAt: expiresAt}, nil
 	}}
 	var p managedHandoffs
 	id, _, err := p.start(ctx, e.svc, b, a)
@@ -167,6 +169,9 @@ func TestManagedHandoffSealsAndDoesNotRefreshAsCustom(t *testing.T) {
 	c, err := e.store.connectionOf(ctx, e.db, a.workspace, a.integration, a.user)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.expires != e.store.stamp(expiresAt) {
+		t.Fatalf("stored expiry = %q, want %v", c.expires, expiresAt)
 	}
 	if bytes.Contains(c.sealed, []byte("managed-access")) || bytes.Contains(c.sealed, []byte("managed-refresh")) {
 		t.Fatal("plaintext credential")
@@ -187,5 +192,24 @@ func TestManagedHandoffSealsAndDoesNotRefreshAsCustom(t *testing.T) {
 	}
 	if _, err := src.Token(); !errors.Is(err, errConnectionExpired) {
 		t.Fatalf("managed refresh: %v", err)
+	}
+}
+
+func TestManagedHandoffRejectsExpiredResult(t *testing.T) {
+	e, a := managedFixture(t)
+	ctx := t.Context()
+	b := &fakeManagedBroker{result: func() (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresAt: e.svc.now().Add(-time.Second)}, nil
+	}}
+	var p managedHandoffs
+	id, _, err := p.start(ctx, e.svc, b, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.complete(ctx, e.svc, b, id, a); !errors.Is(err, oauthbrokerclient.ErrUnavailable) {
+		t.Fatalf("expired result: %v", err)
+	}
+	if _, err := e.store.connectionOf(ctx, e.db, a.workspace, a.integration, a.user); !errors.Is(err, errConnectionNotFound) {
+		t.Fatal("expired result was stored")
 	}
 }

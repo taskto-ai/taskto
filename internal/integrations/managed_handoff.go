@@ -170,7 +170,7 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b managedBro
 	if err != nil {
 		return err
 	}
-	if tokens.AccessToken == "" || tokens.RefreshToken == "" || tokens.ExpiresIn <= 0 || tokens.ExpiresIn > int64((365*24*time.Hour)/time.Second) {
+	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return oauthbrokerclient.ErrUnavailable
 	}
 	return s.store.write(ctx, func(tx *sql.Tx) error {
@@ -178,11 +178,15 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b managedBro
 		if err != nil {
 			return err
 		}
-		if fresh != e.revision || !s.now().Before(e.expires) {
+		now := s.now()
+		if fresh != e.revision || !now.Before(e.expires) {
 			return errOAuthState
 		}
+		if !tokens.ExpiresAt.After(now) || tokens.ExpiresAt.After(now.Add(365*24*time.Hour)) {
+			return oauthbrokerclient.ErrUnavailable
+		}
 		_, err = s.store.saveConnection(ctx, tx, a.workspace, a.integration, a.user, newConnection{
-			subject: "managed", managed: true, scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: s.now().Add(time.Duration(tokens.ExpiresIn) * time.Second)},
+			subject: "managed", managed: true, scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
 		})
 		return err
 	})

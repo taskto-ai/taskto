@@ -33,11 +33,11 @@ type Start struct {
 	Poll             string `json:"poll"`
 }
 type Tokens struct {
-	AccessToken  string  `json:"access_token"`
-	RefreshToken string  `json:"refresh_token"`
-	TokenType    string  `json:"token_type"`
-	ExpiresIn    int64   `json:"expires_in"`
-	Scope        *string `json:"scope,omitempty"`
+	AccessToken  string    `json:"access_token"`
+	RefreshToken string    `json:"refresh_token"`
+	TokenType    string    `json:"token_type"`
+	ExpiresAt    time.Time `json:"expires_at"`
+	Scope        *string   `json:"scope,omitempty"`
 }
 
 func New(origin string, policy egress.Policy) (*Client, error) {
@@ -87,7 +87,7 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 	if result.Error == "authorization_failed" && result.AccessToken == "" && result.RefreshToken == "" {
 		return Tokens{}, ErrAuthorizationFailed
 	}
-	if result.Error != "" || result.AccessToken == "" || result.RefreshToken == "" || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresIn <= 0 || (result.Scope != nil && !validScope(*result.Scope)) {
+	if result.Error != "" || result.AccessToken == "" || result.RefreshToken == "" || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresAt.IsZero() || (result.Scope != nil && !validScope(*result.Scope)) {
 		return Tokens{}, ErrUnavailable
 	}
 	return result.Tokens, nil
