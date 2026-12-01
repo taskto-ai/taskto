@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +29,7 @@ func TestIMAPCheck(t *testing.T) {
 	}{
 		{"success", "", imapCheckOK},
 		{"credentials", "LOGIN", imapCheckCredentialsRefused},
+		{"unavailable", "UNAVAILABLE", imapCheckUnreachable},
 		{"folder", "EXAMINE", imapCheckFolderMissing},
 		{"protocol", "BAD", imapCheckUnreachable},
 		{"timeout", "STALL", imapCheckUnreachable},
@@ -41,6 +44,7 @@ func TestIMAPCheck(t *testing.T) {
 			defer listener.Close()
 			commands := make(chan string, 10)
 			done := make(chan struct{})
+			stallEnded := make(chan error, 1)
 			go func() {
 				defer close(done)
 				conn, err := listener.Accept()
@@ -50,7 +54,8 @@ func TestIMAPCheck(t *testing.T) {
 				defer conn.Close()
 				_ = conn.SetDeadline(time.Now().Add(time.Second))
 				if tc.failure == "STALL" {
-					_, _ = bufio.NewReader(conn).ReadString('\n')
+					_, err := io.Copy(io.Discard, conn)
+					stallEnded <- err
 					return
 				}
 				_, _ = fmt.Fprint(conn, "* OK ready\r\n")
@@ -66,6 +71,9 @@ func TestIMAPCheck(t *testing.T) {
 					switch {
 					case tc.failure == "BAD":
 						_, _ = fmt.Fprintf(conn, "%s BAD failure\r\n", fields[0])
+						return
+					case tc.failure == "UNAVAILABLE" && command == "LOGIN":
+						_, _ = fmt.Fprintf(conn, "%s NO [UNAVAILABLE] private text\r\n", fields[0])
 						return
 					case command == tc.failure && command == "LOGIN":
 						_, _ = fmt.Fprintf(conn, "%s NO [AUTHENTICATIONFAILED] private text\r\n", fields[0])
@@ -95,12 +103,28 @@ func TestIMAPCheck(t *testing.T) {
 			if tc.failure == "CERT" {
 				client.roots = x509.NewCertPool()
 			}
+			started := time.Now()
 			got := client.check(context.Background(), host, port, "user", "secret", "INBOX")
+			elapsed := time.Since(started)
 			if got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 			_ = listener.Close()
 			<-done
+			if tc.failure == "STALL" {
+				if elapsed < client.timeout {
+					t.Fatal("client returned before its configured timeout")
+				}
+				select {
+				case err := <-stallEnded:
+					var timeout net.Error
+					if errors.As(err, &timeout) && timeout.Timeout() {
+						t.Fatal("fixture reached its own deadline before the client closed the connection")
+					}
+				default:
+					t.Fatal("client never connected to the stalling fixture")
+				}
+			}
 			close(commands)
 			var seen []string
 			for command := range commands {
