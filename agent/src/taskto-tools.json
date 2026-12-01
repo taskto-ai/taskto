@@ -1036,7 +1036,7 @@
       "properties": {
         "topic": {
           "type": "string",
-          "enum": ["capture", "contributions", "effects", "icons", "series"],
+          "enum": ["capture", "contributions", "effects", "icons", "kanban", "series"],
           "description": "omit for the catalog; a topic's name returns only that feature's rules"
         }
       },
