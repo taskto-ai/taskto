@@ -683,7 +683,9 @@ test('a refused save puts its message beside the button that was pressed', async
   fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
   const notice = await screen.findByText(/already have 20 routines/)
   const form = view.container.querySelector('form') as HTMLFormElement
-  expect(notice.closest('.ui-notice')?.parentElement?.nextElementSibling?.className).toContain('ui-routine-form-actions')
+  expect(notice.closest('.ui-notice')?.parentElement?.nextElementSibling?.className).toContain(
+    'ui-routine-form-actions',
+  )
   expect(
     form.querySelector('.ui-routine-form-actions')?.contains(screen.getByRole('button', { name: 'Create routine' })),
   ).toBe(true)
