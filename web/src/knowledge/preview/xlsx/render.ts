@@ -59,19 +59,13 @@ function coveredSet(merges: Merge[]): Set<string> {
   return covered
 }
 
-function lowerBound(values: number[], at: number): number {
-  let lo = 0
-  let hi = values.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (values[mid] < at) lo = mid + 1
-    else hi = mid
-  }
-  return lo
-}
-
 function rowsDrawnWithin(order: number[], start: number, end: number): number {
-  return lowerBound(order, end) - lowerBound(order, start)
+  let count = 0
+  for (const r of order) {
+    if (r >= end) break
+    if (r >= start) count++
+  }
+  return count
 }
 
 function colLimit(sheet: Sheet): number {

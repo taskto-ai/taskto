@@ -17,12 +17,12 @@ const BUILTINS: Record<number, string> = {
   20: 'h:mm',
   21: 'h:mm:ss',
   22: 'm/d/yyyy h:mm',
+  45: 'mm:ss',
+  49: '@',
   37: '#,##0 ;(#,##0)',
   38: '#,##0 ;[Red](#,##0)',
   39: '#,##0.00;(#,##0.00)',
   40: '#,##0.00;[Red](#,##0.00)',
-  45: 'mm:ss',
-  49: '@',
 }
 
 export const SERIAL_UNIX_EPOCH_1900 = 25569
@@ -38,44 +38,23 @@ export function generalFormat(value: number): string {
   return String(Number(value.toPrecision(10)))
 }
 
-function splitSections(code: string): string[] {
-  const out: string[] = []
-  let current = ''
+function scanFormat(code: string, dropMasked: boolean): string[] {
+  const sections: string[] = ['']
   let quoted = false
   let bracketed = false
   for (const char of code) {
     if (char === '"') quoted = !quoted
     if (char === '[') bracketed = true
     if (char === ']') bracketed = false
-    if (char === ';' && !quoted && !bracketed) {
-      out.push(current)
-      current = ''
+    const masked = quoted || bracketed || char === ']'
+    if (char === ';' && !masked) {
+      sections.push('')
       continue
     }
-    current += char
+    if (dropMasked && masked) continue
+    sections[sections.length - 1] += char
   }
-  out.push(current)
-  return out
-}
-
-function stripLiterals(code: string): string {
-  let out = ''
-  let quoted = false
-  let bracketed = false
-  for (const char of code) {
-    if (char === '"') {
-      quoted = !quoted
-      continue
-    }
-    if (char === '[') bracketed = true
-    if (char === ']') {
-      bracketed = false
-      continue
-    }
-    if (quoted || bracketed) continue
-    out += char
-  }
-  return out
+  return sections
 }
 
 function skeletonOf(code: string): { digits: string; start: number; end: number } | null {
@@ -104,28 +83,11 @@ interface NumericPlan {
   suffix: string
 }
 
-function barePercent(text: string): boolean {
-  let quoted = false
-  let escaped = false
-  for (const char of text) {
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (char === '"') quoted = !quoted
-    if (char === '%' && !quoted) return true
-  }
-  return false
-}
-
-function dropBarePercent(text: string): string {
+function cutBarePercent(text: string): { text: string; bare: boolean } {
   let out = ''
   let quoted = false
   let escaped = false
+  let bare = false
   for (const char of text) {
     if (escaped) {
       escaped = false
@@ -137,9 +99,10 @@ function dropBarePercent(text: string): string {
       continue
     }
     if (char === '"') quoted = !quoted
-    if (char !== '%' || quoted) out += char
+    if (char === '%' && !quoted) bare = true
+    else out += char
   }
-  return out
+  return { text: out, bare }
 }
 
 function numericPlan(section: string): NumericPlan | null {
@@ -148,24 +111,17 @@ function numericPlan(section: string): NumericPlan | null {
   const skeleton = skeletonOf(body)
   if (!skeleton) return null
   const { min, max } = decimalsOf(skeleton.digits)
-  const percent = barePercent(body)
   const raw = body.slice(0, skeleton.start) + body.slice(skeleton.end)
-  let prefix = raw.slice(0, skeleton.start)
-  let suffix = raw.slice(skeleton.start)
-  if (percent) {
-    prefix = dropBarePercent(prefix)
-    suffix = dropBarePercent(suffix)
-  }
-  prefix = prefix.replace(/"/g, '').replace(/[_*]/g, '')
-  suffix = suffix.replace(/"/g, '').replace(/[_*]/g, '')
+  const cut = cutBarePercent(raw)
+  const text = cut.bare ? cut.text : raw
   return {
-    percent,
+    percent: cut.bare,
     grouping: skeleton.digits.includes(','),
     scientific: /[Ee][+-]?[0#]/.test(body),
     min,
     max,
-    prefix,
-    suffix,
+    prefix: text.slice(0, skeleton.start).replace(/"/g, '').replace(/[_*]/g, ''),
+    suffix: text.slice(skeleton.start).replace(/"/g, '').replace(/[_*]/g, ''),
   }
 }
 
@@ -182,42 +138,27 @@ function formatNumeric(value: number, plan: NumericPlan, locale: string): string
 
 function dateOptions(code: string): Intl.DateTimeFormatOptions {
   const options: Intl.DateTimeFormatOptions = { timeZone: 'UTC' }
-  let afterHour = false
   const tokens = /(yyyy|yy|mmmm|mmm|mm|m|dd|d|hh|h|ss|s|AM\/PM|A\/P)/gi
   const found = [...code.matchAll(tokens)]
   for (let i = 0; i < found.length; i++) {
     const raw = found[i][0]
-    const next = found[i + 1]?.[0].toLowerCase() ?? ''
     const token = raw.toLowerCase()
+    const next = found[i + 1]?.[0].toLowerCase() ?? ''
+    const prev = i > 0 ? found[i - 1][0].toLowerCase() : ''
     if (token === 'yyyy') options.year = 'numeric'
     else if (token === 'yy') options.year = '2-digit'
-    else if (token === 'mmmm') {
-      options.month = 'long'
-      afterHour = false
-    } else if (token === 'mmm') {
-      options.month = 'short'
-      afterHour = false
-    } else if (token === 'mm') {
-      if (afterHour || next.startsWith('s')) options.minute = '2-digit'
-      else options.month = '2-digit'
-    } else if (token === 'm') {
-      if (afterHour || next.startsWith('s')) options.minute = 'numeric'
-      else options.month = 'numeric'
-    } else if (token === 'dd') {
-      options.day = '2-digit'
-      afterHour = false
-    } else if (token === 'd') {
-      options.day = 'numeric'
-      afterHour = false
-    } else if (token === 'hh') {
-      options.hour = '2-digit'
-      afterHour = true
-    } else if (token === 'h') {
-      options.hour = 'numeric'
-      afterHour = true
-    } else if (token === 'ss') options.second = '2-digit'
-    else if (token === 's') options.second = 'numeric'
-    else if (raw === 'AM/PM' || raw === 'A/P') options.hour12 = true
+    else if (token === 'mmmm') options.month = 'long'
+    else if (token === 'mmm') options.month = 'short'
+    else if (token === 'mm' || token === 'm') {
+      const minute = /[hs]/.test(prev) || next.startsWith('s')
+      options[minute ? 'minute' : 'month'] = token === 'mm' ? '2-digit' : 'numeric'
+    } else if (token === 'dd' || token === 'd') {
+      options.day = token === 'dd' ? '2-digit' : 'numeric'
+    } else if (token === 'hh' || token === 'h') {
+      options.hour = token === 'hh' ? '2-digit' : 'numeric'
+    } else if (token === 'ss' || token === 's') {
+      options.second = token === 'ss' ? '2-digit' : 'numeric'
+    } else if (raw === 'AM/PM' || raw === 'A/P') options.hour12 = true
   }
   if (options.hour !== undefined && options.hour12 === undefined) options.hour12 = false
   return options
@@ -231,7 +172,7 @@ function isDateCode(tokens: string): boolean {
 function formatNumber(value: number, code: string, date1904: boolean, locale: string): string {
   if (/^general$/i.test(code.trim())) return generalFormat(value)
   if (/\[[hms]+\]/i.test(code)) return generalFormat(value)
-  const sections = splitSections(code)
+  const sections = scanFormat(code, false)
   let section = sections[0]
   let amount = value
   if (value === 0 && sections.length > 2) section = sections[2]
@@ -239,7 +180,7 @@ function formatNumber(value: number, code: string, date1904: boolean, locale: st
     section = sections[1]
     amount = Math.abs(value)
   }
-  const tokens = stripLiterals(section)
+  const tokens = scanFormat(section, true)[0]
   if (isDateCode(tokens)) {
     return new Intl.DateTimeFormat(locale, dateOptions(tokens)).format(excelDate(value, date1904))
   }

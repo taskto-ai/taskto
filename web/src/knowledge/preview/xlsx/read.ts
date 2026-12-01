@@ -130,24 +130,23 @@ function rowNumber(ref: string): number | null {
   return /^\d+$/.test(ref) ? Number(ref) - 1 : null
 }
 
-function joinedText(el: Element, name: string): string {
-  let out = ''
-  for (const node of el.getElementsByTagNameNS(MAIN, name)) {
-    for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) out += child.nodeValue ?? ''
-    }
-  }
-  return out
-}
-
-function firstText(el: Element, name: string): string {
-  const node = el.getElementsByTagNameNS(MAIN, name)[0]
-  if (!node) return ''
+function textOf(node: Element): string {
   let out = ''
   for (const child of node.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) out += child.nodeValue ?? ''
   }
   return out
+}
+
+function joinedText(el: Element, name: string): string {
+  let out = ''
+  for (const node of el.getElementsByTagNameNS(MAIN, name)) out += textOf(node)
+  return out
+}
+
+function firstText(el: Element, name: string): string {
+  const node = el.getElementsByTagNameNS(MAIN, name)[0]
+  return node ? textOf(node) : ''
 }
 
 async function sharedStrings(zip: Archive): Promise<string[]> {
@@ -254,28 +253,23 @@ async function readSheet(zip: Archive, path: string, name: string, shared: strin
   }
   for (const mergeEl of doc.getElementsByTagNameNS(MAIN, 'mergeCell')) {
     if (merges.length >= MAX_MERGES) break
-    const ref = mergeEl.getAttribute('ref') ?? ''
-    const parts = ref.split(':')
+    const parts = (mergeEl.getAttribute('ref') ?? '').split(':')
     const start = cellRef(parts[0])
     const end = parts.length > 1 ? cellRef(parts[1]) : start
-    if (!start || !end) continue
-    if (start.row >= MAX_ROWS || start.col >= MAX_COLS) continue
+    if (!start || !end || start.row >= MAX_ROWS || start.col >= MAX_COLS) continue
     if (end.row < start.row || end.col < start.col) continue
-    const endRow = Math.min(end.row, MAX_ROWS - 1)
-    const endCol = Math.min(end.col, MAX_COLS - 1)
     merges.push({
       row: start.row,
       col: start.col,
-      rows: endRow - start.row + 1,
-      cols: endCol - start.col + 1,
+      rows: Math.min(end.row, MAX_ROWS - 1) - start.row + 1,
+      cols: Math.min(end.col, MAX_COLS - 1) - start.col + 1,
     })
   }
   for (const colEl of doc.getElementsByTagNameNS(MAIN, 'col')) {
     const min = Number(colEl.getAttribute('min'))
     const max = Number(colEl.getAttribute('max'))
     const width = Number(colEl.getAttribute('width'))
-    if (!Number.isInteger(min) || !Number.isInteger(max) || !Number.isFinite(width) || width <= 0) continue
-    if (min < 1) continue
+    if (!Number.isInteger(min) || min < 1 || !Number.isInteger(max) || !Number.isFinite(width) || width <= 0) continue
     for (let col = min - 1; col <= Math.min(max - 1, MAX_COLS - 1); col++) widths.set(col, width)
   }
   return { name, rows, merges, widths, cutRows, cutCols }
