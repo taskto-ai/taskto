@@ -2,128 +2,73 @@ package oauthhandoff
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestHandoff(t *testing.T) {
-	s, err := New(2, time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state, poll, err := s.Start()
+const verifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
+
+func TestClaimAndComplete(t *testing.T) {
+	s, _ := New(2, time.Minute)
+	state, poll, err := s.Start(verifier)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if state == poll {
-		t.Fatal("secrets must differ")
+		t.Fatal("state and poll must differ")
+	}
+	if err := s.Complete(state, []byte("wrong")); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	claim, gotVerifier, err := s.Claim(state)
+	if err != nil || gotVerifier != verifier {
+		t.Fatal(gotVerifier, err)
+	}
+	if claim == state || claim == poll {
+		t.Fatal("claim must be separate")
+	}
+	if _, _, err := s.Claim(state); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
 	}
 	if _, err := s.Consume(poll); !errors.Is(err, ErrPending) {
 		t.Fatal(err)
 	}
-	if err := s.Complete(poll, []byte("wrong")); !errors.Is(err, ErrInvalid) {
-		t.Fatal(err)
-	}
-	result := []byte("fixture result")
-	if err := s.Complete(state, result); err != nil {
+	result := []byte("fixture")
+	if err := s.Complete(claim, result); err != nil {
 		t.Fatal(err)
 	}
 	result[0] = 'X'
-	if err := s.Complete(state, result); !errors.Is(err, ErrInvalid) {
+	if err := s.Complete(claim, result); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 	got, err := s.Consume(poll)
-	if err != nil || string(got) != "fixture result" {
-		t.Fatalf("%q %v", got, err)
+	if err != nil || string(got) != "fixture" {
+		t.Fatal(string(got), err)
 	}
 	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 }
 
-func TestExpiryAndCleanup(t *testing.T) {
+func TestConcurrentClaimAndConsume(t *testing.T) {
 	s, _ := New(1, time.Minute)
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return now }
-	state, poll, _ := s.Start()
-	if _, _, err := s.Start(); !errors.Is(err, ErrFull) {
-		t.Fatal(err)
-	}
-	now = now.Add(time.Minute)
-	if err := s.Complete(state, []byte("fixture")); !errors.Is(err, ErrInvalid) {
-		t.Fatal(err)
-	}
-	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
-		t.Fatal(err)
-	}
-	state, poll, err := s.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Complete(state, []byte("fixture")); err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(time.Minute)
-	s.Cleanup()
-	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
-		t.Fatal(err)
-	}
-	if len(s.entries) != 0 || len(s.states) != 0 {
-		t.Fatal("expired entries retained")
-	}
-	if _, _, err := s.Start(); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestCompleteAndConsumeCheckOnlyTheirEntry(t *testing.T) {
-	s, err := New(2, time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return now }
-	expiredState, expiredPoll, err := s.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Complete(expiredState, []byte("expired")); err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(time.Second)
-	state, poll, err := s.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(time.Minute - time.Second)
-	if err := s.Complete(state, []byte("valid")); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := s.Consume(poll); err != nil || string(got) != "valid" {
-		t.Fatalf("consume live result: %q, %v", got, err)
-	}
-	if len(s.entries) != 1 {
-		t.Fatal("completing or polling swept an unrelated entry")
-	}
-	if got, err := s.Consume(expiredPoll); !errors.Is(err, ErrInvalid) || got != nil {
-		t.Fatalf("consume expired result: %q, %v", got, err)
-	}
-	if len(s.entries) != 0 || len(s.states) != 0 {
-		t.Fatal("expired entry retained after lookup")
-	}
-}
-
-func TestConcurrentCompletionAndConsumption(t *testing.T) {
-	s, _ := New(1, time.Minute)
-	state, poll, _ := s.Start()
-	var completed, consumed atomic.Int32
+	state, poll, _ := s.Start(verifier)
+	var claims, consumed atomic.Int32
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Go(func() {
-			if s.Complete(state, []byte("fixture")) == nil {
-				completed.Add(1)
+			c, v, err := s.Claim(state)
+			if err == nil {
+				claims.Add(1)
+				if v != verifier {
+					t.Error("wrong verifier")
+				}
+				if err := s.Complete(c, []byte("fixture")); err != nil {
+					t.Error(err)
+				}
 			}
 		})
 	}
@@ -136,8 +81,56 @@ func TestConcurrentCompletionAndConsumption(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if completed.Load() != 1 || consumed.Load() != 1 {
-		t.Fatalf("completed %d consumed %d", completed.Load(), consumed.Load())
+	if claims.Load() != 1 || consumed.Load() != 1 {
+		t.Fatal(claims.Load(), consumed.Load())
+	}
+}
+
+func TestExpiryAndCapacity(t *testing.T) {
+	s, _ := New(1, time.Minute)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	state, poll, _ := s.Start(verifier)
+	if _, _, err := s.Start(verifier); !errors.Is(err, ErrFull) {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	if _, _, err := s.Claim(state); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	state, poll, _ = s.Start(verifier)
+	claim, _, _ := s.Claim(state)
+	now = now.Add(time.Minute)
+	if err := s.Complete(claim, []byte("fixture")); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	state, poll, _ = s.Start(verifier)
+	claim, _, _ = s.Claim(state)
+	now = now.Add(time.Minute)
+	s.Cleanup()
+	if err := s.Complete(claim, []byte("fixture")); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if len(s.entries) != 0 || len(s.states) != 0 || len(s.claims) != 0 {
+		t.Fatal("expired entries retained")
+	}
+	state, poll, _ = s.Start(verifier)
+	claim, _, _ = s.Claim(state)
+	if err := s.Complete(claim, []byte("fixture")); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	if _, err := s.Consume(poll); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Start(verifier); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -151,24 +144,60 @@ func TestBounds(t *testing.T) {
 		}
 	}
 	s, _ := New(1, time.Minute)
-	state, poll, _ := s.Start()
-	for _, input := range []string{"", "invalid", state + "a"} {
-		if err := s.Complete(input, []byte("fixture")); !errors.Is(err, ErrInvalid) {
+	for _, v := range []string{"", strings.Repeat("a", 42), strings.Repeat("a", 129), strings.Repeat("a", 42) + "!"} {
+		if _, _, err := s.Start(v); !errors.Is(err, ErrInvalid) {
+			t.Fatal(v, err)
+		}
+	}
+	state, poll, err := s.Start(strings.Repeat("a", 128))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{"", "invalid", state + "a", poll} {
+		if _, _, err := s.Claim(input); !errors.Is(err, ErrInvalid) {
 			t.Fatal(err)
 		}
-		if _, err := s.Consume(input); !errors.Is(err, ErrInvalid) {
+		if err := s.Complete(input, []byte("x")); !errors.Is(err, ErrInvalid) {
 			t.Fatal(err)
 		}
 	}
+	claim, _, _ := s.Claim(state)
 	for _, result := range [][]byte{nil, make([]byte, maxResult+1)} {
-		if err := s.Complete(state, result); !errors.Is(err, ErrInvalid) {
+		if err := s.Complete(claim, result); !errors.Is(err, ErrInvalid) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Complete(state, make([]byte, maxResult)); err != nil {
+	if err := s.Complete(claim, make([]byte, maxResult)); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.Consume(poll); err != nil || len(got) != maxResult {
 		t.Fatal(len(got), err)
+	}
+}
+
+func TestLookupDoesNotSweepOthers(t *testing.T) {
+	s, _ := New(2, time.Minute)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	old, _, _ := s.Start(verifier)
+	oldClaim, _, _ := s.Claim(old)
+	now = now.Add(time.Second)
+	state, poll, _ := s.Start(verifier)
+	now = now.Add(time.Minute - time.Second)
+	claim, _, err := s.Claim(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Complete(claim, []byte("ok")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Consume(poll); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.entries) != 1 || len(s.claims) != 1 {
+		t.Fatal("lookup swept unrelated entry")
+	}
+	if err = s.Complete(oldClaim, []byte("old")); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
 	}
 }
