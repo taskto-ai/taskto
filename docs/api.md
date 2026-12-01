@@ -6985,6 +6985,16 @@ export carries notes for its owner like any other entry. A note can't be edited 
 doesn't interrupt the run. `404` for a conversation that isn't the caller's, `409` for an
 archived one. Adding a note marks the conversation updated, so the list shows the activity.
 
+### `GET /api/workspaces/{workspace}/conversations/{conversation}/submissions/{submission}/reply`
+
+For a submission in a conversation the caller can read, returns `{"status":"pending"}`
+while it is queued or running, `{"status":"no_reply"}` when it ends without assistant
+text, or `{"status":"ready","entry":123,"index":0}` for the last assistant message
+in that submission's answer entry when it has text. Pass `entry` and `index` with the conversation
+to speech synthesis. The response contains no reply text. An unknown submission, a
+submission from another conversation, or a conversation the caller cannot read returns
+`404`.
+
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/messages`
 
 What the model sees next, simplified to role and text:
