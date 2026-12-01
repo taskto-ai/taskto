@@ -9,8 +9,7 @@ import (
 
 const supervisorMetadataPath = "/etc/taskto/node/supervisor.json"
 
-// gateBootstrapEntry is only for a disposable privileged child. Its caller must exit on error.
-func gateBootstrapEntry() error {
+func GateBootstrapEntry() error {
 	return gateBootstrapEntryAt(supervisorMetadataPath, bootstrapGate)
 }
 

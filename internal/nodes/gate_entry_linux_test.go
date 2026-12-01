@@ -47,9 +47,13 @@ func TestGateEntryGuards(t *testing.T) {
 	socket := os.NewFile(uintptr(fds[0]), "socket")
 	peer := os.NewFile(uintptr(fds[1]), "peer")
 	defer func() { _ = socket.Close(); _ = peer.Close() }()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := func(name, metadata string, inherited *os.File, accept bool) {
 		t.Helper()
-		cmd := exec.Command(os.Args[0], "-test.run=^TestGateEntryFixture$")
+		cmd := exec.Command(binary, "-test.run=^TestGateEntryFixture$")
 		cmd.Env = append(os.Environ(), "TASKTO_GATE_ENTRY_FIXTURE=1", "TASKTO_GATE_ENTRY_METADATA="+metadata)
 		if accept {
 			cmd.Env = append(cmd.Env, "TASKTO_GATE_ENTRY_ACCEPT=1")
