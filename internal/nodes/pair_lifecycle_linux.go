@@ -8,8 +8,6 @@ import (
 	"os/exec"
 )
 
-// runNodePair owns both children until they have exited. The gate receives its
-// socket only after the node has reported protected readiness.
 func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32) error {
 	return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, startNodeLifecycle, prepareGateChild)
 }
@@ -31,7 +29,6 @@ func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uin
 			return fmt.Errorf("start gate: %w", err)
 		}
 		gate = cmd
-		// The parent must not keep a copy of the peer after Start.
 		if err := socket.Close(); err != nil {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
