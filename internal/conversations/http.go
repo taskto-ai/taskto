@@ -525,7 +525,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	maybeSent = true
-	sub, err := rt.Submit(ctx, c.agentID, in)
+	sub, _, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
