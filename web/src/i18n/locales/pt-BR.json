@@ -110,6 +110,7 @@
       "agent": "{name} (pelo agente)",
       "unknownUser": "Usuário excluído",
       "system": {
+        "agent": "Agente",
         "generic": "uma integração",
         "named": "{name} (integração)",
         "providerNamed": "{provider} · {name}",

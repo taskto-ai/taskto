@@ -335,3 +335,42 @@ func (w *world) dropLiveField(a App, field string) {
 		w.e.t.Fatal(err)
 	}
 }
+
+func TestAgentSystemWriteAndPersonEdit(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.editable(w.alice, s)
+	w.add(w.alice, s, a, "lunch", "10")
+	id, base := w.idOf(w.alice, s, a, "lunch")
+	write := sysWrite(s, a, id, 25.0)
+	write.Actor = SystemActor{Kind: SystemKindAgent, ID: 42}
+	write.Action = "agent.replied"
+	bad := write
+	bad.Declared = nil
+	if _, err := w.e.s.SystemWrite(context.Background(), bad); !errors.Is(err, ErrSystemField) {
+		t.Fatalf("undeclared write: %v", err)
+	}
+	if _, err := w.e.s.SystemWrite(context.Background(), write); err != nil {
+		t.Fatal(err)
+	}
+	h := decode[History](t, w.history(w.alice, s, a, id))
+	want := SystemAuthor{Kind: SystemKindAgent, ID: 42}
+	if h.Record.UpdatedBy == nil || h.Record.UpdatedBy.System == nil || *h.Record.UpdatedBy.System != want || h.History[0].By == nil || h.History[0].By.System == nil || *h.History[0].By.System != want {
+		t.Fatalf("agent authors: %+v %+v", h.Record.UpdatedBy, h.History[0].By)
+	}
+	var actor, effect sql.NullInt64
+	var system sql.NullString
+	if err := w.e.db.QueryRow(`SELECT actor, actor_system, actor_agent_effect FROM app_row_history WHERE row_id = ? AND revision = ?`, id, base+1).Scan(&actor, &system, &effect); err != nil {
+		t.Fatal(err)
+	}
+	if actor.Valid || system.Valid || !effect.Valid || effect.Int64 != 42 {
+		t.Fatalf("history actor: %v %v %v", actor, system, effect)
+	}
+	expect(t, w.act(w.alice, s, a, "edit_expense", map[string]any{"id": id, "amount": "30"}, rev(base+1)), http.StatusOK)
+	if err := w.e.db.QueryRow(`SELECT updated_agent_effect FROM app_rows WHERE id = ?`, id).Scan(&effect); err != nil {
+		t.Fatal(err)
+	}
+	if effect.Valid {
+		t.Fatalf("person edit retained agent actor: %v", effect)
+	}
+}

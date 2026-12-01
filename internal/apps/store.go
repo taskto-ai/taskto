@@ -1232,7 +1232,7 @@ func apply(ctx context.Context, tx *sql.Tx, actor Actor, appID int64, def Defini
 			return applied{}, err
 		}
 		_, err = tx.ExecContext(ctx, `
-			UPDATE app_rows SET data = ?, revision = ?, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?, updated_action = ?, updated_system = NULL
+			UPDATE app_rows SET data = ?, revision = ?, updated_at = ?, updated_by = ?, updated_by_agent = ?, updated_via = ?, updated_action = ?, updated_system = NULL, updated_agent_effect = NULL
 			WHERE id = ? AND app_id = ?`,
 			string(raw), cur.revision+1, at, actor.UserID, actor.Agent, via(actor), actionColumn(ch), ch.ID, appID)
 		if err != nil {
