@@ -66,19 +66,27 @@ func (s *Store) recordMessages(ctx context.Context, integration int64, guard *ho
 		if err := guard.check(ctx, s, tx, integration); err != nil {
 			return err
 		}
-		for _, m := range msgs {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO integration_messages
-				(integration_id, provider_message_id, source, channel, thread_key, from_address, from_name, subject, body, attachments,
-				 occurred_at, received_at, next_attempt_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT (integration_id, provider_message_id) DO NOTHING`,
-				integration, m.ProviderID, source, m.Channel, m.ThreadKey, m.FromAddress, nullString(m.FromName), nullString(m.Subject),
-				nullString(m.Body), m.Attachments, s.stamp(m.OccurredAt), s.stamp(at), s.stamp(at)); err != nil {
-				return err
-			}
+		if err := s.insertMessages(ctx, tx, integration, msgs, source); err != nil {
+			return err
 		}
 		return s.touchEvent(ctx, tx, integration, at)
 	})
+}
+
+func (s *Store) insertMessages(ctx context.Context, tx *sql.Tx, integration int64, msgs []inbound.Message, source string) error {
+	at := s.now()
+	for _, m := range msgs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO integration_messages
+			(integration_id, provider_message_id, source, channel, thread_key, from_address, from_name, subject, body, attachments,
+			 occurred_at, received_at, next_attempt_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (integration_id, provider_message_id) DO NOTHING`,
+			integration, m.ProviderID, source, m.Channel, m.ThreadKey, m.FromAddress, nullString(m.FromName), nullString(m.Subject),
+			nullString(m.Body), m.Attachments, s.stamp(m.OccurredAt), s.stamp(at), s.stamp(at)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) acceptMessages(w http.ResponseWriter, r *http.Request, integration int64, guard *hookGuard, p MessageReceiver, body []byte) {
