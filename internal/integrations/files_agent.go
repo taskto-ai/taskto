@@ -62,11 +62,11 @@ func fileAgentError(err error) error {
 	switch {
 	case errors.Is(err, errConnectionNotFound):
 		return apierr.New(http.StatusNotFound, apierr.CodeFilesNotConnected, "files connection not found")
-	case errors.Is(err, errDriveNotFound):
+	case errors.Is(err, errFileNotFound):
 		return apierr.New(http.StatusNotFound, apierr.CodeFilesItemNotFound, "file not found")
-	case errors.Is(err, errDriveTooLarge):
+	case errors.Is(err, errFileTooLarge):
 		return apierr.New(http.StatusRequestEntityTooLarge, apierr.CodeFilesTooLarge, "file too large")
-	case errors.Is(err, errDriveRefused):
+	case errors.Is(err, errFileRefused):
 		return apierr.New(http.StatusBadGateway, apierr.CodeIntegrationProviderRefused, "file request refused")
 	case errors.Is(err, errNotFound):
 		return apierr.New(http.StatusNotFound, apierr.CodeIntegrationNotFound, "integration not found")
@@ -75,57 +75,49 @@ func fileAgentError(err error) error {
 	}
 }
 
-func (s *Service) fileReader(ctx context.Context, workspace, integration, user int64) (driveReader, *connectionSource, []byte, error) {
+func (s *Service) fileReader(ctx context.Context, workspace, integration, user int64) (FilesProvider, *Client, string, *connectionSource, []byte, error) {
 	rec, err := s.fileAccess(ctx, workspace, integration, user, 0, 0, nil)
 	if err != nil {
-		return driveReader{}, nil, nil, fileAgentError(err)
+		return nil, nil, "", nil, nil, fileAgentError(err)
 	}
 	source, err := s.connectionTokenSource(ctx, workspace, integration, user)
 	if err != nil {
-		return driveReader{}, nil, nil, fileAgentError(err)
+		return nil, nil, "", nil, nil, fileAgentError(err)
 	}
 	token, sealed, err := source.tokenWithSeal()
 	if err != nil {
-		return driveReader{}, nil, nil, fileAgentError(err)
+		return nil, nil, "", nil, nil, fileAgentError(err)
 	}
-	return driveReader{client: s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), token: token.AccessToken}, source, sealed, nil
+	return filesProvider(rec.Provider), s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), token.AccessToken, source, sealed, nil
 }
 
 func (s *Service) SearchFiles(ctx context.Context, workspace, integration, user int64, query, page string) (FileList, error) {
 	if len(page) > 2048 {
-		return FileList{}, fileAgentError(errDriveRefused)
+		return FileList{}, fileAgentError(errFileRefused)
 	}
-	reader, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
+	reader, client, token, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
 	if err != nil {
 		return FileList{}, err
 	}
-	list, err := reader.search(ctx, query, page)
+	list, err := reader.Search(ctx, client, token, query, page)
 	if err != nil {
 		return FileList{}, fileAgentError(err)
 	}
 	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed); err != nil {
 		return FileList{}, fileAgentError(err)
 	}
-	if len(list.Files) > 100 || len(list.Next) > 2048 {
-		return FileList{}, fileAgentError(errDriveRefused)
+	if len(list.Items) > 100 || len(list.Next) > 2048 {
+		return FileList{}, fileAgentError(errFileRefused)
 	}
-	out := FileList{Items: []FileItem{}, Next: list.Next}
-	for _, f := range list.Files {
-		item, ok := fileItem(f)
-		if !ok {
-			return FileList{}, fileAgentError(errDriveRefused)
-		}
-		out.Items = append(out.Items, item)
-	}
-	return out, nil
+	return list, nil
 }
 
 func (s *Service) ReadFile(ctx context.Context, workspace, integration, user int64, id string) (string, error) {
-	reader, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
+	reader, client, token, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
 	if err != nil {
 		return "", err
 	}
-	meta, err := reader.metadata(ctx, id)
+	meta, err := reader.Item(ctx, client, token, id)
 	if err != nil {
 		return "", fileAgentError(err)
 	}
@@ -135,18 +127,18 @@ func (s *Service) ReadFile(ctx context.Context, workspace, integration, user int
 		}
 		return "This file is a PDF: ask the person to export it as text.", nil
 	}
-	_, b, mime, err := reader.content(ctx, id, 200<<10)
+	content, err := reader.Content(ctx, client, token, id, 200<<10)
 	if err != nil {
 		return "", fileAgentError(err)
 	}
 	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed); err != nil {
 		return "", fileAgentError(err)
 	}
-	if mime == "application/pdf" {
+	if content.MimeType == "application/pdf" {
 		return "This file is a PDF: ask the person to export it as text.", nil
 	}
-	if !strings.HasPrefix(mime, "text/") || !utf8.Valid(b) {
-		return "", fileAgentError(errDriveRefused)
+	if !strings.HasPrefix(content.MimeType, "text/") || !utf8.Valid(content.Data) {
+		return "", fileAgentError(errFileRefused)
 	}
-	return string(b), nil
+	return string(content.Data), nil
 }

@@ -63,17 +63,17 @@ func TestDriveReadOnlyRequests(t *testing.T) {
 	if err != nil || root.ID != "root-folder-id" {
 		t.Fatalf("root metadata: %+v %v", root, err)
 	}
-	if _, err := d.metadata(ctx, "wrong-id"); !errors.Is(err, errDriveRefused) {
+	if _, err := d.metadata(ctx, "wrong-id"); !errors.Is(err, errFileRefused) {
 		t.Fatalf("mismatched metadata: %v", err)
 	}
 	_, body, mime, err := d.content(ctx, "abc", 100)
 	if err != nil || string(body) != "document" || mime != "text/plain" {
 		t.Fatalf("content %q %q %v", body, mime, err)
 	}
-	if _, _, _, err = d.content(ctx, "abc", 3); !errors.Is(err, errDriveTooLarge) {
+	if _, _, _, err = d.content(ctx, "abc", 3); !errors.Is(err, errFileTooLarge) {
 		t.Fatalf("limit: %v", err)
 	}
-	if _, err = d.folder(ctx, "bad'id", ""); !errors.Is(err, errDriveNotFound) {
+	if _, err = d.folder(ctx, "bad'id", ""); !errors.Is(err, errFileNotFound) {
 		t.Fatalf("id: %v", err)
 	}
 }
@@ -93,10 +93,10 @@ func TestDriveBoundsAndProviderErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	d := driveReader{client: NewClient(stripe{}, nil, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), token: "test-token"}
-	if _, _, _, err := d.content(context.Background(), "abc", 10); !errors.Is(err, errDriveTooLarge) {
+	if _, _, _, err := d.content(context.Background(), "abc", 10); !errors.Is(err, errFileTooLarge) {
 		t.Fatalf("oversized: %v", err)
 	}
-	if _, err := d.metadata(context.Background(), "missing"); !errors.Is(err, errDriveNotFound) || strings.Contains(err.Error(), "private") {
+	if _, err := d.metadata(context.Background(), "missing"); !errors.Is(err, errFileNotFound) || strings.Contains(err.Error(), "private") {
 		t.Fatalf("missing: %v", err)
 	}
 }
