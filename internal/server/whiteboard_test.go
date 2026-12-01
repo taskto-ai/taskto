@@ -927,6 +927,9 @@ func TestABatchWithBytesAfterItsJSONIsRefused(t *testing.T) {
 	if code := post(batch + ` x` + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap with early trailing junk = %d, want 413", code)
 	}
+	if code := post(`x` + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a body over the cap that is not JSON = %d, want 413", code)
+	}
 	if code := post(batch + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a batch over the cap in trailing whitespace = %d, want 413", code)
 	}

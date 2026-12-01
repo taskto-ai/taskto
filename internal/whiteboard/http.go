@@ -92,14 +92,18 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, tail := dec.Token()
 		if !errors.Is(tail, io.EOF) {
+			err = tail
+			if err == nil {
+				err = fmt.Errorf("a second JSON value follows the body")
+			}
+		}
+	}
+	if err != nil {
+		tooBig := (*http.MaxBytesError)(nil)
+		if !errors.As(err, &tooBig) {
 			_, drain := io.Copy(io.Discard, capped)
-			if tooBig := (*http.MaxBytesError)(nil); errors.As(drain, &tooBig) {
+			if over := (*http.MaxBytesError)(nil); errors.As(drain, &over) {
 				err = drain
-			} else {
-				err = tail
-				if err == nil {
-					err = fmt.Errorf("a second JSON value follows the body")
-				}
 			}
 		}
 	}
