@@ -3616,9 +3616,9 @@ equals nothing: only `ne` holds for it. Rules nest `all` and `any` at most 3 dee
 doesn't declare or a literal that doesn't fit. A field's `required_when` makes it required when
 its rule holds of the row, and **the server enforces it on every insert and update**, whichever
 release's screen sent it and whether it came from a person or the agent: a missing field is `422
-app_field_required_when`. The `Show` component, `{"when": rule, "source": "draft" | "record",
-"child": id}`, draws its child while the rule holds of the form (`/draft`, the default) or of
-the record a screen shows; it hides an input and is never what limits a row.
+app_field_required_when`. The `Show` component, `{"when": rule, "source": "draft" | "record" | "item",
+"child": id}`, draws its child while the rule holds of the form (`/draft`, the default) of
+the record a screen shows, or of the current row in a List template. This changes presentation only.
 
 An app holds at most 5,000 live rows and 4 MiB of their data (`409` beyond; deleted
 records don't count, and restoring one needs room for it); a space at most 500 apps.

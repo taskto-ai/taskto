@@ -157,7 +157,7 @@ var components = map[string]map[string]prop{
 		"stacked": opt(kBool),
 		"unit":    opt(kDynString),
 	}),
-	"Show":           {"when": req(kRule), "source": enum("draft", "record"), "child": req(kComponentID)},
+	"Show":           {"when": req(kRule), "source": enum("draft", "record", "item"), "child": req(kComponentID)},
 	"PhotoInput":     {"field": req(kString), "label": opt(kDynString), "value": req(kDynStringList)},
 	"Photos":         {"label": opt(kDynString), "value": req(kDynStringList)},
 	"LocationInput":  {"field": req(kString), "label": opt(kDynString), "value": req(kDynValue), "readOnly": opt(kBool)},
@@ -223,7 +223,7 @@ func Capabilities() []string {
 		all = append(all, capability)
 	}
 	all = append(all, slotCapabilities...)
-	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability)
+	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability, ShowItemCapability)
 	sort.Strings(all)
 	return all
 }
@@ -233,6 +233,8 @@ const SummaryMonthCapability = "summary.month_of"
 const SeriesCapability = "data.series"
 
 const LabelsCapability = "data.labels"
+
+const ShowItemCapability = "show.item"
 
 const AttachmentCapability = "field.attachment"
 
@@ -344,6 +346,9 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 	c.used[ComponentCapability(name)] = true
 	if !ok || name == screensComponent {
 		return fmt.Errorf("%q is not a component of the catalog (it has %s)", obj["component"], strings.Join(authorable(), ", "))
+	}
+	if name == "Show" && obj["source"] == "item" {
+		c.used[ShowItemCapability] = true
 	}
 	c.itemFields, c.fromSource = nil, false
 	if name == "Table" {

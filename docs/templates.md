@@ -41,7 +41,7 @@ member's request for your photo is answered as if it weren't there.
 
 ### Reminders (for your private space)
 
-Keep a title, date, optional time and notes for each reminder. The list shows reminders and
+Keep a title, date, optional time and notes for each reminder. The list shows open reminders and
 an open count; the calendar places all reminders, including completed ones, on their dates.
 Marking one done cancels its notification. Without a time, the reminder is due at 09:00 in
 your time zone. The Home widget shows the open count and a pin opens the app.

@@ -55,6 +55,7 @@
     "function.pluralize",
     "function.required",
     "icon.svg_path",
+    "show.item",
     "slot.home_widgets.v1",
     "slot.nav_pin.v1",
     "summary.month_of"

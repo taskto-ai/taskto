@@ -67,7 +67,7 @@ const ShowApi = {
   schema: z
     .object({
       when: z.any(),
-      source: z.enum(['draft', 'record']).optional(),
+      source: z.enum(['draft', 'record', 'item']).optional(),
       child: CommonSchemas.ComponentId,
     })
     .strict(),
@@ -75,7 +75,10 @@ const ShowApi = {
 
 const Show = createComponentImplementation(ShowApi, ({ props, buildChild, context }) => {
   const source = props.source ?? 'draft'
-  const values = useSignalValue(context.dataContext.dataModel.getSignal<Values>(`/${source}`))
+  const data = context.dataContext
+  const path = source === 'item' ? data.resolvePath('.') : `/${source}`
+  const values = useSignalValue(data.dataModel.getSignal<Values>(path))
+  if (source === 'item' && path === '/') return null
   return holds(props.when as Rule, values ?? {}) ? buildChild(props.child) : null
 })
 

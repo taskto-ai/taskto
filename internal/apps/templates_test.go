@@ -155,7 +155,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 6 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 7 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
@@ -1209,6 +1209,8 @@ func TestTheRemindersTemplateSchedulesAndCancels(t *testing.T) {
 	f.zone(f.alice, "America/Toronto")
 	id := f.insert(f.alice, map[string]any{"title": "Call", "on": "2030-01-03", "at": "10:30"})
 	f.wantJob(f.alice, id, "remind", utc(2030, time.January, 3, 15, 30))
+	expect(t, f.alice.do(http.MethodPost, appPath(f.shared, f.app.ID, "/actions"), action(f.app, "save", map[string]any{"id": id, "at": "11:30"})), http.StatusOK)
+	f.wantJob(f.alice, id, "remind", utc(2030, time.January, 3, 16, 30))
 	expect(t, f.alice.do(http.MethodPost, appPath(f.shared, f.app.ID, "/actions"), action(f.app, "mark_done", map[string]any{"id": id, "done": true})), http.StatusOK)
 	f.wantNoJob(f.alice, id, "remind")
 }
