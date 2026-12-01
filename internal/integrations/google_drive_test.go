@@ -28,6 +28,10 @@ func TestDriveReadOnlyRequests(t *testing.T) {
 			} else {
 				fmt.Fprint(w, `{"files":[{"id":"abc","name":"Doc"}],"nextPageToken":"next"}`)
 			}
+		case "/drive/v3/files/root":
+			fmt.Fprint(w, `{"id":"root-folder-id","name":"My Drive","mimeType":"application/vnd.google-apps.folder"}`)
+		case "/drive/v3/files/wrong-id":
+			fmt.Fprint(w, `{"id":"different-id","name":"Other file","mimeType":"text/plain"}`)
 		case "/drive/v3/files/abc":
 			fmt.Fprint(w, `{"id":"abc","name":"Doc","mimeType":"application/vnd.google-apps.document"}`)
 		case "/drive/v3/files/abc/export":
@@ -54,6 +58,13 @@ func TestDriveReadOnlyRequests(t *testing.T) {
 	}
 	if queries[2] != `fullText contains 'O\'Reilly\\x' and trashed=false` {
 		t.Fatalf("query %q", queries[2])
+	}
+	root, err := d.metadata(ctx, "root")
+	if err != nil || root.ID != "root-folder-id" {
+		t.Fatalf("root metadata: %+v %v", root, err)
+	}
+	if _, err := d.metadata(ctx, "wrong-id"); !errors.Is(err, errDriveRefused) {
+		t.Fatalf("mismatched metadata: %v", err)
 	}
 	_, body, mime, err := d.content(ctx, "abc", 100)
 	if err != nil || string(body) != "document" || mime != "text/plain" {

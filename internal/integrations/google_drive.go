@@ -115,7 +115,14 @@ func (d driveReader) metadata(ctx context.Context, id string) (driveFile, error)
 		return driveFile{}, err
 	}
 	var f driveFile
-	if json.Unmarshal(b, &f) != nil || f.ID != id {
+	if json.Unmarshal(b, &f) != nil || !driveID.MatchString(f.ID) {
+		return driveFile{}, errDriveRefused
+	}
+	if id == "root" {
+		if f.MimeType != "application/vnd.google-apps.folder" {
+			return driveFile{}, errDriveRefused
+		}
+	} else if f.ID != id {
 		return driveFile{}, errDriveRefused
 	}
 	return f, nil
