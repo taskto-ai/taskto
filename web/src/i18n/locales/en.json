@@ -1447,6 +1447,7 @@
     "dictation_busy": "You're already dictating: wait for that one to finish.",
     "dictation_server_busy": "The server is transcribing too many dictations at once: try again in a moment.",
     "dictation_failed": "The speech-to-text engine failed. The server's log has the details.",
+    "dictation_destination_changed": "The transcription destination changed. Review the destination and record again.",
     "dictation_timeout": "The transcription took too long. Try again, or with a shorter recording.",
     "speech_name_invalid": "The model and the voice need 1 to {max} printable characters.",
     "speech_key_required": "Enter the API key again to send it to another host.",
@@ -3583,7 +3584,19 @@
     "voice": {
       "play": "Play reply",
       "stop": "Stop playback",
-      "failed": "Could not play the audio. Try again."
+      "failed": "Could not play the audio. Try again.",
+      "panel": "Voice message",
+      "description": "Record a message, then review it and tap Send. Replies and permission questions stay in the conversation.",
+      "localPrivacy": "Audio is transcribed on this server.",
+      "apiPrivacy": "Audio is sent to {host} for transcription.",
+      "starting": "Requesting microphone access…",
+      "listening": "Listening…",
+      "sending": "Sending…",
+      "record": "Record voice message",
+      "finish": "Finish recording",
+      "send": "Send message",
+      "discard": "Discard",
+      "addonPrivacy": "Audio is processed by the {engine} add-on on this server. The add-on controls its own network traffic."
     }
   },
   "browser": {

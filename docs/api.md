@@ -472,6 +472,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `dictation_busy` | 429 | The caller is already dictating. |
 | `dictation_server_busy` | 429 | The server is transcribing too many dictations at once. |
 | `dictation_failed` | 502 | The speech-to-text engine failed; the log has the details. |
+| `dictation_destination_changed` | 409 | The engine or API destination differs from the one supplied with the recording. |
 | `dictation_timeout` | 504 | The transcription took too long. |
 | `audio_invalid` | 400 | The recording isn't a 16-bit PCM, mono, 16 kHz WAV file. |
 | `audio_too_long` | 400 | The recording is longer than `minutes` minutes. |
@@ -5888,6 +5889,11 @@ listens for the user's language ([i18n.md](i18n.md#the-agent-and-dictation)), fr
 ```json
 {"audio_base64": "UklGR…", "language": "pt", "browser_locale": "pt-BR"}
 ```
+
+A client that showed the destination can also send
+`expected_destination: {"engine": "local", "base_url": ""}`. For the API engine,
+`base_url` must match the displayed settings. A changed destination returns
+`409 dictation_destination_changed` before audio reaches an engine.
 
 `200` with `{"text": "…", "engine": "local"}`. `400` for audio that isn't such a WAV, is
 empty or is over 10 minutes; `413` for a bigger body; `429` while the caller already has

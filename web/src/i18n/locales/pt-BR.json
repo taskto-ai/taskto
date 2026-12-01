@@ -1458,6 +1458,7 @@
     "dictation_busy": "Você já está ditando: espere esse terminar.",
     "dictation_server_busy": "O servidor está transcrevendo ditados demais ao mesmo tempo: tente de novo daqui a pouco.",
     "dictation_failed": "O mecanismo de fala para texto falhou. O log do servidor tem os detalhes.",
+    "dictation_destination_changed": "O destino da transcrição mudou. Confira o destino e grave novamente.",
     "dictation_timeout": "A transcrição demorou demais. Tente de novo, ou com uma gravação mais curta.",
     "speech_name_invalid": "O modelo e a voz precisam ter de 1 a {max} caracteres imprimíveis.",
     "speech_key_required": "Informe a chave de API de novo para enviá-la a outro host.",
@@ -3610,7 +3611,19 @@
     "voice": {
       "play": "Ouvir resposta",
       "stop": "Parar reprodução",
-      "failed": "Não foi possível reproduzir o áudio. Tente novamente."
+      "failed": "Não foi possível reproduzir o áudio. Tente novamente.",
+      "panel": "Mensagem de voz",
+      "description": "Grave uma mensagem, confira o texto e toque em Enviar. Respostas e perguntas de permissão ficam na conversa.",
+      "localPrivacy": "O áudio é transcrito neste servidor.",
+      "apiPrivacy": "O áudio é enviado a {host} para transcrição.",
+      "starting": "Solicitando acesso ao microfone…",
+      "listening": "Ouvindo…",
+      "sending": "Enviando…",
+      "record": "Gravar mensagem de voz",
+      "finish": "Concluir gravação",
+      "send": "Enviar mensagem",
+      "discard": "Descartar",
+      "addonPrivacy": "O áudio é processado pelo complemento {engine} neste servidor. O complemento controla seu próprio tráfego de rede."
     }
   },
   "browser": {

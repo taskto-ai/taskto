@@ -31,6 +31,7 @@ import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { lastSavedApp, liveApps } from './savedApps'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
+import { VoiceMode } from './VoiceMode'
 
 const REFUSED = new Set([403, 404, 410])
 
@@ -164,6 +165,7 @@ export function ConversationView({
   )
 
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
+  const [voiceOpen, setVoiceOpen] = useState(false)
   const [browserOpen, setBrowserOpen] = useState(false)
   const [takeOver, setTakeOver] = useState(false)
   const help = readOnly ? null : pendingHelp(messages)
@@ -195,8 +197,13 @@ export function ConversationView({
           browser.reload()
         }}
         status={status}
+        voiceOpen={voiceOpen}
+        onToggleVoice={() => setVoiceOpen((open) => !open)}
       />
       <div className="ui-chat-notices">
+        {voiceOpen && !readOnly && !archived && !unreadable && (
+          <VoiceMode key={base} workspace={workspace} base={base} disabled={running || continuing} onSent={onChanged} />
+        )}
         {meta.error && (
           <Notice
             tone="danger"

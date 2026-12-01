@@ -39,6 +39,8 @@ export function ConversationHead({
   browserOpen,
   onToggleBrowser,
   status,
+  voiceOpen,
+  onToggleVoice,
 }: {
   workspace: number
   backHref: string
@@ -51,6 +53,8 @@ export function ConversationHead({
   browserOpen: boolean
   onToggleBrowser: () => void
   status: StreamStatus
+  voiceOpen: boolean
+  onToggleVoice: () => void
 }) {
   const t = useT()
   const archived = Boolean(conversation?.archived_at)
@@ -135,6 +139,11 @@ export function ConversationHead({
         </Badge>
         {conversation && !reader && (
           <span className="ui-chat-actions">
+            {!archived && (
+              <Button variant="ghost" size="sm" aria-pressed={voiceOpen} onClick={onToggleVoice}>
+                {t('conversations.voice.panel')}
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => setSharing(true)}>
               {t('conversations.share.button')}
             </Button>
