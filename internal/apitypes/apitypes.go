@@ -107,6 +107,8 @@ func Roots() []Root {
 		root[desk.DeskOrder]("DeskOrder"),
 
 		root[integrations.Integration]("Integration"),
+		root[integrations.FileList]("FileList"),
+		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),

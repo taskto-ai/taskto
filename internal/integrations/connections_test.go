@@ -373,7 +373,11 @@ func TestATokenThatEndedIsRenewedOnceAndKept(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := p.token(p.ws, p.integration.ID, p.a)
+	source, err := p.e.svc.connectionTokenSource(context.Background(), p.ws, p.integration.ID, p.a.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, sealed, err := source.tokenWithSeal()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,6 +400,9 @@ func TestATokenThatEndedIsRenewedOnceAndKept(t *testing.T) {
 	var after []byte
 	if err := p.e.db.QueryRow(`SELECT sealed FROM integration_connection_tokens WHERE connection_id = ?`, id).Scan(&after); err != nil {
 		t.Fatal(err)
+	}
+	if string(sealed) != string(after) {
+		t.Fatal("the token source did not return the renewed credential revision")
 	}
 	if string(before) == string(after) {
 		t.Fatal("the renewed tokens were not stored")

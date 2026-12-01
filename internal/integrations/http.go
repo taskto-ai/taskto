@@ -81,6 +81,12 @@ func (s *Service) Client(p Provider, settings map[string]string, opts ...ClientO
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Checker) {
 	s.spaces = spaces
 	admin := func(h http.HandlerFunc) http.Handler { return a.RequireAdmin(h) }
+	const files = "/api/workspaces/{workspace}/files/{integration}/items"
+	for _, route := range []struct{ path, action string }{{files, "list"}, {files + "/search", "search"}, {files + "/{id}/content", "content"}} {
+		mux.Handle("GET "+route.path, a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.fileRoute(w, r, a, route.action)
+		})))
+	}
 	const base = "/api/workspaces/{workspace}/integrations"
 	mux.Handle("GET /api/workspaces/{workspace}/integration-providers", admin(s.handleProviders))
 	mux.Handle("GET "+base, admin(s.handleList))

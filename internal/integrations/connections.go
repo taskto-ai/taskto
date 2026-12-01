@@ -165,12 +165,12 @@ func (s *Store) openTokens(c connection, user int64) (sealedToken, error) {
 	return t, nil
 }
 
-func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token) error {
+func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token) ([]byte, error) {
 	sealed, err := s.sealTokens(c.ref, user, c.id, t)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.write(ctx, func(tx *sql.Tx) error {
+	if err := s.write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE integration_connection_tokens SET sealed = ?, expires_at = ?
 			WHERE connection_id = ? AND sealed = ?`, sealed, s.expiryOf(t), c.id, replaced)
 		if err != nil {
@@ -184,7 +184,10 @@ func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, rep
 			return errConnectionNotFound
 		}
 		return nil
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return sealed, nil
 }
 
 func (s *Store) markRefreshFailed(ctx context.Context, c connection, user int64, replaced []byte) error {
@@ -237,6 +240,14 @@ type connectionSource struct {
 }
 
 func (s *Service) TokenFor(ctx context.Context, workspace, integration, user int64) (oauth2.TokenSource, error) {
+	src, err := s.connectionTokenSource(ctx, workspace, integration, user)
+	if err != nil {
+		return nil, err
+	}
+	return src, nil
+}
+
+func (s *Service) connectionTokenSource(ctx context.Context, workspace, integration, user int64) (*connectionSource, error) {
 	c, err := s.store.connectionOf(ctx, s.store.db, workspace, integration, user)
 	if err != nil {
 		return nil, err
@@ -245,37 +256,42 @@ func (s *Service) TokenFor(ctx context.Context, workspace, integration, user int
 }
 
 func (src *connectionSource) Token() (*oauth2.Token, error) {
+	token, _, err := src.tokenWithSeal()
+	return token, err
+}
+
+func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	s, ctx := src.svc, src.ctx
 	unlock, err := s.connLocks.lock(ctx, src.id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer unlock()
 	c, err := s.store.connectionOf(ctx, s.store.db, src.workspace, src.integration, src.user)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if c.id != src.id {
-		return nil, errConnectionNotFound
+		return nil, nil, errConnectionNotFound
 	}
 	if c.state != connectionActive {
-		return nil, errConnectionExpired
+		return nil, nil, errConnectionExpired
 	}
 	held, err := s.store.openTokens(c, src.user)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tok := &oauth2.Token{AccessToken: held.Access, RefreshToken: held.Refresh, TokenType: held.Type}
 	if c.expires != "" {
 		if tok.Expiry, err = time.Parse(timeFormat, c.expires); err != nil {
-			return nil, errConnectionExpired
+			return nil, nil, errConnectionExpired
 		}
 	}
 	if tok.Expiry.IsZero() || tok.Expiry.After(s.now().Add(tokenSkew)) {
-		return tok, nil
+		return tok, c.sealed, nil
 	}
 	if held.Refresh == "" {
-		return nil, s.refreshFailed(ctx, c, src.user)
+		return nil, nil, s.refreshFailed(ctx, c, src.user)
 	}
 	return s.refresh(ctx, c, src.user, tok)
 }
@@ -291,10 +307,10 @@ type transport struct{ c *Client }
 
 func (t transport) RoundTrip(req *http.Request) (*http.Response, error) { return t.c.Do(req) }
 
-func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oauth2.Token) (*oauth2.Token, error) {
+func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oauth2.Token) (*oauth2.Token, []byte, error) {
 	creds, err := s.store.credentials(ctx, c.ref.workspace, c.ref.id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg := oauth2.Config{
 		ClientID: creds.Settings[SettingClientID], ClientSecret: creds.ClientSecret.Reveal(),
@@ -309,11 +325,11 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 			if s.afterRefresh != nil {
 				s.afterRefresh()
 			}
-			return nil, s.refreshFailed(context.WithoutCancel(ctx), c, user)
+			return nil, nil, s.refreshFailed(context.WithoutCancel(ctx), c, user)
 		case errors.As(err, &re):
-			return nil, errConnectionRefused
+			return nil, nil, errConnectionRefused
 		}
-		return nil, errConnectionUnreachable
+		return nil, nil, errConnectionUnreachable
 	}
 	if fresh.ExpiresIn > 0 {
 		fresh.Expiry = s.now().Add(time.Duration(fresh.ExpiresIn) * time.Second)
@@ -324,11 +340,12 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 	if s.afterRefresh != nil {
 		s.afterRefresh()
 	}
-	if err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh); err != nil {
-		return nil, err
+	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh)
+	if err != nil {
+		return nil, nil, err
 	}
 	if _, err := s.store.connectionOf(ctx, s.store.db, c.ref.workspace, c.ref.id, user); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return fresh, nil
+	return fresh, sealed, nil
 }
