@@ -407,3 +407,24 @@ test('an amount the server refused is shown exactly, never rounded to the locale
   expect(items[1].textContent).toContain('abc EUR')
   expect(items[1].textContent).not.toContain('NaN')
 })
+
+test('shows a working agent turn and only its available conversation link', async () => {
+  fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [effect(2, { kind: 'run_agent', conversation: 101 }), effect(1, { kind: 'run_agent' })],
+        active: 2,
+        failed: 0,
+      },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  const items = within(screen.getByRole('list', { name: 'The app’s effects' })).getAllByRole('listitem')
+  expect(items[0].textContent).toContain('Working…')
+  expect(within(items[0]).getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe(
+    '/w/1/conversations/101',
+  )
+  expect(items[1].textContent).toContain('Working…')
+  expect(within(items[1]).queryByRole('link')).toBeNull()
+})

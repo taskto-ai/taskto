@@ -637,6 +637,7 @@ export type AppEffect = {
   next_attempt_at: string | null
   error: { code: string; params?: Params } | null
   detail: { title?: string; column?: string; path?: string; route?: string; amount?: string; currency?: string }
+  conversation?: number
   result?: Record<string, unknown>
   created_at?: string
   updated_at?: string

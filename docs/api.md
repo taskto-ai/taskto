@@ -4700,7 +4700,7 @@ consent, or with a model they may not use now (a removed provider, another perso
 and the entry fails with `app_agent_no_consent`; a CLI login's provider is never used. The turn runs
 with the taskto tools **off**, in a conversation the person owns and nobody else is given, with the
 origin `app` (the app's badge) and the title `<app name> · #<record>`. The entry checks the submission's status without waiting for the turn in the outbox worker.
-It writes that submission's final reply to the declared field as Agent, after checking access again.
+While the entry is pending or running, its `conversation` ID is included in effects lists only for the person who ran the action, once the conversation exists. It writes that submission's final reply to the declared field as Agent, after checking access again.
 A temporary failure to read the reply is retried. The reply is cut to the field’s maximum length. A newer completed turn for the same field supersedes an older one. The entry is done only after the write and its `result` is `{"workspace_id", "space_id", "conversation_id", "field"}`, shown only to the person who ran the action. A turn still running after 30 minutes is stopped and fails with `app_agent_timed_out`; an unsuccessful or empty reply fails with `app_agent_no_reply`. Retrying a terminal turn preserves its outcome and never starts another conversation.
 
 One turn is started for an entry whatever happens: the entry's row in `app_agent_turns` is written

@@ -198,7 +198,9 @@ export function EffectItems({
               }
               status={
                 <Badge tone={STATUS_TONE[e.status] ?? 'neutral'} dot>
-                  {t(`apps.effects.status.${e.status}` as Key)}
+                  {e.kind === 'run_agent' && e.status === 'pending' && !e.error
+                    ? t('apps.effects.working')
+                    : t(`apps.effects.status.${e.status}` as Key)}
                 </Badge>
               }
               detail={
@@ -217,6 +219,19 @@ export function EffectItems({
                         : codeText(e.error.code, e.error.params, e.error.code)}
                     </span>
                   )}
+                  {e.kind === 'run_agent' &&
+                    (e.status === 'pending' || e.status === 'running') &&
+                    e.conversation &&
+                    workspace !== undefined && (
+                      <span className="ui-effect-line">
+                        <Link
+                          className="ui-effect-link"
+                          href={routePath({ workspace, section: 'conversations', item: String(e.conversation) })}
+                        >
+                          {t('apps.effects.conversation')}
+                        </Link>
+                      </span>
+                    )}
                   {e.status === 'done' && e.result && workspace !== undefined && (
                     <span className="ui-effect-line">
                       <ResultLink workspace={workspace} effect={e} />
