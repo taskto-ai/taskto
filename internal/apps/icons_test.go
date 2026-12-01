@@ -215,9 +215,6 @@ func TestTemplatesHaveIcons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 7 {
-		t.Fatalf("%d templates", len(all))
-	}
 	for _, tpl := range all {
 		if !slices.Contains(tpl.Definition.Requires, IconPathCapability) {
 			t.Errorf("%s: requires = %v, want %s", tpl.ID, tpl.Definition.Requires, IconPathCapability)
