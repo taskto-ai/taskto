@@ -29,7 +29,12 @@ type Options struct {
 	Now           func() time.Time
 }
 
+type ChatSender interface {
+	SendOwned(http.ResponseWriter, *http.Request, int64, string)
+}
+
 type Service struct {
+	chat            ChatSender
 	store           *Store
 	spaces          *access.Checker
 	publicURL       string
@@ -78,6 +83,8 @@ func (s *Service) Client(p Provider, settings map[string]string, opts ...ClientO
 	return NewClient(p, settings, s.egress, opts...)
 }
 
+func (s *Service) SetChatSender(sender ChatSender) { s.chat = sender }
+
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Checker) {
 	s.spaces = spaces
 	admin := func(h http.HandlerFunc) http.Handler { return a.RequireAdmin(h) }
@@ -87,6 +94,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Che
 			s.fileRoute(w, r, a, route.action)
 		})))
 	}
+	mux.Handle("POST "+files+"/{id}/send", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.fileRoute(w, r, a, "send")
+	})))
 	const base = "/api/workspaces/{workspace}/integrations"
 	mux.Handle("GET /api/workspaces/{workspace}/integration-providers", admin(s.handleProviders))
 	mux.Handle("GET "+base, admin(s.handleList))

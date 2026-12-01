@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -606,6 +607,10 @@ func newEnv(t *testing.T, off bool) *env {
 	a := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken})
 	a.Routes(mux)
 	e.svc.Routes(mux, a)
+	mux.Handle("POST /api/workspaces/{workspace}/test-owned/{conversation}", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.PathValue("conversation"), 10, 64)
+		e.svc.SendOwned(w, r, id, "file reference")
+	})))
 	e.h = auth.CSRF(mux)
 	return e
 }
@@ -1223,4 +1228,16 @@ func TestStopOutlivesTheRequest(t *testing.T) {
 	if abortErr != nil {
 		t.Fatalf("the stop's context ended with the request: %v", abortErr)
 	}
+}
+
+func TestSendOwnedRefusesAnotherPersonsConversation(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com")
+	conv := owner.create(ws, nil)
+	route := fmt.Sprintf("/api/workspaces/%d/test-owned/%d", ws, conv.ID)
+	other.expect(http.StatusNotFound, http.MethodPost, route, nil)
+	owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, other.id)), map[string]any{"role": "participant"})
+	other.expect(http.StatusNotFound, http.MethodPost, route, nil)
+	owner.expect(http.StatusAccepted, http.MethodPost, route, nil)
 }

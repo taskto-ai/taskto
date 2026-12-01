@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -354,6 +355,27 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 var whenBusy = map[string]string{"": "", "follow_up": "followUp", "steer": "steer"}
+
+func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation int64, content string) {
+	r.SetPathValue("conversation", strconv.FormatInt(conversation, 10))
+	c, ok := s.conversationInPath(w, r)
+	if !ok {
+		return
+	}
+	if c.Role != RoleOwner {
+		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		return
+	}
+	body, err := json.Marshal(struct {
+		Content string `json:"content"`
+	}{content})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	s.handleSend(w, r)
+}
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.postable(w, r)

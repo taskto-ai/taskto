@@ -17,6 +17,17 @@ import (
 	"taskto.ai/taskto/internal/egress"
 )
 
+type fakeChatSender struct {
+	calls   int
+	content string
+}
+
+func (f *fakeChatSender) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, content string) {
+	f.calls++
+	f.content = content
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	var onRequest atomic.Pointer[func()]
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,6 +115,20 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		t.Fatalf("owner search: %v %v", results, err)
 	}
 	path := wsPath(ws, fmt.Sprintf("files/%d/items", integration))
+	chat := &fakeChatSender{}
+	e.svc.SetChatSender(chat)
+	expectCode(t, other.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_item_not_found")
+	expect(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusAccepted)
+	if chat.calls != 1 || !strings.Contains(chat.content, `"Picture.png"`) || !strings.Contains(chat.content, fmt.Sprintf("drive:%d:abc", integration)) {
+		t.Fatalf("send: %+v", chat)
+	}
+	reconnectSend := func() { connect(owner, "new-grant-token") }
+	onRequest.Store(&reconnectSend)
+	expectCode(t, owner.do(http.MethodPost, path+"/abc/send", map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_not_connected")
+	if chat.calls != 1 {
+		t.Fatal("sent after connection changed")
+	}
+	connect(owner, "owner-token")
 
 	connect(other, "other-token")
 	expectCode(t, other.do(http.MethodGet, path+"/abc/content", nil), http.StatusNotFound, "files_item_not_found")
