@@ -6,8 +6,6 @@ export const NOTIFY_MODES: readonly RoutineNotify[] = ['always', 'on_error', 'ag
 export const PROMPT_MAX = 8000
 export const HOURS_MAX = 24
 
-export type NotifyMode = RoutineNotify
-
 export type RoutineFields = {
   title: string
   prompt: string
@@ -18,15 +16,7 @@ export type RoutineFields = {
   minutes: number
   zone: string
   model: string
-  notify: NotifyMode
-}
-
-export type RoutineBody = {
-  title: string
-  prompt: string
-  calendar: ScheduleCalendar
-  model: { provider: string; model_id: string }
-  notify: NotifyMode
+  notify: RoutineNotify
 }
 
 export const modelKey = (provider: string, modelId: string) => (provider ? JSON.stringify([provider, modelId]) : '')
@@ -65,7 +55,7 @@ export function fieldsFrom(routine: Routine): RoutineFields {
   }
 }
 
-export function bodyFrom(fields: RoutineFields): RoutineBody {
+export function bodyFrom(fields: RoutineFields): Pick<Routine, 'title' | 'prompt' | 'calendar' | 'model' | 'notify'> {
   const days = WEEK.filter((d) => fields.days.includes(d))
   const calendar: ScheduleCalendar =
     fields.mode === 'at'

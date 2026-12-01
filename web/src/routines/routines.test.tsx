@@ -540,6 +540,20 @@ test('an edit typed while the refresh after a save is in flight survives its arr
   expect(closeTabCancelled()).toBe(true)
 })
 
+test('a clean form uses the refreshed prompt on the next name-only save', async () => {
+  const calls = saveThenRefresh(async () => ({
+    body: routine(5, { title: 'Other title', prompt: 'Other prompt', updated_at: 'newer' }),
+  }))
+  render(<Page />)
+  await renameAndSave()
+  await screen.findByRole('heading', { name: 'Other title', level: 2 })
+  expect(closeTabCancelled()).toBe(false)
+  await renameAndSave()
+  const saves = calls.filter((call) => call.method === 'PATCH')
+  expect(saves).toHaveLength(2)
+  expect(saves[1].body).toMatchObject({ title: 'Renamed', prompt: 'Other prompt' })
+})
+
 test('a saved edit leaves the form clean until the next change', async () => {
   detail()
   render(<Page />)

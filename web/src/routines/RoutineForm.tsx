@@ -31,8 +31,17 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
   const f = useFormat()
   const mounted = useMounted()
   const [fields, setFields] = useState(initial)
-  const [stored, setStored] = useState(() => JSON.stringify(bodyFrom(initial)))
+  const incoming = JSON.stringify(bodyFrom(initial))
+  const [seen, setSeen] = useState(incoming)
+  const [stored, setStored] = useState(incoming)
   const dirty = JSON.stringify(bodyFrom(fields)) !== stored
+  if (incoming !== seen) {
+    setSeen(incoming)
+    if (!dirty) {
+      setFields(initial)
+      setStored(incoming)
+    }
+  }
   const [leaveDialog, confirmLeave] = useConfirm()
   const quiet = useRef(false)
   const refusal = useRef<HTMLDivElement>(null)
