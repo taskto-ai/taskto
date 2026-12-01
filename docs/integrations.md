@@ -1756,3 +1756,16 @@ header and the signature timestamp, with missing pairs omitted and the ID lowerc
 body is not signed. The SDK accepts timestamps in seconds or milliseconds and treats the
 secret as text. TaskTo's verifier requires a payment ID and applies a five-minute window in
 both directions; it must only identify a notice, never derive a payment event from its body.
+
+The [payment read reference](https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro/get-payment/get),
+consulted 2026-12-01, documents `GET /v1/payments/{id}` and illustrates the payment ID,
+collector ID, status, currency, external reference, transaction amount, refunded amount,
+approval date and last update. Amounts are decimal major units; the example represents the
+transaction amount as a string and the refunded amount as a number. The inactive read accepts
+both without floating-point conversion. It requires the returned ID and collector to match the
+requested ID and an independently verified account. It also requires `live_mode` to be present
+and match the integration's trusted mode; the referenced example does not establish that this
+field is always returned, so this conservative check must be verified before activation. Only
+approved payments and fully refunded payments become events. A notice body is never passed to
+this read. The future queue must preserve the account and mode checks and use the existing event
+reference, amount and currency guards before applying an event.
