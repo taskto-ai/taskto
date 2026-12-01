@@ -361,11 +361,7 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 	if ap, err := launchable(ctx, s.db, sp.ID, appID); err == nil && ap.liveDef != nil {
 		live = &ap.liveDef.Collection
 	}
-	view, err := s.view(e, a, s.readability(ctx, a.UserID), live)
-	if err == nil {
-		err = s.effectConversation(ctx, a, &view)
-	}
-	return view, err
+	return s.view(e, a, s.readability(ctx, a.UserID), live)
 }
 
 type Preview struct {
