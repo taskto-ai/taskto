@@ -29,7 +29,7 @@ func Parse(body string) []int64 {
 }
 
 var (
-	reFence         = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})[ \t]*([^\\s`]*)")
+	reFence         = regexp.MustCompile("^ {0,3}(`{3,}[^`]*|~{3,}[^\\n]*)$")
 	reHeading       = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
 	reQuote         = regexp.MustCompile(`^ {0,3}> ?`)
 	reItem          = regexp.MustCompile(`^( *)([-*+]|[0-9]{1,9}[.)])([ \t]+|$)`)
@@ -47,6 +47,19 @@ const (
 	maxTableColumns  = 64
 	maxTableRows     = 1000
 )
+
+func fenceRun(line string) string {
+	m := reFence.FindString(line)
+	if m == "" {
+		return ""
+	}
+	m = strings.TrimLeft(m, " ")
+	i := 0
+	for i < len(m) && m[i] == m[0] {
+		i++
+	}
+	return m[:i]
+}
 
 func closesFence(line string, ch byte, n int) bool {
 	t := strings.TrimLeft(line, " ")
@@ -112,6 +125,11 @@ func tableAt(lines []string, i int) bool {
 
 func indentOf(line string) int { return len(line) - len(strings.TrimLeft(line, " \t\n\r\v\f")) }
 
+func indentedCode(line string) bool {
+	trimmed := strings.TrimLeft(line, " ")
+	return len(line)-len(trimmed) >= 4 || strings.HasPrefix(trimmed, "\t")
+}
+
 func inlineTexts(lines []string, depth int, out *[]string) {
 	if depth > maxMarkdownDepth {
 		return
@@ -123,9 +141,9 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			i++
 			continue
 		}
-		if f := reFence.FindStringSubmatch(line); f != nil {
+		if f := fenceRun(line); f != "" {
 			i++
-			for i < len(lines) && !closesFence(lines[i], f[1][0], len(f[1])) {
+			for i < len(lines) && !closesFence(lines[i], f[0], len(f)) {
 				i++
 			}
 			i++
@@ -147,6 +165,12 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 				i++
 			}
 			inlineTexts(body, depth+1, out)
+			continue
+		}
+		if indentedCode(line) {
+			for i < len(lines) && (blankLine(lines[i]) || indentedCode(lines[i])) {
+				i++
+			}
 			continue
 		}
 		if item := reItem.FindStringSubmatch(line); item != nil {
@@ -201,7 +225,7 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			*out = append(*out, head...)
 			i += 2
 			rows := 0
-			for i < len(lines) && !blankLine(lines[i]) && strings.Contains(lines[i], "|") {
+			for i < len(lines) && !blankLine(lines[i]) && strings.Contains(lines[i], "|") && !startsBlock(lines[i]) {
 				if rows < maxTableRows {
 					cells := splitRow(lines[i])
 					*out = append(*out, cells[:min(len(cells), len(head))]...)
@@ -212,7 +236,7 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			continue
 		}
 		var para []string
-		for i < len(lines) && !blankLine(lines[i]) && (len(para) == 0 || (!startsBlock(lines[i]) && !tableAt(lines, i))) {
+		for i < len(lines) && !blankLine(lines[i]) && (len(para) == 0 || indentedCode(lines[i]) || (!startsBlock(lines[i]) && !tableAt(lines, i))) {
 			para = append(para, strings.TrimSpace(lines[i]))
 			i++
 		}
@@ -284,6 +308,24 @@ func bareAddress(text string) string {
 	return u
 }
 
+func exactBackticks(text string, size int) int {
+	for i := 0; i < len(text); {
+		if text[i] != '`' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && text[j] == '`' {
+			j++
+		}
+		if j-i == size {
+			return i
+		}
+		i = j
+	}
+	return -1
+}
+
 func maskInline(text string) string {
 	b := []byte(text)
 	blankRange := func(from, to int) {
@@ -304,7 +346,7 @@ func maskInline(text string) string {
 				j++
 			}
 			run := text[i:j]
-			if end := strings.Index(text[j:], run); end >= 0 {
+			if end := exactBackticks(text[j:], len(run)); end >= 0 {
 				blankRange(i, j+end+len(run))
 				i = j + end + len(run)
 			} else {

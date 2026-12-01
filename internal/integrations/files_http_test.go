@@ -1,0 +1,100 @@
+package integrations
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"taskto.ai/taskto/internal/egress"
+)
+
+func TestFilesHTTPIsolationAndPreview(t *testing.T) {
+	var onRequest atomic.Pointer[func()]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fn := onRequest.Swap(nil); fn != nil {
+			(*fn)()
+		}
+		if r.Header.Get("Authorization") != "Bearer owner-token" {
+			http.Error(w, "private provider detail", 404)
+			return
+		}
+		switch {
+		case r.URL.Path == "/drive/v3/files":
+			if q := r.URL.Query().Get("q"); strings.HasPrefix(q, "fullText contains") && q != `fullText contains 'O\'Reilly\\x' and trashed=false` {
+				t.Error("Drive search did not escape the decoded query as a single literal")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fmt.Fprint(w, `{"files":[{"id":"abc","name":"Picture","mimeType":"image/png"}]}`)
+		case r.URL.Query().Get("alt") == "media":
+			fmt.Fprint(w, "content")
+		case strings.HasSuffix(r.URL.Path, "/abc"):
+			fmt.Fprint(w, `{"id":"abc","name":"Picture.png","mimeType":"image/png"}`)
+		case strings.HasSuffix(r.URL.Path, "/svg"):
+			fmt.Fprint(w, `{"id":"svg","name":"active.svg","mimeType":"image/svg+xml"}`)
+		default:
+			http.Error(w, "private provider detail", 404)
+		}
+	}))
+	defer srv.Close()
+	policy := egress.MustParse("127.0.0.1")
+	e := newEnvWith(t, Options{PublicURL: "https://work.example", Egress: &policy, ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))}})
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com", "member")
+	integration, _ := setupDriveOAuth(t, e, owner, ws)
+	shared := e.sharedSpace(owner, ws, "Shared")
+	expect(t, owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("spaces/%d/members", shared)), map[string]any{"user_id": other.id, "role": "viewer"}), http.StatusNoContent)
+	spaces := wsPath(ws, fmt.Sprintf("integrations/%d/spaces", integration))
+	expect(t, owner.do(http.MethodPut, spaces, map[string]any{"spaces": []int64{shared}}), http.StatusOK)
+	connect := func(user *client, token string) {
+		t.Helper()
+		err := e.store.write(context.Background(), func(tx *sql.Tx) error {
+			_, err := e.store.saveConnection(context.Background(), tx, ws, integration, user.id, newConnection{subject: fmt.Sprint(user.id), label: "test@example.com", scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: token, Expiry: time.Now().Add(time.Hour)}})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	connect(owner, "owner-token")
+	path := wsPath(ws, fmt.Sprintf("files/%d/items", integration))
+	expectCode(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "files_not_connected")
+	connect(other, "other-token")
+	expectCode(t, other.do(http.MethodGet, path+"/abc/content", nil), http.StatusNotFound, "files_item_not_found")
+	list := owner.do(http.MethodGet, path, nil)
+	expect(t, list, http.StatusOK)
+	if len(decode[FileList](t, list).Items) != 1 {
+		t.Fatal("missing list")
+	}
+	for _, test := range []struct{ id, disposition, typ string }{{"abc", "inline", "image/png"}, {"svg", "attachment", "application/octet-stream"}} {
+		rec := owner.do(http.MethodGet, path+"/"+test.id+"/content", nil)
+		expect(t, rec, http.StatusOK)
+		if !strings.HasPrefix(rec.Header().Get("Content-Disposition"), test.disposition) || rec.Header().Get("Content-Type") != test.typ || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Content-Security-Policy") != "sandbox" {
+			t.Fatalf("unsafe preview headers: %v", rec.Header())
+		}
+	}
+	search := path + "/search?" + url.Values{"q": {`O'Reilly\x`}}.Encode()
+	expect(t, owner.do(http.MethodGet, search, nil), http.StatusOK)
+	for _, route := range []string{path, search, path + "/abc/content"} {
+		connect(owner, "owner-token")
+		reconnect := func() { connect(owner, "new-grant-token") }
+		onRequest.Store(&reconnect)
+		expectCode(t, owner.do(http.MethodGet, route, nil), http.StatusNotFound, "files_not_connected")
+	}
+	connect(owner, "owner-token")
+	removeAccess := func() {
+		expect(t, owner.do(http.MethodPut, spaces, map[string]any{"spaces": []int64{}}), http.StatusOK)
+	}
+	onRequest.Store(&removeAccess)
+	expectCode(t, owner.do(http.MethodGet, path, nil), http.StatusNotFound, "integration_not_found")
+	expectCode(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "integration_not_found")
+}

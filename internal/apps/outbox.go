@@ -257,6 +257,7 @@ type effectError struct {
 	code      apierr.Code
 	params    apierr.Params
 	transient bool
+	waiting   bool
 	wait      time.Duration
 }
 
@@ -379,17 +380,22 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 			var id int64
 			var state string
 			var attempts int
+			var recoverAgent bool
 			err := tx.QueryRowContext(ctx, `
-				SELECT id, state, attempts FROM app_effects
+				SELECT id, state, attempts, kind = 'run_agent' AND (
+					coalesce(error_code, '') = ? OR EXISTS (
+						SELECT 1 FROM app_agent_turns t WHERE t.effect_id = app_effects.id AND t.state = 'done'
+					)
+				) FROM app_effects
 				WHERE (state = 'pending' AND next_attempt_at <= ?) OR (state = 'running' AND lease_until <= ?)
-				ORDER BY id LIMIT 1`, at, at).Scan(&id, &state, &attempts)
+				ORDER BY id LIMIT 1`, string(apierr.CodeAppAgentTimedOut), at, at).Scan(&id, &state, &attempts, &recoverAgent)
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			if attempts >= maxAttempts {
+			if attempts >= maxAttempts && !recoverAgent {
 				if _, err := tx.ExecContext(ctx, `
 					UPDATE app_effects SET state = 'failed', lease_until = NULL, error_code = ?, error_params = NULL, updated_at = ?
 					WHERE id = ?`, string(apierr.CodeAppEffectGaveUp), at, id); err != nil {
@@ -400,8 +406,8 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 				}
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE app_effects SET state = 'running', attempts = attempts + 1, lease = lease + 1, lease_until = ?, updated_at = ? WHERE id = ?`,
-				s.stamp(t.Add(leaseTime)), at, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE app_effects SET state = 'running', attempts = min(attempts + 1, ?), lease = lease + 1, lease_until = ?, updated_at = ? WHERE id = ?`,
+				maxAttempts, s.stamp(t.Add(leaseTime)), at, id); err != nil {
 				return err
 			}
 			e, err = scanEffect(tx.QueryRowContext(ctx, `SELECT `+effectColumns+effectFrom+` WHERE e.id = ?`, id))
@@ -480,9 +486,13 @@ func (s *Service) fail(ctx context.Context, e effectRow, cause error) error {
 		params = string(raw)
 	}
 	if ee.wait > 0 {
+		var code any = string(ee.code)
+		if ee.waiting {
+			code = nil
+		}
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE app_effects SET state = 'pending', attempts = max(attempts - 1, 0), next_attempt_at = ?, lease_until = NULL, error_code = ?, error_params = ?, updated_at = ?
-			WHERE id = ? AND state = 'running' AND lease = ?`, s.stamp(t.Add(ee.wait)), string(ee.code), params, s.stamp(t), e.id, e.lease)
+			WHERE id = ? AND state = 'running' AND lease = ?`, s.stamp(t.Add(ee.wait)), code, params, s.stamp(t), e.id, e.lease)
 		return err
 	}
 	if ee.transient && e.attempts < maxAttempts {
@@ -501,6 +511,11 @@ func (s *Service) fail(ctx context.Context, e effectRow, cause error) error {
 		}
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return err
+		}
+		if e.kind == EffectRunAgent && (ee.code == apierr.CodeAppAgentTimedOut || ee.code == apierr.CodeAppAgentNoReply) {
+			if _, err := tx.ExecContext(ctx, `UPDATE app_agent_turns SET state = 'failed', finished_at = ? WHERE effect_id = ? AND state = 'started'`, s.stamp(t), e.id); err != nil {
+				return err
+			}
 		}
 		return notifyEffectFailed(ctx, tx, e.id)
 	})

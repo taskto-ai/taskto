@@ -802,6 +802,21 @@ export type EffectTarget = {
   board?: string
 }
 
+export type FileItem = {
+  id: string
+  name: string
+  mimeType: string
+  kind: string
+  size: number | null
+  modifiedAt: string
+  webURL: string
+}
+
+export type FileList = {
+  items: FileItem[]
+  next: string
+}
+
 export type GallerySkill = {
   id: string
   version: number
@@ -1198,6 +1213,19 @@ export type SendReply = {
   skipped?: ConversationsLinkSkip[]
 }
 
+export type ShapesShape = {
+  id: string
+  type: string
+  x: number
+  y: number
+  w: number
+  h: number
+  rotation: number
+  text?: string
+  color: string
+  points?: number[][]
+}
+
 export type Skill = {
   id: number
   scope: string
@@ -1393,6 +1421,17 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type WhiteboardOpsReply = {
+  seq: number
+}
+
+export type WhiteboardSnapshot = {
+  version: number
+  shapes: ShapesShape[]
+  seq: number
+  discarded: number
 }
 
 export type Widget = {

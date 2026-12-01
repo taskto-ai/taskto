@@ -157,6 +157,8 @@ const (
 	CodeAppAgentNoConsent     Code = "app_agent_no_consent"
 	CodeAppAgentDailyLimit    Code = "app_agent_daily_limit"
 	CodeAppAgentUnavailable   Code = "app_agent_unavailable"
+	CodeAppAgentTimedOut      Code = "app_agent_timed_out"
+	CodeAppAgentNoReply       Code = "app_agent_no_reply"
 
 	CodeAppQueryCursor    Code = "app_query_cursor"
 	CodeAppQueryField     Code = "app_query_field"
@@ -400,6 +402,9 @@ const (
 	CodeIntegrationOAuthNeedsPublicURL Code = "integration_oauth_needs_public_url"
 	CodeIntegrationOAuthState          Code = "integration_oauth_state"
 	CodeIntegrationOAuthRefused        Code = "integration_oauth_refused"
+	CodeFilesNotConnected              Code = "files_not_connected"
+	CodeFilesItemNotFound              Code = "files_item_not_found"
+	CodeFilesTooLarge                  Code = "files_too_large"
 	CodeIntegrationConnectionNotFound  Code = "integration_connection_not_found"
 	CodeIntegrationConnectionExpired   Code = "integration_connection_expired"
 	CodeTooManyIntegrations            Code = "too_many_integrations"

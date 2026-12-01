@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -374,6 +375,9 @@ func (s *Service) Outcome(ctx context.Context, ref Ref, submission int64, wait t
 	if err != nil {
 		return Outcome{}, err
 	}
+	if wait == 0 {
+		return s.pollOutcome(ctx, rt, agentConversation, submission)
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	settled, err := rt.Wait(waitCtx, submission)
@@ -394,6 +398,45 @@ func (s *Service) Outcome(ctx context.Context, ref Ref, submission int64, wait t
 		if msgs[i].Role == "assistant" {
 			out.Reply = msgs[i].Text
 			break
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, submission int64) (Outcome, error) {
+	callCtx, cancel := context.WithTimeout(ctx, min(s.exportTimeout, 2*time.Second))
+	defer cancel()
+	state, err := rt.SubmissionStatus(callCtx, submission)
+	if err != nil {
+		return Outcome{}, runtimeError(ctx, err)
+	}
+	switch state.Status {
+	case "queued", "placed":
+		return Outcome{}, nil
+	case "unanswered":
+		return Outcome{Settled: true, Status: state.Status}, nil
+	case "done":
+	default:
+		return Outcome{}, fmt.Errorf("%w: invalid submission status", ErrRuntimeDown)
+	}
+	if state.Answer <= 0 {
+		return Outcome{}, fmt.Errorf("%w: settled submission has no answer entry", ErrRuntimeDown)
+	}
+	raw, err := rt.Entries(callCtx, conversation, state.Answer+1, 1)
+	if err != nil {
+		return Outcome{}, runtimeError(ctx, err)
+	}
+	var page replyPage
+	if err := json.Unmarshal(raw, &page); err != nil {
+		return Outcome{}, runtimeError(ctx, err)
+	}
+	if len(page.Entries) != 1 || page.Entries[0].ID != state.Answer {
+		return Outcome{}, fmt.Errorf("%w: answer entry is missing", ErrRuntimeDown)
+	}
+	out := Outcome{Settled: true, Status: state.Status}
+	for _, m := range page.Entries[0].Model {
+		if m.Role == "assistant" {
+			out.Reply = textOf(m.Content)
 		}
 	}
 	return out, nil

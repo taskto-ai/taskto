@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
+	"taskto.ai/taskto/internal/whiteboard"
 )
 
 type Root struct {
@@ -51,6 +52,8 @@ func Roots() []Root {
 		root[access.AppAccess]("AppAccess"),
 		root[knowledge.Entry]("DocEntry"),
 		root[knowledge.DocReply]("Doc"),
+		root[whiteboard.Snapshot]("WhiteboardSnapshot"),
+		root[whiteboard.OpsReply]("WhiteboardOpsReply"),
 
 		root[boards.Board]("Board"),
 		root[boards.Card]("Card"),
@@ -107,6 +110,8 @@ func Roots() []Root {
 		root[desk.DeskOrder]("DeskOrder"),
 
 		root[integrations.Integration]("Integration"),
+		root[integrations.FileList]("FileList"),
+		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),
 		root[integrations.Registry]("IntegrationRegistry"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
