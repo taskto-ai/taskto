@@ -46,34 +46,6 @@ func parseEmail(r io.Reader, uidValidity, uid uint32, now time.Time) (inbound.Me
 	if err != nil {
 		return inbound.Message{}, err
 	}
-	decoder := &mime.WordDecoder{CharsetReader: emailCharsetReader}
-	fallback := fmt.Sprintf("%d:%d", uidValidity, uid)
-	id := emailID(firstMessageID(msg.Header.Get("Message-ID")), fallback, inbound.MaxProviderID)
-	thread := firstMessageID(msg.Header.Get("References"))
-	if thread == "" {
-		thread = firstMessageID(msg.Header.Get("In-Reply-To"))
-	}
-	if thread == "" {
-		thread = id
-	}
-	thread = emailID(thread, id, inbound.MaxThreadKey)
-	address, name := "unknown", ""
-	parser := mail.AddressParser{WordDecoder: decoder}
-	if from, e := parser.ParseList(msg.Header.Get("From")); e == nil && len(from) > 0 {
-		address = emailText(from[0].Address, inbound.MaxFromAddress, false)
-		name = emailText(from[0].Name, inbound.MaxFromName, false)
-		if address == "" {
-			address = "unknown"
-		}
-	}
-	subject := msg.Header.Get("Subject")
-	if decoded, e := decoder.DecodeHeader(subject); e == nil {
-		subject = decoded
-	}
-	occurred := now
-	if date, e := mail.ParseDate(msg.Header.Get("Date")); e == nil && date.Year() >= 2000 {
-		occurred = date
-	}
 	bodies := &emailBodies{}
 	if err := bodies.read(textproto.MIMEHeader(msg.Header), msg.Body, 0, true); err != nil {
 		return inbound.Message{}, err
@@ -82,11 +54,45 @@ func parseEmail(r io.Reader, uidValidity, uid uint32, now time.Time) (inbound.Me
 	if !bodies.hasPlain {
 		body = bodies.html
 	}
-	out := inbound.Message{ProviderID: id, Channel: inbound.ChannelEmail, ThreadKey: thread, FromAddress: address, FromName: name, Subject: emailText(subject, inbound.MaxSubject, false), Body: emailText(body, inbound.MaxBody, true), Attachments: bodies.attachments, OccurredAt: occurred}
+	out := emailEnvelope(msg.Header, uidValidity, uid, now)
+	out.Body = emailText(body, inbound.MaxBody, true)
+	out.Attachments = bodies.attachments
 	if err := out.Check(); err != nil {
 		return inbound.Message{}, err
 	}
 	return out, nil
+}
+
+func emailEnvelope(header mail.Header, uidValidity, uid uint32, now time.Time) inbound.Message {
+	decoder := &mime.WordDecoder{CharsetReader: emailCharsetReader}
+	fallback := fmt.Sprintf("%d:%d", uidValidity, uid)
+	id := emailID(firstMessageID(header.Get("Message-ID")), fallback, inbound.MaxProviderID)
+	thread := firstMessageID(header.Get("References"))
+	if thread == "" {
+		thread = firstMessageID(header.Get("In-Reply-To"))
+	}
+	if thread == "" {
+		thread = id
+	}
+	thread = emailID(thread, id, inbound.MaxThreadKey)
+	address, name := "unknown", ""
+	parser := mail.AddressParser{WordDecoder: decoder}
+	if from, e := parser.ParseList(header.Get("From")); e == nil && len(from) > 0 {
+		address = emailText(from[0].Address, inbound.MaxFromAddress, false)
+		name = emailText(from[0].Name, inbound.MaxFromName, false)
+		if address == "" {
+			address = "unknown"
+		}
+	}
+	subject := header.Get("Subject")
+	if decoded, e := decoder.DecodeHeader(subject); e == nil {
+		subject = decoded
+	}
+	occurred := now
+	if date, e := mail.ParseDate(header.Get("Date")); e == nil && date.Year() >= 2000 {
+		occurred = date
+	}
+	return inbound.Message{ProviderID: id, Channel: inbound.ChannelEmail, ThreadKey: thread, FromAddress: address, FromName: name, Subject: emailText(subject, inbound.MaxSubject, false), OccurredAt: occurred}
 }
 
 func emailCharsetReader(label string, input io.Reader) (io.Reader, error) {
