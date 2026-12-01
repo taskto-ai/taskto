@@ -854,6 +854,12 @@ func (d Definition) fieldsModel() map[string]any {
 				continue
 			}
 			info = map[string]any{"max_length": cmpOr(f.MaxLength, DefaultMaxLength)}
+		case TypeChoice:
+			options := make([]any, len(f.Options))
+			for i, o := range f.Options {
+				options[i] = map[string]any{"value": o, "label": f.label(o)}
+			}
+			info = map[string]any{"options": options}
 		default:
 			continue
 		}

@@ -3,9 +3,12 @@ package apps
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 const goodTable = `{"id":"tasks-table","component":"Table","items":{"path":"/items"},"label":"Tasks",` +
@@ -310,6 +313,184 @@ func TestACatalogReferenceDocumentsTheCalendar(t *testing.T) {
 	if !found {
 		t.Fatal("app_catalog's rules don't describe the Calendar")
 	}
+}
+
+const goodKanban = `{"id":"board","component":"Kanban","items":{"path":"/items"},"field":"category","title":"title","label":"Tasks",` +
+	`"move":"complete_task","open":"open_task","details":[{"field":"due_date","label":"Due"},{"field":"done","label":"Done"}]}`
+
+func withKanban(t *testing.T, board string, change func(*Definition)) (Definition, error) {
+	t.Helper()
+	return withTable(t, board, change)
+}
+
+func TestAKanbanOverAChoiceFieldIsAccepted(t *testing.T) {
+	checked, err := withKanban(t, goodKanban, nil)
+	if err != nil {
+		t.Fatalf("a kanban: %v", err)
+	}
+	if !slices.Contains(checked.Requires, "component.Kanban") {
+		t.Fatalf("requires %v lacks component.Kanban", checked.Requires)
+	}
+	minimal := `{"id":"board","component":"Kanban","items":{"path":"/items"},"field":"category","title":"title","label":"Tasks"}`
+	if _, err := withKanban(t, minimal, nil); err != nil {
+		t.Fatalf("a kanban with no move: %v", err)
+	}
+}
+
+func TestCheckRefusesBadKanbans(t *testing.T) {
+	board := func(extra string) string {
+		return `{"id":"board","component":"Kanban","items":{"path":"/items"},"field":"category","title":"title","label":"Tasks"` + extra + `}`
+	}
+	four := `[{"field":"title","label":"T"},{"field":"title","label":"T"},{"field":"title","label":"T"},{"field":"title","label":"T"}]`
+	bad := map[string]struct {
+		board  string
+		change func(*Definition)
+		want   string
+	}{
+		"a field that is not a choice": {`{"id":"board","component":"Kanban","items":{"path":"/items"},"field":"title","title":"title","label":"Tasks"}`, nil, "string field"},
+		"move naming an insert":        {board(`,"move":"add_task"`), nil, `action "add_task" is insert`},
+		"move naming a navigate":       {board(`,"move":"open_task"`), nil, `action "open_task" is navigate`},
+		"move that creates a payment link": {board(`,"move":"complete_task"`), func(d *Definition) {
+			d.Actions["complete_task"] = Action{Kind: ActionUpdate, Effects: []Effect{{Kind: EffectCreatePaymentLink}}}
+		}, "payment link"},
+		"4 details": {board(`,"details":` + four), nil, "at most 3 details"},
+	}
+	for name, tt := range bad {
+		t.Run(name, func(t *testing.T) {
+			if _, err := withKanban(t, tt.board, tt.change); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want ErrInvalid containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestFieldsModelListsChoiceOptionsInOrder(t *testing.T) {
+	got := Definition{Collection: Collection{Fields: []Field{
+		{Name: "title", Type: TypeString},
+		{Name: "status", Type: TypeChoice, Required: true, Options: []string{"open", "done"}, OptionLabels: map[string]string{"open": "Open"}},
+	}}}.fieldsModel()
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"status":{"editable":false,"options":[{"label":"Open","value":"open"},{"label":"done","value":"done"}],"required":true}}`
+	if string(raw) != want {
+		t.Fatalf("fields = %s", raw)
+	}
+}
+
+func TestTheSurfaceTypesAKanbansDetailsAndTheDefinitionStaysAsAuthored(t *testing.T) {
+	checked, err := withKanban(t, goodKanban, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := json.Marshal(checked.Screens[0].Components)
+	if strings.Contains(string(stored), `"type"`) {
+		t.Fatalf("the stored definition holds a detail type: %s", stored)
+	}
+	var board struct {
+		Details []struct {
+			Field string `json:"field"`
+			Type  string `json:"type"`
+		} `json:"details"`
+	}
+	found := false
+	for _, raw := range checked.surfaceComponents() {
+		var head struct {
+			Component string `json:"component"`
+		}
+		if json.Unmarshal(raw, &head) != nil || head.Component != "Kanban" {
+			continue
+		}
+		found = true
+		if err := json.Unmarshal(raw, &board); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !found || len(board.Details) != 2 || board.Details[0].Type != TypeDate || board.Details[1].Type != TypeBoolean {
+		t.Fatalf("details = %+v, found %v", board.Details, found)
+	}
+}
+
+func TestACatalogReferenceDocumentsTheKanban(t *testing.T) {
+	ref, err := Reference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, ok := ref.Components["Kanban"]
+	if !ok {
+		t.Fatal("app_catalog has no Kanban")
+	}
+	for prop, want := range map[string]string{
+		"field":   "of choice",
+		"move":    "of update",
+		"open":    "of navigate",
+		"title":   "of string, barcode, choice, number, date",
+		"details": "1 to 3",
+	} {
+		if !strings.Contains(board[prop], want) {
+			t.Errorf("Kanban.%s = %q, want it to say %q", prop, board[prop], want)
+		}
+	}
+	found := false
+	topic, _ := ReferenceTopic("kanban")
+	for _, rule := range topic.Rules {
+		found = found || strings.HasPrefix(rule, "Kanban shows the rows")
+	}
+	if !found {
+		t.Fatal("app_catalog's rules don't describe the Kanban")
+	}
+}
+
+func TestAKanbanMoveFollowsTheAppsRoles(t *testing.T) {
+	w := newWorld(t)
+	s := w.crew()
+	a := w.publish(w.alice, s, w.view(w.alice, s, w.mustInstall(w.alice, s, "equipment-checkout", nil)))
+	checkOut := func(u *user, tag string) {
+		t.Helper()
+		expect(t, u.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "check_out", map[string]any{
+			"equipment": tag, "borrower": "Someone", "checked_out_on": "2026-11-20", "condition": "good", "status": "out",
+		})), http.StatusOK)
+	}
+	checkOut(w.alice, "TAG-0001")
+	checkOut(w.bob, "TAG-0002")
+	var aliceID, bobID int64
+	for _, it := range w.items(w.alice, s, a) {
+		id := int64(it["id"].(float64))
+		switch it["equipment"] {
+		case "TAG-0001":
+			aliceID = id
+		case "TAG-0002":
+			bobID = id
+		}
+	}
+	if aliceID == 0 || bobID == 0 {
+		t.Fatalf("records alice %d bob %d", aliceID, bobID)
+	}
+	rec := w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "return_item", map[string]any{
+		"id": aliceID, "status": "returned", "returned_on": "2026-11-21",
+	}))
+	expectCode(t, rec, http.StatusUnprocessableEntity, "app_row_not_found")
+	for _, it := range w.items(w.alice, s, a) {
+		if int64(it["id"].(float64)) == aliceID && it["status"] != "out" {
+			t.Fatalf("alice's record changed: %v", it)
+		}
+	}
+	expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "return_item", map[string]any{
+		"id": bobID, "status": "returned", "returned_on": "2026-11-21",
+	})), http.StatusOK)
+	h := decode[History](t, w.history(w.bob, s, a, bobID))
+	if got := operations(h); got != "2:update 1:insert" || h.History[0].Action != "return_item" || h.History[0].Data["status"] != "returned" {
+		t.Fatalf("history = %s %+v", operations(h), h.History)
+	}
+	w.e.addMember(w.owner, s, w.mallory, access.RoleEditor)
+	w.mustSetRoles(w.alice, s, a,
+		grant(w.alice.id, access.AppBuilder, access.AppPublisher, access.AppDataManager),
+		grant(w.bob.id, access.AppUser),
+		grant(w.mallory.id, access.AppReader))
+	expectForbidden(t, w.mallory.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "return_item", map[string]any{
+		"id": aliceID, "status": "returned", "returned_on": "2026-11-21",
+	})), "modify_records")
 }
 
 func TestATableWithTwelveColumnsIsAccepted(t *testing.T) {

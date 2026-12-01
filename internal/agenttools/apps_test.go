@@ -277,6 +277,7 @@ func TestAppCatalogRepliesCarryEachFactOnceWhereItBelongs(t *testing.T) {
 		{"", `Publishing checks the draft against the app's rows`},
 		{"", `Table lists the rows as a sortable table`},
 		{"", `Calendar places the rows on a month by a date`},
+		{"kanban", `Kanban shows the rows as cards in columns`},
 		{"", `Markdown {"text"} shows formatted text`},
 		{"series", `An average with no matching rows is null.`},
 		{"series", `Colours are the theme's; an app never sets them.`},

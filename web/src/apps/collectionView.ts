@@ -75,11 +75,12 @@ export function sortItems(
 
 export type ActionDispatcher = { dispatchAction(action: unknown): Promise<void> }
 
-export function useDispatch(context: ActionDispatcher): (name: string, eventContext?: Record<string, unknown>) => void {
+export function useDispatch(
+  context: ActionDispatcher,
+): (name: string, eventContext?: Record<string, unknown>) => Promise<void> {
   return useCallback(
-    (name, eventContext) => {
-      void context.dispatchAction({ event: eventContext ? { name, context: eventContext } : { name } })
-    },
+    (name, eventContext) =>
+      context.dispatchAction({ event: eventContext ? { name, context: eventContext } : { name } }),
     [context],
   )
 }

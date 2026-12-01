@@ -3385,7 +3385,7 @@ saying what is wrong) unless:
   (`internal/apps/catalog.go`): A2UI's basic catalog without `Image`, `Video`,
   `AudioPlayer` and the `openUrl` function (an app is shared, and a picture from
   elsewhere would tell that server who opens it, and could carry the app's data in its
-  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Calendar` (a month of the records, below), `Markdown` (formatted text from a literal or a
+  address), plus `Stat` (a labelled value), `Chart` (a line, bar or area chart of a declared series, below), `Table` (a sortable table of the records, below), `Calendar` (a month of the records, below), `Kanban` (records as cards in one column per option of a choice field, below), `Markdown` (formatted text from a literal or a
   binding, drawn by the web app's own renderer, which never makes HTML: links show as text
   and are never followed, and images show as links, so an app opens nothing outside),
   `MarkdownInput` (long text written as Markdown into a string field: `{"field": a string field of the collection,
@@ -3448,6 +3448,22 @@ saying what is wrong) unless:
   records instead of the grid. Month and weekday names follow the viewer's language. A date is
   read from its `YYYY-MM-DD` text, so the time zone never moves it to another day.
   `app_catalog` describes `Calendar`.
+- **Kanban** shows the records as cards in columns, one column per option of a choice field:
+  `{"id", "component": "Kanban", "items": {"path": "/items"}, "field", "title", "label", "details"?, "move"?, "open"?}`.
+  `items` is exactly `/items` (the records the viewer may read). `field` is a choice field: the columns
+  follow its options, in that order, with each option's label. A record with no value sits in a column
+  shown only while it has records. `title` is a string, number, date, choice or barcode field, drawn
+  like a table cell (a choice's label, a date or number in the viewer's format). `details` is 1–3
+  more of those lines, the same fields a table column may name, and each one the server sends carries
+  its field's `type`, on the surface only. `label` is the board's name, which screen readers read.
+  `open` names a `navigate` action to a screen with `"record": true`, and the card then has a button
+  that runs it with the row's `id`. `move` names an `update` action. Dragging a card onto a column, or
+  choosing one from its **Move to** menu, runs that update with the row's `id` and the choice field set
+  to the option (`null` clears it, and the menu leaves that out when the field is required). It is an
+  ordinary update: the app's roles, rules, effects and history apply, a conflict is reloaded, and an
+  error is shown with the card left where it was. Without `move` the board is read-only. A `move`
+  whose action has a `create_payment_link` effect is refused, so dragging never requests a payment.
+  Nothing here orders the cards inside a column. Use `app_catalog` with the `kanban` topic for its rules.
 - **Chart** draws one value of the data model as a line, bar or area chart: `{"id", "component": "Chart", "data": {"path": "/<series name>"}, "label", "variant"?, "stacked"?, "unit"?}`.
   `data` is the binding of a declared series (`series`, above; or any value of its shape: `{"x": [{"key", "label"}], "series": [{"key", "label", "values"}]}`); `label` is the chart's name, shown as its
   caption and read by screen readers; `variant` is `line` (the default), `bar` or `area`; `stacked`
@@ -3559,7 +3575,8 @@ An app with attachment fields also has `/_files/<field>`, `{"max_files", "max_by
 photo input and the signature pad show (a signature field has `max_files` 1).
 An app with location, signature or barcode fields also has `/_fields/<field>`: `{"capture"}` (a location's: `"button"`
 or `"submit"`), `{"format"}` (a barcode's, `""` for any), and for each `{"required", "editable"}`, which the inputs
-follow.
+follow. A choice field is there too: `{"options": [{"value", "label"}]}` in the field's option order (`label` is the
+option's label, or the stored text where none is set), with the same `required` and `editable`.
 An app with screens also has `/screen`, the name of the screen shown, and `/record`, the record a
 detail screen shows.
 

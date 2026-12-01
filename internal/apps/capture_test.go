@@ -276,7 +276,7 @@ func TestEquipmentCheckoutExampleIsDrawnAndSaved(t *testing.T) {
 			}
 		}
 		surface, _ := json.Marshal(Surface("app-1", ex.Definition, nil))
-		for _, want := range []string{`"_fields":{"equipment":{"editable":false,"format":"","required":true},"place":{"capture":"submit"`, `"_files":{"signed":{"max_bytes":1048576,"max_files":1}}`} {
+		for _, want := range []string{`"_fields":{"condition":{"editable":false,"options":[{"label":"good","value":"good"},{"label":"worn","value":"worn"},{"label":"damaged","value":"damaged"}],"required":false},"equipment":{"editable":false,"format":"","required":true},"place":{"capture":"submit"`, `"_files":{"signed":{"max_bytes":1048576,"max_files":1}}`} {
 			if !strings.Contains(string(surface), want) {
 				t.Errorf("surface lacks %s: %s", want, surface)
 			}
