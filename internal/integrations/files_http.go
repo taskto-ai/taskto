@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -29,7 +30,7 @@ type FileList struct {
 	Next  string     `json:"next"`
 }
 
-func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, session, connectionID int64) (record, error) {
+func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, session, connectionID int64, sealed []byte) (record, error) {
 	var rec record
 	err := s.store.read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -70,7 +71,7 @@ func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, 
 			if e != nil {
 				return e
 			}
-			if c.id != connectionID || c.state != connectionActive {
+			if c.id != connectionID || c.state != connectionActive || !bytes.Equal(c.sealed, sealed) {
 				return errConnectionNotFound
 			}
 		}
@@ -99,22 +100,21 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		return
 	}
 	workspace, user := workspaceOf(r), actorOf(r)
-	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0)
+	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0, nil)
 	if err != nil {
 		fileError(w, r, err)
 		return
 	}
-	source, err := s.TokenFor(r.Context(), workspace, id, user)
+	source, err := s.connectionTokenSource(r.Context(), workspace, id, user)
 	if err != nil {
 		fileError(w, r, err)
 		return
 	}
-	token, err := source.Token()
+	token, sealed, err := source.tokenWithSeal()
 	if err != nil {
 		fileError(w, r, err)
 		return
 	}
-	connectionID := source.(*connectionSource).id
 	reader := driveReader{client: s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), token: token.AccessToken}
 	var list driveList
 	var content []byte
@@ -152,7 +152,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		fileError(w, r, err)
 		return
 	}
-	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, connectionID); err != nil {
+	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, source.id, sealed); err != nil {
 		fileError(w, r, err)
 		return
 	}

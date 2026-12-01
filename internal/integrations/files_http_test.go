@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,12 +18,10 @@ import (
 )
 
 func TestFilesHTTPIsolationAndPreview(t *testing.T) {
-	var onRequest func()
+	var onRequest atomic.Pointer[func()]
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if onRequest != nil {
-			fn := onRequest
-			onRequest = nil
-			fn()
+		if fn := onRequest.Swap(nil); fn != nil {
+			(*fn)()
 		}
 		if r.Header.Get("Authorization") != "Bearer owner-token" {
 			http.Error(w, "private provider detail", 404)
@@ -29,6 +29,11 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		}
 		switch {
 		case r.URL.Path == "/drive/v3/files":
+			if q := r.URL.Query().Get("q"); strings.HasPrefix(q, "fullText contains") && q != `fullText contains 'O\'Reilly\\x' and trashed=false` {
+				t.Error("Drive search did not escape the decoded query as a single literal")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			fmt.Fprint(w, `{"files":[{"id":"abc","name":"Picture","mimeType":"image/png"}]}`)
 		case r.URL.Query().Get("alt") == "media":
 			fmt.Fprint(w, "content")
@@ -77,9 +82,19 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 			t.Fatalf("unsafe preview headers: %v", rec.Header())
 		}
 	}
-	onRequest = func() {
+	search := path + "/search?" + url.Values{"q": {`O'Reilly\x`}}.Encode()
+	expect(t, owner.do(http.MethodGet, search, nil), http.StatusOK)
+	for _, route := range []string{path, search, path + "/abc/content"} {
+		connect(owner, "owner-token")
+		reconnect := func() { connect(owner, "new-grant-token") }
+		onRequest.Store(&reconnect)
+		expectCode(t, owner.do(http.MethodGet, route, nil), http.StatusNotFound, "files_not_connected")
+	}
+	connect(owner, "owner-token")
+	removeAccess := func() {
 		expect(t, owner.do(http.MethodPut, spaces, map[string]any{"spaces": []int64{}}), http.StatusOK)
 	}
+	onRequest.Store(&removeAccess)
 	expectCode(t, owner.do(http.MethodGet, path, nil), http.StatusNotFound, "integration_not_found")
 	expectCode(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "integration_not_found")
 }

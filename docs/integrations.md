@@ -1632,7 +1632,8 @@ A member with a connected Google Drive account can list, search and preview file
 and `GET …/items/{id}/content`. These routes require a browser session and an integration
 allowed in a space the member can read; they use only that member's connection. A list
 accepts `folder` (default `root`) and `page`; search accepts a query of 1–200 characters
-and an optional `page`. Results include a continuation token in `next`.
+and an optional `page`. Results include a continuation token in `next`. If the connection changes
+while a request is fetching results, retry the request with the current connection.
 
 Previews are limited to 10 MiB. Google documents, spreadsheets and presentations are
 exported as plain text, CSV and PDF respectively. Only PNG, JPEG, GIF, WebP and PDF
