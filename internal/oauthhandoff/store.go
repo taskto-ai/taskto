@@ -171,9 +171,7 @@ func (s *Store) Consume(poll string) ([]byte, error) {
 		return nil, ErrInvalid
 	}
 	if !s.now().Before(e.expires) {
-		delete(s.entries, pollKey)
-		delete(s.states, e.state)
-		delete(s.claims, e.claim)
+		s.remove(pollKey, e)
 		return nil, ErrInvalid
 	}
 	if !e.ready {
@@ -181,6 +179,24 @@ func (s *Store) Consume(poll string) ([]byte, error) {
 	}
 	delete(s.entries, pollKey)
 	return e.result, nil
+}
+
+func (s *Store) Discard(poll string) {
+	pollKey, ok := key(poll)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, exists := s.entries[pollKey]; exists {
+		s.remove(pollKey, e)
+	}
+}
+
+func (s *Store) remove(pollKey [32]byte, e *entry) {
+	delete(s.states, e.state)
+	delete(s.claims, e.claim)
+	delete(s.entries, pollKey)
 }
 
 func (s *Store) Cleanup() {
@@ -193,9 +209,7 @@ func (s *Store) cleanup() {
 	now := s.now()
 	for k, e := range s.entries {
 		if !now.Before(e.expires) {
-			delete(s.states, e.state)
-			delete(s.claims, e.claim)
-			delete(s.entries, k)
+			s.remove(k, e)
 		}
 	}
 }
