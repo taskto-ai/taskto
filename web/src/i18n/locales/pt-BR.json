@@ -3684,6 +3684,7 @@
       "discard": "Descartar",
       "addonPrivacy": "O áudio é processado pelo complemento {engine} neste servidor. O complemento controla seu próprio tráfego de rede."
     },
+    "notNotified": "Uma ou mais pessoas mencionadas não foram notificadas porque não podem ver esta conversa.",
     "formerMember": "um ex-membro"
   },
   "browser": {

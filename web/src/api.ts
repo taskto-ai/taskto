@@ -240,7 +240,7 @@ export type ModelRef = { provider: string; model_id: string }
 
 export type LinkSkip = { conversation: number; reason: string }
 
-export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[] }
+export type SendReply = { submission_id: number; model?: ModelRef; skipped?: LinkSkip[]; not_notified?: number[] }
 
 export type CliQuestion = { id: string; turn: string; cli: string; tool: string; input?: string; asked_at: string }
 

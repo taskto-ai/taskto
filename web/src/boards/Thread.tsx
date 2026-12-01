@@ -2,13 +2,13 @@ import { type FormEvent, useRef, useState } from 'react'
 import { api, type Comment, errorText } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Markdown } from '../markdown'
+import { mentionNames, mentionOf } from '../mentions'
 import { AgentDot } from '../ui/AgentDot'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Textarea } from '../ui/Textarea'
-import { mentionNames, mentionOf } from './comments'
 import { useDraft } from './drafts'
 import type { Person } from './people'
 import { authorLabel } from './text'
@@ -36,7 +36,7 @@ export function Thread({ comments }: { comments: Comment[] }) {
                   {f.relative(c.created_at)}
                 </time>
               </p>
-              <Markdown text={c.body} mentions={mentionNames(c, t('boards.mentionUnknown'))} />
+              <Markdown text={c.body} mentions={mentionNames(c.mentions, t('boards.mentionUnknown'))} />
             </div>
           </li>
         ))}

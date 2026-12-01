@@ -233,7 +233,7 @@ test('the dialog reads who it is shared with each time it opens', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Share' }))
   const again = await screen.findByRole('dialog', { name: 'Share this conversation' })
   expect(await within(again).findByRole('button', { name: 'Stop sharing with Cy' })).toBeTruthy()
-  expect(calls.filter((c) => c.path === '/api/workspaces/1/conversations/7/members')).toHaveLength(2)
+  expect(calls.filter((c) => c.path === '/api/workspaces/1/conversations/7/members')).toHaveLength(3)
 })
 
 test('the owner has the composer and no read only notice', async () => {
@@ -276,4 +276,19 @@ test('nothing shared says so', async () => {
   await screen.findByText('No conversations yet.')
   fireEvent.click(screen.getByRole('button', { name: 'Shared with me' }))
   expect(await screen.findByText('Nobody has shared a conversation with you.')).toBeTruthy()
+})
+
+test('a participant can mention a conversation reader in a message', async () => {
+  fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role: 'participant' }) },
+    'GET /api/workspaces/1/conversations/7/members': {
+      body: { members: [{ user: { id: 2, name: 'Bo' }, role: 'viewer', added_at: '2026-11-19T10:00:00.000Z' }] },
+    },
+  })
+  render(view(fakeStreams().factory))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mention someone' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Bo' }))
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('@[Bo](user:2) ')
+  expect(screen.queryByText('This conversation is read-only.')).toBeNull()
 })

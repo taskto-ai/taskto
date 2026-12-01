@@ -1,5 +1,6 @@
 import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
+import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { AgentDot } from '../ui/AgentDot'
 import { Notice } from '../ui/Notice'
@@ -13,11 +14,13 @@ import type { ChatMessage, ToolUse } from './transcript'
 
 export function Message({
   message,
+  people = [],
   workspace,
   apps,
   changes,
 }: {
   message: ChatMessage
+  people?: MentionPerson[]
   workspace: number
   apps: Set<ToolUse>
   changes?: Changed[]
@@ -50,10 +53,20 @@ export function Message({
                 <span className="ui-chat-agent-chip" title={t('conversations.agentChip', { agent: agent.label })}>
                   {`@${agent.label}`}
                 </span>
-                {agent.rest ? ` ${agent.rest}` : ''}
+                {agent.rest && (
+                  <Markdown
+                    text={agent.rest}
+                    mentions={mentionNames(people, t('conversations.formerMember'))}
+                    lineBreaks
+                  />
+                )}
               </>
             ) : (
-              message.text
+              <Markdown
+                text={message.text}
+                mentions={mentionNames(people, t('conversations.formerMember'))}
+                lineBreaks
+              />
             )}
           </div>
         )}
@@ -63,9 +76,15 @@ export function Message({
               <li key={a.conversation}>
                 <Link
                   className="ui-chat-attached-chip"
-                  href={routePath({ workspace, section: 'conversations', item: String(a.conversation) })}
+                  href={routePath({
+                    workspace,
+                    section: 'conversations',
+                    item: String(a.conversation),
+                  })}
                 >
-                  {t('conversations.attached', { title: a.title || `#${a.conversation}` })}
+                  {t('conversations.attached', {
+                    title: a.title || `#${a.conversation}`,
+                  })}
                 </Link>
               </li>
             ))}
