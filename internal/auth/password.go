@@ -39,6 +39,14 @@ const (
 
 var errBadHash = errors.New("auth: malformed password hash")
 
+func (s *Service) HashSecret(ctx context.Context, plain string) (string, error) {
+	return s.publicationHasher.hash(ctx, plain)
+}
+func (s *Service) VerifySecret(ctx context.Context, plain, encoded string) (bool, error) {
+	return s.publicationHasher.verify(ctx, plain, encoded)
+}
+func (s *Service) BurnSecret(ctx context.Context, plain string) { s.publicationHasher.burn(ctx, plain) }
+
 type hasher struct {
 	params Params
 	slots  chan struct{}

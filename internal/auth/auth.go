@@ -52,10 +52,11 @@ const (
 )
 
 type Service struct {
-	db     *sql.DB
-	opts   Options
-	now    func() time.Time
-	hasher *hasher
+	db                *sql.DB
+	opts              Options
+	now               func() time.Time
+	hasher            *hasher
+	publicationHasher *hasher
 
 	setupHash []byte
 	setupDone atomic.Bool
@@ -113,7 +114,10 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 	if opts.ResetTTL == 0 {
 		opts.ResetTTL = 24 * time.Hour
 	}
-	s := &Service{db: sqlDB, opts: opts, now: time.Now, hasher: newHasher(opts.HashParams)}
+	s := &Service{
+		db: sqlDB, opts: opts, now: time.Now,
+		hasher: newHasher(opts.HashParams), publicationHasher: newHasher(opts.HashParams),
+	}
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]

@@ -1019,6 +1019,11 @@ export type PublicationList = {
   publications: PublishPublication[]
 }
 
+export type PublicationUpdate = {
+  access: string
+  password?: string
+}
+
 export type PublishPublication = {
   id: number
   space_id: number
@@ -1032,6 +1037,14 @@ export type PublishPublication = {
   created_at: string
   updated_at: string
   views: number
+}
+
+export type PublishRequest = {
+  kind: string
+  subject: string
+  title: string
+  access: string
+  password?: string
 }
 
 export type RecordVersion = {
@@ -1251,6 +1264,10 @@ export type TokenCreated = {
   expires_at: string | null
   last_used_at: string | null
   token: string
+}
+
+export type UnlockRequest = {
+  password: string
 }
 
 export type UpdateReport = {

@@ -85,24 +85,28 @@ type PublicPage struct {
 }
 
 type PublishRequest struct {
-	Kind    string `json:"kind"`
-	Subject string `json:"subject"`
-	Title   string `json:"title"`
-	Access  string `json:"access"`
+	Kind     string  `json:"kind"`
+	Subject  string  `json:"subject"`
+	Title    string  `json:"title"`
+	Access   string  `json:"access"`
+	Password *string `json:"password,omitempty"`
 }
 
 type Service struct {
-	db        *sql.DB
-	spaces    *access.Checker
-	docs      *knowledge.Store
-	key       *serverkey.Key
-	publicURL string
-	reads     *ratelimit.Limiter
+	db                 *sql.DB
+	spaces             *access.Checker
+	docs               *knowledge.Store
+	key                *serverkey.Key
+	publicURL          string
+	reads              *ratelimit.Limiter
+	accounts           *auth.Service
+	unlockPublications *ratelimit.Limiter
+	unlockClients      *ratelimit.Limiter
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
 	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL,
-		reads: ratelimit.New(publicReads, time.Minute, time.Now)}
+		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now)}
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by,
@@ -129,6 +133,13 @@ func (s *Service) protectedHash(token string) string {
 	return hex.EncodeToString(s.key.MAC("protected publication token", []byte(token)))
 }
 
+func (s *Service) hashForMode(token, mode string) string {
+	if mode == "public" {
+		return s.hash(token)
+	}
+	return s.protectedHash(token)
+}
+
 func (s *Service) link(token string) string { return s.publicURL + PagePrefix + token }
 
 func (s *Service) newToken(mode string) (token, hash string, sealed []byte, err error) {
@@ -137,10 +148,7 @@ func (s *Service) newToken(mode string) (token, hash string, sealed []byte, err 
 		return
 	}
 	token = base64.RawURLEncoding.EncodeToString(raw)
-	hash = s.hash(token)
-	if mode != "public" {
-		hash = s.protectedHash(token)
-	}
+	hash = s.hashForMode(token, mode)
 	sealed, err = s.key.Seal([]byte(token), []byte(hash))
 	return
 }
@@ -245,8 +253,12 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	if req.Access == "" {
 		req.Access = "public"
 	}
-	if req.Access != "public" && req.Access != "team" {
+	if req.Access != "public" && req.Access != "team" && req.Access != "password" {
 		return PublicationCreated{}, errInvalid
+	}
+	passwordHash, err := s.passwordHash(ctx, req.Access, req.Password)
+	if err != nil {
+		return PublicationCreated{}, err
 	}
 	title, err := cleanTitle(req.Title, req.Subject)
 	if err != nil {
@@ -268,11 +280,11 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		return PublicationCreated{}, err
 	}
 	var created Publication
-	err = s.writeSpace(ctx, actor, sp, req.Access == "public", func(tx *sql.Tx) error {
+	err = s.writeSpace(ctx, actor, sp, req.Access != "team", func(tx *sql.Tx) error {
 		created, err = scan(tx.QueryRowContext(ctx, `
-			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by, access)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
-			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor, req.Access))
+			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by, access, password_hash)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
+			sp.WorkspaceID, sp.ID, sp.Generation, req.Kind, req.Subject, hash, token[len(token)-4:], sealed, title, actor, req.Access, passwordHash))
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				return errExists
@@ -310,7 +322,21 @@ func (s *Service) Update(ctx context.Context, actor int64, sp access.Space, id i
 	if err != nil {
 		return err
 	}
-	return s.writeSpace(ctx, actor, sp, p.Access == "public", func(tx *sql.Tx) error {
+	return s.writeSpace(ctx, actor, sp, false, func(tx *sql.Tx) error {
+		current, err := live(ctx, tx, id, sp, "")
+		if err != nil {
+			return err
+		}
+		if current.Access != "team" {
+			on, err := publicLinks(ctx, tx, sp.WorkspaceID)
+			if err != nil {
+				return err
+			}
+			if on != "on" {
+				return errPublicOff
+			}
+		}
+		p = current
 		if err := s.mustPublisher(ctx, tx, actor, sp, id); err != nil {
 			return err
 		}

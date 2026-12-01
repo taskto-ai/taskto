@@ -95,9 +95,10 @@ const (
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
 
-	PublicationCreated = "publication_created"
-	PublicationUpdated = "publication_updated"
-	PublicationRevoked = "publication_revoked"
+	PublicationAccessChanged = "publication_access_changed"
+	PublicationCreated       = "publication_created"
+	PublicationUpdated       = "publication_updated"
+	PublicationRevoked       = "publication_revoked"
 )
 
 const (

@@ -81,3 +81,23 @@ func TestCheckPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationPasswordsUseSeparateHashingSlots(t *testing.T) {
+	s := New(nil, Options{HashParams: cheap})
+	for i := 0; i < cap(s.hasher.slots); i++ {
+		if err := s.hasher.acquire(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.hasher.release)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	const password = "test-publication-password"
+	hash, err := s.HashSecret(ctx, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.VerifySecret(ctx, password, hash); err != nil || !ok {
+		t.Fatalf("publication verify = %v, %v", ok, err)
+	}
+}
