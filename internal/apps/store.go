@@ -1121,6 +1121,9 @@ func shownBy(live, from Definition) Definition {
 	}
 	for name, sum := range from.Summaries {
 		keep := sum.Field == "" || same(sum.Field)
+		if sum.DayOf != "" {
+			keep = keep && same(sum.DayOf)
+		}
 		if sum.MonthOf != "" {
 			keep = keep && same(sum.MonthOf)
 		}

@@ -3647,7 +3647,8 @@ saying what is wrong) unless:
   `"month_of"`, the name of a date field, to the rows dated in the current calendar month (UTC,
   by the server's clock; the device's own clock offline). Only a value that is a real date of the
   field counts (`2026-11-31`, or text stored before the field was retyped, is in no month). A
-  definition that uses `month_of` requires the capability `summary.month_of`, so a client that
+  `"day_of"` instead selects the current UTC day; it cannot be combined with `month_of`. A
+  definition that uses `day_of` requires `summary.day_of`. A definition that uses `month_of` requires the capability `summary.month_of`, so a client that
   predates it says it must be updated, instead of showing every month's total as this month's.
 - **contributions** (optional, version 2): what the app offers the platform's [Home page and
   navigation](#home-widgets-and-pins), in versioned slots:

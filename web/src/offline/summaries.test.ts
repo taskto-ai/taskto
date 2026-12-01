@@ -78,3 +78,15 @@ test('a queued insert the server will refuse is neither drawn nor counted offlin
   expect(data.updateDataModel.value.count).toBe('2')
   expect(data.updateDataModel.value.all).toBe('25.00')
 })
+
+test('a daily summary offline counts only today in UTC', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-11-23T12:00:00Z'))
+  const d = download([
+    { spent_on: '2026-11-23', amount: 3 },
+    { spent_on: '2026-11-22', amount: 4 },
+  ])
+  d.definition.summaries = { today: { kind: 'sum', field: 'amount', day_of: 'spent_on' } }
+  const [, data] = viewOf(d, []) as { updateDataModel: { value: Record<string, string> } }[]
+  expect(data.updateDataModel.value.today).toBe('3.00')
+})

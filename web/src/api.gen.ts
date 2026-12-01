@@ -512,6 +512,7 @@ export type AppsSummary = {
   field?: string
   where?: AppsRule
   month_of?: string
+  day_of?: string
 }
 
 export type AppsSystemAuthor = {
