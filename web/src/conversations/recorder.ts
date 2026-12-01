@@ -88,9 +88,9 @@ export type Recording = {
   cancel(): void
 }
 
-export type StartRecording = () => Promise<Recording>
+export type StartRecording = (onFrame?: (frame: Float32Array, sampleRate: number) => void) => Promise<Recording>
 
-export const startRecording: StartRecording = async () => {
+export const startRecording: StartRecording = async (onFrame) => {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error(t('conversations.dictation.cantRecord'))
   }
@@ -110,7 +110,11 @@ export const startRecording: StartRecording = async () => {
     source = context.createMediaStreamSource(stream)
     node = context.createScriptProcessor(4096, 1, 1)
     down = new Downsampler(context.sampleRate)
-    node.onaudioprocess = (e) => down.push(e.inputBuffer.getChannelData(0))
+    node.onaudioprocess = (e) => {
+      const frame = e.inputBuffer.getChannelData(0)
+      down.push(frame)
+      onFrame?.(frame, context.sampleRate)
+    }
     source.connect(node)
     node.connect(context.destination)
     if (context.state !== 'running') await context.resume()
