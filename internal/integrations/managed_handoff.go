@@ -1,7 +1,5 @@
 package integrations
 
-// This component is deliberately not mounted on any route. Managed credentials need
-// their own persistence and refresh path before a caller can activate it.
 import (
 	"context"
 	"crypto/sha256"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
@@ -34,8 +33,6 @@ type managedHandoffs struct {
 	entries map[string]managedEntry
 }
 
-// managedRevision checks live authorization and identifies the integration and login
-// that were authorized, including their revisions. It never needs a client secret.
 func (s *Service) managedRevision(ctx context.Context, a connectActor) ([sha256.Size]byte, error) {
 	var revision [sha256.Size]byte
 	err := s.store.read(ctx, func(tx *sql.Tx) error {
@@ -85,8 +82,6 @@ func (s *Service) managedRevision(ctx context.Context, a connectActor) ([sha256.
 	return revision, err
 }
 
-// start reserves capacity before contacting the broker. The opaque handle is
-// unrelated to the broker's poll credential, which remains in this process.
 func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker, a connectActor) (string, string, error) {
 	revision, err := s.managedRevision(ctx, a)
 	if err != nil {
@@ -130,8 +125,6 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker
 	return id, started.AuthorizationURL, nil
 }
 
-// result consumes successful and terminal responses. Only an explicit pending
-// response is retryable: a lost response may already have consumed the result.
 func (p *managedHandoffs) result(ctx context.Context, s *Service, b managedBroker, id string, a connectActor) (oauthbrokerclient.Tokens, error) {
 	p.mu.Lock()
 	e, ok := p.entries[id]
