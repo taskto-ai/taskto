@@ -1213,3 +1213,19 @@ func TestPublicationModeChangesKeepTheLinkAndUpdateItsLookup(t *testing.T) {
 		}
 	}
 }
+
+func TestRemovedProtectedDocumentDoesNotRevealVisitorPolicy(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "protected.md", "text")
+	code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "protected.md", "access": "password", "password": "correct horse"})
+	if code != http.StatusCreated {
+		t.Fatalf("publish = %d %v", code, body)
+	}
+	url := body["url"].(string)
+	token := url[strings.LastIndex(url, "/")+1:]
+	if rec := s.read(token); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("protected read = %d", rec.Code)
+	}
+	s.remove(s.bob.cookie, s.one, s.team, "protected.md")
+	s.gone(token)
+}

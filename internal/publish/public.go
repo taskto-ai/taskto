@@ -116,48 +116,74 @@ func (s *Service) Page(ctx context.Context, token string, userID int64) (page Pu
 	return s.page(ctx, token, userID, nil)
 }
 
+// visitor is the publication identity and policy read in the caller's snapshot.
+type visitor struct {
+	id, space, creator, workspace int64
+	kind, subject, title, mode    string
+	passwordHash                  sql.NullString
+}
+
+// authorizeVisitorTx checks a token and its visitor policy within the caller's
+// snapshot. Callers must also check the resource-specific authorization and data
+// in this transaction before returning anything to the visitor.
+func (s *Service) authorizeVisitorTx(ctx context.Context, snap *access.Checker, tx *sql.Tx, token string, userID int64, unlocked func(int64, string) bool) (visitor, error) {
+	var v visitor
+	err := tx.QueryRowContext(ctx, `
+ SELECT p.id, p.space_id, p.created_by, p.workspace_id, p.kind, p.subject, p.title, p.access, p.password_hash
+ FROM publications p
+ JOIN workspaces w ON w.id = p.workspace_id
+ JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
+ WHERE p.revoked_at IS NULL AND p.created_by IS NOT NULL
+ AND ((p.access = 'public' AND w.public_links = 'on' AND p.token_hash = ?) OR ((p.access = 'team' OR (p.access = 'password' AND w.public_links = 'on')) AND p.token_hash = ?))`, s.hash(token), s.protectedHash(token)).Scan(&v.id, &v.space, &v.creator, &v.workspace, &v.kind, &v.subject, &v.title, &v.mode, &v.passwordHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return visitor{}, ErrNotFound
+	}
+	if err != nil {
+		return visitor{}, err
+	}
+	if _, err = snap.CheckTx(ctx, tx, v.creator, v.space); errors.Is(err, access.ErrNotFound) {
+		return visitor{}, ErrNotFound
+	}
+	if err != nil {
+		return visitor{}, err
+	}
+	if v.mode == "password" && (!v.passwordHash.Valid || unlocked == nil || !unlocked(v.id, v.passwordHash.String)) {
+		return visitor{}, errPasswordRequired
+	}
+	if v.mode == "team" {
+		var member bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL)`, v.workspace, userID).Scan(&member); err != nil {
+			return visitor{}, err
+		}
+		if !member {
+			return visitor{}, errLoginRequired
+		}
+	}
+	return v, nil
+}
+
 func (s *Service) page(ctx context.Context, token string, userID int64, unlocked func(int64, string) bool) (page PublicPage, id int64, err error) {
 	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
-		var space, creator, workspace int64
-		var mode string
-		var passwordHash sql.NullString
-		err := tx.QueryRowContext(ctx, `
-			SELECT p.id, p.space_id, p.created_by, p.workspace_id, p.access, p.password_hash, p.kind, p.title, n.content, n.taken_at
-			FROM publications p
-			JOIN publication_snapshots n ON n.publication_id = p.id
-			JOIN workspaces w ON w.id = p.workspace_id
-			JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
-			WHERE p.revoked_at IS NULL AND p.created_by IS NOT NULL
-			AND ((p.access = 'public' AND w.public_links = 'on' AND p.token_hash = ?) OR ((p.access = 'team' OR (p.access = 'password' AND w.public_links = 'on')) AND p.token_hash = ?))
-			AND NOT EXISTS (SELECT 1 FROM document_removals r
-				WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`, s.hash(token), s.protectedHash(token)).
-			Scan(&id, &space, &creator, &workspace, &mode, &passwordHash, &page.Kind, &page.Title, &page.Content, &page.UpdatedAt)
+		// Check the document before the visitor policy, so a removed document never
+		// reveals that its old link was protected.
+		var documentID int64
+		err := tx.QueryRowContext(ctx, `SELECT p.id FROM publications p JOIN publication_snapshots n ON n.publication_id = p.id
+   WHERE ((p.access = 'public' AND p.token_hash = ?) OR (p.access IN ('team', 'password') AND p.token_hash = ?)) AND NOT EXISTS (SELECT 1 FROM document_removals r WHERE r.space_id = p.space_id AND r.space_generation = p.space_generation AND r.path = p.subject AND r.id > n.removal_seq)`, s.hash(token), s.protectedHash(token)).Scan(&documentID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return err
-		}
-		if _, err = snap.CheckTx(ctx, tx, creator, space); errors.Is(err, access.ErrNotFound) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if mode == "password" && (!passwordHash.Valid || unlocked == nil || !unlocked(id, passwordHash.String)) {
-			return errPasswordRequired
+		v, err := s.authorizeVisitorTx(ctx, snap, tx, token, userID, unlocked)
+		if err != nil {
+			return err
 		}
-		if mode == "team" {
-			var member bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
-				SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
-				WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL
-			)`, workspace, userID).Scan(&member); err != nil {
-				return err
-			}
-			if !member {
-				return errLoginRequired
-			}
+		err = tx.QueryRowContext(ctx, `SELECT content, taken_at FROM publication_snapshots WHERE publication_id = ?`, documentID).Scan(&page.Content, &page.UpdatedAt)
+		if err != nil {
+			return err
 		}
+		id, page.Kind, page.Title = v.id, v.kind, v.title
 		return nil
 	})
 	if err != nil {
