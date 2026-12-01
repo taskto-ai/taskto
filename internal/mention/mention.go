@@ -126,7 +126,8 @@ func tableAt(lines []string, i int) bool {
 func indentOf(line string) int { return len(line) - len(strings.TrimLeft(line, " \t\n\r\v\f")) }
 
 func indentedCode(line string) bool {
-	return strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+	trimmed := strings.TrimLeft(line, " ")
+	return len(line)-len(trimmed) >= 4 || strings.HasPrefix(trimmed, "\t")
 }
 
 func inlineTexts(lines []string, depth int, out *[]string) {
@@ -164,6 +165,12 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 				i++
 			}
 			inlineTexts(body, depth+1, out)
+			continue
+		}
+		if indentedCode(line) {
+			for i < len(lines) && (blankLine(lines[i]) || indentedCode(lines[i])) {
+				i++
+			}
 			continue
 		}
 		if item := reItem.FindStringSubmatch(line); item != nil {
@@ -213,12 +220,6 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			}
 			continue
 		}
-		if indentedCode(line) {
-			for i < len(lines) && (blankLine(lines[i]) || indentedCode(lines[i])) {
-				i++
-			}
-			continue
-		}
 		if tableAt(lines, i) {
 			head := splitRow(line)
 			*out = append(*out, head...)
@@ -235,7 +236,7 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			continue
 		}
 		var para []string
-		for i < len(lines) && !blankLine(lines[i]) && (len(para) == 0 || (!startsBlock(lines[i]) && !tableAt(lines, i))) {
+		for i < len(lines) && !blankLine(lines[i]) && (len(para) == 0 || indentedCode(lines[i]) || (!startsBlock(lines[i]) && !tableAt(lines, i))) {
 			para = append(para, strings.TrimSpace(lines[i]))
 			i++
 		}

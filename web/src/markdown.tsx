@@ -35,12 +35,13 @@ type Block =
 
 type Align = 'left' | 'center' | 'right' | undefined
 
-const FENCE = /^ {0,3}(`{3,})([^`]*)$|^ {0,3}(~{3,})(.*)$/
+const FENCE = /^ {0,3}(`{3,})([^`]*)$|^ {0,3}(~{3,})([^\n]*)$/
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const QUOTE = /^ {0,3}> ?/
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)/
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+const CODE_INDENT = /^(?: {4}| {0,3}\t)/
 const MAX_TABLE_ROWS = 1000
 const MAX_TABLE_COLUMNS = 64
 
@@ -120,6 +121,15 @@ function blocks(lines: string[], depth: number): Block[] {
       out.push({ kind: 'quote', blocks: blocks(body, depth + 1) })
       continue
     }
+    if (CODE_INDENT.test(line)) {
+      const body: string[] = []
+      while (i < lines.length && (blank(lines[i]) || CODE_INDENT.test(lines[i]))) {
+        body.push(lines[i++].replace(CODE_INDENT, ''))
+      }
+      while (body.length && blank(body[body.length - 1])) body.pop()
+      out.push({ kind: 'code', text: body.join('\n') })
+      continue
+    }
     const item = ITEM.exec(line)
     if (item) {
       const indent = item[1].length
@@ -157,15 +167,6 @@ function blocks(lines: string[], depth: number): Block[] {
       out.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items })
       continue
     }
-    if (/^(?: {4}|\t)/.test(line)) {
-      const body: string[] = []
-      while (i < lines.length && (blank(lines[i]) || /^(?: {4}|\t)/.test(lines[i]))) {
-        body.push(lines[i++].replace(/^(?: {4}|\t)/, ''))
-      }
-      while (body.length && blank(body[body.length - 1])) body.pop()
-      out.push({ kind: 'code', text: body.join('\n') })
-      continue
-    }
     if (tableAt(lines, i)) {
       const head = splitRow(line)
       const align = splitRow(lines[i + 1]).map((c): Align => {
@@ -186,7 +187,7 @@ function blocks(lines: string[], depth: number): Block[] {
     while (
       i < lines.length &&
       !blank(lines[i]) &&
-      (para.length === 0 || (!startsBlock(lines[i]) && !tableAt(lines, i)))
+      (para.length === 0 || CODE_INDENT.test(lines[i]) || (!startsBlock(lines[i]) && !tableAt(lines, i)))
     ) {
       para.push(lines[i++])
     }

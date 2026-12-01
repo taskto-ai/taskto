@@ -405,6 +405,9 @@ test.each([
   ['~~~info`ok\n@[One](user:1)\n~~~\n@[Two](user:2)', ['2']],
   ['a | b\n--|--\n``` | code\n@[One](user:1)\n```\n@[Two](user:2)', ['2']],
   ['    @[One](user:1)\n\ntext\n    @[Two](user:2)', ['2']],
+  ['    - @[One](user:1)\n    1. @[One](user:1)\n  \t- @[One](user:1)\n\n@[Two](user:2)', ['2']],
+  ['text\n    - @[One](user:1)\n    1. @[Two](user:2)', ['1', '2']],
+  ['~~~info\u2028more\u2029info\n@[One](user:1)\n~~~\n@[Two](user:2)', ['2']],
   ['`code `` @[One](user:1) ` @[Two](user:2)', ['2']],
 ])('renders the same visible mentions for %s', (text, ids) => {
   const names = new Map([
