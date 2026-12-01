@@ -4,15 +4,25 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync/atomic"
 
 	"golang.org/x/sys/unix"
 )
 
-func AcceptNodeChild() (*os.File, error) {
-	return acceptNodeChildWith(nodeSocketFD, nodeReadinessFD, ProtectNodeForHandoff)
+type nodeChildHandoff struct {
+	claimed atomic.Bool
 }
 
-func acceptNodeChildWith(socketFD, readinessFD int, protect func() error) (*os.File, error) {
+var inheritedNodeChild nodeChildHandoff
+
+func AcceptNodeChild() (*os.File, error) {
+	return inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, ProtectNodeForHandoff)
+}
+
+func (h *nodeChildHandoff) accept(socketFD, readinessFD int, protect func() error) (*os.File, error) {
+	if !h.claimed.CompareAndSwap(false, true) {
+		return nil, errors.New("node child descriptors already claimed")
+	}
 	if socketFD < 3 || readinessFD < 3 || socketFD == readinessFD {
 		return nil, errors.New("invalid node child descriptors")
 	}

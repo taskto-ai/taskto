@@ -55,7 +55,8 @@ func TestAcceptNodeChild(t *testing.T) {
 				t.Fatal(err)
 			}
 			called := false
-			socket, err := acceptNodeChildWith(socketFD, writerFD, func() error {
+			var handoff nodeChildHandoff
+			socket, err := handoff.accept(socketFD, writerFD, func() error {
 				called = true
 				for _, fd := range []int{socketFD, writerFD} {
 					flags, e := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
@@ -79,6 +80,15 @@ func TestAcceptNodeChild(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer socket.Close()
+				if again, err := handoff.accept(socketFD, writerFD, func() error {
+					t.Error("second call reached protection")
+					return nil
+				}); err == nil || again != nil {
+					t.Fatal("second call accepted descriptor ownership")
+				}
+				if _, err := unix.FcntlInt(socket.Fd(), unix.F_GETFD, 0); err != nil {
+					t.Fatalf("second call closed the first socket: %v", err)
+				}
 				b, e := io.ReadAll(r)
 				if e != nil || string(b) != readinessMarker {
 					t.Fatalf("readiness %q: %v", b, e)
