@@ -17,11 +17,13 @@ import (
 const maxRequestBody = 4 * (MaxSubject + MaxTitle + 64)
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker, web http.Handler) {
+	s.accounts = accounts
 	const base = "/api/workspaces/{workspace}/spaces/{space}/publications"
 	write := func(h http.HandlerFunc) http.Handler { return spaces.RequireSpace(access.Write, h) }
 	mux.Handle("GET "+base, spaces.RequireSpace(access.Read, http.HandlerFunc(s.handleList)))
 	mux.Handle("POST "+base, write(s.handlePublish))
 	mux.Handle("GET "+base+"/{id}", write(s.handleDetail))
+	mux.Handle("PATCH "+base+"/{id}", write(s.handleAccess))
 	mux.Handle("POST "+base+"/{id}/update", write(s.handleUpdate))
 	mux.Handle("DELETE "+base+"/{id}", write(s.handleRevoke))
 	mux.Handle("GET /api/workspaces/{workspace}/publications", accounts.RequireAdmin(http.HandlerFunc(s.handleListWorkspace)))

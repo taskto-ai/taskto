@@ -487,7 +487,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
-| `publication_login_required` | 401 | This link requires a current browser session for a workspace member. |
+| `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
+| `publication_login_required` | 401 | The published page requires a workspace member session. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
 | `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
 | `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
@@ -1796,7 +1797,7 @@ public links on. `available` says the server has a public address; workspace lin
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
-(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default) or `team` for workspace members; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
+(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default), `team` for workspace members, or `password` with a `password` of 8–128 characters; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
 "https://…/p/<token>"}`. This reply and the detail below are the only places the link is. Refusals:
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
 space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
@@ -1810,6 +1811,14 @@ are checked again in the transaction that makes the publication.
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
 the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`.
+
+### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
+
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+
+### `POST /api/public/p/{token}/unlock`
+
+Send `{"password":"…"}` with the normal same-origin CSRF protection. A correct password answers `204` and sets an HTTP-only, secure, same-site cookie scoped to `/api/public/p/` for 12 hours. Rotation invalidates it. Wrong passwords answer `401 publication_password_required`; repeated failures answer `429 publication_rate_limited` with `Retry-After`. Reads of locked password links answer `401 publication_password_required` without content.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications/{id}/update`
 
