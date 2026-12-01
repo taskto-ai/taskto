@@ -209,7 +209,7 @@ export function RoutineForm({ workspace, initial, routineId, submitLabel, onSave
           <Notice tone="danger">{error}</Notice>
         </div>
       )}
-      <div className="ui-routine-actions">
+      <div className="ui-routine-form-actions">
         <Button type="submit" variant="primary" loading={busy} disabled={fields.days.length === 0}>
           {submitLabel}
         </Button>
