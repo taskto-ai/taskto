@@ -12,9 +12,10 @@ import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { Whiteboard } from '../whiteboard/Whiteboard'
 import { Content } from './Content'
 import { ConfirmDelete } from './Delete'
-import { encodePath, isMarkdown, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
+import { encodePath, isMarkdown, isWhiteboard, resolveDocLink, useDoc, useLatest, useMounted } from './docs'
 import { Editor } from './Editor'
 import { focusLost } from './focus'
 import { GuardContext } from './guard'
@@ -244,7 +245,13 @@ export function DocView({
           onReload={doc.reload}
         />
       )}
-      {doc.data && mode === 'view' && <Content url={url} doc={doc.data} onLink={onLink} />}
+      {doc.data &&
+        mode === 'view' &&
+        (isWhiteboard(path) ? (
+          <Whiteboard base={base} path={path} />
+        ) : (
+          <Content url={url} doc={doc.data} onLink={onLink} />
+        ))}
       {doc.data && asking === 'move' && (
         <Move
           base={base}

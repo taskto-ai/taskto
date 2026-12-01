@@ -27,6 +27,7 @@ export const isStale = (e: unknown) => e instanceof ApiError && (e.status === 40
 export const isNamedConflict = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && !!e.code && e.code !== 'doc_conflict' && has(`errors.${e.code}`)
 export const isMarkdown = (path: string) => /\.md$/i.test(path)
+export const isWhiteboard = (path: string) => /\.whiteboard\.json$/i.test(path)
 export const isWord = (path: string) => /\.docx$/i.test(path)
 export const isSlides = (path: string) => /\.pptx$/i.test(path)
 export const isSpreadsheet = (path: string) => /\.xlsx$/i.test(path)

@@ -3,7 +3,8 @@
 People in a space draw together on a whiteboard (sticky notes, rectangles, ellipses, arrows, text,
 freehand) and see each other's changes live. A whiteboard is a document of the space, so it has the
 space's access, history, export and backups like any other. This page is the server's side; the
-canvas in the web app and search over a board's text come after it.
+web app draws a board (SVG, pan and zoom, kept live) but its tools are not built yet, and search
+covers a board's text.
 
 ## The document
 
@@ -73,7 +74,8 @@ harmless: the later position stays.
   after it doesn't undo it. A stream's access check is the space check plus the board still
   existing with a document.
 - **Not yet:** a snapshot when the last person leaves (only the timer, a recovered board's own save
-  and shutdown), a canvas.
+  and shutdown); the web app draws a board (SVG, pan and zoom, the shape list kept live through the
+  board's stream) but its tools — creating, moving and resizing shapes — are not built yet.
 
 ## When someone else changes the document
 
