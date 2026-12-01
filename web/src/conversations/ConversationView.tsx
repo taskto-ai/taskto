@@ -20,7 +20,7 @@ import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
-import { CliPermissionsSwitch, CliQuestions } from './CliPermissions'
+import { CliPermissionsSwitch, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead } from './ConversationHead'
@@ -165,6 +165,8 @@ export function ConversationView({
     0,
   )
 
+  const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName))
+
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [browserOpen, setBrowserOpen] = useState(false)
@@ -210,7 +212,10 @@ export function ConversationView({
               base={base}
               disabled={running || continuing}
               onSent={onChanged}
-            />
+              permission={cliName ? questions.data?.requests[0]?.id : undefined}
+            >
+              {cliName && <CliQuestions url={base} cli={cliName} questions={questions} />}
+            </VoiceMode>
           )}
           {meta.error && (
             <Notice
@@ -230,8 +235,8 @@ export function ConversationView({
             <Notice>{t('conversations.sharedReadOnly', { owner: meta.data.owner.name })}</Notice>
           )}
           {reconnect && !readOnly && <ReconnectBanner account={reconnect} onConnected={cli.reload} />}
-          {cliName && (
-            <CliQuestions url={base} cli={cliName} trigger={`${questionLines}-${running}`} running={running} />
+          {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
+            <CliQuestions url={base} cli={cliName} questions={questions} />
           )}
           {cliName && meta.data && !archived && (
             <CliPermissionsSwitch conversation={meta.data} url={base} cli={cliName} onChanged={meta.reload} />

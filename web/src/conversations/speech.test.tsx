@@ -219,3 +219,38 @@ test('awaits every part and reports completion, cancellation and failure', async
     expect(await result).toBe('failed')
   })
 })
+
+function Prompt() {
+  const speech = useSpeech()
+  return (
+    <button type="button" onClick={() => void speech?.play('permission:q-1')}>
+      Prompt
+    </button>
+  )
+}
+
+test('synthesizes a permission by locator without sending question text', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1]), { status: 200 })))
+  vi.stubGlobal(
+    'Audio',
+    class {
+      play = vi.fn().mockResolvedValue(undefined)
+      pause = vi.fn()
+      src = ''
+    },
+  )
+  URL.createObjectURL = vi.fn().mockReturnValue('blob:test')
+  URL.revokeObjectURL = vi.fn()
+  render(
+    <SpeechProvider workspace={1} conversation={7} enabled>
+      <Prompt />
+    </SpeechProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Prompt' }))
+  await waitFor(() => expect(fetch).toHaveBeenCalled())
+  expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toEqual({
+    conversation: 7,
+    permission: 'q-1',
+    language: expect.any(String),
+  })
+})

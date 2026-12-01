@@ -341,3 +341,56 @@ test('ends reply lookup at its deadline and ignores a late result', async () => 
   await act(async () => ready({ body: { status: 'ready', entry: 17, index: 2 } }))
   expect(player.play).not.toHaveBeenCalled()
 })
+
+test('a permission cancels recording, speaks once, and blocks voice input until answered', async () => {
+  recorder.cancelled = 0
+  player.play.mockReturnValue(new Promise(() => {}))
+  const calls = routes(() => ({ body: { text: 'send' } }))
+  const onSent = vi.fn()
+  const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await startRecording()
+  await screen.findByRole('button', { name: 'Finish recording' })
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} permission="q1" />)
+  expect(recorder.cancelled).toBe(1)
+  expect(player.play).toHaveBeenCalledWith('permission:q1')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record voice message' }).disabled).toBe(true)
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} permission="q1" />)
+  expect(player.play).toHaveBeenCalledTimes(1)
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} permission="q2" />)
+  expect(player.cancel).toHaveBeenCalledWith('permission:q1')
+  expect(player.play).toHaveBeenCalledWith('permission:q2')
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  expect(player.cancel).toHaveBeenCalledWith('permission:q2')
+  expect(calls.filter((c) => c.path.endsWith('/messages') || c.path.includes('/cli-permissions/'))).toHaveLength(0)
+})
+
+test('closing or changing sessions cancels a permission prompt', async () => {
+  player.play.mockReturnValue(new Promise(() => {}))
+  routes(() => ({ body: { text: 'Hello' } }))
+  const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} permission="q1" />)
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('permission:q1'))
+  act(() => resetSession())
+  expect(player.cancel).toHaveBeenCalledWith('permission:q1')
+  view.unmount()
+})
+
+test('a permission interrupts a reply and resumes it only after the question is gone', async () => {
+  player.play.mockReturnValue(new Promise(() => {}))
+  fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: { body: { status: 'ready', entry: 17, index: 2 } },
+  })
+  const onSent = vi.fn()
+  const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'))
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} permission="q1" />)
+  expect(player.cancel).toHaveBeenCalledWith('17.2')
+  expect(player.play).toHaveBeenCalledWith('permission:q1')
+  expect(player.play.mock.calls.filter(([key]) => key === '17.2')).toHaveLength(1)
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await waitFor(() => expect(player.play.mock.calls.filter(([key]) => key === '17.2')).toHaveLength(2))
+})

@@ -110,3 +110,15 @@ posting is allowed. Closing voice mode, changing sessions or conversations, or s
 playback cancels the loop. A reply with no spoken text or a playback failure leaves the
 microphone closed until the person starts it again. Permission prompts are not answered by
 voice.
+
+When a CLI permission is pending, voice mode stops recording and reply playback and
+reads the question. Local speech can include the question details; hosted speech receives
+only a generic notice. Use the existing Allow or Deny button to answer. Voice confirmation
+and microphone reopening wait until the question is gone.
+
+To smoke-test this manually, enable dictation and speech, start voice mode and ask a CLI
+agent to perform an action that requires permission. Check that recording stops, the
+prompt is spoken once, and neither saying “send” nor waiting answers it. Use Allow or
+Deny, then check that the submitted reply plays and listening resumes when the turn ends.
+Repeat while a reply is playing, replace the question, and close the panel or change
+conversations while the prompt plays; the previous audio should stop each time.

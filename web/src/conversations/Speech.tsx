@@ -107,7 +107,8 @@ export function SpeechProvider({
     stop()
     setError(null)
     const match = /^(\d+)\.(\d+)$/.exec(key)
-    if (!enabled || !conversation || !match) return Promise.resolve('cancelled')
+    const permission = key.startsWith('permission:') ? key.slice('permission:'.length) : ''
+    if (!enabled || !conversation || (!match && !permission)) return Promise.resolve('cancelled')
     let settle!: (result: PlaybackResult) => void
     const result = new Promise<PlaybackResult>((resolve) => {
       settle = resolve
@@ -130,8 +131,7 @@ export function SpeechProvider({
             ...(offset === 0 ? { headers: { 'X-Speech-Parts': '1' } } : {}),
             body: {
               conversation,
-              entry: Number(match[1]),
-              index: Number(match[2]),
+              ...(match ? { entry: Number(match[1]), index: Number(match[2]) } : { permission }),
               language,
               ...(offset === 0 ? {} : { offset, digest }),
             },

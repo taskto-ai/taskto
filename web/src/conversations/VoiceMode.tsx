@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type DictationStatus, dictationPath, errorText } from '../api'
 import { browserLocale, useT } from '../i18n'
 import { onSessionChange } from '../session'
@@ -26,17 +26,28 @@ export function VoiceMode({
   base,
   disabled,
   onSent,
+  permission,
+  children,
 }: {
   workspace: number
   base: string
   disabled: boolean
   onSent: () => void
+  permission?: string
+  children?: ReactNode
 }) {
   const t = useT()
   const speech = useSpeech()
+  const speechEnabled = Boolean(speech?.enabled)
   const speechRef = useRef(speech)
   speechRef.current = speech
+  const permissionRef = useRef(permission)
+  permissionRef.current = permission
+  const prompt = useRef<string | null>(null)
+  const seenPrompt = useRef<string | null>(null)
   const playback = useRef<string | null>(null)
+  const replay = useRef<(() => void) | null>(null)
+  const playbackRun = useRef(0)
   const reopen = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -53,6 +64,8 @@ export function VoiceMode({
   disabledRef.current = disabled
   const [status, setStatus] = useState<DictationStatus | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const generation = useRef(0)
@@ -67,6 +80,8 @@ export function VoiceMode({
       generation.current++
       reopen.current = false
       clearReplyWait()
+      if (prompt.current) speechRef.current?.cancel(prompt.current)
+      prompt.current = null
       if (playback.current) speechRef.current?.cancel(playback.current)
       playback.current = null
       recording.current?.cancel()
@@ -112,9 +127,13 @@ export function VoiceMode({
     setPhase('idle')
   }, [clearReplyWait])
   useEffect(() => {
-    if (disabled && (phase === 'starting' || phase === 'listening' || phase === 'transcribing' || phase === 'speaking'))
+    if (
+      !permission &&
+      disabled &&
+      (phase === 'starting' || phase === 'listening' || phase === 'transcribing' || phase === 'speaking')
+    )
       discard()
-  }, [disabled, discard, phase])
+  }, [disabled, discard, phase, permission])
 
   const finish = async (id: number, followUp = false) => {
     const r = recording.current
@@ -174,6 +193,7 @@ export function VoiceMode({
   const start = async (confirming = false) => {
     if (
       disabled ||
+      permissionRef.current ||
       (confirming ? phase !== 'confirm' || submission.current !== null : phase !== 'idle') ||
       !status?.engine
     )
@@ -206,7 +226,7 @@ export function VoiceMode({
     }
   }
   const send = async () => {
-    if (disabled || !text.trim()) return
+    if (disabled || permissionRef.current || !text.trim()) return
     const id = generation.current
     const c = new AbortController()
     controller.current = c
@@ -246,6 +266,10 @@ export function VoiceMode({
   }
   const playReply = async (key: string, id: number, c: AbortController) => {
     if (generation.current !== id || c.signal.aborted) return
+    if (permissionRef.current) {
+      readyPlayback.current = () => void playReply(key, id, c)
+      return
+    }
     clearReplyWait()
     const player = speechRef.current
     if (!player?.enabled) {
@@ -253,9 +277,11 @@ export function VoiceMode({
       return
     }
     playback.current = key
+    const run = ++playbackRun.current
+    replay.current = () => void playReply(key, id, c)
     setPhase('speaking')
     const result = await player.play(key)
-    if (generation.current !== id) return
+    if (generation.current !== id || playback.current !== key || playbackRun.current !== run) return
     playback.current = null
     setPhase(result === 'completed' ? 'reopen' : 'idle')
   }
@@ -284,7 +310,7 @@ export function VoiceMode({
       const play = () => {
         void playReply(key, id, c)
       }
-      if (disabledRef.current) readyPlayback.current = play
+      if (disabledRef.current || permissionRef.current) readyPlayback.current = play
       else play()
     } catch (e) {
       if (generation.current !== id || c.signal.aborted) return
@@ -294,20 +320,57 @@ export function VoiceMode({
     }
   }
   useEffect(() => {
-    if (!disabled) readyPlayback.current?.()
-  }, [disabled])
+    if (!disabled && !permission) readyPlayback.current?.()
+  }, [disabled, permission])
   useEffect(() => {
-    if (phase === 'reopen' && !disabled) {
+    if (phase === 'reopen' && !disabled && !permission) {
       setPhase('idle')
     }
-  }, [phase, disabled])
+  }, [phase, disabled, permission])
   useEffect(() => {
     if (phase === 'reopen') reopen.current = true
-    if (phase === 'idle' && reopen.current && !disabled) {
+    if (phase === 'idle' && reopen.current && !disabled && !permission) {
       reopen.current = false
       void start()
     }
   })
+  useEffect(() => {
+    if (prompt.current) speechRef.current?.cancel(prompt.current)
+    prompt.current = null
+    if (!permission) {
+      seenPrompt.current = null
+      return
+    }
+    if (phaseRef.current === 'starting' || phaseRef.current === 'listening' || phaseRef.current === 'transcribing') {
+      generation.current++
+      recording.current?.cancel()
+      recording.current = null
+      controller.current?.abort()
+      controller.current = null
+      reopen.current = !followUp.current && phaseRef.current !== 'transcribing'
+      setPhase(followUp.current ? 'confirm' : 'idle')
+    }
+    if (playback.current) {
+      const key = playback.current
+      playback.current = null
+      speechRef.current?.cancel(key)
+      readyPlayback.current = replay.current
+      setPhase('waiting')
+    }
+    const player = speechRef.current
+    if (seenPrompt.current !== permission && speechEnabled && player) {
+      seenPrompt.current = permission
+      const key = `permission:${permission}`
+      prompt.current = key
+      void player.play(key).then(() => {
+        if (prompt.current === key) prompt.current = null
+      })
+    }
+    return () => {
+      if (prompt.current) speechRef.current?.cancel(prompt.current)
+      prompt.current = null
+    }
+  }, [permission, speechEnabled])
   let host = ''
   try {
     host = new URL(status?.settings.api.base_url ?? '').host
@@ -330,6 +393,8 @@ export function VoiceMode({
         </p>
       )}
       {!status?.engine && status && <Notice>{t('conversations.dictation.notSetUp')}</Notice>}
+      {permission && <Notice>{t('conversations.voice.permissionPending')}</Notice>}
+      {children}
       {error && <Notice tone="danger">{error}</Notice>}
       <p role="status">
         {phase === 'starting' && t('conversations.voice.starting')}
@@ -348,7 +413,7 @@ export function VoiceMode({
       )}
       <div className="ui-voice-actions">
         {phase === 'idle' && (
-          <Button onClick={() => void start()} disabled={disabled || !status?.engine}>
+          <Button onClick={() => void start()} disabled={disabled || Boolean(permission) || !status?.engine}>
             {t('conversations.voice.record')}
           </Button>
         )}
@@ -358,16 +423,16 @@ export function VoiceMode({
           </Button>
         )}
         {phase === 'retry' && (
-          <Button variant="primary" onClick={() => void send()} disabled={disabled}>
+          <Button variant="primary" onClick={() => void send()} disabled={disabled || Boolean(permission)}>
             {t('conversations.voice.retrySend')}
           </Button>
         )}
         {phase === 'confirm' && (
           <>
-            <Button variant="primary" onClick={() => void send()} disabled={disabled}>
+            <Button variant="primary" onClick={() => void send()} disabled={disabled || Boolean(permission)}>
               {t('conversations.voice.send')}
             </Button>
-            <Button onClick={() => void start(true)} disabled={disabled}>
+            <Button onClick={() => void start(true)} disabled={disabled || Boolean(permission)}>
               {t('conversations.voice.confirmByVoice')}
             </Button>
           </>
