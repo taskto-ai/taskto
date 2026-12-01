@@ -51,15 +51,17 @@ func TestSendLedger(t *testing.T) {
 		}
 	}
 	reserved := 0
+	var reservationID int64
 	for r := range results {
 		if r.State == SendReserved {
 			reserved++
+			reservationID = r.ID
 		} else if r.State != SendInFlight {
 			t.Fatalf("unexpected state %q", r.State)
 		}
 	}
-	if reserved != 1 {
-		t.Fatalf("reserved %d times", reserved)
+	if reserved != 1 || reservationID == 0 {
+		t.Fatalf("reserved %d times with ID %d", reserved, reservationID)
 	}
 	if err = d.Close(); err != nil {
 		t.Fatal(err)
@@ -74,14 +76,14 @@ func TestSendLedger(t *testing.T) {
 	if err != nil || r.State != SendInFlight {
 		t.Fatalf("reopen: %+v %v", r, err)
 	}
-	if err = ledger.Finish(ctx, 1, SendUnknown, ""); err != nil {
+	if err = ledger.Finish(ctx, reservationID, SendUnknown, ""); err != nil {
 		t.Fatal(err)
 	}
 	r, err = ledger.Reserve(ctx, 1, 1, 1, 1)
 	if err != nil || r.State != SendUnknown {
 		t.Fatalf("replay: %+v %v", r, err)
 	}
-	if err = ledger.Finish(ctx, 1, SendSent, "id"); err == nil {
+	if err = ledger.Finish(ctx, reservationID, SendSent, "id"); err == nil {
 		t.Fatal("changed terminal outcome")
 	}
 	for i, state := range []SendState{SendSent, SendFailed} {
@@ -96,7 +98,7 @@ func TestSendLedger(t *testing.T) {
 		if state == SendSent {
 			providerID = "provider-id"
 		}
-		if err = ledger.Finish(ctx, int64(id), state, providerID); err != nil {
+		if err = ledger.Finish(ctx, r.ID, state, providerID); err != nil {
 			t.Fatal(err)
 		}
 		if r, err = ledger.Reserve(ctx, 1, 1, 1, int64(id)); err != nil || r.State != state || r.ProviderMessageID != providerID {
@@ -109,6 +111,22 @@ func TestSendLedger(t *testing.T) {
 	var n int
 	if err = d.QueryRowContext(ctx, `SELECT count(*) FROM integration_sends WHERE effect_id IS NULL AND state = 'unknown'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("cleanup: %d %v", n, err)
+	}
+	if _, err = d.ExecContext(ctx, `INSERT INTO app_effects (id, app_id, operation_id, position, kind, record_id, record_revision, user_id, action_kind, payload, next_attempt_at) VALUES (9, 1, 1, 9, 'create_card', 1, 1, 1, 'update', '{}', '2026-01-01T00:00:00.000Z')`); err != nil {
+		t.Fatal(err)
+	}
+	r, err = ledger.Reserve(ctx, 1, 1, 1, 9)
+	if err != nil || r.State != SendReserved || r.ID <= 0 {
+		t.Fatalf("reserve before cleanup: %+v %v", r, err)
+	}
+	if _, err = d.ExecContext(ctx, `DELETE FROM app_effects WHERE id = 9`); err != nil {
+		t.Fatal(err)
+	}
+	if err = ledger.Finish(ctx, r.ID, SendSent, "after-cleanup"); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.QueryRowContext(ctx, `SELECT count(*) FROM integration_sends WHERE id = ? AND effect_id IS NULL AND state = 'sent' AND provider_message_id = 'after-cleanup'`, r.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("completed after cleanup: %d %v", n, err)
 	}
 	if _, err := d.ExecContext(ctx, `DELETE FROM integrations WHERE id = 1`); err != nil {
 		t.Fatal(err)
