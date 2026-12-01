@@ -4157,6 +4157,7 @@
       "replaced_zero": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento.",
       "replaced_one": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; sua alteração não salva não foi mantida.",
       "replaced_other": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; {count} lotes de alterações não salvos não foram mantidos.",
+      "replaced_many": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; {count} lotes de alterações não salvos não foram mantidos.",
       "gone": "Este quadro branco não existe mais.",
       "invalid": "Este arquivo não é um quadro branco que a tela consiga desenhar.",
       "stage": "{name}: o desenho do quadro branco"
