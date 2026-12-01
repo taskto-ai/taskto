@@ -11,10 +11,8 @@ var errFileNotFound = errors.New("file not found")
 var errFileTooLarge = errors.New("file content too large")
 var errFileRefused = errors.New("file request refused")
 
-// FilesProvider is the provider-specific portion of the read-only Files API.
-// Access to the integration and connection is checked by the caller before and
-// after each provider operation.
 type FilesProvider interface {
+	OAuthProvider
 	List(context.Context, *Client, string, string, string) (FileList, error)
 	Search(context.Context, *Client, string, string, string) (FileList, error)
 	Item(context.Context, *Client, string, string) (FileItem, error)
@@ -28,15 +26,9 @@ type FileContent struct {
 }
 
 func filesProvider(name string) FilesProvider {
-	switch name {
-	case "google_drive":
-		return googleFilesProvider{}
-	default:
-		return nil
-	}
+	provider, _ := Lookup(name).(FilesProvider)
+	return provider
 }
-
-type googleFilesProvider struct{}
 
 func driveItems(list driveList, err error) (FileList, error) {
 	if err != nil {
@@ -56,16 +48,16 @@ func driveItems(list driveList, err error) (FileList, error) {
 	return out, nil
 }
 
-func (googleFilesProvider) List(ctx context.Context, c *Client, token, folder, page string) (FileList, error) {
+func (googleDrive) List(ctx context.Context, c *Client, token, folder, page string) (FileList, error) {
 	if folder == "" {
 		folder = "root"
 	}
 	return driveItems((driveReader{c, token}).folder(ctx, folder, page))
 }
-func (googleFilesProvider) Search(ctx context.Context, c *Client, token, query, page string) (FileList, error) {
+func (googleDrive) Search(ctx context.Context, c *Client, token, query, page string) (FileList, error) {
 	return driveItems((driveReader{c, token}).search(ctx, query, page))
 }
-func (googleFilesProvider) Item(ctx context.Context, c *Client, token, id string) (FileItem, error) {
+func (googleDrive) Item(ctx context.Context, c *Client, token, id string) (FileItem, error) {
 	f, err := (driveReader{c, token}).metadata(ctx, id)
 	if err != nil {
 		return FileItem{}, err
@@ -76,7 +68,7 @@ func (googleFilesProvider) Item(ctx context.Context, c *Client, token, id string
 	}
 	return item, nil
 }
-func (googleFilesProvider) Content(ctx context.Context, c *Client, token, id string, max int64) (FileContent, error) {
+func (googleDrive) Content(ctx context.Context, c *Client, token, id string, max int64) (FileContent, error) {
 	f, data, mime, err := (driveReader{c, token}).content(ctx, id, max)
 	if err != nil {
 		return FileContent{}, err
