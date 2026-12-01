@@ -1,0 +1,234 @@
+package integrations
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net/mail"
+	"net/textproto"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+	"golang.org/x/text/encoding/htmlindex"
+
+	"taskto.ai/taskto/internal/inbound"
+)
+
+const maxEmailBytes = 1 << 20
+const maxEmailParts = 256
+const maxEmailDepth = 16
+
+type emailBodies struct {
+	plain       string
+	html        string
+	attachments int
+	parts       int
+}
+
+func parseEmail(r io.Reader, uidValidity, uid uint32, now time.Time) (inbound.Message, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxEmailBytes+1))
+	if err != nil {
+		return inbound.Message{}, err
+	}
+	if len(raw) > maxEmailBytes {
+		return inbound.Message{}, fmt.Errorf("email exceeds size limit")
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return inbound.Message{}, err
+	}
+	decoder := &mime.WordDecoder{CharsetReader: emailCharsetReader}
+	fallback := fmt.Sprintf("%d:%d", uidValidity, uid)
+	id := emailID(msg.Header.Get("Message-ID"), fallback, inbound.MaxProviderID)
+	thread := firstMessageID(msg.Header.Get("References"))
+	if thread == "" {
+		thread = firstMessageID(msg.Header.Get("In-Reply-To"))
+	}
+	if thread == "" {
+		thread = id
+	}
+	thread = emailID(thread, id, inbound.MaxThreadKey)
+	address, name := "unknown", ""
+	parser := mail.AddressParser{WordDecoder: decoder}
+	if from, e := parser.ParseList(msg.Header.Get("From")); e == nil && len(from) > 0 {
+		address = emailText(from[0].Address, inbound.MaxFromAddress, false)
+		name = emailText(from[0].Name, inbound.MaxFromName, false)
+		if address == "" {
+			address = "unknown"
+		}
+	}
+	subject := msg.Header.Get("Subject")
+	if decoded, e := decoder.DecodeHeader(subject); e == nil {
+		subject = decoded
+	}
+	occurred := now
+	if date, e := mail.ParseDate(msg.Header.Get("Date")); e == nil && date.Year() >= 2000 {
+		occurred = date
+	}
+	bodies := &emailBodies{}
+	if err := bodies.read(textproto.MIMEHeader(msg.Header), msg.Body, 0); err != nil {
+		return inbound.Message{}, err
+	}
+	body := bodies.plain
+	if body == "" {
+		body = bodies.html
+	}
+	out := inbound.Message{ProviderID: id, Channel: inbound.ChannelEmail, ThreadKey: thread, FromAddress: address, FromName: name, Subject: emailText(subject, inbound.MaxSubject, false), Body: emailText(body, inbound.MaxBody, true), Attachments: bodies.attachments, OccurredAt: occurred}
+	if err := out.Check(); err != nil {
+		return inbound.Message{}, err
+	}
+	return out, nil
+}
+
+func emailCharsetReader(label string, input io.Reader) (io.Reader, error) {
+	enc, err := htmlindex.Get(label)
+	if err != nil {
+		return nil, err
+	}
+	return enc.NewDecoder().Reader(input), nil
+}
+
+func (b *emailBodies) read(h textproto.MIMEHeader, r io.Reader, depth int) error {
+	b.parts++
+	if b.parts > maxEmailParts || depth > maxEmailDepth {
+		return fmt.Errorf("email MIME structure exceeds limit")
+	}
+	media, params, err := mime.ParseMediaType(h.Get("Content-Type"))
+	if err != nil && h.Get("Content-Type") != "" {
+		return err
+	}
+	if media == "" {
+		media = "text/plain"
+	}
+	disposition, dispParams, _ := mime.ParseMediaType(h.Get("Content-Disposition"))
+	if disposition == "attachment" || dispParams["filename"] != "" || params["name"] != "" {
+		if b.attachments < inbound.MaxAttachments {
+			b.attachments++
+		}
+		return nil
+	}
+	if strings.HasPrefix(media, "multipart/") {
+		if params["boundary"] == "" {
+			return fmt.Errorf("missing MIME boundary")
+		}
+		mr := multipart.NewReader(r, params["boundary"])
+		for {
+			part, e := mr.NextRawPart()
+			if e == io.EOF {
+				return nil
+			}
+			if e != nil {
+				return e
+			}
+			e = b.read(part.Header, part, depth+1)
+			if e != nil {
+				return e
+			}
+		}
+	}
+	if media != "text/plain" && media != "text/html" {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(h.Get("Content-Transfer-Encoding"))) {
+	case "base64":
+		r = base64.NewDecoder(base64.StdEncoding, r)
+	case "quoted-printable":
+		r = quotedprintable.NewReader(r)
+	case "", "7bit", "8bit", "binary":
+	default:
+		return fmt.Errorf("unsupported MIME transfer encoding")
+	}
+	if charset := params["charset"]; charset != "" {
+		r, err = emailCharsetReader(charset, r)
+		if err != nil {
+			return err
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxEmailBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > maxEmailBytes {
+		return fmt.Errorf("decoded email exceeds size limit")
+	}
+	if media == "text/plain" && b.plain == "" {
+		b.plain = string(data)
+	}
+	if media == "text/html" && b.html == "" {
+		b.html, err = emailHTML(data)
+	}
+	return err
+}
+
+func emailHTML(data []byte) (string, error) {
+	doc, err := html.Parse(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && (n.Data == "script" || n.Data == "style") {
+			return
+		}
+		if n.Type == html.TextNode {
+			out.WriteString(n.Data)
+			out.WriteByte(' ')
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(doc)
+	return strings.TrimSpace(out.String()), nil
+}
+
+func firstMessageID(s string) string {
+	start := strings.IndexByte(s, '<')
+	if start < 0 {
+		return ""
+	}
+	end := strings.IndexByte(s[start:], '>')
+	if end < 1 {
+		return ""
+	}
+	return s[start : start+end+1]
+}
+
+func emailID(s, fallback string, max int) string {
+	s = emailText(strings.TrimSpace(s), maxEmailBytes, false)
+	if s == "" {
+		return fallback
+	}
+	if len(s) > max {
+		return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(s)))
+	}
+	return s
+}
+
+func emailText(s string, max int, multiline bool) string {
+	var out strings.Builder
+	for _, r := range s {
+		if r == utf8.RuneError {
+			continue
+		}
+		if r < ' ' || r == 0x7f {
+			if multiline && (r == '\n' || r == '\r' || r == '\t') {
+			} else {
+				continue
+			}
+		}
+		if out.Len()+utf8.RuneLen(r) > max {
+			break
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
