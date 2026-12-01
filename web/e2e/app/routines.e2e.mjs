@@ -44,7 +44,7 @@ const closeTabCancelled = (page) =>
     return event.defaultPrevented
   })
 
-const inView = (page, locator) =>
+const inView = (_page, locator) =>
   locator.evaluate((el) => {
     const box = el.getBoundingClientRect()
     return { top: box.top, bottom: box.bottom, height: window.innerHeight }
@@ -82,10 +82,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('button', { name: 'Routines' }).click()
       await page.getByRole('heading', { name: 'Routines', level: 1 }).waitFor()
       await page.getByText('No routines yet').waitFor()
-      await page
-        .getByText(scheduleStatus)
-        .first()
-        .waitFor()
+      await page.getByText(scheduleStatus).first().waitFor()
       await noSideScroll(page, 'the empty list')
 
       await page.getByRole('link', { name: 'New routine' }).first().click()
