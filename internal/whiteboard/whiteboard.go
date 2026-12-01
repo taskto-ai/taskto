@@ -191,6 +191,7 @@ func (b *board) restore(ctx context.Context) error {
 			_, err = tx.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, pendingSeq)
 		}
 		if err == nil {
+			b.editor = editor.Int64
 			b.committed = pendingSeq
 			err = b.replay(ctx, tx)
 		}

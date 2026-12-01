@@ -1053,6 +1053,14 @@ func TestABoardThatComesBackWithALaterLogKeepsTheBatchesAfterTheSnapshot(t *test
 	if got := w.content(w.bob.cookie, w.team, path); wbIDs(got) != "a,b,c" {
 		t.Fatalf("the shutdown save wrote %s", wbIDs(got))
 	}
+	code, history := w.browser(w.bob.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/spaces/%d/history/%s", w.one, w.team, path), nil)
+	commits, _ := history["commits"].([]any)
+	if code != http.StatusOK || len(commits) != 3 {
+		t.Fatalf("history = %d %v: want the creation, the interrupted snapshot and the recovery", code, history)
+	}
+	if name := commits[0].(map[string]any)["author"].(map[string]any)["name"]; name != "Bob" {
+		t.Fatalf("the recovery commit is by %v, want the last editor", name)
+	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
 		t.Fatalf("%d ops are still logged after the restart", got)
 	}
