@@ -103,8 +103,10 @@ func (p Patch) empty() bool {
 }
 
 type Service struct {
-	db    *sql.DB
-	clock func() time.Time
+	db      *sql.DB
+	clock   func() time.Time
+	sch     *schedule.Service
+	starter Starter
 }
 
 func New(db *sql.DB) *Service {
@@ -229,8 +231,12 @@ func (s *Service) List(ctx context.Context, workspace, user int64) ([]Routine, e
 }
 
 func (s *Service) Owns(ctx context.Context, workspace, user, id int64) error {
+	return ownsIn(ctx, s.db, workspace, user, id)
+}
+
+func ownsIn(ctx context.Context, q querier, workspace, user, id int64) error {
 	var found bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routines WHERE routines.id = ? AND `+mine+`)`, id, workspace, user).Scan(&found); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routines WHERE routines.id = ? AND `+mine+`)`, id, workspace, user).Scan(&found); err != nil {
 		return err
 	}
 	if !found {
@@ -377,6 +383,9 @@ func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (
 	if err != nil {
 		return Routine{}, err
 	}
+	if err := s.arm(ctx, tx, user, r, true); err != nil {
+		return Routine{}, err
+	}
 	return r, tx.Commit()
 }
 
@@ -392,6 +401,10 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	}
 	if p.empty() {
 		return Routine{}, errNoFields
+	}
+	currentCalendar, err := json.Marshal(current.Calendar)
+	if err != nil {
+		return Routine{}, err
 	}
 	in := Input{Title: current.Title, Prompt: current.Prompt, Calendar: current.Calendar, Model: current.Model, Notify: current.Notify}
 	if p.Title != nil {
@@ -439,15 +452,26 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	if err != nil {
 		return Routine{}, err
 	}
+	if err := s.arm(ctx, tx, user, r, string(calendar) != string(currentCalendar)); err != nil {
+		return Routine{}, err
+	}
 	return r, tx.Commit()
 }
 
 func (s *Service) Delete(ctx context.Context, workspace, user, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM routines WHERE routines.id = ? AND `+mine, id, workspace, user)
-	if err != nil {
-		return err
-	}
-	return affectedOne(res)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := ownsIn(ctx, tx, workspace, user, id); err != nil {
+			return err
+		}
+		if err := s.disarm(ctx, tx, user, id); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM routines WHERE routines.id = ? AND `+mine, id, workspace, user)
+		if err != nil {
+			return err
+		}
+		return affectedOne(res)
+	})
 }
 
 func affectedOne(res sql.Result) error {

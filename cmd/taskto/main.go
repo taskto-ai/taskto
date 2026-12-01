@@ -333,6 +333,14 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
 	}
+	routineSvc := routines.New(sqlDB)
+	if err := routineSvc.Enable(scheduler); err != nil {
+		return err
+	}
+	routineSvc.SetConversations(convs)
+	if err := routineSvc.Reconcile(ctx); err != nil {
+		return fmt.Errorf("arming the routines: %w", err)
+	}
 	stopSchedule := scheduler.Start(ctx)
 	defer func() {
 		if !stopSchedule() {
@@ -395,7 +403,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			svc.SetDeletionScheduler(deletions)
 		},
 		Notifications:    notifier,
-		Routines:         routines.New(sqlDB),
+		Routines:         routineSvc,
 		Scheduler:        scheduler,
 		Auth:             authOpts,
 		DataDir:          cfg.DataDir,

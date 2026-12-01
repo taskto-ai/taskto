@@ -498,4 +498,9 @@ const (
 	CodeRoutineTitleLength  Code = "routine_title_length"
 	CodeRoutinePromptLength Code = "routine_prompt_length"
 	CodeRoutineNotifyMode   Code = "routine_notify_mode"
+
+	CodeRoutineAgentUnavailable Code = "routine_agent_unavailable"
+	CodeRoutineStartFailed      Code = "routine_start_failed"
+	CodeRoutineRunFailed        Code = "routine_run_failed"
+	CodeRoutineTimedOut         Code = "routine_timed_out"
 )

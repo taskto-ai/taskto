@@ -503,6 +503,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 
+A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
+`routine_model_unknown`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
+`routine_timed_out`; none of them is a reply of the routes.
+
 ### Sessions
 
 Logging in (setup, login, [signing in with a provider](#single-sign-on), accepting an invite as a
@@ -1707,10 +1711,32 @@ A change to a space's or the workspace's skills records `skill_created`, `skill_
 ## Routines
 
 A **routine** is a prompt a person asks the agent to run on a schedule: "every weekday at 8:00,
-summarize what changed on my boards". For now routines are **stored only**: these routes make, list,
-change, pause, resume and delete them, and nothing runs them yet. No conversation is started, no run
-is recorded and no notification is sent when a routine's time comes; running them, with the runs that
-`last_run` and `/runs` will list, comes with a later change. A routine is **private to its owner**: it
+summarize what changed on my boards". At its time the server starts a **new conversation** on the owner's
+own model, with the routine's prompt as its first message and the owner's own tools (each call checked for
+the owner as in any conversation); it appears in the owner's conversation list titled with the routine's name
+and the date in the routine's time zone. Each run is recorded and listed by `last_run` and `/runs`. Nothing
+tells the owner yet: `notify` is stored, and a notification, "run now" and the agent's way to ask for one come
+with a later change.
+
+How a routine runs:
+
+- One run per occurrence: the server may try an occurrence again after a restart, and the retry finds the run
+  and its conversation instead of making another.
+- The routine is read again when its time comes: one that was deleted or paused then does not run and has no
+  next time; a disabled owner's routine waits and runs once when the account is enabled again; a model that
+  is no longer usable, or a command-line one, makes a **failed run** (`routine_model_unknown`,
+  `routine_model_cli`), and the next time is still scheduled.
+- A run that cannot start is recorded as failed with its code (`routine_agent_unavailable` when the agent
+  isn't running, `routine_start_failed` otherwise) and the schedule goes on. A server that was off at the
+  time starts the routine once when it is back, not once per missed time, and then keeps to the calendar.
+- A run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
+  (`routine_run_failed`), and a turn still going 30 minutes after it started is stopped and `failed`
+  (`routine_timed_out`). Only the newest 50 finished runs of a routine are kept.
+- Changing the calendar or resuming a routine moves its next time at once, pausing or deleting it removes it.
+  Deleting a routine does not stop a turn that is already running: it is the owner's conversation and finishes
+  by itself, but its run record goes with the routine.
+
+A routine is **private to its owner**: it
 is listed, read, changed and deleted only by the person who made it, and only while they are a member
 of its workspace and not disabled. A request for a routine that isn't the caller's, from a member of
 the same workspace who isn't its owner (an admin included), answers `404 routine_not_found` and changes
@@ -1740,8 +1766,8 @@ A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "no
   notification until routines run.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
-  now. It is not a queued job, and reaching that time does nothing yet.
-- `last_run` is the newest run, or `null`; until routines run it is always `null`. A run is `{"id", "state" ("starting", "running", "done" or
+  now.
+- `last_run` is the newest run, or `null` before the first. A run is `{"id", "state" ("starting", "running", "done" or
   "failed"), "conversation_id" (or `null`), "error_code", "note", "started_at", "finished_at"}`.
 
 ### `GET /api/workspaces/{workspace}/routines`

@@ -342,6 +342,21 @@ no extra process); it has no feature of its own.
   through `apps.Service.RunAction` as the runner (so the app's access check runs again at the write),
   with an operation key made from `Job.Occurrence()`, and plans the next occurrence only in a
   transaction where `Holds` is true ([api.md](api.md#schedules-of-an-app)).
+- **Routines.** A person's routine (`internal/routines`, [api.md](api.md#routines)) has one
+  `routine.run` job, keyed by the routine and holding only its id, made, moved and cancelled in the
+  transaction of the create, calendar change, resume, pause and delete that needs it (a rename
+  leaves a live job alone and makes a missing one), and made again at start for every unpaused
+  routine whose job is missing or finished (`Reconcile`, which also re-arms the `routine.finish`
+  job of every open run). Both kinds are registered with `Register`, so the scheduler checks the
+  owner's access before each handler. The run handler reads the routine again, records the run
+  (`routine_runs.occurrence`, unique, made from the job's occurrence), asks `conversations.Service.Start`
+  once for the origin key `routine-run:<run id>` (a retry gets the same conversation and submits
+  nothing again), and in one transaction marks the run `running`, schedules its `routine.finish`
+  job and, only where `Holds` is true, schedules the next occurrence. The finish job asks for the
+  turn's outcome every 30 seconds, ends the run in one conditional update, and stops a turn that is
+  still going 30 minutes after it started. `routines.Starter` (`Start`, `Outcome`, `Stop`) is the
+  whole of what the package needs from conversations, so other work that starts a turn with nobody
+  present can use the same shape.
 - **First user: due-date reminders.** A card with a due date and a person as its assignee has two
   jobs for that person, `card.due-reminder` and `card.overdue`, keyed by the card. They are made,
   moved and cancelled in the transaction of the card change that needs them, and their handlers
