@@ -85,15 +85,21 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req OpsRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	capped := http.MaxBytesReader(w, r.Body, maxBody)
+	dec := json.NewDecoder(capped)
 	dec.DisallowUnknownFields()
 	err := dec.Decode(&req)
 	if err == nil {
 		_, tail := dec.Token()
 		if !errors.Is(tail, io.EOF) {
-			err = tail
-			if err == nil {
-				err = fmt.Errorf("a second JSON value follows the body")
+			_, drain := io.Copy(io.Discard, capped)
+			if tooBig := (*http.MaxBytesError)(nil); errors.As(drain, &tooBig) {
+				err = drain
+			} else {
+				err = tail
+				if err == nil {
+					err = fmt.Errorf("a second JSON value follows the body")
+				}
 			}
 		}
 	}
