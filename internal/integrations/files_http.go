@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
-	"net/url"
-	"strconv"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
@@ -44,7 +42,7 @@ func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, 
 		if err != nil {
 			return err
 		}
-		if rec.Disabled || rec.Provider != "google_drive" {
+		if rec.Disabled || filesProvider(rec.Provider) == nil {
 			return errNotFound
 		}
 		readable := false
@@ -133,21 +131,19 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		fileError(w, r, err)
 		return
 	}
-	reader := driveReader{client: s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), token: token.AccessToken}
-	var list driveList
+	reader := filesProvider(rec.Provider)
+	client := s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...)
+	var list FileList
 	var content []byte
 	var contentType, name string
 	switch action {
 	case "list":
 		folder := r.URL.Query().Get("folder")
-		if folder == "" {
-			folder = "root"
-		}
 		page := r.URL.Query().Get("page")
 		if len(page) > 2048 {
-			err = errDriveRefused
+			err = errFileRefused
 		} else {
-			list, err = reader.folder(r.Context(), folder, page)
+			list, err = reader.List(r.Context(), client, token.AccessToken, folder, page)
 		}
 	case "search":
 		query := r.URL.Query().Get("q")
@@ -157,25 +153,20 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		}
 		page := r.URL.Query().Get("page")
 		if len(page) > 2048 {
-			err = errDriveRefused
+			err = errFileRefused
 		} else {
-			list, err = reader.search(r.Context(), query, page)
+			list, err = reader.Search(r.Context(), client, token.AccessToken, query, page)
 		}
 	case "send":
-		var f driveFile
-		f, err = reader.metadata(r.Context(), r.PathValue("id"))
-		if err == nil {
-			var item FileItem
-			var valid bool
-			item, valid = fileItem(f)
-			if !valid || item.Kind == "folder" || item.ID == "root" {
-				err = errDriveRefused
-			}
+		var item FileItem
+		item, err = reader.Item(r.Context(), client, token.AccessToken, r.PathValue("id"))
+		if err == nil && (item.Kind == "folder" || item.ID == "root") {
+			err = errFileRefused
 		}
 	case "content":
-		var f driveFile
-		f, content, contentType, err = reader.content(r.Context(), r.PathValue("id"), driveContentLimit)
-		name = f.Name
+		var result FileContent
+		result, err = reader.Content(r.Context(), client, token.AccessToken, r.PathValue("id"), fileContentLimit)
+		name, content, contentType = result.Item.Name, result.Data, result.MimeType
 	}
 	if err != nil {
 		fileError(w, r, err)
@@ -195,20 +186,11 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		return
 	}
 	if action != "content" {
-		if len(list.Files) > 100 || len(list.Next) > 2048 {
-			fileError(w, r, errDriveRefused)
+		if len(list.Items) > 100 || len(list.Next) > 2048 {
+			fileError(w, r, errFileRefused)
 			return
 		}
-		out := FileList{Items: make([]FileItem, 0, len(list.Files)), Next: list.Next}
-		for _, f := range list.Files {
-			item, valid := fileItem(f)
-			if !valid {
-				fileError(w, r, errDriveRefused)
-				return
-			}
-			out.Items = append(out.Items, item)
-		}
-		writeJSON(w, http.StatusOK, out)
+		writeJSON(w, http.StatusOK, list)
 		return
 	}
 	disposition := "attachment"
@@ -225,47 +207,15 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	_, _ = w.Write(content)
 }
 
-func fileItem(f driveFile) (FileItem, bool) {
-	if !driveID.MatchString(f.ID) || !utf8.ValidString(f.Name) {
-		return FileItem{}, false
-	}
-	item := FileItem{ID: f.ID, Name: f.Name, MimeType: f.MimeType, Kind: "other", ModifiedAt: f.ModifiedTime}
-	switch f.MimeType {
-	case "application/vnd.google-apps.folder":
-		item.Kind = "folder"
-	case "application/vnd.google-apps.document":
-		item.Kind = "doc"
-	case "application/vnd.google-apps.spreadsheet":
-		item.Kind = "sheet"
-	case "application/vnd.google-apps.presentation":
-		item.Kind = "slides"
-	case "application/pdf":
-		item.Kind = "pdf"
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-		item.Kind = "image"
-	}
-	if f.Size != "" {
-		n, e := strconv.ParseInt(f.Size, 10, 64)
-		if e != nil || n < 0 {
-			return FileItem{}, false
-		}
-		item.Size = &n
-	}
-	if u, e := url.Parse(f.WebViewLink); e == nil && u.Scheme == "https" && u.User == nil && (u.Hostname() == "drive.google.com" || u.Hostname() == "docs.google.com") && (u.Port() == "" || u.Port() == "443") {
-		item.WebURL = u.String()
-	}
-	return item, true
-}
-
 func fileError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, errConnectionNotFound):
 		writeError(w, http.StatusNotFound, apierr.CodeFilesNotConnected, "files connection not found")
-	case errors.Is(err, errDriveNotFound):
+	case errors.Is(err, errFileNotFound):
 		writeError(w, http.StatusNotFound, apierr.CodeFilesItemNotFound, "file not found")
-	case errors.Is(err, errDriveTooLarge):
+	case errors.Is(err, errFileTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, apierr.CodeFilesTooLarge, "file too large")
-	case errors.Is(err, errDriveRefused):
+	case errors.Is(err, errFileRefused):
 		writeError(w, http.StatusBadGateway, apierr.CodeIntegrationProviderRefused, "file request refused")
 	default:
 		fail(w, r, err)
