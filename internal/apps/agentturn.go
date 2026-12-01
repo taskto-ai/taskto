@@ -121,7 +121,7 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		if e.errCode.String == string(apierr.CodeAppAgentTimedOut) {
 			return nil, s.stopTimedOutAgent(ctx, *turns, turn, adm.conversation, e)
 		}
-		out, err := (*turns).OutcomeAppTurn(ctx, turn, adm.conversation, adm.submission, 20*time.Second)
+		out, err := (*turns).OutcomeAppTurn(ctx, turn, adm.conversation, adm.submission, 0)
 		if err != nil {
 			return nil, agentStartError(err)
 		}

@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -165,6 +166,59 @@ func TestOutcomeWaitsAndReturnsLastAssistantReply(t *testing.T) {
 	e.rt.mu.Unlock()
 	out, err = e.svc.Outcome(context.Background(), refOf(owner, workspace, "routine-run:3", started.Conversation), started.Submission, time.Second)
 	if err != nil || !out.Settled || out.Status != "done" || out.Reply != "last" {
+		t.Fatalf("settled outcome = %+v, %v", out, err)
+	}
+}
+
+type pollingRuntime struct {
+	Runtime
+	status     agentrt.SubmissionStatus
+	entriesErr error
+}
+
+func (r *pollingRuntime) SubmissionStatus(context.Context, int64) (agentrt.SubmissionStatus, error) {
+	return r.status, nil
+}
+
+func (r *pollingRuntime) Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error) {
+	if r.entriesErr != nil {
+		return nil, r.entriesErr
+	}
+	return r.Runtime.Entries(ctx, conversation, before, limit)
+}
+
+func TestOutcomePollReadsOnlyTheSubmissionsAnswer(t *testing.T) {
+	e := newEnv(t, false)
+	owner, workspace := e.setup()
+	ctx := t.Context()
+	const origin = "app-effect:78"
+	st, err := e.svc.Start(ctx, Start{
+		Workspace: workspace, User: owner.id, Prompt: "Write a field", Origin: Origin{Kind: "app", Key: origin},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &pollingRuntime{Runtime: e.rt, status: agentrt.SubmissionStatus{Status: "placed"}}
+	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
+	ref := refOf(owner, workspace, origin, st.Conversation)
+	if out, err := e.svc.Outcome(ctx, ref, st.Submission, 0); err != nil || out.Settled {
+		t.Fatalf("pending outcome = %+v, %v", out, err)
+	}
+	e.rt.mu.Lock()
+	e.rt.rawEntries = map[int64][]json.RawMessage{
+		st.Conversation.agentID: {
+			json.RawMessage(`{"id": 12, "model": [{"role": "assistant", "content": [{"type": "text", "text": "original reply"}]}]}`),
+			json.RawMessage(`{"id": 15, "model": [{"role": "assistant", "content": [{"type": "text", "text": "later reply"}]}]}`),
+		},
+	}
+	e.rt.mu.Unlock()
+	rt.status = agentrt.SubmissionStatus{Status: "done", Answer: 12}
+	rt.entriesErr = errors.New("export unavailable")
+	if out, err := e.svc.Outcome(ctx, ref, st.Submission, 0); !errors.Is(err, ErrRuntimeDown) || out.Settled {
+		t.Fatalf("failed export outcome = %+v, %v", out, err)
+	}
+	rt.entriesErr = nil
+	if out, err := e.svc.Outcome(ctx, ref, st.Submission, 0); err != nil || !out.Settled || out.Reply != "original reply" {
 		t.Fatalf("settled outcome = %+v, %v", out, err)
 	}
 }

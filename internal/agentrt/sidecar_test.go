@@ -179,6 +179,14 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil || settled.Status != "done" {
 		t.Fatalf("wait = %+v, %v; want done", settled, err)
 	}
+	status, err := s.client.SubmissionStatus(ctx, sub)
+	if err != nil || status.Status != "done" || status.Answer <= 0 {
+		t.Fatalf("submission status = %+v, %v; want an answer entry", status, err)
+	}
+	answer, err := s.client.Entries(ctx, conv, status.Answer+1, 1)
+	if err != nil || !strings.Contains(string(answer), "echo: hello") {
+		t.Fatalf("answer entry = %s, %v", answer, err)
+	}
 	if got := lastAssistant(t, s.client, conv); got != "echo: hello" {
 		t.Fatalf("answer = %q, want %q", got, "echo: hello")
 	}

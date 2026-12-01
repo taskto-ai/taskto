@@ -380,17 +380,22 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 			var id int64
 			var state string
 			var attempts int
+			var recoverAgent bool
 			err := tx.QueryRowContext(ctx, `
-				SELECT id, state, attempts FROM app_effects
+				SELECT id, state, attempts, kind = 'run_agent' AND (
+					coalesce(error_code, '') = ? OR EXISTS (
+						SELECT 1 FROM app_agent_turns t WHERE t.effect_id = app_effects.id AND t.state = 'done'
+					)
+				) FROM app_effects
 				WHERE (state = 'pending' AND next_attempt_at <= ?) OR (state = 'running' AND lease_until <= ?)
-				ORDER BY id LIMIT 1`, at, at).Scan(&id, &state, &attempts)
+				ORDER BY id LIMIT 1`, string(apierr.CodeAppAgentTimedOut), at, at).Scan(&id, &state, &attempts, &recoverAgent)
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			if attempts >= maxAttempts {
+			if attempts >= maxAttempts && !recoverAgent {
 				if _, err := tx.ExecContext(ctx, `
 					UPDATE app_effects SET state = 'failed', lease_until = NULL, error_code = ?, error_params = NULL, updated_at = ?
 					WHERE id = ?`, string(apierr.CodeAppEffectGaveUp), at, id); err != nil {
@@ -401,8 +406,8 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 				}
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE app_effects SET state = 'running', attempts = attempts + 1, lease = lease + 1, lease_until = ?, updated_at = ? WHERE id = ?`,
-				s.stamp(t.Add(leaseTime)), at, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE app_effects SET state = 'running', attempts = min(attempts + 1, ?), lease = lease + 1, lease_until = ?, updated_at = ? WHERE id = ?`,
+				maxAttempts, s.stamp(t.Add(leaseTime)), at, id); err != nil {
 				return err
 			}
 			e, err = scanEffect(tx.QueryRowContext(ctx, `SELECT `+effectColumns+effectFrom+` WHERE e.id = ?`, id))

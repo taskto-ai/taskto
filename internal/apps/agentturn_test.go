@@ -667,6 +667,9 @@ func TestAgentWaitsForAReplyAndWritesItOnceAfterCrash(t *testing.T) {
 		t.Fatalf("waiting entry = %+v", e)
 	}
 	a.turns.outcome = &AgentOutcome{Settled: true, Status: "done", Reply: "answer"}
+	if _, err := a.e.db.Exec(`UPDATE app_effects SET attempts = ? WHERE id = ?`, maxAttempts-1, a.entry().ID); err != nil {
+		t.Fatal(err)
+	}
 	a.e.s.hooks.afterWork = func(e effectRow) error {
 		if e.kind == EffectRunAgent {
 			return errCrash
@@ -752,6 +755,9 @@ func TestAgentTimeoutSurvivesCrashAfterStop(t *testing.T) {
 	a.turns.outcome = &AgentOutcome{}
 	a.work()
 	a.later(agentTurnMax)
+	if _, err := a.e.db.Exec(`UPDATE app_effects SET attempts = ? WHERE id = ?`, maxAttempts-1, a.entry().ID); err != nil {
+		t.Fatal(err)
+	}
 	e, found, err := a.e.s.claim(context.Background())
 	if err != nil || !found {
 		t.Fatalf("claim: %v, %v", found, err)
