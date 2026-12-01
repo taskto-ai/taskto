@@ -926,3 +926,49 @@ test('a build whose session changed while it waited leaves its button ready on t
   )
   expect(window.location.pathname).toBe('/w/1/apps/build')
 })
+
+test('gallery adaptation starts only on request and is offered once', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1' }) },
+    'POST /api/workspaces/1/conversations': { status: 201, body: conversation(9) },
+    'POST /api/workspaces/1/conversations/9/messages': { status: 202, body: { submission_id: 1 } },
+    'PATCH /api/workspaces/1/conversations/9': { body: conversation(9) },
+    'GET /api/workspaces/1/conversations/9': { body: conversation(9) },
+  })
+  render(<Routed />)
+  const adapt = await screen.findByRole('button', { name: 'Adapt to my business' })
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  fireEvent.click(adapt)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
+  expect(sentToAgent(calls)).toContain('Ask me about my business')
+  expect(sentToAgent(calls)).toContain('Do not publish')
+  act(() => navigate('/w/1/apps/edit-2-1'))
+  await screen.findByText('Editing Expenses, in Private.')
+  expect(screen.queryByRole('button', { name: 'Adapt to my business' })).toBeNull()
+})
+
+test('accepted gallery adaptation stays dismissed if the builder closes while naming the chat', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  let finishTitle = () => {}
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1' }) },
+    [NEW]: { status: 201, body: conversation(9) },
+    [MESSAGES]: { status: 202, body: { submission_id: 1 } },
+    [TITLE]: () =>
+      new Promise((done) => {
+        finishTitle = () => done({ body: conversation(9) })
+      }),
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Adapt to my business' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  act(() => navigate('/w/1/apps'))
+  act(() => navigate('/w/1/apps/edit-2-1'))
+  await screen.findByText('Editing Expenses, in Private.')
+  expect(screen.queryByRole('button', { name: 'Adapt to my business' })).toBeNull()
+  await act(async () => finishTitle())
+  expect(window.location.pathname).toBe('/w/1/apps/edit-2-1')
+})

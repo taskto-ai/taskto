@@ -9,6 +9,32 @@ import (
 	"taskto.ai/taskto/internal/apps"
 )
 
+func (s *Service) listGalleryApps(ctx context.Context, _ *call, args json.RawMessage) (any, error) {
+	if err := decode(args, &struct{}{}); err != nil {
+		return nil, err
+	}
+	if s.o.Gallery == nil {
+		return map[string]any{"apps": []any{}, "status": "off"}, nil
+	}
+	return s.o.Gallery.Listing(ctx, false)
+}
+
+func (s *Service) installGalleryApp(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	var a struct {
+		SpaceID   int64          `json:"space_id"`
+		GalleryID string         `json:"gallery_id"`
+		Name      string         `json:"name"`
+		Board     *apps.BoardRef `json:"board"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	if err := s.appSpace(ctx, c, a.SpaceID); err != nil {
+		return nil, err
+	}
+	return s.o.Apps.InstallGallery(ctx, appsActor(c), a.SpaceID, a.GalleryID, apps.Install{Name: a.Name, Board: a.Board})
+}
+
 func (s *Service) listAppTemplates(_ context.Context, _ *call, args json.RawMessage) (any, error) {
 	if err := decode(args, &struct{}{}); err != nil {
 		return nil, err

@@ -1,10 +1,13 @@
 package agenttools
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/apps"
 )
 
 func templateWith(t *testing.T, w *world, needsBoard bool) string {
@@ -288,4 +291,39 @@ func TestListAppReleasesPages(t *testing.T) {
 	}
 	w.status(http.StatusBadRequest, w.aliceConv, "list_app_releases", map[string]any{"space_id": w.shared, "app_id": app, "before": -1})
 	w.status(http.StatusForbidden, w.bobConv, "list_app_releases", map[string]any{"space_id": w.shared, "app_id": app, "before": 5})
+}
+
+type toolGallery map[string][]byte
+
+func (g toolGallery) GalleryTemplate(_ context.Context, id string) ([]byte, error) {
+	if raw, ok := g[id]; ok {
+		return raw, nil
+	}
+	return nil, apps.ErrGalleryNotFound
+}
+
+func TestGalleryToolsRespectWriteAccessAndCreateDraft(t *testing.T) {
+	w := newWorld(t)
+	if got := w.ok(w.aliceConv, "list_gallery_apps", map[string]any{}); got["status"] != "off" {
+		t.Fatalf("listing = %v", got)
+	}
+	all, err := apps.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gallery := toolGallery{}
+	for _, tpl := range all {
+		raw, err := json.Marshal(tpl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gallery[tpl.ID] = raw
+	}
+	w.apps.WithGallery(gallery)
+	w.status(http.StatusNotFound, w.aliceConv, "install_gallery_app", map[string]any{"space_id": w.alicePrivate, "gallery_id": "missing"})
+	w.status(http.StatusForbidden, w.bobConv, "install_gallery_app", map[string]any{"space_id": w.shared, "gallery_id": "expense-tracker"})
+	got := w.ok(w.aliceConv, "install_gallery_app", map[string]any{"space_id": w.alicePrivate, "gallery_id": "expense-tracker"})
+	if got["live"] != nil || got["draft"] == nil || got["origin"] != "gallery:expense-tracker@2" {
+		t.Fatalf("installed = %v", got)
+	}
 }

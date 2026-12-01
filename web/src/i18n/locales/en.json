@@ -13,6 +13,13 @@
     "deviceNotCleared": "You are signed out, but this device couldn't be fully cleared of your account's copies. It will try again the next time the app starts."
   },
   "apps": {
+    "gallery": {
+      "title": "App gallery",
+      "origin": "Origin: {origin}",
+      "adapt": "Adapt this app to your business with the agent before publishing.",
+      "adaptAction": "Adapt to my business",
+      "adaptPrompt": "This app was installed from the gallery. Ask me about my business in a few short questions, then adapt the draft: rename fields and choices to the words we use, remove what we do not need, add what is missing, and keep it valid. Do not publish."
+    },
     "intro": "Personal apps are screens the agent builds for you: ask it in a conversation for one, such as “an expense tracker in my private space”. A shared space’s apps are its members’: move an app to one to share it.",
     "noSpaces": "You have no spaces in this workspace.",
     "rows_one": "{count} row",

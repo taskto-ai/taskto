@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
@@ -41,6 +42,7 @@ const (
 )
 
 type Options struct {
+	Gallery      *gallery.Service
 	DB           *sql.DB
 	Key          *serverkey.Key
 	Access       *access.Checker
@@ -134,6 +136,8 @@ func New(o Options) *Service {
 		"list_app_actions":     s.listAppActions,
 		"run_app_action":       s.runAppAction,
 
+		"list_gallery_apps":    s.listGalleryApps,
+		"install_gallery_app":  s.installGalleryApp,
 		"list_app_templates":   s.listAppTemplates,
 		"install_app_template": s.installAppTemplate,
 		"duplicate_app":        s.duplicateApp,
