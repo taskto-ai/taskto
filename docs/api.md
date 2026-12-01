@@ -486,6 +486,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
+| `publication_login_required` | 401 | This link requires a current browser session for a workspace member. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
 | `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
 | `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
