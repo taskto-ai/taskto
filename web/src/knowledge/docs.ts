@@ -29,6 +29,7 @@ export const isNamedConflict = (e: unknown) =>
 export const isMarkdown = (path: string) => /\.md$/i.test(path)
 export const isWord = (path: string) => /\.docx$/i.test(path)
 export const isSlides = (path: string) => /\.pptx$/i.test(path)
+export const isSpreadsheet = (path: string) => /\.xlsx$/i.test(path)
 export const isVideo = (path: string) => /\.(mp4|m4v|mov|webm|ogv)$/i.test(path)
 export const isAudio = (path: string) => /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|weba)$/i.test(path)
 

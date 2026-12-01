@@ -3060,7 +3060,10 @@
       "notes": "Anotações",
       "cover": "Capa",
       "outlineNote": "O texto de cada slide; baixe o arquivo para ver o visual.",
-      "cut": "O restante desta apresentação fica de fora."
+      "cut": "O restante desta apresentação fica de fora.",
+      "sheets": "Planilhas",
+      "truncated": "Mostrando as primeiras {rows} linhas e {cols} colunas; o resto está no download.",
+      "formulasNote": "Valores como foram salvos pela última vez no Excel."
     },
     "conflict": "Ele pode ter mudado desde que você o abriu, ou o nome já está em uso.",
     "reload": "Recarregar",
