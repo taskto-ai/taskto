@@ -68,14 +68,30 @@ describe('the live events', () => {
         seq: 3,
         ops: [
           { op: 'add', shape: sticky('a1', { text: 'Ship it' }) },
-          { op: 'add', shape: sticky('p1', { points: [[0, 0], [1, 2]] }) },
+          {
+            op: 'add',
+            shape: sticky('p1', {
+              points: [
+                [0, 0],
+                [1, 2],
+              ],
+            }),
+          },
         ],
       }),
     ).toEqual({
       seq: 3,
       ops: [
         { op: 'add', shape: sticky('a1', { text: 'Ship it' }) },
-        { op: 'add', shape: sticky('p1', { points: [[0, 0], [1, 2]] }) },
+        {
+          op: 'add',
+          shape: sticky('p1', {
+            points: [
+              [0, 0],
+              [1, 2],
+            ],
+          }),
+        },
       ],
     })
   })

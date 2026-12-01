@@ -48,6 +48,7 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
     let stopped = false
     let refusals = 0
     let generation = 0
+    let readGeneration = 0
     let reading = false
     let buffered: OpsEvent[] = []
     let seq = 0
@@ -96,14 +97,14 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
         return
       }
       reading = true
-      const gen = generation
+      const gen = readGeneration
       whiteboardSnapshot(snapshotUrl)
         .then((snap) => {
-          if (stopped || gen !== generation) return
+          if (stopped || gen !== readGeneration) return
           land(snap, note)
         })
         .catch((e: unknown) => {
-          if (stopped || gen !== generation) return
+          if (stopped || gen !== readGeneration) return
           reading = false
           buffered = []
           if (e instanceof ApiError && e.status === 404) {
@@ -158,7 +159,7 @@ export function useBoard({ snapshotUrl, opsUrl, liveUrl, factory = defaultFactor
               break
             }
             if (reading) {
-              generation++
+              readGeneration++
               reading = false
               buffered = []
             }

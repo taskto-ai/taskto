@@ -142,7 +142,10 @@ describe('useBoard', () => {
   })
 
   it('keeps another person’s earlier batch even when its own reply lands first', async () => {
-    const { view, land, send } = mount(() => ({ body: snapshot([sticky('a1')], 5) }), () => ({ body: { seq: 7 } }))
+    const { view, land, send } = mount(
+      () => ({ body: snapshot([sticky('a1')], 5) }),
+      () => ({ body: { seq: 7 } }),
+    )
     send('ready')
     await land()
     act(() => view.result.current.send([add('b2')]))
@@ -168,6 +171,22 @@ describe('useBoard', () => {
     expect(view.result.current.shapes.map((s) => s.id)).toEqual(['z9'])
     expect(view.result.current.replaced).toEqual({ seq: 8, discarded: 0 })
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2)
+  })
+
+  it('still tells the person their batch was refused when the document is replaced under a read', async () => {
+    const { calls, view, send, land } = mount(
+      () => ({ body: snapshot([sticky('z9')], 8) }),
+      () => ({ status: 400, body: { error: 'not a whiteboard', code: 'whiteboard_invalid' } }),
+    )
+    send('ready')
+    act(() => view.result.current.send([add('b2')]))
+    send('replaced', { seq: 8, discarded: 0 })
+    await land()
+    await land()
+    await land()
+    expect(view.result.current.refused?.code).toBe('whiteboard_invalid')
+    expect(view.result.current.shapes.map((s) => s.id)).toEqual(['z9'])
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(3)
   })
 
   it('reopens the stream and re-reads the snapshot when the stream drops or falls behind', async () => {
