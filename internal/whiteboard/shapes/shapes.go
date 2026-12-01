@@ -85,6 +85,16 @@ type Op struct {
 
 func ColorAt(n uint32) string { return colors[int(n)%len(colors)] }
 
+func (b Board) Text() string {
+	var lines []string
+	for _, s := range b.Shapes {
+		if s.Text != "" {
+			lines = append(lines, s.Text)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func WithinCanvas(v float64) bool { return !math.IsNaN(v) && math.Abs(v) <= maxCoord }
 
 func IsPath(name string) bool { return strings.HasSuffix(strings.ToLower(name), Suffix) }

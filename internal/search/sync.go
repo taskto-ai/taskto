@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
 const (
@@ -206,7 +207,7 @@ func (x *Index) load(ctx context.Context, sp access.Space, head string, c knowle
 		return d, nil
 	}
 	d.title = fileTitle(c.Path)
-	if !d.markdown {
+	if !d.markdown && !shapes.IsPath(c.Path) {
 		return d, nil
 	}
 	got, err := x.kb.Read(ctx, sp, c.Path, head)
@@ -217,8 +218,16 @@ func (x *Index) load(ctx context.Context, sp access.Space, head string, c knowle
 	case err != nil:
 		return doc{}, err
 	}
-	d.body = cleanBody(got.Content)
-	d.title = docTitle(c.Path, d.body)
+	if d.markdown {
+		d.body = cleanBody(got.Content)
+		d.title = docTitle(c.Path, d.body)
+		return d, nil
+	}
+	if board, err := shapes.Parse(got.Content); err == nil {
+		if d.body = cleanBody([]byte(board.Text())); d.body != "" {
+			d.markdown = true
+		}
+	}
 	return d, nil
 }
 

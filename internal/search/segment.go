@@ -7,7 +7,7 @@ import (
 
 const sep = '\x1F'
 
-const textFormat = 1
+const textFormat = 2
 
 func unspaced(r rune) bool {
 	switch {

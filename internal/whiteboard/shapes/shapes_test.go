@@ -272,3 +272,18 @@ func TestABoardIsMeasuredAsItIsKeptNotAsItWasWritten(t *testing.T) {
 		t.Fatalf("a board that fits as it is kept again was refused: %v %v", b, err)
 	}
 }
+
+func TestTextIsTheShapesOwnWordsInTheirOrder(t *testing.T) {
+	b := Board{Version: Version, Shapes: []Shape{
+		{ID: "a", Type: "rect", Color: "blue"},
+		{ID: "b", Type: "sticky", Color: "amber", Text: "first"},
+		{ID: "c", Type: "sticky", Color: "teal", Text: "second"},
+	}}
+	if got := b.Text(); got != "first\nsecond" {
+		t.Fatalf("Text() = %q", got)
+	}
+	empty := Board{Version: Version, Shapes: []Shape{{ID: "a", Type: "draw", Color: "blue", Points: []Point{{1, 2}}}}}
+	if got := empty.Text(); got != "" {
+		t.Fatalf("Text() of a board without words = %q", got)
+	}
+}
