@@ -103,6 +103,16 @@ interface NumericPlan {
   suffix: string
 }
 
+function dropBarePercent(text: string): string {
+  let out = ''
+  let quoted = false
+  for (const char of text) {
+    if (char === '"') quoted = !quoted
+    if (char !== '%' || quoted) out += char
+  }
+  return out
+}
+
 function numericPlan(section: string): NumericPlan | null {
   let body = section.replace(/\[\$([^\]-]*)(?:-[^\]]*)?\]/g, (_all, symbol: string) => symbol)
   body = body.replace(/\[[^\]]*\]/g, '')
@@ -111,12 +121,14 @@ function numericPlan(section: string): NumericPlan | null {
   const { min, max } = decimalsOf(skeleton.digits)
   const percent = body.includes('%')
   const raw = body.slice(0, skeleton.start) + body.slice(skeleton.end)
-  let prefix = raw.slice(0, skeleton.start).replace(/"/g, '').replace(/[_*]/g, '')
-  let suffix = raw.slice(skeleton.start).replace(/"/g, '').replace(/[_*]/g, '')
+  let prefix = raw.slice(0, skeleton.start)
+  let suffix = raw.slice(skeleton.start)
   if (percent) {
-    prefix = prefix.replace('%', '')
-    suffix = suffix.replace('%', '')
+    prefix = dropBarePercent(prefix)
+    suffix = dropBarePercent(suffix)
   }
+  prefix = prefix.replace(/"/g, '').replace(/[_*]/g, '')
+  suffix = suffix.replace(/"/g, '').replace(/[_*]/g, '')
   return {
     percent,
     grouping: skeleton.digits.includes(','),

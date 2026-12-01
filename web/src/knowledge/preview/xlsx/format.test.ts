@@ -12,6 +12,8 @@ const formats = new Map<number, string>([
   [170, '@'],
   [171, 'h:mm AM/PM'],
   [172, 'mmmm d, yyyy'],
+  [173, '"%"0.0%'],
+  [174, '0.0%%'],
 ])
 
 const number = (value: number, fmt: number): string =>
@@ -60,6 +62,11 @@ test('minutes next to seconds, and elapsed brackets, never read as months', () =
   ])
   expect(formatValue({ kind: 'number', value: 1.5 } satisfies CellValue, 180, elapsed, false, 'en')).toBe('1.5')
   expect(formatValue({ kind: 'number', value: 90 } satisfies CellValue, 181, elapsed, false, 'en')).toBe('90')
+})
+
+test('a literal percent sign beside a percent format never doubles', () => {
+  expect(number(0.125, 173)).toBe('%12.5%')
+  expect(number(0.125, 174)).toBe('12.5%')
 })
 
 test('text, boolean and error cells pass through', () => {
