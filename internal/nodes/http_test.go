@@ -24,19 +24,25 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	accounts := auth.New(d, auth.Options{InsecureCookies: true})
+	accounts := auth.New(d, auth.Options{})
 	mux := http.NewServeMux()
 	s.Routes(mux, accounts)
 	h := accounts.ClientAddr(mux)
+	sessionCookie := func(user int) *http.Cookie {
+		return &http.Cookie{
+			Name: "__Host-taskto_session", Value: fmt.Sprintf("session%d", user), Path: "/",
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		}
+	}
 	request := func(method, path, body string, user int, ip string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r := httptest.NewRequest(method, "https://taskto.example"+path, strings.NewReader(body))
 		r.RemoteAddr = ip + ":1234"
 		if body != "" {
 			r.Header.Set("Content-Type", "application/json")
 		}
 		if user != 0 {
-			r.AddCookie(&http.Cookie{Name: "taskto_session", Value: fmt.Sprintf("session%d", user)})
+			r.AddCookie(sessionCookie(user))
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -92,8 +98,8 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 	if _, _, err := s.Authenticate(t.Context(), n.Credential); err == nil {
 		t.Fatal("removed credential accepted")
 	}
-	r := httptest.NewRequest("POST", "/api/me/nodes/pairing", nil)
-	r.AddCookie(&http.Cookie{Name: "taskto_session", Value: "session1"})
+	r := httptest.NewRequest("POST", "https://taskto.example/api/me/nodes/pairing", nil)
+	r.AddCookie(sessionCookie(1))
 	r.Header.Set("Origin", "https://other.example")
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, r)
