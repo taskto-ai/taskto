@@ -22,10 +22,14 @@ type fakeProvider struct {
 	state, challenge string
 	calls            int
 	fail             bool
+	invalidURL       bool
 }
 
 func (f *fakeProvider) AuthorizationURL(state, challenge string) string {
 	f.state, f.challenge = state, challenge
+	if f.invalidURL {
+		return "http://provider.example/authorize"
+	}
 	return "https://provider.example/authorize?state=" + state
 }
 func (f *fakeProvider) Exchange(_ context.Context, code, verifier string) ([]byte, error) {
@@ -111,6 +115,43 @@ func TestConcurrentCallbackClaimsOnce(t *testing.T) {
 	wg.Wait()
 	if p.calls != 1 {
 		t.Fatal(p.calls)
+	}
+}
+
+func TestStartRejectsUnknownLength(t *testing.T) {
+	store, err := oauthhandoff.New(1, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(store, &fakeProvider{})
+	req := httptest.NewRequest(http.MethodPost, "/start", strings.NewReader("data"))
+	req.ContentLength = -1
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, req)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("unknown length accepted: %d", response.Code)
+	}
+	if w := request(h, http.MethodPost, "/start", ""); w.Code != http.StatusOK {
+		t.Fatalf("empty start: %d", w.Code)
+	}
+}
+
+func TestInvalidProviderURLReleasesTheHandoff(t *testing.T) {
+	store, err := oauthhandoff.New(1, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &fakeProvider{invalidURL: true}
+	h := New(store, provider)
+	if w := request(h, http.MethodPost, "/start", ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("invalid provider URL: %d", w.Code)
+	}
+	if w := request(h, http.MethodGet, "/callback?state="+provider.state+"&code=code", ""); w.Code != http.StatusBadRequest || provider.calls != 0 {
+		t.Fatalf("discarded state accepted: %d, provider calls %d", w.Code, provider.calls)
+	}
+	provider.invalidURL = false
+	if w := request(h, http.MethodPost, "/start", ""); w.Code != http.StatusOK {
+		t.Fatalf("valid start after provider error: %d", w.Code)
 	}
 }
 

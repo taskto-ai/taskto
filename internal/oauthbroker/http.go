@@ -47,7 +47,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
-	if r.URL.RawQuery != "" || r.ContentLength > 0 || len(r.TransferEncoding) != 0 {
+	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
@@ -66,6 +66,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 	authURL := h.provider.AuthorizationURL(state, base64.RawURLEncoding.EncodeToString(sum[:]))
 	u, err := url.Parse(authURL)
 	if err != nil || len(authURL) > 4096 || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		h.store.Discard(poll)
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
 	}
