@@ -1,8 +1,8 @@
 package apps
 
 import (
+	"encoding/json"
 	"net/http"
-	"reflect"
 	"testing"
 )
 
@@ -21,14 +21,18 @@ func TestSalesPipelineMovesADealAndUpdatesTheTotals(t *testing.T) {
 		t.Fatalf("before = %v", before)
 	}
 	id := w.items(w.alice, s, a)[0]["id"]
-	expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "set_stage", map[string]any{"id": id, "stage": "won", "closed_on": "2026-11-20"})), http.StatusOK)
+	move := action(a, "set_stage", map[string]any{"id": id, "stage": "won"})
+	expectCode(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), move), http.StatusUnprocessableEntity, "app_field_required_when")
+	expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "save_deal", map[string]any{"id": id, "closed_on": "2026-11-20"})), http.StatusOK)
+	expect(t, w.bob.do(http.MethodPost, appPath(s, a.ID, "/actions"), move), http.StatusOK)
 	after := w.surfaceData(w.bob, s, a)
 	if after["open_value"] != "50.00" || after["won_this_month"] != "100.00" || after["open_deals"] != "1" {
 		t.Fatalf("after = %v", after)
 	}
-	if before["value_by_stage"] == nil || reflect.DeepEqual(before["value_by_stage"], after["value_by_stage"]) {
-		t.Fatalf("series did not change: %v", after["value_by_stage"])
-	}
+	checkSalesStageValue(t, before, "lead", 100)
+	checkSalesStageValue(t, before, "won", 0)
+	checkSalesStageValue(t, after, "lead", 0)
+	checkSalesStageValue(t, after, "won", 100)
 	widget, code := w.widgetData(w.bob, s, a, "pipeline")
 	if code != http.StatusOK || widget["open_value"] != "50.00" {
 		t.Fatalf("widget = %v (%d)", widget, code)
@@ -44,4 +48,29 @@ func TestAWonDealNeedsAClosingDate(t *testing.T) {
 		rec := w.alice.do(http.MethodPost, appPath(s, a.ID, "/actions"), action(a, "add_deal", map[string]any{"title": "Deal", "client": "Client", "stage": stage}))
 		expectCode(t, rec, http.StatusUnprocessableEntity, "app_field_required_when")
 	}
+}
+
+func checkSalesStageValue(t *testing.T, surface map[string]any, stage string, want float64) {
+	t.Helper()
+	raw, err := json.Marshal(surface["value_by_stage"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chart SeriesData
+	if err := json.Unmarshal(raw, &chart); err != nil {
+		t.Fatal(err)
+	}
+	if len(chart.Series) != 1 || len(chart.Series[0].Values) != len(chart.X) {
+		t.Fatalf("invalid value-by-stage series: %s", raw)
+	}
+	for i, bucket := range chart.X {
+		if bucket.Key == stage {
+			got := chart.Series[0].Values[i]
+			if got == nil || *got != want {
+				t.Fatalf("want %v in %s bucket: %s", want, stage, raw)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing %s bucket: %s", stage, raw)
 }

@@ -173,7 +173,15 @@ Nothing in the template names a host, a path or an interface.
 
 ## Sales pipeline
 
-Install the sales pipeline in a shared space so the team can read and move every deal. Each deal keeps its client, contact, value, stage, next step, closing date, instalment totals and notes in one collection. Set a closing date before moving a deal to Won or Lost. The pipeline, table and calendar show the same deals; Home offers both a summary and the pipeline screen.
+Install the sales pipeline in a shared space so the team can read every deal. Members with
+write access can add, edit, move or delete any deal in the app. Review the app's Roles settings
+to limit who can change other people's deals.
+
+Each deal keeps its client, contact, value, stage, next step, closing date, instalment totals
+and notes in one collection. Open a deal to enter its closing date and set its stage in one save,
+or save the date before moving the deal to Won or Lost on the board. The pipeline, table and
+calendar show the same deals. The table includes the currency and the next step with its due date.
+Home offers both a summary and the pipeline screen.
 
 Values in different currencies are added together without conversion. The totals and chart are labelled accordingly.
 

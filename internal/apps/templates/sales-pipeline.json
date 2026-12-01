@@ -34,7 +34,7 @@
           { "id": "p-table", "component": "Button", "child": "p-table-label", "action": { "event": { "name": "to_table" } } },
           { "id": "p-cal-label", "component": "Text", "text": "Calendar" },
           { "id": "p-cal", "component": "Button", "child": "p-cal-label", "action": { "event": { "name": "to_calendar" } } },
-          { "id": "board", "component": "Kanban", "items": { "path": "/items" }, "field": "stage", "title": "title", "label": "Deals", "move": "set_stage", "open": "open_deal", "details": [ { "field": "client", "label": "Client" }, { "field": "value", "label": "Value" }, { "field": "next_step_on", "label": "Next step" } ] },
+          { "id": "board", "component": "Kanban", "items": { "path": "/items" }, "field": "stage", "title": "title", "label": "Deals", "move": "set_stage", "open": "open_deal", "details": [ { "field": "client", "label": "Client" }, { "field": "value", "label": "Value" }, { "field": "next_step_on", "label": "Next step due" } ] },
           { "id": "chart", "component": "Chart", "variant": "bar", "label": "Value by stage (all currencies)", "data": { "path": "/value_by_stage" } }
         ]
       },
@@ -46,7 +46,7 @@
           { "id": "table-heading", "component": "Text", "text": "Table", "variant": "h2" },
           { "id": "table-back-label", "component": "Text", "text": "Pipeline" },
           { "id": "table-back", "component": "Button", "child": "table-back-label", "action": { "event": { "name": "to_pipeline" } } },
-          { "id": "table-view", "component": "Table", "items": { "path": "/items" }, "label": "Deals", "open": "open_deal", "columns": [ { "field": "title", "label": "Deal" }, { "field": "client", "label": "Client" }, { "field": "stage", "label": "Stage" }, { "field": "value", "label": "Value" }, { "field": "next_step_on", "label": "Next step" } ] }
+          { "id": "table-view", "component": "Table", "items": { "path": "/items" }, "label": "Deals", "open": "open_deal", "columns": [ { "field": "title", "label": "Deal" }, { "field": "client", "label": "Client" }, { "field": "stage", "label": "Stage" }, { "field": "value", "label": "Value" }, { "field": "currency", "label": "Currency" }, { "field": "next_step", "label": "Next step" }, { "field": "next_step_on", "label": "Next step due" } ] }
         ]
       },
       {
