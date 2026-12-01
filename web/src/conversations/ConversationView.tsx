@@ -28,6 +28,7 @@ import './Conversations.css'
 import { type History, useHistory } from './history'
 import { ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
+import { SpeechScope } from './Speech'
 import { lastSavedApp, liveApps } from './savedApps'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
@@ -180,136 +181,147 @@ export function ConversationView({
   const reply = messages.findLast((m) => m.role !== 'note')
 
   return (
-    <section className="ui-chat" aria-label={t('conversations.conversation')}>
-      <ConversationHead
-        workspace={workspace}
-        backHref={backHref}
-        conversation={meta.data}
-        failed={Boolean(meta.error) && !meta.data}
-        url={base}
-        onChanged={changed}
-        buildHref={buildHref}
-        browserEnabled={Boolean(browser.data?.enabled) && !readOnly}
-        browserOpen={browserOpen}
-        onToggleBrowser={() => {
-          setBrowserOpen(!browserOpen)
-          setTakeOver(false)
-          browser.reload()
-        }}
-        status={status}
-        voiceOpen={voiceOpen}
-        onToggleVoice={() => setVoiceOpen((open) => !open)}
-      />
-      <div className="ui-chat-notices">
-        {voiceOpen && !readOnly && !archived && !unreadable && (
-          <VoiceMode key={base} workspace={workspace} base={base} disabled={running || continuing} onSent={onChanged} />
-        )}
-        {meta.error && (
-          <Notice
-            tone="danger"
-            action={
-              !refused && (
-                <Button size="sm" onClick={meta.reload}>
-                  {t('app.tryAgain')}
-                </Button>
-              )
-            }
-          >
-            {meta.error}
-          </Notice>
-        )}
-        {readOnly && meta.data && <Notice>{t('conversations.sharedReadOnly', { owner: meta.data.owner.name })}</Notice>}
-        {reconnect && !readOnly && <ReconnectBanner account={reconnect} onConnected={cli.reload} />}
-        {cliName && <CliQuestions url={base} cli={cliName} trigger={`${questionLines}-${running}`} running={running} />}
-        {cliName && meta.data && !archived && (
-          <CliPermissionsSwitch conversation={meta.data} url={base} cli={cliName} onChanged={meta.reload} />
-        )}
-        {help && !archived && (
-          <HelpCard
-            help={help}
-            conversation={base}
-            canTakeOver={Boolean(browser.data?.enabled)}
-            onTakeOver={() => {
-              setBrowserOpen(true)
-              setTakeOver(true)
-              browser.reload()
-            }}
-            onAnswered={() => {
-              setTakeOver(false)
-              onChanged()
-            }}
-          />
-        )}
-        {browserOpen && !readOnly && (
-          <BrowserPanel
-            status={browser}
-            interactive={takeOver}
-            onInteractive={setTakeOver}
-            onClose={() => {
-              setBrowserOpen(false)
-              setTakeOver(false)
-            }}
-          />
-        )}
-      </div>
-      <VisuallyHidden>
-        <span role="status">
-          {running
-            ? t('conversations.agentWorking')
-            : last?.role === 'assistant' && !last.pending
-              ? t('conversations.agentReplied')
-              : ''}
-        </span>
-      </VisuallyHidden>
-      <ChatTranscript
-        conversation={id}
-        workspace={workspace}
-        messages={messages}
-        started={Boolean(view)}
-        running={running}
-        truncated={truncated}
-        apps={apps}
-        onLoadEarlier={older.loadEarlier}
-        loadingEarlier={older.loading}
-        earlierError={older.error}
-        footer={
-          !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
-            <ContinueBar
-              key={lastEntry}
-              base={base}
-              current={model}
-              afterEntry={lastEntry}
-              claim={claimModel}
-              onContinued={onChanged}
-              onPending={setContinuing}
-            />
-          ) : undefined
-        }
-      />
-      {(!readOnly || (unreadable && !meta.data)) && (
-        <Composer
+    <SpeechScope workspace={workspace} conversation={id}>
+      <section className="ui-chat" aria-label={t('conversations.conversation')}>
+        <ConversationHead
           workspace={workspace}
-          base={base}
-          archived={archived}
-          unreadable={unreadable}
-          running={running}
-          onSent={onChanged}
-          agents={agents}
-          onSwitching={startRead}
-        >
-          {providers.data && model && (
-            <ModelPicker
+          backHref={backHref}
+          conversation={meta.data}
+          failed={Boolean(meta.error) && !meta.data}
+          url={base}
+          onChanged={changed}
+          buildHref={buildHref}
+          browserEnabled={Boolean(browser.data?.enabled) && !readOnly}
+          browserOpen={browserOpen}
+          onToggleBrowser={() => {
+            setBrowserOpen(!browserOpen)
+            setTakeOver(false)
+            browser.reload()
+          }}
+          status={status}
+          voiceOpen={voiceOpen}
+          onToggleVoice={() => setVoiceOpen((open) => !open)}
+        />
+        <div className="ui-chat-notices">
+          {voiceOpen && !readOnly && !archived && !unreadable && (
+            <VoiceMode
+              key={base}
               workspace={workspace}
-              url={`${base}/model`}
-              providers={providers.data}
-              current={model}
-              cli={cli.data}
-              claim={claimModel}
-              disabled={archived || unreadable || continuing}
+              base={base}
+              disabled={running || continuing}
+              onSent={onChanged}
             />
           )}
-        </Composer>
-      )}
-    </section>
+          {meta.error && (
+            <Notice
+              tone="danger"
+              action={
+                !refused && (
+                  <Button size="sm" onClick={meta.reload}>
+                    {t('app.tryAgain')}
+                  </Button>
+                )
+              }
+            >
+              {meta.error}
+            </Notice>
+          )}
+          {readOnly && meta.data && (
+            <Notice>{t('conversations.sharedReadOnly', { owner: meta.data.owner.name })}</Notice>
+          )}
+          {reconnect && !readOnly && <ReconnectBanner account={reconnect} onConnected={cli.reload} />}
+          {cliName && (
+            <CliQuestions url={base} cli={cliName} trigger={`${questionLines}-${running}`} running={running} />
+          )}
+          {cliName && meta.data && !archived && (
+            <CliPermissionsSwitch conversation={meta.data} url={base} cli={cliName} onChanged={meta.reload} />
+          )}
+          {help && !archived && (
+            <HelpCard
+              help={help}
+              conversation={base}
+              canTakeOver={Boolean(browser.data?.enabled)}
+              onTakeOver={() => {
+                setBrowserOpen(true)
+                setTakeOver(true)
+                browser.reload()
+              }}
+              onAnswered={() => {
+                setTakeOver(false)
+                onChanged()
+              }}
+            />
+          )}
+          {browserOpen && !readOnly && (
+            <BrowserPanel
+              status={browser}
+              interactive={takeOver}
+              onInteractive={setTakeOver}
+              onClose={() => {
+                setBrowserOpen(false)
+                setTakeOver(false)
+              }}
+            />
+          )}
+        </div>
+        <VisuallyHidden>
+          <span role="status">
+            {running
+              ? t('conversations.agentWorking')
+              : last?.role === 'assistant' && !last.pending
+                ? t('conversations.agentReplied')
+                : ''}
+          </span>
+        </VisuallyHidden>
+        <ChatTranscript
+          workspace={workspace}
+          messages={messages}
+          started={Boolean(view)}
+          running={running}
+          truncated={truncated}
+          apps={apps}
+          onLoadEarlier={older.loadEarlier}
+          loadingEarlier={older.loading}
+          earlierError={older.error}
+          footer={
+            !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
+              <ContinueBar
+                key={lastEntry}
+                base={base}
+                current={model}
+                afterEntry={lastEntry}
+                claim={claimModel}
+                onContinued={onChanged}
+                onPending={setContinuing}
+              />
+            ) : undefined
+          }
+        />
+        {(!readOnly || (unreadable && !meta.data)) && (
+          <Composer
+            workspace={workspace}
+            base={base}
+            archived={archived}
+            unreadable={unreadable}
+            running={running}
+            onSent={onChanged}
+            agents={agents}
+            onSwitching={startRead}
+          >
+            {providers.data && model && (
+              <ModelPicker
+                workspace={workspace}
+                url={`${base}/model`}
+                providers={providers.data}
+                current={model}
+                cli={cli.data}
+                claim={claimModel}
+                disabled={archived || unreadable || continuing}
+              />
+            )}
+          </Composer>
+        )}
+      </section>
+    </SpeechScope>
   )
 }

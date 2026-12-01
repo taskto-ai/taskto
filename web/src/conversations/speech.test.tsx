@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { beginSession, resetSession } from '../session'
-import { SpeakButton, SpeechProvider } from './Speech'
+import { type PlaybackResult, SpeakButton, SpeechProvider, useSpeech } from './Speech'
 
 const view = (enabled = true, conversation = 7, key?: number) => (
   <SpeechProvider key={key} workspace={1} conversation={conversation} enabled={enabled}>
@@ -141,4 +141,81 @@ test('plays parts in order and stops before requesting the next part', async () 
     audios[1].onended?.()
   })
   expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+function SpeechConsumer({ capture }: { capture: (speech: NonNullable<ReturnType<typeof useSpeech>>) => void }) {
+  const speech = useSpeech()
+  if (speech) capture(speech)
+  return null
+}
+
+test('awaits every part and reports completion, cancellation and failure', async () => {
+  const audios: { onended?: () => void; play: () => Promise<void>; pause: () => void; src: string }[] = []
+  vi.stubGlobal(
+    'Audio',
+    class {
+      onended?: () => void
+      play = vi.fn().mockResolvedValue(undefined)
+      pause = vi.fn()
+      src = ''
+      constructor() {
+        audios.push(this)
+      }
+    },
+  )
+  let calls = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(new Uint8Array([1]), {
+          headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': ++calls === 1 ? '4' : '0' },
+        }),
+    ),
+  )
+  URL.createObjectURL = vi.fn().mockReturnValue('blob:test')
+  URL.revokeObjectURL = vi.fn()
+  let speech: NonNullable<ReturnType<typeof useSpeech>>
+  const { rerender } = render(
+    <SpeechProvider workspace={1} conversation={7} enabled>
+      <SpeechConsumer
+        capture={(value) => {
+          speech = value
+        }}
+      />
+    </SpeechProvider>,
+  )
+  let result!: Promise<PlaybackResult>
+  act(() => {
+    result = speech.play('12.0')
+  })
+  const settled = vi.fn()
+  void result.then(settled)
+  await waitFor(() => expect(audios).toHaveLength(1))
+  act(() => audios[0].onended?.())
+  await waitFor(() => expect(audios).toHaveLength(2))
+  expect(settled).not.toHaveBeenCalled()
+  await act(async () => {
+    audios[1].onended?.()
+    expect(await result).toBe('completed')
+  })
+  act(() => {
+    result = speech.play('12.0')
+  })
+  await waitFor(() => expect(audios).toHaveLength(3))
+  rerender(
+    <SpeechProvider workspace={1} conversation={8} enabled>
+      <SpeechConsumer
+        capture={(value) => {
+          speech = value
+        }}
+      />
+    </SpeechProvider>,
+  )
+  expect(await result).toBe('cancelled')
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')))
+  await act(async () => {
+    result = speech.play('12.0')
+    expect(await result).toBe('failed')
+  })
 })
