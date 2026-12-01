@@ -30,6 +30,7 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
     factory: streams,
   })
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 })
+  const [closed, setClosed] = useState<'gone' | 'invalid' | null>(null)
   const viewRef = useRef(view)
   viewRef.current = view
   const stage = useRef<HTMLDivElement>(null)
@@ -45,18 +46,19 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
       const rect = el.getBoundingClientRect()
       const px = e.clientX - rect.left
       const py = e.clientY - rect.top
-      setView((v) => {
-        const scale = clamp(v.scale * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP))
-        return { x: px / v.scale + v.x - px / scale, y: py / v.scale + v.y - py / scale, scale }
-      })
+      const v = viewRef.current
+      const scale = clamp(v.scale * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP))
+      const next = { x: px / v.scale + v.x - px / scale, y: py / v.scale + v.y - py / scale, scale }
+      setView(next)
+      const p = pan.current
+      if (p) pan.current = { ...p, x: e.clientX, y: e.clientY, from: next }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
-  const toBoard = (clientX: number, clientY: number) => {
+  const boardAt = (v: View, clientX: number, clientY: number) => {
     const rect = stage.current?.getBoundingClientRect()
-    const v = viewRef.current
     const px = rect ? clientX - rect.left : 0
     const py = rect ? clientY - rect.top : 0
     return { x: px / v.scale + v.x, y: py / v.scale + v.y }
@@ -69,23 +71,33 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const at = toBoard(e.clientX, e.clientY)
-    sendCursor(at.x, at.y)
     const p = pan.current
-    if (!p || p.id !== e.pointerId) return
-    setView({
+    if (!p || p.id !== e.pointerId) {
+      const at = boardAt(viewRef.current, e.clientX, e.clientY)
+      sendCursor(at.x, at.y)
+      return
+    }
+    const next = {
       x: p.from.x - (e.clientX - p.x) / p.from.scale,
       y: p.from.y - (e.clientY - p.y) / p.from.scale,
       scale: p.from.scale,
-    })
+    }
+    const at = boardAt(next, e.clientX, e.clientY)
+    sendCursor(at.x, at.y)
+    setView(next)
   }
 
-  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const endPan = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (pan.current?.id === e.pointerId) pan.current = null
   }
 
   const dismiss = (
     <Button size="sm" variant="ghost" onClick={() => board.clearNotices()}>
+      {t('ui.dismiss')}
+    </Button>
+  )
+  const dismissStatus = (which: 'gone' | 'invalid') => (
+    <Button size="sm" variant="ghost" onClick={() => setClosed(which)}>
       {t('ui.dismiss')}
     </Button>
   )
@@ -106,14 +118,24 @@ export function Whiteboard({ base, path, streams }: { base: string; path: string
           {errorText(board.refused)}
         </Notice>
       )}
-      {board.status === 'gone' && <Notice tone="warning">{t('whiteboard.canvas.gone')}</Notice>}
-      {board.status === 'invalid' && <Notice tone="warning">{t('whiteboard.canvas.invalid')}</Notice>}
+      {board.status === 'gone' && closed !== 'gone' && (
+        <Notice tone="warning" action={dismissStatus('gone')}>
+          {t('whiteboard.canvas.gone')}
+        </Notice>
+      )}
+      {board.status === 'invalid' && closed !== 'invalid' && (
+        <Notice tone="warning" action={dismissStatus('invalid')}>
+          {t('whiteboard.canvas.invalid')}
+        </Notice>
+      )}
       <div
         className="wb-stage"
         ref={stage}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        onPointerUp={endPan}
+        onPointerCancel={endPan}
+        onLostPointerCapture={endPan}
       >
         <svg
           className="wb-svg"

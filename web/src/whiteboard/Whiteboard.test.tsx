@@ -127,3 +127,62 @@ it('pans with a drag and zooms at the pointer', async () => {
   fireEvent.wheel(stage, { deltaY: -100, clientX: 0, clientY: 0 })
   expect(world()).toBe('translate(33 -11) scale(1.1)')
 })
+
+it('turns a shape around its own centre, not the board’s', async () => {
+  const rotated: WhiteboardShape = { ...sticky('r1'), x: 100, y: 50, w: 40, h: 20, rotation: 90 }
+  const { board, send, land } = mount(() => ({ body: snapshot([rotated], 5) }))
+  send(board, 'ready')
+  await land()
+  const g = document.querySelector('[data-shape="r1"]')
+  expect(g?.getAttribute('transform')).toBe('translate(100 50) rotate(90 20 10)')
+})
+
+it('publishes the cursor for the view it is moving to', async () => {
+  const { board, send, land, calls } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+  const last = calls.filter((c) => c.method === 'POST' && c.path === CURSOR).at(-1)?.body as {
+    x: number
+    y: number
+  }
+  expect(last).toEqual({ x: 100, y: 100 })
+})
+
+it('keeps a zoom made during a drag', async () => {
+  const { board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  const svg = document.querySelector('.wb-svg') as SVGSVGElement
+  const world = () => svg.querySelector('g')?.getAttribute('transform')
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 130, clientY: 90 })
+  fireEvent.wheel(stage, { deltaY: -100, clientX: 0, clientY: 0 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 11, clientY: 11 })
+  expect(world()).toBe('translate(44 0) scale(1.1)')
+})
+
+it('stops the drag when the pointer is cancelled', async () => {
+  const { board, send, land } = mount()
+  send(board, 'ready')
+  await land()
+  const stage = document.querySelector('.wb-stage') as HTMLElement
+  const svg = document.querySelector('.wb-svg') as SVGSVGElement
+  const world = () => svg.querySelector('g')?.getAttribute('transform')
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+  fireEvent.pointerCancel(stage, { pointerId: 1 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 200, clientY: 200 })
+  expect(world()).toBe('translate(0 0) scale(1)')
+})
+
+it('lets the person put away the notices that the board is gone or not a board', async () => {
+  const { board, send, land } = mount(() => ({ status: 404, body: { error: 'not found', code: 'doc_not_found' } }))
+  send(board, 'ready')
+  await land()
+  expect(screen.getByText(/no longer exists/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  expect(screen.queryByText(/no longer exists/)).toBeNull()
+})

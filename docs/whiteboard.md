@@ -3,7 +3,8 @@
 People in a space draw together on a whiteboard (sticky notes, rectangles, ellipses, arrows, text,
 freehand) and see each other's changes live. A whiteboard is a document of the space, so it has the
 space's access, history, export and backups like any other. This page is the server's side; the
-canvas in the web app and search over a board's text come after it.
+web app draws a board (SVG, pan and zoom, kept live) but its tools are not built yet, and search
+covers a board's text.
 
 ## The document
 

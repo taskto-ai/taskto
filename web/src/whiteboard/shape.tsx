@@ -34,8 +34,9 @@ function ArrowAndHead({ shape }: { shape: WhiteboardShape }) {
 
 export function ShapeView({ shape }: { shape: WhiteboardShape }) {
   const hue = hueClass(shape.color as LabelHue)
+  const half = `${shape.w / 2} ${shape.h / 2}`
   const center = `${shape.x + shape.w / 2} ${shape.y + shape.h / 2}`
-  const turn = shape.rotation ? ` rotate(${shape.rotation} ${center})` : ''
+  const turn = shape.rotation ? ` rotate(${shape.rotation} ${half})` : ''
   const at = `translate(${shape.x} ${shape.y})${turn}`
   switch (shape.type) {
     case 'sticky':
