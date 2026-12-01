@@ -87,7 +87,6 @@ func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, e
 	return nil
 }
 
-// openGateHome pins the directory while walking only root-controlled ancestors.
 func openGateHome(home string, owner uint32) (int, error) {
 	fd, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
