@@ -1261,6 +1261,7 @@
     "routine_prompt_length": "O prompt de uma rotina tem de 1 a 8000 caracteres.",
     "routine_notify_mode": "Escolha quando ser avisado: sempre, só em caso de erro, ou só quando o agente disser.",
     "routine_changed": "A rotina mudou depois que você a abriu. Leia a nova versão e tente de novo.",
+    "routine_busy": "Aguarde um minuto antes de executar esta rotina novamente.",
     "routine_agent_unavailable": "O agente não estava disponível na hora desta rotina, então ela não rodou.",
     "routine_start_failed": "Não foi possível iniciar esta rotina.",
     "routine_run_failed": "O agente parou antes de terminar esta execução.",

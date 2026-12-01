@@ -1738,7 +1738,7 @@ summarize what changed on my boards". At its time the server starts a **new conv
 own model, with the routine's prompt as its first message and the owner's own tools (each call checked for
 the owner as in any conversation); it appears in the owner's conversation list titled with the routine's name
 and the date in the routine's time zone. Each run is recorded and listed by `last_run` and `/runs`. Nothing
-tells the owner yet: `notify` is stored, and a notification, "run now" and the agent's way to ask for one come
+tells the owner yet: `notify` is stored, and a notification and the agent's way to ask for one come
 with a later change.
 
 How a routine runs:
@@ -1757,9 +1757,9 @@ How a routine runs:
   `routine_start_failed` and sends nothing. A server that was off at the time starts the routine once when it is
   back, not once per missed time, and then keeps to the calendar; a turn sent late has its own 30 minutes.
 - Nothing is written for a run, and no turn is sent, once the owner is disabled or has left the workspace, or the
-  routine was paused, had its calendar changed or was deleted: each write of a run is made in the transaction that
-  checks the job's claim and the owner's access again. Pausing or changing the calendar removes an occurrence whose
-  turn was not sent yet, and one whose turn was sent is followed to its end.
+  routine was deleted: each write of a run is made in the transaction that checks the job's claim and the owner's
+  access again. Pausing or changing the calendar removes a scheduled occurrence whose turn was not sent yet; a
+  manual run and a scheduled turn already sent are followed to their end.
 - A run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
   (`routine_run_failed`), and a turn still going 30 minutes after it started is stopped and `failed`
   (`routine_timed_out`; while the agent is being asked to stop it the run is still `running` and already carries
@@ -1826,6 +1826,12 @@ change (a body with only that is `400 bad_request`), and when the routine's `ver
 else the request is refused with `409 routine_changed` and changes nothing. The chat's "Turn on" sends
 it, so a routine the agent edited after the person read it is never turned on by their answer to the
 old text; the person reads the new version and decides again.
+
+### `POST /api/workspaces/{workspace}/routines/{routine}/run`
+
+Send `{}` to queue a run now, including for a paused routine. The response is `202` with the
+new run in `starting` state; poll `/runs` for its conversation and outcome. The limit is one
+manual run per routine per minute (`429 routine_busy`). The scheduled time is unchanged.
 
 ### Routines made by the agent
 
