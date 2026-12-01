@@ -348,13 +348,22 @@ no extra process); it has no feature of its own.
   leaves a live job alone and makes a missing one), and made again at start for every unpaused
   routine whose job is missing or finished (`Reconcile`, which also re-arms the `routine.finish`
   job of every open run). Both kinds are registered with `Register`, so the scheduler checks the
-  owner's access before each handler. The run handler reads the routine again, records the run
-  (`routine_runs.occurrence`, unique, made from the job's occurrence), asks `conversations.Service.Start`
-  once for the origin key `routine-run:<run id>` (a retry gets the same conversation and submits
-  nothing again), and in one transaction marks the run `running`, schedules its `routine.finish`
-  job and, only where `Holds` is true, schedules the next occurrence. The finish job asks for the
-  turn's outcome every 30 seconds, ends the run in one conditional update, and stops a turn that is
-  still going 30 minutes after it started. `routines.Starter` (`Start`, `Outcome`, `Stop`) is the
+  owner's access before each handler. Every write of a run goes through `Claim` in its own transaction
+  (the run row and its `routine.finish` job, the move to `running`, the end, the timeout mark, the next
+  occurrence), so a job replaced, cancelled or whose owner lost access writes nothing. The run handler
+  reads the routine again and, in one claimed transaction, records the run (`routine_runs.occurrence`,
+  unique, made from the job's occurrence) with its `routine.finish` job, which also recovers a run
+  left `starting`; a scheduler with no room fails the run there, before any turn is sent. It asks
+  `conversations.Service.Start` once for the origin key `routine-run:<run id>` with a guard that
+  `Start` runs in the transaction that writes the conversation and again in the one right before the
+  turn is submitted: the claim, and the run still being `starting`. The runtime's conversation is made
+  with the same key, so a retry finds it (`agent/src/index.ts`, `requestId`), and a retry's submission
+  carries the origin's request id. States of a run: `starting` (opened) → `running` (turn sent,
+  clock restarted) → `done` or `failed`; `starting` → `failed` for a start that cannot work or after 30
+  minutes without an answer; a pause or calendar change deletes a `starting` run whose turn was not
+  sent. The finish job drives `starting` and `running` runs: it asks for the outcome every 30 seconds,
+  ends the run in one claimed conditional update, and for a turn still going 30 minutes after it was sent
+  it first writes the timeout code, then asks the agent to stop, and only then ends the run. `routines.Starter` (`Start`, `Outcome`, `Stop`) is the
   whole of what the package needs from conversations, so other work that starts a turn with nobody
   present can use the same shape.
 - **First user: due-date reminders.** A card with a due date and a person as its assignee has two

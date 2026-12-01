@@ -452,8 +452,14 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	if err != nil {
 		return Routine{}, err
 	}
-	if err := s.arm(ctx, tx, user, r, string(calendar) != string(currentCalendar)); err != nil {
+	moved := string(calendar) != string(currentCalendar)
+	if err := s.arm(ctx, tx, user, r, moved); err != nil {
 		return Routine{}, err
+	}
+	if moved || r.PausedAt != nil {
+		if err := s.cancelStarting(ctx, tx, user, r.ID); err != nil {
+			return Routine{}, err
+		}
 	}
 	return r, tx.Commit()
 }

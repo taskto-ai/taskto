@@ -1726,12 +1726,21 @@ How a routine runs:
   next time; a disabled owner's routine waits and runs once when the account is enabled again; a model that
   is no longer usable, or a command-line one, makes a **failed run** (`routine_model_unknown`,
   `routine_model_cli`), and the next time is still scheduled.
-- A run that cannot start is recorded as failed with its code (`routine_agent_unavailable` when the agent
-  isn't running, `routine_start_failed` otherwise) and the schedule goes on. A server that was off at the
-  time starts the routine once when it is back, not once per missed time, and then keeps to the calendar.
+- A run that cannot start is recorded as failed with its code (`routine_start_failed`, or
+  `routine_model_unknown` when the agent no longer has the model) and the schedule goes on. When the agent
+  doesn't answer, the run stays `starting` and is tried again every 30 seconds: the same conversation and the
+  same turn are found, never a second one; after 30 minutes without an answer it is `failed` with
+  `routine_agent_unavailable`. A run the scheduler has no room to follow is `failed` with
+  `routine_start_failed` and sends nothing. A server that was off at the time starts the routine once when it is
+  back, not once per missed time, and then keeps to the calendar; a turn sent late has its own 30 minutes.
+- Nothing is written for a run, and no turn is sent, once the owner is disabled or has left the workspace, or the
+  routine was paused, had its calendar changed or was deleted: each write of a run is made in the transaction that
+  checks the job's claim and the owner's access again. Pausing or changing the calendar removes an occurrence whose
+  turn was not sent yet, and one whose turn was sent is followed to its end.
 - A run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
   (`routine_run_failed`), and a turn still going 30 minutes after it started is stopped and `failed`
-  (`routine_timed_out`). Only the newest 50 finished runs of a routine are kept.
+  (`routine_timed_out`; while the agent is being asked to stop it the run is still `running` and already carries
+  that code, and a stop that fails is tried again). Only the newest 50 finished runs of a routine are kept.
 - Changing the calendar or resuming a routine moves its next time at once, pausing or deleting it removes it.
   Deleting a routine does not stop a turn that is already running: it is the owner's conversation and finishes
   by itself, but its run record goes with the routine.
@@ -1762,8 +1771,8 @@ A routine is `{"id", "workspace_id", "title", "prompt", "calendar", "model", "no
   prompts, and only the owner may turn those off, for one conversation. A provider that belongs to another
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
 - `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (only when the agent
-  asks for it). Anything else is `routine_notify_mode`. It is the saved choice only: nothing sends a
-  notification until routines run.
+  asks for it). Anything else is `routine_notify_mode`. It is the saved choice only: it is stored until
+  notification support ships, and nothing sends a notification for a run.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
   now.

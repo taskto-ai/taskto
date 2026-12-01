@@ -15,6 +15,7 @@ import (
 
 type Runtime interface {
 	CreateConversationOn(ctx context.Context, model agentrt.ModelRef) (int64, error)
+	CreateConversationKeyed(ctx context.Context, model agentrt.ModelRef, key string) (int64, error)
 	Submit(ctx context.Context, conversation int64, in agentrt.Input) (int64, error)
 	Continue(ctx context.Context, conversation int64, attempt string, revision int64, model agentrt.ModelRef, afterEntry int64) (int64, agentrt.ModelRef, error)
 	Attempt(ctx context.Context, conversation int64, attempt string) (agentrt.Admission, bool, error)

@@ -26,14 +26,43 @@ type fakeStarter struct {
 	onStart   func(conversations.Start)
 	cancel    context.CancelFunc
 
+	afterCreate func(conversations.Start)
+	lostReply   bool
+
 	crashBeforeStart bool
 	crashAfterStart  bool
+
+	afterStart func()
 
 	outcome    conversations.Outcome
 	outcomeErr error
 	onOutcome  func()
 	outcomes   []conversations.Ref
 	stops      []conversations.Ref
+	stopErr    error
+}
+
+func (w *runWorld) linkedConversation(key string) int64 {
+	var id int64
+	if err := w.db.QueryRow(`SELECT id FROM conversations WHERE origin = ?`, key).Scan(&id); err != nil {
+		return 0
+	}
+	return id
+}
+
+func (f *fakeStarter) guarded(ctx context.Context, st conversations.Start) error {
+	if st.Guard == nil {
+		return nil
+	}
+	tx, err := f.w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := st.Guard(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (f *fakeStarter) Start(ctx context.Context, st conversations.Start) (conversations.Started, error) {
@@ -50,18 +79,41 @@ func (f *fakeStarter) Start(ctx context.Context, st conversations.Start) (conver
 	if f.startErr != nil {
 		return conversations.Started{}, f.startErr
 	}
-	if got, ok := f.made[st.Origin.Key]; ok {
-		return got, nil
+	got, ok := f.made[st.Origin.Key]
+	if !ok {
+		if err := f.guarded(ctx, st); err != nil {
+			return conversations.Started{}, err
+		}
+		id := f.w.linkedConversation(st.Origin.Key)
+		if id == 0 {
+			f.agents++
+			id = f.w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_routine_id)
+				VALUES (?, ?, ?, ?, ?, 'routine', ?) RETURNING id`, st.Workspace, st.User, f.agents, st.Title, st.Origin.Key, st.Origin.RoutineID)
+		}
+		got = conversations.Started{}
+		got.Conversation.ID = id
+		if f.afterCreate != nil {
+			f.afterCreate(st)
+		}
 	}
-	f.agents++
-	id := f.w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_routine_id)
-		VALUES (?, ?, ?, ?, ?, 'routine', ?) RETURNING id`, st.Workspace, st.User, f.agents, st.Title, st.Origin.Key, st.Origin.RoutineID)
-	f.submitted++
-	got := conversations.Started{Submission: int64(100 + f.submitted)}
-	got.Conversation.ID = id
-	f.made[st.Origin.Key] = got
-	if f.crashAfterStart && f.cancel != nil {
-		f.cancel()
+	if err := f.guarded(ctx, st); err != nil {
+		return conversations.Started{}, err
+	}
+	if !ok {
+		f.submitted++
+		got.Submission = int64(100 + f.submitted)
+		f.made[st.Origin.Key] = got
+		f.w.exec(`UPDATE conversations SET origin_submission = ? WHERE id = ?`, got.Submission, got.Conversation.ID)
+		if f.lostReply {
+			f.lostReply = false
+			return conversations.Started{}, conversations.ErrRuntimeDown
+		}
+		if f.crashAfterStart && f.cancel != nil {
+			f.cancel()
+		}
+	}
+	if f.afterStart != nil {
+		f.afterStart()
 	}
 	return got, nil
 }
@@ -80,23 +132,33 @@ func (f *fakeStarter) Stop(_ context.Context, ref conversations.Ref) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stops = append(f.stops, ref)
-	return nil
+	return f.stopErr
 }
 
 type runWorld struct {
 	*world
 	sch *schedule.Service
 	st  *fakeStarter
+
+	beforeRun, beforeFinish func()
 }
 
 func newRunWorld(t *testing.T) *runWorld {
 	t.Helper()
 	w := newWorld(t)
 	sch := schedule.New(w.db, access.New(w.db, nil), schedule.Options{Clock: func() time.Time { return w.now }})
-	if err := w.svc.Enable(sch); err != nil {
-		t.Fatal(err)
-	}
 	rw := &runWorld{world: w, sch: sch}
+	w.svc.sch = sch
+	for kind, handler := range map[schedule.Kind]func(context.Context, schedule.Job) error{KindRun: w.svc.run, KindFinish: w.svc.finish} {
+		if err := sch.Register(kind, func(ctx context.Context, job schedule.Job) error {
+			if hook := map[schedule.Kind]func(){KindRun: rw.beforeRun, KindFinish: rw.beforeFinish}[kind]; hook != nil {
+				hook()
+			}
+			return handler(ctx, job)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	rw.st = &fakeStarter{w: rw, made: map[string]conversations.Started{}}
 	w.svc.SetConversations(rw.st)
 	return rw
@@ -508,7 +570,6 @@ func TestAStartFailureIsARecordedFailedRunAndTheScheduleGoesOn(t *testing.T) {
 		err  error
 		want apierr.Code
 	}{
-		"runtime down":    {conversations.ErrRuntimeDown, apierr.CodeRoutineAgentUnavailable},
 		"model":           {conversations.ErrModelUnknown, apierr.CodeRoutineModelUnknown},
 		"anything else":   {errors.New("boom"), apierr.CodeRoutineStartFailed},
 		"origin conflict": {conversations.ErrOrigin, apierr.CodeRoutineStartFailed},
@@ -530,6 +591,45 @@ func TestAStartFailureIsARecordedFailedRunAndTheScheduleGoesOn(t *testing.T) {
 				t.Fatalf("%d finish jobs for a run that never started", n)
 			}
 		})
+	}
+}
+
+func TestAnAgentThatDoesNotAnswerKeepsTheRunStartingAndItFailsOnlyAfterTheLimit(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "Waiting")
+	w.st.startErr = conversations.ErrRuntimeDown
+	w.at(firstDue)
+	w.runDue()
+	run := w.onlyRun(r.ID)
+	if run.state != RunStarting || run.finished != nil {
+		t.Fatalf("run = %+v", run)
+	}
+	if j := w.runJob(r, w.ann); runAt(j) != "2026-12-02T11:00:00Z" {
+		t.Fatalf("next = %+v", j)
+	}
+	w.at("2026-12-01T11:10:00Z")
+	w.runDue()
+	if got := w.onlyRun(r.ID); got.state != RunStarting {
+		t.Fatalf("run = %+v", got)
+	}
+	w.st.startErr = nil
+	w.at("2026-12-01T11:10:30Z")
+	w.runDue()
+	if got := w.onlyRun(r.ID); got.state != RunRunning || w.st.submitted != 1 {
+		t.Fatalf("run = %+v, submitted %d", got, w.st.submitted)
+	}
+}
+
+func TestAnAgentThatNeverAnswersFailsTheRunAsUnavailableAtTheLimit(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "Never")
+	w.st.startErr = conversations.ErrRuntimeDown
+	w.at(firstDue)
+	w.runDue()
+	w.at("2026-12-01T11:31:00Z")
+	w.runDue()
+	if got := w.onlyRun(r.ID); got.state != RunFailed || got.code != string(apierr.CodeRoutineAgentUnavailable) || got.finished == nil {
+		t.Fatalf("run = %+v", got)
 	}
 }
 
@@ -578,8 +678,8 @@ func TestAChangeDuringTheRunWinsOverTheHandlersNextOccurrence(t *testing.T) {
 	if n := w.countJobs(KindRun); n != 1 {
 		t.Fatalf("%d run jobs", n)
 	}
-	if run := w.onlyRun(r.ID); run.state != RunRunning {
-		t.Fatalf("run = %+v", run)
+	if w.runCount(r.ID) != 0 || w.st.submitted != 0 || w.countJobs(KindFinish) != 0 {
+		t.Fatalf("the occurrence the change replaced ran: runs=%d submitted=%d", w.runCount(r.ID), w.st.submitted)
 	}
 }
 
@@ -595,6 +695,9 @@ func TestAPauseDuringTheRunLeavesNoNextOccurrence(t *testing.T) {
 	w.at(firstDue)
 	w.runDue()
 	w.noRunJob(r, w.ann)
+	if w.runCount(r.ID) != 0 || w.st.submitted != 0 {
+		t.Fatalf("a paused routine's occurrence ran: runs=%d submitted=%d", w.runCount(r.ID), w.st.submitted)
+	}
 }
 
 func (w *runWorld) startedRun(r Routine) runInfo {

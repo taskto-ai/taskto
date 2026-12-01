@@ -29,6 +29,7 @@ type Start struct {
 	Model     agentrt.ModelRef
 	Prompt    string
 	Tools     bool
+	Guard     func(ctx context.Context, tx *sql.Tx) error
 }
 
 type Started struct {
@@ -78,7 +79,7 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 	if st.Model.Provider != "" && !providers.Usable(st.Model.Provider, st.User, st.Workspace) {
 		return Started{}, ErrModelUnknown
 	}
-	if err := s.activeMember(ctx, st.Workspace, st.User); err != nil {
+	if err := s.activeMember(ctx, s.db, st.Workspace, st.User); err != nil {
 		return Started{}, err
 	}
 	conversation, rt, err := s.claimOrigin(ctx, st)
@@ -99,7 +100,7 @@ func (s *Service) Start(ctx context.Context, st Start) (Started, error) {
 		}
 		return Started{}, runtimeError(ctx, err)
 	}
-	if err := s.stillEligible(ctx, st, conversation); err != nil {
+	if err := s.admit(ctx, st, conversation); err != nil {
 		return Started{}, err
 	}
 	if st.Tools && s.capability != nil && s.skillIndex != nil {
@@ -134,17 +135,21 @@ func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runt
 	if !missing {
 		return conversation, rt, nil
 	}
-	agentID, err := rt.CreateConversationOn(ctx, st.Model)
+	agentID, err := rt.CreateConversationKeyed(ctx, st.Model, "origin:"+st.Origin.Key)
 	if err != nil {
-		return Conversation{}, nil, runtimeError(ctx, err)
+		return Conversation{}, nil, createError(ctx, err)
 	}
 	conversation, err = s.insertWithOrigin(ctx, st, agentID)
 	return conversation, rt, err
 }
 
-func (s *Service) activeMember(ctx context.Context, workspace, user int64) error {
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Service) activeMember(ctx context.Context, q rowQuerier, workspace, user int64) error {
 	var disabled bool
-	err := s.db.QueryRowContext(ctx, `SELECT u.disabled_at IS NOT NULL FROM memberships m JOIN users u ON u.id = m.user_id
+	err := q.QueryRowContext(ctx, `SELECT u.disabled_at IS NOT NULL FROM memberships m JOIN users u ON u.id = m.user_id
 		WHERE m.workspace_id = ? AND m.user_id = ?`, workspace, user).Scan(&disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotMember
@@ -196,9 +201,26 @@ func (s *Service) startUsageMarkFor(ctx context.Context, rt Runtime, st Start, c
 	return err
 }
 
-func (s *Service) stillEligible(ctx context.Context, st Start, c Conversation) error {
+func (s *Service) admit(ctx context.Context, st Start, c Conversation) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.stillEligible(ctx, tx, st, c); err != nil {
+		return err
+	}
+	if st.Guard != nil {
+		if err := st.Guard(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Service) stillEligible(ctx context.Context, q rowQuerier, st Start, c Conversation) error {
 	var archived, member, disabled bool
-	err := s.db.QueryRowContext(ctx, `SELECT c.archived_at IS NOT NULL, m.user_id IS NOT NULL, COALESCE(u.disabled_at IS NOT NULL, 0)
+	err := q.QueryRowContext(ctx, `SELECT c.archived_at IS NOT NULL, m.user_id IS NOT NULL, COALESCE(u.disabled_at IS NOT NULL, 0)
 		FROM conversations c
 		LEFT JOIN memberships m ON m.workspace_id = c.workspace_id AND m.user_id = c.owner_id
 		LEFT JOIN users u ON u.id = c.owner_id
@@ -257,14 +279,35 @@ func (o ownerFirst) Scan(dest ...any) error {
 	return o.row.Scan(append([]any{o.owner}, dest...)...)
 }
 
-func (s *Service) insertWithOrigin(ctx context.Context, st Start, agentID int64) (Conversation, error) {
-	c, err := scan(s.db.QueryRowContext(ctx, `INSERT INTO conversations
+func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (Conversation, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Conversation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.activeMember(ctx, tx, st.Workspace, st.User); err != nil {
+		return Conversation{}, err
+	}
+	if st.Guard != nil {
+		if err := st.Guard(ctx, tx); err != nil {
+			return Conversation{}, err
+		}
+	}
+	c, err := scan(tx.QueryRowContext(ctx, `INSERT INTO conversations
 		(workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
 		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID)))
+	if err != nil {
+		return Conversation{}, err
+	}
+	c.Role, c.Owner.ID = RoleOwner, st.User
+	return c, tx.Commit()
+}
+
+func (s *Service) insertWithOrigin(ctx context.Context, st Start, agentID int64) (Conversation, error) {
+	c, err := s.insertClaimed(ctx, st, agentID)
 	if err == nil {
-		c.Role, c.Owner.ID = RoleOwner, st.User
 		return c, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -298,6 +341,14 @@ func (s *Service) startRuntime(ctx context.Context) (Runtime, error) {
 		return nil, fmt.Errorf("%w: %w", ErrRuntimeDown, err)
 	}
 	return rt, nil
+}
+
+func createError(ctx context.Context, err error) error {
+	var status *agentrt.StatusError
+	if errors.As(err, &status) && status.Code == http.StatusBadRequest && status.Reason == "unknown_model" {
+		return ErrModelUnknown
+	}
+	return runtimeError(ctx, err)
 }
 
 func runtimeError(ctx context.Context, err error) error {
@@ -334,11 +385,11 @@ func (s *Service) Outcome(ctx context.Context, ref Ref, submission int64, wait t
 	}
 	messagesCtx, messagesCancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer messagesCancel()
+	out := Outcome{Settled: true, Status: settled.Status}
 	msgs, err := rt.Messages(messagesCtx, agentConversation)
 	if err != nil {
-		return Outcome{}, runtimeError(ctx, err)
+		return out, nil
 	}
-	out := Outcome{Settled: true, Status: settled.Status}
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role == "assistant" {
 			out.Reply = msgs[i].Text

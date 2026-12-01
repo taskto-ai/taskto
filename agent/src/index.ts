@@ -218,6 +218,28 @@ async function listConversations() {
   return out
 }
 
+function createRequestId(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !/^[\x20-\x7e]{1,200}$/.test(value)) {
+    throw new HttpError(400, 'requestId must be 1 to 200 printable ASCII characters')
+  }
+  return value
+}
+
+async function findByRequestId(requestId: string): Promise<number | undefined> {
+  let cursor: Cursor | undefined
+  do {
+    const page = await harness.commit((tx) => tx.scanConversations({}, 500, cursor), context)
+    for (const record of page.items) {
+      if (record.owner) continue
+      const life = await harness.snapshot(Lifecycle, record.id, context)
+      if (life?.requestId === requestId && life.retiredAt == null) return record.id
+    }
+    cursor = page.next
+  } while (cursor)
+  return undefined
+}
+
 const PAGE_ENTRIES = 50
 const MAX_PAGE_ENTRIES = 100
 
@@ -298,12 +320,17 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'POST' && url.pathname === '/conversations') {
     const body = await readJson(req)
     const model = body.model === undefined ? catalog.default : modelRef(body.model)
+    const requestId = createRequestId(body.requestId)
+    const existing = requestId === undefined ? undefined : await findByRequestId(requestId)
+    if (existing !== undefined) return send(res, 200, { id: existing, model })
     const created = await harness.createConversation(
       {
         ownership: { kind: 'ownerless' },
         agent: { model },
         init: async (tx, id) => {
-          ;(await tx.doc(Lifecycle, id)).createdAt = Date.now()
+          const life = await tx.doc(Lifecycle, id)
+          life.createdAt = Date.now()
+          if (requestId !== undefined) life.requestId = requestId
         },
       },
       context,
