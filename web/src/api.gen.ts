@@ -802,6 +802,21 @@ export type EffectTarget = {
   board?: string
 }
 
+export type FileItem = {
+  id: string
+  name: string
+  mimeType: string
+  kind: string
+  size: number | null
+  modifiedAt: string
+  webURL: string
+}
+
+export type FileList = {
+  items: FileItem[]
+  next: string
+}
+
 export type GallerySkill = {
   id: string
   version: number

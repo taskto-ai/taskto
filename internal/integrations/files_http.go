@@ -1,0 +1,235 @@
+package integrations
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
+)
+
+type FileItem struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	MimeType   string `json:"mimeType"`
+	Kind       string `json:"kind"`
+	Size       *int64 `json:"size"`
+	ModifiedAt string `json:"modifiedAt"`
+	WebURL     string `json:"webURL"`
+}
+type FileList struct {
+	Items []FileItem `json:"items" apitypes:"nonnull"`
+	Next  string     `json:"next"`
+}
+
+func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, session, connectionID int64) (record, error) {
+	var rec record
+	err := s.store.read(ctx, func(tx *sql.Tx) error {
+		var err error
+		rec, err = s.store.get(ctx, tx, workspace, integration)
+		if err != nil {
+			return err
+		}
+		if rec.Disabled || rec.Provider != "google_drive" {
+			return errNotFound
+		}
+		readable := false
+		for _, id := range rec.Spaces {
+			sp, e := s.spaces.CheckTx(ctx, tx, user, id)
+			if errors.Is(e, access.ErrNotFound) {
+				continue
+			}
+			if e != nil {
+				return e
+			}
+			if sp.WorkspaceID == workspace {
+				readable = true
+				break
+			}
+		}
+		if !readable {
+			return errNotFound
+		}
+		var exists int
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND expires_at > ?`, session, user, s.store.stamp(s.now())).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if connectionID != 0 {
+			c, e := s.store.connectionOf(ctx, tx, workspace, integration, user)
+			if e != nil {
+				return e
+			}
+			if c.id != connectionID || c.state != connectionActive {
+				return errConnectionNotFound
+			}
+		}
+		return nil
+	})
+	return rec, err
+}
+
+func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *auth.Service, action string) {
+	w.Header().Set("Cache-Control", "no-store")
+	if _, bearer := auth.BearerToken(r); bearer {
+		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "use a browser session")
+		return
+	}
+	session, ok, err := accounts.SessionID(r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !ok {
+		fail(w, r, errNotFound)
+		return
+	}
+	id, ok := integrationID(w, r)
+	if !ok {
+		return
+	}
+	workspace, user := workspaceOf(r), actorOf(r)
+	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0)
+	if err != nil {
+		fileError(w, r, err)
+		return
+	}
+	source, err := s.TokenFor(r.Context(), workspace, id, user)
+	if err != nil {
+		fileError(w, r, err)
+		return
+	}
+	token, err := source.Token()
+	if err != nil {
+		fileError(w, r, err)
+		return
+	}
+	connectionID := source.(*connectionSource).id
+	reader := driveReader{client: s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), token: token.AccessToken}
+	var list driveList
+	var content []byte
+	var contentType, name string
+	switch action {
+	case "list":
+		folder := r.URL.Query().Get("folder")
+		if folder == "" {
+			folder = "root"
+		}
+		page := r.URL.Query().Get("page")
+		if len(page) > 2048 {
+			err = errDriveRefused
+		} else {
+			list, err = reader.folder(r.Context(), folder, page)
+		}
+	case "search":
+		query := r.URL.Query().Get("q")
+		if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 {
+			writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "query must be 1 to 200 characters")
+			return
+		}
+		page := r.URL.Query().Get("page")
+		if len(page) > 2048 {
+			err = errDriveRefused
+		} else {
+			list, err = reader.search(r.Context(), query, page)
+		}
+	case "content":
+		var f driveFile
+		f, content, contentType, err = reader.content(r.Context(), r.PathValue("id"), driveContentLimit)
+		name = f.Name
+	}
+	if err != nil {
+		fileError(w, r, err)
+		return
+	}
+	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, connectionID); err != nil {
+		fileError(w, r, err)
+		return
+	}
+	if action != "content" {
+		if len(list.Files) > 100 || len(list.Next) > 2048 {
+			fileError(w, r, errDriveRefused)
+			return
+		}
+		out := FileList{Items: make([]FileItem, 0, len(list.Files)), Next: list.Next}
+		for _, f := range list.Files {
+			item, valid := fileItem(f)
+			if !valid {
+				fileError(w, r, errDriveRefused)
+				return
+			}
+			out.Items = append(out.Items, item)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	disposition := "attachment"
+	switch contentType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf":
+		disposition = "inline"
+	default:
+		contentType = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	_, _ = w.Write(content)
+}
+
+func fileItem(f driveFile) (FileItem, bool) {
+	if !driveID.MatchString(f.ID) || !utf8.ValidString(f.Name) {
+		return FileItem{}, false
+	}
+	item := FileItem{ID: f.ID, Name: f.Name, MimeType: f.MimeType, Kind: "other", ModifiedAt: f.ModifiedTime}
+	switch f.MimeType {
+	case "application/vnd.google-apps.folder":
+		item.Kind = "folder"
+	case "application/vnd.google-apps.document":
+		item.Kind = "doc"
+	case "application/vnd.google-apps.spreadsheet":
+		item.Kind = "sheet"
+	case "application/vnd.google-apps.presentation":
+		item.Kind = "slides"
+	case "application/pdf":
+		item.Kind = "pdf"
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		item.Kind = "image"
+	}
+	if f.Size != "" {
+		n, e := strconv.ParseInt(f.Size, 10, 64)
+		if e != nil || n < 0 {
+			return FileItem{}, false
+		}
+		item.Size = &n
+	}
+	if u, e := url.Parse(f.WebViewLink); e == nil && u.Scheme == "https" && u.User == nil && (u.Hostname() == "drive.google.com" || u.Hostname() == "docs.google.com") && (u.Port() == "" || u.Port() == "443") {
+		item.WebURL = u.String()
+	}
+	return item, true
+}
+
+func fileError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errConnectionNotFound):
+		writeError(w, http.StatusNotFound, apierr.CodeFilesNotConnected, "files connection not found")
+	case errors.Is(err, errDriveNotFound):
+		writeError(w, http.StatusNotFound, apierr.CodeFilesItemNotFound, "file not found")
+	case errors.Is(err, errDriveTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, apierr.CodeFilesTooLarge, "file too large")
+	case errors.Is(err, errDriveRefused):
+		writeError(w, http.StatusBadGateway, apierr.CodeIntegrationProviderRefused, "file request refused")
+	default:
+		fail(w, r, err)
+	}
+}

@@ -1624,3 +1624,18 @@ Record what you saw and any Stripe screen or event that differed from this page.
   object id and the amount it asked for.
 - **No raw webhook bodies** are stored, only normalized fields and a hash.
 - No refunds, payouts, subscriptions or customer records.
+
+### Reading Google Drive files
+
+A member with a connected Google Drive account can list, search and preview files through
+`GET /api/workspaces/{workspace}/files/{integration}/items`, `GET …/items/search?q=…`,
+and `GET …/items/{id}/content`. These routes require a browser session and an integration
+allowed in a space the member can read; they use only that member's connection. A list
+accepts `folder` (default `root`) and `page`; search accepts a query of 1–200 characters
+and an optional `page`. Results include a continuation token in `next`.
+
+Previews are limited to 10 MiB. Google documents, spreadsheets and presentations are
+exported as plain text, CSV and PDF respectively. Only PNG, JPEG, GIF, WebP and PDF
+are served inline; all other content is an attachment. Every response containing file
+bytes has a sandbox content security policy and disables MIME sniffing. The routes do
+not write to Drive or copy files into a space.

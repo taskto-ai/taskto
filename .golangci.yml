@@ -293,6 +293,16 @@ linters:
         linters: [gosec]
         text: 'G703'
         source: 'if info, err := os\.Stat\(bin\); err == nil && info\.Mode\(\)\.IsRegular\(\) && info\.Mode\(\)&0o111 != 0 \{'
+      # Integration requests are restricted to adapter-owned hosts and the egress policy.
+      - path: '^internal/integrations/client\.go$'
+        linters: [gosec]
+        text: 'G704'
+        source: 'req, err := http\.NewRequestWithContext\(ctx, method, u\.String\(\), body\)|return c\.http\.Do\(req\)'
+      # Drive bytes are bounded, sandboxed, and active formats are attachments with nosniff.
+      - path: '^internal/integrations/files_http\.go$'
+        linters: [gosec]
+        text: 'G705'
+        source: '_, _ = w\.Write\(content\)'
       # A test dialling its own temporary socket.
       - path: '^internal/agentrt/supervisor_test\.go$'
         linters: [gosec]

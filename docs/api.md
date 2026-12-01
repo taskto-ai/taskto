@@ -390,6 +390,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_needs_public_url` | 409 | Connecting requires a configured HTTPS public URL. |
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
+| `files_not_connected` | 404 | The person has no active connection to the file integration. |
+| `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
+| `files_too_large` | 413 | The file exceeds the preview limit. |
 | `integration_connection_not_found` | 404 | The person has no connection to this integration in this workspace (also: it is disabled, or the person is no longer a member). |
 | `integration_connection_expired` | 409 | The provider no longer accepts the person's connection: they connect the account again. |
 | `integration_name_invalid` | 400 | An integration's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit. |
