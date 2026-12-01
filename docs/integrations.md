@@ -1718,7 +1718,15 @@ kept inactive until notice storage and authenticated payment reads are in place.
 [Checkout Pro preference API](https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro/preferences/create-preference/post)
 shows `external_reference`, expiration, and production and sandbox checkout URLs. It does not
 establish an idempotency guarantee for preference creation; an uncertain result must not be
-retried as if no preference was created.
+retried as if no preference was created. Consulted 2026-12-01, the reference shows the
+`POST /checkout/preferences` JSON item, return URLs, `binary_mode`, expiration, installment
+limit, reference, metadata, and the `id`, `init_point` and `sandbox_init_point` response.
+Its example uses the Argentine `www.mercadopago.com` and `sandbox.mercadopago.com` hosts.
+The inactive creation slice accepts only the exact production or sandbox host for its chosen
+country (currently BR and AR), validates the echoed reference, amount and checkout settings,
+and treats a malformed or refused response as an uncertain outcome. It sends no idempotency
+header and never retries a request that may have left the process. Other countries,
+notification URLs, reconciliation, polling and activation remain follow-up work.
 
 The [webhook documentation](https://www.mercadopago.com.br/developers/en/docs/your-integrations/notifications/webhooks)
 and its linked [Go SDK verifier](https://github.com/mercadopago/sdk-go/blob/main/pkg/webhook/webhook.go),
