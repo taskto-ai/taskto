@@ -67,4 +67,13 @@ func TestPublicFormInsertBindingFieldsAndHistory(t *testing.T) {
 	if _, err := w.e.db.Exec(`UPDATE app_row_history SET actor_publication = ? WHERE row_id = ?`, publication, id); err == nil {
 		t.Fatal("history was mutable")
 	}
+	if _, err := w.e.db.Exec(`UPDATE app_row_history SET actor_publication = NULL WHERE row_id = ?`, id); err == nil {
+		t.Fatal("publication attribution could be cleared directly")
+	}
+	if _, err := w.e.db.Exec(`DELETE FROM publications WHERE id = ?`, publication); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.e.db.QueryRow(`SELECT actor_publication FROM app_row_history WHERE row_id = ?`, id).Scan(&pub); err != nil || pub.Valid {
+		t.Fatalf("deleted publication attribution: %v %v", pub, err)
+	}
 }

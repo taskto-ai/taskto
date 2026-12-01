@@ -219,7 +219,7 @@ type SystemInsertWrite struct {
 
 func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsertWrite, decide func(def Definition) (map[string]any, []string, error)) (int64, error) {
 	if (w.Actor.Kind != SystemKindIntegration && w.Actor.Kind != SystemKindPublication) || w.Actor.ID < 1 {
-		return 0, invalidf("a system write needs its actor: an integration and its id")
+		return 0, invalidf("a system insert needs an integration or publication actor and its id")
 	}
 	if !systemActionPattern.MatchString(w.Action) {
 		return 0, invalidf("a system write needs the action that caused it, such as payment.succeeded")
