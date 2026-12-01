@@ -54,10 +54,32 @@ type Authorizer func(*http.Request) (conversations.Principal, error)
 
 func (s *Service) TurnRoutes(authorize Authorizer) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("POST /cli/turn", s.authorized(authorize, s.handleTurn))
+	mux.Handle("POST /cli/turn", s.authorized(authorize, s.holding(s.handleTurn)))
 	mux.Handle("POST /cli/stop", s.authorized(authorize, s.handleStop))
 	mux.Handle("POST /cli/wait", s.authorized(authorize, s.handleWait))
 	return mux
+}
+
+const holdWait = 20 * time.Second
+
+func (s *Service) SetGate(g *conversations.Gate) { s.gate = g }
+
+func (s *Service) holding(h principalHandler) principalHandler {
+	return func(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
+		holdCtx, stop := context.WithTimeout(r.Context(), holdWait)
+		release, err := s.gate.Use(holdCtx, p.Conversation)
+		stop()
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, apierr.CodeConversationBusy, "the conversation is changing who can use it: try again shortly")
+			return
+		}
+		defer release()
+		if !s.stillActive(r.Context(), p) {
+			writeError(w, http.StatusForbidden, apierr.CodeConversationSharedTools, conversations.ErrShared.Error())
+			return
+		}
+		h(w, r, p)
+	}
 }
 
 type principalHandler func(w http.ResponseWriter, r *http.Request, p conversations.Principal)

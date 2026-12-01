@@ -3,13 +3,16 @@ package conversations
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/providers"
 )
 
 const maxMembers = 50
@@ -39,6 +42,90 @@ func (s *Service) Readable(ctx context.Context, workspace, user, id int64) (titl
 		return "", "", false, err
 	}
 	return c.Title, c.Owner.Name, true, nil
+}
+
+func (s *Service) hasOtherPeople(ctx context.Context, id int64) (bool, error) {
+	var found bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, id).Scan(&found)
+	return found, err
+}
+
+func (s *Service) toolsHeld(ctx context.Context, id int64) (bool, error) {
+	var found bool
+	err := s.db.QueryRowContext(ctx, `SELECT tools_held = 1 OR EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = c.id AND role = ?)
+		FROM conversations c WHERE c.id = ?`, RoleParticipant, id).Scan(&found)
+	return found, err
+}
+
+func (s *Service) settleTools(ctx context.Context, rt Runtime, c Conversation) error {
+	var held bool
+	if err := s.db.QueryRowContext(ctx, `SELECT tools_held = 1 FROM conversations WHERE id = ?`, c.ID).Scan(&held); err != nil || !held {
+		return err
+	}
+	gateCtx, cancel := context.WithTimeout(ctx, s.admitLimit)
+	defer cancel()
+	release, err := s.gate.Change(gateCtx, c.ID)
+	if err != nil {
+		return nil
+	}
+	defer release()
+	busy, err := rt.Busy(ctx, c.agentID)
+	if err != nil || busy {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE conversations SET tools_held = 0
+		WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1 AND role = ?2)`, c.ID, RoleParticipant)
+	return err
+}
+
+func (s *Service) changeSharing(w http.ResponseWriter, r *http.Request, id int64) (func(), bool) {
+	ctx, cancel := context.WithTimeout(r.Context(), s.admitLimit)
+	defer cancel()
+	release, err := s.gate.Change(ctx, id)
+	if err != nil {
+		if r.Context().Err() == nil {
+			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
+		}
+		return nil, false
+	}
+	return release, true
+}
+
+func (s *Service) useSharing(w http.ResponseWriter, r *http.Request, id int64) (func(), bool) {
+	ctx, cancel := context.WithTimeout(r.Context(), s.admitLimit)
+	defer cancel()
+	release, err := s.gate.Use(ctx, id)
+	if err != nil {
+		if r.Context().Err() == nil {
+			unavailable(w)
+		}
+		return nil, false
+	}
+	return release, true
+}
+
+func isCLIProvider(provider string) bool {
+	return strings.HasPrefix(provider, providers.CLIProviderPrefix)
+}
+
+func (s *Service) refuseSharedCLI(w http.ResponseWriter, r *http.Request, id int64, provider string) bool {
+	if !isCLIProvider(provider) {
+		return false
+	}
+	held, err := s.toolsHeld(r.Context(), id)
+	if err != nil {
+		serverError(w, r, err)
+		return true
+	}
+	if held {
+		writeSharedCLI(w)
+	}
+	return held
+}
+
+func writeSharedCLI(w http.ResponseWriter) {
+	writeError(w, http.StatusConflict, apierr.CodeConversationSharedCLI,
+		"a conversation on a CLI model can't have participants: its turns use the owner's own login")
 }
 
 func stillReaches(ctx context.Context, tx *sql.Tx, c Conversation, actor int64) error {
@@ -215,6 +302,47 @@ func (s *Service) handleMembers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
+	defer cancel()
+	var before int64
+	for {
+		entries, more, err := s.exportPageOf(ctx, rt, c, before)
+		if err != nil {
+			return false, err
+		}
+		for _, raw := range entries {
+			var entry struct {
+				Kind string          `json:"kind"`
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &entry); err != nil {
+				return false, err
+			}
+			if entry.Kind == "taskto.input" {
+				var input inputData
+				if err := json.Unmarshal(entry.Data, &input); err != nil {
+					return false, err
+				}
+				if len(input.Attached) > 0 {
+					return true, nil
+				}
+			}
+		}
+		if !more {
+			return false, nil
+		}
+		if len(entries) == 0 {
+			return false, errors.New("an empty entry page has a continuation")
+		}
+		first, err := entryID(entries[0])
+		if err != nil || first < 1 || (before != 0 && first >= before) {
+			return false, errors.New("the agent runtime's entries did not move back")
+		}
+		before = first
+	}
+}
+
 func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.ownedInPath(w, r)
 	if !ok {
@@ -230,13 +358,88 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Role != RoleViewer {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "viewer"`)
+	if req.Role != RoleViewer && req.Role != RoleParticipant {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "viewer" or "participant"`)
 		return
 	}
 	if target == c.Owner.ID {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "the owner already has the conversation: share it with someone else")
 		return
+	}
+	releaseSharing, ok := s.changeSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer releaseSharing()
+	rt, ok := s.runtime(w, r)
+	if !ok {
+		return
+	}
+	if req.Role == RoleParticipant {
+		done, err := s.holdModel(r.Context(), c.ID)
+		if err != nil {
+			if r.Context().Err() == nil {
+				writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
+			}
+			return
+		}
+		defer done()
+		state, err := rt.Model(r.Context(), c.agentID)
+		if err != nil && !hasNoModel(err) {
+			conversationError(w, r, c, err)
+			return
+		}
+		if err == nil && isCLIProvider(state.Provider) {
+			writeSharedCLI(w)
+			return
+		}
+		held, err := s.toolsHeld(r.Context(), c.ID)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if !held {
+			busy, err := rt.Busy(r.Context(), c.agentID)
+			if err != nil {
+				conversationError(w, r, c, err)
+				return
+			}
+			if busy {
+				writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "wait for the current turn to finish before adding a participant")
+				return
+			}
+		}
+	}
+	others, err := s.hasOtherPeople(r.Context(), c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !others {
+		busy, err := rt.Busy(r.Context(), c.agentID)
+		if err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
+		if busy {
+			writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "wait for the current turn to finish before sharing")
+			return
+		}
+	}
+	attached, err := s.hasPrivateAttachments(r.Context(), rt, c)
+	if err != nil {
+		conversationError(w, r, c, err)
+		return
+	}
+	if attached {
+		writeError(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with attached private transcripts cannot be shared")
+		return
+	}
+	if !others {
+		if err := rt.ClearSkills(r.Context(), c.agentID); err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
 	}
 	user, _ := caller(r)
 	m, err := s.share(r.Context(), c, user, target, req.Role)
@@ -269,6 +472,11 @@ func (s *Service) handleUnshare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner can remove other people")
 		return
 	}
+	releaseSharing, ok := s.changeSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer releaseSharing()
 	switch err := s.unshare(r.Context(), c, user, target); {
 	case errors.Is(err, errNotFound):
 		writeError(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
