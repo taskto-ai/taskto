@@ -25,17 +25,15 @@ const item = (id: string, name: string, kind: string) => ({
   webURL: '',
 })
 
-test('keeps the connection button available after a failed connect request', async () => {
-  const calls = fakeFetch({
+test('points a disconnected member to Connections settings', async () => {
+  fakeFetch({
     ...sources,
     [`GET ${base}/files/7/items`]: { status: 404, body: { code: 'files_not_connected', error: 'not found' } },
-    [`POST ${base}/integrations/7/connect`]: { status: 503, body: { error: 'unavailable' } },
   })
   render(<FilesPage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect Google Drive' }))
-  await screen.findByRole('alert')
-  fireEvent.click(screen.getByRole('button', { name: 'Connect Google Drive' }))
-  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
+  expect((await screen.findByRole('link', { name: 'Connect Google Drive' })).getAttribute('href')).toBe(
+    '/w/1/settings/connections',
+  )
 })
 
 test('browses folders, pages and searches, and sends a reference with the same request ID on retry', async () => {

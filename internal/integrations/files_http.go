@@ -271,3 +271,46 @@ func fileError(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, err)
 	}
 }
+
+func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
+	w.Header().Set("Cache-Control", "no-store")
+	if _, bearer := auth.BearerToken(r); bearer {
+		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "use a browser session")
+		return
+	}
+	session, ok, err := accounts.SessionID(r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !ok {
+		fail(w, r, errNotFound)
+		return
+	}
+	id, ok := integrationID(w, r)
+	if !ok {
+		return
+	}
+	workspace, user := workspaceOf(r), actorOf(r)
+	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, 0, nil); err != nil {
+		fail(w, r, err)
+		return
+	}
+	state := "disconnected"
+	c, err := s.store.connectionOf(r.Context(), s.store.db, workspace, id, user)
+	if err == nil {
+		state = "connected"
+		token, err := s.store.storedOAuthToken(c, user)
+		if err != nil || (!token.Expiry.IsZero() && !token.Expiry.After(s.now().Add(tokenSkew)) && token.RefreshToken == "") {
+			state = "reconnect"
+		}
+	} else if !errors.Is(err, errConnectionNotFound) {
+		fail(w, r, err)
+		return
+	}
+	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, 0, nil); err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"state": state})
+}

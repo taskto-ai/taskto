@@ -83,6 +83,34 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		}
 	}
 	connect(owner, "owner-token")
+	statusPath := wsPath(ws, fmt.Sprintf("integrations/%d/connection", integration))
+	status := other.do(http.MethodGet, statusPath, nil)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"disconnected"`) {
+		t.Fatalf("other member saw a connection: %d %s", status.Code, status.Body.String())
+	}
+	for _, tc := range []struct {
+		name, expiry string
+		corrupt      bool
+	}{
+		{"unreadable credential", "", true},
+		{"invalid expiry", "invalid", false},
+		{"expired without refresh", time.Now().Add(-time.Hour).UTC().Format(timeFormat), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := e.store.db.Exec(`UPDATE integration_connection_tokens
+				SET sealed = CASE WHEN ? THEN X'0102' ELSE sealed END, expires_at = ?
+				WHERE connection_id = (SELECT id FROM integration_connections WHERE integration_id = ? AND user_id = ?)`,
+				tc.corrupt, tc.expiry, integration, owner.id); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { connect(owner, "owner-token") })
+			rec := owner.do(http.MethodGet, statusPath, nil)
+			expect(t, rec, http.StatusOK)
+			if got := decode[map[string]string](t, rec)["state"]; got != "reconnect" {
+				t.Fatalf("connection state = %q", got)
+			}
+		})
+	}
 	ctx := context.Background()
 	sources, err := e.svc.FileSources(ctx, ws, owner.id)
 	if err != nil || len(sources) != 1 {

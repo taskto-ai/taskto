@@ -1729,7 +1729,8 @@
       "notifications": "Notificações",
       "integrationApprovals": "Aprovações de integrações",
       "integrationEvents": "Eventos das integrações",
-      "voice": "Voz"
+      "voice": "Voz",
+      "connections": "Conexões"
     },
     "general": {
       "language": "Idioma padrão",
@@ -3027,6 +3028,14 @@
       "apiOption": "API hospedada",
       "hostedNote": "As respostas são enviadas ao provedor configurado.",
       "voice": "Voz"
+    },
+    "connections": {
+      "title": "Conexões",
+      "intro": "Conecte sua conta do Google Drive para navegar pelos arquivos neste espaço de trabalho.",
+      "connected": "Conectado",
+      "reconnect": "Conexão expirada",
+      "disconnected": "Não conectado",
+      "reconnectAction": "Reconectar Google Drive"
     }
   },
   "pwa": {

@@ -199,6 +199,7 @@ export const SETTINGS_HEADINGS = {
   integrations: 'Integrations',
   'integration-approvals': 'Integration approvals',
   'integration-events': 'Integration events',
+  connections: 'Connections',
   'cli-accounts': 'CLI accounts',
   skills: 'Skills',
   search: 'Search',
