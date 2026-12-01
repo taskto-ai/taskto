@@ -1670,3 +1670,11 @@ still appear in your conversation list.
 
 Before rolling back to a version without the Files pane, remove Files tabs from
 saved desk layouts. Those versions reject saved layouts containing the Files route.
+
+### Inbound email body normalization
+
+The email parser keeps the first eligible plain-text part. If the message has no
+plain-text part, it uses the first eligible HTML part as text and strips scripts
+and styles. Related MIME parts contribute body text only from their root.
+Additional inline text parts are discarded. Attachments are counted and their
+contents are discarded.
