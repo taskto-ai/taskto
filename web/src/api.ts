@@ -398,6 +398,8 @@ export type DraftEffect = {
   description?: string
   url_field?: string
   id_field?: string
+  prompt?: string
+  result_field?: string
 }
 
 export type EffectTarget = {
@@ -569,7 +571,13 @@ export type AppRecord = {
   deleted_by: RecordAuthor | null
 }
 
-export type EffectKind = 'create_card' | 'update_card' | 'create_document' | 'open_route' | 'create_payment_link'
+export type EffectKind =
+  | 'create_card'
+  | 'update_card'
+  | 'create_document'
+  | 'open_route'
+  | 'create_payment_link'
+  | 'run_agent'
 export type EffectStatus = 'pending' | 'running' | 'done' | 'failed' | 'simulated'
 export type AppEffect = {
   id: number

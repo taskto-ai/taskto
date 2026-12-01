@@ -1,0 +1,239 @@
+package apps
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/providers"
+)
+
+const (
+	maxAgentTurnsPerDay   = 50
+	maxAgentTurnsInFlight = 3
+	agentDay              = 24 * time.Hour
+	agentInFlightFor      = 10 * time.Minute
+	agentWait             = time.Minute
+	maxAgentTitleName     = 150
+)
+
+const (
+	turnStarting = "starting"
+	turnStarted  = "started"
+)
+
+var (
+	ErrAgentUnavailable  = errors.New("the agent runtime is not available")
+	ErrAgentModelUnknown = errors.New("the model isn't available to the person")
+	ErrAgentNotMember    = errors.New("the person is not an active member of the workspace")
+
+	errLeaseLost = errors.New("the entry's lease was taken by another run")
+)
+
+type AgentTurn struct {
+	Workspace, User, SpaceID, AppID, EffectID int64
+	OriginKey, Title, Provider, ModelID       string
+	Prompt                                    string
+}
+
+type AgentTurnStarted struct {
+	Conversation, Submission int64
+}
+
+type AgentTurns interface {
+	StartAppTurn(ctx context.Context, t AgentTurn) (AgentTurnStarted, error)
+}
+
+func (s *Service) SetAgentTurns(t AgentTurns) {
+	if t == nil {
+		s.agentTurns.Store(nil)
+		return
+	}
+	s.agentTurns.Store(&t)
+}
+
+func agentOrigin(effectID int64) string { return cardOrigin(effectID) }
+
+type agentAdmission struct {
+	workspace, space int64
+	name             string
+	provider, model  string
+	conversation     int64
+	submission       int64
+	started          bool
+}
+
+func (a agentAdmission) result() map[string]any {
+	return map[string]any{"workspace_id": a.workspace, "space_id": a.space, "conversation_id": a.conversation}
+}
+
+func agentLimitError(wait time.Duration) error {
+	return &effectError{code: apierr.CodeAppAgentDailyLimit, wait: wait, params: apierr.Params{"per_day": maxAgentTurnsPerDay, "at_once": maxAgentTurnsInFlight}}
+}
+
+func agentUnavailable() error {
+	return &effectError{code: apierr.CodeAppAgentUnavailable, wait: agentWait}
+}
+
+func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, error) {
+	if strings.TrimSpace(e.payload.Prompt) == "" {
+		return nil, refuse(apierr.CodeAppEffectInvalid)
+	}
+	turns := s.agentTurns.Load()
+	if turns == nil {
+		return nil, agentUnavailable()
+	}
+	adm, err := s.admitAgentTurn(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	if adm.started {
+		return adm.result(), nil
+	}
+	started, err := (*turns).StartAppTurn(ctx, AgentTurn{
+		Workspace: adm.workspace, User: e.userID, SpaceID: adm.space, AppID: e.appID, EffectID: e.id,
+		OriginKey: agentOrigin(e.id), Title: agentTitle(adm.name, e.recordID), Provider: adm.provider, ModelID: adm.model,
+		Prompt: e.payload.Prompt,
+	})
+	if err != nil {
+		return nil, agentStartError(err)
+	}
+	adm.conversation, adm.submission = started.Conversation, started.Submission
+	if err := s.write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			UPDATE app_agent_turns SET state = ?, conversation_id = ?, submission_id = ?
+			WHERE effect_id = ? AND state = ?`, turnStarted, adm.conversation, adm.submission, e.id, turnStarting)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return adm.result(), nil
+}
+
+func agentStartError(err error) error {
+	switch {
+	case errors.Is(err, access.ErrDisabled):
+		return err
+	case errors.Is(err, ErrAgentUnavailable):
+		return agentUnavailable()
+	case errors.Is(err, ErrAgentModelUnknown):
+		return refuse(apierr.CodeAppAgentNoConsent)
+	case errors.Is(err, ErrAgentNotMember):
+		return refuse(apierr.CodeAppEffectAppAccess)
+	}
+	return err
+}
+
+func agentTitle(app string, record int64) string {
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, app)
+	return fmt.Sprintf("%s · #%d", truncate(strings.Join(strings.Fields(name), " "), maxAgentTitleName), record)
+}
+
+func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmission, error) {
+	var adm agentAdmission
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		var held bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_effects WHERE id = ? AND state = 'running' AND lease = ?)`,
+			e.id, e.lease).Scan(&held); err != nil {
+			return err
+		}
+		if !held {
+			return errLeaseLost
+		}
+		if err := tx.QueryRowContext(ctx, `
+			SELECT sp.workspace_id, a.space_id, a.name FROM apps a JOIN spaces sp ON sp.id = a.space_id WHERE a.id = ?`, e.appID).
+			Scan(&adm.workspace, &adm.space, &adm.name); errors.Is(err, sql.ErrNoRows) {
+			return refuse(apierr.CodeAppEffectAppAccess)
+		} else if err != nil {
+			return err
+		}
+		prior, found, err := readAgentTurn(ctx, tx, e.id)
+		if err != nil {
+			return err
+		}
+		if found && prior.state != turnStarting {
+			adm.started, adm.conversation, adm.submission = true, prior.conversation, prior.submission
+			return nil
+		}
+		if err := s.authorizeAppOn(ctx, tx, s.access, e, 0); err != nil {
+			return err
+		}
+		consent, err := readAgentConsent(ctx, tx, e.appID, e.userID)
+		if err != nil {
+			return err
+		}
+		if !consent.Granted || strings.HasPrefix(consent.Provider, providers.CLIProviderPrefix) ||
+			!providers.Usable(consent.Provider, e.userID, adm.workspace) ||
+			found && (prior.provider != consent.Provider || prior.model != consent.ModelID) {
+			return refuse(apierr.CodeAppAgentNoConsent)
+		}
+		adm.provider, adm.model = consent.Provider, consent.ModelID
+		if found {
+			return nil
+		}
+		if err := s.checkAgentLimits(ctx, tx, e); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO app_agent_turns (effect_id, app_id, record_id, user_id, provider, model_id, state, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.id, e.appID, e.recordID, e.userID, adm.provider, adm.model, turnStarting, s.stamp(s.clock()))
+		return err
+	})
+	return adm, err
+}
+
+type agentTurnRow struct {
+	state, provider, model string
+	conversation           int64
+	submission             int64
+}
+
+func readAgentTurn(ctx context.Context, q queryer, effectID int64) (agentTurnRow, bool, error) {
+	var t agentTurnRow
+	var conversation, submission sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT state, provider, model_id, conversation_id, submission_id FROM app_agent_turns WHERE effect_id = ?`,
+		effectID).Scan(&t.state, &t.provider, &t.model, &conversation, &submission)
+	if errors.Is(err, sql.ErrNoRows) {
+		return agentTurnRow{}, false, nil
+	}
+	t.conversation, t.submission = conversation.Int64, submission.Int64
+	return t, err == nil, err
+}
+
+func (s *Service) checkAgentLimits(ctx context.Context, tx *sql.Tx, e effectRow) error {
+	t := s.clock()
+	var today int
+	var oldest sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT count(*), min(created_at) FROM app_agent_turns WHERE user_id = ? AND created_at > ?`,
+		e.userID, s.stamp(t.Add(-agentDay))).Scan(&today, &oldest); err != nil {
+		return err
+	}
+	if today >= maxAgentTurnsPerDay {
+		wait := agentWait
+		if at, err := time.Parse(timeFormat, oldest.String); err == nil {
+			wait = max(at.Add(agentDay).Sub(t), time.Second)
+		}
+		return agentLimitError(wait)
+	}
+	var running int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM app_agent_turns WHERE user_id = ? AND state IN (?, ?) AND created_at > ?`,
+		e.userID, turnStarting, turnStarted, s.stamp(t.Add(-agentInFlightFor))).Scan(&running); err != nil {
+		return err
+	}
+	if running >= maxAgentTurnsInFlight {
+		return agentLimitError(agentWait)
+	}
+	return nil
+}

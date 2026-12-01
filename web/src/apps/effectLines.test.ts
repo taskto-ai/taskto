@@ -43,3 +43,16 @@ test('a payment link is said with its slot, amount, currency and where the link 
     'Asks the “payments” integration for a link to pay total in EUR, and puts the link in pay_url and its id in payment_id.',
   ])
 })
+
+test('an agent turn is said as sending the record to the agent for the person who acted, never as opening a document', () => {
+  const draft: AppDraft = {
+    definition_version: 5,
+    requires: ['effect.run_agent'],
+    actions: {
+      add: { kind: 'insert', effects: [{ kind: 'run_agent', prompt: 'Summarize {{text}}', result_field: 'summary' }] },
+    },
+  }
+  expect(effectLines({ effect_targets: [] }, draft, f)).toEqual([
+    'Sends this record’s fields to the agent as the person who acted, only if they allowed it, and starts a conversation they own.',
+  ])
+})

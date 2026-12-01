@@ -371,6 +371,8 @@ export type AppsEffect = {
   description?: string
   url_field?: string
   id_field?: string
+  prompt?: string
+  result_field?: string
 }
 
 export type AppsEffectDetail = {

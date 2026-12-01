@@ -19,9 +19,10 @@ const (
 	EffectCreateDocument    = "create_document"
 	EffectOpenRoute         = "open_route"
 	EffectCreatePaymentLink = "create_payment_link"
+	EffectRunAgent          = "run_agent"
 )
 
-var EffectKinds = []string{EffectCreateCard, EffectUpdateCard, EffectCreateDocument, EffectOpenRoute, EffectCreatePaymentLink}
+var EffectKinds = []string{EffectCreateCard, EffectUpdateCard, EffectCreateDocument, EffectOpenRoute, EffectCreatePaymentLink, EffectRunAgent}
 
 const (
 	RouteBoard    = "board"
@@ -42,6 +43,9 @@ const (
 	maxTemplateBody     = 4000
 	maxTemplatePath     = 300
 	maxTemplateContent  = 8000
+	maxTemplatePrompt   = 4000
+	maxPromptBytes      = 16 << 10
+	minResultLength     = 200
 	maxEffectDocs       = 5
 	maxTitleChars       = 200
 	maxBodyBytes        = 30 << 10
@@ -70,6 +74,8 @@ type Effect struct {
 	Description   string   `json:"description,omitempty"`
 	URLField      string   `json:"url_field,omitempty"`
 	IDField       string   `json:"id_field,omitempty"`
+	Prompt        string   `json:"prompt,omitempty"`
+	ResultField   string   `json:"result_field,omitempty"`
 }
 
 func (e *Effect) UnmarshalJSON(b []byte) error {
@@ -113,6 +119,8 @@ func (e Effect) given() []string {
 	add(e.Description != "", "description")
 	add(e.URLField != "", "url_field")
 	add(e.IDField != "", "id_field")
+	add(e.Prompt != "", "prompt")
+	add(e.ResultField != "", "result_field")
 	return out
 }
 
@@ -173,6 +181,7 @@ var effectSpecs = map[string]effectSpec{
 		allowed:  []string{"when", "integration", "amount_field", "currency", "currency_field", "description", "url_field", "id_field"},
 		required: []string{"integration", "amount_field", "url_field", "id_field"},
 	},
+	EffectRunAgent: {allowed: []string{"when", "prompt", "result_field"}, required: []string{"prompt", "result_field"}},
 }
 
 var routeFields = map[string][]string{
@@ -235,6 +244,15 @@ func (d Definition) checkEffects(c Collection) ([]string, error) {
 			return nil, invalidf("actions: %q: at most %d effects", name, maxEffectsPerAction)
 		}
 		total += len(a.Effects)
+		agents := 0
+		for _, e := range a.Effects {
+			if e.Kind == EffectRunAgent {
+				agents++
+			}
+		}
+		if agents > 1 {
+			return nil, invalidf("actions: %q: at most one run_agent effect", name)
+		}
 		for i, e := range a.Effects {
 			if err := e.check(c, creators); err != nil {
 				return nil, invalidf("actions: %q: effect %d: %v", name, i, err)
@@ -319,6 +337,8 @@ func (e Effect) check(c Collection, creators map[string]bool) error {
 		}
 	case EffectCreatePaymentLink:
 		return e.checkPaymentLink(c)
+	case EffectRunAgent:
+		return e.checkRunAgent(c)
 	case EffectOpenRoute:
 		if e.Route == RouteCard && !creators[e.Card] {
 			return fmt.Errorf("card names %q, which is not a create_card effect of this app (name one with \"name\")", e.Card)
@@ -328,6 +348,19 @@ func (e Effect) check(c Collection, creators map[string]bool) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func (e Effect) checkRunAgent(c Collection) error {
+	if strings.TrimSpace(e.Prompt) == "" {
+		return fmt.Errorf("prompt is empty")
+	}
+	if err := checkTemplate("prompt", e.Prompt, c, maxTemplatePrompt); err != nil {
+		return err
+	}
+	if f, ok := c.field(e.ResultField); !ok || f.Type != TypeString || f.MaxLength < minResultLength {
+		return fmt.Errorf("result_field names a string field with max_length of at least %d", minResultLength)
 	}
 	return nil
 }
@@ -527,6 +560,8 @@ type payload struct {
 	Description   string            `json:"description,omitempty"`
 	URLField      string            `json:"url_field,omitempty"`
 	IDField       string            `json:"id_field,omitempty"`
+	Prompt        string            `json:"prompt,omitempty"`
+	ResultField   string            `json:"result_field,omitempty"`
 	Describes     []string          `json:"describes,omitempty"`
 	DescribesID   bool              `json:"describes_id,omitempty"`
 	Uses          map[string]string `json:"uses,omitempty"`
@@ -544,6 +579,8 @@ func (e Effect) templatesOf() []string {
 		}
 	case EffectCreatePaymentLink:
 		return []string{e.Description}
+	case EffectRunAgent:
+		return []string{e.Prompt}
 	}
 	return nil
 }
@@ -617,6 +654,9 @@ func (e Effect) payload(c Collection, data map[string]any, id int64) payload {
 		p.Description = render(e.Description, c, data, id, modeLine)
 		p.Describes, p.DescribesID = e.describes()
 		p.Amount, p.Currency = e.moneyOf(c, data)
+	case EffectRunAgent:
+		p.Prompt = truncateBytes(render(e.Prompt, c, data, id, modeText), maxPromptBytes)
+		p.ResultField = e.ResultField
 	}
 	return p
 }

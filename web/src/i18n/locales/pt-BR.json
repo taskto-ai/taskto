@@ -123,7 +123,8 @@
         "update_card": "Mover um cartão",
         "create_document": "Criar um documento",
         "open_route": "Abrir um lugar",
-        "create_payment_link": "Criar um link de pagamento"
+        "create_payment_link": "Criar um link de pagamento",
+        "run_agent": "Iniciar um turno do agente"
       },
       "status": {
         "pending": "Aguardando",
@@ -371,6 +372,7 @@
           "createDocument": "Cria um documento em {path} no espaço {space}",
           "createPaymentLink": "Pede à integração “{slot}” um link para pagar {amount} em {currency} e põe o link em {url} e o seu id em {id}",
           "createPaymentLinkField": "Pede à integração “{slot}” um link para pagar {amount} na moeda de {currencyField} e põe o link em {url} e o seu id em {id}",
+          "runAgent": "Envia os campos deste registro ao agente, como a pessoa que agiu, só se ela permitiu, e inicia uma conversa que é dela",
           "openBoard": "Oferece um link para {board}",
           "openCard": "Oferece um link para o cartão que este registro criou",
           "openDocument": "Oferece um link para o documento {path} no espaço {space}"
@@ -1474,6 +1476,9 @@
     "app_effect_app_offline": "O app está offline ou o seu espaço está arquivado.",
     "app_effect_record_gone": "O registro de onde isto veio foi excluído. Restaure-o e tente de novo.",
     "app_effect_gave_up": "Continuou falhando por um motivo que pode passar: tente de novo.",
+    "app_agent_no_consent": "Nada foi enviado a um modelo: você não permitiu os turnos do agente deste app, ou o modelo escolhido não está disponível para você agora. Permita de novo e tente outra vez.",
+    "app_agent_daily_limit": "Os turnos do agente são limitados a {per_day} por dia e {at_once} ao mesmo tempo. Este espera a sua vez.",
+    "app_agent_unavailable": "O agente não está disponível agora. Isto vai rodar quando ele voltar.",
     "app_agent_model_cli": "Escolha um modelo de uma conta de provedor: um login de CLI não roda turnos sem alguém para responder aos seus pedidos.",
     "app_effect_space_changed": "O app foi movido para outro espaço depois que este pagamento foi iniciado, então ele nunca foi aprovado lá. Inicie o pagamento de novo.",
     "integration_unavailable": "A integração de pagamentos deste app não pode ser usada agora: um administrador pode tê-la revogado, desativado ou retirado este espaço. Fale com um administrador e tente de novo.",

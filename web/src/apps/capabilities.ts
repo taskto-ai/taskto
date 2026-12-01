@@ -1,4 +1,4 @@
-export const DEFINITION_VERSION = 4
+export const DEFINITION_VERSION = 5
 
 export const EFFECT_KINDS = [
   'create_card',
@@ -6,6 +6,7 @@ export const EFFECT_KINDS = [
   'create_document',
   'open_route',
   'create_payment_link',
+  'run_agent',
 ] as const
 
 export const COMPONENTS = [
