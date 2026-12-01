@@ -10,27 +10,33 @@ import { Switch } from '../ui/Switch'
 
 export const QUESTIONS_POLL_MS = 10_000
 
-export function CliQuestions({
-  url,
-  cli,
-  trigger,
-  running,
-}: {
-  url: string
-  cli: CliName
-  trigger: string
-  running: boolean
-}) {
-  const t = useT()
-  const questions = useLoad(() => api<{ requests: CliQuestion[] }>(`${url}/cli-permissions`), [url])
+export function useCliQuestions(url: string, trigger: string, running: boolean, enabled: boolean) {
+  const questions = useLoad(
+    () => (enabled ? api<{ requests: CliQuestion[] }>(`${url}/cli-permissions`) : Promise.resolve({ requests: [] })),
+    [url, enabled],
+  )
   const reload = questions.reload
   const triggered = useChanged(trigger)
   if (triggered) reload()
   useEffect(() => {
-    if (!running) return
+    if (!running || !enabled) return
     const timer = window.setInterval(reload, QUESTIONS_POLL_MS)
     return () => window.clearInterval(timer)
-  }, [running, reload])
+  }, [running, enabled, reload])
+  return questions
+}
+
+export function CliQuestions({
+  url,
+  cli,
+  questions,
+}: {
+  url: string
+  cli: CliName
+  questions: ReturnType<typeof useCliQuestions>
+}) {
+  const t = useT()
+  const reload = questions.reload
   const [busy, setBusy] = useState<{ id: string; allow: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const answer = async (q: CliQuestion, allow: boolean) => {

@@ -290,3 +290,7 @@ because they don't conflict with it:
 ### Voice messages
 
 In a conversation, **Voice message** opens a panel for recording one message. Recording stops after speech and a short silence, or at the recording limit; you can also stop it yourself. Review the transcription and tap **Send message** to send it, or **Discard** to throw it away. You can also tap **Speak confirmation or add more** and say only “send” or “enviar” during the short follow-up recording to send. Other words are appended to the draft for review. If a send response fails, retry uses the original text and request ID. You can also discard that draft before recording a new message. Closing the panel cancels an unfinished recording or transcription. The panel shows where the workspace's dictation engine processes audio. Replies and permission requests remain in the conversation; this panel does not listen automatically or play replies automatically.
+
+In voice mode, a pending CLI permission stops recording and disables spoken confirmation.
+Answer the question with its Allow or Deny button before recording again. See the manual
+voice permission smoke test in [speech.md](speech.md).

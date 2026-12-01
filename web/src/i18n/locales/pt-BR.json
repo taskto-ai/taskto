@@ -3673,6 +3673,7 @@
       "listening": "Ouvindo…",
       "sending": "Enviando…",
       "confirmByVoice": "Falar confirmação ou acrescentar mais",
+      "permissionPending": "Responda à solicitação de permissão usando os botões. A entrada de voz está pausada.",
       "confirmHint": "Diga apenas “send” ou “enviar” para enviar. Outras falas são adicionadas ao rascunho.",
       "retrySend": "Tentar enviar novamente",
       "retryHint": "Uma nova tentativa envia o mesmo rascunho sem duplicar uma mensagem que já foi enviada.",

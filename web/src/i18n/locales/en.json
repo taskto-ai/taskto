@@ -3646,6 +3646,7 @@
       "listening": "Listening…",
       "sending": "Sending…",
       "confirmByVoice": "Speak confirmation or add more",
+      "permissionPending": "Answer the permission question using its buttons. Voice input is paused.",
       "confirmHint": "Say only “send” or “enviar” to submit. Other speech is added to the draft.",
       "retrySend": "Retry send",
       "retryHint": "Retry sends the same draft without duplicating a message that already went through.",
