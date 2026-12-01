@@ -2,15 +2,14 @@ package nodes
 
 import (
 	"errors"
-	"os"
 	"testing"
 	"time"
 )
 
 type testNodeChild struct{ killed, waited bool }
 
-func (c *testNodeChild) Kill() error                     { c.killed = true; return nil }
-func (c *testNodeChild) Wait() (*os.ProcessState, error) { c.waited = true; return nil, nil }
+func (c *testNodeChild) Kill() error { c.killed = true; return nil }
+func (c *testNodeChild) Wait() error { c.waited = true; return nil }
 
 func TestStartGateWhenReady(t *testing.T) {
 	for _, tc := range []struct {
@@ -63,5 +62,31 @@ func TestStartGateWhenReady(t *testing.T) {
 				t.Fatalf("cleanup: %+v", child)
 			}
 		})
+	}
+}
+
+func TestStartGateWhenReadyCleansUpOnPanic(t *testing.T) {
+	reader, writer, err := newReadinessPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if err := signalNodeReady(writer, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	child := &testNodeChild{}
+	const panicValue = "gate startup panic"
+	func() {
+		defer func() {
+			if got := recover(); got != panicValue {
+				t.Fatalf("recovered %v, want %v", got, panicValue)
+			}
+		}()
+		_ = startGateWhenReady(child, reader, time.Now().Add(time.Second), func() error {
+			panic(panicValue)
+		})
+	}()
+	if !child.killed || !child.waited {
+		t.Fatalf("child left running after panic: %+v", child)
 	}
 }
