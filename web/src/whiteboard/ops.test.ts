@@ -63,6 +63,21 @@ describe('the live events', () => {
   test('parses an ops event with its batch', () => {
     expect(parseOpsEvent({ seq: 3, ops: [shape('a1')] })).toEqual({ seq: 3, ops: [shape('a1')] })
     expect(parseOpsEvent({ seq: 3, ops: [] })).toEqual({ seq: 3, ops: [] })
+    expect(
+      parseOpsEvent({
+        seq: 3,
+        ops: [
+          { op: 'add', shape: sticky('a1', { text: 'Ship it' }) },
+          { op: 'add', shape: sticky('p1', { points: [[0, 0], [1, 2]] }) },
+        ],
+      }),
+    ).toEqual({
+      seq: 3,
+      ops: [
+        { op: 'add', shape: sticky('a1', { text: 'Ship it' }) },
+        { op: 'add', shape: sticky('p1', { points: [[0, 0], [1, 2]] }) },
+      ],
+    })
   })
 
   test('refuses an ops event that is not what the server sends', () => {
@@ -75,6 +90,9 @@ describe('the live events', () => {
     expect(parseOpsEvent({ seq: 3, ops: [{ op: 'update', id: 'a1', set: { id: 'b2' } }] })).toBeNull()
     expect(parseOpsEvent({ seq: 3, ops: [{ op: 'update', id: 'a1', set: { x: null } }] })).toBeNull()
     expect(parseOpsEvent({ seq: 3, ops: [{ op: 'add', shape: sticky('a1'), id: 'a1' }] })).toBeNull()
+    expect(parseOpsEvent({ seq: 3, ops: [{ op: 'add', shape: { text: 42, ...sticky('a1') } }] })).toBeNull()
+    expect(parseOpsEvent({ seq: 3, ops: [{ op: 'add', shape: { points: 'bad', ...sticky('a1') } }] })).toBeNull()
+    expect(parseOpsEvent({ seq: 3, ops: [{ op: 'add', shape: { points: [[0, 0, 0]], ...sticky('a1') } }] })).toBeNull()
   })
 
   test('parses a replaced event with the count of dropped batches', () => {

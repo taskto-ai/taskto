@@ -12,16 +12,20 @@ const isNumber = (v: Record<string, unknown>, key: string) => typeof v[key] === 
 
 function isShape(v: unknown): v is WhiteboardShape {
   if (!isRecord(v)) return false
-  return (
-    typeof v.id === 'string' &&
-    typeof v.type === 'string' &&
-    isNumber(v, 'x') &&
-    isNumber(v, 'y') &&
-    isNumber(v, 'w') &&
-    isNumber(v, 'h') &&
-    isNumber(v, 'rotation') &&
-    typeof v.color === 'string'
+  if (
+    typeof v.id !== 'string' ||
+    typeof v.type !== 'string' ||
+    typeof v.color !== 'string' ||
+    !isNumber(v, 'x') ||
+    !isNumber(v, 'y') ||
+    !isNumber(v, 'w') ||
+    !isNumber(v, 'h') ||
+    !isNumber(v, 'rotation')
   )
+    return false
+  if (v.text !== undefined && !isSettable('text', v.text)) return false
+  if (v.points !== undefined && !isSettable('points', v.points)) return false
+  return true
 }
 
 function isOp(v: unknown): v is WhiteboardOp {
