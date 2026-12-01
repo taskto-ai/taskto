@@ -541,6 +541,8 @@ func (s *Service) perform(ctx context.Context, e effectRow) (map[string]any, err
 		return s.openRoute(ctx, e)
 	case EffectCreatePaymentLink:
 		return s.createPaymentLink(ctx, e)
+	case EffectRunAgent:
+		return s.runAgent(ctx, e)
 	}
 	return nil, refuse(apierr.CodeAppEffectInvalid)
 }

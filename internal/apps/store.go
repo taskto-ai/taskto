@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -150,6 +151,7 @@ const (
 )
 
 type Service struct {
+	gallery          GallerySource
 	db               *sql.DB
 	access           *access.Checker
 	platform         Platform
@@ -165,6 +167,7 @@ type Service struct {
 	deletedRetention time.Duration
 	budget           *tokenBudget
 	sched            *schedule.Service
+	agentTurns       atomic.Pointer[AgentTurns]
 }
 
 type outboxHooks struct {
@@ -1118,6 +1121,9 @@ func shownBy(live, from Definition) Definition {
 	}
 	for name, sum := range from.Summaries {
 		keep := sum.Field == "" || same(sum.Field)
+		if sum.DayOf != "" {
+			keep = keep && same(sum.DayOf)
+		}
 		if sum.MonthOf != "" {
 			keep = keep && same(sum.MonthOf)
 		}

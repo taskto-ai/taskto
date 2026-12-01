@@ -89,6 +89,9 @@ export function effectLines(
           : t('apps.builder.can.effect.createPaymentLink', { ...slot, currency: e.currency ?? '' })
         break
       }
+      case 'run_agent':
+        line = t('apps.builder.can.effect.runAgent')
+        break
       default:
         if (e.route === 'board') line = t('apps.builder.can.effect.openBoard', { board: boardOf(e, targets) })
         else if (e.route === 'card') line = t('apps.builder.can.effect.openCard')

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import JSZip from 'jszip'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPECTED_USER_HEADER } from '../../api'
+import { setPreferences } from '../../i18n'
 import { beginSession, endSession, resetSession } from '../../session'
 import { fakeFetch } from '../../test/fakes'
 import { Content } from '../Content'
@@ -591,4 +592,95 @@ test('the download is asked for on behalf of the signed-in account, so another a
   render(<FilePreview src={RAW} name="contract.docx" size={1} />)
   await waitFor(() => expect(net.requested).toEqual([RAW]))
   expect(net.headers[0][EXPECTED_USER_HEADER.toLowerCase()]).toBe('7')
+})
+
+const SS_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+const SS_OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const SS_PKG = 'http://schemas.openxmlformats.org/package/2006/relationships'
+const XLSX = '/api/workspaces/1/spaces/3/docs/budget.xlsx?raw=true'
+
+async function workbookBytes(sheets: { name: string; rows: string }[]): Promise<ArrayBuffer> {
+  const zip = new JSZip()
+  const sheetTags = sheets
+    .map((sheet, i) => `<sheet name="${sheet.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+    .join('')
+  zip.file(
+    'xl/workbook.xml',
+    `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${SS_MAIN}" xmlns:r="${SS_OFFICE}"><sheets>${sheetTags}</sheets></workbook>`,
+  )
+  const relTags = sheets
+    .map(
+      (_sheet, i) =>
+        `<Relationship Id="rId${i + 1}" Type="${SS_OFFICE}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
+    )
+    .join('')
+  zip.file(
+    'xl/_rels/workbook.xml.rels',
+    `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${SS_PKG}">${relTags}</Relationships>`,
+  )
+  zip.file(
+    'xl/styles.xml',
+    `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${SS_MAIN}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="4"/></cellXfs></styleSheet>`,
+  )
+  for (const [i, sheet] of sheets.entries()) {
+    zip.file(
+      `xl/worksheets/sheet${i + 1}.xml`,
+      `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="${SS_MAIN}"><sheetData>${sheet.rows}</sheetData></worksheet>`,
+    )
+  }
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
+function sheetFrame(): HTMLIFrameElement {
+  return screen.getByTitle(/budget\.xlsx/) as HTMLIFrameElement
+}
+
+test('a spreadsheet is drawn with a tab per sheet, and switching tabs redraws the other sheet', async () => {
+  const bytes = await workbookBytes([
+    { name: 'Sales', rows: '<row r="1"><c r="A1" s="1"><v>1234.5</v></c></row>' },
+    { name: 'Costs', rows: '<row r="1"><c r="A1"><v>42</v></c></row>' },
+  ])
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(bytes)),
+  )
+  render(<FilePreview src={XLSX} name="budget.xlsx" size={bytes.byteLength} />)
+  await waitFor(() => expect(sheetFrame().contentDocument?.body.textContent).toContain('1,234.50'))
+  expect(sheetFrame().contentDocument?.body.textContent).toContain('Values as last saved in Excel.')
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Costs' })))
+  await waitFor(() => expect(sheetFrame().contentDocument?.body.textContent).toContain('42'))
+  expect(rendered).not.toHaveBeenCalled()
+})
+
+test('a workbook past the sheet cap keeps its preview and says that sheets are left out', async () => {
+  const bytes = await workbookBytes(
+    Array.from({ length: 51 }, (_, i) => ({ name: `S${i + 1}`, rows: '<row r="1"><c r="A1"><v>1</v></c></row>' })),
+  )
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(bytes)),
+  )
+  render(<FilePreview src={XLSX} name="budget.xlsx" size={bytes.byteLength} />)
+  expect(await screen.findByText('Showing the first 50 sheets; the rest is in the download.')).toBeTruthy()
+  expect(screen.getByRole('tablist', { name: 'Sheets' }).querySelectorAll('.ui-tab')).toHaveLength(50)
+  await waitFor(() =>
+    expect(sheetFrame().contentDocument?.body.textContent).toContain('Values as last saved in Excel.'),
+  )
+})
+
+test('changing the language redraws the sheet in that language’s formats', async () => {
+  const bytes = await workbookBytes([{ name: 'Sales', rows: '<row r="1"><c r="A1" s="1"><v>1234.5</v></c></row>' }])
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(bytes)),
+  )
+  render(<FilePreview src={XLSX} name="budget.xlsx" size={bytes.byteLength} />)
+  await waitFor(() => expect(sheetFrame().contentDocument?.body.textContent).toContain('1,234.50'))
+  await act(async () => {
+    await setPreferences({ user: 'pt-BR' })
+  })
+  await waitFor(() => expect(sheetFrame().contentDocument?.body.textContent).toContain('1.234,50'))
+  await act(async () => {
+    await setPreferences({ user: null })
+  })
 })

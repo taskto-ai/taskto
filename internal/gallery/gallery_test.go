@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/egress"
 )
@@ -298,6 +299,23 @@ func TestAValidCatalogIsStoredWithItsAppsAndNothingElse(t *testing.T) {
 	if err := f.db.QueryRow(`SELECT count(*) FROM apps`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("apps rows = %d, %v: nothing from a catalog is installed", rows, err)
 	}
+}
+
+func TestGalleryTemplatesCanOnlyBeInstalledBeforeCatalogExpiry(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "crm")
+	state := f.mustRefresh()
+	ctx := context.Background()
+	f.now = state.ExpiresAt.Add(-time.Second)
+	raw, err := f.svc.GalleryTemplate(ctx, "crm")
+	if err != nil || !bytes.Equal(raw, templateBytes(t, "crm", 1)) {
+		t.Fatalf("before expiry: template = %s, error = %v", raw, err)
+	}
+	f.now = state.ExpiresAt
+	if _, err := f.svc.GalleryTemplate(ctx, "crm"); !errors.Is(err, apps.ErrGalleryNotFound) {
+		t.Fatalf("at expiry: error = %v", err)
+	}
+	f.wantStored(1, "crm")
 }
 
 func TestASignatureThatDoesNotHoldStoresNothingAndKeepsTheOldCatalog(t *testing.T) {

@@ -83,6 +83,7 @@ export const AUDIT_ACTIONS = [
   'skill_created',
   'skill_updated',
   'skill_removed',
+  'publication_access_changed',
   'publication_created',
   'publication_updated',
   'publication_revoked',
@@ -113,6 +114,7 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'password_changed',
   'access',
   'access_grants',
   'account',

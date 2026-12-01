@@ -136,3 +136,24 @@ test('workspace pages ask the reader to sign in and retry', async () => {
   expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/')
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
 })
+
+test('a password link asks for a password and opens after unlock', async () => {
+  let unlocked = false
+  fakeFetch({
+    [`GET ${PATH}`]: () =>
+      unlocked ? page('Protected text') : { status: 401, body: { code: 'publication_password_required' } },
+    [`POST ${PATH}/unlock`]: () => {
+      unlocked = true
+      return { status: 204 }
+    },
+  })
+  render(<PublicPageScreen token="token-one" />)
+  expect(await screen.findByRole('heading', { name: 'Enter the password' })).toBeTruthy()
+  const input = screen.getByLabelText('Password (8–128 characters)') as HTMLInputElement
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'correct horse')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  act(() => screen.getByRole('button', { name: 'Unlock' }).click())
+  expect(await screen.findByText('Protected text')).toBeTruthy()
+})

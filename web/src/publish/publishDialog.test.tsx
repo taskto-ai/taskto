@@ -114,7 +114,7 @@ test('with public links off workspace links can be published while public links 
   const { unmount } = open()
   await screen.findByText(/Public links are off/)
   expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false)
-  expect((screen.getByRole('option', { name: 'Anyone with the link' }) as HTMLOptionElement).disabled).toBe(true)
+  expect((screen.getByRole('radio', { name: 'Public' }) as HTMLInputElement).disabled).toBe(true)
   unmount()
   server({ live: [pub()], enabled: false })
   open()
@@ -237,7 +237,7 @@ test("another person's link is shown as theirs, with no link and no update, and 
 test('the publisher can choose a public link', async () => {
   const calls = server({ live: [] })
   open()
-  fireEvent.change(await screen.findByLabelText('Who can read'), { target: { value: 'public' } })
+  fireEvent.click(await screen.findByRole('radio', { name: 'Public' }))
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ access: 'public' }))
 })

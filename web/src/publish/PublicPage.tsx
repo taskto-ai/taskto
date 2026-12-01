@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { type PublicPage as Page, readPublicPage } from '../api'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type PublicPage as Page, readPublicPage, unlockPublicPage } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Markdown } from '../markdown'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
+import { Input } from '../ui/Input'
 import { Skeleton } from '../ui/Skeleton'
 import '../knowledge/prose.css'
 import './publish.css'
@@ -14,13 +15,17 @@ type View =
   | { state: 'page'; page: Page }
   | { state: 'gone' }
   | { state: 'login' }
+  | { state: 'password'; wrong?: boolean }
   | { state: 'busy' }
   | { state: 'error' }
 
 async function read(token: string, signal: AbortSignal): Promise<View> {
   try {
     const res = await readPublicPage(token, signal)
-    if (res.status === 401) return { state: 'login' }
+    if (res.status === 401) {
+      const data = await res.json()
+      return data.code === 'publication_password_required' ? { state: 'password' } : { state: 'login' }
+    }
     if (res.status === 404) return { state: 'gone' }
     if (res.status === 429) return { state: 'busy' }
     if (!res.ok) return { state: 'error' }
@@ -33,6 +38,8 @@ async function read(token: string, signal: AbortSignal): Promise<View> {
 export function PublicPageScreen({ token }: { token: string }) {
   const t = useT()
   const f = useFormat()
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [view, setView] = useState<View>({ state: 'loading' })
   const running = useRef<AbortController | null>(null)
   const load = useCallback(() => {
@@ -55,6 +62,24 @@ export function PublicPageScreen({ token }: { token: string }) {
     window.addEventListener('pageshow', restored)
     return () => window.removeEventListener('pageshow', restored)
   }, [load])
+  const unlock = async (e: FormEvent) => {
+    e.preventDefault()
+    if (submitting) return
+    setSubmitting(true)
+    try {
+      const res = await unlockPublicPage(token, password)
+      setPassword('')
+      if (res.ok) load()
+      else if (res.status === 401) setView({ state: 'password', wrong: true })
+      else if (res.status === 429) setView({ state: 'busy' })
+      else if (res.status === 404) setView({ state: 'gone' })
+      else setView({ state: 'error' })
+    } catch {
+      setView({ state: 'error' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
   const title = view.state === 'page' ? view.page.title : t('publish.public.unavailable')
   useEffect(() => {
     document.title = title
@@ -80,6 +105,27 @@ export function PublicPageScreen({ token }: { token: string }) {
           </header>
           <Markdown text={view.page.content} look="document" headingShift={1} />
         </article>
+      )}
+      {view.state === 'password' && (
+        <EmptyState level={1} title={t('publish.passwordTitle')}>
+          <form onSubmit={unlock}>
+            <label htmlFor="publication-password">
+              {t('publish.password')}{' '}
+              <Input
+                id="publication-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                maxLength={128}
+              />
+            </label>{' '}
+            <Button type="submit" disabled={submitting}>
+              {t('publish.unlock')}
+            </Button>
+          </form>
+          {view.wrong && <p role="alert">{t('publish.wrongPassword')}</p>}
+        </EmptyState>
       )}
       {view.state === 'login' && (
         <EmptyState

@@ -38,6 +38,7 @@
     "effect.create_document",
     "effect.create_payment_link",
     "effect.open_route",
+    "effect.run_agent",
     "effect.update_card",
     "field.attachment",
     "field.barcode",
@@ -59,6 +60,7 @@
     "show.item",
     "slot.home_widgets.v1",
     "slot.nav_pin.v1",
+    "summary.day_of",
     "summary.month_of"
   ],
   "components": {
@@ -262,7 +264,7 @@
       "weight"
     ]
   },
-  "definition_version": 4,
+  "definition_version": 5,
   "functions": [
     "and",
     "email",

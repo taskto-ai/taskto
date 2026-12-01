@@ -235,12 +235,13 @@ func Capabilities() []string {
 		all = append(all, capability)
 	}
 	all = append(all, slotCapabilities...)
-	all = append(all, SummaryMonthCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability, ShowItemCapability)
+	all = append(all, SummaryMonthCapability, SummaryDayCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability, ShowItemCapability)
 	sort.Strings(all)
 	return all
 }
 
 const SummaryMonthCapability = "summary.month_of"
+const SummaryDayCapability = "summary.day_of"
 
 const SeriesCapability = "data.series"
 

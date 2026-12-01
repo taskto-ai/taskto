@@ -218,6 +218,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_migration_invalid` | 400 | An acknowledgement that is malformed: an unknown `change`, a field that is no name, or one twice. |
 | `app_effect_target` | 400 | An effect of the definition targets space `space_id` (or a board of it) that the person saving, publishing or rolling back the app can't use (write, for an effect that makes or moves something; read, for a route), or that is in another workspace than the app's, whatever they may do there. |
 | `app_effect_target_unset` | 400 | The draft has an effect with no board chosen yet (a template's, or a copy's whose boards its copier can't write): choose one (`POST …/effect-board`) before publishing; `action` names the first. |
+| `app_gallery_not_found` | 404 | No app with that id is available to install from the gallery. |
 | `app_template_not_found` | 404 | No app template has that id. |
 | `app_template_board` | 400 | The template needs a board and none was given, or takes none and one was. |
 | `app_operation_invalid` | 422 | An action's `operation` isn't 8 to 64 letters, digits, `-` or `_`. |
@@ -279,6 +280,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_roles_not_member` | 400 | A role is for someone who can't read the space. |
 | `app_roles_lockout` | 400 | The assignments would take the caller's own right to manage the app's roles. |
 | `app_agent_model_cli` | 400 | The model chosen for an app's agent turns is one of a CLI subscription login (a provider whose id starts with `cli-`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
+| `app_agent_no_consent` | — | A failed `run_agent` entry: the person who ran the action has no consent for this app, or the model it names isn't one they may use now (the provider was removed or isn't theirs any more). Nothing was sent to a model; they grant the consent again, then retry ([Agent turns](#agent-turns)). |
+| `app_agent_daily_limit` | — | A waiting `run_agent` entry (not a failure): the person has started 50 agent turns in the last 24 hours, or has 3 running; it runs when a place frees up (params: `per_day`, `at_once`). |
+| `app_agent_unavailable` | — | A waiting `run_agent` entry (not a failure): the server's agent runtime is off or not answering; it runs when it is back. |
 | `app_row_not_found` | 422 | The action names a row the app doesn't have (any more), or one the caller may not change. |
 | `app_record_conflict` | 409 | The record changed since the client read it (or isn't deleted, for a restore); `params.id` is its ID, and `current` is the record as an item as it is now, only when the caller may read it. |
 | `app_query_cursor` | 400 | The `cursor` of a records query isn't one this query gave (it is another query's, another person's or damaged): start again from the first page. |
@@ -487,7 +491,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `skill_description_length` | 400 | A skill's `description` isn't 1 to `max` characters on one line. |
 | `skill_body_length` | 400 | A skill's `body` is empty, isn't text, or is over `max_kib` KiB. |
 | `too_many_skills` | 409 | The owner has `max` skills: remove one first. |
-| `publication_login_required` | 401 | This link requires a current browser session for a workspace member. |
+| `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
+| `publication_login_required` | 401 | The published page requires a workspace member session. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
 | `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
 | `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
@@ -1853,7 +1858,7 @@ public links on. `available` says the server has a public address; workspace lin
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
 Write access to the space. `{"kind": "document", "subject": "plans/roadmap.md", "title": "Roadmap"}`
-(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default) or `team` for workspace members; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
+(`title` is optional, 1 to 200 characters on one line, and is the document's file name when left out; `access` is `public` (the default), `team` for workspace members, or `password` with a `password` of 8–128 characters; any other field is `400 invalid_json`) answers `201` with `{"publication": {…}, "url":
 "https://…/p/<token>"}`. This reply and the detail below are the only places the link is. Refusals:
 `404 space_not_found` (a space the caller can't read, or one of another workspace), `403
 space_read_only` or `403 space_archived`, `403 publication_public_off` (a public link and an admin has not turned
@@ -1867,6 +1872,14 @@ are checked again in the transaction that makes the publication.
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
 the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`.
+
+### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
+
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+
+### `POST /api/public/p/{token}/unlock`
+
+Send `{"password":"…"}` with the normal same-origin CSRF protection. A correct password answers `204` and sets an HTTP-only, secure, same-site cookie scoped to `/api/public/p/` for 12 hours. Rotation invalidates it. Wrong passwords answer `401 publication_password_required`; repeated failures answer `429 publication_rate_limited` with `Retry-After`. Reads of locked password links answer `401 publication_password_required` without content.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications/{id}/update`
 
@@ -3490,6 +3503,7 @@ saying what is wrong) unless:
   [integrations](#integrations-of-an-app) and [reminders](#reminders-of-records): a definition that
   says `1` or `2` can't declare them or use the `create_payment_link` effect (`400`). **Version 4** adds
   [schedules](#schedules-of-an-app): a definition that says `1`, `2` or `3` can't declare them (`400`).
+  **Version 5** adds the [`run_agent` effect](#agent-turns): a definition that says `1` to `4` can't use it (`400`).
 - **series** declares up to 10 count, sum or average aggregates grouped by a choice, boolean, text or
   date field. A date group needs a `day`, `week` or `month` bucket; it keeps the latest 12 buckets by
   default, or 1–90 when `last` is set. A series can filter rows with `where` and split into one line
@@ -3668,7 +3682,8 @@ saying what is wrong) unless:
   `"month_of"`, the name of a date field, to the rows dated in the current calendar month (UTC,
   by the server's clock; the device's own clock offline). Only a value that is a real date of the
   field counts (`2026-11-31`, or text stored before the field was retyped, is in no month). A
-  definition that uses `month_of` requires the capability `summary.month_of`, so a client that
+  `"day_of"` instead selects the current UTC day; it cannot be combined with `month_of`. A
+  definition that uses `day_of` requires `summary.day_of`. A definition that uses `month_of` requires the capability `summary.month_of`, so a client that
   predates it says it must be updated, instead of showing every month's total as this month's.
 - **contributions** (optional, version 2): what the app offers the platform's [Home page and
   navigation](#home-widgets-and-pins), in versioned slots:
@@ -3901,6 +3916,12 @@ assignments in the same transaction: the installer holds `roles.installer`, and 
 without roles of their own `roles.members`, so the app is restricted from its first moment (for
 the equipment checkout: members read and change their own records, the installer reads all). In a
 private space there is nothing to restrict and no roles are made.
+
+#### `POST /api/workspaces/{workspace}/spaces/{space}/app-gallery/{app}/install`
+
+Installs a gallery app as a draft with the same request, access, board and role rules as a
+bundled template. A missing app or an expired catalog returns `404 app_gallery_not_found`. The stored
+template is validated again on installation; records and integration approvals are never copied.
 
 #### `POST …/apps/{app}/duplicate`
 
@@ -4545,6 +4566,7 @@ later (`create_payment_link` needs 3, which also reads the other effects), and i
 | `create_document` | `space_id`, `path`, `content`? | a Markdown document, never over another |
 | `open_route` | `route`: `board` (`space_id`, `board_id`), `card` (`card`) or `document` (`space_id`, `path`) | a place to open in the web app, as a kind and IDs; never an address |
 | `create_payment_link` | `integration`, `amount_field`, `currency` or `currency_field`, `url_field`, `id_field`, `description`? | asks the slot `integration` ([integrations](#integrations-of-an-app)) for a link to pay the amount of the record, and writes the link to `url_field` and its id to `id_field` (see [Payment links](#payment-links)); a version 3 effect that holds no provider, address or key. It is checked, put in the contract and gates publishing, and it needs the capability `effect.create_payment_link`. An action has at most one |
+| `run_agent` | `prompt`, `result_field`, `when`? | starts an agent turn for the person who ran the action, with `prompt` (a template) as its message, on the model they chose when they allowed the app to ([Agent turns](#agent-turns)); a version 5 effect that needs the capability `effect.run_agent`. An action has at most one. `result_field` names a `string` field with a `max_length` of at least 200, where the card for the reply's writeback will put it: it is checked now and not written yet |
 
 Every kind may have `when`, a rule ([Fields and rules](#fields-and-rules)) over the record as the change leaves it: the
 effect applies only then. `title`, `body`, `content`, `path` and `docs` are **templates**: text
@@ -4646,6 +4668,35 @@ for a caller who can't read the space an effect targets, `detail` keeps only the
 record's fields (`detail.title`, `detail.path`, a result's `title` and `path`, and the `path` of an
 error's `params`) is shown only while the live release still declares every field the entry was filled
 from, with the type it had: after a release removes or retypes one, those are left out.
+
+#### Agent turns
+
+A `run_agent` effect starts a conversation with the agent for the person who ran the action, with
+the template `prompt` (at most 4000 characters, holes as above, none of a photo, signature or
+location field, which are not text) filled from the record and cut at
+16 KiB. It runs only for a person who allowed it: their [consent](#agent-consent-of-an-app) names the
+provider and the model, and the entry reads it **again when it runs**, in the same transaction that
+writes the turn's row, together with the entry's lease and the person's access to the app. Without a
+consent, or with a model they may not use now (a removed provider, another person's), nothing is sent
+and the entry fails with `app_agent_no_consent`; a CLI login's provider is never used. The turn runs
+with the taskto tools **off**, in a conversation the person owns and nobody else is given, with the
+origin `app` (the app's badge) and the title `<app name> · #<record>`. The entry never waits for the
+reply: it is done when the turn was started, and its `result` is `{"workspace_id", "space_id",
+"conversation_id"}`, shown only to the person who ran the action.
+
+One turn is started for an entry whatever happens: the entry's row in `app_agent_turns` is written
+before anything is sent and the conversation is keyed by the entry, so an entry done again after a
+crash finds both. A retry whose consent names another model than the one the turn was admitted with
+starts nothing (`app_agent_no_consent`). A refusal by the runtime that sent nothing (a model the
+person may not use, a person who left the workspace) gives the entry's place back.
+
+Each person has at most 50 turns in any 24 hours (over all apps) and 3 running at once (a turn counts
+as running for up to 10 minutes after it started, and an entry that waited for the runtime is held to
+the limits again when it resumes); an entry over a limit stays pending and tries
+again when a place is free (`app_agent_daily_limit`), and when the agent runtime is off or down it
+stays pending too (`app_agent_unavailable`), without using its tries. A person who lost the app or
+the space gets `app_effect_app_access` and nothing is sent; a disabled account is held, as for every
+kind.
 
 #### Payment links
 

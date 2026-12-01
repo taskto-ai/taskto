@@ -1123,3 +1123,93 @@ func TestWorkspacePublicationRequiresCurrentBrowserMembership(t *testing.T) {
 		}
 	}
 }
+
+func TestPasswordPublicationUnlockRotationAndLimits(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "protected.md", "protected content")
+	code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, ""), map[string]any{"kind": "document", "subject": "protected.md", "access": "password", "password": "correct horse"})
+	if code != http.StatusCreated {
+		t.Fatalf("publish = %d %v", code, body)
+	}
+	url := body["url"].(string)
+	token := url[strings.LastIndex(url, "/")+1:]
+	pubID := id(body["publication"].(map[string]any)["id"])
+	if rec := s.read(token); rec.Code != 401 || decode(rec)["code"] != "publication_password_required" {
+		t.Fatalf("locked = %d %s", rec.Code, rec.Body)
+	}
+	unlock := func(password string) *httptest.ResponseRecorder {
+		return s.request(http.MethodPost, "/api/public/p/"+token+"/unlock", map[string]any{"password": password}, sameOrigin(""))
+	}
+	if rec := unlock("incorrect"); rec.Code != 401 {
+		t.Fatalf("wrong = %d", rec.Code)
+	}
+	rec := unlock("correct horse")
+	if rec.Code != 204 || len(rec.Result().Cookies()) != 1 {
+		t.Fatalf("unlock = %d", rec.Code)
+	}
+	cookie := rec.Result().Cookies()[0]
+	readCookie := func() *httptest.ResponseRecorder { return s.read(token, func(r *http.Request) { r.AddCookie(cookie) }) }
+	if rec := readCookie(); rec.Code != 200 {
+		t.Fatalf("unlocked = %d", rec.Code)
+	}
+	path := s.publications(s.one, s.team, fmt.Sprintf("/%d", pubID))
+	if code, body := s.browser(s.bob.cookie, http.MethodPatch, path, map[string]any{"access": "password", "password": "another horse"}); code != 204 {
+		t.Fatalf("rotate = %d %v", code, body)
+	}
+	if rec := readCookie(); rec.Code != 401 {
+		t.Fatalf("old cookie = %d", rec.Code)
+	}
+	if s.auditCount("publication_access_changed") != 1 {
+		t.Fatal("missing audit")
+	}
+	audittest.NoSecrets(t, s.db, map[string]string{"password": "correct horse", "rotated password": "another horse"})
+	for i := 0; i < 9; i++ {
+		if rec := unlock("incorrect"); rec.Code != 401 {
+			t.Fatalf("wrong %d = %d", i, rec.Code)
+		}
+	}
+	if rec := unlock("incorrect"); rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("limit = %d", rec.Code)
+	}
+	s.setPublicLinks(s.alice.cookie, s.one, "off")
+	s.gone(token)
+	if code, body := s.browser(s.bob.cookie, http.MethodPatch, path, map[string]any{"access": "team"}); code != 204 {
+		t.Fatalf("team = %d %v", code, body)
+	}
+	if rec := s.read(token); rec.Code != 401 || decode(rec)["code"] != "publication_login_required" {
+		t.Fatalf("team read = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPublicationModeChangesKeepTheLinkAndUpdateItsLookup(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "access.md", "workspace text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "access.md")
+	path := s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id))
+	hash := func() string {
+		t.Helper()
+		var value string
+		if err := s.db.QueryRow(`SELECT token_hash FROM publications WHERE id = ?`, p.id).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	publicHash := hash()
+	for _, tc := range []struct {
+		mode string
+		code int
+	}{{"team", http.StatusUnauthorized}, {"public", http.StatusOK}} {
+		if code, body := s.browser(s.bob.cookie, http.MethodPatch, path, map[string]any{"access": tc.mode}); code != http.StatusNoContent {
+			t.Fatalf("change to %s = %d %v", tc.mode, code, body)
+		}
+		if (hash() == publicHash) != (tc.mode == "public") {
+			t.Fatalf("%s uses the wrong token hash domain", tc.mode)
+		}
+		if code, body := s.browser(s.bob.cookie, http.MethodGet, path, nil); code != http.StatusOK || body["url"] != publicOrigin+"/p/"+p.token {
+			t.Fatalf("copy after %s = %d %v", tc.mode, code, body)
+		}
+		if rec := s.read(p.token); rec.Code != tc.code {
+			t.Fatalf("read in %s mode = %d", tc.mode, rec.Code)
+		}
+	}
+}
