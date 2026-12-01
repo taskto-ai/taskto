@@ -46,6 +46,7 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, e
 		return nil, errGoogleExchange
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	startedAt := time.Now()
 	resp, err := g.client.Do(req)
 	if err != nil {
 		return nil, errGoogleExchange
@@ -56,18 +57,21 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) ([]byte, e
 		return nil, errGoogleExchange
 	}
 	var token struct {
-		AccessToken  string  `json:"access_token"`
-		RefreshToken string  `json:"refresh_token"`
-		TokenType    string  `json:"token_type"`
-		ExpiresIn    int64   `json:"expires_in"`
-		Scope        *string `json:"scope,omitempty"`
+		AccessToken  string    `json:"access_token"`
+		RefreshToken string    `json:"refresh_token"`
+		TokenType    string    `json:"token_type"`
+		ExpiresIn    int64     `json:"expires_in,omitempty"`
+		ExpiresAt    time.Time `json:"expires_at"`
+		Scope        *string   `json:"scope,omitempty"`
 	}
-	if json.Unmarshal(data, &token) != nil || token.AccessToken == "" || token.RefreshToken == "" || !strings.EqualFold(token.TokenType, "Bearer") || token.ExpiresIn <= 0 {
+	if json.Unmarshal(data, &token) != nil || token.AccessToken == "" || token.RefreshToken == "" || !strings.EqualFold(token.TokenType, "Bearer") || token.ExpiresIn <= 0 || token.ExpiresIn > int64(365*24*time.Hour/time.Second) {
 		return nil, errGoogleExchange
 	}
 	if token.Scope != nil && !validGoogleGrant(*token.Scope) {
 		return nil, errGoogleExchange
 	}
+	token.ExpiresAt = startedAt.Add(time.Duration(token.ExpiresIn) * time.Second).UTC()
+	token.ExpiresIn = 0
 	result, err := json.Marshal(token)
 	if err != nil || len(result) > googleResponseLimit {
 		return nil, errGoogleExchange

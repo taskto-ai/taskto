@@ -35,6 +35,7 @@ type sealedToken struct {
 	Access  string `json:"access"`
 	Refresh string `json:"refresh,omitempty"`
 	Type    string `json:"type,omitempty"`
+	Managed bool   `json:"managed,omitempty"`
 }
 
 func (r sealRef) connectionAD(user, connection int64) []byte {
@@ -43,6 +44,7 @@ func (r sealRef) connectionAD(user, connection int64) []byte {
 }
 
 type newConnection struct {
+	managed bool
 	subject string
 	label   string
 	scopes  []string
@@ -59,8 +61,8 @@ type connection struct {
 	expires  string
 }
 
-func (s *Store) sealTokens(ref sealRef, user, connection int64, t *oauth2.Token) ([]byte, error) {
-	raw, err := json.Marshal(sealedToken{Access: t.AccessToken, Refresh: t.RefreshToken, Type: t.TokenType})
+func (s *Store) sealTokens(ref sealRef, user, connection int64, t *oauth2.Token, managed bool) ([]byte, error) {
+	raw, err := json.Marshal(sealedToken{Access: t.AccessToken, Refresh: t.RefreshToken, Type: t.TokenType, Managed: managed})
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +117,7 @@ func (s *Store) saveConnection(ctx context.Context, tx *sql.Tx, workspace, integ
 		RETURNING id`, integration, user, c.subject, c.label, string(scopes), now, now).Scan(&id); err != nil {
 		return 0, err
 	}
-	sealed, err := s.sealTokens(rec.sealRef(workspace), user, id, c.token)
+	sealed, err := s.sealTokens(rec.sealRef(workspace), user, id, c.token, c.managed)
 	if err != nil {
 		return 0, err
 	}
@@ -166,7 +168,7 @@ func (s *Store) openTokens(c connection, user int64) (sealedToken, error) {
 }
 
 func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token) ([]byte, error) {
-	sealed, err := s.sealTokens(c.ref, user, c.id, t)
+	sealed, err := s.sealTokens(c.ref, user, c.id, t, false)
 	if err != nil {
 		return nil, err
 	}
@@ -280,6 +282,13 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	}
 	if tok.Expiry.IsZero() || tok.Expiry.After(s.now().Add(tokenSkew)) {
 		return tok, c.sealed, nil
+	}
+	held, err := s.store.openTokens(c, src.user)
+	if err != nil {
+		return nil, nil, err
+	}
+	if held.Managed {
+		return nil, nil, errConnectionExpired
 	}
 	if tok.RefreshToken == "" {
 		return nil, nil, s.refreshFailed(ctx, c, src.user)

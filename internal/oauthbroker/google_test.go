@@ -2,12 +2,14 @@ package oauthbroker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/egress"
 )
@@ -31,7 +33,9 @@ func TestGoogleAuthorizationAndExchange(t *testing.T) {
 			t.Errorf("%s = %q", k, q.Get(k))
 		}
 	}
+	var requestAt time.Time
 	g.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requestAt = time.Now()
 		if r.URL.String() != "https://oauth2.googleapis.com/token" || r.Method != http.MethodPost {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 		}
@@ -45,9 +49,22 @@ func TestGoogleAuthorizationAndExchange(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":3600,"extra":"private"}`)), Header: make(http.Header)}, nil
 	})
+	before := time.Now()
 	result, err := g.Exchange(context.Background(), "code", "verifier")
 	if err != nil || strings.Contains(string(result), "private") || !strings.Contains(string(result), "refresh") {
 		t.Fatalf("result %s, error %v", result, err)
+	}
+	var token struct {
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	if err := json.Unmarshal(result, &token); err != nil {
+		t.Fatal(err)
+	}
+	if token.ExpiresAt.Before(before.Add(time.Hour)) || token.ExpiresAt.After(requestAt.Add(time.Hour)) {
+		t.Fatalf("expiry %v was not based on the exchange start", token.ExpiresAt)
+	}
+	if strings.Contains(string(result), "expires_in") {
+		t.Fatal("forwarded relative expiry")
 	}
 }
 

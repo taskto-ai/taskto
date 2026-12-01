@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/egress"
 )
@@ -40,16 +41,16 @@ func TestHandoff(t *testing.T) {
 		status int
 		body   string
 		want   error
-	}{{202, "", ErrPending}, {400, "secret", ErrExpired}, {200, `{"error":"authorization_failed"}`, ErrAuthorizationFailed}, {500, "secret", ErrUnavailable}, {200, strings.Repeat("x", responseLimit+1), ErrUnavailable}, {200, `{"access_token":"secret","refresh_token":"refresh","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive"}`, ErrUnavailable}} {
+	}{{202, "", ErrPending}, {400, "secret", ErrExpired}, {200, `{"error":"authorization_failed"}`, ErrAuthorizationFailed}, {500, "secret", ErrUnavailable}, {200, strings.Repeat("x", responseLimit+1), ErrUnavailable}, {200, `{"access_token":"secret","refresh_token":"refresh","token_type":"Bearer","expires_at":"2027-01-01T00:00:00Z","scope":"https://www.googleapis.com/auth/drive"}`, ErrUnavailable}} {
 		status, body = tc.status, tc.body
 		_, err = c.Result(context.Background(), poll)
 		if !errors.Is(err, tc.want) {
 			t.Fatalf("status %d: %v", status, err)
 		}
 	}
-	status, body = 200, `{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":3600}`
+	status, body = 200, `{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_at":"2027-01-01T00:00:00Z"}`
 	tokens, err := c.Result(context.Background(), poll)
-	if err != nil || tokens.AccessToken != "access" {
+	if err != nil || tokens.AccessToken != "access" || !tokens.ExpiresAt.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("result: %v", err)
 	}
 	for _, bad := range []string{"https://evil.example/o/oauth2/v2/auth?x=1", "https://accounts.google.com.evil/o/oauth2/v2/auth?x=1", "https://accounts.google.com/o/oauth2/v2/auth?x=1#fragment"} {

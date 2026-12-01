@@ -15,7 +15,8 @@ and 400 means invalid, expired or already consumed. A failed exchange yields the
 The Google adapter pins Google’s authorization and token endpoints, requests Drive read-only
 and identity scopes, and sends the fixed `/callback` URI in both requests. Its exchange
 uses the configured egress policy, refuses redirects and bounds the response. It returns
-only token fields and a fixed error on failure; it must never be given a caller-supplied
+only token fields, including an absolute UTC `expires_at` based on the start of the token
+exchange, and a fixed error on failure; it must never be given a caller-supplied
 origin or credentials.
 
 This is only a protocol slice. It does not provide production routing,
