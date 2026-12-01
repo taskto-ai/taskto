@@ -1,0 +1,692 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import type { Routine, RoutineRun } from '../api'
+import { ConversationsPage } from '../conversations/ConversationsPage'
+import { rememberLogin } from '../offline/pendingSignOut'
+import { parseRoute, usePath } from '../router'
+import { beginSession, endSession } from '../session'
+import { type Call, fakeFetch } from '../test/fakes'
+import { isRoutinesItem } from './RoutinesPage'
+
+const routine = (id: number, over: Partial<Routine> = {}): Routine => ({
+  id,
+  workspace_id: 1,
+  version: 1,
+  title: 'Morning summary',
+  prompt: 'Summarize what changed on my boards',
+  calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '08:00', time_zone: 'Europe/Lisbon' },
+  model: { provider: '', model_id: '' },
+  notify: 'agent',
+  paused_at: null,
+  next_run_at: '2026-12-01T08:00:00.000Z',
+  last_run: null,
+  created_at: '2026-11-30T10:00:00.000Z',
+  updated_at: '2026-11-30T10:00:00.000Z',
+  ...over,
+})
+
+const run = (id: number, over: Partial<RoutineRun> = {}): RoutineRun => ({
+  id,
+  state: 'done',
+  conversation_id: 40 + id,
+  error_code: '',
+  note: '',
+  started_at: '2026-11-30T08:00:00.000Z',
+  finished_at: '2026-11-30T08:01:00.000Z',
+  ...over,
+})
+
+const me = {
+  user: { id: 1, email: 'ana@example.com', name: 'Ana', time_zone: 'Europe/Lisbon' },
+  workspaces: [],
+  can_create_workspace: false,
+  is_operator: false,
+}
+
+const models = {
+  providers: [
+    { provider: 'p1', name: 'Gateway', scope: 'workspace', models: [{ id: 'm1', name: 'Fast model' }] },
+    { provider: 'cli-claude', name: 'Claude Code', scope: 'cli', models: [{ id: 'sonnet', name: 'Sonnet' }] },
+  ],
+}
+
+const at = (item = '') => window.history.replaceState(null, '', `/w/1/conversations${item ? `/${item}` : ''}`)
+
+function Page() {
+  const route = parseRoute(usePath())
+  return <ConversationsPage workspace={1} open={route?.item} />
+}
+
+const count = (calls: Call[], method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path).length
+
+beforeEach(() => at())
+afterEach(() => {
+  cleanup()
+  endSession()
+  window.localStorage.clear()
+})
+
+test('an empty list says what a routine is and offers to make one', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/routines': { body: { routines: [] } } })
+  at('routines')
+  render(<Page />)
+  expect(await screen.findByText('No routines yet')).toBeTruthy()
+  expect(screen.getAllByRole('link', { name: 'New routine' }).length).toBeGreaterThan(0)
+  expect(screen.getByText('Pick a routine, or make a new one.')).toBeTruthy()
+  expect(screen.getByText(/they’re only saved here/)).toBeTruthy()
+  expect(screen.getByText(/Nothing is started and no notifications are sent/)).toBeTruthy()
+})
+
+test('a routine is listed in plain words, with nothing run yet', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } } })
+  at('routines')
+  render(<Page />)
+  const link = await screen.findByRole('link', { name: 'Morning summary' })
+  const row = link.closest('li') as HTMLElement
+  expect(within(row).getByText('Every weekday at 8:00 AM (Lisbon)')).toBeTruthy()
+  expect(within(row).getByText('Notification: when the agent says so')).toBeTruthy()
+  expect(within(row).getByText(/^Next on the schedule: /)).toBeTruthy()
+  expect(within(row).queryByText(/^Next run/)).toBeNull()
+  expect(within(row).getByText('Hasn’t run yet')).toBeTruthy()
+  expect(screen.getByText(/Nothing is started and no notifications are sent/)).toBeTruthy()
+  expect(link.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
+})
+
+test('the last run and a paused routine show in the list', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/routines': {
+      body: {
+        routines: [
+          routine(5, {
+            paused_at: '2026-11-30T12:00:00.000Z',
+            next_run_at: null,
+            last_run: run(1, { state: 'failed' }),
+          }),
+        ],
+      },
+    },
+  })
+  at('routines')
+  render(<Page />)
+  const row = (await screen.findByRole('link', { name: 'Morning summary' })).closest('li') as HTMLElement
+  expect(within(row).getByText('Paused')).toBeTruthy()
+  expect(within(row).getByText('Failed')).toBeTruthy()
+})
+
+test('the list head leads from the conversations list', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+  })
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(await screen.findByText('No routines yet')).toBeTruthy()
+})
+
+test('creating sends the calendar the API takes, the default model and the chosen notification', async () => {
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': { status: 201, body: routine(9, { title: 'Digest' }) },
+    'GET /api/workspaces/1/routines/9': { body: routine(9, { title: 'Digest' }) },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: ' Digest ' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), {
+    target: { value: 'Read the boards' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Saturdays' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Always' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines%3A9'))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    title: 'Digest',
+    prompt: 'Read the boards',
+    calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], at: '08:00', time_zone: 'Europe/Lisbon' },
+    model: { provider: '', model_id: '' },
+    notify: 'always',
+  })
+})
+
+test('every few hours sends every_minutes', async () => {
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': { status: 201, body: routine(9) },
+    'GET /api/workspaces/1/routines/9': { body: routine(9) },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('radio', { name: 'Every few hours' }))
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+    calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], every_minutes: 180, time_zone: 'Europe/Lisbon' },
+  })
+})
+
+test('a form with no day picked cannot be sent', async () => {
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  for (const day of ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays']) {
+    fireEvent.click(screen.getByRole('button', { name: day }))
+  }
+  expect(screen.getByText('Pick at least one day.')).toBeTruthy()
+  const create = screen.getByRole('button', { name: 'Create routine' }) as HTMLButtonElement
+  expect(create.disabled).toBe(true)
+  fireEvent.submit(create.closest('form') as HTMLFormElement)
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
+test('command-line models are not offered', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  const select = (await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement
+  await waitFor(() => expect(within(select).queryByRole('option', { name: 'Fast model' })).toBeTruthy())
+  expect(within(select).queryByRole('option', { name: /Sonnet/ })).toBeNull()
+  expect(within(select).getByRole('option', { name: 'My default model' })).toBeTruthy()
+})
+
+test('a refused save shows its translated error and can be sent again', async () => {
+  let refuse = true
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': () =>
+      refuse ? { status: 409, body: { error: 'limit', code: 'routine_limit' } } : { status: 201, body: routine(9) },
+    'GET /api/workspaces/1/routines/9': { body: routine(9) },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  expect(await screen.findByText(/already have 20 routines/)).toBeTruthy()
+  refuse = false
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines%3A9'))
+  expect(count(calls, 'POST', '/api/workspaces/1/routines')).toBe(2)
+})
+
+test('submitting twice while the save is in flight sends one request', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': async () => {
+      await held
+      return { status: 201, body: routine(9) }
+    },
+    'GET /api/workspaces/1/routines/9': { body: routine(9) },
+  })
+  at('routines%3Anew')
+  const view = render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  const form = view.container.querySelector('form') as HTMLFormElement
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  release()
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines%3A9'))
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})
+
+function detail(over: Partial<Routine> = {}) {
+  const current = routine(5, over)
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': () => ({ body: { routines: [current] } }),
+    'GET /api/workspaces/1/routines/5': () => ({ body: current }),
+    'PATCH /api/workspaces/1/routines/5': () => ({ body: current }),
+  })
+  at('routines%3A5')
+  return calls
+}
+
+test('a routine that is not there says so and offers the list on every width', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'GET /api/workspaces/1/routines/8': { status: 404, body: { error: 'nope', code: 'routine_not_found' } },
+  })
+  at('routines%3A8')
+  render(<Page />)
+  const missing = (await screen.findByText('Routine not found.')).closest('section') as HTMLElement
+  const back = within(missing).getByRole('link', { name: 'Routines' })
+  expect(back.className).toContain('ui-routine-back-shown')
+})
+
+test('a reload that fails after a save shows its error and can be tried again', async () => {
+  let reads = 0
+  at('routines%3A5')
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': () => {
+      reads += 1
+      return reads === 2 ? { status: 500, body: { error: 'down' } } : { body: routine(5) }
+    },
+    'PATCH /api/workspaces/1/routines/5': { body: routine(5, { updated_at: 'later' }) },
+  })
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  fireEvent.click(retry)
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
+  expect(reads).toBe(3)
+})
+
+test('a list that failed to load can be asked for again in place', async () => {
+  let fail = true
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/routines': () =>
+      fail ? { status: 500, body: { error: 'boom' } } : { body: { routines: [routine(5)] } },
+  })
+  at('routines')
+  render(<Page />)
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  fail = false
+  fireEvent.click(retry)
+  expect(await screen.findByRole('link', { name: 'Morning summary' })).toBeTruthy()
+  expect(count(calls, 'GET', '/api/workspaces/1/routines')).toBe(2)
+})
+
+test('only the three routines shapes open the routines view', () => {
+  for (const item of ['routines', 'routines:new', 'routines:7', 'routines:120']) expect(isRoutinesItem(item)).toBe(true)
+  for (const item of [
+    undefined,
+    '',
+    'routinesxyz',
+    'routines:',
+    'routines:abc',
+    'routines:0',
+    'routines:01',
+    'routines:-1',
+    'routines:1.5',
+    'routines:new:2',
+    'Routines',
+    ' routines',
+    '7',
+  ]) {
+    expect(isRoutinesItem(item)).toBe(false)
+  }
+})
+
+test.each(['routinesxyz', 'routines%3Aabc', 'routines%3A0'])(
+  'the item %s is the conversations view and asks for no routines',
+  async (item) => {
+    const calls = fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } })
+    at(item)
+    render(<Page />)
+    await waitFor(() => expect(count(calls, 'GET', '/api/workspaces/1/conversations')).toBeGreaterThan(0))
+    expect(calls.some((c) => c.path.startsWith('/api/workspaces/1/routines'))).toBe(false)
+    expect(screen.queryByRole('heading', { name: 'Routines', level: 1 })).toBeNull()
+  },
+)
+
+function held() {
+  let release: () => void = () => {}
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { wait, release: () => release() }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+test('a save whose reply lands after another login of the same account began navigates nothing', async () => {
+  rememberLogin(1, 'first', 1000)
+  const gate = held()
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': async () => {
+      await gate.wait
+      return { status: 201, body: routine(9) }
+    },
+    'GET /api/workspaces/1/routines/9': { body: routine(9) },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  rememberLogin(1, 'second', 2000)
+  gate.release()
+  await settle()
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3Anew')
+  expect(count(calls, 'GET', '/api/workspaces/1/routines/9')).toBe(0)
+})
+
+test('a save that finishes after sign-out reloads and navigates nothing', async () => {
+  beginSession(1)
+  const gate = held()
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': async () => {
+      await gate.wait
+      return { status: 201, body: routine(9) }
+    },
+    'GET /api/workspaces/1/routines/9': { body: routine(9) },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  const before = calls.length
+  endSession()
+  gate.release()
+  await settle()
+  expect(calls.length).toBe(before)
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3Anew')
+})
+
+test('a refusal that lands after another login of the same account shows nothing', async () => {
+  rememberLogin(1, 'first', 1000)
+  const gate = held()
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': async () => {
+      await gate.wait
+      return { status: 409, body: { error: 'limit', code: 'routine_limit' } }
+    },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  rememberLogin(1, 'second', 2000)
+  gate.release()
+  await settle()
+  expect(screen.queryByText(/already have 20 routines/)).toBeNull()
+})
+
+test('editing only the name keeps an interval that is not whole hours', async () => {
+  const calls = detail({ calendar: { every_minutes: 90, time_zone: 'Europe/Lisbon' } })
+  render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+    title: 'Renamed',
+    calendar: { every_minutes: 90, time_zone: 'Europe/Lisbon' },
+  })
+})
+
+const closeTabCancelled = () => {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
+const typePrompt = (value: string) =>
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value } })
+
+test('leaving with an unsaved change asks first, and keeping editing stays with the draft', async () => {
+  detail()
+  render(<Page />)
+  const prompt = await screen.findByRole('textbox', { name: /What should the agent do/ })
+  expect(closeTabCancelled()).toBe(false)
+  fireEvent.change(prompt, { target: { value: 'Something else' } })
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
+  expect((screen.getByRole('textbox', { name: /What should the agent do/ }) as HTMLTextAreaElement).value).toBe(
+    'Something else',
+  )
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+})
+
+test('leaving with nothing changed asks nothing', async () => {
+  detail()
+  render(<Page />)
+  await screen.findByRole('textbox', { name: /What should the agent do/ })
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+function saveThenRefresh(refresh: (reads: number) => Promise<{ status?: number; body: unknown }>) {
+  let reads = 0
+  at('routines%3A5')
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': () => {
+      reads += 1
+      return reads === 1 ? { body: routine(5) } : refresh(reads)
+    },
+    'PATCH /api/workspaces/1/routines/5': { body: routine(5, { title: 'Renamed', updated_at: 'later' }) },
+  })
+  return calls
+}
+
+async function renameAndSave() {
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Renamed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+}
+
+test('after a save whose refresh failed, a later edit still asks before leaving and before the tab closes', async () => {
+  saveThenRefresh(async () => ({ status: 500, body: { error: 'down' } }))
+  render(<Page />)
+  await renameAndSave()
+  await screen.findByRole('button', { name: 'Try again' })
+  expect(closeTabCancelled()).toBe(false)
+  typePrompt('Something else')
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  expect(await screen.findByRole('alertdialog')).toBeTruthy()
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
+})
+
+test('an edit typed while the refresh after a save is in flight survives its arrival', async () => {
+  const gate = held()
+  saveThenRefresh(async () => {
+    await gate.wait
+    return { body: routine(5, { title: 'Renamed', updated_at: 'later' }) }
+  })
+  render(<Page />)
+  await renameAndSave()
+  await waitFor(() => expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).disabled).toBe(false))
+  typePrompt('Typed meanwhile')
+  gate.release()
+  expect(await screen.findByRole('heading', { name: 'Renamed', level: 2 })).toBeTruthy()
+  expect((screen.getByRole('textbox', { name: /What should the agent do/ }) as HTMLTextAreaElement).value).toBe(
+    'Typed meanwhile',
+  )
+  expect(closeTabCancelled()).toBe(true)
+})
+
+test('a clean form uses the refreshed prompt on the next name-only save', async () => {
+  const calls = saveThenRefresh(async () => ({
+    body: routine(5, { title: 'Other title', prompt: 'Other prompt', updated_at: 'newer' }),
+  }))
+  render(<Page />)
+  await renameAndSave()
+  await screen.findByRole('heading', { name: 'Other title', level: 2 })
+  expect(closeTabCancelled()).toBe(false)
+  await renameAndSave()
+  const saves = calls.filter((call) => call.method === 'PATCH')
+  expect(saves).toHaveLength(2)
+  expect(saves[1].body).toMatchObject({ title: 'Renamed', prompt: 'Other prompt' })
+})
+
+test('a saved edit leaves the form clean until the next change', async () => {
+  detail()
+  render(<Page />)
+  await renameAndSave()
+  expect(await screen.findByText('Saved.')).toBeTruthy()
+  expect(closeTabCancelled()).toBe(false)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('a discard confirmed after another login of the same account goes nowhere', async () => {
+  rememberLogin(1, 'first', 1000)
+  detail()
+  render(<Page />)
+  await screen.findByRole('textbox', { name: /What should the agent do/ })
+  typePrompt('Something else')
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  const dialog = await screen.findByRole('alertdialog')
+  rememberLogin(1, 'second', 2000)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }))
+  await settle()
+  expect(window.location.pathname).toBe('/w/1/conversations/routines%3A5')
+})
+
+test('turning a day off and on again is not a change', async () => {
+  detail()
+  render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Mondays' }))
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Mondays' }))
+  expect(closeTabCancelled()).toBe(false)
+  fireEvent.click(screen.getByRole('link', { name: 'Routines' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('setting the hours back to the shown value is still a choice and is saved', async () => {
+  const calls = detail({ calendar: { every_minutes: 90, time_zone: 'Europe/Lisbon' } })
+  render(<Page />)
+  const hours = (await screen.findByRole('spinbutton')) as HTMLInputElement
+  expect(hours.value).toBe('2')
+  fireEvent.change(hours, { target: { value: '3' } })
+  fireEvent.change(hours, { target: { value: '2' } })
+  expect(closeTabCancelled()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ calendar: { every_minutes: 120 } })
+})
+
+test('the forms say routines are only saved, never that they run', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+  })
+  const only = /Routines are saved, but they don’t run yet\. Nothing is started and no notifications are sent\./
+  at('routines%3Anew')
+  const made = render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  expect(within(made.container.querySelector('form') as HTMLFormElement).getByText(only)).toBeTruthy()
+  cleanup()
+  at('routines%3A5')
+  const edited = render(<Page />)
+  await screen.findByRole('textbox', { name: /Name/ })
+  expect(within(edited.container.querySelector('form') as HTMLFormElement).getByText(only)).toBeTruthy()
+})
+
+test('a title of astral characters has no browser limit and is sent whole', async () => {
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': { status: 201, body: routine(9) },
+    'GET /api/workspaces/1/routines/9': { body: routine(9) },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  const name = await screen.findByRole('textbox', { name: /Name/ })
+  expect(name.getAttribute('maxlength')).toBeNull()
+  fireEvent.change(name, { target: { value: '😀'.repeat(150) } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  const posted = calls.find((c) => c.method === 'POST')?.body as { title: string }
+  expect([...posted.title]).toHaveLength(150)
+})
+
+test('a refused save brings its message into view', async () => {
+  const seen: Element[] = []
+  Element.prototype.scrollIntoView = function (this: Element) {
+    seen.push(this)
+  }
+  try {
+    fakeFetch({
+      'GET /api/me': { body: me },
+      'GET /api/workspaces/1/models': { body: models },
+      'GET /api/workspaces/1/routines': { body: { routines: [] } },
+      'POST /api/workspaces/1/routines': { status: 409, body: { error: 'limit', code: 'routine_limit' } },
+    })
+    at('routines%3Anew')
+    render(<Page />)
+    fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+    typePrompt('Go')
+    fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+    const notice = await screen.findByText(/already have 20 routines/)
+    await waitFor(() => expect(seen.some((el) => el.contains(notice))).toBe(true))
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
+})
+
+test('a refused save puts its message beside the button that was pressed', async () => {
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    'POST /api/workspaces/1/routines': { status: 409, body: { error: 'limit', code: 'routine_limit' } },
+  })
+  at('routines%3Anew')
+  const view = render(<Page />)
+  fireEvent.change(await screen.findByRole('textbox', { name: /Name/ }), { target: { value: 'Digest' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /What should the agent do/ }), { target: { value: 'Go' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+  const notice = await screen.findByText(/already have 20 routines/)
+  const form = view.container.querySelector('form') as HTMLFormElement
+  expect(notice.closest('.ui-notice')?.parentElement?.nextElementSibling?.className).toContain(
+    'ui-routine-form-actions',
+  )
+  expect(
+    form.querySelector('.ui-routine-form-actions')?.contains(screen.getByRole('button', { name: 'Create routine' })),
+  ).toBe(true)
+})

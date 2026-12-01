@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { DraftSchedule } from '../api'
 import { scheduleLine, scheduleLines, scheduleWhen, zoneCity } from './scheduleLines'
 
-const f = { list: (items: readonly string[]) => items.join(' and ') }
+const f = { list: (items: readonly string[]) => items.join(' and '), wallClock: (time: string) => time }
 
 const at = (days: string[] | undefined, time = '09:00', zone = 'Europe/Lisbon') => ({
   days,

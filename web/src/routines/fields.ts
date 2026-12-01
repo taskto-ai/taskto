@@ -1,0 +1,74 @@
+import type { Routine, RoutineNotify, ScheduleCalendar } from '../api'
+
+export const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+export const WORKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri']
+export const NOTIFY_MODES: readonly RoutineNotify[] = ['always', 'on_error', 'agent']
+export const PROMPT_MAX = 8000
+export const HOURS_MAX = 24
+
+export type RoutineFields = {
+  title: string
+  prompt: string
+  days: string[]
+  mode: 'at' | 'every'
+  at: string
+  hours: number
+  minutes: number
+  zone: string
+  model: string
+  notify: RoutineNotify
+}
+
+export const modelKey = (provider: string, modelId: string) => (provider ? JSON.stringify([provider, modelId]) : '')
+
+export function emptyFields(zone: string): RoutineFields {
+  return {
+    title: '',
+    prompt: '',
+    days: [...WORKDAYS],
+    mode: 'at',
+    at: '08:00',
+    hours: 2,
+    minutes: 0,
+    zone,
+    model: '',
+    notify: 'agent',
+  }
+}
+
+const wholeHours = (minutes: number) => Math.min(HOURS_MAX, Math.max(1, Math.round(minutes / 60)))
+
+export function fieldsFrom(routine: Routine): RoutineFields {
+  const { calendar } = routine
+  const every = calendar.every_minutes ?? 0
+  return {
+    title: routine.title,
+    prompt: routine.prompt,
+    days: calendar.days && calendar.days.length > 0 ? [...calendar.days] : [...WEEK],
+    mode: every > 0 ? 'every' : 'at',
+    at: calendar.at ?? '08:00',
+    hours: every > 0 ? wholeHours(every) : 2,
+    minutes: every,
+    zone: calendar.time_zone,
+    model: modelKey(routine.model.provider, routine.model.model_id),
+    notify: NOTIFY_MODES.find((m) => m === routine.notify) ?? 'agent',
+  }
+}
+
+export function bodyFrom(fields: RoutineFields): Pick<Routine, 'title' | 'prompt' | 'calendar' | 'model' | 'notify'> {
+  const days = WEEK.filter((d) => fields.days.includes(d))
+  const calendar: ScheduleCalendar =
+    fields.mode === 'at'
+      ? { days, at: fields.at, time_zone: fields.zone }
+      : { days, every_minutes: fields.minutes > 0 ? fields.minutes : fields.hours * 60, time_zone: fields.zone }
+  const [provider, model_id] = fields.model ? (JSON.parse(fields.model) as [string, string]) : ['', '']
+  return {
+    title: fields.title.trim(),
+    prompt: fields.prompt,
+    calendar,
+    model: { provider, model_id },
+    notify: fields.notify,
+  }
+}
+
+export const dayIndex = (day: string) => (WEEK.indexOf(day as (typeof WEEK)[number]) + 1) % 7

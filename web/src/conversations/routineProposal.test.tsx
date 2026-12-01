@@ -47,7 +47,7 @@ test('the card says what the routine does and waits for the person to turn it on
   const calls = fakeFetch({ [`GET ${PATH}`]: { body: routine() } })
   render(card())
   await screen.findByRole('heading', { name: 'Overdue summary' })
-  expect(screen.getByText('Every weekday at 08:00 (Europe/Lisbon)')).toBeTruthy()
+  expect(screen.getByText('Every weekday at 8:00 AM (Europe/Lisbon)')).toBeTruthy()
   expect(screen.getByText('Your default model')).toBeTruthy()
   expect(screen.getByText('only when the agent asks to')).toBeTruthy()
   expect(screen.getByText('Summarize my overdue cards.').closest('details')?.open).toBe(false)
@@ -252,7 +252,7 @@ test('the card says the time zone by its full name, so Etc/GMT+5 is not read as 
     },
   })
   render(card())
-  await screen.findByText('Every day at 08:00 (Etc/GMT+5)')
+  await screen.findByText('Every day at 8:00 AM (Etc/GMT+5)')
 })
 
 test('the card has no link to an editor that does not exist yet', async () => {

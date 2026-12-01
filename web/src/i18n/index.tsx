@@ -294,6 +294,7 @@ function formats(locale: string) {
   const monthYear = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
   const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
+  const clock = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' })
   const number = new Intl.NumberFormat(locale)
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
   const lists = {
@@ -326,6 +327,10 @@ function formats(locale: string) {
     },
     weekdayShort: (index: number) => weekday.format(new Date(Date.UTC(2023, 0, 1 + (((index % 7) + 7) % 7)))),
     time: (d: Date | string | number) => time.format(toDate(d)),
+    wallClock: (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number)
+      return clock.format(new Date(Date.UTC(1970, 0, 1, h, m)))
+    },
     dateTime: (d: Date | string | number) => dateTime.format(toDate(d)),
     relative: (d: Date | string | number, now: number = Date.now()) => {
       const seconds = (toDate(d).getTime() - now) / 1000

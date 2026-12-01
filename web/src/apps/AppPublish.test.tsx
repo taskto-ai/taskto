@@ -80,7 +80,7 @@ test('a draft’s schedules are told as what runs on its own, as the person who 
   }
   panel(draft)
   expect(screen.getByText('It also runs on its own, with nobody pressing a button:')).toBeTruthy()
-  expect(screen.getByText('Every weekday at 09:00 (Lisbon): runs the “submit_inspection” action.')).toBeTruthy()
+  expect(screen.getByText('Every weekday at 9:00 AM (Lisbon): runs the “submit_inspection” action.')).toBeTruthy()
   expect(screen.getByText(/These runs happen as the person who publishes it/)).toBeTruthy()
 })
 

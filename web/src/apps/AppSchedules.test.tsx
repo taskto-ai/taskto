@@ -35,7 +35,7 @@ test('says what runs, as whom, when next and when it last ran', async () => {
   fakeFetch(listed(schedule({ last_run_at: '2026-12-04T09:00:00.000Z' })))
   render(<AppSchedules base={base} canChange />)
   const row = (await screen.findByRole('listitem')).textContent ?? ''
-  expect(row).toContain('Every weekday at 09:00 (Lisbon)')
+  expect(row).toContain('Every weekday at 9:00 AM (Lisbon)')
   expect(row).toContain('Runs the “add_checkin” action.')
   expect(row).toContain('Runs as Ana')
   expect(row).toContain('Next run:')
@@ -62,7 +62,7 @@ test('a failed last run is told in words, and an unknown code still is', async (
 test('only a person who may change the app sees the pause button', async () => {
   fakeFetch(listed(schedule()))
   const { unmount } = render(<AppSchedules base={base} canChange />)
-  await screen.findByRole('button', { name: 'Pause the schedule: Every weekday at 09:00 (Lisbon)' })
+  await screen.findByRole('button', { name: 'Pause the schedule: Every weekday at 9:00 AM (Lisbon)' })
   unmount()
   render(<AppSchedules base={base} canChange={false} />)
   await screen.findByRole('listitem')

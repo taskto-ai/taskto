@@ -1,0 +1,178 @@
+import { api, type Me, type RoutineList, ws } from '../api'
+import { scheduleWhen } from '../apps/scheduleLines'
+import { type Key, useFormat, useT } from '../i18n'
+import { useLoad } from '../load'
+import { routePath, useNavigate, usePlaceTitle } from '../router'
+import { browserTimeZone } from '../timezone'
+import { Badge } from '../ui/Badge'
+import { ButtonLink } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { Heading } from '../ui/Heading'
+import { Notice } from '../ui/Notice'
+import { Row, Rows } from '../ui/Rows'
+import { Skeleton } from '../ui/Skeleton'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { emptyFields } from './fields'
+import { BackLink, Retry, RoutineDetail } from './RoutineDetail'
+import { RoutineForm } from './RoutineForm'
+import './Routines.css'
+
+export const ROUTINES_ITEM = 'routines'
+
+const ITEM = new RegExp(`^${ROUTINES_ITEM}(:new|:[1-9]\\d*)?$`)
+
+export const isRoutinesItem = (item: string | undefined): item is string => item !== undefined && ITEM.test(item)
+
+export const routinesItem = (part?: number | 'new') => (part === undefined ? ROUTINES_ITEM : `${ROUTINES_ITEM}:${part}`)
+
+const RUN_TONES = { starting: 'info', running: 'info', done: 'success', failed: 'danger' } as const
+
+type Selected = { kind: 'none' } | { kind: 'new' } | { kind: 'one'; id: number }
+
+function selection(item: string): Selected {
+  const part = item.slice(ROUTINES_ITEM.length + 1)
+  if (part === '') return { kind: 'none' }
+  return part === 'new' ? { kind: 'new' } : { kind: 'one', id: Number(part) }
+}
+
+export function RoutinesPage({ workspace, item }: { workspace: number; item: string }) {
+  const t = useT()
+  const f = useFormat()
+  const go = useNavigate()
+  usePlaceTitle(t('routines.title'))
+  const list = useLoad(() => api<RoutineList>(`${ws(workspace)}/routines`).then((r) => r.routines), [workspace])
+  const chosen = selection(item)
+  const link = (part?: number | 'new') => routePath({ workspace, section: 'conversations', item: routinesItem(part) })
+  const back = routePath({ workspace, section: 'conversations' })
+
+  return (
+    <div className="ui-routines-layout" data-open={chosen.kind === 'none' ? 'list' : 'detail'}>
+      <section className="ui-routines-list" aria-label={t('routines.list')}>
+        <div className="ui-routines-list-head">
+          <ButtonLink href={back} icon="back" variant="ghost" size="sm">
+            {t('routines.backToConversations')}
+          </ButtonLink>
+          <Heading level={1} size="title" className="ui-routines-title">
+            {t('routines.title')}
+          </Heading>
+          <ButtonLink href={link('new')} icon="plus" variant="primary" size="sm">
+            {t('routines.new')}
+          </ButtonLink>
+        </div>
+        <p className="ui-routine-help">{t('routines.notRunning')}</p>
+        {list.error && <Retry message={list.error} onRetry={list.reload} />}
+        {list.data === undefined && !list.error && (
+          <div className="ui-routines-loading" aria-busy="true">
+            <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
+            <Skeleton width="70%" />
+            <Skeleton width="45%" />
+            <Skeleton width="80%" />
+          </div>
+        )}
+        {list.data?.length === 0 && (
+          <EmptyState
+            title={t('routines.none')}
+            actions={
+              <ButtonLink href={link('new')} icon="plus" size="sm">
+                {t('routines.new')}
+              </ButtonLink>
+            }
+          >
+            {t('routines.noneHelp')}
+          </EmptyState>
+        )}
+        {list.data && list.data.length > 0 && (
+          <Rows label={t('routines.list')}>
+            {list.data.map((r) => (
+              <Row
+                key={r.id}
+                href={link(r.id)}
+                current={chosen.kind === 'one' && chosen.id === r.id}
+                title={r.title}
+                status={r.paused_at !== null ? <Badge tone="neutral">{t('routines.paused')}</Badge> : undefined}
+                detail={
+                  <>
+                    <span className="ui-routines-line">{scheduleWhen(r.calendar, f)}</span>
+                    <span className="ui-routines-line">{t(`routines.notifyShort.${r.notify}` as Key)}</span>
+                    {r.next_run_at && (
+                      <span className="ui-routines-line">
+                        {t('routines.next', { when: f.relative(r.next_run_at) })}
+                      </span>
+                    )}
+                    <span className="ui-routines-line">
+                      {r.last_run ? (
+                        <>
+                          {t('routines.last', { when: f.relative(r.last_run.started_at) })}{' '}
+                          <Badge tone={RUN_TONES[r.last_run.state]}>
+                            {t(`routines.runs.state.${r.last_run.state}` as Key)}
+                          </Badge>
+                        </>
+                      ) : (
+                        t('routines.neverRan')
+                      )}
+                    </span>
+                  </>
+                }
+              />
+            ))}
+          </Rows>
+        )}
+      </section>
+      <section className="ui-routines-pane">
+        {chosen.kind === 'none' && <EmptyState title={t('routines.pick')} />}
+        {chosen.kind === 'new' && (
+          <NewRoutine
+            workspace={workspace}
+            backHref={link()}
+            onSaved={(id) => {
+              list.reload()
+              go(link(id))
+            }}
+          />
+        )}
+        {chosen.kind === 'one' && (
+          <RoutineDetail
+            key={chosen.id}
+            workspace={workspace}
+            id={chosen.id}
+            backHref={link()}
+            onChanged={list.reload}
+          />
+        )}
+      </section>
+    </div>
+  )
+}
+
+function NewRoutine({
+  workspace,
+  backHref,
+  onSaved,
+}: {
+  workspace: number
+  backHref: string
+  onSaved: (id: number) => void
+}) {
+  const t = useT()
+  const go = useNavigate()
+  const me = useLoad(() => api<Me>('/api/me'), [])
+  return (
+    <section className="ui-routine-detail">
+      <BackLink href={backHref} />
+      <Heading level={2} size="title">
+        {t('routines.newTitle')}
+      </Heading>
+      {me.error && <Notice tone="danger">{me.error}</Notice>}
+      {me.data === undefined && !me.error && <Skeleton width="60%" />}
+      {me.data && (
+        <RoutineForm
+          workspace={workspace}
+          initial={emptyFields(me.data.user.time_zone || browserTimeZone() || 'UTC')}
+          submitLabel={t('routines.form.create')}
+          onSaved={(r) => onSaved(r.id)}
+          onCancel={() => go(backHref)}
+        />
+      )}
+    </section>
+  )
+}
