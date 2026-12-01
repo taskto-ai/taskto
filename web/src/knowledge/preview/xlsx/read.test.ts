@@ -3,7 +3,16 @@
 import JSZip from 'jszip'
 import { expect, test } from 'vitest'
 import { ArchiveTooLarge } from '../archive'
-import { MAX_COLS, MAX_MERGES, MAX_ROWS, MAX_SHEETS, readWorkbook, type Sheet, WorkbookUnreadable } from './read'
+import {
+  MAX_COLS,
+  MAX_MERGES,
+  MAX_ROWS,
+  MAX_SHEETS,
+  MAX_XFS,
+  readWorkbook,
+  type Sheet,
+  WorkbookUnreadable,
+} from './read'
 
 const M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 const O = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -207,8 +216,8 @@ test('a row numbered zero is placed by order, and a merge anchored at it is skip
     }),
   )
   expect(workbook.sheets[0]?.rows).toEqual([
-    { r: 0, cells: [{ col: 1, fmt: 0, value: { kind: 'number', value: 7 } }] },
-    { r: 2, cells: [{ col: 0, fmt: 0, value: { kind: 'number', value: 8 } }] },
+    { r: 0, cells: [{ col: 1, fmt: 0, xf: -1, value: { kind: 'number', value: 7 } }] },
+    { r: 2, cells: [{ col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 8 } }] },
   ])
   expect(workbook.sheets[0]?.merges).toEqual([])
 })
@@ -250,4 +259,125 @@ test('an archive over the budget fails as too large, not unreadable', async () =
   for (let i = 0; i < 2100; i++) zip.file(`xl/part${i}.xml`, 'x')
   const bytes = await zip.generateAsync({ type: 'arraybuffer' })
   await expect(readWorkbook(bytes)).rejects.toThrow(ArchiveTooLarge)
+})
+
+test('reads fonts, fills, borders and alignment into cell styles', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}">
+<fonts count="2"><font><b/><i/><u/><sz val="14"/><color rgb="FFFF0000"/></font><font><b val="0"/><sz val="900"/><color theme="1" tint="-0.25"/></font></fonts>
+<fills count="2"><fill><patternFill patternType="solid"><fgColor indexed="44"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="none"/></fill></fills>
+<borders count="2"><border><left style="thin"/><top style="medium"><color rgb="FF00FF00"/></top></border><border><diagonal style="dotted"/></border></borders>
+<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="1" borderId="1"/></cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetXml(
+        '<row r="1" ht="24"><c r="A1" s="0"><v>7</v></c><c r="B1" s="1"><v>8</v></c><c r="C1" s="99"><v>9</v></c></row>',
+      ),
+    }),
+  )
+  expect(workbook.xfs).toEqual([
+    'font-weight:700;font-style:italic;text-decoration:underline;font-size:14pt;color:#FF0000;background:#99CCFF;border-top:2px solid #00FF00;border-left:1px solid #000000;text-align:center;vertical-align:middle',
+    'color:#000000',
+  ])
+  const row = workbook.sheets[0]?.rows[0]
+  expect(row?.ht).toBe(24)
+  expect(row?.cells.map((cell) => cell.xf)).toEqual([0, 1, -1])
+  expect(row?.cells[2]?.fmt).toBe(0)
+})
+
+test('theme colors come from the theme part with the spreadsheet index order and tint', async () => {
+  const A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+  const workbook = await readWorkbook(
+    await xlsx({
+      'xl/workbook.xml': workbookXml([{ name: 'Plan', rid: 'rId1' }]),
+      'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${P}"><Relationship Id="rId1" Type="${O}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId9" Type="${O}/theme" Target="theme/theme1.xml"/></Relationships>`,
+      'xl/theme/theme1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="${A}"><a:themeElements><a:clrScheme name="Test">
+<a:dk1><a:sysClr val="windowText" lastClr="111111"/></a:dk1>
+<a:lt1><a:srgbClr val="EEEEEE"/></a:lt1>
+<a:dk2><a:srgbClr val="123456"/></a:dk2>
+<a:lt2><a:srgbClr val="654321"/></a:lt2>
+<a:accent1><a:srgbClr val="4472C4"/></a:accent1>
+</a:clrScheme></a:themeElements></a:theme>`,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}"><fonts count="3">
+<font><color theme="0"/></font>
+<font><color theme="1" tint="0.5"/></font>
+<font><color theme="4"/></font>
+</fonts><cellXfs count="3"><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"/><xf numFmtId="0" fontId="2"/></cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetXml(
+        '<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>2</v></c><c r="C1" s="2"><v>3</v></c></row>',
+      ),
+    }),
+  )
+  expect(workbook.xfs).toEqual(['color:#EEEEEE', 'color:#888888', 'color:#4472C4'])
+})
+
+test('colors that say nothing valid leave the css, and none of the css can fetch or run anything', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}"><fonts count="1"><font><color rgb="url(https://evil.example/x)"/><sz val="not-a-number"/></font></fonts>
+<fills count="1"><fill><patternFill patternType="solid"><fgColor rgb="javascript:alert(1)"/></patternFill></fill></fills>
+<borders count="1"><border><left style="expression(alert(1))"><color rgb="FFFF1122"/></left></border></borders>
+<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetXml('<row r="1"><c r="A1" s="0"><v>1</v></c></row>'),
+    }),
+  )
+  expect(workbook.xfs).toEqual(['border-left:1px solid #FF1122'])
+  expect(workbook.xfs.join('')).not.toMatch(/url\(|javascript:|expression\(|</)
+})
+
+test('styles past the cap are dropped and cells pointing past them fall back', async () => {
+  const many = `<xf numFmtId="0"/>`.repeat(MAX_XFS + 5)
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${M}"><cellXfs count="${MAX_XFS + 5}">${many}</cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetXml(
+        `<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="${MAX_XFS + 4}"><v>2</v></c></row>`,
+      ),
+    }),
+  )
+  expect(workbook.xfs).toHaveLength(MAX_XFS)
+  expect(workbook.sheets[0]?.rows[0]?.cells.map((cell) => cell.xf)).toEqual([0, -1])
+})
+
+test('disabled font values stay off and a tint on any colour moves HLS luminance', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}"><fonts count="1"><font><b val="false"/><i/><u val="none"/><color rgb="FF8080FF" tint="-0.5"/></font></fonts>
+<cellXfs count="1"><xf numFmtId="0" fontId="0"/></cellXfs></styleSheet>`,
+    }),
+  )
+  expect(workbook.xfs).toEqual(['font-style:italic;color:#0000C0'])
+})
+
+test('a styled blank cell is kept and an empty row with a height is kept', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}"><fills count="1"><fill><patternFill patternType="solid"><fgColor rgb="FFFFF3E0"/></patternFill></fill></fills>
+<cellXfs count="1"><xf numFmtId="0" fillId="0" applyFill="1"/></cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetXml(
+        '<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="0"/><c r="C1"/></row><row r="2" ht="36"/>',
+      ),
+    }),
+  )
+  expect(workbook.sheets[0]?.rows).toEqual([
+    {
+      r: 0,
+      ht: undefined,
+      cells: [
+        { col: 0, fmt: 0, xf: 0, value: { kind: 'number', value: 1 } },
+        { col: 1, fmt: 0, xf: 0, value: { kind: 'text', text: '' } },
+      ],
+    },
+    { r: 1, ht: 36, cells: [] },
+  ])
 })

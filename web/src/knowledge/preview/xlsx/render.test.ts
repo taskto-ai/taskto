@@ -31,14 +31,14 @@ function columnIndex(letters: string): number {
   return col - 1
 }
 
-const workbook: Workbook = { sheets: [], cutSheets: false, date1904: false, formats: new Map() }
+const workbook: Workbook = { sheets: [], cutSheets: false, date1904: false, formats: new Map(), xfs: [] }
 
 test('draws a header of column letters, a row-number column and formatted values', () => {
   const into = document.createElement('div')
   renderSheet(
     sheet({
-      A1: { col: 0, fmt: 0, value: { kind: 'number', value: 7.5 } },
-      B1: { col: 1, fmt: 0, value: { kind: 'text', text: 'Revenue' } },
+      A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 7.5 } },
+      B1: { col: 1, fmt: 0, xf: -1, value: { kind: 'text', text: 'Revenue' } },
     }),
     workbook,
     into,
@@ -62,10 +62,10 @@ test('a merge spans its cells and the covered cells are left out', () => {
   renderSheet(
     sheet(
       {
-        A1: { col: 0, fmt: 0, value: { kind: 'text', text: 'wide' } },
-        B1: { col: 1, fmt: 0, value: { kind: 'number', value: 2 } },
-        A2: { col: 0, fmt: 0, value: { kind: 'number', value: 3 } },
-        B2: { col: 1, fmt: 0, value: { kind: 'number', value: 4 } },
+        A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'text', text: 'wide' } },
+        B1: { col: 1, fmt: 0, xf: -1, value: { kind: 'number', value: 2 } },
+        A2: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 3 } },
+        B2: { col: 1, fmt: 0, xf: -1, value: { kind: 'number', value: 4 } },
       },
       [{ row: 0, col: 0, rows: 2, cols: 2 }],
     ),
@@ -85,7 +85,7 @@ test('a merge spans its cells and the covered cells are left out', () => {
 test('gaps stay as empty cells and column widths land on col elements only', () => {
   const into = document.createElement('div')
   const wide = {
-    ...sheet({ C1: { col: 2, fmt: 0, value: { kind: 'number', value: 1 } } }),
+    ...sheet({ C1: { col: 2, fmt: 0, xf: -1, value: { kind: 'number', value: 1 } } }),
     widths: new Map([[2, 12.5]]),
   }
   renderSheet(wide, workbook, into, 'en', labels)
@@ -101,8 +101,8 @@ test('gaps stay as empty cells and column widths land on col elements only', () 
 test('nothing from the file can reach a style attribute or become markup', () => {
   const into = document.createElement('div')
   const hostile = sheet({
-    A1: { col: 0, fmt: 0, value: { kind: 'text', text: '<img src=x onerror=alert(1)>' } },
-    B1: { col: 1, fmt: 0, value: { kind: 'error', text: '#REF!"><script>' } },
+    A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'text', text: '<img src=x onerror=alert(1)>' } },
+    B1: { col: 1, fmt: 0, xf: -1, value: { kind: 'error', text: '#REF!"><script>' } },
   })
   hostile.name = '<script>alert(1)</script>'
   renderSheet(hostile, { ...workbook, sheets: [hostile] }, into, 'en', labels)
@@ -117,7 +117,7 @@ test('nothing from the file can reach a style attribute or become markup', () =>
 test('a cut sheet says what is shown', () => {
   const into = document.createElement('div')
   const cut: Sheet = {
-    ...sheet({ A1: { col: 0, fmt: 0, value: { kind: 'number', value: 1 } } }),
+    ...sheet({ A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 1 } } }),
     cutRows: true,
     cutCols: true,
   }
@@ -130,9 +130,9 @@ test('a merge across a missing row spans only the rows drawn, so later rows stay
   renderSheet(
     sheet(
       {
-        A1: { col: 0, fmt: 0, value: { kind: 'text', text: 'head' } },
-        A3: { col: 0, fmt: 0, value: { kind: 'number', value: 5 } },
-        B3: { col: 1, fmt: 0, value: { kind: 'number', value: 6 } },
+        A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'text', text: 'head' } },
+        A3: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 5 } },
+        B3: { col: 1, fmt: 0, xf: -1, value: { kind: 'number', value: 6 } },
       },
       [{ row: 0, col: 0, rows: 2, cols: 2 }],
     ),
@@ -151,7 +151,9 @@ test('a merge across a missing row spans only the rows drawn, so later rows stay
 test('a merge whose anchor row was left out hides nothing, so the next row keeps its columns', () => {
   const into = document.createElement('div')
   renderSheet(
-    sheet({ B2: { col: 1, fmt: 0, value: { kind: 'number', value: 9 } } }, [{ row: 0, col: 0, rows: 2, cols: 1 }]),
+    sheet({ B2: { col: 1, fmt: 0, xf: -1, value: { kind: 'number', value: 9 } } }, [
+      { row: 0, col: 0, rows: 2, cols: 1 },
+    ]),
     workbook,
     into,
     'en',
@@ -166,9 +168,9 @@ test('merges past the coverage budget render as ordinary cells instead of half-m
   renderSheet(
     sheet(
       {
-        A1: { col: 0, fmt: 0, value: { kind: 'number', value: 1 } },
-        A501: { col: 0, fmt: 0, value: { kind: 'number', value: 2 } },
-        B501: { col: 1, fmt: 0, value: { kind: 'number', value: 3 } },
+        A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 1 } },
+        A501: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 2 } },
+        B501: { col: 1, fmt: 0, xf: -1, value: { kind: 'number', value: 3 } },
       },
       [
         { row: 0, col: 0, rows: 500, cols: 200 },
@@ -193,7 +195,7 @@ test('ten thousand repeated merges cost one coverage pass, not one per merge', (
   const into = document.createElement('div')
   renderSheet(
     sheet(
-      { A1: { col: 0, fmt: 0, value: { kind: 'number', value: 1 } } },
+      { A1: { col: 0, fmt: 0, xf: -1, value: { kind: 'number', value: 1 } } },
       Array.from({ length: 10_000 }, () => ({ row: 0, col: 0, rows: 500, cols: 200 })),
     ),
     workbook,
@@ -211,4 +213,36 @@ test('column letters run past Z', () => {
   expect(columnLetters(26)).toBe('AA')
   expect(columnLetters(701)).toBe('ZZ')
   expect(columnLetters(702)).toBe('AAA')
+})
+
+test('a row with a saved height carries it and a styled cell carries its xf class', () => {
+  const into = document.createElement('div')
+  const styled: Sheet = {
+    name: 'Plan',
+    rows: [{ r: 0, ht: 24, cells: [{ col: 0, fmt: 0, xf: 1, value: { kind: 'text', text: 'Total' } }] }],
+    merges: [],
+    widths: new Map(),
+    cutRows: false,
+    cutCols: false,
+  }
+  renderSheet(styled, { ...workbook, xfs: ['', 'font-weight:700'] }, into, 'en', labels)
+  const row = into.querySelector('tbody tr')
+  expect(row?.getAttribute('style')).toBe('height: 24pt;')
+  expect(row?.querySelector('td')?.className).toBe('x-xf1')
+  const style = into.querySelector('style')
+  expect(style?.textContent).toContain('.x-xf1{font-weight:700}')
+  expect(style?.textContent).not.toContain('.x-xf0{')
+})
+
+test('an xf with no css leaves no rule and no class', () => {
+  const into = document.createElement('div')
+  renderSheet(
+    sheet({ A1: { col: 0, fmt: 0, xf: 0, value: { kind: 'number', value: 1 } } }),
+    { ...workbook, xfs: [''] },
+    into,
+    'en',
+    labels,
+  )
+  expect(into.querySelector('style')?.textContent).not.toContain('.x-xf0{')
+  expect(into.querySelector('tbody td')?.className).toBe('')
 })

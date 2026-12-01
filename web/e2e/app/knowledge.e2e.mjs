@@ -249,13 +249,13 @@ async function sheetFile() {
   zip.file(
     'xl/styles.xml',
     head(
-      `<styleSheet xmlns="${m}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`,
+      `<styleSheet xmlns="${m}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="11"/></font><font><b/><sz val="12"/><color rgb="FFFF0000"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF3E0"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/></border><border><left style="thin"><color rgb="FF000000"/></left></border></borders><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="0" fontId="1" fillId="1" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs></styleSheet>`,
     ),
   )
   zip.file(
     'xl/worksheets/sheet1.xml',
     head(
-      `<worksheet xmlns="${m}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"><v>0.125</v></c></row><row r="2"><c r="A2"><f>B1*2</f><v>0.25</v></c></row></sheetData></worksheet>`,
+      `<worksheet xmlns="${m}"><sheetData><row r="1" ht="24"><c r="A1" t="s" s="2"><v>0</v></c><c r="B1" s="1"><v>0.125</v></c></row><row r="2"><c r="A2"><f>B1*2</f><v>0.25</v></c></row></sheetData></worksheet>`,
     ),
   )
   zip.file(
@@ -297,6 +297,19 @@ scenario('a spreadsheet opens with its sheets as tables and formatted values', a
   await inside.getByText('0.25').waitFor()
   await inside.getByText('Values as last saved in Excel.').waitFor()
   assert.equal(await inside.locator('script').count(), 0)
+  const revenue = inside.locator('td', { hasText: 'Revenue' })
+  assert.equal(await revenue.evaluate((el) => getComputedStyle(el).fontWeight), '700')
+  assert.equal(await revenue.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 0, 0)')
+  assert.equal(await revenue.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 243, 224)')
+  assert.equal(await revenue.evaluate((el) => getComputedStyle(el).textAlign), 'center')
+  assert.equal(await revenue.evaluate((el) => getComputedStyle(el).borderLeftColor), 'rgb(0, 0, 0)')
+  assert.equal(
+    await inside
+      .locator('tbody tr')
+      .first()
+      .evaluate((el) => getComputedStyle(el).height),
+    '32px',
+  )
   await page.getByRole('link', { name: 'Download' }).waitFor()
 
   await page.getByRole('tablist', { name: 'Sheets' }).getByRole('tab', { name: 'Costs' }).click()
