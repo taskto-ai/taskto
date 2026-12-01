@@ -277,7 +277,7 @@ test('reads fonts, fills, borders and alignment into cell styles', async () => {
     }),
   )
   expect(workbook.xfs).toEqual([
-    'font-weight:700;font-style:italic;text-decoration:underline;font-size:14pt;color:#FF0000;background:#99CCFF;border-top:2px solid #00FF00;border-left:1px solid #000;text-align:center;vertical-align:middle',
+    'font-weight:700;font-style:italic;text-decoration:underline;font-size:14pt;color:#FF0000;background:#99CCFF;border-top:2px solid #00FF00;border-left:1px solid #000000;text-align:center;vertical-align:middle',
     'color:#000000',
   ])
   const row = workbook.sheets[0]?.rows[0]

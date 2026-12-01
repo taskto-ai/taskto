@@ -336,7 +336,7 @@ function borderSide(sideEl: Element | undefined, theme: string[]): string {
   const width = { thin: '1px', medium: '2px', thick: '3px', double: '3px' }[style] ?? '1px'
   const kind = { dotted: 'dotted', dashed: 'dashed', double: 'double' }[style] ?? 'solid'
   const color = colorValue(sideEl.getElementsByTagNameNS(MAIN, 'color')[0], theme)
-  return `${width} ${kind} ${color ?? '#000'}`
+  return `${width} ${kind} ${color ?? '#000000'}`
 }
 
 function borderCss(borderEl: Element, theme: string[]): string {
