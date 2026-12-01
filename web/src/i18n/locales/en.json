@@ -1448,6 +1448,7 @@
     "app_roles_lockout": "You can’t remove your own right to manage this app’s roles.",
     "app_effect_target": "An effect of this app targets a space or board you can’t write to: choose one you can.",
     "app_effect_target_unset": "This app’s cards have no board chosen yet: choose one you can write to before publishing.",
+    "app_gallery_not_found": "That gallery app doesn’t exist.",
     "app_template_not_found": "That template doesn’t exist.",
     "app_template_board": "Choose a board you can write to for this template’s cards (a template with no cards takes none).",
     "app_operation_invalid": "The operation key must be 8 to 64 letters, digits, - or _.",
