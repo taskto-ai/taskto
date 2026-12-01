@@ -306,6 +306,7 @@ export function VoiceMode({
         setPhase('idle')
         return
       }
+      clearReplyWait()
       const key = `${reply.entry}.${reply.index}`
       const play = () => {
         void playReply(key, id, c)

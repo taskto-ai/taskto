@@ -374,6 +374,33 @@ test('closing or changing sessions cancels a permission prompt', async () => {
   view.unmount()
 })
 
+test('keeps a ready reply queued while a permission outlasts the lookup deadline', async () => {
+  let ready!: (answer: { body: unknown }) => void
+  const pending = new Promise<{ body: unknown }>((resolve) => {
+    ready = resolve
+  })
+  fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: () => pending,
+  })
+  player.play.mockResolvedValue('completed')
+  const onSent = vi.fn()
+  const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await record()
+  const send = await screen.findByRole('button', { name: 'Send message' })
+  vi.useFakeTimers()
+  await act(async () => fireEvent.click(send))
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} permission="q1" />)
+  await act(async () => ready({ body: { status: 'ready', entry: 17, index: 2 } }))
+  await act(async () => vi.advanceTimersByTimeAsync(5 * 60_000))
+  expect(player.play.mock.calls).toEqual([['permission:q1']])
+  expect(screen.queryByText(/taking longer than expected/)).toBeNull()
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  expect(player.play.mock.calls).toEqual([['permission:q1'], ['17.2']])
+})
+
 test('a permission interrupts a reply and resumes it only after the question is gone', async () => {
   player.play.mockReturnValue(new Promise(() => {}))
   fakeFetch({

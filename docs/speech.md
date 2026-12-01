@@ -114,7 +114,8 @@ voice.
 When a CLI permission is pending, voice mode stops recording and reply playback and
 reads the question. Local speech can include the question details; hosted speech receives
 only a generic notice. Use the existing Allow or Deny button to answer. Voice confirmation
-and microphone reopening wait until the question is gone.
+and microphone reopening wait until the question is gone. A reply found during that wait
+stays queued until the permission is answered or the voice session ends.
 
 To smoke-test this manually, enable dictation and speech, start voice mode and ask a CLI
 agent to perform an action that requires permission. Check that recording stops, the
