@@ -70,7 +70,7 @@ harmless: the later position stays.
   after it doesn't undo it. A stream's access check is the space check plus the board still
   existing with a document.
 - **Not yet:** a snapshot when the last person leaves (only the timer, a recovered board's own save
-  and shutdown), a canvas and search text.
+  and shutdown), a canvas.
 
 ## When someone else changes the document
 

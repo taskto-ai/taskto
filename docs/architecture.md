@@ -120,7 +120,9 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   commit of `main` it reflects per space and catches up from the diff, after every change
   and before every search. Embeddings are made in the background, and only of spaces whose
   owner or editors consented to that very endpoint, so an admin can't route a space's text
-  elsewhere. A search only ever looks in spaces the caller can read. See
+  elsewhere. A search only ever looks in spaces the caller can read. A whiteboard's text is
+  its shapes' words, indexed as the document's text (and embedded under the same consent); a
+  whiteboard with no words is indexed by its name alone, like any other file. See
   [api.md](api.md#search). Board cards (title, body, comments) have a full-text index of
   their own, searched apart from documents and never embedded; it follows the boards by
   a queue that database triggers fill with every card whose text or thread changed, so
