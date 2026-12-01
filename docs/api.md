@@ -525,6 +525,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 | `routine_changed` | 409 | A `PATCH` named, in `if_version`, a version of the routine that isn't the current one: it changed since the person saw it. Nothing was changed. |
+| `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
 `routine_model_unknown`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
