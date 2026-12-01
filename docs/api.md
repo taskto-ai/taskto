@@ -5917,6 +5917,13 @@ Any member who can read the conversation. The body names a reply and never carri
 {"conversation": 12, "entry": 34, "index": 0, "language": "pt-BR"}
 ```
 
+For ordered playback, send `offset: 0` and an empty `digest` on the first request.
+The response headers `X-Speech-Next` (a Unicode character offset, or 0 when finished)
+and `X-Speech-Digest` identify the next part and the reply. Send both as `offset` and
+`digest` on the next request. Each part is at most 4000 characters, and access and
+reply identity are checked again for every part. Omitting `offset` preserves the single-part
+API and its length limit.
+
 `entry` is the conversation entry's ID and `index` the message's place in it (the two halves
 of a message's key in the web app, `34.0`); `language` is optional and defaults to the person's
 own. The answer is `200 audio/wav`. Errors: `404` `conversation_not_found` (not

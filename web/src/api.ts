@@ -146,7 +146,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T
 }
 
-export async function apiBytes(path: string, init: RequestInit = {}): Promise<ArrayBuffer> {
+export async function apiBytesResponse(path: string, init: RequestInit = {}): Promise<Response> {
   const sent = await send(path, init)
   if (!sent.res.ok) {
     const data = await sent.res.json().catch((e) => {
@@ -155,7 +155,11 @@ export async function apiBytes(path: string, init: RequestInit = {}): Promise<Ar
     })
     refuse(path, sent, data)
   }
-  return sent.res.arrayBuffer()
+  return sent.res
+}
+
+export async function apiBytes(path: string, init: RequestInit = {}): Promise<ArrayBuffer> {
+  return (await apiBytesResponse(path, init)).arrayBuffer()
 }
 
 export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>): string {

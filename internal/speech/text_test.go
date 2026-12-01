@@ -17,6 +17,8 @@ func TestPlainSpeaksTheWordsNotTheMarkup(t *testing.T) {
 		"fenced code, portuguese": {"Antes\n```\nx\n```\nDepois", "pt-BR", "Antes\n\ncódigo omitido\n\nDepois"},
 		"unclosed fence":          {"Antes\n~~~\nx\ny", "pt", "Antes\n\ncódigo omitido"},
 		"unknown language":        {"a\n```\nx\n```\nb", "de", "a\n\ncode omitted\n\nb"},
+		"matching fences":         {"start\n````go\nsecret\n```\nstill secret\n~~~~\nsecret too\n````\nend", "en", "start code omitted end"},
+		"indented code":           {"before\n\n    secret\n    more\n\nafter", "en", "before code omitted after"},
 		"snake case kept":         {"use snake_case_name here", "en", "use snake_case_name here"},
 	}
 	for name, c := range cases {

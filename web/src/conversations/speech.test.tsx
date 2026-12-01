@@ -30,7 +30,10 @@ test('plays the referenced reply and stops it before playing another', async () 
   )
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })),
+    vi.fn(
+      async () =>
+        new Response(new Uint8Array([1]), { status: 200, headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': '0' } }),
+    ),
   )
   URL.createObjectURL = vi.fn().mockReturnValue('blob:test')
   URL.revokeObjectURL = vi.fn()
@@ -68,7 +71,9 @@ test('discards a late response when the session changes', async () => {
   fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
   act(() => beginSession(2))
   await act(async () => {
-    resolve(new Response(new Uint8Array([1]), { status: 200 }))
+    resolve(
+      new Response(new Uint8Array([1]), { status: 200, headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': '0' } }),
+    )
     await Promise.resolve()
   })
   expect(audio).not.toHaveBeenCalled()
@@ -94,4 +99,41 @@ test('reports a network failure without playing stale audio', async () => {
   fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
   expect(await screen.findByText('Offline')).toBeTruthy()
   expect(audio).not.toHaveBeenCalled()
+})
+
+test('plays parts in order and stops before requesting the next part', async () => {
+  const audios: { onended?: () => void; play: () => Promise<void>; pause: () => void; src: string }[] = []
+  vi.stubGlobal(
+    'Audio',
+    class {
+      onended?: () => void
+      play = vi.fn().mockResolvedValue(undefined)
+      pause = vi.fn()
+      src = ''
+      constructor() {
+        audios.push(this)
+      }
+    },
+  )
+  let calls = 0
+  const fetcher = vi.fn(
+    async (_path: string, _init: RequestInit) =>
+      new Response(new Uint8Array([1]), {
+        status: 200,
+        headers: { 'X-Speech-Digest': 'abc', 'X-Speech-Next': String(++calls * 4000) },
+      }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  URL.createObjectURL = vi.fn().mockReturnValue('blob:test')
+  URL.revokeObjectURL = vi.fn()
+  render(view())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Play reply' })[0])
+  await waitFor(() => expect(audios).toHaveLength(1))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  act(() => audios[0].onended?.())
+  await waitFor(() => expect(audios).toHaveLength(2))
+  expect(JSON.parse(fetcher.mock.calls[1][1]?.body as string)).toMatchObject({ offset: 4000, digest: 'abc' })
+  fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }))
+  act(() => audios[1].onended?.())
+  expect(fetcher).toHaveBeenCalledTimes(2)
 })
