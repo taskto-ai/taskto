@@ -72,7 +72,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact") {
+	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -113,6 +113,8 @@ func subcommand(name string, args []string) int {
 		err = runConversations(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "agent-compact":
 		err = runAgentCompact(ctx, args, os.Getenv, os.Stderr)
+	case "internal-gate-bootstrap":
+		err = runGateBootstrap(args)
 	}
 	switch {
 	case errors.Is(err, flag.ErrHelp):
