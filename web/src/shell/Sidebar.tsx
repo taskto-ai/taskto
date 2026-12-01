@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 import type { Me, Workspace } from '../api'
 import { BrandLogo } from '../BrandLogo'
+import { useFileSources } from '../files/sources'
 import { PinnedNav } from '../home/PinnedNav'
 import { type T, useFormat } from '../i18n'
 import { useUnread } from '../notifications/useUnread'
@@ -45,6 +46,7 @@ export function Sidebar({
   theme,
   setTheme,
 }: SidebarProps) {
+  const { sources } = useFileSources(workspace.id)
   return (
     <div id={SIDEBAR_ID} ref={sidebarRef} className="ui-shell-sidebar">
       <span className="ui-shell-logo">
@@ -67,6 +69,14 @@ export function Sidebar({
             label={t(n.label)}
           />
         ))}
+        {sources && sources.length > 0 && (
+          <NavLink
+            href={routePath({ workspace: workspace.id, section: 'files' })}
+            current={route.section === 'files'}
+            leading={<Icon name="folder" size={18} />}
+            label={t('files.title')}
+          />
+        )}
         <InboxLink workspace={workspace.id} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
           <PinnedNav workspace={workspace.id} path={path} />
