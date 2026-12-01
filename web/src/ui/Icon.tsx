@@ -47,6 +47,16 @@ const PATHS = {
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   block: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM5.7 5.7l12.6 12.6',
   offline: 'M4 4l16 16M8.5 8.6A6 6 0 0 0 6 18h10M10.7 6.2A6 6 0 0 1 18 12a4 4 0 0 1 2 5.5',
+  cursor: 'M5 3l6.5 16 2-6.2L19.5 11z',
+  sticky: 'M5 4h14v11h-8l-6 5v-5H5z',
+  square: 'M5 5h14v14H5z',
+  circle: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
+  arrow: 'M5 19L19 5M19 5h-8.5M19 5v8.5',
+  pen: 'M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3',
+  text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  trash: 'M6 7h12l-1 13H7zM9 7V4h6v3M4 7h16M10 11v5M14 11v5',
+  'to-front': 'M12 4l8 4.5-8 4.5-8-4.5zM4 15.5L12 20l8-4.5',
+  'to-back': 'M12 20l8-4.5-8-4.5-8 4.5zM4 8.5L12 4l8 4.5',
 } as const
 
 export type IconName = keyof typeof PATHS

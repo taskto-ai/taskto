@@ -3,6 +3,10 @@ import { hueClass, type LabelHue } from '../ui/Label'
 
 const HEAD = 9
 
+export const TEXT_FONT_PX = 20
+export const TEXT_BASE_PX = 14
+export const TEXT_LINE_PX = 18
+
 const lines = (text: string | undefined) => (text === undefined ? [] : text.split('\n'))
 
 const pointsOf = (shape: WhiteboardShape) => (shape.points ?? []).map(([x, y]) => `${x},${y}`).join(' ')
@@ -89,7 +93,7 @@ export function ShapeView({ shape }: { shape: WhiteboardShape }) {
       return (
         <g className={`wb-shape ${hue}`} data-shape={shape.id} transform={at}>
           {lines(shape.text).map((line, i) => {
-            const y = 14 + i * 18
+            const y = TEXT_BASE_PX + i * TEXT_LINE_PX
             return (
               <text key={y} className="wb-shape-text" x={0} y={y}>
                 {line}
