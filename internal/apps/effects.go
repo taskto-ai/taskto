@@ -359,6 +359,16 @@ func (e Effect) checkRunAgent(c Collection) error {
 	if err := checkTemplate("prompt", e.Prompt, c, maxTemplatePrompt); err != nil {
 		return err
 	}
+	var unreadable string
+	_ = holes(e.Prompt, func(text string, isHole bool) error {
+		if f, ok := c.field(text); isHole && ok && slices.Contains([]string{TypeAttachment, TypeSignature, TypeLocation}, f.Type) {
+			unreadable = text
+		}
+		return nil
+	})
+	if unreadable != "" {
+		return fmt.Errorf("prompt: {{%s}} is captured by a person and can't be written into text", unreadable)
+	}
 	if f, ok := c.field(e.ResultField); !ok || f.Type != TypeString || f.MaxLength < minResultLength {
 		return fmt.Errorf("result_field names a string field with max_length of at least %d", minResultLength)
 	}

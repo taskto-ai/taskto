@@ -4597,7 +4597,8 @@ from, with the type it had: after a release removes or retypes one, those are le
 #### Agent turns
 
 A `run_agent` effect starts a conversation with the agent for the person who ran the action, with
-the template `prompt` (at most 4000 characters, holes as above) filled from the record and cut at
+the template `prompt` (at most 4000 characters, holes as above, none of a photo, signature or
+location field, which are not text) filled from the record and cut at
 16 KiB. It runs only for a person who allowed it: their [consent](#agent-consent-of-an-app) names the
 provider and the model, and the entry reads it **again when it runs**, in the same transaction that
 writes the turn's row, together with the entry's lease and the person's access to the app. Without a
@@ -4611,10 +4612,12 @@ reply: it is done when the turn was started, and its `result` is `{"workspace_id
 One turn is started for an entry whatever happens: the entry's row in `app_agent_turns` is written
 before anything is sent and the conversation is keyed by the entry, so an entry done again after a
 crash finds both. A retry whose consent names another model than the one the turn was admitted with
-starts nothing (`app_agent_no_consent`).
+starts nothing (`app_agent_no_consent`). A refusal by the runtime that sent nothing (a model the
+person may not use, a person who left the workspace) gives the entry's place back.
 
 Each person has at most 50 turns in any 24 hours (over all apps) and 3 running at once (a turn counts
-as running for up to 10 minutes after it started); an entry over a limit stays pending and tries
+as running for up to 10 minutes after it started, and an entry that waited for the runtime is held to
+the limits again when it resumes); an entry over a limit stays pending and tries
 again when a place is free (`app_agent_daily_limit`), and when the agent runtime is off or down it
 stays pending too (`app_agent_unavailable`), without using its tries. A person who lost the app or
 the space gets `app_effect_app_access` and nothing is sent; a disabled account is held, as for every

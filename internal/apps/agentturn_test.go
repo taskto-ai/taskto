@@ -452,6 +452,22 @@ func TestAPersonsTurnsAreLimitedPerDayAndInFlight(t *testing.T) {
 			t.Fatalf("entry = %+v, %d calls once the turns were older than the window", e, a.turns.called())
 		}
 	})
+	t.Run("an admitted entry is not counted among those running", func(t *testing.T) {
+		a := newAgentFX(t)
+		a.allow(a.alice)
+		a.seedTurns(a.alice, maxAgentTurnsInFlight-1, turnStarted, time.Second)
+		a.add(a.alice, "x")
+		a.turns.failNext(errors.New("the runtime dropped the call"))
+		a.work()
+		if e := a.entry(); e.State != StatePending || a.turnState(e.ID) != turnStarting {
+			t.Fatalf("entry = %+v", e)
+		}
+		a.later(time.Minute)
+		a.work()
+		if e := a.entry(); e.State != StateDone {
+			t.Fatalf("entry = %+v: the retry was held back by its own row", e)
+		}
+	})
 	t.Run("an admitted entry is not counted against itself", func(t *testing.T) {
 		a := newAgentFX(t)
 		a.allow(a.alice)
@@ -560,5 +576,50 @@ func TestWhatATurnReturnsIsToldOnlyToThePersonWhoActed(t *testing.T) {
 	}
 	if v := list(a.owner); v.Status != StateDone || v.Result != nil {
 		t.Fatalf("an admin sees %+v: another person's conversation was named", v)
+	}
+}
+
+func TestARefusalThatSentNothingReleasesItsPlace(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	for i := 0; i < maxAgentTurnsInFlight+1; i++ {
+		a.add(a.alice, "x")
+		a.turns.failNext(ErrAgentModelUnknown)
+		a.work()
+	}
+	if a.turnRows() != 0 {
+		t.Fatalf("%d rows left by refusals that sent nothing", a.turnRows())
+	}
+	a.add(a.alice, "y")
+	a.work()
+	if e := a.entry(); e.State != StateDone {
+		t.Fatalf("entry = %+v: refused attempts held the person's places", e)
+	}
+}
+
+func TestAnEntryResumedAfterALongOutageIsHeldToTheLimitsAgain(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.turns.failNext(errors.New("the runtime dropped the call"))
+	a.work()
+	a.later(30 * time.Minute)
+	a.seedTurns(a.alice, maxAgentTurnsInFlight, turnStarted, time.Second)
+	a.work()
+	if e := a.entry(); e.State != StatePending || e.Code != "app_agent_daily_limit" || a.turns.called() != 1 {
+		t.Fatalf("entry = %+v, %d calls: a resumed entry skipped the limits", e, a.turns.called())
+	}
+	a.later(11 * time.Minute)
+	a.work()
+	e := a.entry()
+	if e.State != StateDone || a.turns.conversations() != 1 {
+		t.Fatalf("entry = %+v, %d conversations", e, a.turns.conversations())
+	}
+	var at string
+	if err := a.e.db.QueryRow(`SELECT created_at FROM app_agent_turns WHERE effect_id = ?`, e.ID).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	if want := a.e.s.stamp(a.e.s.clock()); at < a.e.s.stamp(a.e.s.clock().Add(-time.Minute)) || at > want {
+		t.Fatalf("the turn counts from %s, not from when it started (%s)", at, want)
 	}
 }

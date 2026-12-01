@@ -62,6 +62,18 @@ func TestARunAgentEffectThatIsNotValidIsRefused(t *testing.T) {
 			d.Collection.Fields = append(d.Collection.Fields, Field{Name: "tiny", Type: TypeString, MaxLength: minResultLength - 1})
 			e.ResultField = "tiny"
 		},
+		"a location in the prompt": func(d *Definition, e *Effect) {
+			d.Collection.Fields = append(d.Collection.Fields, Field{Name: "place", Type: TypeLocation})
+			e.Prompt = "Describe {{place}}"
+		},
+		"a photo in the prompt": func(d *Definition, e *Effect) {
+			d.Collection.Fields = append(d.Collection.Fields, Field{Name: "photo", Type: TypeAttachment})
+			e.Prompt = "Describe {{photo}}"
+		},
+		"a signature in the prompt": func(d *Definition, e *Effect) {
+			d.Collection.Fields = append(d.Collection.Fields, Field{Name: "sign", Type: TypeSignature})
+			e.Prompt = "Describe {{sign}}"
+		},
 		"a key of another kind": func(_ *Definition, e *Effect) { e.Title = "x" },
 		"a space":               func(_ *Definition, e *Effect) { e.SpaceID = 1 },
 		"a model":               func(_ *Definition, e *Effect) { e.Integration = "gpt" },

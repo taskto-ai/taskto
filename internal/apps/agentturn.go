@@ -102,18 +102,30 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		Prompt: e.payload.Prompt,
 	})
 	if err != nil {
+		if errors.Is(err, ErrAgentModelUnknown) || errors.Is(err, ErrAgentNotMember) {
+			if rerr := s.releaseAgentTurn(ctx, e.id); rerr != nil {
+				return nil, rerr
+			}
+		}
 		return nil, agentStartError(err)
 	}
 	adm.conversation, adm.submission = started.Conversation, started.Submission
 	if err := s.write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			UPDATE app_agent_turns SET state = ?, conversation_id = ?, submission_id = ?
-			WHERE effect_id = ? AND state = ?`, turnStarted, adm.conversation, adm.submission, e.id, turnStarting)
+			UPDATE app_agent_turns SET state = ?, conversation_id = ?, submission_id = ?, created_at = ?
+			WHERE effect_id = ? AND state = ?`, turnStarted, adm.conversation, adm.submission, s.stamp(s.clock()), e.id, turnStarting)
 		return err
 	}); err != nil {
 		return nil, err
 	}
 	return adm.result(), nil
+}
+
+func (s *Service) releaseAgentTurn(ctx context.Context, effectID int64) error {
+	return s.write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM app_agent_turns WHERE effect_id = ? AND state = ?`, effectID, turnStarting)
+		return err
+	})
 }
 
 func agentStartError(err error) error {
@@ -179,11 +191,11 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 			return refuse(apierr.CodeAppAgentNoConsent)
 		}
 		adm.provider, adm.model = consent.Provider, consent.ModelID
-		if found {
-			return nil
-		}
 		if err := s.checkAgentLimits(ctx, tx, e); err != nil {
 			return err
+		}
+		if found {
+			return nil
 		}
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO app_agent_turns (effect_id, app_id, record_id, user_id, provider, model_id, state, created_at)
@@ -216,8 +228,8 @@ func (s *Service) checkAgentLimits(ctx context.Context, tx *sql.Tx, e effectRow)
 	t := s.clock()
 	var today int
 	var oldest sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT count(*), min(created_at) FROM app_agent_turns WHERE user_id = ? AND created_at > ?`,
-		e.userID, s.stamp(t.Add(-agentDay))).Scan(&today, &oldest); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*), min(created_at) FROM app_agent_turns WHERE user_id = ? AND effect_id <> ? AND created_at > ?`,
+		e.userID, e.id, s.stamp(t.Add(-agentDay))).Scan(&today, &oldest); err != nil {
 		return err
 	}
 	if today >= maxAgentTurnsPerDay {
@@ -228,8 +240,8 @@ func (s *Service) checkAgentLimits(ctx context.Context, tx *sql.Tx, e effectRow)
 		return agentLimitError(wait)
 	}
 	var running int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM app_agent_turns WHERE user_id = ? AND state IN (?, ?) AND created_at > ?`,
-		e.userID, turnStarting, turnStarted, s.stamp(t.Add(-agentInFlightFor))).Scan(&running); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM app_agent_turns WHERE user_id = ? AND effect_id <> ? AND state IN (?, ?) AND created_at > ?`,
+		e.userID, e.id, turnStarting, turnStarted, s.stamp(t.Add(-agentInFlightFor))).Scan(&running); err != nil {
 		return err
 	}
 	if running >= maxAgentTurnsInFlight {
