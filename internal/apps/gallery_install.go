@@ -39,7 +39,7 @@ func (s *Service) installGallery(ctx context.Context, sp access.Space, a Actor, 
 	if t.ID != id {
 		return App{}, errors.New("stored gallery template ID does not match")
 	}
-	return s.installTemplate(ctx, sp, a, t, in)
+	return s.installTemplate(ctx, sp, a, t, in, "gallery")
 }
 
 func (s *Service) handleGalleryInstall(w http.ResponseWriter, r *http.Request) {

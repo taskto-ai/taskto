@@ -46,6 +46,7 @@ type App struct {
 	SpaceID            int64            `json:"space_id"`
 	Name               string           `json:"name"`
 	Icon               string           `json:"icon"`
+	Origin             string           `json:"origin"`
 	ArchivedAt         *string          `json:"archived_at"`
 	Version            int64            `json:"version"`
 	Rows               int              `json:"rows"`
@@ -337,7 +338,7 @@ func via(a Actor) any {
 }
 
 const (
-	appFields = `a.id, a.space_id, a.name, a.icon, a.archived_at, a.version,
+	appFields = `a.id, a.space_id, a.name, a.icon, a.origin, a.archived_at, a.version,
 		a.created_at, a.created_by, coalesce(cu.name, ''), a.created_by_agent, a.created_via,
 		a.updated_at, a.updated_by, coalesce(uu.name, ''), a.updated_by_agent, a.updated_via,
 		a.draft_differs, r.number, r.definition_version, r.requires, r.published_at, r.published_by, coalesce(pu.name, ''), a.live_at, `
@@ -358,7 +359,7 @@ func scanApp(row scanner, withDefinition bool) (App, error) {
 	var relRequires, relAt, liveAt sql.NullString
 	var createdAgent, updatedAgent bool
 	var createdVia, updatedVia sql.NullString
-	if err := row.Scan(&a.ID, &a.SpaceID, &a.Name, &a.Icon, &a.ArchivedAt, &a.Version,
+	if err := row.Scan(&a.ID, &a.SpaceID, &a.Name, &a.Icon, &a.Origin, &a.ArchivedAt, &a.Version,
 		&a.CreatedAt, &createdBy, &createdName, &createdAgent, &createdVia,
 		&a.UpdatedAt, &updatedBy, &updatedName, &updatedAgent, &updatedVia,
 		&a.draftDiffers, &relNumber, &relVersion, &relRequires, &relAt, &relBy, &relByName, &liveAt, &draft, &live); err != nil {
@@ -494,10 +495,10 @@ type NewApp struct {
 }
 
 func (s *Service) createApp(ctx context.Context, sp access.Space, a Actor, na NewApp) (App, error) {
-	return s.createAppWith(ctx, sp, a, na, nil)
+	return s.createAppWith(ctx, sp, a, na, nil, "")
 }
 
-func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant) (App, error) {
+func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant, origin string) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
@@ -534,10 +535,10 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 			return errTooManyApps
 		}
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO apps (space_id, name, icon, definition, draft_differs,
+			INSERT INTO apps (space_id, name, icon, definition, origin, draft_differs,
 				created_by, created_by_agent, created_via, updated_by, updated_by_agent, updated_via)
-			VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			sp.ID, name, icon, string(raw), a.UserID, a.Agent, via(a), a.UserID, a.Agent, via(a)).Scan(&id); err != nil {
+			VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			sp.ID, name, icon, string(raw), origin, a.UserID, a.Agent, via(a), a.UserID, a.Agent, via(a)).Scan(&id); err != nil {
 			return err
 		}
 		for _, g := range grants {

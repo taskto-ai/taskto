@@ -9,6 +9,7 @@ export type App = {
   space_id: number
   name: string
   icon: string
+  origin: string
   archived_at: string | null
   version: number
   rows: number

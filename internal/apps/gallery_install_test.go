@@ -54,8 +54,12 @@ func TestGalleryInstallChecksAccessAndStoredDefinition(t *testing.T) {
 	rec := w.alice.do(http.MethodPost, path("expense-tracker"), body)
 	expect(t, rec, http.StatusCreated)
 	app := decode[App](t, rec)
-	if app.Live != nil || app.Rows != 0 || !app.UnpublishedChanges {
+	if app.Origin != "gallery:expense-tracker@2" || app.Live != nil || app.Rows != 0 || !app.UnpublishedChanges {
 		t.Fatalf("installed app = %+v", app)
+	}
+	read := w.view(w.alice, w.shared, app)
+	if read.Origin != app.Origin {
+		t.Fatalf("read origin = %q, want %q", read.Origin, app.Origin)
 	}
 }
 
