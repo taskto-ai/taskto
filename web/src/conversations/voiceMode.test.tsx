@@ -37,7 +37,9 @@ function routes(transcribe: () => { body: unknown } | Promise<{ body: unknown }>
   })
 }
 async function record() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Record voice message' }))
+  const button = await screen.findByRole('button', { name: 'Record voice message' })
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(button)
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
 }
 
@@ -139,4 +141,24 @@ test('keeps a confirmed send in flight when the conversation becomes busy', asyn
   expect(calls.find((c) => c.path.endsWith('/messages'))?.signal?.aborted).toBe(false)
   await act(async () => accept({ body: {} }))
   expect(onSent).toHaveBeenCalledTimes(1)
+})
+
+test('only an explicit spoken confirmation sends the draft', async () => {
+  const phrases = ['Hello there', 'and goodbye', 'send']
+  const calls = routes(() => ({ body: { text: phrases.shift() } }))
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  await screen.findByText('Hello there')
+  fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
+  await screen.findByText('Hello there and goodbye')
+  expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
+  await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1))
+  expect(calls.find((c) => c.path.endsWith('/messages'))?.body).toMatchObject({ content: 'Hello there and goodbye' })
+  expect(calls.filter((c) => c.path.endsWith('/transcriptions'))).toHaveLength(3)
+  for (const call of calls.filter((c) => c.path.endsWith('/transcriptions'))) {
+    expect(call.body).toMatchObject({ expected_destination: { engine: 'local', base_url: '' } })
+  }
 })
