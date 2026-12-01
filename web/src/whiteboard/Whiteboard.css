@@ -1,0 +1,87 @@
+@layer screens {
+  .wb-canvas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-block-size: min(70vh, 40rem);
+  }
+
+  .wb-canvas-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .wb-canvas-state {
+    color: var(--color-text-muted);
+    font: var(--type-caption);
+  }
+
+  .wb-canvas-loading {
+    position: absolute;
+    inset: var(--space-2);
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    pointer-events: none;
+  }
+
+  .wb-stage {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+    background-size: calc(var(--space-4) * 4) calc(var(--space-4) * 4);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .wb-stage:active {
+    cursor: grabbing;
+  }
+
+  .wb-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .wb-shape {
+    pointer-events: none;
+  }
+
+  .wb-shape-box {
+    fill: var(--hue-soft);
+    stroke: var(--hue-text);
+    stroke-width: 1.5;
+  }
+
+  .wb-shape-line {
+    fill: none;
+    stroke: var(--hue-text);
+    stroke-width: 1.5;
+  }
+
+  .wb-shape-stroke {
+    fill: none;
+    stroke: var(--hue-text);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .wb-shape-note {
+    fill: var(--hue-text);
+    font: var(--type-ui);
+  }
+
+  .wb-shape-text {
+    fill: var(--hue-text);
+    font: var(--type-title);
+  }
+}

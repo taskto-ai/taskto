@@ -73,7 +73,8 @@ harmless: the later position stays.
   after it doesn't undo it. A stream's access check is the space check plus the board still
   existing with a document.
 - **Not yet:** a snapshot when the last person leaves (only the timer, a recovered board's own save
-  and shutdown), a canvas.
+  and shutdown); the web app draws a board (SVG, pan and zoom, the shape list kept live through the
+  board's stream) but its tools — creating, moving and resizing shapes — are not built yet.
 
 ## When someone else changes the document
 
