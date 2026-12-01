@@ -344,7 +344,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
-| `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner can send to it, add a note, continue it or list its continue models, stop it, rename or archive it, change its model, answer its permission questions or share it, and a reader can only remove themself. |
+| `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
+| `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
+| `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
+| `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
 | `conversation_member_not_found` | 404 | That person doesn't have the conversation shared with them. |
 | `conversation_busy` | 409 | The conversation is working: a continue is only for an idle one. Also, a message that names an agent is still changing the conversation's model, so `PUT …/model` or `POST …/continue` gave up waiting for it (a few seconds), and nothing changed. Also, the conversation was on another model than the one the request had read, because another request changed it meanwhile: the runtime made no change for that stale operation (a mention that had already switched the model keeps its switch), read the model and try again. |
@@ -6531,6 +6534,28 @@ owner's answers, and the notices of an account switch with the accounts' labels)
 viewer's `…/entries`, of the snapshot and of every change the stream carries; the turn's answer and
 the apps it saved stay.
 
+The owner can also let a person **post**: the role `participant` reads like a viewer and may
+also `POST …/messages` and `POST …/stop`, and every other route stays the owner's (`403
+conversation_read_only` for a participant too). Each message's `taskto.input` entry has the
+poster's ID as `data.author`, so everyone who reads the conversation sees who wrote it, live. The
+turn runs on the conversation's model, the owner's choice, on whatever account that model uses:
+the owner hosts it, and a participant can't change the model (a message that starts with a model's
+mention is `403 conversation_read_only` for a participant) and brings no account of their own. The
+turns' tokens are counted for the owner. A participant may send 30 messages per conversation in 10
+minutes (`429 conversation_rate_limited`, with `Retry-After`; a message that failed isn't counted).
+
+**While a conversation has a participant it runs without the owner's rights.** The agent's tools,
+the browser's tools, the CLI-MCP endpoint and the per-turn proxy resolve the conversation's owner
+through one check, and it refuses (the tool's error says that tools are off in a shared
+conversation, `conversation_shared_tools`); a CLI turn can't start and a running one can't
+call a tool or use a workspace account. This holds for the owner's own messages in it as well, and
+returns when the last participant is removed. A viewer alone doesn't turn tools off. A conversation on
+a CLI model can't have participants (`409 conversation_shared_cli`, [agent-safety.md](agent-safety.md#4-a-conversation-others-can-post-in-has-no-tools)).
+So that nothing of the owner's other data reaches people who can read this conversation, a message
+in a conversation that anyone else can read attaches no linked conversation (every link is
+skipped as `unavailable`, checked again after the linked text was read), the owner's skills aren't listed in its
+prompt, and a participant's link to their own conversation is never read.
+
 A share counts only while the viewer is a member of the workspace and not disabled **and** the
 owner still is: a viewer who leaves the workspace loses every share there for good (rejoining
 doesn't bring them back). A viewer's stream asks again before each event it carries and ends with
@@ -6546,21 +6571,24 @@ A conversation is shared with at most 50 people.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 
-For the owner and any viewer: `{"members": [{"user": {"id": 5, "name": "Bo"}, "role": "viewer", "added_at": "…"}]}`,
+For the owner and any person it is shared with: `{"members": [{"user": {"id": 5, "name": "Bo"}, "role": "viewer", "added_at": "…"}]}`,
 oldest first. The owner isn't listed (it is the conversation's `owner`).
 
 #### `PUT /api/workspaces/{workspace}/conversations/{conversation}/members/{user}`
 
-The owner shares the conversation with a member of the workspace: `{"role": "viewer"}`. `200` with
+The owner shares the conversation with a member of the workspace: `{"role": "viewer"}` or `{"role": "participant"}`. `200` with
 the member; sharing again with the same role changes and records nothing. A `user` who isn't a
 member of the workspace (or isn't a number) is `404 member_not_found`; the owner can't be added
-(`400`); any role but `viewer` is `400` for now; a 51st person is `409 conversation_members_limit`.
+(`400`); any role but `viewer` and `participant` is `400`; a 51st person is `409 conversation_members_limit`;
+`participant` on a conversation whose model is a CLI is `409 conversation_shared_cli`, and needs the agent
+runtime to be ready to read the model (`503` otherwise). Changing a person's role records
+`conversation_share_changed`.
 The person is told by a `conversation_shared` [notification](#notifications) (`params.title`,
 `params.owner`; target: the conversation), shown only while they can still read it.
 
 #### `DELETE /api/workspaces/{workspace}/conversations/{conversation}/members/{user}`
 
-The owner stops sharing with `user`, or a viewer removes themself (`user` is their own ID): `204`.
+The owner stops sharing with `user`, or a person it is shared with removes themself (`user` is their own ID): `204`.
 A person it isn't shared with is `404 conversation_member_not_found`.
 
 ### Permission questions
@@ -6745,8 +6773,10 @@ conversation's text with the message, so it can continue from there.
   After all the text was read, and before anything reaches the agent runtime, the receiving
   conversation is checked again as for any message: archived is `409 conversation_archived`, and a
   sender who is no longer a member or was disabled gets `404`, with nothing sent.
-  A conversation shared with other people later must also be checked against everyone who can
-  read the conversation it is attached to.
+  Nothing is attached to a conversation that anyone but its owner can read (a viewer or a
+  participant): every link in the message is skipped as `unavailable`, whoever sends it, both before
+  the text is read and again after, so a person who is given the conversation while it is read
+  doesn't get the text. The text of a conversation can't reach people who couldn't read it.
 - What the agent gets is the typed text, then for each conversation a separator, `Context from the
   conversation "<title>" (<id>), as the person attached it:` and the last whole lines of its user
   and assistant text: at most 24 KiB of each and 48 KiB in all. When even the last line alone
@@ -6763,7 +6793,8 @@ conversation's text with the message, so it can continue from there.
 
 `GET …/messages` of the receiving conversation returns the attached text, as the model saw it, to
 whoever may read that conversation, and the search index holds it as part of that conversation's
-text. Both are the owner's own text today. No agent tool or MCP tool sends a message or reads
+text. Both are the owner's own text, because it is only attached while the owner is the only
+person who reads the receiving conversation. No agent tool or MCP tool sends a message or reads
 a conversation's text by ID, so this route is the only way a link is followed.
 
 Sending and switching the model check access and the archive again just before passing the

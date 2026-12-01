@@ -242,6 +242,9 @@ func (s *Service) Authorize(r *http.Request) (conversations.Principal, error) {
 		return conversations.Principal{}, &Refusal{Status: http.StatusUnauthorized, Message: noCapability}
 	}
 	p, err := conversations.PrincipalOf(r.Context(), s.o.DB, id)
+	if errors.Is(err, conversations.ErrShared) {
+		return conversations.Principal{}, &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationSharedTools, Message: err.Error()}
+	}
 	if errors.Is(err, conversations.ErrInactive) {
 		return conversations.Principal{}, &Refusal{Status: http.StatusForbidden, Message: err.Error()}
 	}

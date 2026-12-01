@@ -6,10 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/providers"
 )
 
 const maxMembers = 50
@@ -39,6 +41,42 @@ func (s *Service) Readable(ctx context.Context, workspace, user, id int64) (titl
 		return "", "", false, err
 	}
 	return c.Title, c.Owner.Name, true, nil
+}
+
+func (s *Service) hasOtherPeople(ctx context.Context, id int64) (bool, error) {
+	var found bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, id).Scan(&found)
+	return found, err
+}
+
+func (s *Service) hasParticipants(ctx context.Context, id int64) (bool, error) {
+	var found bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ? AND role = ?)`, id, RoleParticipant).Scan(&found)
+	return found, err
+}
+
+func isCLIProvider(provider string) bool {
+	return strings.HasPrefix(provider, providers.CLIProviderPrefix)
+}
+
+func (s *Service) refuseSharedCLI(w http.ResponseWriter, r *http.Request, id int64, provider string) bool {
+	if !isCLIProvider(provider) {
+		return false
+	}
+	posting, err := s.hasParticipants(r.Context(), id)
+	if err != nil {
+		serverError(w, r, err)
+		return true
+	}
+	if posting {
+		writeSharedCLI(w)
+	}
+	return posting
+}
+
+func writeSharedCLI(w http.ResponseWriter) {
+	writeError(w, http.StatusConflict, apierr.CodeConversationSharedCLI,
+		"a conversation on a CLI model can't have participants: its turns use the owner's own login")
 }
 
 func stillReaches(ctx context.Context, tx *sql.Tx, c Conversation, actor int64) error {
@@ -230,13 +268,36 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Role != RoleViewer {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "viewer"`)
+	if req.Role != RoleViewer && req.Role != RoleParticipant {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `role must be "viewer" or "participant"`)
 		return
 	}
 	if target == c.Owner.ID {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "the owner already has the conversation: share it with someone else")
 		return
+	}
+	if req.Role == RoleParticipant {
+		rt, ok := s.runtime(w, r)
+		if !ok {
+			return
+		}
+		done, err := s.holdModel(r.Context(), c.ID)
+		if err != nil {
+			if r.Context().Err() == nil {
+				writeError(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation's model is being changed: try again in a moment")
+			}
+			return
+		}
+		defer done()
+		state, err := rt.Model(r.Context(), c.agentID)
+		if err != nil && !hasNoModel(err) {
+			conversationError(w, r, c, err)
+			return
+		}
+		if err == nil && isCLIProvider(state.Provider) {
+			writeSharedCLI(w)
+			return
+		}
 	}
 	user, _ := caller(r)
 	m, err := s.share(r.Context(), c, user, target, req.Role)

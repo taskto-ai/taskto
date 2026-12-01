@@ -139,6 +139,26 @@ This replaces the first version's choice of CLI workers ("turns run with the per
 prompts off, inside the OS boundary"). [cli-workers.md](cli-workers.md#permissions-inside-the-turn) is changed to
 match.
 
+## 4. A conversation others can post in has no tools
+
+An owner can let other members of the workspace post in a conversation (`participant`,
+[api.md](api.md#sharing-a-conversation)). The agent's tools, the browser and the CLI turns all act
+with the conversation owner's rights, so a message from someone else would be an action of the
+owner's, decided by that person. Instead, while a conversation has a participant:
+
+- Every path that names the owner of a conversation, taskto's tools, the browser's tools, the
+  CLI-MCP endpoint, the per-turn proxy and a CLI turn's start and each of its checks, goes through
+  `conversations.PrincipalOf`, which refuses (`ErrShared`). The refusal is made when the call is
+  made, not when the conversation was shared, so a capability issued earlier doesn't work.
+- The owner's own messages in it run without tools too, until the last participant is removed.
+- A conversation on a CLI model can't have participants, and one that has them can't be moved to a
+  CLI model: a CLI turn uses the owner's own login and files.
+- A participant can't change the model, so their message can't use another account, and the
+  owner's other conversations and skills are not put into the prompt of a conversation others can
+  read.
+- The cost is the owner's: it runs on the owner's chosen model and account, which the share
+  dialog says.
+
 ## Install checks
 
 - The server and the container worker refuse to start on a setup that breaks section 1, and

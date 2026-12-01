@@ -239,7 +239,7 @@ func (s *Service) proxyAccount(ctx context.Context, c proxyClaims) (sharedRow, s
 	}
 	p, err := conversations.PrincipalOf(ctx, s.db, c.Conversation)
 	if errors.Is(err, conversations.ErrInactive) || (err == nil && (p.User != c.User || p.Workspace != c.Workspace)) {
-		return sharedRow{}, "this conversation can't use the workspace's accounts: it is archived, or its owner left the workspace or was disabled", nil
+		return sharedRow{}, "this conversation can't use the workspace's accounts: it is archived, others can post in it, or its owner left the workspace or was disabled", nil
 	}
 	if err != nil {
 		return sharedRow{}, "", err

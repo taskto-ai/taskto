@@ -216,7 +216,6 @@ func TestSharingIsTheOwnersAndChecksTheTarget(t *testing.T) {
 	share := func(user int64) string { return path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, user)) }
 
 	owner.expect(http.StatusBadRequest, http.MethodPut, share(owner.id), map[string]any{"role": "viewer"})
-	owner.expect(http.StatusBadRequest, http.MethodPut, share(reader.id), map[string]any{"role": "participant"})
 	owner.expect(http.StatusBadRequest, http.MethodPut, share(reader.id), map[string]any{"role": "admin"})
 	owner.expect(http.StatusBadRequest, http.MethodPut, share(reader.id), map[string]any{})
 	owner.expect(http.StatusBadRequest, http.MethodPut, share(reader.id), map[string]any{"role": "viewer", "extra": 1})
@@ -362,7 +361,7 @@ func TestChangingARoleIsAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	reader.expect(http.StatusOK, http.MethodGet, one, nil)
-	reader.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodPost, one+"/messages", map[string]any{"content": "hi"})
+	reader.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodPatch, one, map[string]any{"title": "mine"})
 
 	got := decode[Member](t, owner.expect(http.StatusOK, http.MethodPut, one+fmt.Sprintf("/members/%d", reader.id), map[string]any{"role": "viewer"}))
 	if got.Role != "viewer" {
