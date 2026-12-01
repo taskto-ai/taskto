@@ -244,17 +244,30 @@ const THEME_TAGS = [
   'folHlink',
 ]
 
+function channel(value: number): string {
+  return Math.min(255, Math.max(0, Math.round(value * 255)))
+    .toString(16)
+    .padStart(2, '0')
+    .toUpperCase()
+}
+
 function tinted(hex: string, tint: number): string {
-  let out = ''
-  for (const at of [0, 2, 4]) {
-    const value = parseInt(hex.slice(at, at + 2), 16)
-    const shifted = tint < 0 ? value * (1 + tint) : value + (255 - value) * tint
-    out += Math.round(Math.min(255, Math.max(0, shifted)))
-      .toString(16)
-      .padStart(2, '0')
-      .toUpperCase()
-  }
-  return out
+  const rgb = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+  const max = Math.max(...rgb)
+  const min = Math.min(...rgb)
+  const l = (max + min) / 2
+  const lum = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint
+  if (max === min) return channel(lum).repeat(3)
+  const s = l > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min)
+  let h: number
+  if (max === rgb[0]) h = (rgb[1] - rgb[2]) / (max - min) + (rgb[1] < rgb[2] ? 6 : 0)
+  else if (max === rgb[1]) h = (rgb[2] - rgb[0]) / (max - min) + 2
+  else h = (rgb[0] - rgb[1]) / (max - min) + 4
+  const c = (1 - Math.abs(2 * lum - 1)) * s
+  const x = c * (1 - Math.abs((h % 2) - 1))
+  const m = lum - c / 2
+  const scaled = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x]
+  return scaled.map((value) => channel(value + m)).join('')
 }
 
 function attrNumber(el: Element, name: string): number {
@@ -264,18 +277,21 @@ function attrNumber(el: Element, name: string): number {
 
 function colorValue(el: Element | undefined, theme: string[]): string | null {
   if (!el) return null
+  let base: string | null = null
   const rgb = el.getAttribute('rgb')
-  if (rgb !== null && /^[0-9A-Fa-f]{8}$/.test(rgb)) return `#${rgb.slice(2)}`
-  const indexed = attrNumber(el, 'indexed')
-  const legacy = Number.isInteger(indexed) && indexed >= 0 ? INDEXED_PALETTE[indexed] : undefined
-  if (legacy !== undefined) return `#${legacy.slice(2)}`
-  const themeAt = attrNumber(el, 'theme')
-  if (Number.isInteger(themeAt) && themeAt >= 0 && themeAt < theme.length) {
-    const tint = attrNumber(el, 'tint')
-    const hex = theme[themeAt]
-    return `#${Number.isFinite(tint) && tint > -1 && tint < 1 ? tinted(hex, tint) : hex}`
+  if (rgb !== null && /^[0-9A-Fa-f]{8}$/.test(rgb)) base = rgb.slice(2)
+  if (base === null) {
+    const indexed = attrNumber(el, 'indexed')
+    const legacy = Number.isInteger(indexed) && indexed >= 0 ? INDEXED_PALETTE[indexed] : undefined
+    if (legacy !== undefined) base = legacy.slice(2)
   }
-  return null
+  if (base === null) {
+    const themeAt = attrNumber(el, 'theme')
+    if (Number.isInteger(themeAt) && themeAt >= 0 && themeAt < theme.length) base = theme[themeAt]
+  }
+  if (base === null) return null
+  const tint = attrNumber(el, 'tint')
+  return `#${Number.isFinite(tint) && tint !== 0 && tint > -1 && tint < 1 ? tinted(base, tint) : base}`
 }
 
 async function themeColors(zip: Archive, rels: Rel[]): Promise<string[]> {
@@ -307,14 +323,21 @@ async function themeColors(zip: Archive, rels: Rel[]): Promise<string[]> {
 
 function flagOn(el: Element, name: string): boolean {
   const child = el.getElementsByTagNameNS(MAIN, name)[0]
-  return child !== undefined && child.getAttribute('val') !== '0'
+  const val = child?.getAttribute('val')
+  return child !== undefined && val !== '0' && val !== 'false'
+}
+
+function underlineOn(el: Element): boolean {
+  const child = el.getElementsByTagNameNS(MAIN, 'u')[0]
+  const val = child?.getAttribute('val')
+  return child !== undefined && val !== '0' && val !== 'false' && val !== 'none'
 }
 
 function fontCss(fontEl: Element, theme: string[]): string {
   const css: string[] = []
   if (flagOn(fontEl, 'b')) css.push('font-weight:700')
   if (flagOn(fontEl, 'i')) css.push('font-style:italic')
-  if (flagOn(fontEl, 'u')) css.push('text-decoration:underline')
+  if (underlineOn(fontEl)) css.push('text-decoration:underline')
   const sz = Number(fontEl.getElementsByTagNameNS(MAIN, 'sz')[0]?.getAttribute('val'))
   if (sz > 0 && sz <= 400) css.push(`font-size:${sz}pt`)
   const color = colorValue(fontEl.getElementsByTagNameNS(MAIN, 'color')[0], theme)
@@ -367,39 +390,37 @@ function xfCss(el: Element, fonts: string[], fills: string[], borders: string[])
   return css.join(';')
 }
 
-function cellOf(el: Element, shared: string[], xfFmt: number[]): { fmt: number; xf: number; value: CellValue } | null {
-  const type = el.getAttribute('t') ?? 'n'
-  const style = Number(el.getAttribute('s') ?? '0')
-  const xf = Number.isInteger(style) && style >= 0 && style < xfFmt.length ? style : -1
-  const fmt = xf >= 0 ? xfFmt[xf] : 0
+function cellValue(el: Element, type: string, shared: string[]): CellValue | null {
   if (type === 'inlineStr') {
     const text = joinedText(el, 't')
-    if (!text) return null
-    return { fmt, xf, value: { kind: 'text', text } }
+    return text ? { kind: 'text', text } : null
   }
   const raw = firstText(el, 'v')
-  if (type === 'b') {
-    if (raw !== '1' && raw !== '0') return null
-    return { fmt, xf, value: { kind: 'boolean', value: raw === '1' } }
-  }
-  if (type === 'e') {
-    if (!raw) return null
-    return { fmt, xf, value: { kind: 'error', text: raw } }
-  }
-  if (type === 'str') {
-    if (!raw) return null
-    return { fmt, xf, value: { kind: 'text', text: raw } }
-  }
+  if (type === 'b') return raw === '1' || raw === '0' ? { kind: 'boolean', value: raw === '1' } : null
+  if (type === 'e') return raw ? { kind: 'error', text: raw } : null
+  if (type === 'str') return raw ? { kind: 'text', text: raw } : null
   if (type === 's') {
     const index = Number(raw)
     const text = Number.isInteger(index) && index >= 0 && index < shared.length ? shared[index] : ''
-    if (!text) return null
-    return { fmt, xf, value: { kind: 'text', text } }
+    return text ? { kind: 'text', text } : null
   }
   if (raw === '') return null
   const value = Number(raw)
-  if (!Number.isFinite(value)) return null
-  return { fmt, xf, value: { kind: 'number', value } }
+  return Number.isFinite(value) ? { kind: 'number', value } : null
+}
+
+function cellOf(el: Element, shared: string[], xfFmt: number[]): { fmt: number; xf: number; value: CellValue } | null {
+  const type = el.getAttribute('t') ?? 'n'
+  const styled = el.getAttribute('s')
+  const style = Number(styled ?? '0')
+  const xf = Number.isInteger(style) && style >= 0 && style < xfFmt.length ? style : -1
+  const fmt = xf >= 0 ? xfFmt[xf] : 0
+  const value = cellValue(el, type, shared)
+  if (value === null) {
+    if (styled === null || xf < 0) return null
+    return { fmt, xf, value: { kind: 'text', text: '' } }
+  }
+  return { fmt, xf, value }
 }
 
 async function readSheet(zip: Archive, path: string, name: string, shared: string[], xfFmt: number[]): Promise<Sheet> {
@@ -438,10 +459,9 @@ async function readSheet(zip: Archive, path: string, name: string, shared: strin
         const cell = cellOf(cellEl, shared, xfFmt)
         if (cell) cells.push({ col, fmt: cell.fmt, xf: cell.xf, value: cell.value })
       }
-      if (cells.length > 0) {
-        const ht = Number(rowEl.getAttribute('ht'))
-        rows.push({ r: row, ht: Number.isFinite(ht) && ht > 0 && ht <= 409.5 ? ht : undefined, cells })
-      }
+      const ht = Number(rowEl.getAttribute('ht'))
+      const height = Number.isFinite(ht) && ht > 0 && ht <= 409.5 ? ht : undefined
+      if (cells.length > 0 || height !== undefined) rows.push({ r: row, ht: height, cells })
     }
   }
   for (const mergeEl of doc.getElementsByTagNameNS(MAIN, 'mergeCell')) {

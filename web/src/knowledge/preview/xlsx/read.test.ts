@@ -344,3 +344,40 @@ test('styles past the cap are dropped and cells pointing past them fall back', a
   expect(workbook.xfs).toHaveLength(MAX_XFS)
   expect(workbook.sheets[0]?.rows[0]?.cells.map((cell) => cell.xf)).toEqual([0, -1])
 })
+
+test('disabled font values stay off and a tint on any colour moves HLS luminance', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}"><fonts count="1"><font><b val="false"/><i/><u val="none"/><color rgb="FF8080FF" tint="-0.5"/></font></fonts>
+<cellXfs count="1"><xf numFmtId="0" fontId="0"/></cellXfs></styleSheet>`,
+    }),
+  )
+  expect(workbook.xfs).toEqual(['font-style:italic;color:#0000C0'])
+})
+
+test('a styled blank cell is kept and an empty row with a height is kept', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      ...SIMPLE,
+      'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${M}"><fills count="1"><fill><patternFill patternType="solid"><fgColor rgb="FFFFF3E0"/></patternFill></fill></fills>
+<cellXfs count="1"><xf numFmtId="0" fillId="0" applyFill="1"/></cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetXml(
+        '<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="0"/><c r="C1"/></row><row r="2" ht="36"/>',
+      ),
+    }),
+  )
+  expect(workbook.sheets[0]?.rows).toEqual([
+    {
+      r: 0,
+      ht: undefined,
+      cells: [
+        { col: 0, fmt: 0, xf: 0, value: { kind: 'number', value: 1 } },
+        { col: 1, fmt: 0, xf: 0, value: { kind: 'text', text: '' } },
+      ],
+    },
+    { r: 1, ht: 36, cells: [] },
+  ])
+})
