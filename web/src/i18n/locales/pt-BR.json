@@ -3673,7 +3673,8 @@
       "send": "Enviar mensagem",
       "discard": "Descartar",
       "addonPrivacy": "O áudio é processado pelo complemento {engine} neste servidor. O complemento controla seu próprio tráfego de rede."
-    }
+    },
+    "formerMember": "um ex-membro"
   },
   "browser": {
     "yours": "Seu navegador",
@@ -4064,7 +4065,8 @@
       "app_schedule_failed": "Uma execução agendada em {app} não aconteceu e precisa da sua atenção",
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
       "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
-      "changed": "Algo mudou. Abra para ver o que você ainda pode ver."
+      "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
+      "conversation_mention": "{by} mencionou você em uma conversa: {title}"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -4077,7 +4079,8 @@
       "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
       "integration_event": "Um pagamento precisa de um administrador",
       "conversation_shared": "Uma conversa foi compartilhada com você",
-      "changed": "Algo mudou"
+      "changed": "Algo mudou",
+      "conversation_mention": "Você foi mencionado em uma conversa"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na sua caixa de entrada, mesmo que este navegador não consiga mostrar notificações push.",
@@ -4112,7 +4115,8 @@
         "card_overdue": "Um cartão seu está atrasado",
         "app_effect_failed": "Uma ação de app precisa da sua atenção",
         "app_reminder": "Um lembrete de um dos seus apps",
-        "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção"
+        "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
+        "conversation_mention": "Você foi mencionado em uma conversa"
       },
       "emailOff": "Não me enviar e-mail",
       "emailInstant": "Enviar e-mail logo depois",

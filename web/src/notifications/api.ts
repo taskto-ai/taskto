@@ -12,6 +12,7 @@ export type NotificationKind =
   | 'app_schedule_failed'
   | 'integration_event'
   | 'conversation_shared'
+  | 'conversation_mention'
   | 'changed'
 
 export type NotificationItem = {
@@ -39,6 +40,7 @@ export const INBOX_CHANGED = 'taskto:inbox-changed'
 
 export type EmailMode = 'off' | 'instant' | 'digest'
 export type EmailKind =
+  | 'conversation_mention'
   | 'card_assigned'
   | 'card_comment'
   | 'card_mention'
@@ -48,6 +50,7 @@ export type EmailKind =
   | 'app_reminder'
   | 'app_schedule_failed'
 export const EMAIL_KINDS: EmailKind[] = [
+  'conversation_mention',
   'card_assigned',
   'card_comment',
   'card_mention',

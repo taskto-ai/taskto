@@ -123,7 +123,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return nil, Target{}, false, err
 		}
 		return map[string]string{"integration": name}, Target{Section: "settings"}, true, nil
-	case KindConversationShared:
+	case KindConversationShared, KindConversationMention:
 		if r.s.conversations == nil {
 			return nil, Target{}, false, nil
 		}
@@ -131,7 +131,16 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if err != nil || !readable {
 			return nil, Target{}, false, err
 		}
-		return map[string]string{"title": title, "owner": owner}, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
+		params := map[string]string{"title": title, "owner": owner}
+		if n.kind == KindConversationMention {
+			var by string
+			err := r.s.db.QueryRowContext(ctx, `SELECT name FROM users WHERE id = ?`, n.ref.User).Scan(&by)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, Target{}, false, err
+			}
+			params = map[string]string{"title": title, "by": by}
+		}
+		return params, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
 	case KindAppReminder:
 		if r.s.reminders == nil {
 			return nil, Target{}, false, nil

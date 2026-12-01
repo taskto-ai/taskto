@@ -20,17 +20,18 @@ import (
 )
 
 const (
-	KindCardAssigned       = "card_assigned"
-	KindCardComment        = "card_comment"
-	KindCardMention        = "card_mention"
-	KindAppEffectFailed    = "app_effect_failed"
-	KindAppReminder        = "app_reminder"
-	KindAppScheduleFailed  = "app_schedule_failed"
-	KindCardDue            = "card_due"
-	KindCardOverdue        = "card_overdue"
-	KindIntegrationEvent   = "integration_event"
-	KindChanged            = "changed"
-	KindConversationShared = "conversation_shared"
+	KindCardAssigned        = "card_assigned"
+	KindCardComment         = "card_comment"
+	KindCardMention         = "card_mention"
+	KindAppEffectFailed     = "app_effect_failed"
+	KindAppReminder         = "app_reminder"
+	KindAppScheduleFailed   = "app_schedule_failed"
+	KindCardDue             = "card_due"
+	KindCardOverdue         = "card_overdue"
+	KindIntegrationEvent    = "integration_event"
+	KindChanged             = "changed"
+	KindConversationMention = "conversation_mention"
+	KindConversationShared  = "conversation_shared"
 )
 
 const (
@@ -57,6 +58,7 @@ type Ref struct {
 	Message      int64  `json:"message,omitempty"`
 	Due          string `json:"due,omitempty"`
 	Conversation int64  `json:"conversation,omitempty"`
+	User         int64  `json:"user,omitempty"`
 }
 
 type Notice struct {
@@ -70,7 +72,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindConversationShared:
+	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindConversationShared, KindConversationMention:
 	default:
 		return errUnknownKind
 	}

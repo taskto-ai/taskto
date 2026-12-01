@@ -177,6 +177,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       app_schedule_failed: 'A scheduled app action needs your attention',
       integration_event: 'A payment needs an admin',
       conversation_shared: 'A conversation was shared with you',
+      conversation_mention: 'You were mentioned in a conversation',
       changed: 'Something changed',
     },
   })
