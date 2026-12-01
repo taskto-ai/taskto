@@ -1684,8 +1684,10 @@ contents are discarded.
 The `email_imap` messages provider accepts a DNS host, port 993, a login, a folder
 (defaulting to `INBOX`) and an app password. Changing the host or login requires entering
 the app password again. Email has no single provider host, so this
-is the one provider whose host an admin supplies. The integration egress policy still
-rejects private, loopback and metadata addresses unless the operator chooses `any`.
+is the one provider whose host a workspace admin supplies. The default `public` integration
+egress policy rejects private, loopback and metadata addresses. Explicit host or address
+allowlists and the `any` policy can permit those destinations. Those operator settings
+apply across workspaces, including to mailbox hosts that workspace admins choose.
 The admin check connects over verified TLS, logs in and examines the folder read-only;
 it does not change the mailbox. Microsoft 365 requires OAuth and cannot use an app
 password with this provider. Polling and delivery are not yet available.

@@ -28,6 +28,7 @@ func TestEmailIMAPSettings(t *testing.T) {
 			t.Errorf("accepted host %q", host)
 		}
 	}
+	base["folder"] = "[Gmail]/All Mail"
 	if checkSettings(p, base) != nil {
 		t.Fatal("valid settings rejected")
 	}
@@ -93,6 +94,10 @@ func TestEmailIMAPAdminCheck(t *testing.T) {
 						return
 					}
 					cmd := strings.ToUpper(f[1])
+					if cmd == "LOGIN" && (len(f) != 4 || strings.Trim(f[2], `"`) != "user@example.com" || strings.Trim(f[3], `"`) != "new-app-password") {
+						t.Error("LOGIN did not use the updated credentials")
+						return
+					}
 					if cmd == tc.failure {
 						code := "AUTHENTICATIONFAILED"
 						if cmd == "EXAMINE" {
@@ -134,6 +139,9 @@ func TestEmailIMAPAdminCheck(t *testing.T) {
 			expect(t, member.do(http.MethodPost, path, nil), http.StatusForbidden)
 			c := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: roots}
 			e.svc.imapCheck = func(ctx context.Context, _, _, user, pass, folder string) imapCheckResult {
+				if e.db.Stats().InUse != 0 {
+					t.Error("remote check held a database connection")
+				}
 				return c.check(ctx, host, port, user, pass, folder)
 			}
 			rec := owner.do(http.MethodPost, path, nil)

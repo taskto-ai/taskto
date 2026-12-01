@@ -257,7 +257,7 @@ func (square) Mode(settings map[string]string, _ string) string {
 var (
 	hostRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 	loginRe  = regexp.MustCompile(`^[!-~]{1,320}$`)
-	folderRe = regexp.MustCompile(`^[A-Za-z0-9 ._/-]{1,100}$`)
+	folderRe = regexp.MustCompile(`^[A-Za-z0-9 ._/\[\]-]{1,100}$`)
 )
 
 type emailIMAP struct{}
