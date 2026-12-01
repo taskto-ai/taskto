@@ -153,6 +153,7 @@ export function TemplatesPage({ workspace }: { workspace: number }) {
           </Rows>
         </Panel>
       )}
+      {templates.data && !gallery.data && !gallery.error && <LoadingRows count={1} />}
       {gallery.error && <Notice tone="danger">{gallery.error}</Notice>}
       {gallery.data && gallery.data.apps.length > 0 && (
         <>

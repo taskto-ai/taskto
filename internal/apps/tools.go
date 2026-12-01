@@ -95,6 +95,10 @@ func (s *Service) InstallGallery(ctx context.Context, a Actor, spaceID int64, ga
 		return App{}, err
 	}
 	ap, err := s.installGallery(ctx, sp, a, galleryID, in)
+	var status *statusError
+	if errors.As(err, &status) && status.code == apierr.CodeAppGalleryNotFound {
+		return App{}, ErrNotFound
+	}
 	return forAgent(ap), err
 }
 

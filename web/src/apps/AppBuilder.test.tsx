@@ -948,3 +948,27 @@ test('gallery adaptation starts only on request and is offered once', async () =
   await screen.findByText('Editing Expenses, in Private.')
   expect(screen.queryByRole('button', { name: 'Adapt to my business' })).toBeNull()
 })
+
+test('accepted gallery adaptation stays dismissed if the builder closes while naming the chat', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/edit-2-1')
+  let finishTitle = () => {}
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: spaces },
+    [`GET ${apps}`]: { body: app({ origin: 'gallery:expenses@1' }) },
+    [NEW]: { status: 201, body: conversation(9) },
+    [MESSAGES]: { status: 202, body: { submission_id: 1 } },
+    [TITLE]: () =>
+      new Promise((done) => {
+        finishTitle = () => done({ body: conversation(9) })
+      }),
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Adapt to my business' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  act(() => navigate('/w/1/apps'))
+  act(() => navigate('/w/1/apps/edit-2-1'))
+  await screen.findByText('Editing Expenses, in Private.')
+  expect(screen.queryByRole('button', { name: 'Adapt to my business' })).toBeNull()
+  await act(async () => finishTitle())
+  expect(window.location.pathname).toBe('/w/1/apps/edit-2-1')
+})

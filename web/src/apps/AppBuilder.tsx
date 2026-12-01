@@ -157,6 +157,10 @@ function BuilderStart({
           },
         }),
       )
+      if (prepared && adaptKey) {
+        writeDraft(adaptKey, '1')
+        setAdapted(true)
+      }
       if (!conversation) {
         const title = (app?.name ?? content).replace(/\s+/g, ' ').slice(0, 60)
         s.check(
@@ -164,10 +168,6 @@ function BuilderStart({
             () => undefined,
           ),
         )
-      }
-      if (prepared && adaptKey) {
-        writeDraft(adaptKey, '1')
-        setAdapted(true)
       }
       writeDraft(textKey, null)
       const session: Session = { space: chosen.id, since, ...(app ? { app: app.id } : {}) }

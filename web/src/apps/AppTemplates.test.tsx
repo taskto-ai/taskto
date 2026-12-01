@@ -523,3 +523,20 @@ test('a gallery app installs as a draft and opens the builder', async () => {
   await waitFor(() => expect(installed).toBe(true))
   expect(await screen.findByRole('button', { name: 'Adapt to my business' })).toBeTruthy()
 })
+
+test('loaded templates stay available while the gallery is loading', async () => {
+  let finishGallery = () => {}
+  fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/app-gallery': () =>
+      new Promise((done) => {
+        finishGallery = () => done({ body: { apps: [], status: 'off', expires_at: null } })
+      }),
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  expect(await screen.findByRole('button', { name: 'Use the template Expense tracker' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toContain('Loading')
+  await act(async () => finishGallery())
+  expect(screen.queryByRole('status')).toBeNull()
+})
