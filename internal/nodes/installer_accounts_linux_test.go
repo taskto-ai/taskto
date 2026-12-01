@@ -52,19 +52,23 @@ func TestInstallerAccounts(t *testing.T) {
 		{"person", good + fmt.Sprintf("alias:x:102:104::%s:/bin/sh\n", home)},
 		{"person", good + "person:x:200:201::/tmp:/bin/sh\n"},
 		{"person", strings.Replace(good, home, "/missing", 1)},
-		{"person", strings.Replace(good, "100:101", "105:101", 1)},
 	}
 	for i, tc := range cases {
 		write(tc.records)
-		if e := provisionInstallerAccountsAt(tc.name, passwd, metadata); e == nil {
+		destination := filepath.Join(dir, fmt.Sprintf("invalid-%d.json", i))
+		if e := provisionInstallerAccountsAt(tc.name, passwd, destination); e == nil {
 			t.Errorf("case %d accepted", i)
 		}
+	}
+	write(strings.Replace(good, "100:101", "105:101", 1))
+	if e := provisionInstallerAccountsAt("person", passwd, metadata); e == nil {
+		t.Error("accepted conflicting metadata")
 	}
 	write(good)
 	if err = os.Chmod(passwd, 0666); err != nil {
 		t.Fatal(err)
 	}
-	if e := provisionInstallerAccountsAt("person", passwd, metadata); e == nil {
+	if e := provisionInstallerAccountsAt("person", passwd, filepath.Join(dir, "writable.json")); e == nil {
 		t.Error("accepted writable accounts")
 	}
 }
