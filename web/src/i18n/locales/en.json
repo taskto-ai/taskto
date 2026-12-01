@@ -3048,7 +3048,11 @@
       "notes": "Notes",
       "cover": "Cover",
       "outlineNote": "Text of each slide; download the file to see the design",
-      "cut": "The rest of this deck is left out."
+      "cut": "The rest of this deck is left out.",
+      "sheets": "Sheets",
+      "cutSheets": "Showing the first 50 sheets; the rest is in the download.",
+      "truncated": "Showing the first {rows} rows and {cols} columns; the rest is in the download.",
+      "formulasNote": "Values as last saved in Excel."
     },
     "conflict": "It may have changed since you opened it, or the name is taken.",
     "reload": "Reload",
