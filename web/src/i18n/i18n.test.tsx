@@ -197,6 +197,24 @@ describe('browserLocale', () => {
   })
 })
 
+describe('wall-clock times', () => {
+  const zone = process.env.TZ
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+
+  it('formats the time that was written, in any time zone', () => {
+    process.env.TZ = 'America/Los_Angeles'
+    const { result } = renderHook(() => useFormat())
+    expect(result.current.wallClock('08:00')).toBe('8:00 AM')
+    process.env.TZ = 'Pacific/Apia'
+    expect(result.current.wallClock('18:30')).toBe('6:30 PM')
+    process.env.TZ = 'Asia/Kolkata'
+    expect(result.current.wallClock('00:05')).toBe('12:05 AM')
+  })
+})
+
 describe('calendar dates', () => {
   const zone = process.env.TZ
   afterEach(() => {

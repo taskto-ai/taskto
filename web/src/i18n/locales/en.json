@@ -642,6 +642,10 @@
       "liveNote": "This app is live. Changes you make to its draft aren’t live until you publish them.",
       "noReview": "You can’t review this app’s draft: that needs the builder or publisher role in it.",
       "items": {
+        "sales_pipeline": {
+          "name": "Sales pipeline",
+          "description": "Track deals, next steps and value through each stage of your sales pipeline."
+        },
         "reminders": {
           "name": "Reminders",
           "description": "Keep reminders with a date, optional time and notes, and get notified when they are due."
@@ -3056,7 +3060,11 @@
       "notes": "Notes",
       "cover": "Cover",
       "outlineNote": "Text of each slide; download the file to see the design",
-      "cut": "The rest of this deck is left out."
+      "cut": "The rest of this deck is left out.",
+      "sheets": "Sheets",
+      "cutSheets": "Showing the first 50 sheets; the rest is in the download.",
+      "truncated": "Showing the first {rows} rows and {cols} columns; the rest is in the download.",
+      "formulasNote": "Values as last saved in Excel."
     },
     "conflict": "It may have changed since you opened it, or the name is taken.",
     "reload": "Reload",
@@ -3291,6 +3299,91 @@
       "behind": "The index is catching up with recent changes: some results may be missing or out of date."
     }
   },
+  "routines": {
+    "title": "Routines",
+    "backToConversations": "Conversations",
+    "list": "Your routines",
+    "new": "New routine",
+    "newTitle": "New routine",
+    "none": "No routines yet",
+    "noneHelp": "A routine asks the agent to do something on a schedule, such as a morning summary of what changed on your boards. For now they’re only saved here: running them comes later.",
+    "pick": "Pick a routine, or make a new one.",
+    "paused": "Paused",
+    "next": "Next on the schedule: {when}",
+    "last": "Last run {when}",
+    "neverRan": "Hasn’t run yet",
+    "retry": "Try again",
+    "notRunning": "Routines are saved, but they don’t run yet. Nothing is started and no notifications are sent.",
+    "leave": {
+      "title": "Discard your changes to this routine?",
+      "body": "What you changed here isn’t saved. Keep editing to go back to it, or discard it.",
+      "discard": "Discard changes",
+      "keep": "Keep editing"
+    },
+    "settings": "Settings",
+    "saved": "Saved.",
+    "notify": {
+      "always": "Always",
+      "on_error": "Only on error",
+      "agent": "When the agent says so"
+    },
+    "notifyHelp": {
+      "always": "Once routines run, you’ll get a notification after every run.",
+      "on_error": "Once routines run, you’ll get a notification only when a run fails.",
+      "agent": "Once routines run, you’ll get a notification only when the agent decides the run is worth telling you about."
+    },
+    "notifyShort": {
+      "always": "Notification: after every run",
+      "on_error": "Notification: only on error",
+      "agent": "Notification: when the agent says so"
+    },
+    "runs": {
+      "state": {
+        "starting": "Starting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      }
+    },
+    "form": {
+      "name": "Name",
+      "prompt": "What should the agent do?",
+      "promptCount": "{count} of {max} characters",
+      "days": "Days",
+      "when": "When",
+      "atATime": "At a time",
+      "everyHours": "Every few hours",
+      "time": "Time",
+      "hours": "Every how many hours (1 to 24)",
+      "zone": "Time zone",
+      "model": "Model",
+      "modelDefault": "My default model",
+      "notify": "Tell me",
+      "create": "Create routine",
+      "save": "Save changes",
+      "noDays": "Pick at least one day."
+    },
+    "proposal": {
+      "label": "Routine proposed by the agent: {name}",
+      "when": "When",
+      "model": "Model",
+      "modelOn": "{model} on {provider}",
+      "modelDefault": "Your default model",
+      "notify": "Tells you",
+      "notifyMode": {
+        "always": "after every run",
+        "on_error": "only when a run fails",
+        "agent": "only when the agent asks to"
+      },
+      "prompt": "What it will do",
+      "turnOn": "Turn on",
+      "paused": "Paused: it does nothing until you turn it on.",
+      "on": "On.",
+      "onNext": "On. Next run {when}.",
+      "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
+      "gone": "This routine isn’t available any more."
+    }
+  },
   "conversations": {
     "archived": "Archived",
     "showArchivedTitle": "Show archived conversations",
@@ -3446,28 +3539,6 @@
       "dictate": "Dictate",
       "transcribing": "Turning speech into text…",
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost."
-    }
-  },
-  "routines": {
-    "proposal": {
-      "label": "Routine proposed by the agent: {name}",
-      "when": "When",
-      "model": "Model",
-      "modelOn": "{model} on {provider}",
-      "modelDefault": "Your default model",
-      "notify": "Tells you",
-      "notifyMode": {
-        "always": "after every run",
-        "on_error": "only when a run fails",
-        "agent": "only when the agent asks to"
-      },
-      "prompt": "What it will do",
-      "turnOn": "Turn on",
-      "paused": "Paused: it does nothing until you turn it on.",
-      "on": "On.",
-      "onNext": "On. Next run {when}.",
-      "changed": "The agent changed this routine after you opened it. Read the new version above and turn it on if it is right.",
-      "gone": "This routine isn’t available any more."
     }
   },
   "browser": {

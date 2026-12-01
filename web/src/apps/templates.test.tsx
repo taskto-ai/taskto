@@ -6,6 +6,7 @@ import dailyReport from '../../../internal/apps/templates/daily-report.json'
 import equipment from '../../../internal/apps/templates/equipment-checkout.json'
 import expense from '../../../internal/apps/templates/expense-tracker.json'
 import inspection from '../../../internal/apps/templates/inspection.json'
+import sales from '../../../internal/apps/templates/sales-pipeline.json'
 import { AppView } from './AppView'
 import { DEFINITION_VERSION } from './catalog'
 
@@ -35,7 +36,11 @@ function messages(template: Template, screenName: string, record: Record<string,
     },
     {
       version: 'v0.9',
-      updateDataModel: { surfaceId: 'app-9', path: '/', value: { items: [], draft: {}, screen: screenName, record } },
+      updateDataModel: {
+        surfaceId: 'app-9',
+        path: '/',
+        value: { items: [], draft: {}, screen: screenName, record } as Record<string, unknown>,
+      },
     },
   ]
 }
@@ -152,4 +157,37 @@ test('Daily report shows only the rows supplied for today', async () => {
   render(<AppView surfaceId="app-9" label="Daily report" transport={{ load: async () => data, act: async () => [] }} />)
   expect(await screen.findByText('Today’s author')).toBeTruthy()
   expect(screen.queryByText('Yesterday’s author')).toBeNull()
+})
+
+test('the sales pipeline renders its stages and chart', async () => {
+  const data = messages(sales, 'pipeline', {})
+  const model = data[2].updateDataModel
+  if (!model) throw new Error('no data model')
+  model.value = {
+    items: [{ id: 1, _revision: 1, title: 'Example deal', client: 'Acme', stage: 'lead', value: 100 }],
+    draft: {},
+    screen: 'pipeline',
+    record: {},
+    _fields: {
+      stage: {
+        required: true,
+        editable: false,
+        options: [
+          { value: 'lead', label: 'Lead' },
+          { value: 'proposal', label: 'Proposal sent' },
+          { value: 'negotiation', label: 'Negotiation' },
+          { value: 'won', label: 'Won' },
+          { value: 'lost', label: 'Lost' },
+        ],
+      },
+    },
+    open_value: '100.00',
+    won_this_month: '0.00',
+    value_by_stage: { x: [{ key: 'lead', label: 'Lead' }], series: [{ key: 'value', label: 'Value', values: [100] }] },
+  }
+  render(<AppView surfaceId="app-9" label="Sales" transport={{ load: async () => data, act: async () => [] }} />)
+  expect(await screen.findByRole('heading', { name: 'Example deal' })).toBeTruthy()
+  const lists = screen.getAllByRole('list').map((list) => list.getAttribute('aria-label'))
+  expect(lists).toEqual(['Lead 1', 'Proposal sent 0', 'Negotiation 0', 'Won 0', 'Lost 0'])
+  expect(screen.getByText('Value by stage (all currencies)')).toBeTruthy()
 })

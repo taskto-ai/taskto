@@ -649,6 +649,10 @@
       "liveNote": "Este app está no ar. As mudanças no rascunho só entram no ar quando você as publicar.",
       "noReview": "Você não pode revisar o rascunho deste app: isso exige o papel de construtor ou de publicador nele.",
       "items": {
+        "sales_pipeline": {
+          "name": "Funil de vendas",
+          "description": "Acompanhe negócios, próximos passos e valores em cada etapa do funil de vendas."
+        },
         "reminders": {
           "name": "Lembretes",
           "description": "Guarde lembretes com data, horário opcional e notas, e receba uma notificação na hora."
@@ -3079,7 +3083,11 @@
       "notes": "Anotações",
       "cover": "Capa",
       "outlineNote": "O texto de cada slide; baixe o arquivo para ver o visual.",
-      "cut": "O restante desta apresentação fica de fora."
+      "cut": "O restante desta apresentação fica de fora.",
+      "sheets": "Planilhas",
+      "cutSheets": "Mostrando as primeiras 50 planilhas; o resto está no download.",
+      "truncated": "Mostrando as primeiras {rows} linhas e {cols} colunas; o resto está no download.",
+      "formulasNote": "Valores como foram salvos pela última vez no Excel."
     },
     "conflict": "Ele pode ter mudado desde que você o abriu, ou o nome já está em uso.",
     "reload": "Recarregar",
@@ -3318,6 +3326,91 @@
       "behind": "O índice está se atualizando com as mudanças recentes: alguns resultados podem faltar ou estar desatualizados."
     }
   },
+  "routines": {
+    "title": "Rotinas",
+    "backToConversations": "Conversas",
+    "list": "Suas rotinas",
+    "new": "Nova rotina",
+    "newTitle": "Nova rotina",
+    "none": "Nenhuma rotina ainda",
+    "noneHelp": "Uma rotina pede ao agente para fazer algo em um horário, como um resumo matinal do que mudou nos seus quadros. Por enquanto elas só ficam salvas aqui: rodá-las vem depois.",
+    "pick": "Escolha uma rotina ou crie uma nova.",
+    "paused": "Pausada",
+    "next": "Próxima no horário: {when}",
+    "last": "Última execução {when}",
+    "neverRan": "Ainda não rodou",
+    "retry": "Tentar de novo",
+    "notRunning": "As rotinas ficam salvas, mas ainda não rodam. Nada é iniciado e nenhuma notificação é enviada.",
+    "leave": {
+      "title": "Descartar suas alterações nesta rotina?",
+      "body": "O que você mudou aqui não foi salvo. Continue editando para voltar a isso ou descarte.",
+      "discard": "Descartar alterações",
+      "keep": "Continuar editando"
+    },
+    "settings": "Configurações",
+    "saved": "Salvo.",
+    "notify": {
+      "always": "Sempre",
+      "on_error": "Só em caso de erro",
+      "agent": "Quando o agente disser"
+    },
+    "notifyHelp": {
+      "always": "Quando as rotinas rodarem, você receberá uma notificação após cada execução.",
+      "on_error": "Quando as rotinas rodarem, você receberá uma notificação só quando uma execução falhar.",
+      "agent": "Quando as rotinas rodarem, você receberá uma notificação só quando o agente decidir que a execução merece aviso."
+    },
+    "notifyShort": {
+      "always": "Notificação: após cada execução",
+      "on_error": "Notificação: só em caso de erro",
+      "agent": "Notificação: quando o agente disser"
+    },
+    "runs": {
+      "state": {
+        "starting": "Iniciando",
+        "running": "Rodando",
+        "done": "Concluída",
+        "failed": "Falhou"
+      }
+    },
+    "form": {
+      "name": "Nome",
+      "prompt": "O que o agente deve fazer?",
+      "promptCount": "{count} de {max} caracteres",
+      "days": "Dias",
+      "when": "Quando",
+      "atATime": "Em um horário",
+      "everyHours": "A cada algumas horas",
+      "time": "Horário",
+      "hours": "A cada quantas horas (1 a 24)",
+      "zone": "Fuso horário",
+      "model": "Modelo",
+      "modelDefault": "Meu modelo padrão",
+      "notify": "Avisar",
+      "create": "Criar rotina",
+      "save": "Salvar alterações",
+      "noDays": "Escolha pelo menos um dia."
+    },
+    "proposal": {
+      "label": "Rotina proposta pelo agente: {name}",
+      "when": "Quando",
+      "model": "Modelo",
+      "modelOn": "{model} em {provider}",
+      "modelDefault": "Seu modelo padrão",
+      "notify": "Avisa você",
+      "notifyMode": {
+        "always": "depois de cada execução",
+        "on_error": "só quando uma execução falha",
+        "agent": "só quando o agente pedir"
+      },
+      "prompt": "O que ela vai fazer",
+      "turnOn": "Ativar",
+      "paused": "Pausada: não faz nada até você ativar.",
+      "on": "Ativa.",
+      "onNext": "Ativa. Próxima execução {when}.",
+      "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
+      "gone": "Esta rotina não está mais disponível."
+    }
+  },
   "conversations": {
     "archived": "Arquivadas",
     "showArchivedTitle": "Mostrar as conversas arquivadas",
@@ -3473,28 +3566,6 @@
       "dictate": "Ditar",
       "transcribing": "Transformando a fala em texto…",
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost."
-    }
-  },
-  "routines": {
-    "proposal": {
-      "label": "Rotina proposta pelo agente: {name}",
-      "when": "Quando",
-      "model": "Modelo",
-      "modelOn": "{model} em {provider}",
-      "modelDefault": "Seu modelo padrão",
-      "notify": "Avisa você",
-      "notifyMode": {
-        "always": "depois de cada execução",
-        "on_error": "só quando uma execução falha",
-        "agent": "só quando o agente pedir"
-      },
-      "prompt": "O que ela vai fazer",
-      "turnOn": "Ativar",
-      "paused": "Pausada: não faz nada até você ativar.",
-      "on": "Ativa.",
-      "onNext": "Ativa. Próxima execução {when}.",
-      "changed": "O agente alterou esta rotina depois que você a abriu. Leia a nova versão acima e ative se estiver certa.",
-      "gone": "Esta rotina não está mais disponível."
     }
   },
   "browser": {

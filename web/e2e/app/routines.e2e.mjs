@@ -1,0 +1,274 @@
+import assert from 'node:assert/strict'
+import { api, scenario, setUp } from '../support.mjs'
+
+const TARGET = 44
+
+async function noSideScroll(page, what) {
+  const [scroll, client] = await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    document.documentElement.clientWidth,
+  ])
+  assert.ok(scroll <= client, `${what}: the page scrolls sideways (${scroll} > ${client})`)
+}
+
+async function paneFits(page, what) {
+  const found = await page.evaluate(() => {
+    const pane = document.querySelector('.ui-routines-pane')
+    const edge = pane.getBoundingClientRect()
+    const outside = [...pane.querySelectorAll('.ui-routine-form *')]
+      .filter((el) => {
+        const box = el.getBoundingClientRect()
+        return box.width > 0 && (box.right > edge.right + 0.5 || box.left < edge.left - 0.5)
+      })
+      .map((el) => el.className || el.tagName)
+    return { client: pane.clientWidth, scroll: pane.scrollWidth, outside }
+  })
+  assert.ok(found.scroll <= found.client, `${what}: the pane scrolls sideways (${found.scroll} > ${found.client})`)
+  assert.deepEqual(found.outside, [], `${what}: controls reach outside the pane`)
+}
+
+async function radiosAreTouchTargets(page, what) {
+  const heights = await page
+    .locator('.ui-routine-form input[type=radio]')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
+  assert.equal(heights.length, 5, `${what}: five radios expected`)
+  for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
+}
+
+const savedOnly = /Routines are saved, but they don’t run yet\. Nothing is started and no notifications are sent\./
+
+const closeTabCancelled = (page) =>
+  page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  })
+
+const inView = (page, locator) =>
+  locator.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return { top: box.top, bottom: box.bottom, height: window.innerHeight }
+  })
+
+async function refusalIsVisible(page, notice, what) {
+  const seen = await inView(page, notice)
+  assert.ok(
+    seen.top >= 0 && seen.bottom <= seen.height,
+    `${what} is out of the viewport (top ${seen.top}, bottom ${seen.bottom}, window ${seen.height})`,
+  )
+}
+
+const calendar = (over = {}) => ({
+  days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+  at: '08:00',
+  time_zone: 'Europe/Lisbon',
+  ...over,
+})
+
+for (const [label, viewport, contextOptions] of [
+  ['wide', { width: 1440, height: 964 }, {}],
+  ['a tablet', { width: 820, height: 993 }, {}],
+  ['a phone', { width: 390, height: 844 }, { hasTouch: true, colorScheme: 'dark' }],
+]) {
+  const phone = label === 'a phone'
+  scenario(
+    `routines: make, edit and leave one, with the list and the form inside the width (${label})`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      await page.setViewportSize(viewport)
+      await page.goto('/w/1/conversations')
+
+      await page.getByRole('button', { name: 'Routines' }).click()
+      await page.getByRole('heading', { name: 'Routines', level: 1 }).waitFor()
+      await page.getByText('No routines yet').waitFor()
+      await page
+        .getByText(/Nothing is started and no notifications are sent/)
+        .first()
+        .waitFor()
+      await noSideScroll(page, 'the empty list')
+
+      await page.getByRole('link', { name: 'New routine' }).first().click()
+      await page.getByRole('heading', { name: 'New routine', level: 2 }).waitFor()
+      await paneFits(page, 'the new routine form')
+      await noSideScroll(page, 'the new routine form')
+      await page.locator('.ui-routine-form').getByText(savedOnly).waitFor()
+      if (phone) await radiosAreTouchTargets(page, 'the new routine form')
+
+      const name = page.getByLabel('Name')
+      await name.fill('😀'.repeat(150))
+      assert.equal(await name.evaluate((el) => [...el.value].length), 150, 'the title is cut by the browser')
+      await name.fill('Morning summary of every board I follow, in a single message')
+      await page.getByLabel('What should the agent do?').fill('Summarize what changed on my boards since yesterday.')
+      await page.getByRole('button', { name: 'Saturdays' }).click()
+      assert.equal(await page.getByRole('button', { name: 'Saturdays' }).getAttribute('aria-pressed'), 'true')
+      await page.getByRole('radio', { name: 'Always' }).check({ force: true })
+
+      const model = page.getByLabel('Model')
+      const offered = await model.locator('option').allTextContents()
+      assert.ok(
+        offered.every((o) => !/Claude Code|Codex|Grok/.test(o)),
+        `a command-line model is offered: ${offered.join(', ')}`,
+      )
+
+      let refusing = true
+      await page.route('**/api/workspaces/1/routines', async (route) => {
+        if (route.request().method() !== 'POST' || !refusing) return route.fallback()
+        refusing = false
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'refused', code: 'routine_notify_mode' }),
+        })
+      })
+      const create = page.getByRole('button', { name: 'Create routine' })
+      await create.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+      await create.click()
+      const notice = page.locator('.ui-routine-form .ui-notice')
+      await notice.waitFor()
+      await refusalIsVisible(page, notice, 'the refusal')
+
+      await create.click()
+      await page.getByRole('heading', { name: /Morning summary/, level: 2 }).waitFor()
+      assert.equal(await page.getByText(/Next run/).count(), 0)
+
+      const made = await api(context, 'GET', '/api/workspaces/1/routines')
+      assert.equal(made.routines.length, 1)
+      assert.deepEqual(made.routines[0].calendar.days, ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'])
+      assert.equal(made.routines[0].notify, 'always')
+      assert.equal(made.routines[0].last_run, null)
+      await noSideScroll(page, 'the routine')
+      await paneFits(page, 'the routine')
+      await page
+        .locator('.ui-routine-when')
+        .getByText(/at 8:00 AM/)
+        .waitFor()
+
+      await page.locator('.ui-routine-form').getByText(savedOnly).waitFor()
+      assert.equal(await closeTabCancelled(page), false, 'a form with nothing changed holds the tab')
+      await page.getByLabel('Name').fill('Weekly digest')
+      assert.equal(await closeTabCancelled(page), true, 'a changed form lets the tab close')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await page.getByRole('heading', { name: 'Weekly digest', level: 2 }).waitFor()
+      assert.equal(await closeTabCancelled(page), false, 'a saved form holds the tab')
+      assert.equal((await api(context, 'GET', '/api/workspaces/1/routines')).routines[0].title, 'Weekly digest')
+
+      if (phone) {
+        assert.equal(await page.getByRole('list', { name: 'Your routines' }).isVisible(), false)
+        await page.getByRole('link', { name: 'Routines' }).first().click()
+        await page.getByRole('list', { name: 'Your routines' }).waitFor()
+        await noSideScroll(page, 'the list with a routine')
+      } else {
+        const row = page.getByRole('list', { name: 'Your routines' }).getByRole('link', { name: 'Weekly digest' })
+        await row.waitFor()
+        const box = await row.boundingBox()
+        assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, 'the row fits the width')
+      }
+
+      const ninety = await api(context, 'POST', '/api/workspaces/1/routines', {
+        title: 'Every ninety minutes',
+        prompt: 'Check the boards',
+        calendar: { days: ['mon', 'tue'], every_minutes: 90, time_zone: 'UTC' },
+        model: { provider: '', model_id: '' },
+        notify: 'agent',
+      })
+      await page.goto(`/w/1/conversations/routines%3A${ninety.id}`)
+      await page.getByLabel('Name').fill('Every ninety, renamed')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await page.getByRole('heading', { name: 'Every ninety, renamed', level: 2 }).waitFor()
+      const kept = await api(context, 'GET', `/api/workspaces/1/routines/${ninety.id}`)
+      assert.equal(kept.calendar.every_minutes, 90)
+
+      await page.getByLabel('What should the agent do?').fill('Something else')
+      if (phone) await page.getByRole('link', { name: 'Routines' }).first().click()
+      else await page.getByRole('list', { name: 'Your routines' }).getByRole('link', { name: 'Weekly digest' }).click()
+      const dialog = page.getByRole('alertdialog')
+      await dialog.waitFor()
+      await dialog.getByRole('button', { name: 'Keep editing' }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      assert.equal(await page.getByLabel('What should the agent do?').inputValue(), 'Something else')
+      assert.ok(page.url().includes(`routines%3A${ninety.id}`), 'the page was left')
+
+      await page.goto('/w/1/conversations/routines%3A99999')
+      await page.getByText('Routine not found.').waitFor()
+      const back = page.locator('.ui-routines-pane').getByRole('link', { name: 'Routines' })
+      assert.equal(await back.isVisible(), true, 'the way back from a missing routine is hidden')
+      await back.click()
+      await page.getByRole('list', { name: 'Your routines' }).waitFor()
+
+      let failed = false
+      await page.route('**/api/workspaces/1/routines', async (route) => {
+        if (route.request().method() !== 'GET' || failed) return route.fallback()
+        failed = true
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'down' }),
+        })
+      })
+      await page.goto('/w/1/conversations/routines')
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await page.getByRole('list', { name: 'Your routines' }).getByRole('link', { name: 'Weekly digest' }).waitFor()
+    },
+    { contextOptions, touch: phone },
+  )
+}
+
+for (const [label, viewport, contextOptions] of [
+  ['a phone', { width: 390, height: 844 }, { hasTouch: true }],
+  ['a tablet', { width: 820, height: 993 }, {}],
+  ['wide', { width: 1440, height: 964 }, {}],
+]) {
+  const phone = label === 'a phone'
+  scenario(
+    `routines: the form in Portuguese stays inside the pane, light and dark, and shows a refusal whole (${label})`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      await page.setViewportSize(viewport)
+      await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+      for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.goto('/w/1/conversations/routines%3Anew')
+        await page.locator('.ui-routine-form').waitFor()
+        await paneFits(page, `the new form in ${scheme}`)
+        await noSideScroll(page, `the new form in ${scheme}`)
+        if (phone) await radiosAreTouchTargets(page, `the new form in ${scheme}`)
+      }
+      const made = await api(context, 'POST', '/api/workspaces/1/routines', {
+        title: 'Resumo',
+        prompt: 'Resuma',
+        calendar: calendar(),
+        model: { provider: '', model_id: '' },
+        notify: 'agent',
+      })
+      await page.goto(`/w/1/conversations/routines%3A${made.id}`)
+      await page.locator('.ui-routine-form').waitFor()
+      await paneFits(page, 'the edit form')
+      await noSideScroll(page, 'the edit form')
+      await page
+        .locator('.ui-routine-form')
+        .getByText(/As rotinas ficam salvas, mas ainda não rodam/)
+        .waitFor()
+
+      await page.goto('/w/1/conversations/routines%3Anew')
+      await page.getByLabel('Nome').fill('Resumo novo')
+      await page.getByLabel('O que o agente deve fazer?').fill('Resuma')
+      await page.route('**/api/workspaces/1/routines', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'refused', code: 'routine_notify_mode' }),
+        })
+      })
+      const create = page.locator('.ui-routine-form button[type=submit]')
+      await create.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+      await create.click()
+      const notice = page.locator('.ui-routine-form .ui-notice')
+      await notice.waitFor()
+      await refusalIsVisible(page, notice, 'the Portuguese refusal')
+    },
+    { contextOptions, touch: phone },
+  )
+}

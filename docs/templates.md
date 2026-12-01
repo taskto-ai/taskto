@@ -171,6 +171,20 @@ and CPU, memory and network over the last hour. Installing makes a draft and app
 
 Nothing in the template names a host, a path or an interface.
 
+## Sales pipeline
+
+Install the sales pipeline in a shared space so the team can read every deal. Members with
+write access can add, edit, move or delete any deal in the app. Review the app's Roles settings
+to limit who can change other people's deals.
+
+Each deal keeps its client, contact, value, stage, next step, closing date, instalment totals
+and notes in one collection. Open a deal to enter its closing date and set its stage in one save,
+or save the date before moving the deal to Won or Lost on the board. The pipeline, table and
+calendar show the same deals. The table includes the currency and the next step with its due date.
+Home offers both a summary and the pipeline screen.
+
+Values in different currencies are added together without conversion. The totals and chart are labelled accordingly.
+
 ## Duplicate as template
 
 On the Apps page, **Duplicate as template** copies an app's **definition** into a new app of a
@@ -217,6 +231,8 @@ shared space). A new user can do all of this with no setup beyond an account:
 7. **Reminders** in your private space: install and publish it, add a reminder for two minutes
    from now and check your inbox when it is due. Mark another reminder done before it is due
    and check that it remains on the calendar without sending a notification.
+
+8. **Sales pipeline** in a shared space: publish it, add a deal and move it between stages. Set a closing date before moving it to Won or Lost; check the summaries, chart, table, calendar and Home widget. A second space member can read and move the deal.
 
 What needs a **real device**: the camera (receipt photos, and scanning the equipment tag), the
 position and the signature pad's touch drawing. In a desktop browser the photo comes from a file,

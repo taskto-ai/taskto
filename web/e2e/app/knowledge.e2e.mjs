@@ -215,6 +215,105 @@ scenario('a PowerPoint file shows its cover and each slide’s text, and older f
   )
 })
 
+async function sheetFile() {
+  const zip = new JSZip()
+  const m = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const o = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const p = 'http://schemas.openxmlformats.org/package/2006/relationships'
+  const head = (inner) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${inner}`
+  zip.file(
+    '[Content_Types].xml',
+    head(
+      `<Types xmlns="${p}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
+    ),
+  )
+  zip.file(
+    '_rels/.rels',
+    head(
+      `<Relationships xmlns="${p}"><Relationship Id="rId1" Type="${o}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    ),
+  )
+  zip.file(
+    'xl/workbook.xml',
+    head(
+      `<workbook xmlns="${m}" xmlns:r="${o}"><sheets><sheet name="Sales" sheetId="1" r:id="rId1"/><sheet name="Costs" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+    ),
+  )
+  zip.file(
+    'xl/_rels/workbook.xml.rels',
+    head(
+      `<Relationships xmlns="${p}"><Relationship Id="rId1" Type="${o}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${o}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`,
+    ),
+  )
+  zip.file('xl/sharedStrings.xml', head(`<sst xmlns="${m}"><si><t>Revenue</t></si></sst>`))
+  zip.file(
+    'xl/styles.xml',
+    head(
+      `<styleSheet xmlns="${m}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`,
+    ),
+  )
+  zip.file(
+    'xl/worksheets/sheet1.xml',
+    head(
+      `<worksheet xmlns="${m}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"><v>0.125</v></c></row><row r="2"><c r="A2"><f>B1*2</f><v>0.25</v></c></row></sheetData></worksheet>`,
+    ),
+  )
+  zip.file(
+    'xl/worksheets/sheet2.xml',
+    head(`<worksheet xmlns="${m}"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>`),
+  )
+  return zip.generateAsync({ type: 'nodebuffer' })
+}
+
+scenario('a spreadsheet opens with its sheets as tables and formatted values', async (s) => {
+  const { page, context, messages } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((x) => x.kind === 'private')
+  const put = async (name, bytes) => {
+    const path = `/api/workspaces/1/spaces/${space.id}/docs/${name}`
+    const res = await context.request.fetch(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      data: bytes,
+    })
+    assert.ok(res.ok(), `PUT ${path}: ${res.status()} ${await res.text()}`)
+  }
+  await put('budget.xlsx', await sheetFile())
+  await put('legacy.xls', Buffer.from('not a workbook'))
+
+  await page.getByRole('link', { name: 'Knowledge base' }).click()
+  await page
+    .getByRole('list', { name: 'Documents' })
+    .getByRole('button', { name: /^budget\.xlsx/ })
+    .click()
+
+  const frame = page.getByTitle('Preview of budget.xlsx')
+  await frame.waitFor()
+  assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin')
+  const inside = page.frameLocator('iframe[title="Preview of budget.xlsx"]')
+  await inside.getByText('Revenue').waitFor()
+  await inside.getByText('12.5%').waitFor()
+  await inside.getByText('0.25').waitFor()
+  await inside.getByText('Values as last saved in Excel.').waitFor()
+  assert.equal(await inside.locator('script').count(), 0)
+  await page.getByRole('link', { name: 'Download' }).waitFor()
+
+  await page.getByRole('tablist', { name: 'Sheets' }).getByRole('tab', { name: 'Costs' }).click()
+  await inside.getByText('42').waitFor()
+
+  await page
+    .getByRole('list', { name: 'Documents' })
+    .getByRole('button', { name: /^legacy\.xls/ })
+    .click()
+  await page.getByRole('link', { name: 'Download' }).waitFor()
+  assert.equal(await page.getByTitle('Preview of legacy.xls').count(), 0)
+  assert.deepEqual(
+    messages.filter((m) => !m.includes('Blocked script execution in')),
+    [],
+  )
+})
+
 scenario('a Word preview stays inside the page at phone widths and in both writing directions', async (s) => {
   const { page, context } = s
   await setUp(s)
