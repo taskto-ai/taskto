@@ -1,0 +1,462 @@
+package routines
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/schedule"
+)
+
+const (
+	MaxPerPerson = 20
+	MaxTitle     = 200
+	MaxPrompt    = 8000
+	MaxRuns      = 50
+
+	maxModelField = 200
+
+	NotifyAlways  = "always"
+	NotifyOnError = "on_error"
+	NotifyAgent   = "agent"
+
+	timeFormat = "2006-01-02T15:04:05.000Z"
+)
+
+var (
+	ErrNotFound     = apierr.New(http.StatusNotFound, apierr.CodeRoutineNotFound, "routine not found")
+	ErrLimit        = apierr.New(http.StatusConflict, apierr.CodeRoutineLimit, "too many routines", apierr.Params{"max": MaxPerPerson})
+	ErrModelCLI     = apierr.New(http.StatusBadRequest, apierr.CodeRoutineModelCLI, "a routine can't use a CLI model")
+	ErrModelUnknown = apierr.New(http.StatusBadRequest, apierr.CodeRoutineModelUnknown, "the model isn't available to you")
+	ErrCalendar     = apierr.New(http.StatusBadRequest, apierr.CodeRoutineCalendar, "the calendar isn't valid")
+	ErrTitle        = apierr.New(http.StatusBadRequest, apierr.CodeRoutineTitleLength, "the title is 1 to 200 characters", apierr.Params{"max": MaxTitle})
+	ErrPrompt       = apierr.New(http.StatusBadRequest, apierr.CodeRoutinePromptLength, "the prompt is 1 to 8000 characters", apierr.Params{"max": MaxPrompt})
+	ErrNotify       = apierr.New(http.StatusBadRequest, apierr.CodeRoutineNotifyMode, "notify is always, on_error or agent")
+	errNoFields     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change")
+)
+
+type Model struct {
+	Provider string `json:"provider"`
+	ModelID  string `json:"model_id"`
+}
+
+type Run struct {
+	ID             int64   `json:"id"`
+	State          string  `json:"state"`
+	ConversationID *int64  `json:"conversation_id"`
+	ErrorCode      string  `json:"error_code"`
+	Note           string  `json:"note"`
+	StartedAt      string  `json:"started_at"`
+	FinishedAt     *string `json:"finished_at"`
+}
+
+type Routine struct {
+	ID          int64             `json:"id"`
+	WorkspaceID int64             `json:"workspace_id"`
+	Title       string            `json:"title"`
+	Prompt      string            `json:"prompt"`
+	Calendar    schedule.Calendar `json:"calendar"`
+	Model       Model             `json:"model"`
+	Notify      string            `json:"notify"`
+	PausedAt    *string           `json:"paused_at"`
+	NextRunAt   *string           `json:"next_run_at"`
+	LastRun     *Run              `json:"last_run"`
+	CreatedAt   string            `json:"created_at"`
+	UpdatedAt   string            `json:"updated_at"`
+}
+
+type RoutineList struct {
+	Routines []Routine `json:"routines" apitypes:"nonnull"`
+}
+
+type RunList struct {
+	Runs []Run `json:"runs" apitypes:"nonnull"`
+}
+
+type Input struct {
+	Title    string
+	Prompt   string
+	Calendar schedule.Calendar
+	Model    Model
+	Notify   string
+}
+
+type Patch struct {
+	Title    *string
+	Prompt   *string
+	Calendar *schedule.Calendar
+	Model    *Model
+	Notify   *string
+	Paused   *bool
+}
+
+func (p Patch) empty() bool {
+	return p.Title == nil && p.Prompt == nil && p.Calendar == nil && p.Model == nil && p.Notify == nil && p.Paused == nil
+}
+
+type Service struct {
+	db    *sql.DB
+	clock func() time.Time
+}
+
+func New(db *sql.DB) *Service {
+	return &Service{db: db, clock: time.Now}
+}
+
+func (s *Service) WithClock(clock func() time.Time) *Service {
+	s.clock = clock
+	return s
+}
+
+type querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+const activeOwner = `EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+	WHERE m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id AND u.disabled_at IS NULL)`
+
+const mine = `routines.workspace_id = ? AND routines.owner_id = ? AND ` + activeOwner
+
+const columns = `routines.id, routines.workspace_id, routines.title, routines.prompt, routines.calendar,
+	routines.provider, routines.model_id, routines.notify, routines.paused_at, routines.created_at, routines.updated_at`
+
+func (s *Service) stamp() string { return s.clock().UTC().Format(timeFormat) }
+
+type scanner interface{ Scan(dest ...any) error }
+
+func (s *Service) scan(row scanner) (Routine, error) {
+	var r Routine
+	var calendar string
+	if err := row.Scan(&r.ID, &r.WorkspaceID, &r.Title, &r.Prompt, &calendar, &r.Model.Provider, &r.Model.ModelID,
+		&r.Notify, &r.PausedAt, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		return Routine{}, err
+	}
+	if err := json.Unmarshal([]byte(calendar), &r.Calendar); err != nil {
+		return Routine{}, err
+	}
+	if r.PausedAt == nil {
+		if next, err := r.Calendar.Next(s.clock()); err == nil {
+			at := next.UTC().Format(timeFormat)
+			r.NextRunAt = &at
+		}
+	}
+	return r, nil
+}
+
+func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
+	runs, err := listRuns(ctx, q, routine, 1)
+	if err != nil || len(runs) == 0 {
+		return nil, err
+	}
+	return &runs[0], nil
+}
+
+func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, state, conversation_id, error_code, coalesce(note, ''), started_at, finished_at
+		FROM routine_runs WHERE routine_id = ? ORDER BY id DESC LIMIT ?`, routine, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	runs := []Run{}
+	for rows.Next() {
+		var r Run
+		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.Note, &r.StartedAt, &r.FinishedAt); err != nil {
+			return nil, err
+		}
+		runs = append(runs, r)
+	}
+	return runs, rows.Err()
+}
+
+func (s *Service) find(ctx context.Context, q querier, workspace, user, id int64) (Routine, error) {
+	r, err := s.scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM routines WHERE routines.id = ? AND `+mine, id, workspace, user))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Routine{}, ErrNotFound
+	}
+	if err != nil {
+		return Routine{}, err
+	}
+	r.LastRun, err = lastRun(ctx, q, r.ID)
+	return r, err
+}
+
+func (s *Service) Get(ctx context.Context, workspace, user, id int64) (Routine, error) {
+	return s.find(ctx, s.db, workspace, user, id)
+}
+
+func (s *Service) List(ctx context.Context, workspace, user int64) ([]Routine, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM routines WHERE `+mine+` ORDER BY routines.id`, workspace, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	all := []Routine{}
+	for rows.Next() {
+		r, err := s.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if all[i].LastRun, err = lastRun(ctx, tx, all[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return all, nil
+}
+
+func (s *Service) Owns(ctx context.Context, workspace, user, id int64) error {
+	var found bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routines WHERE routines.id = ? AND `+mine+`)`, id, workspace, user).Scan(&found); err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) Runs(ctx context.Context, workspace, user, id int64) ([]Run, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var found bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routines WHERE routines.id = ? AND `+mine+`)`, id, workspace, user).Scan(&found); err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrNotFound
+	}
+	return listRuns(ctx, tx, id, MaxRuns)
+}
+
+func hasControl(text string, allowed string) bool {
+	return strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && !strings.ContainsRune(allowed, r) }) >= 0
+}
+
+func cleanTitle(title string) (string, error) {
+	if hasControl(title, "") {
+		return "", ErrTitle
+	}
+	title = strings.TrimSpace(title)
+	if n := utf8.RuneCountInString(title); n == 0 || n > MaxTitle || !utf8.ValidString(title) || hasControl(title, "") {
+		return "", ErrTitle
+	}
+	return title, nil
+}
+
+func cleanPrompt(prompt string) (string, error) {
+	if strings.TrimSpace(prompt) == "" || utf8.RuneCountInString(prompt) > MaxPrompt || !utf8.ValidString(prompt) || hasControl(prompt, "\n\r\t") {
+		return "", ErrPrompt
+	}
+	return prompt, nil
+}
+
+func (s *Service) cleanCalendar(c schedule.Calendar) (schedule.Calendar, error) {
+	normal, err := c.Normal()
+	if err != nil {
+		return schedule.Calendar{}, ErrCalendar
+	}
+	if _, err := normal.Next(s.clock()); err != nil {
+		return schedule.Calendar{}, ErrCalendar
+	}
+	return normal, nil
+}
+
+func cleanModel(m Model, workspace, user int64) (Model, error) {
+	if (m.Provider == "") != (m.ModelID == "") || len(m.Provider) > maxModelField || len(m.ModelID) > maxModelField {
+		return Model{}, ErrModelUnknown
+	}
+	if strings.HasPrefix(m.Provider, providers.CLIProviderPrefix) {
+		return Model{}, ErrModelCLI
+	}
+	if m.Provider != "" && !providers.Usable(m.Provider, user, workspace) {
+		return Model{}, ErrModelUnknown
+	}
+	return m, nil
+}
+
+func cleanNotify(mode string) (string, error) {
+	switch mode {
+	case NotifyAlways, NotifyOnError, NotifyAgent:
+		return mode, nil
+	}
+	return "", ErrNotify
+}
+
+type checked struct {
+	title, prompt, notify string
+	calendar              schedule.Calendar
+	model                 Model
+}
+
+func (s *Service) check(in Input, workspace, user int64) (checked, error) {
+	var c checked
+	var err error
+	if c.title, err = cleanTitle(in.Title); err != nil {
+		return c, err
+	}
+	if c.prompt, err = cleanPrompt(in.Prompt); err != nil {
+		return c, err
+	}
+	if c.calendar, err = s.cleanCalendar(in.Calendar); err != nil {
+		return c, err
+	}
+	if c.model, err = cleanModel(in.Model, workspace, user); err != nil {
+		return c, err
+	}
+	c.notify, err = cleanNotify(in.Notify)
+	return c, err
+}
+
+func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
+	c, err := s.check(in, workspace, user)
+	if err != nil {
+		return Routine{}, err
+	}
+	calendar, err := json.Marshal(c.calendar)
+	if err != nil {
+		return Routine{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Routine{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	at := s.stamp()
+	var id int64
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+				WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL)
+			AND (SELECT count(*) FROM routines WHERE workspace_id = ? AND owner_id = ?) < ?
+		RETURNING id`,
+		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at,
+		workspace, user, workspace, user, MaxPerPerson).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		var member bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+			WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL)`, workspace, user).Scan(&member); err != nil {
+			return Routine{}, err
+		}
+		if !member {
+			return Routine{}, ErrNotFound
+		}
+		return Routine{}, ErrLimit
+	}
+	if err != nil {
+		return Routine{}, err
+	}
+	r, err := s.find(ctx, tx, workspace, user, id)
+	if err != nil {
+		return Routine{}, err
+	}
+	return r, tx.Commit()
+}
+
+func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch) (Routine, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Routine{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, err := s.find(ctx, tx, workspace, user, id)
+	if err != nil {
+		return Routine{}, err
+	}
+	if p.empty() {
+		return Routine{}, errNoFields
+	}
+	in := Input{Title: current.Title, Prompt: current.Prompt, Calendar: current.Calendar, Model: current.Model, Notify: current.Notify}
+	if p.Title != nil {
+		in.Title = *p.Title
+	}
+	if p.Prompt != nil {
+		in.Prompt = *p.Prompt
+	}
+	if p.Calendar != nil {
+		in.Calendar = *p.Calendar
+	}
+	if p.Model != nil {
+		in.Model = *p.Model
+	}
+	if p.Notify != nil {
+		in.Notify = *p.Notify
+	}
+	c, err := s.check(in, workspace, user)
+	if err != nil {
+		return Routine{}, err
+	}
+	calendar, err := json.Marshal(c.calendar)
+	if err != nil {
+		return Routine{}, err
+	}
+	at := s.stamp()
+	paused := current.PausedAt
+	switch {
+	case p.Paused == nil:
+	case *p.Paused && paused == nil:
+		paused = &at
+	case !*p.Paused:
+		paused = nil
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE routines SET title = ?, prompt = ?, calendar = ?, provider = ?, model_id = ?, notify = ?,
+		paused_at = ?, updated_at = ? WHERE routines.id = ? AND `+mine,
+		c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, paused, at, id, workspace, user)
+	if err != nil {
+		return Routine{}, err
+	}
+	if err := affectedOne(res); err != nil {
+		return Routine{}, err
+	}
+	r, err := s.find(ctx, tx, workspace, user, id)
+	if err != nil {
+		return Routine{}, err
+	}
+	return r, tx.Commit()
+}
+
+func (s *Service) Delete(ctx context.Context, workspace, user, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM routines WHERE routines.id = ? AND `+mine, id, workspace, user)
+	if err != nil {
+		return err
+	}
+	return affectedOne(res)
+}
+
+func affectedOne(res sql.Result) error {
+	n, err := res.RowsAffected()
+	switch {
+	case err != nil:
+		return err
+	case n != 1:
+		return ErrNotFound
+	}
+	return nil
+}

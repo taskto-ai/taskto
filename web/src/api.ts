@@ -694,6 +694,34 @@ export type Skill = {
 }
 export type SkillList = { skills: Skill[] }
 
+export type RoutineNotify = 'always' | 'on_error' | 'agent'
+export type RoutineRunState = 'starting' | 'running' | 'done' | 'failed'
+export type RoutineRun = {
+  id: number
+  state: RoutineRunState
+  conversation_id: number | null
+  error_code: string
+  note: string
+  started_at: string
+  finished_at: string | null
+}
+export type Routine = {
+  id: number
+  workspace_id: number
+  title: string
+  prompt: string
+  calendar: ScheduleCalendar
+  model: { provider: string; model_id: string }
+  notify: RoutineNotify
+  paused_at: string | null
+  next_run_at: string | null
+  last_run: RoutineRun | null
+  created_at: string
+  updated_at: string
+}
+export type RoutineList = { routines: Routine[] }
+export type RoutineRuns = { runs: RoutineRun[] }
+
 export type Session = {
   id: string
   browser: string

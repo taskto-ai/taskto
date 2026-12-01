@@ -50,6 +50,10 @@ A **`Table`** (a screen's records as sortable columns) works offline from the do
 its rows are the same `/items` the screen reads, with the labels of choice fields and the offline
 changes on top, and sorting is done on the device.
 
+A **Kanban** (one column per option of a choice field) works offline the same way. A move is an
+update, queued with the revision it was read at like any other edit, and the card is shown in its
+new column from that queued update. The server decides it again when the queue is sent.
+
 A release that **requires a capability this client lacks** (a newer component, a newer definition
 format) isn't downloaded, and one already on the device shows *update required* instead of a broken
 app, with the same button online does.

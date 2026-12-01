@@ -20,6 +20,7 @@ export const COMPONENTS = [
   'DateTimeInput',
   'Divider',
   'Icon',
+  'Kanban',
   'List',
   'LocationInput',
   'Markdown',

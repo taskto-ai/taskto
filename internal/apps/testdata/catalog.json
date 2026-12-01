@@ -13,6 +13,7 @@
     "component.DateTimeInput",
     "component.Divider",
     "component.Icon",
+    "component.Kanban",
     "component.List",
     "component.LocationInput",
     "component.Markdown",
@@ -141,6 +142,17 @@
     "Icon": [
       "accessibility",
       "name",
+      "weight"
+    ],
+    "Kanban": [
+      "accessibility",
+      "details",
+      "field",
+      "items",
+      "label",
+      "move",
+      "open",
+      "title",
       "weight"
     ],
     "List": [

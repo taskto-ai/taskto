@@ -29,6 +29,7 @@ const OWN = [
   'BarcodeInput',
   'Calendar',
   'Chart',
+  'Kanban',
   'LocationInput',
   'Markdown',
   'MarkdownInput',

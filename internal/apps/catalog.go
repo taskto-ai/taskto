@@ -41,6 +41,7 @@ const (
 	kField
 	kActionRef
 	kColumns
+	kKanbanDetails
 )
 
 type prop struct {
@@ -63,6 +64,7 @@ func required(p prop) prop {
 	return p
 }
 func reqField(types ...string) prop { return required(fieldNamed(types...)) }
+func actionOf(kinds ...string) prop { return actionNamed(kinds...) }
 func props(m map[string]prop) map[string]prop {
 	m["accessibility"] = opt(kAccessibility)
 	m["weight"] = opt(kNumber)
@@ -150,6 +152,15 @@ var components = map[string]map[string]prop{
 		"open":  actionNamed(ActionNavigate),
 		"label": req(kDynString),
 	}),
+	"Kanban": props(map[string]prop{
+		"items":   req(kDynValue),
+		"field":   reqField(TypeChoice),
+		"move":    actionOf(ActionUpdate),
+		"open":    actionOf(ActionNavigate),
+		"title":   reqField(TypeString, TypeBarcode, TypeChoice, TypeNumber, TypeDate),
+		"details": opt(kKanbanDetails),
+		"label":   req(kDynString),
+	}),
 	"Chart": props(map[string]prop{
 		"data":    req(kDynValue),
 		"variant": enum("line", "bar", "area"),
@@ -170,8 +181,9 @@ var components = map[string]map[string]prop{
 var columnTypes = []string{TypeString, TypeNumber, TypeDate, TypeTime, TypeChoice, TypeBoolean, TypeBarcode}
 
 const (
-	maxTableColumns = 12
-	tableItemsPath  = "/items"
+	maxTableColumns  = 12
+	maxKanbanDetails = 3
+	tableItemsPath   = "/items"
 )
 
 var inputFields = map[string]string{
@@ -384,6 +396,11 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 			return fmt.Errorf(`the Calendar's items must be {"path": %q}`, tableItemsPath)
 		}
 	}
+	if name == "Kanban" {
+		if err := c.kanban(obj); err != nil {
+			return err
+		}
+	}
 	if want, isInput := inputFields[name]; isInput {
 		field, _ := obj["field"].(string)
 		if f, ok := c.collection.field(field); !ok || f.Type != want {
@@ -486,7 +503,7 @@ func (c *screenCheck) value(id string, p prop, v any, depth int) error {
 		return c.fieldRef(p, v)
 	case kActionRef:
 		return c.actionRef(p, v)
-	case kColumns:
+	case kColumns, kKanbanDetails:
 		list, ok := v.([]any)
 		if !ok || len(list) < 1 || len(list) > maxTableColumns {
 			return fmt.Errorf("must be a list of 1 to %d columns", maxTableColumns)
@@ -514,6 +531,25 @@ func (c *screenCheck) value(id string, p prop, v any, depth int) error {
 		}
 	default:
 		return fmt.Errorf("unknown kind of prop")
+	}
+	return nil
+}
+
+func (c *screenCheck) kanban(obj map[string]any) error {
+	if items, _ := obj["items"].(map[string]any); items["path"] != tableItemsPath || len(items) != 1 {
+		return fmt.Errorf(`the Kanban's items must be {"path": %q}`, tableItemsPath)
+	}
+	if details, ok := obj["details"].([]any); ok && len(details) > maxKanbanDetails {
+		return fmt.Errorf("a Kanban shows at most %d details", maxKanbanDetails)
+	}
+	move, _ := obj["move"].(string)
+	if move == "" {
+		return nil
+	}
+	for _, e := range c.actions[move].Effects {
+		if e.Kind == EffectCreatePaymentLink {
+			return fmt.Errorf("a Kanban's move runs %q, which creates a payment link: a move is an ordinary update and can't request a payment", move)
+		}
 	}
 	return nil
 }

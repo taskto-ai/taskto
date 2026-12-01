@@ -8,6 +8,7 @@ import { CalendarComponent } from './CalendarView'
 import { ChartComponent } from './Chart'
 import { type CaptureInfo, isLocation } from './capture'
 import { iconPath, iconsShowingTheirName, type SurfaceComponent } from './iconPath'
+import { KanbanComponent } from './KanbanView'
 import { LocationField } from './LocationInput'
 import { MarkdownField } from './MarkdownInput'
 import { PhotoField, PhotoStrip, useAppFiles } from './PhotoInput'
@@ -303,6 +304,7 @@ export const appsCatalog = new Catalog(
     Icon,
     Stat,
     ChartComponent,
+    KanbanComponent,
     TableComponent,
     CalendarComponent,
     Markdown,

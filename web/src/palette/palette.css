@@ -1,0 +1,73 @@
+@layer screens {
+  .palette {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .palette-list {
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+
+  .palette-group {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .palette-group-label {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: var(--type-caption);
+  }
+
+  .palette-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2);
+    inline-size: 100%;
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .palette-option[aria-selected="true"] {
+    background: var(--color-hover);
+  }
+
+  .palette-option-text {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .palette-option-title {
+    overflow-wrap: anywhere;
+    font: var(--type-ui);
+  }
+
+  .palette-option-detail {
+    overflow-wrap: anywhere;
+    color: var(--color-text-muted);
+    font: var(--type-caption);
+  }
+
+  .palette-status {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: var(--type-ui);
+  }
+
+  .palette-error {
+    margin: 0;
+    color: var(--color-danger);
+    font: var(--type-ui);
+  }
+}

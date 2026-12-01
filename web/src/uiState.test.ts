@@ -181,6 +181,16 @@ test("forgetting an account's drafts removes its unsent notes too", () => {
   expect(readState(key as string)).toBeNull()
 })
 
+test("forgetting an account's drafts forgets what it opened from the command palette, and no one else's", () => {
+  writeState('taskto:palette:1:1', '[]')
+  writeState('taskto:palette:1:2', '[]')
+  writeState('taskto:palette:2:1', '[]')
+  forgetDraftsOf(1)
+  expect(readState('taskto:palette:1:1')).toBeNull()
+  expect(readState('taskto:palette:1:2')).toBeNull()
+  expect(readState('taskto:palette:2:1')).toBe('[]')
+})
+
 test("forgetting an account's drafts forgets the desk it chose in each workspace, and no one else's", () => {
   writeState('taskto:desk:1:1', '7')
   writeState('taskto:desk:1:2', '8')

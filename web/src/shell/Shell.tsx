@@ -8,6 +8,8 @@ import { EMAIL_CONFIRM_PATH, parseNotificationPath } from '../notifications/api'
 import { ConfirmEmail } from '../notifications/ConfirmEmail'
 import { OpenNotification } from '../notifications/NotificationsPage'
 import { usePushSync } from '../notifications/usePushSync'
+import { Palette } from '../palette/Palette'
+import { shortcutKeys } from '../palette/shortcut'
 import { beforeLeaving, navigate, parseRoute, type Route, routePath, usePath, whenNoGuards } from '../router'
 import { Button } from '../ui/Button'
 import { modalOpen } from '../ui/layers'
@@ -122,6 +124,8 @@ function Frame({
         ? { workspace: fallback.id, section: parsed?.section ?? 'conversations' }
         : null
   const [drawer, setDrawer] = useState(false)
+  const [palette, setPalette] = useState(false)
+  const keys = shortcutKeys()
   const drawerOpen = useRef(false)
   drawerOpen.current = drawer
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -170,6 +174,17 @@ function Frame({
     followedFrom.current = null
   }, [drawer, shownPage])
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || modalOpen()) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPalette(true)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+  useEffect(() => {
     if (!drawer) return
     focusPage.current = false
     followedFrom.current = null
@@ -212,6 +227,8 @@ function Frame({
         onToggle={() => setDrawer((d) => !d)}
         menuButton={menuButton}
         t={t}
+        shortcut={keys}
+        onSearch={() => setPalette(true)}
         trailing={<span ref={setBarSlot} className="ui-shell-bar-trailing" />}
       />
       <Sidebar
@@ -223,8 +240,11 @@ function Frame({
         onMe={onMe}
         sidebarRef={sidebar}
         t={t}
+        shortcut={keys}
+        onSearch={() => setPalette(true)}
       />
       {drawer && <div className="ui-shell-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
+      {palette && <Palette key={workspace.id} me={me} workspace={workspace} onClose={() => setPalette(false)} />}
       <main
         id={MAIN_ID}
         ref={main}

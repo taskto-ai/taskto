@@ -432,7 +432,7 @@ function Searching({ label }: { label: string }) {
   )
 }
 
-function Snippet({ pieces, path }: { pieces: SearchResult['snippet']; path?: string }) {
+export function Snippet({ pieces, path }: { pieces: SearchResult['snippet']; path?: string }) {
   const shown = cleanSnippet(pieces, { markdown: path !== undefined && isMarkdownPath(path) })
   if (shown.length === 0) return null
   return (

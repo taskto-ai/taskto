@@ -490,4 +490,13 @@ const (
 	CodePublicationExists        Code = "publication_exists"
 	CodePublicationNotPublisher  Code = "publication_not_publisher"
 	CodePublicationRateLimited   Code = "publication_rate_limited"
+
+	CodeRoutineNotFound     Code = "routine_not_found"
+	CodeRoutineLimit        Code = "routine_limit"
+	CodeRoutineModelCLI     Code = "routine_model_cli"
+	CodeRoutineModelUnknown Code = "routine_model_unknown"
+	CodeRoutineCalendar     Code = "routine_calendar"
+	CodeRoutineTitleLength  Code = "routine_title_length"
+	CodeRoutinePromptLength Code = "routine_prompt_length"
+	CodeRoutineNotifyMode   Code = "routine_notify_mode"
 )

@@ -103,31 +103,49 @@ export function ConversationView({
     () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
     [workspace],
   )
-  const loadedModel = useLoad(() => api<ModelRef>(`${base}/model`), [base])
-  const [picked, setPicked] = useState<ModelRef | null>(null)
-  const modelWrites = useRef(0)
-  const modelShown = useRef(0)
+  const [picked, setPicked] = useState<{ base: string; model: ModelRef } | null>(null)
+  const ordering = useRef({ base, next: 0, shown: 0, changed: 0 })
+  if (ordering.current.base !== base) ordering.current = { base, next: 0, shown: 0, changed: 0 }
   const claimModel = () => {
-    const mine = ++modelWrites.current
-    const choose = (m: ModelRef | null) => {
-      if (mine <= modelShown.current) return false
-      modelShown.current = mine
-      setPicked(m)
+    const order = ordering.current
+    const mine = ++order.next
+    const choose = (m: ModelRef) => {
+      if (ordering.current !== order || mine < order.changed) return false
+      order.changed = mine
+      order.shown = ++order.next
+      setPicked({ base, model: m })
       return true
     }
-    return Object.assign(choose, { outdated: () => mine <= modelShown.current })
+    return choose
   }
-  const startRead = () => {
-    const choose = claimModel()
+  const startRead = (afterMention = true) => {
+    const order = ordering.current
+    const mine = ++order.next
     return () => {
-      if (choose.outdated()) return
-      api<ModelRef>(`${base}/model`).then(choose, () => {
-        if (choose(null)) loadedModel.reload()
-      })
+      if (ordering.current !== order || mine < order.shown) return
+      api<ModelRef>(`${base}/model`).then(
+        (model) => {
+          if (ordering.current !== order || mine < order.shown) return
+          order.shown = mine
+          if (afterMention) order.changed = mine
+          setPicked({ base, model })
+        },
+        () => {},
+      )
     }
   }
+  const readModel = useEffectEvent((forBase: string) => {
+    if (forBase === base) startRead(false)()
+  })
+  useEffect(() => {
+    readModel(base)
+  }, [base])
+  const hasView = Boolean(view)
+  useEffect(() => {
+    if (hasView && !running && lastEntry !== undefined) readModel(base)
+  }, [base, hasView, running, lastEntry])
   const [continuing, setContinuing] = useState(false)
-  const model = picked ?? loadedModel.data
+  const model = picked?.base === base ? picked.model : undefined
   const agents = useMemo(
     () =>
       agentChoices(providers.data ?? [], (provider, model) => t('conversations.model.cliOption', { provider, model })),

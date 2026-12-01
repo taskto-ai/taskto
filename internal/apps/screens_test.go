@@ -354,7 +354,7 @@ func TestNavigationAndConditionalRequirementsOverHTTP(t *testing.T) {
 	a := w.createFrom(w.alice, s, planner(t))
 
 	body := w.surfaceBody(w.alice, s, a, "")
-	for _, want := range []string{`"component":"Screens"`, `"value":{"draft":{},"items":[],"open":"0","record":{},"screen":"tasks"}`} {
+	for _, want := range []string{`"component":"Screens"`, `"value":{"_fields":{"category":{"editable":false,"options":[{"label":"work","value":"work"},{"label":"home","value":"home"},{"label":"other","value":"other"}],"required":true}},"draft":{},"items":[],"open":"0","record":{},"screen":"tasks"}`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("surface lacks %s: %s", want, body)
 		}
