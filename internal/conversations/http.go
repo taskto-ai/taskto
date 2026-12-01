@@ -525,7 +525,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	maybeSent = true
-	sub, _, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+	sub, recipients, err := s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
@@ -538,6 +538,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 		conversationError(w, r, c, err)
 		return
+	}
+	if reply.NotNotified, err = s.notifyMentions(context.WithoutCancel(r.Context()), c, user, sub, recipients); err != nil {
+		slog.WarnContext(r.Context(), "conversations: notifying mentions", "conversation", c.ID, "err", err)
 	}
 	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
 		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)

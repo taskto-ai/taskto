@@ -1222,6 +1222,7 @@ export type SearchSegment = {
 }
 
 export type SendReply = {
+  not_notified?: number[]
   submission_id: number
   model?: ConversationsModelRef
   skipped?: ConversationsLinkSkip[]
