@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type DictationStatus, dictationPath, errorText } from '../api'
+import { ApiError, api, type DictationStatus, dictationPath, errorText } from '../api'
 import { browserLocale, useT } from '../i18n'
 import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
@@ -74,12 +74,12 @@ export function VoiceMode({
     setPhase('idle')
   }, [])
   useEffect(() => {
-    if (disabled) discard()
-  }, [disabled, discard])
+    if (disabled && (phase === 'starting' || phase === 'listening' || phase === 'transcribing')) discard()
+  }, [disabled, discard, phase])
 
   const finish = async (id: number) => {
     const r = recording.current
-    if (!r || generation.current !== id) return
+    if (!r || !status?.engine || generation.current !== id) return
     recording.current = null
     const samples = r.stop()
     if (!samples.length) {
@@ -96,7 +96,11 @@ export function VoiceMode({
       const result = await api<{ text: string }>(`${dictationPath(workspace)}/transcriptions`, {
         method: 'POST',
         signal: c.signal,
-        body: { audio_base64: audio, browser_locale: browserLocale() },
+        body: {
+          audio_base64: audio,
+          browser_locale: browserLocale(),
+          expected_destination: { engine: status.engine, base_url: status.settings.api.base_url },
+        },
       })
       if (generation.current !== id) return
       if (!result.text.trim()) {
@@ -107,14 +111,19 @@ export function VoiceMode({
       setText(result.text.trim())
       setPhase('confirm')
     } catch (e) {
-      if (generation.current === id) {
-        setError(errorText(e))
-        setPhase('idle')
+      if (generation.current !== id) return
+      setError(errorText(e))
+      if (e instanceof ApiError && e.code === 'dictation_destination_changed') {
+        setStatus(null)
+        const updated = await api<DictationStatus>(dictationPath(workspace), { signal: c.signal }).catch(() => null)
+        if (generation.current !== id) return
+        setStatus(updated)
       }
+      setPhase('idle')
     }
   }
   const start = async () => {
-    if (disabled || phase !== 'idle') return
+    if (disabled || phase !== 'idle' || !status?.engine) return
     const id = ++generation.current
     setError('')
     setPhase('starting')
@@ -193,13 +202,10 @@ export function VoiceMode({
       {!status?.engine && status && <Notice>{t('conversations.dictation.notSetUp')}</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       <p role="status">
-        {phase === 'starting' || phase === 'listening'
-          ? t('conversations.voice.listening')
-          : phase === 'transcribing'
-            ? t('conversations.dictation.transcribing')
-            : phase === 'sending'
-              ? t('conversations.voice.sending')
-              : ''}
+        {phase === 'starting' && t('conversations.voice.starting')}
+        {phase === 'listening' && t('conversations.voice.listening')}
+        {phase === 'transcribing' && t('conversations.dictation.transcribing')}
+        {phase === 'sending' && t('conversations.voice.sending')}
       </p>
       {phase === 'confirm' && (
         <p className="ui-voice-transcript" dir="auto">

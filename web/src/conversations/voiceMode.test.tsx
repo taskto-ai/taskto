@@ -4,24 +4,28 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
 import { VoiceMode } from './VoiceMode'
 
-const recorder = vi.hoisted(() => ({ cancelled: 0 }))
+const recorder = vi.hoisted(() => ({ cancelled: 0, gate: undefined as Promise<void> | undefined }))
 vi.mock('./recorder', async (original) => {
   const real = await original<typeof import('./recorder')>()
   return {
     ...real,
-    startRecording: async () => ({
-      seconds: () => 1,
-      stop: () => new Int16Array([100, 200]),
-      cancel: () => {
-        recorder.cancelled++
-      },
-    }),
+    startRecording: async () => {
+      await recorder.gate
+      return {
+        seconds: () => 1,
+        stop: () => new Int16Array([100, 200]),
+        cancel: () => {
+          recorder.cancelled++
+        },
+      }
+    },
   }
 })
 const status = { engine: 'local', settings: { api: { base_url: '' } }, max_seconds: 120 }
 const base = '/api/workspaces/1/conversations/7'
 afterEach(() => {
   cleanup()
+  recorder.gate = undefined
   vi.unstubAllGlobals()
 })
 
@@ -74,4 +78,65 @@ test('closing while the microphone starts cancels the late recording', async () 
   fireEvent.click(button)
   view.unmount()
   await waitFor(() => expect(recorder.cancelled).toBe(1))
+})
+
+test('shows microphone acquisition before listening', async () => {
+  let allow!: () => void
+  recorder.gate = new Promise((resolve) => {
+    allow = resolve
+  })
+  routes(() => ({ body: { text: 'Hello' } }))
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Record voice message' }))
+  expect(screen.getByRole('status').textContent).toBe('Requesting microphone access…')
+  expect(screen.queryByText('Listening…')).toBeNull()
+  await act(async () => allow())
+  expect(screen.getByRole('status').textContent).toBe('Listening…')
+})
+
+test('refreshes the displayed destination after a refusal without resending audio', async () => {
+  const path = '/api/workspaces/1/dictation'
+  let updated = false
+  const calls = fakeFetch({
+    [`GET ${path}`]: () => ({
+      body: updated
+        ? { ...status, engine: 'api', settings: { api: { base_url: 'https://voice.example/v1' } } }
+        : status,
+    }),
+    [`POST ${path}/transcriptions`]: () => {
+      updated = true
+      return { status: 409, body: { code: 'dictation_destination_changed' } }
+    },
+  })
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  expect(await screen.findByText('Audio is sent to voice.example for transcription.')).toBeTruthy()
+  expect(
+    screen.getByText('The transcription destination changed. Review the destination and record again.'),
+  ).toBeTruthy()
+  const uploads = calls.filter((c) => c.path.endsWith('/transcriptions'))
+  expect(uploads).toHaveLength(1)
+  expect(uploads[0].body).toMatchObject({ expected_destination: { engine: 'local', base_url: '' } })
+})
+
+test('keeps a confirmed send in flight when the conversation becomes busy', async () => {
+  let accept!: (reply: { body: unknown }) => void
+  const onSent = vi.fn()
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello there' } },
+    [`POST ${base}/messages`]: () =>
+      new Promise((resolve) => {
+        accept = resolve
+      }),
+  })
+  const { rerender } = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/messages'))).toBe(true))
+  rerender(<VoiceMode workspace={1} base={base} disabled onSent={onSent} />)
+  expect(screen.getByText('Sending…')).toBeTruthy()
+  expect(calls.find((c) => c.path.endsWith('/messages'))?.signal?.aborted).toBe(false)
+  await act(async () => accept({ body: {} }))
+  expect(onSent).toHaveBeenCalledTimes(1)
 })

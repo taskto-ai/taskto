@@ -333,6 +333,18 @@ func TestAPIEngine(t *testing.T) {
 	if st.Engine != EngineAPI || st.Settings.API.APIKey != "set" || len(st.Credits) != 0 {
 		t.Fatalf("status = %+v", st)
 	}
+	for _, destination := range []map[string]string{
+		{"engine": EngineLocal},
+		{"engine": EngineAPI, "base_url": e.api.URL + "/former"},
+	} {
+		body := speech()
+		body["expected_destination"] = destination
+		rejected := alice.do(http.MethodPost, route(ws, "transcriptions"), body)
+		expect(t, rejected, http.StatusConflict)
+		if !strings.Contains(rejected.Body.String(), string(apierr.CodeDictationDestinationChanged)) || e.api.last != nil {
+			t.Fatal("stale disclosure reached the API or did not return the destination error")
+		}
+	}
 	var sealed []byte
 	if err := e.db.QueryRow(`SELECT api_key FROM dictation_settings WHERE workspace_id = ?`, ws).Scan(&sealed); err != nil {
 		t.Fatal(err)
@@ -341,7 +353,9 @@ func TestAPIEngine(t *testing.T) {
 		t.Fatal("the key is stored in clear")
 	}
 
-	rec = alice.do(http.MethodPost, route(ws, "transcriptions"), speech())
+	confirmed := speech()
+	confirmed["expected_destination"] = map[string]string{"engine": EngineAPI, "base_url": st.Settings.API.BaseURL}
+	rec = alice.do(http.MethodPost, route(ws, "transcriptions"), confirmed)
 	expect(t, rec, http.StatusOK)
 	if got := decode[transcribeReply](t, rec); got.Text != "I use task to in Zanzibar" || got.Engine != EngineAPI {
 		t.Fatalf("reply = %+v", got)

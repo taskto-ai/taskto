@@ -343,6 +343,11 @@ type transcribeReply struct {
 	Engine string `json:"engine"`
 }
 
+type transcriptionDestination struct {
+	Engine  string `json:"engine"`
+	BaseURL string `json:"base_url"`
+}
+
 func (s *Service) handleTranscribe(c *access.Checker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
@@ -360,9 +365,10 @@ func (s *Service) handleTranscribe(c *access.Checker) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			AudioBase64   string  `json:"audio_base64"`
-			Language      *string `json:"language"`
-			BrowserLocale string  `json:"browser_locale"`
+			AudioBase64         string                    `json:"audio_base64"`
+			Language            *string                   `json:"language"`
+			BrowserLocale       string                    `json:"browser_locale"`
+			ExpectedDestination *transcriptionDestination `json:"expected_destination"`
 		}
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTimeout))
 		if !readJSON(w, r, &req, maxAudioRequest) {
@@ -396,6 +402,11 @@ func (s *Service) handleTranscribe(c *access.Checker) http.HandlerFunc {
 			opts.Language = primaryLanguage(s.language(r, req.BrowserLocale))
 		}
 		name, engine, err := s.engine(m.WorkspaceID, st)
+		if want := req.ExpectedDestination; want != nil &&
+			(want.Engine != name || name == EngineAPI && want.BaseURL != st.baseURL) {
+			apierr.Write(w, http.StatusConflict, apierr.CodeDictationDestinationChanged, "the transcription destination changed")
+			return
+		}
 		if un, ok := unavailable(err); ok {
 			writeUnavailable(w, un)
 			return

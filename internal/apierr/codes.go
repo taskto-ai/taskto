@@ -344,6 +344,7 @@ const (
 	CodeDictationBusy               Code = "dictation_busy"
 	CodeDictationServerBusy         Code = "dictation_server_busy"
 	CodeDictationFailed             Code = "dictation_failed"
+	CodeDictationDestinationChanged Code = "dictation_destination_changed"
 	CodeDictationTimeout            Code = "dictation_timeout"
 	CodeSpeechNameInvalid           Code = "speech_name_invalid"
 	CodeSpeechKeyRequired           Code = "speech_key_required"
