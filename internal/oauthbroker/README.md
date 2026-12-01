@@ -19,5 +19,8 @@ only token fields, including an absolute UTC `expires_at` based on the start of 
 exchange, and a fixed error on failure; it must never be given a caller-supplied
 origin or credentials.
 
-This is only a protocol slice. It does not provide production routing,
-instance-side session binding, refresh, abuse controls, deployment or operational policy.
+The Google adapter also exchanges a refresh token at the pinned token endpoint. It preserves
+the existing token if Google omits a replacement. Only HTTP 400 with `invalid_grant` is
+classified as a refused grant. The refresh exchange has no HTTP route.
+
+Production routing, abuse controls, deployment, and operational policy are still pending.
