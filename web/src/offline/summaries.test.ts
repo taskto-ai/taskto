@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { viewOf } from './local'
+import { answerChange, viewOf } from './local'
 import type { Download, OutboxItem } from './store'
 
 afterEach(() => vi.useRealTimers())
@@ -89,4 +89,21 @@ test('a daily summary offline counts only today in UTC', () => {
   d.definition.summaries = { today: { kind: 'sum', field: 'amount', day_of: 'spent_on' } }
   const [, data] = viewOf(d, []) as { updateDataModel: { value: Record<string, string> } }[]
   expect(data.updateDataModel.value.today).toBe('3.00')
+})
+
+test('an offline list uses the UTC day on load and when an action refreshes the rows', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-11-22T22:15:00-05:00'))
+  const today = { id: 1, spent_on: '2026-11-23' }
+  const yesterday = { id: 2, spent_on: '2026-11-22' }
+  const d = download([today, yesterday])
+  d.definition.items_day_of = 'spent_on'
+  d.definition.screens = [{ name: 'root' }]
+  const [, data] = viewOf(d, []) as { updateDataModel: { value: Record<string, unknown> } }[]
+  expect(data.updateDataModel.value._items_today).toEqual([today])
+  expect(data.updateDataModel.value.items).toEqual([today, yesterday])
+  expect(answerChange(d, [], 'save', 'update', 1)).toContainEqual({
+    version: 'v0.9',
+    updateDataModel: { surfaceId: 'app-1', path: '/_items_today', value: [today] },
+  })
 })

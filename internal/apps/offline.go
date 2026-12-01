@@ -25,6 +25,7 @@ type OfflineDefinition struct {
 	DefinitionVersion int                      `json:"definition_version"`
 	Requires          []string                 `json:"requires" apitypes:"nonnull"`
 	Collection        Collection               `json:"collection"`
+	ItemsDayOf        string                   `json:"items_day_of,omitempty"`
 	Entry             string                   `json:"entry,omitempty"`
 	Screens           []OfflineScreen          `json:"screens,omitempty"`
 	Actions           map[string]OfflineAction `json:"actions" apitypes:"nonnull"`
@@ -173,6 +174,7 @@ func offlineDefinition(def Definition) OfflineDefinition {
 		DefinitionVersion: def.DefinitionVersion,
 		Requires:          def.Requires,
 		Collection:        def.Collection,
+		ItemsDayOf:        def.ItemsDayOf,
 		Entry:             def.Entry,
 		Actions:           map[string]OfflineAction{},
 		Summaries:         def.Summaries,

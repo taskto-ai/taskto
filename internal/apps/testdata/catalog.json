@@ -31,6 +31,7 @@
     "component.Tabs",
     "component.Text",
     "component.TextField",
+    "data.items_day_of",
     "data.labels",
     "data.series",
     "data.sources",

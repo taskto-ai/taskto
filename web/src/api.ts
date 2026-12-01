@@ -455,6 +455,7 @@ export type OfflineApp = {
     entry?: string
     screens?: { name: string; record?: boolean }[]
     actions: Record<string, { kind: AppActionKind; screen?: string; then?: string }>
+    items_day_of?: string
     summaries?: Record<
       string,
       { kind: 'count' | 'sum'; field?: string; where?: unknown; month_of?: string; day_of?: string }
