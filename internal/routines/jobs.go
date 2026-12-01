@@ -161,7 +161,7 @@ func (s *Service) cancelStarting(ctx context.Context, tx *sql.Tx, owner, routine
 	if s.sch == nil {
 		return nil
 	}
-	unsent, err := ids(ctx, tx, `SELECT id FROM routine_runs WHERE routine_id = ? AND state = 'starting'
+	unsent, err := ids(ctx, tx, `SELECT id FROM routine_runs WHERE routine_id = ? AND state = 'starting' AND occurrence NOT LIKE 'manual:%'
 		AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.origin = 'routine-run:' || routine_runs.id AND c.origin_submission IS NOT NULL)`, routine)
 	if err != nil {
 		return err
