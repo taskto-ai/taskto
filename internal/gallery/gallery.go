@@ -750,18 +750,28 @@ func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
 	return out, rows.Err()
 }
 
-// GalleryTemplate returns the stored bytes for an install; the caller validates them again.
+// GalleryTemplate reads the template and signed catalog expiry from the same snapshot.
 func (s *Service) GalleryTemplate(ctx context.Context, id string) ([]byte, error) {
 	if s == nil {
 		return nil, apps.ErrGalleryNotFound
 	}
-	var raw string
-	err := s.db.QueryRowContext(ctx, `SELECT template FROM gallery_apps WHERE id = ?`, id).Scan(&raw)
+	var raw, expiry string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT a.template, c.expires_at
+		FROM gallery_apps a JOIN gallery_state c ON c.id = 1
+		WHERE a.id = ?`, id).Scan(&raw, &expiry)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apps.ErrGalleryNotFound
 	}
 	if err != nil {
 		return nil, err
+	}
+	expiresAt, err := time.Parse(timeLayout, expiry)
+	if err != nil {
+		return nil, err
+	}
+	if !s.now().Before(expiresAt) {
+		return nil, apps.ErrGalleryNotFound
 	}
 	return []byte(raw), nil
 }

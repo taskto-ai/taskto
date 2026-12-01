@@ -145,12 +145,30 @@ func (t *Template) check() error {
 				return fmt.Errorf("roles: the installer needs the %s role", need)
 			}
 		}
+		if err := checkTemplateRoles("installer", t.Roles.Installer); err != nil {
+			return err
+		}
+		if err := checkTemplateRoles("members", t.Roles.Members); err != nil {
+			return err
+		}
 	}
 	def, err := t.Definition.Check()
 	if err != nil {
 		return err
 	}
 	t.Definition = def
+	return nil
+}
+
+func checkTemplateRoles(list string, roles []access.AppRole) error {
+	for i, role := range roles {
+		if !slices.Contains(access.AppRoles, role) {
+			return fmt.Errorf("roles.%s: unknown role %q", list, role)
+		}
+		if slices.Contains(roles[:i], role) {
+			return fmt.Errorf("roles.%s: role %q is repeated", list, role)
+		}
+	}
 	return nil
 }
 

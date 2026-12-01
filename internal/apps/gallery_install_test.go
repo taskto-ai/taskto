@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 type fakeGallery map[string][]byte
@@ -53,5 +56,35 @@ func TestGalleryInstallChecksAccessAndStoredDefinition(t *testing.T) {
 	app := decode[App](t, rec)
 	if app.Live != nil || app.Rows != 0 || !app.UnpublishedChanges {
 		t.Fatalf("installed app = %+v", app)
+	}
+}
+
+func TestParseTemplateRejectsInvalidRoles(t *testing.T) {
+	all, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range []string{"installer", "members"} {
+		for _, role := range []access.AppRole{"unknown", access.AppBuilder} {
+			t.Run(list+"/"+string(role), func(t *testing.T) {
+				tpl := all[0]
+				tpl.Roles = &TemplateRoles{
+					Installer: []access.AppRole{access.AppBuilder, access.AppPublisher},
+					Members:   []access.AppRole{access.AppBuilder},
+				}
+				if list == "installer" {
+					tpl.Roles.Installer = append(tpl.Roles.Installer, role)
+				} else {
+					tpl.Roles.Members = append(tpl.Roles.Members, role)
+				}
+				raw, err := json.Marshal(tpl)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ParseTemplate(raw); err == nil || !strings.Contains(err.Error(), "roles."+list) {
+					t.Fatalf("ParseTemplate returned %v for %s role %q", err, list, role)
+				}
+			})
+		}
 	}
 }

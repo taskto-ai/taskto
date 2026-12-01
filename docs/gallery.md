@@ -151,5 +151,6 @@ Members can browse `GET /api/workspaces/{workspace}/skill-gallery` and install a
 A writer can install a listed app with `POST /api/workspaces/{workspace}/spaces/{space}/app-gallery/{app}/install`.
 It accepts the same name and board choices as a bundled template and creates an independent draft
 with no records or integration approvals. The stored template is checked again before installation.
+Apps stay visible when their catalog expires, and new installations require an unexpired catalog.
 See [the template install API](api.md#post-apiworkspacesworkspacespacesspaceapp-templatestemplateinstall)
 for board and role rules.
