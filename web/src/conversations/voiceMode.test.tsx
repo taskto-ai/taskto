@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { VoiceMode } from './VoiceMode'
+
+const player = vi.hoisted(() => ({ play: vi.fn(), cancel: vi.fn(), enabled: true }))
+vi.mock('./Speech', () => ({ useSpeech: () => player }))
 
 const recorder = vi.hoisted(() => ({ cancelled: 0, gate: undefined as Promise<void> | undefined }))
 vi.mock('./recorder', async (original) => {
@@ -26,6 +30,9 @@ const base = '/api/workspaces/1/conversations/7'
 afterEach(() => {
   cleanup()
   recorder.gate = undefined
+  player.play.mockReset()
+  player.cancel.mockReset()
+  player.enabled = true
   vi.unstubAllGlobals()
 })
 
@@ -33,7 +40,8 @@ function routes(transcribe: () => { body: unknown } | Promise<{ body: unknown }>
   return fakeFetch({
     'GET /api/workspaces/1/dictation': { body: status },
     'POST /api/workspaces/1/dictation/transcriptions': transcribe,
-    [`POST ${base}/messages`]: { body: {} },
+    [`POST ${base}/messages`]: { body: { submission_id: 1 } },
+    [`GET ${base}/submissions/1/reply`]: { body: { status: 'no_reply' } },
   })
 }
 async function startRecording() {
@@ -196,4 +204,77 @@ test('retries a lost send response with the original text and request ID', async
   expect(sent[1].body).toEqual(sent[0].body)
   expect([...accepted.values()]).toEqual(['Original draft'])
   expect(calls.filter((c) => c.path.endsWith('/transcriptions'))).toHaveLength(1)
+})
+
+test('plays the exact submitted reply and reopens the microphone after completion', async () => {
+  let complete!: (result: string) => void
+  player.play.mockReturnValue(
+    new Promise((resolve) => {
+      complete = resolve
+    }),
+  )
+  let reads = 0
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: () => ({
+      body: ++reads === 1 ? { status: 'pending' } : { status: 'ready', entry: 17, index: 2 },
+    }),
+  })
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'), { timeout: 2500 })
+  expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1)
+  await act(async () => complete('completed'))
+  expect(await screen.findByRole('button', { name: 'Finish recording' })).toBeTruthy()
+})
+
+test('session change cancels playback and never reopens recording', async () => {
+  let complete!: (result: string) => void
+  player.play.mockReturnValue(
+    new Promise((resolve) => {
+      complete = resolve
+    }),
+  )
+  fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: { body: { status: 'ready', entry: 17, index: 2 } },
+  })
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'))
+  act(() => resetSession())
+  expect(player.cancel).toHaveBeenCalledWith('17.2')
+  await act(async () => complete('completed'))
+  expect(screen.queryByRole('button', { name: 'Finish recording' })).toBeNull()
+})
+
+test('disabling during playback cancels it without reopening the microphone', async () => {
+  let complete!: (result: string) => void
+  player.play.mockReturnValue(
+    new Promise((resolve) => {
+      complete = resolve
+    }),
+  )
+  fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Hello' } },
+    [`POST ${base}/messages`]: { body: { submission_id: 42 } },
+    [`GET ${base}/submissions/42/reply`]: { body: { status: 'ready', entry: 17, index: 2 } },
+  })
+  const onSent = vi.fn()
+  const view = render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'))
+  view.rerender(<VoiceMode workspace={1} base={base} disabled onSent={onSent} />)
+  expect(player.cancel).toHaveBeenCalledWith('17.2')
+  await act(async () => complete('completed'))
+  view.rerender(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  expect(screen.queryByRole('button', { name: 'Finish recording' })).toBeNull()
 })
