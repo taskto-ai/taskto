@@ -41,6 +41,10 @@ export TASKTO_TOKEN='ttp_…'
 was last used, and `DELETE /api/workspaces/1/tokens/{id}` revokes one at once. Leaving the
 workspace ends your tokens there. See [api.md](api.md#tokens).
 
+Workspace tokens, including existing tokens, can use the read-only Drive tools through the token
+owner's connected account wherever their current workspace access allows it. Revocation blocks new
+requests. A request already authenticated can finish.
+
 ## 2. Connect your agent
 
 The endpoint is `https://<your server>/mcp`: MCP over Streamable HTTP, authenticated with

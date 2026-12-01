@@ -35,6 +35,7 @@ type Block =
 
 type Align = 'left' | 'center' | 'right' | undefined
 
+const REFERENCE = /^ {0,3}\[[^\][\n]+\]:[ \t]*/
 const FENCE = /^ {0,3}(`{3,})([^`]*)$|^ {0,3}(~{3,})([^\n]*)$/
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
@@ -72,6 +73,13 @@ const tableAt = (lines: string[], i: number) =>
   TABLE_RULE.test(lines[i + 1]) &&
   splitRow(lines[i + 1]).length === splitRow(lines[i]).length
 
+function referenceLine(line: string): boolean {
+  const prefix = REFERENCE.exec(line)?.[0]
+  if (!prefix || prefix.length === line.length) return false
+  const target = `[x](${line.slice(prefix.length)})`
+  return parseLink(target, 0)?.end === target.length
+}
+
 const blank = (line: string) => line.trim() === ''
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
@@ -87,6 +95,10 @@ function blocks(lines: string[], depth: number): Block[] {
   while (i < lines.length) {
     const line = lines[i]
     if (blank(line)) {
+      i++
+      continue
+    }
+    if (referenceLine(line)) {
       i++
       continue
     }
@@ -370,12 +382,35 @@ function parseLink(text: string, at: number): { label: string; href: string; end
     else if (text[j] === ']' && --depth === 0) break
   }
   if (j >= stop || text[j + 1] !== '(') return null
-  const m = /^\(\s*(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/.exec(
-    text.slice(j + 1, j + 1 + MAX_TARGET),
-  )
-  if (!m) return null
-  const href = m[1].startsWith('<') ? m[1].slice(1, -1) : m[1]
-  return { label: text.slice(at + 1, j), href, end: j + 1 + m[0].length }
+  const target = text.slice(j + 1, j + 1 + MAX_TARGET)
+  let i = 1
+  while (i < target.length && /[ \t\n\r\f\v]/.test(target[i])) i++
+  const angle = target[i] === '<'
+  if (angle) i++
+  const start = i
+  depth = 0
+  while (i < target.length) {
+    const c = target[i]
+    if (c === '\\' && /[!-/:-@[-`{-~]/.test(target[i + 1] ?? '')) {
+      i += 2
+      continue
+    }
+    if (angle) {
+      if (c === '>') break
+      if (c === '<' || c === '\n') return null
+    } else if (c === '(') depth++
+    else if (c === ')') {
+      if (depth === 0) break
+      depth--
+    } else if (/[ \t\n\r\f\v]/.test(c)) break
+    i++
+  }
+  if (depth !== 0 || (angle && target[i] !== '>')) return null
+  const href = target.slice(start, i).replace(/\\([()])/g, '$1')
+  if (angle) i++
+  const tail = /^(?:[ \t\n\r\f\v]+(?:"[^"]*"|'[^']*'))?[ \t\n\r\f\v]*\)/.exec(target.slice(i))
+  if (!tail) return null
+  return { label: text.slice(at + 1, j), href, end: j + 1 + i + tail[0].length }
 }
 
 export type LinkHandler = (href: string) => (() => void) | null

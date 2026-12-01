@@ -292,7 +292,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers,
-		Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
+		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate,
 	})
 	enableCLITools(cfg, cliAccounts, tools)

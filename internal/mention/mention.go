@@ -29,23 +29,26 @@ func Parse(body string) []int64 {
 }
 
 var (
-	reFence         = regexp.MustCompile("^ {0,3}(`{3,}[^`]*|~{3,}[^\\n]*)$")
-	reHeading       = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
-	reQuote         = regexp.MustCompile(`^ {0,3}> ?`)
-	reItem          = regexp.MustCompile(`^( *)([-*+]|[0-9]{1,9}[.)])([ \t]+|$)`)
-	reTable         = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
-	reDigit         = regexp.MustCompile(`[0-9]`)
-	linkDestination = regexp.MustCompile(`^\(\s*(?:<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`)
-	mentionTarget   = regexp.MustCompile(`^\(user:[0-9]{1,18}\)$`)
-	autolink        = regexp.MustCompile(`(?i)^<(?:https?://|mailto:)[^\s<>]+>`)
-	bareURL         = regexp.MustCompile("(?i)^https?://[^\\s<>\"'`]+")
-	urlStart        = regexp.MustCompile(`(?i)^https?://[^/?#]`)
+	reFence       = regexp.MustCompile("^ {0,3}(`{3,}[^`]*|~{3,}[^\\n]*)$")
+	reHeading     = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
+	reQuote       = regexp.MustCompile(`^ {0,3}> ?`)
+	reItem        = regexp.MustCompile(`^( *)([-*+]|[0-9]{1,9}[.)])([ \t]+|$)`)
+	reTable       = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	reDigit       = regexp.MustCompile(`[0-9]`)
+	linkTail      = regexp.MustCompile(`^(?:[ \t\n\r\f\v]+(?:"[^"]*"|'[^']*'))?[ \t\n\r\f\v]*\)`)
+	reReference   = regexp.MustCompile(`^ {0,3}\[[^\]\[\n]+\]:[ \t]*`)
+	mentionTarget = regexp.MustCompile(`^\(user:[0-9]{1,18}\)$`)
+	autolink      = regexp.MustCompile(`(?i)^<(?:https?://|mailto:)[^\s<>]+>`)
+	bareURL       = regexp.MustCompile("(?i)^https?://[^\\s<>\"'`]+")
+	urlStart      = regexp.MustCompile(`(?i)^https?://[^/?#]`)
 )
 
 const (
 	maxMarkdownDepth = 16
 	maxTableColumns  = 64
 	maxTableRows     = 1000
+	maxLinkTarget    = 4096
+	linkWhitespace   = " \t\n\r\f\v"
 )
 
 func fenceRun(line string) string {
@@ -88,6 +91,15 @@ func isRule(line string) bool {
 		}
 	}
 	return n >= 3
+}
+
+func referenceLine(line string) bool {
+	prefix := reReference.FindString(line)
+	if prefix == "" || len(prefix) == len(line) {
+		return false
+	}
+	target := "(" + line[len(prefix):] + ")"
+	return linkTargetPrefix(target) == target && destinationEnd(target) == len(target)
 }
 
 func startsBlock(line string) bool {
@@ -138,6 +150,10 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 	for i < len(lines) {
 		line := lines[i]
 		if blankLine(line) {
+			i++
+			continue
+		}
+		if referenceLine(line) {
 			i++
 			continue
 		}
@@ -258,7 +274,7 @@ func isEscapable(c byte) bool {
 }
 
 func linkAt(text string, at int) (dest, end int, ok bool) {
-	const maxLabel, maxTarget = 999, 4096
+	const maxLabel = 999
 	depth := 0
 	j := at
 	stop := min(len(text), at+maxLabel+2)
@@ -277,11 +293,78 @@ func linkAt(text string, at int) (dest, end int, ok bool) {
 	if j >= stop || j+1 >= len(text) || text[j+1] != '(' {
 		return 0, 0, false
 	}
-	m := linkDestination.FindString(text[j+1 : min(len(text), j+1+maxTarget)])
-	if m == "" {
+	target := linkTargetPrefix(text[j+1:])
+	end = destinationEnd(target)
+	if end == 0 {
 		return 0, 0, false
 	}
-	return j + 1, j + 1 + len(m), true
+	return j + 1, j + 1 + end, true
+}
+
+func linkTargetPrefix(text string) string {
+	if len(text) <= maxLinkTarget {
+		return text
+	}
+	units := 0
+	for i, r := range text {
+		units++
+		if r > 0xffff {
+			units++
+		}
+		if units > maxLinkTarget {
+			return text[:i]
+		}
+	}
+	return text
+}
+
+func destinationEnd(s string) int {
+	i := 1
+	for i < len(s) && strings.IndexByte(linkWhitespace, s[i]) >= 0 {
+		i++
+	}
+	depth := 0
+	angle := i < len(s) && s[i] == '<'
+	if angle {
+		i++
+	}
+	for i < len(s) {
+		c := s[i]
+		if c == '\\' && i+1 < len(s) && isEscapable(s[i+1]) {
+			i += 2
+			continue
+		}
+		if angle {
+			if c == '>' {
+				i++
+				break
+			}
+			if c == '<' || c == '\n' {
+				return 0
+			}
+		} else {
+			if c == '(' {
+				depth++
+			} else if c == ')' {
+				if depth == 0 {
+					break
+				}
+				depth--
+			} else if strings.IndexByte(linkWhitespace, c) >= 0 {
+				break
+			}
+		}
+		i++
+	}
+	if depth != 0 || angle && (i == 0 || s[i-1] != '>') {
+		return 0
+	}
+	rest := s[i:]
+	m := linkTail.FindString(rest)
+	if m == "" {
+		return 0
+	}
+	return i + len(m)
 }
 
 func wordBefore(text string, i int) bool {

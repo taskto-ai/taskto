@@ -401,6 +401,14 @@ test('a task item keeps its line breaks in a reply, as an ordinary list item doe
 })
 
 test.each([
+  ['[visible @[Two](user:2)](/a(b(c))/@[One](user:1))', ['2']],
+  [String.raw`[link](/a\(b\)/@[One](user:1)) @[Two](user:2)`, ['2']],
+  ['[ref]: /@[One](user:1)\n\n@[Two](user:2)', ['2']],
+  ['Thanks\n[ref]: @[One](user:1)', ['1']],
+  ['[ref]: /café/Å/à/@[One](user:1)', []],
+  ['[ref]: /a\u2028\u3000\ufeff/@[One](user:1)', []],
+  ['[link](/café/Å/à/@[One](user:1)) @[Two](user:2)', ['2']],
+  ['[ref]: invalid text @[One](user:1)', ['1']],
   ['```bad`info\n@[One](user:1)', ['1']],
   ['~~~info`ok\n@[One](user:1)\n~~~\n@[Two](user:2)', ['2']],
   ['a | b\n--|--\n``` | code\n@[One](user:1)\n```\n@[Two](user:2)', ['2']],
@@ -418,4 +426,17 @@ test.each([
   expect([...container.querySelectorAll('.tt-mention')].map((node) => node.textContent)).toEqual(
     ids.map((id) => `@${names.get(id)}`),
   )
+})
+
+test.each([
+  { name: 'over limit', padding: 'x'.repeat(4096), count: 1 },
+  { name: 'within UTF-16 limit', padding: '界'.repeat(2000) + '🌿'.repeat(1000), count: 0 },
+])('checks reference target length at the $name boundary', ({ padding, count }) => {
+  const { container } = render(
+    <Markdown
+      text={`[ref]: /x "@[One](user:1) ${padding}"`}
+      mentions={{ names: new Map([['1', 'One']]), unknown: 'Unknown' }}
+    />,
+  )
+  expect(container.querySelectorAll('.tt-mention')).toHaveLength(count)
 })

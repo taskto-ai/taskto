@@ -144,3 +144,56 @@ test('keeps a confirmed send in flight when the conversation becomes busy', asyn
   await act(async () => accept({ body: {} }))
   expect(onSent).toHaveBeenCalledTimes(1)
 })
+
+test('only an explicit spoken confirmation sends the draft', async () => {
+  const phrases = ['Hello there', 'send it later', 'EnViAr!']
+  const calls = routes(() => ({ body: { text: phrases.shift() } }))
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={() => {}} />)
+  await record()
+  await screen.findByText('Hello there')
+  fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
+  expect(
+    await screen.findByText('Say only “send” or “enviar” to submit. Other speech is added to the draft.'),
+  ).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
+  await screen.findByText('Hello there send it later')
+  expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Speak confirmation or add more' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
+  await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1))
+  expect(calls.find((c) => c.path.endsWith('/messages'))?.body).toMatchObject({ content: 'Hello there send it later' })
+  expect(calls.filter((c) => c.path.endsWith('/transcriptions'))).toHaveLength(3)
+  for (const call of calls.filter((c) => c.path.endsWith('/transcriptions'))) {
+    expect(call.body).toMatchObject({ expected_destination: { engine: 'local', base_url: '' } })
+  }
+})
+
+test('retries a lost send response with the original text and request ID', async () => {
+  const onSent = vi.fn()
+  const accepted = new Map<string, string>()
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/dictation': { body: status },
+    'POST /api/workspaces/1/dictation/transcriptions': { body: { text: 'Original draft' } },
+    [`POST ${base}/messages`]: (call) => {
+      const { request_id, content } = call.body as { request_id: string; content: string }
+      if (!accepted.has(request_id)) {
+        accepted.set(request_id, content)
+        throw new Error('Response lost')
+      }
+      return { body: { submission_id: 1 } }
+    },
+  })
+  render(<VoiceMode workspace={1} base={base} disabled={false} onSent={onSent} />)
+  await record()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }))
+  expect(await screen.findByText('Response lost')).toBeTruthy()
+  expect(screen.getByText('Original draft')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Speak confirmation or add more' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry send' }))
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1))
+  const sent = calls.filter((c) => c.path.endsWith('/messages'))
+  expect(sent).toHaveLength(2)
+  expect(sent[1].body).toEqual(sent[0].body)
+  expect([...accepted.values()]).toEqual(['Original draft'])
+  expect(calls.filter((c) => c.path.endsWith('/transcriptions'))).toHaveLength(1)
+})
