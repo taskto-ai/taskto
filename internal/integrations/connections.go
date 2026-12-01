@@ -260,7 +260,6 @@ func (src *connectionSource) Token() (*oauth2.Token, error) {
 	return token, err
 }
 
-// tokenWithSeal returns the exact sealed credential revision used for the token.
 func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	s, ctx := src.svc, src.ctx
 	unlock, err := s.connLocks.lock(ctx, src.id)
