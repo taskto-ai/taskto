@@ -207,6 +207,14 @@ func shapeIDs(body map[string]any) string {
 	return strings.Join(out, ",")
 }
 
+func wbIDs(b shapes.Board) string {
+	var out []string
+	for _, sh := range b.Shapes {
+		out = append(out, sh.ID)
+	}
+	return strings.Join(out, ",")
+}
+
 func (w *wbStack) count(q string, args ...any) int64 {
 	w.t.Helper()
 	return w.scalar(q, args...)
@@ -910,6 +918,9 @@ func TestABatchWithBytesAfterItsJSONIsRefused(t *testing.T) {
 	if code := post(batch + ` x`); code != http.StatusBadRequest {
 		t.Errorf("a batch with trailing data = %d, want 400", code)
 	}
+	if code := post(batch + ` {}`); code != http.StatusBadRequest {
+		t.Errorf("a batch with a second JSON value = %d, want 400", code)
+	}
 	if code := post(batch + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a batch over the cap in trailing whitespace = %d, want 413", code)
 	}
@@ -1016,6 +1027,99 @@ func TestASaveThatDiesAfterItsCommitIsFinishedAfterARestart(t *testing.T) {
 	commits, _ := history["commits"].([]any)
 	if code != http.StatusOK || len(commits) != 2 {
 		t.Fatalf("history = %d %v: want the creation and the one snapshot, not another", code, history)
+	}
+}
+
+func TestABoardThatComesBackWithALaterLogKeepsTheBatchesAfterTheSnapshot(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a", "b")
+	w.exec(`CREATE TRIGGER the_row_was_not_finished AFTER UPDATE ON whiteboards
+		WHEN OLD.pending_version <> '' BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	w.save()
+	w.exec(`DROP TRIGGER the_row_was_not_finished`)
+	w.draw(w.bob.cookie, w.team, path, "c")
+	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
+	sp, err := w.checker.Check(context.Background(), w.bob.id, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := restarted.Snapshot(context.Background(), sp, path)
+	if err != nil || snap.Seq != 3 || wbIDs(snap.Board) != "a,b,c" {
+		t.Fatalf("the restarted board reads %+v, %v: the batches after the snapshot must be replayed onto it", snap, err)
+	}
+	restarted.Close(context.Background())
+	if got := w.content(w.bob.cookie, w.team, path); wbIDs(got) != "a,b,c" {
+		t.Fatalf("the shutdown save wrote %s", wbIDs(got))
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged after the restart", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 0 {
+		t.Fatal("the restart left a snapshot marked in flight")
+	}
+}
+
+func TestTheNextSaveAdoptsTheSnapshotThatWasCommittedButNotFinished(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a", "b")
+	w.exec(`CREATE TRIGGER the_row_was_not_finished AFTER UPDATE ON whiteboards
+		WHEN OLD.pending_version <> '' BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	w.save()
+	w.exec(`DROP TRIGGER the_row_was_not_finished`)
+	w.draw(w.bob.cookie, w.team, path, "c")
+	w.save()
+	if got := w.content(w.bob.cookie, w.team, path); wbIDs(got) != "a,b,c" {
+		t.Fatalf("the save after the interrupted one wrote %s", wbIDs(got))
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged after the recovery save", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 0 {
+		t.Fatal("the recovery save left a snapshot marked in flight")
+	}
+	if code, snap := w.snapshot(w.bob.cookie, w.team, path); code != http.StatusOK || snap["seq"] != float64(3) || shapeIDs(snap) != "a,b,c" {
+		t.Fatalf("the board after the recovery reads %d %v", code, snap)
+	}
+}
+
+func TestASaveAfterAFailedOneAgreesWithTheRepositoryAboutTheMarker(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	w.kb.SetQuota(func(sp access.Space, adding int64) (func(), error) {
+		return nil, fmt.Errorf("the space is over its quota")
+	})
+	w.save()
+	w.kb.SetQuota(nil)
+	w.draw(w.bob.cookie, w.team, path, "b")
+	w.exec(`CREATE TRIGGER the_save_was_not_finished AFTER UPDATE ON whiteboards
+		WHEN OLD.pending_version <> '' AND NEW.pending_version = '' BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	w.save()
+	w.exec(`DROP TRIGGER the_save_was_not_finished`)
+	w.draw(w.bob.cookie, w.team, path, "c")
+	w.save()
+	if got := w.content(w.bob.cookie, w.team, path); wbIDs(got) != "a,b,c" {
+		t.Fatalf("the save that followed the failed one wrote %s, want every acknowledged batch", wbIDs(got))
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
+		t.Fatalf("%d ops are still logged after the recovery", got)
+	}
+	if got := w.count(`SELECT count(*) FROM whiteboards WHERE pending_version <> ''`); got != 0 {
+		t.Fatal("the recovery left a snapshot marked in flight")
+	}
+	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
+	sp, err := w.checker.Check(context.Background(), w.bob.id, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := restarted.Snapshot(context.Background(), sp, path)
+	if err != nil || snap.Seq != 3 || wbIDs(snap.Board) != "a,b,c" {
+		t.Fatalf("after a restart the board reads %+v, %v", snap, err)
 	}
 }
 

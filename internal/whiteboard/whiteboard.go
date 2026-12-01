@@ -192,6 +192,7 @@ func (b *board) restore(ctx context.Context) error {
 		}
 		if err == nil {
 			b.committed = pendingSeq
+			err = b.replay(ctx, tx)
 		}
 	case err == nil && version != b.version:
 		b.id, b.seq, b.discarded, err = resetIn(ctx, tx, b.key, b.version)
@@ -452,14 +453,59 @@ func (b *board) intend(ctx context.Context, version string) error {
 		return tx.Commit()
 	}
 	var rowVersion, pending string
-	var rowSeq int64
-	err = tx.QueryRowContext(ctx, `SELECT version, seq, pending_version FROM whiteboards WHERE id = ?`, b.id).
-		Scan(&rowVersion, &rowSeq, &pending)
+	var rowSeq, pendingSeq int64
+	err = tx.QueryRowContext(ctx, `SELECT version, seq, pending_version, pending_seq FROM whiteboards WHERE id = ?`, b.id).
+		Scan(&rowVersion, &rowSeq, &pending, &pendingSeq)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (rowVersion != b.version || rowSeq != b.seq)) {
 		b.evict()
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	stopped, err := b.reconcile(ctx, tx, pending, pendingSeq)
+	if err != nil || stopped {
+		return err
+	}
+	res, err = tx.ExecContext(ctx, `UPDATE whiteboards SET pending_version = ?, pending_seq = ?
+		WHERE id = ? AND version = ? AND seq = ?`, version, b.seq, b.id, b.version, b.seq)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		b.evict()
+		return nil
+	}
+	return tx.Commit()
+}
+
+func (b *board) reconcile(ctx context.Context, tx *sql.Tx, pending string, pendingSeq int64) (stopped bool, err error) {
+	doc, err := b.svc.kb.Read(ctx, b.sp, b.key.path, "")
+	if err != nil {
+		return false, err
+	}
+	switch doc.Version {
+	case pending:
+		res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ?, pending_version = '', pending_seq = 0
+			WHERE id = ? AND version = ? AND seq = ?`, pending, pendingSeq, b.id, b.version, b.seq)
+		if err != nil {
+			return false, err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			b.evict()
+			return true, nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, pendingSeq); err != nil {
+			return false, err
+		}
+		b.version, b.committed = pending, pendingSeq
+		return false, nil
+	case b.version:
+		return false, nil
+	default:
+		b.evict()
+		return true, nil
+	}
 }
 
 func (b *board) finish(ctx context.Context, version string) error {

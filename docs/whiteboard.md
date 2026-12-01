@@ -56,11 +56,13 @@ harmless: the later position stays.
   someone else replaced the document after the commit, the row now belongs to their version, and
   the batches accepted on it since stay in the log.
 - **A save that dies between its commit and its row is finished, not lost.** Before it commits, the
-  save notes in the row the version and `seq` of the snapshot it is about to make. A crash after the
-  commit is closed at the next load, which recognises its own document — the row's noted version —
-  and finishes the save, keeping the batches logged since; a retried save finds the document already
-  moved, reloads, and the same recovery does it. An external write still wins: a document that is
-  not the save's own clears the note and resets the board as below.
+  save notes in the row the version and `seq` of the snapshot it is about to make, and a later save
+  that finds the note checks the repository before replacing it: a document that is the note's own
+  is adopted, with the batches logged since kept; a document still at the save's base means the
+  noted commit never landed, and the note is simply replaced; any other document sends the board to
+  the reload below. A crash after the commit is closed at the next load the same way, which
+  recognises its own document — the row's noted version — and finishes the save. An external write
+  still wins: a document that is not the save's own clears the note and resets the board as below.
 - **A board that comes back with batches still in its log** schedules their save at once, without
   waiting for a new edit.
 - **Access.** Every read checks read access to the space; a batch checks write access in the

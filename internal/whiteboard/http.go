@@ -89,9 +89,12 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	err := dec.Decode(&req)
 	if err == nil {
-		_, err = dec.Token()
-		if errors.Is(err, io.EOF) {
-			err = nil
+		_, tail := dec.Token()
+		if !errors.Is(tail, io.EOF) {
+			err = tail
+			if err == nil {
+				err = fmt.Errorf("a second JSON value follows the body")
+			}
 		}
 	}
 	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {

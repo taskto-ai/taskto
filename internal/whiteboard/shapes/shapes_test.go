@@ -214,12 +214,14 @@ func TestIsPath(t *testing.T) {
 
 func TestPointsAreExactlyTwoNumbersWhereverTheyArrive(t *testing.T) {
 	for name, raw := range map[string]string{
-		"a point of one number":    `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[3]]}]}`,
-		"a point of three numbers": `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[4,5,6]]}]}`,
-		"a point of two strings":   `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[["x","y"]]}]}`,
-		"a point that is null":     `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[null]}]}`,
-		"a point that is a number": `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[3]}]}`,
-		"a number out of range":    `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[1e400,1]]}]}`,
+		"a point of one number":     `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[3]]}]}`,
+		"a point of three numbers":  `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[4,5,6]]}]}`,
+		"a point of two strings":    `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[["x","y"]]}]}`,
+		"a point of quoted numbers": `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[["1","2"]]}]}`,
+		"a point of mixed kinds":    `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[1,null]]}]}`,
+		"a point that is null":      `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[null]}]}`,
+		"a point that is a number":  `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[3]}]}`,
+		"a number out of range":     `{"version":1,"shapes":[{"id":"d","type":"draw","color":"blue","points":[[1e400,1]]}]}`,
 	} {
 		if _, err := Parse([]byte(raw)); err == nil {
 			t.Errorf("%s was accepted", name)
@@ -231,6 +233,7 @@ func TestPointsAreExactlyTwoNumbersWhereverTheyArrive(t *testing.T) {
 		"a set with a point of three": `[{"op":"update","id":"d","set":{"points":[[4,5,6]]}}]`,
 		"a set with a null point":     `[{"op":"update","id":"d","set":{"points":[null]}}]`,
 		"a set with a string point":   `[{"op":"update","id":"d","set":{"points":[["x","y"]]}}]`,
+		"a set with quoted numbers":   `[{"op":"update","id":"d","set":{"points":[["1","2"]]}}]`,
 	} {
 		var batch []Op
 		if err := json.Unmarshal([]byte(raw), &batch); err != nil {

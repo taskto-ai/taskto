@@ -36,14 +36,18 @@ type Point [2]float64
 func (p *Point) UnmarshalJSON(data []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	var pair []json.Number
+	var pair []any
 	if err := dec.Decode(&pair); err != nil {
 		return err
 	}
 	if len(pair) != 2 {
 		return fmt.Errorf("a point is exactly two numbers, not %d", len(pair))
 	}
-	for i, n := range pair {
+	for i, v := range pair {
+		n, ok := v.(json.Number)
+		if !ok {
+			return fmt.Errorf("a point is two numbers, not %v", v)
+		}
 		f, err := n.Float64()
 		if err != nil {
 			return err
