@@ -56,6 +56,40 @@ func TestAWhiteboardWithoutTextIsIndexedByItsNameAlone(t *testing.T) {
 	}
 }
 
+func TestABoardFromBeforeTheTextChangeIsIndexedAgain(t *testing.T) {
+	w := newWorld(t)
+	sp := w.team
+	board := `{"version":1,"shapes":[
+		{"id":"one","type":"sticky","color":"amber","text":"the orchard rotation"}]}`
+	must[knowledge.Result](t)(w.e.kb.Put(ctx, sp, "plan.whiteboard.json", []byte(board), "", by, ""))
+	wantPaths(t, w.find(sp, "orchard"), "plan.whiteboard.json")
+	db := w.e.idx.db
+	for _, q := range []string{
+		`UPDATE search_docs SET markdown = 0, text_format = text_format - 1 WHERE space_id = ?`,
+		`DELETE FROM search_fts WHERE rowid IN (SELECT id FROM search_docs WHERE space_id = ?)`,
+	} {
+		if _, err := db.ExecContext(ctx, q, sp.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantPaths(t, w.find(sp, "orchard"))
+	if _, err := db.ExecContext(ctx, `UPDATE search_spaces SET partial = 1 WHERE space_id = ?`, sp.ID); err != nil {
+		t.Fatal(err)
+	}
+	must[string](t)(w.e.idx.Sync(ctx, sp))
+	res := w.find(sp, "orchard")
+	wantPaths(t, res, "plan.whiteboard.json")
+	if text, hits := snippetText(res.Results[0]); hits != "orchard" || !strings.Contains(text, "the orchard rotation") {
+		t.Fatalf("snippet = %+v", res.Results[0].Snippet)
+	}
+	var behind int
+	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM search_docs WHERE space_id = ? AND text_format != ?`,
+		sp.ID, textFormat).Scan(&behind)
+	if behind != 0 {
+		t.Fatalf("%d documents still in an older format", behind)
+	}
+}
+
 func TestWhiteboardTextIsEmbeddedWithTheSpacesConsent(t *testing.T) {
 	w := newWorld(t)
 	sp := w.team
