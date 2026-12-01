@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +13,11 @@ import (
 
 func verifyMercadoPagoNotice(r *http.Request, secrets WebhookSecrets, now time.Time) (string, error) {
 	values := r.Header.Values("X-Signature")
-	ids := r.URL.Query()["data.id"]
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return "", errMalformedHeader
+	}
+	ids := query["data.id"]
 	requests := r.Header.Values("X-Request-Id")
 	if len(values) != 1 || len(values[0]) > maxSignatureHeader || len(ids) != 1 || !digitsRe.MatchString(ids[0]) || len(ids[0]) > 64 || len(requests) > 1 {
 		return "", errMalformedHeader
@@ -25,6 +30,7 @@ func verifyMercadoPagoNotice(r *http.Request, secrets WebhookSecrets, now time.T
 		return "", errMalformedHeader
 	}
 	var stamp, signature string
+	var stampSeen, signatureSeen bool
 	parts := strings.Split(values[0], ",")
 	if len(parts) > maxSignatureEntries {
 		return "", errMalformedHeader
@@ -36,14 +42,16 @@ func verifyMercadoPagoNotice(r *http.Request, secrets WebhookSecrets, now time.T
 		}
 		switch strings.ToLower(strings.TrimSpace(k)) {
 		case "ts":
-			if stamp != "" {
+			if stampSeen {
 				return "", errMalformedHeader
 			}
+			stampSeen = true
 			stamp = strings.TrimSpace(v)
 		case "v1":
-			if signature != "" {
+			if signatureSeen {
 				return "", errMalformedHeader
 			}
+			signatureSeen = true
 			signature = strings.TrimSpace(v)
 		}
 	}

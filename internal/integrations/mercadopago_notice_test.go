@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -46,17 +47,26 @@ func TestMercadoPagoNotice(t *testing.T) {
 			macHook = func() { calls++ }
 			defer func() { macHook = nil }()
 			id, err := verifyMercadoPagoNotice(r, tc.secrets, now)
-			if err != tc.want || (err == nil && id != "123") || calls != 2 {
+			if !errors.Is(err, tc.want) || (err == nil && id != "123") || calls != 2 {
 				t.Fatalf("id=%q err=%v MACs=%d", id, err, calls)
 			}
 		})
 	}
 	t.Run("ambiguous input", func(t *testing.T) {
-		for _, query := range []string{"?data.id=123&data.id=456", "?data.id=abc", ""} {
+		for _, query := range []string{"?data.id=123&data.id=456", "?data.id=123&data.id=%ZZ", "?data.id=abc", ""} {
 			r := httptest.NewRequest("POST", "/"+query, nil)
 			r.Header.Set("X-Signature", sign(fmt.Sprint(now.Unix()), "", "secret"))
-			if _, err := verifyMercadoPagoNotice(r, WebhookSecrets{Current: "secret"}, now); err != errMalformedHeader {
+			if _, err := verifyMercadoPagoNotice(r, WebhookSecrets{Current: "secret"}, now); !errors.Is(err, errMalformedHeader) {
 				t.Fatalf("%s: %v", query, err)
+			}
+		}
+	})
+	t.Run("empty duplicate signature fields", func(t *testing.T) {
+		for _, prefix := range []string{"ts=,", "v1=,"} {
+			r := httptest.NewRequest("POST", "/?data.id=123", nil)
+			r.Header.Set("X-Signature", prefix+sign(fmt.Sprint(now.Unix()), "", "secret"))
+			if _, err := verifyMercadoPagoNotice(r, WebhookSecrets{Current: "secret"}, now); !errors.Is(err, errMalformedHeader) {
+				t.Fatalf("%s: %v", prefix, err)
 			}
 		}
 	})
