@@ -74,9 +74,11 @@ func (s *Store) Start() (state, poll string, err error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cleanup()
 	if len(s.entries) >= s.capacity {
-		return "", "", ErrFull
+		s.cleanup()
+		if len(s.entries) >= s.capacity {
+			return "", "", ErrFull
+		}
 	}
 	if _, ok := s.states[stateKey]; ok {
 		return "", "", ErrInvalid
@@ -96,12 +98,16 @@ func (s *Store) Complete(state string, result []byte) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cleanup()
 	pollKey, ok := s.states[stateKey]
 	if !ok {
 		return ErrInvalid
 	}
 	e := s.entries[pollKey]
+	if !s.now().Before(e.expires) {
+		delete(s.entries, pollKey)
+		delete(s.states, stateKey)
+		return ErrInvalid
+	}
 	delete(s.states, stateKey)
 	e.result = append([]byte(nil), result...)
 	e.ready = true
@@ -115,9 +121,13 @@ func (s *Store) Consume(poll string) ([]byte, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cleanup()
 	e, ok := s.entries[pollKey]
 	if !ok {
+		return nil, ErrInvalid
+	}
+	if !s.now().Before(e.expires) {
+		delete(s.entries, pollKey)
+		delete(s.states, e.state)
 		return nil, ErrInvalid
 	}
 	if !e.ready {

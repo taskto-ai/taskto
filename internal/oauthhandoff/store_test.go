@@ -78,6 +78,43 @@ func TestExpiryAndCleanup(t *testing.T) {
 	}
 }
 
+func TestCompleteAndConsumeCheckOnlyTheirEntry(t *testing.T) {
+	s, err := New(2, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	expiredState, expiredPoll, err := s.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Complete(expiredState, []byte("expired")); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	state, poll, err := s.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute - time.Second)
+	if err := s.Complete(state, []byte("valid")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Consume(poll); err != nil || string(got) != "valid" {
+		t.Fatalf("consume live result: %q, %v", got, err)
+	}
+	if len(s.entries) != 1 {
+		t.Fatal("completing or polling swept an unrelated entry")
+	}
+	if got, err := s.Consume(expiredPoll); !errors.Is(err, ErrInvalid) || got != nil {
+		t.Fatalf("consume expired result: %q, %v", got, err)
+	}
+	if len(s.entries) != 0 || len(s.states) != 0 {
+		t.Fatal("expired entry retained after lookup")
+	}
+}
+
 func TestConcurrentCompletionAndConsumption(t *testing.T) {
 	s, _ := New(1, time.Minute)
 	state, poll, _ := s.Start()
