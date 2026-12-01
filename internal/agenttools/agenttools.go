@@ -51,10 +51,17 @@ type Options struct {
 	Knowledge    *knowledge.Store
 	Search       *search.Index
 	Integrations *integrations.Store
+	FileService  FileTools
 	Skills       *skills.Store
 	Routines     *routines.Service
 	Browser      BrowserTools
 	Gate         *conversations.Gate
+}
+
+type FileTools interface {
+	FileSources(context.Context, int64, int64) ([]integrations.FileSource, error)
+	SearchFiles(context.Context, int64, int64, int64, string, string) (integrations.FileList, error)
+	ReadFile(context.Context, int64, int64, int64, string) (string, error)
 }
 
 type BrowserTools interface {
@@ -128,6 +135,9 @@ func New(o Options) *Service {
 		"app_catalog":          s.appCatalog,
 		"list_apps":            s.listApps,
 		"list_integrations":    s.listIntegrations,
+		"list_file_sources":    s.listFileSources,
+		"search_files":         s.searchFiles,
+		"read_file":            s.readFile,
 		"show_app":             s.showApp,
 		"list_app_rows":        s.listAppRows,
 		"query_app_rows":       s.queryAppRows,

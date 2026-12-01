@@ -58,13 +58,15 @@ func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, 
 		if !readable {
 			return errNotFound
 		}
-		var exists int
-		err = tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND expires_at > ?`, session, user, s.store.stamp(s.now())).Scan(&exists)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errNotFound
-		}
-		if err != nil {
-			return err
+		if session != 0 {
+			var exists int
+			err = tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND expires_at > ?`, session, user, s.store.stamp(s.now())).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				return errNotFound
+			}
+			if err != nil {
+				return err
+			}
 		}
 		if connectionID != 0 {
 			c, e := s.store.connectionOf(ctx, tx, workspace, integration, user)

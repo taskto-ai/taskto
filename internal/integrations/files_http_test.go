@@ -37,6 +37,8 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 			fmt.Fprint(w, `{"files":[{"id":"abc","name":"Picture","mimeType":"image/png"}]}`)
 		case r.URL.Query().Get("alt") == "media":
 			fmt.Fprint(w, "content")
+		case strings.HasSuffix(r.URL.Path, "/txt"):
+			fmt.Fprint(w, `{"id":"txt","name":"Note.txt","mimeType":"text/plain"}`)
 		case strings.HasSuffix(r.URL.Path, "/abc"):
 			fmt.Fprint(w, `{"id":"abc","name":"Picture.png","mimeType":"image/png"}`)
 		case strings.HasSuffix(r.URL.Path, "/svg"):
@@ -66,8 +68,43 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		}
 	}
 	connect(owner, "owner-token")
+	ctx := context.Background()
+	sources, err := e.svc.FileSources(ctx, ws, owner.id)
+	if err != nil || len(sources) != 1 {
+		t.Fatalf("owner sources: %v %v", sources, err)
+	}
+	sources, err = e.svc.FileSources(ctx, ws, other.id)
+	if err != nil || len(sources) != 0 {
+		t.Fatalf("other sources: %v %v", sources, err)
+	}
+	if _, err = e.svc.SearchFiles(ctx, ws, integration, other.id, "test", ""); err == nil {
+		t.Fatal("unconnected caller searched")
+	}
+	connect(other, "other-token")
+	if _, err = e.svc.ReadFile(ctx, ws, integration, other.id, "abc"); err == nil || strings.Contains(err.Error(), "private provider detail") {
+		t.Fatalf("cross-user read: %v", err)
+	}
+	reconnectAgent := func() { connect(owner, "new-grant-token") }
+	onRequest.Store(&reconnectAgent)
+	if _, err = e.svc.SearchFiles(ctx, ws, integration, owner.id, `O'Reilly\x`, ""); err == nil {
+		t.Fatal("search released results after reconnect")
+	}
+	connect(owner, "owner-token")
+	onRequest.Store(&reconnectAgent)
+	if _, err = e.svc.ReadFile(ctx, ws, integration, owner.id, "abc"); err == nil {
+		t.Fatal("read released results after reconnect")
+	}
+	connect(owner, "owner-token")
+	content, err := e.svc.ReadFile(ctx, ws, integration, owner.id, "txt")
+	if err != nil || content != "content" {
+		t.Fatalf("owner read: %q %v", content, err)
+	}
+	results, err := e.svc.SearchFiles(ctx, ws, integration, owner.id, `O'Reilly\x`, "")
+	if err != nil || len(results.Items) != 1 {
+		t.Fatalf("owner search: %v %v", results, err)
+	}
 	path := wsPath(ws, fmt.Sprintf("files/%d/items", integration))
-	expectCode(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "files_not_connected")
+
 	connect(other, "other-token")
 	expectCode(t, other.do(http.MethodGet, path+"/abc/content", nil), http.StatusNotFound, "files_item_not_found")
 	list := owner.do(http.MethodGet, path, nil)
