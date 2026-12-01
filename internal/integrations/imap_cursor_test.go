@@ -75,10 +75,22 @@ func TestIMAPCursorLifecycle(t *testing.T) {
 		t.Fatalf("password change: %v", err)
 	}
 	after = snapshot()
-	if after.Cursor != nil {
-		t.Fatal("password change retained cursor")
+	if after.Cursor == nil || *after.Cursor != *stale.Cursor {
+		t.Fatal("password change reset cursor")
 	}
-	if err := save(after, c); err != nil {
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"disabled": true}), http.StatusOK)
+	if _, err := e.store.imapSnapshot(ctx, ws, in.ID); !errors.Is(err, errCursorStale) {
+		t.Fatalf("disabled integration: %v", err)
+	}
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"disabled": false}), http.StatusOK)
+	if err := save(after, c); !errors.Is(err, errCursorStale) {
+		t.Fatalf("disable and re-enable: %v", err)
+	}
+	enabled := snapshot()
+	if enabled.Cursor == nil || *enabled.Cursor != *after.Cursor {
+		t.Fatal("disable and re-enable reset cursor")
+	}
+	if err := save(enabled, c); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.db.Exec(`DELETE FROM integrations WHERE id = ?`, in.ID); err != nil {
@@ -88,7 +100,7 @@ func TestIMAPCursorLifecycle(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT count(*) FROM integration_cursors WHERE integration_id = ?`, in.ID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("cleanup: count %d, %v", count, err)
 	}
-	if err := save(after, c); !errors.Is(err, errCursorStale) {
+	if err := save(enabled, c); !errors.Is(err, errCursorStale) {
 		t.Fatalf("removed integration: %v", err)
 	}
 }

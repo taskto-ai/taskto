@@ -13,21 +13,19 @@ CREATE TRIGGER integration_mailbox_changed AFTER UPDATE OF settings, provider, m
 WHEN OLD.settings IS NOT NEW.settings OR OLD.provider IS NOT NEW.provider OR OLD.mode IS NOT NEW.mode OR OLD.disabled_at IS NOT NEW.disabled_at
 BEGIN
     UPDATE integrations SET mailbox_revision = mailbox_revision + 1 WHERE id = NEW.id;
-    DELETE FROM integration_cursors WHERE integration_id = NEW.id;
+    DELETE FROM integration_cursors
+    WHERE integration_id = NEW.id AND (OLD.settings IS NOT NEW.settings OR OLD.provider IS NOT NEW.provider OR OLD.mode IS NOT NEW.mode);
 END;
 
 CREATE TRIGGER integration_mailbox_secret_insert AFTER INSERT ON integration_secrets
 BEGIN
     UPDATE integrations SET mailbox_revision = mailbox_revision + 1 WHERE id = NEW.integration_id;
-    DELETE FROM integration_cursors WHERE integration_id = NEW.integration_id;
 END;
 CREATE TRIGGER integration_mailbox_secret_update AFTER UPDATE ON integration_secrets
 BEGIN
     UPDATE integrations SET mailbox_revision = mailbox_revision + 1 WHERE id = NEW.integration_id;
-    DELETE FROM integration_cursors WHERE integration_id = NEW.integration_id;
 END;
 CREATE TRIGGER integration_mailbox_secret_delete AFTER DELETE ON integration_secrets
 BEGIN
     UPDATE integrations SET mailbox_revision = mailbox_revision + 1 WHERE id = OLD.integration_id;
-    DELETE FROM integration_cursors WHERE integration_id = OLD.integration_id;
 END;
