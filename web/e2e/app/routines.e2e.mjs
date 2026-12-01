@@ -245,7 +245,7 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the edit form')
       await page
         .locator('.ui-routine-form')
-        .getByText(/As rotinas ativas rodam conforme a programação/)
+        .getByText(/Rotinas ativas seguem sua programação\. As notificações seguem sua escolha\./)
         .waitFor()
 
       await page.goto('/w/1/conversations/routines%3Anew')
