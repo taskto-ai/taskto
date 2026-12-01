@@ -83,7 +83,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('heading', { name: 'Routines', level: 1 }).waitFor()
       await page.getByText('No routines yet').waitFor()
       await page
-        .getByText(/Nothing is started and no notifications are sent/)
+        .getByText(scheduleStatus)
         .first()
         .waitFor()
       await noSideScroll(page, 'the empty list')
