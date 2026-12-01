@@ -869,6 +869,10 @@ export type IntegrationCheck = {
   params?: Record<string, string | number>
 }
 
+export type IntegrationConnectStart = {
+  url: string
+}
+
 export type IntegrationRegistry = {
   providers: IntegrationsProviderInfo[]
   currencies: string[]

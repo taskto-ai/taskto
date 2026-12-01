@@ -302,10 +302,9 @@ refunds it at Stripe.
 - The **egress policy** for calls to providers and the **request builder** that pins each
   adapter's hosts ([Egress](#egress)).
 - **Audit events** for every change ([audit.md](audit.md)).
-- **Integrations that move no money** (kind `files`), the admin's half of OAuth: the workspace's
-  OAuth client, a `client_id` setting and a sealed `client_secret`
-  ([OAuth clients](#oauth-clients)). No provider is registered yet and nobody can connect an
-  account through it: people's own connections come in a later change.
+- **Integrations that move no money** (kind `files`): an admin configures the workspace's OAuth
+  client with a `client_id` and a sealed `client_secret` ([OAuth clients](#oauth-clients)).
+  Members can connect their own [Google Drive accounts](#google-drive).
 
 - **Messages** (kind `messages`): a verified delivery of a messaging provider is stored once as
   normalized messages and a worker hands each to the apps connected to the integration
@@ -400,8 +399,8 @@ validated in Go.
 
 Some providers (a file store, a mailbox) can only be reached with OAuth. The admin registers the
 workspace's OAuth client for such a provider once, as an integration of a kind that isn't
-`payments`; each person will then connect their own account to it, so that what they see through
-TaskTo is what that account may see. The client and the storage of connections exist ([OAuth connections](#oauth-connections)).
+`payments`. Each person connects their own account to it, so what they see through TaskTo is what
+that account may see ([OAuth connections](#oauth-connections)).
 
 - The provider is a registry entry of kind `files` that implements `OAuthProvider`: the two
   addresses of its authorization and token endpoints are constants of the adapter, and each must be
@@ -515,11 +514,29 @@ cannot read an app in someone else's private space.
 
 ## OAuth connections
 
+### Google Drive
+
+Configure an HTTPS public URL. Create a Google OAuth web client with `<public-url>/oauth/callback` as an authorized redirect
+URI. In the workspace's integrations, select `google_drive`, enter the client ID and secret,
+and allow the spaces where members may connect. An optional `hosted_domain` restricts connections
+to a Google Workspace domain. TaskTo verifies that domain against the connected Google account.
+
+TaskTo requests read-only access to Drive and a verified Google account identity. Drive read-only
+is a restricted Google scope. Use an Internal OAuth app for a Google Workspace organization.
+External production clients may need Google's verification and assessment. Testing mode is
+limited to named test users, and Google normally expires their refresh tokens after seven days.
+
+A member's browser starts the connection through the connect API. After Google redirects back,
+the member confirms the connection on TaskTo. The confirmation uses PKCE and single-use state
+tied to the browser session. TaskTo refuses grants that exceed the requested scopes. Client
+changes or loss of access before saving cancel the connection attempt. If Google already
+granted access, TaskTo discards the unsaved credentials. The grant can remain in the person's
+Google Account, where the person can remove it.
+
 A person's connection to an OAuth integration is theirs alone: it is a row of
 `integration_connections` (the integration, the person, the provider's id of the account, the
 label they read, the scopes, a state of `active` or `refresh_failed`) and a row of
-`integration_connection_tokens` (one sealed value). Only the storage and the Go entry point exist
-so far: nothing yet lets a person make one by signing in at the provider, and no route lists them.
+`integration_connection_tokens` (one sealed value).
 
 - The tokens (access, refresh, type) are one JSON value sealed with the server key under data
   that names the workspace, the integration (its row id and public id), the person, the

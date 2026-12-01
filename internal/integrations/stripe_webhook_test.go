@@ -258,8 +258,11 @@ func TestNormalizedEventsHoldNoFreeText(t *testing.T) {
 	}
 }
 
-func TestEveryProviderMakesLinksAndReceivesWebhooks(t *testing.T) {
+func TestEveryPaymentProviderMakesLinksAndReceivesWebhooks(t *testing.T) {
 	for _, p := range Providers() {
+		if !pays(p) {
+			continue
+		}
 		if _, ok := p.(Receiver); !ok {
 			t.Errorf("%s doesn't receive webhooks", p.ID())
 		}

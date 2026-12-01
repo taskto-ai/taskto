@@ -360,7 +360,7 @@ func TestRegistryIsClosedAndListed(t *testing.T) {
 	rec := owner.do(http.MethodGet, wsPath(ws, "integration-providers"), nil)
 	expect(t, rec, http.StatusOK)
 	reg := decode[Registry](t, rec)
-	if len(reg.Providers) != 2 || reg.Providers[0].ID != "stripe" || reg.Providers[1].ID != "square" ||
+	if len(reg.Providers) != 3 || reg.Providers[0].ID != "stripe" || reg.Providers[1].ID != "square" || reg.Providers[2].ID != "google_drive" ||
 		reg.WebhooksAvailable || reg.MaxAmountMinor != MaxAmountMinor || len(reg.Currencies) < 10 {
 		t.Fatalf("registry = %+v", reg)
 	}

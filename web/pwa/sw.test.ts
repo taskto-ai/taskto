@@ -179,6 +179,7 @@ test("never answers, or caches, the server's routes", async () => {
     '/cli-mcp',
     '/healthz',
     '/healthz/backup',
+    '/oauth/callback',
   ]) {
     expect(await sw.request(path), path).toBe('pass')
     expect(await sw.request(path, { mode: 'navigate' }), `navigate ${path}`).toBe('pass')

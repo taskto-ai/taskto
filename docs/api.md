@@ -387,6 +387,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `provider_model_invalid` | 400 | A model's ID must be 1 to `max` printable characters. |
 | `too_many_providers` | 409 | The workspace, or the user, has `max` provider accounts. |
 | `integration_not_found` | 404 | No such integration in the workspace. |
+| `integration_oauth_needs_public_url` | 409 | Connecting requires a configured HTTPS public URL. |
+| `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
+| `integration_oauth_refused` | 502 | The provider could not connect this account. |
 | `integration_connection_not_found` | 404 | The person has no connection to this integration in this workspace (also: it is disabled, or the person is no longer a member). |
 | `integration_connection_expired` | 409 | The provider no longer accepts the person's connection: they connect the account again. |
 | `integration_name_invalid` | 400 | An integration's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit. |
@@ -5565,6 +5568,27 @@ reconciles it in the provider's account. The flow is in
 
 Admin only. `204`, with its secrets and allowed spaces; `404`; `409 integration_in_use` while
 something names it (an app's approval): disable it instead.
+
+### `POST /api/workspaces/{workspace}/integrations/{integration}/connect`
+
+A browser session for a workspace member who can read at least one space allowed by the
+enabled OAuth integration. Responds with `200 {"url":"…"}` and a short-lived callback cookie.
+Open the returned URL in the same browser to authorize the connection. A new attempt
+replaces any unconfirmed attempt for that member and integration. While an exchange is
+in progress, another start for the same connection returns `429 integration_oauth_state`.
+
+### `GET /oauth/callback`
+
+The provider redirects the browser here. The request validates the callback cookie, live
+browser session and unexpired attempt, then shows a confirmation form. The GET leaves
+the attempt unused. HEAD returns `405`.
+
+### `POST /oauth/callback`
+
+The same-origin confirmation form submits the provider code and state. The server consumes
+the attempt, exchanges the code using PKCE, verifies the grant, and rechecks the session,
+integration credentials and space access when saving the person's sealed tokens. Success
+shows a confirmation with a link to the workspace. The response never includes provider tokens.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/integrations`
 
