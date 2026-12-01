@@ -585,8 +585,8 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && resource === 'submissions' && parts.length === 2) {
     const submission = await harness.submission(parseId(id) as SubmissionId, context)
     if (!submission) throw new HttpError(404, 'unknown submission')
-    const { status, answer } = await submission.status(context)
-    return send(res, 200, { status, answer })
+    const { status, answer, conversationId } = await submission.status(context)
+    return send(res, 200, { status, answer, conversationId })
   }
 
   if (req.method === 'POST' && resource === 'submissions' && action === 'wait' && parts.length === 3) {

@@ -180,7 +180,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("wait = %+v, %v; want done", settled, err)
 	}
 	status, err := s.client.SubmissionStatus(ctx, sub)
-	if err != nil || status.Status != "done" || status.Answer <= 0 {
+	if err != nil || status.Status != "done" || status.Answer <= 0 || status.ConversationID != conv {
 		t.Fatalf("submission status = %+v, %v; want an answer entry", status, err)
 	}
 	answer, err := s.client.Entries(ctx, conv, status.Answer+1, 1)

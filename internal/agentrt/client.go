@@ -58,8 +58,9 @@ type Settled struct {
 }
 
 type SubmissionStatus struct {
-	Status string `json:"status"`
-	Answer int64  `json:"answer,omitempty"`
+	ConversationID int64  `json:"conversationId"`
+	Status         string `json:"status"`
+	Answer         int64  `json:"answer,omitempty"`
 }
 
 type ModelRef struct {

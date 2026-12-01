@@ -1081,6 +1081,12 @@ export type RecordVersion = {
   synthetic?: boolean
 }
 
+export type ReplyLocator = {
+  status: string
+  entry?: number
+  index?: number
+}
+
 export type Routine = {
   id: number
   workspace_id: number

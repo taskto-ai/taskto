@@ -66,6 +66,7 @@ func Roots() []Root {
 		root[conversations.ConversationOrigin]("ConversationOrigin"),
 		root[conversations.SendReply]("SendReply"),
 		root[conversations.SubmissionReply]("SubmissionReply"),
+		root[conversations.ReplyLocator]("ReplyLocator"),
 		root[conversations.ContinueModels]("ContinueModels"),
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
