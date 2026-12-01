@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"testing"
 	"time"
 
@@ -25,10 +26,12 @@ func (p *pollTargets) MessageTargetsTx(ctx context.Context, _ *sql.Tx, w, i int6
 }
 
 type fixtureMailbox struct {
-	mailbox imapMailbox
-	uids    []uint32
-	since   time.Time
-	onFetch func()
+	mailbox  imapMailbox
+	uids     []uint32
+	ids      map[uint32]string
+	failures map[uint32]error
+	since    time.Time
+	onFetch  func()
 }
 
 func (f *fixtureMailbox) info() imapMailbox { return f.mailbox }
@@ -47,8 +50,10 @@ func (f *fixtureMailbox) fetch(uid uint32, now time.Time) (inbound.Message, erro
 	if f.onFetch != nil {
 		f.onFetch()
 	}
-	id := fmt.Sprintf("mail-%d", uid)
-	return inbound.Message{ProviderID: id, ThreadKey: id, Channel: inbound.ChannelEmail, FromAddress: "a@example.test", OccurredAt: now}, nil
+	if err := f.failures[uid]; err != nil {
+		return inbound.Message{}, err
+	}
+	return emailEnvelope(mail.Header{"Message-Id": {f.ids[uid]}, "From": {"a@example.test"}}, f.mailbox.UIDValidity, uid, now), nil
 }
 func (*fixtureMailbox) close() {}
 
@@ -58,7 +63,7 @@ func TestMailboxPollProgressAndGuards(t *testing.T) {
 	in := e.create(owner, ws, map[string]any{"provider": "email_imap", "name": "mail", "settings": map[string]string{"host": "mail.example.com", "port": "993", "username": "user@example.com"}, "secrets": map[string]string{"password": "password"}})
 	targets := &pollTargets{}
 	e.svc.UseMessages(nil, targets)
-	box := &fixtureMailbox{mailbox: imapMailbox{UIDValidity: 1, UIDNext: 10}}
+	box := &fixtureMailbox{mailbox: imapMailbox{UIDValidity: 1, UIDNext: 10}, ids: make(map[uint32]string)}
 	opens := 0
 	open := func(context.Context, Credentials) (mailboxPoll, error) { opens++; return box, nil }
 	poll := func() error { return e.svc.pollMailboxWith(context.Background(), ws, in.ID, open) }
@@ -96,6 +101,9 @@ func TestMailboxPollProgressAndGuards(t *testing.T) {
 	box.mailbox.UIDNext = 40
 	for uid := uint32(10); uid < 40; uid++ {
 		box.uids = append(box.uids, uid)
+		if uid != 39 {
+			box.ids[uid] = fmt.Sprintf("<mail-%d@example.test>", uid)
+		}
 	}
 	if err := poll(); err != nil || cursor().NextUID != 30 || count() != 20 || !hasEvent() {
 		t.Fatalf("bounded: %v, cursor %+v, count %d", err, cursor(), count())
@@ -104,16 +112,20 @@ func TestMailboxPollProgressAndGuards(t *testing.T) {
 		t.Fatalf("progress: %v", err)
 	}
 	box.mailbox = imapMailbox{UIDValidity: 2, UIDNext: 40}
+	for i, uid := range box.uids {
+		box.uids[i] = uid - 9
+		box.ids[uid-9] = box.ids[uid]
+	}
 	if err := poll(); err != nil || count() != 30 || box.since.IsZero() || cursor().RescanSince == "" {
 		t.Fatalf("reset: %v cursor %+v count %d", err, cursor(), count())
 	}
-	if err := poll(); err != nil || count() != 30 || cursor().RescanSince != "" {
+	if err := poll(); err != nil || count() != 31 || cursor().RescanSince != "" {
 		t.Fatalf("duplicate retry: %v", err)
 	}
 	box.mailbox.UIDNext = 41
 	box.uids = append(box.uids, 40)
 	box.onFetch = func() { targets.allowed = false }
-	if err := poll(); !errors.Is(err, errMessageTargetLost) || cursor().NextUID != 40 || count() != 30 {
+	if err := poll(); !errors.Is(err, errMessageTargetLost) || cursor().NextUID != 40 || count() != 31 {
 		t.Fatalf("target lost: %v", err)
 	}
 	targets.allowed = true
@@ -126,13 +138,26 @@ func TestMailboxPollProgressAndGuards(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := poll(); !errors.Is(err, errCursorStale) || cursor().NextUID != 40 || count() != 30 {
+	if err := poll(); !errors.Is(err, errCursorStale) || cursor().NextUID != 40 || count() != 31 {
 		t.Fatalf("cursor ownership: %v", err)
 	}
+	box.onFetch = nil
+	box.mailbox.UIDNext = 42
+	box.uids = append(box.uids, 41)
+	box.failures = map[uint32]error{40: errIMAPMessageRejected, 41: errIMAPFetch}
+	if err := poll(); !errors.Is(err, errIMAPFetch) || cursor().NextUID != 40 || count() != 31 {
+		t.Fatalf("transient fetch failure: %v", err)
+	}
+	delete(box.failures, 41)
+	if err := poll(); err != nil || cursor().NextUID != 42 || count() != 32 {
+		t.Fatalf("later message after permanent rejection: %v", err)
+	}
+	box.mailbox.UIDNext = 43
+	box.uids = append(box.uids, 42)
 	box.onFetch = func() {
 		expect(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{"disabled": true}), http.StatusOK)
 	}
-	if err := poll(); !errors.Is(err, errCursorStale) || count() != 30 {
+	if err := poll(); !errors.Is(err, errCursorStale) || count() != 32 {
 		t.Fatalf("paused: %v", err)
 	}
 }

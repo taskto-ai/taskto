@@ -1695,4 +1695,10 @@ password with this provider. Scheduled polling and delivery are not yet availabl
 The polling client examines the mailbox read-only, searches within bounded UID windows,
 and uses `BODY.PEEK` for message content. For messages above 1 MiB, it reads bounded headers
 and MIME structure for the attachment count and records `(message too large)` as the body.
-The session has a time limit and a total response byte limit.
+The session has a time limit and a total response byte limit. Mail that exceeds the
+header limit or cannot be normalized is skipped, with its mailbox UID and UIDVALIDITY
+recorded in the server log. Transient fetch failures leave the cursor unchanged for retry.
+
+After a UIDVALIDITY change, the recent rescan deduplicates mail with a usable Message-ID.
+Mail without one is identified by UIDVALIDITY and UID and can be imported again after a
+reset.

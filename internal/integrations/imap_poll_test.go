@@ -134,8 +134,8 @@ func TestIMAPPollReadOnly(t *testing.T) {
 	if err != nil || large.ProviderID != "<large@example.test>" || large.Subject != "Oversized" || large.Body != "(message too large)" || large.Attachments != 1 {
 		t.Fatalf("oversized message: %+v, %v", large, err)
 	}
-	if _, err := session.fetch(1001, time.Now()); err == nil {
-		t.Fatal("accepted overlong headers")
+	if _, err := session.fetch(1001, time.Now()); !errors.Is(err, errIMAPMessageRejected) {
+		t.Fatalf("overlong headers: %v", err)
 	}
 	session.close()
 	<-done

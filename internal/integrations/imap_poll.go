@@ -23,8 +23,9 @@ const (
 )
 
 var (
-	errIMAPFetch     = errors.New("imap fetch failed")
-	errIMAPReadLimit = errors.New("imap session exceeded its read limit")
+	errIMAPFetch           = errors.New("imap fetch failed")
+	errIMAPMessageRejected = errors.New("imap message exceeds limits or cannot be normalized")
+	errIMAPReadLimit       = errors.New("imap session exceeded its read limit")
 )
 
 type imapMailbox struct {
@@ -138,21 +139,31 @@ func (s *imapPollSession) fetch(uid uint32, now time.Time) (inbound.Message, err
 	}
 	opts.BodySection = []*imap.FetchItemBodySection{section}
 	result, err := s.fetchFields(uid, opts, limit)
-	if err != nil || result.raw == nil {
+	if err != nil {
+		return inbound.Message{}, err
+	}
+	if result.raw == nil {
 		return inbound.Message{}, errIMAPFetch
 	}
 	if !oversized {
 		if int64(len(result.raw)) != sizeResult.size {
 			return inbound.Message{}, errIMAPFetch
 		}
-		return parseEmail(bytes.NewReader(result.raw), s.mailbox.UIDValidity, uid, now)
+		message, err := parseEmail(bytes.NewReader(result.raw), s.mailbox.UIDValidity, uid, now)
+		if err != nil {
+			return inbound.Message{}, errIMAPMessageRejected
+		}
+		return message, nil
 	}
-	if result.structure == nil || !bytes.HasSuffix(result.raw, []byte("\r\n\r\n")) {
+	if result.structure == nil {
 		return inbound.Message{}, errIMAPFetch
+	}
+	if !bytes.HasSuffix(result.raw, []byte("\r\n\r\n")) {
+		return inbound.Message{}, errIMAPMessageRejected
 	}
 	message, err := mail.ReadMessage(bytes.NewReader(result.raw))
 	if err != nil {
-		return inbound.Message{}, errIMAPFetch
+		return inbound.Message{}, errIMAPMessageRejected
 	}
 	attachments, err := imapAttachmentCount(result.structure)
 	if err != nil {
@@ -161,7 +172,10 @@ func (s *imapPollSession) fetch(uid uint32, now time.Time) (inbound.Message, err
 	out := emailEnvelope(message.Header, s.mailbox.UIDValidity, uid, now)
 	out.Body = "(message too large)"
 	out.Attachments = attachments
-	return out, out.Check()
+	if err := out.Check(); err != nil {
+		return inbound.Message{}, errIMAPMessageRejected
+	}
+	return out, nil
 }
 
 type imapFetchFields struct {
@@ -179,7 +193,7 @@ func (s *imapPollSession) fetchFields(uid uint32, opts *imap.FetchOptions, limit
 		return out, errIMAPFetch
 	}
 	var received uint32
-	var invalid bool
+	var invalid, tooLong bool
 	for item := msg.Next(); item != nil; item = msg.Next() {
 		switch v := item.(type) {
 		case imapclient.FetchItemDataUID:
@@ -195,7 +209,8 @@ func (s *imapPollSession) fetchFields(uid uint32, opts *imap.FetchOptions, limit
 			}
 			b, err := io.ReadAll(io.LimitReader(v.Literal, int64(limit)+1))
 			out.raw = b
-			invalid = invalid || err != nil || len(b) > limit
+			invalid = invalid || err != nil
+			tooLong = len(b) > limit
 		case imapclient.FetchItemDataBodyStructure:
 			invalid = invalid || out.structure != nil || !v.IsExtended
 			out.structure = v.BodyStructure
@@ -204,6 +219,9 @@ func (s *imapPollSession) fetchFields(uid uint32, opts *imap.FetchOptions, limit
 	extra := cmd.Next() != nil
 	if err := cmd.Close(); err != nil || received != uid || extra || invalid {
 		return imapFetchFields{}, errIMAPFetch
+	}
+	if tooLong {
+		return imapFetchFields{}, errIMAPMessageRejected
 	}
 	return out, nil
 }
@@ -231,7 +249,7 @@ func imapAttachmentCount(structure imap.BodyStructure) (int, error) {
 		return !attached
 	})
 	if tooComplex {
-		return 0, errIMAPFetch
+		return 0, errIMAPMessageRejected
 	}
 	return min(count, inbound.MaxAttachments), nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
@@ -107,8 +108,13 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 		next = found.UIDs[len(found.UIDs)-1] + 1
 	}
 	messages := make([]inbound.Message, 0, len(found.UIDs))
+	var rejected []uint32
 	for _, uid := range found.UIDs {
 		msg, err := box.fetch(uid, s.now())
+		if errors.Is(err, errIMAPMessageRejected) {
+			rejected = append(rejected, uid)
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -121,5 +127,11 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if next >= info.UIDNext {
 		cursor.RescanSince = ""
 	}
-	return commit(snapshot.Cursor, cursor, messages)
+	if err := commit(snapshot.Cursor, cursor, messages); err != nil {
+		return err
+	}
+	for _, uid := range rejected {
+		slog.WarnContext(ctx, "imap message rejected", "integration", integration, "uidvalidity", info.UIDValidity, "uid", uid)
+	}
+	return nil
 }
