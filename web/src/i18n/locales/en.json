@@ -1250,6 +1250,7 @@
     "routine_prompt_length": "A routine's prompt is 1 to 8000 characters.",
     "routine_notify_mode": "Choose when to be told: always, only on error, or only when the agent says so.",
     "routine_changed": "The routine changed since you opened it. Read the new version and try again.",
+    "routine_busy": "Wait a minute before running this routine again.",
     "routine_agent_unavailable": "The agent wasn't available when this routine was due, so it didn't run.",
     "routine_start_failed": "This routine couldn't be started.",
     "routine_run_failed": "The agent stopped before it finished this run.",
@@ -2204,7 +2205,7 @@
     "integrations": {
       "title": "Integrations",
       "accounts": "Connected accounts",
-      "intro": "Connect an account at a payment provider. The credentials are stored encrypted on the server and never shown again, and no app, agent or member can read them. You choose which spaces may use an account and the largest amount and the currencies one payment may have.",
+      "intro": "Connect an account for payments, files or messages. Credentials are encrypted on the server and never shown again. Choose which spaces may use each account.",
       "backupHint": "A backup holds the server's key next to the stored credentials, so it is as sensitive as they are. After restoring a backup on another machine, replace each credential at its provider and here.",
       "webhooksUnavailable": "Webhooks unavailable: set the server's public URL (-public-url). Reconciling payments without webhooks isn't built yet.",
       "add": "Connect an account",
@@ -2213,11 +2214,13 @@
       "providerLabel": "Provider",
       "provider": {
         "stripe": "Stripe",
-        "square": "Square"
+        "square": "Square",
+        "email_imap": "Email (IMAP)"
       },
       "kind": {
         "payments": "Payments",
-        "files": "Files"
+        "files": "Files",
+        "messages": "Messages"
       },
       "mode": {
         "test": "Test mode",
@@ -2226,7 +2229,8 @@
       "secret": {
         "api_key": "Secret key",
         "webhook_secret": "Webhook signing secret",
-        "client_secret": "Client secret"
+        "client_secret": "Client secret",
+        "password": "App password"
       },
       "secretOf": {
         "square": {
@@ -2237,11 +2241,16 @@
       "setting": {
         "environment": "Environment",
         "location_id": "Location ID",
-        "client_id": "Client ID"
+        "client_id": "Client ID",
+        "host": "Mail server",
+        "port": "Port",
+        "username": "Username",
+        "folder": "Folder"
       },
       "settingOption": {
         "sandbox": "Sandbox",
-        "production": "Production"
+        "production": "Production",
+        "993": "993"
       },
       "secretSet": "{name} set",
       "secretNotSet": "{name} not set",
@@ -2278,7 +2287,14 @@
       "keepSpace": "Keep {name} after the approval ends",
       "otherSpaces_one": "And {count} private space of another member, which you can't see.",
       "otherSpaces_other": "And {count} private spaces of other members, which you can't see.",
-      "removeQuestion": "Remove {name}? Its credentials are deleted with it."
+      "removeQuestion": "Remove {name}? Its credentials are deleted with it.",
+      "modeConnected": "Connected",
+      "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
+      "emailImap": {
+        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet.",
+        "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
+        "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
+      }
     },
     "cliAccounts": {
       "title": "Your CLI accounts",

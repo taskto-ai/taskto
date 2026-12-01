@@ -44,6 +44,30 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("PATCH "+base+"/{routine}", member(s.handleUpdate))
 	mux.Handle("DELETE "+base+"/{routine}", member(s.handleDelete))
 	mux.Handle("GET "+base+"/{routine}/runs", member(s.handleRuns))
+	mux.Handle("POST "+base+"/{routine}/run", member(s.handleRunNow))
+}
+
+func (s *Service) handleRunNow(w http.ResponseWriter, r *http.Request) {
+	user, workspace := caller(r)
+	id, ok := routineID(r)
+	if !ok {
+		fail(w, r, ErrNotFound)
+		return
+	}
+	if err := s.Owns(r.Context(), workspace, user, id); err != nil {
+		fail(w, r, err)
+		return
+	}
+	var body struct{}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	run, err := s.RunNow(r.Context(), workspace, user, id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, run)
 }
 
 func caller(r *http.Request) (user, workspace int64) {

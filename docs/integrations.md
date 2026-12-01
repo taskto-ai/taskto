@@ -1690,7 +1690,12 @@ allowlists and the `any` policy can permit those destinations. Those operator se
 apply across workspaces, including to mailbox hosts that workspace admins choose.
 The admin check connects over verified TLS, logs in and examines the folder read-only;
 it does not change the mailbox. Microsoft 365 requires OAuth and cannot use an app
-password with this provider. Scheduled polling and delivery are not yet available.
+password with this provider.
+
+The server polls enabled mailboxes with an approved app target every two minutes. The
+first poll starts at the mailbox’s current end, so it does not import old mail. Failed
+polls retry after two minutes, doubling up to one hour; a successful poll resets the
+delay. The schedule is held in memory and starts again when the server restarts.
 
 The polling client examines the mailbox read-only, searches within bounded UID windows,
 and uses `BODY.PEEK` for message content. For messages above 1 MiB, it reads bounded headers

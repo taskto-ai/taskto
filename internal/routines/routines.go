@@ -41,6 +41,7 @@ var (
 	ErrPrompt       = apierr.New(http.StatusBadRequest, apierr.CodeRoutinePromptLength, "the prompt is 1 to 8000 characters", apierr.Params{"max": MaxPrompt})
 	ErrNotify       = apierr.New(http.StatusBadRequest, apierr.CodeRoutineNotifyMode, "notify is always, on_error or agent")
 	ErrChanged      = apierr.New(http.StatusConflict, apierr.CodeRoutineChanged, "the routine changed since you saw it")
+	ErrBusy         = apierr.New(http.StatusTooManyRequests, apierr.CodeRoutineBusy, "a routine can be run manually once a minute")
 	errNoFields     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change")
 )
 
