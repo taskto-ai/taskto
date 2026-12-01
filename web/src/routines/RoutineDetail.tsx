@@ -111,10 +111,14 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         </Button>
       </div>
       {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
-      {error && <Notice tone="danger">{error}</Notice>
+      {error && <Notice tone="danger">{error}</Notice>}
       <Heading level={3} size="section">
         {t('routines.runs.title')}
-      </Heading>runs.error && <Retry message={runs.error} onRetry={runs.reload} />!runs.data && !runs.error && <Skeleton width="60%" />runs.data?.runs.length === 0 && <p>{t('routines.runs.empty')}</p>runs.data && runs.data.runs.length > 0 && (
+      </Heading>
+      {runs.error && <Retry message={runs.error} onRetry={runs.reload} />}
+      {!runs.data && !runs.error && <Skeleton width="60%" />}
+      {runs.data?.runs.length === 0 && <p>{t('routines.runs.empty')}</p>}
+      {runs.data && runs.data.runs.length > 0 && (
         <Rows label={t('routines.runs.title')}>
           {runs.data.runs.map((run) => (
             <Row
@@ -134,10 +138,12 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             />
           ))}
         </Rows>
-      )routine.error && <Retry message={routine.error} onRetry={routine.reload} />
+      )}
+      {routine.error && <Retry message={routine.error} onRetry={routine.reload} />}
       <Heading level={3} size="section">
         {t('routines.settings')}
-      </Heading>saved && <Notice tone="success">{t('routines.saved')}</Notice>
+      </Heading>
+      {saved && <Notice tone="success">{t('routines.saved')}</Notice>}
       <RoutineForm
         workspace={workspace}
         onDirtyChange={setDirty}
