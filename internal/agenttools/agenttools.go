@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
@@ -53,6 +54,7 @@ type Options struct {
 	Skills       *skills.Store
 	Routines     *routines.Service
 	Browser      BrowserTools
+	Gate         *conversations.Gate
 }
 
 type BrowserTools interface {
@@ -222,6 +224,16 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "tools are called with POST")
 		return
 	}
+	if id, _, ok := parseCapability(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); ok {
+		holdCtx, stop := context.WithTimeout(r.Context(), holdWait)
+		release, err := s.o.Gate.Use(holdCtx, id)
+		stop()
+		if err != nil {
+			writeRefusal(w, &Refusal{Status: http.StatusServiceUnavailable, Message: "the conversation is changing who can use it: try again shortly"})
+			return
+		}
+		defer release()
+	}
 	p, err := s.Authorize(r)
 	var refusal *Refusal
 	if errors.As(err, &refusal) {
@@ -254,6 +266,9 @@ func (s *Service) Authorize(r *http.Request) (conversations.Principal, error) {
 		return conversations.Principal{}, &Refusal{Status: http.StatusUnauthorized, Message: noCapability}
 	}
 	p, err := conversations.PrincipalOf(r.Context(), s.o.DB, id)
+	if errors.Is(err, conversations.ErrShared) {
+		return conversations.Principal{}, &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationSharedTools, Message: err.Error()}
+	}
 	if errors.Is(err, conversations.ErrInactive) {
 		return conversations.Principal{}, &Refusal{Status: http.StatusForbidden, Message: err.Error()}
 	}
@@ -266,7 +281,10 @@ func (s *Service) Authorize(r *http.Request) (conversations.Principal, error) {
 	return p, nil
 }
 
-const MaxArgs = maxBody
+const (
+	MaxArgs  = maxBody
+	holdWait = 20 * time.Second
+)
 
 func (s *Service) Call(ctx context.Context, c Caller, name string, args json.RawMessage) (json.RawMessage, error) {
 	t := s.tools[name]

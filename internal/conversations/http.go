@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
@@ -106,6 +108,29 @@ func (s *Service) writable(w http.ResponseWriter, r *http.Request) (Conversation
 		return Conversation{}, false
 	}
 	return c, ok
+}
+
+func (s *Service) postableInPath(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
+	c, ok := s.conversationInPath(w, r)
+	if ok && c.Role != RoleOwner && c.Role != RoleParticipant {
+		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "this conversation is shared with you to read: only its owner and the people it lets post can write in it")
+		return Conversation{}, false
+	}
+	return c, ok
+}
+
+func (s *Service) postable(w http.ResponseWriter, r *http.Request) (Conversation, bool) {
+	c, ok := s.postableInPath(w, r)
+	if ok && c.ArchivedAt != nil {
+		writeError(w, http.StatusConflict, apierr.CodeConversationArchived, "the conversation is archived: unarchive it first")
+		return Conversation{}, false
+	}
+	return c, ok
+}
+
+func (s *Service) stillPostable(w http.ResponseWriter, r *http.Request) bool {
+	_, ok := s.postable(w, r)
+	return ok
 }
 
 func (s *Service) stillReadable(w http.ResponseWriter, r *http.Request, c Conversation) bool {
@@ -331,7 +356,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 var whenBusy = map[string]string{"": "", "follow_up": "followUp", "steer": "steer"}
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.writable(w, r)
+	c, ok := s.postable(w, r)
 	if !ok {
 		return
 	}
@@ -361,6 +386,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
 	}
+	user, workspace := caller(r)
+	if _, ok := agentMention(req.Content); ok && c.Role == RoleParticipant {
+		writeError(w, http.StatusForbidden, apierr.CodeConversationReadOnly, "only the conversation's owner can switch its model")
+		return
+	}
 	var switchTo *agentrt.ModelRef
 	var reply SendReply
 	if mention, ok := agentMention(req.Content); ok {
@@ -375,16 +405,44 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.stillWritable(w, r) {
+	if c.Role == RoleOwner {
+		if err := s.settleTools(r.Context(), rt, c); err != nil {
+			conversationError(w, r, c, err)
+			return
+		}
+	}
+	releaseSharing, ok := s.useSharing(w, r, c.ID)
+	if !ok {
 		return
 	}
-	user, workspace := caller(r)
+	defer releaseSharing()
+	if c, ok = s.postable(w, r); !ok {
+		return
+	}
+	var reservation ratelimit.Reservation
+	maybeSent := false
+	if c.Role == RoleParticipant {
+		var ok bool
+		var wait time.Duration
+		if reservation, ok, wait = s.postLimiter.Reserve(fmt.Sprintf("%d:%d:%d", c.ID, c.agentID, user)); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+			writeError(w, http.StatusTooManyRequests, apierr.CodeConversationRateLimited, "too many messages in this conversation: try again later")
+			return
+		}
+		defer func() {
+			if !maybeSent {
+				reservation.Give()
+			}
+		}()
+	}
+	others, err := s.hasOtherPeople(r.Context(), c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
-		return
-	}
-	if !s.stillWritable(w, r) {
 		return
 	}
 	reply.Skipped = skipped
@@ -394,6 +452,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer done()
+		if s.refuseSharedCLI(w, r, c.ID, switchTo.Provider) {
+			return
+		}
 	}
 	admitBy := time.Now().Add(s.admitLimit)
 	ctx, cancel := context.WithDeadline(r.Context(), admitBy)
@@ -401,6 +462,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	state, err := rt.Model(ctx, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
+		return
+	}
+	if !s.stillPostable(w, r) {
 		return
 	}
 	before, model, revision := state.ModelRef, state.ModelRef, state.Revision
@@ -432,10 +496,14 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.capability != nil && s.skillIndex != nil {
-		in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+		if !others {
+			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user)
+		}
 	}
+	maybeSent = true
 	sub, err := rt.Submit(ctx, c.agentID, in)
 	if err != nil {
+		maybeSent = !definitelyRefused(err)
 		s.settleAdmission(err, admitBy)
 		if switchTo != nil {
 			backCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), s.putBackLimit)
@@ -450,7 +518,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if err := s.touch(context.WithoutCancel(r.Context()), c.ID, c.agentID); err != nil {
 		slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
 	}
-	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: user}, model.Provider, sub)
+	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)
 	reply.SubmissionID = sub
 	writeJSON(w, http.StatusAccepted, reply)
 }
@@ -541,6 +609,10 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := s.settleTools(r.Context(), rt, c); err != nil {
+		conversationError(w, r, c, err)
+		return
+	}
 	if err := s.ensureUsageMark(r.Context(), rt, c.ID, c.agentID); err != nil {
 		conversationError(w, r, c, err)
 		return
@@ -559,6 +631,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	if s.refuseSharedCLI(w, r, c.ID, model.Provider) {
+		return
+	}
 	admitBy := time.Now().Add(s.admitLimit)
 	lockCtx, stopLocking := context.WithDeadline(r.Context(), admitBy)
 	defer stopLocking()
@@ -626,12 +701,20 @@ func (s *Service) handleMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.ownedInPath(w, r)
+	c, ok := s.postableInPath(w, r)
 	if !ok {
 		return
 	}
 	rt, ok := s.runtime(w, r)
 	if !ok {
+		return
+	}
+	releaseSharing, ok := s.useSharing(w, r, c.ID)
+	if !ok {
+		return
+	}
+	defer releaseSharing()
+	if c, ok = s.postableInPath(w, r); !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), abortTimeout)
@@ -727,6 +810,10 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := s.settleTools(r.Context(), rt, c); err != nil {
+		conversationError(w, r, c, err)
+		return
+	}
 	waitCtx, stopWaiting := context.WithTimeout(r.Context(), s.modelWait)
 	done, err := s.holdModel(waitCtx, c.ID)
 	stopWaiting()
@@ -738,6 +825,9 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	if !s.stillWritable(w, r) {
+		return
+	}
+	if s.refuseSharedCLI(w, r, c.ID, model.Provider) {
 		return
 	}
 	current, err := rt.Model(r.Context(), c.agentID)

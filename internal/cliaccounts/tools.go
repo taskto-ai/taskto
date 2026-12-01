@@ -84,7 +84,7 @@ var (
 	errToolsToken = &agenttools.Refusal{Status: http.StatusUnauthorized,
 		Message: "this token isn't valid: taskto's tools work only during the turn they were given to"}
 	errToolsConversation = &agenttools.Refusal{Status: http.StatusForbidden,
-		Message: "this conversation can't use taskto's tools: it is archived, or its owner left the workspace or was disabled"}
+		Message: "this conversation can't use taskto's tools: it is archived, others can post in it, or its owner left the workspace or was disabled"}
 )
 
 func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {

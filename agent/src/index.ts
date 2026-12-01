@@ -477,6 +477,24 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       res.writeHead(204).end()
       return
     }
+    if (req.method === 'GET' && action === 'busy') {
+      const conv = await conversation(id)
+      const busy = await conv.commit(
+        async (tx) =>
+          (await tx.doc(LiveDoc, conv.id)).run !== undefined || (await tx.doc(InboxDoc, conv.id)).items.length > 0,
+        context,
+      )
+      return send(res, 200, { busy })
+    }
+    if (req.method === 'POST' && action === 'clear-skills') {
+      const conv = await conversation(id)
+      await conv.commit(async (tx) => {
+        const doc = await tx.doc(Skills, conv.id)
+        if (doc.index !== '') doc.index = ''
+      }, context)
+      res.writeHead(204).end()
+      return
+    }
     if (req.method === 'GET' && action === 'entries') return send(res, 200, await entries(id, url.searchParams))
     if (req.method === 'GET' && action === 'watch') return watch(id, req, res)
     if (req.method === 'GET' && action === 'model') {

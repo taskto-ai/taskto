@@ -27,7 +27,18 @@ func New(maxAttempts int, per time.Duration, now func() time.Time) *Limiter {
 	return &Limiter{max: maxAttempts, window: per, now: now, hits: map[string]*window{}}
 }
 
+type Reservation struct {
+	l   *Limiter
+	key string
+	w   *window
+}
+
 func (l *Limiter) Take(key string) (bool, time.Duration) {
+	_, ok, wait := l.Reserve(key)
+	return ok, wait
+}
+
+func (l *Limiter) Reserve(key string) (Reservation, bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -41,10 +52,21 @@ func (l *Limiter) Take(key string) (bool, time.Duration) {
 		l.hits[key] = w
 	}
 	if w.count >= l.max {
-		return false, w.ends.Sub(now)
+		return Reservation{}, false, w.ends.Sub(now)
 	}
 	w.count++
-	return true, 0
+	return Reservation{l: l, key: key, w: w}, true, 0
+}
+
+func (r Reservation) Give() {
+	if r.l == nil {
+		return
+	}
+	r.l.mu.Lock()
+	defer r.l.mu.Unlock()
+	if r.l.hits[r.key] == r.w && r.w.count > 0 {
+		r.w.count--
+	}
 }
 
 func (l *Limiter) Give(key string) {
