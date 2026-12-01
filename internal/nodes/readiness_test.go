@@ -49,7 +49,7 @@ func TestAwaitNodeReadyDeadline(t *testing.T) {
 	if _, err := writer.WriteString(readinessMarker); err != nil {
 		t.Fatal(err)
 	}
-	if err := awaitNodeReady(reader, time.Now()); !errors.Is(err, ErrNodeNotReady) {
+	if err := awaitNodeReady(reader, time.Now().Add(50*time.Millisecond)); !errors.Is(err, ErrNodeNotReady) {
 		t.Fatalf("expected refusal: %v", err)
 	}
 	if _, err := reader.Read(make([]byte, 1)); !errors.Is(err, os.ErrClosed) {
