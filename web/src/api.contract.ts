@@ -23,6 +23,8 @@ export type Contract = [
   Is<Check<Gen.PendingDeletion, Api.PendingDeletion, 'user'>>,
   Is<Check<Gen.Space, Api.Space>>,
   Is<Check<Gen.Doc, Api.Doc>>,
+  Is<Check<Gen.WhiteboardSnapshot, Api.WhiteboardSnapshot>>,
+  Is<Check<Gen.WhiteboardOpsReply, Api.WhiteboardOpsReply>>,
   Is<Check<Gen.Board, Api.Board>>,
   Is<Check<Gen.Card, Api.Card, 'assignee.id'>>,
   Is<Check<Gen.Comment, Api.Comment>>,

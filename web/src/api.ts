@@ -264,6 +264,41 @@ export type Doc = {
   content_base64?: string
 }
 
+export type WhiteboardShape = {
+  id: string
+  type: string
+  x: number
+  y: number
+  w: number
+  h: number
+  rotation: number
+  text?: string
+  color: string
+  points?: number[][]
+}
+export type WhiteboardSnapshot = {
+  version: number
+  shapes: WhiteboardShape[]
+  seq: number
+  discarded: number
+}
+export type WhiteboardOpsReply = { seq: number }
+export type WhiteboardOp = {
+  op: 'add' | 'update' | 'delete' | 'order'
+  shape?: WhiteboardShape
+  id?: string
+  set?: Record<string, unknown>
+  to?: string
+}
+
+export async function whiteboardSnapshot(url: string, init: RequestInit = {}): Promise<WhiteboardSnapshot> {
+  return api<WhiteboardSnapshot>(url, init)
+}
+
+export async function whiteboardOps(url: string, ops: WhiteboardOp[]): Promise<WhiteboardOpsReply> {
+  return api<WhiteboardOpsReply>(url, { method: 'POST', body: { ops } })
+}
+
 export type Board = {
   id: number
   space_id: number
