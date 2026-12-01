@@ -178,11 +178,23 @@ it('stops the drag when the pointer is cancelled', async () => {
   expect(world()).toBe('translate(0 0) scale(1)')
 })
 
-it('lets the person put away the notices that the board is gone or not a board', async () => {
+it('lets the person put away the notice that the board is gone', async () => {
   const { board, send, land } = mount(() => ({ status: 404, body: { error: 'not found', code: 'doc_not_found' } }))
   send(board, 'ready')
   await land()
   expect(screen.getByText(/no longer exists/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   expect(screen.queryByText(/no longer exists/)).toBeNull()
+})
+
+it('lets the person put away the notice that the file is not a board', async () => {
+  const { board, send, land } = mount(() => ({
+    status: 400,
+    body: { error: 'not a whiteboard', code: 'doc_not_whiteboard' },
+  }))
+  send(board, 'ready')
+  await land()
+  expect(screen.getByText(/not a whiteboard the canvas can draw/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  expect(screen.queryByText(/not a whiteboard the canvas can draw/)).toBeNull()
 })
