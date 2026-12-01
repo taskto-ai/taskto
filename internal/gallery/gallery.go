@@ -23,6 +23,7 @@ import (
 
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/skills"
 )
 
 const (
@@ -34,7 +35,8 @@ const (
 	CodeAppInvalid       = "gallery_app_invalid"
 	CodeRefreshRunning   = "gallery_refresh_running"
 	CodeListingChanging  = "gallery_listing_changing"
-	CatalogFormat        = 1
+	CatalogFormat        = 2
+	MaxSkills            = 200
 	MaxCatalogBytes      = 1 << 20
 	MaxSignatureBytes    = 1 << 10
 	MaxAppBytes          = 1 << 20
@@ -134,11 +136,12 @@ type App struct {
 }
 
 type catalog struct {
-	Format      int     `json:"format"`
-	Sequence    int64   `json:"sequence"`
-	PublishedAt string  `json:"published_at"`
-	ExpiresAt   string  `json:"expires_at"`
-	Apps        []entry `json:"apps"`
+	Format      int          `json:"format"`
+	Sequence    int64        `json:"sequence"`
+	PublishedAt string       `json:"published_at"`
+	ExpiresAt   string       `json:"expires_at"`
+	Apps        []entry      `json:"apps"`
+	Skills      []skillEntry `json:"skills,omitempty"`
 }
 
 type entry struct {
@@ -152,6 +155,31 @@ type entry struct {
 	Path               string   `json:"path"`
 	SHA256             string   `json:"sha256"`
 	Size               int64    `json:"size"`
+}
+
+type skillEntry struct {
+	ID          string   `json:"id"`
+	Version     int      `json:"version"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Categories  []string `json:"categories"`
+	Path        string   `json:"path"`
+	SHA256      string   `json:"sha256"`
+	Size        int64    `json:"size"`
+}
+
+type GallerySkill struct {
+	ID          string   `json:"id"`
+	Version     int      `json:"version"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Categories  []string `json:"categories" apitypes:"nonnull"`
+	Body        string   `json:"-"`
+	SHA256      string   `json:"-"`
+}
+
+type SkillGalleryList struct {
+	Skills []GallerySkill `json:"skills" apitypes:"nonnull"`
 }
 
 func NewClient(policy egress.Policy) *http.Client {
@@ -260,10 +288,14 @@ func (s *Service) refresh(ctx context.Context, inTx Hook) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
+	skillList, err := s.fetchSkills(ctx, cat)
+	if err != nil {
+		return State{}, err
+	}
 	if s.beforeStore != nil {
 		s.beforeStore()
 	}
-	return s.store(ctx, cat, hash, keyID, list, inTx)
+	return s.store(ctx, cat, hash, keyID, list, skillList, inTx)
 }
 
 func (s *Service) recordFailure(ctx context.Context, err error) {
@@ -389,7 +421,7 @@ func (s *Service) parse(raw []byte) (parsed, error) {
 	invalid := func(format string, args ...any) (parsed, error) {
 		return parsed{}, fail(CodeCatalogInvalid, nil, format, args...)
 	}
-	if c.Format != CatalogFormat {
+	if c.Format != 1 && c.Format != CatalogFormat {
 		return invalid("format %d is not supported", c.Format)
 	}
 	if c.Sequence < 1 || c.Sequence > maxSequence {
@@ -411,6 +443,25 @@ func (s *Service) parse(raw []byte) (parsed, error) {
 	}
 	if len(c.Apps) > MaxApps {
 		return invalid("more than %d apps", MaxApps)
+	}
+	if c.Format == 1 && c.Skills != nil {
+		return invalid("skills require format 2")
+	}
+	if c.Format == 2 && c.Skills == nil {
+		return invalid("skills is required")
+	}
+	if len(c.Skills) > MaxSkills {
+		return invalid("too many skills")
+	}
+	skillSeen := map[string]bool{}
+	for _, e := range c.Skills {
+		if err := e.check(); err != nil {
+			return parsed{}, fail(CodeCatalogInvalid, err, "a skill of the catalog is not valid")
+		}
+		if skillSeen[e.ID] {
+			return invalid("the skill %q is listed twice", e.ID)
+		}
+		skillSeen[e.ID] = true
 	}
 	seen := map[string]bool{}
 	for _, e := range c.Apps {
@@ -452,6 +503,40 @@ func (e entry) check() error {
 		}
 	}
 	return nil
+}
+
+func (e skillEntry) check() error {
+	if len(e.ID) < 2 || !idPattern.MatchString(e.ID) || e.Version < 1 || e.Path != fmt.Sprintf("skills/%s-%d.md", e.ID, e.Version) || !hashPattern.MatchString(e.SHA256) || e.Size < 1 || e.Size > skills.MaxBody || e.Categories == nil || len(e.Categories) > MaxCategories {
+		return errors.New("invalid skill metadata")
+	}
+	for _, c := range e.Categories {
+		if !categoryPattern.MatchString(c) {
+			return errors.New("invalid category")
+		}
+	}
+	return skills.ValidateInput(skills.Input{Name: e.ID, Title: e.Title, Description: e.Description, Body: "placeholder"})
+}
+
+func (s *Service) fetchSkills(ctx context.Context, c parsed) ([]GallerySkill, error) {
+	out := []GallerySkill{}
+	for _, e := range c.Skills {
+		raw, err := s.get(ctx, e.Path, skills.MaxBody)
+		if err != nil {
+			if errors.Is(err, errTooLarge) {
+				return nil, fail(CodeAppInvalid, err, "skill too large")
+			}
+			return nil, fail(CodeUnreachable, err, "skill could not be read")
+		}
+		sum := sha256.Sum256(raw)
+		if int64(len(raw)) != e.Size || hex.EncodeToString(sum[:]) != e.SHA256 || strings.HasPrefix(string(raw), "---\n") || strings.HasPrefix(string(raw), "---\r\n") {
+			return nil, fail(CodeAppInvalid, nil, "skill does not match catalog")
+		}
+		if err := skills.ValidateInput(skills.Input{Name: e.ID, Title: e.Title, Description: e.Description, Body: string(raw)}); err != nil {
+			return nil, fail(CodeAppInvalid, err, "invalid skill")
+		}
+		out = append(out, GallerySkill{ID: e.ID, Version: e.Version, Title: e.Title, Description: e.Description, Categories: e.Categories, Body: string(raw), SHA256: e.SHA256})
+	}
+	return out, nil
 }
 
 func (s *Service) fetchApps(ctx context.Context, c parsed) ([]App, error) {
@@ -545,7 +630,7 @@ func (s *Service) finish(ctx context.Context, tx *sql.Tx, st State, inTx Hook) e
 	return nil
 }
 
-func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list []App, inTx Hook) (State, error) {
+func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list []App, skillList []GallerySkill, inTx Hook) (State, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return State{}, err
@@ -567,6 +652,18 @@ func (s *Service) store(ctx context.Context, c parsed, hash, keyID string, list 
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_apps (id, version, name, description, recommended_space, categories, template, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			a.ID, a.Version, a.Name, a.Description, a.RecommendedSpace, string(categories), string(a.Template), a.SHA256); err != nil {
+			return State{}, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_skills`); err != nil {
+		return State{}, err
+	}
+	for _, skill := range skillList {
+		categories, err := json.Marshal(skill.Categories)
+		if err != nil {
+			return State{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO gallery_skills (id, version, title, description, categories, body, sha256) VALUES (?, ?, ?, ?, ?, ?, ?)`, skill.ID, skill.Version, skill.Title, skill.Description, string(categories), skill.Body, skill.SHA256); err != nil {
 			return State{}, err
 		}
 	}
@@ -627,6 +724,27 @@ func (s *Service) Apps(ctx context.Context) ([]App, error) {
 			return nil, err
 		}
 		a.Template = []byte(template)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) Skills(ctx context.Context) ([]GallerySkill, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, version, title, description, categories, body, sha256 FROM gallery_skills ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []GallerySkill{}
+	for rows.Next() {
+		var a GallerySkill
+		var categories string
+		if err := rows.Scan(&a.ID, &a.Version, &a.Title, &a.Description, &categories, &a.Body, &a.SHA256); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(categories), &a.Categories); err != nil {
+			return nil, err
+		}
 		out = append(out, a)
 	}
 	return out, rows.Err()

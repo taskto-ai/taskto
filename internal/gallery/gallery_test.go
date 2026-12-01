@@ -203,7 +203,7 @@ func changedTemplate(t *testing.T, id string, change func(doc map[string]any)) [
 
 func (f *fixture) build(sequence int64, ids ...string) catalog {
 	f.t.Helper()
-	c := catalog{Format: CatalogFormat, Sequence: sequence, PublishedAt: f.now.Add(-time.Hour).Format(timeLayout), ExpiresAt: f.now.Add(48 * time.Hour).Format(timeLayout), Apps: []entry{}}
+	c := catalog{Format: 1, Sequence: sequence, PublishedAt: f.now.Add(-time.Hour).Format(timeLayout), ExpiresAt: f.now.Add(48 * time.Hour).Format(timeLayout), Apps: []entry{}}
 	for _, id := range ids {
 		raw := templateBytes(f.t, id, 1)
 		sum := sha256.Sum256(raw)
@@ -451,7 +451,7 @@ func (f *fixture) pin(c *catalog, index int, raw []byte) {
 
 func TestACatalogThatIsNotWellFormedIsRefused(t *testing.T) {
 	cases := map[string]func(c *catalog){
-		"another format":                 func(c *catalog) { c.Format = 2 },
+		"another format":                 func(c *catalog) { c.Format = 3 },
 		"no sequence":                    func(c *catalog) { c.Sequence = 0 },
 		"a path elsewhere":               func(c *catalog) { c.Apps[0].Path = "../crm-1.json" },
 		"a path of another":              func(c *catalog) { c.Apps[0].Path = "apps/stock-1.json" },
@@ -829,4 +829,27 @@ func TestANewServiceRefusesWhatTheConfigurationRefuses(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+func TestSkillFileIsVerifiedBeforeTheCatalogIsReplaced(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, "first")
+	f.mustRefresh()
+	c := f.build(2, "second")
+	c.Format = 2
+	raw := []byte("Write a clear sales email.\n")
+	sum := sha256.Sum256(raw)
+	e := skillEntry{ID: "sales-email", Version: 1, Title: "Sales email", Description: "Write sales emails", Categories: []string{"sales"}, Path: "skills/sales-email-1.md", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(raw))}
+	c.Skills = []skillEntry{e}
+	f.set(e.Path, []byte("tampered"))
+	f.sign(c)
+	f.wantRefused(CodeAppInvalid)
+	f.wantStored(1, "first")
+	f.set(e.Path, raw)
+	f.mustRefresh()
+	got, err := f.svc.Skills(context.Background())
+	if err != nil || len(got) != 1 || got[0].Body != string(raw) {
+		t.Fatalf("skills = %#v, %v", got, err)
+	}
+	f.wantStored(2, "second")
 }

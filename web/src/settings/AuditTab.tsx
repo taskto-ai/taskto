@@ -165,6 +165,7 @@ export const AUDIT_DETAILS = [
   'reason',
   'removed',
   'role',
+  'origin_gallery',
   'scope',
   'space_allowed',
   'space_id',
