@@ -932,16 +932,28 @@ func TestMultipartRejectsOversizeRepliesBeforeSynthesis(t *testing.T) {
 }
 
 func TestPermissionSpeechChecksOwnerAndPendingQuestionAgain(t *testing.T) {
-	e := newEnv(t, egress.Policy{})
+	local := &fakeLocal{}
+	e := newEnv(t, egress.Policy{}, func(c *Config) { c.Local = local })
 	owner, ws := e.setup()
 	reader := e.join(owner, ws, "reader")
 	e.replies.permissionOwner = owner.id
 	e.replies.permissionText = "Bash touch x"
 	e.replies.permissionIdentity = "first"
-	e.useAPI(owner, ws)
-	request := map[string]any{"conversation": 1, "permission": "q1"}
+	request := map[string]any{"conversation": 1, "permission": "q1", "language": "pt-BR", "offset": 0}
 	expect(t, reader.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
 	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusOK)
+	if len(local.texts) != 1 || local.texts[0] != e.replies.permissionText {
+		t.Fatalf("local input = %q", local.texts)
+	}
+	e.useAPI(owner, ws)
+	rec := owner.do(http.MethodPost, route(ws, "synthesis"), request)
+	expect(t, rec, http.StatusOK)
+	if input := e.api.bodies[0]["input"]; input != "O agente precisa de sua permissão. Consulte os detalhes e responda na conversa." {
+		t.Fatalf("hosted input = %q", input)
+	}
+	if rec.Header().Get("X-Speech-Next") != "0" || rec.Header().Get("X-Speech-Digest") == "" {
+		t.Fatal("expected a single permission notice with a digest")
+	}
 	e.svc.beforeCall = func() { e.replies.permissionIdentity = "" }
 	expect(t, owner.do(http.MethodPost, route(ws, "synthesis"), request), http.StatusNotFound)
 	if e.api.calls() != 1 {

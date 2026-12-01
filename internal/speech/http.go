@@ -251,7 +251,7 @@ type synthesisRequest struct {
 	Digest       string `json:"digest"`
 }
 
-func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.Request, workspace, user int64, req synthesisRequest, language string) (string, string, bool) {
+func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.Request, workspace, user int64, req synthesisRequest, language, engine string) (string, string, bool) {
 	var text, identity string
 	var err error
 	if req.Permission != "" {
@@ -272,9 +272,12 @@ func (s *Service) replyText(ctx context.Context, w http.ResponseWriter, r *http.
 	case errors.Is(err, conversations.ErrNoTranscript), errors.Is(err, conversations.ErrGone):
 		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "the agent runtime isn't answering")
 		return "", "", false
-	case !errors.Is(err, conversations.ErrNoReply):
+	case req.Permission != "" || !errors.Is(err, conversations.ErrNoReply):
 		serverError(w, r, err)
 		return "", "", false
+	}
+	if req.Permission != "" && engine == EngineAPI {
+		return permissionNotice(language), identity, true
 	}
 	maxRunes := MaxRunes
 	if req.Offset != nil {
@@ -328,7 +331,12 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 	if language == "" && s.language != nil {
 		language = s.language(r, "")
 	}
-	text, identity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language)
+	st, err := s.load(r.Context(), m.WorkspaceID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	text, identity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
 	if !ok {
 		return
 	}
@@ -361,11 +369,6 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		}
 		text = string(runes[*req.Offset:end])
 	}
-	st, err := s.load(r.Context(), m.WorkspaceID)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
 	engineName, engine, err := s.engine(m.WorkspaceID, st)
 	if un, ok := unavailable(err); ok {
 		apierr.Write(w, http.StatusServiceUnavailable, un.Code, un.Reason)
@@ -379,7 +382,7 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		s.beforeCall()
 	}
 	if req.Permission != "" {
-		current, currentIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language)
+		current, currentIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
 		if !ok {
 			return
 		}
@@ -417,7 +420,7 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadGateway, apierr.CodeSpeechFailed, "the text-to-speech engine failed; the server log has the details")
 		return
 	}
-	again, againIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language)
+	again, againIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
 	if !ok {
 		return
 	}

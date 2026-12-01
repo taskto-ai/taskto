@@ -5963,8 +5963,9 @@ Any member who can read the conversation. The body names a reply and never carri
 
 A conversation owner may instead name a still-pending CLI permission question with
 `{"conversation": 12, "permission": "question-id", "language": "pt-BR"}`. The server
-reads the question's tool and input; the request cannot supply text. The question and
-owner access are checked again before and after synthesis. An answered, replaced, or
+reads the pending question itself. Local synthesis uses the question's tool and input.
+Hosted synthesis uses a fixed notice directing the owner to the conversation. The question
+and owner access are checked again before and after synthesis. An answered, replaced, or
 foreign question is refused. A permission locator cannot be combined with an entry or
 index. The same size and multipart limits apply.
 
