@@ -148,6 +148,7 @@
       "unknownUser": "Usuário excluído",
       "system": {
         "agent": "Agente",
+        "publication": "Enviado pelo link {name}",
         "generic": "uma integração",
         "named": "{name} (integração)",
         "providerNamed": "{provider} · {name}",

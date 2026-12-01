@@ -55,11 +55,12 @@ type Records struct {
 const (
 	recordColumns = `
 	SELECT r.id, r.revision, r.data, r.created_by,
-		r.created_at, coalesce(cu.name, ''), r.created_by_agent, r.created_via, coalesce(r.created_action, ''), r.created_system,
+		r.created_at, coalesce(cu.name, ''), r.created_by_agent, r.created_via, coalesce(r.created_action, ''), r.created_system, r.created_publication, coalesce(cp.title, ''),
 		r.updated_at, r.updated_by, coalesce(uu.name, ''), r.updated_by_agent, r.updated_via, coalesce(r.updated_action, ''), r.updated_system, r.updated_agent_effect,
 		r.deleted_at, r.deleted_by, coalesce(du.name, ''), r.deleted_by_agent, r.deleted_via, coalesce(r.deleted_action, '')`
 	recordFrom = `
 	FROM app_rows r
+	LEFT JOIN publications cp ON cp.id = r.created_publication
 	LEFT JOIN users cu ON cu.id = r.created_by
 	LEFT JOIN users uu ON uu.id = r.updated_by
 	LEFT JOIN users du ON du.id = r.deleted_by`
@@ -68,12 +69,12 @@ const (
 
 func scanRecord(row scanner, def Definition) (Record, sql.NullInt64, error) {
 	var rec Record
-	var creator, updater, deleter, updatedAgentEffect sql.NullInt64
-	var data, createdName, updatedName, deletedName string
+	var creator, updater, deleter, updatedAgentEffect, createdPublication sql.NullInt64
+	var data, createdName, updatedName, deletedName, publicationTitle string
 	var createdAgent, updatedAgent, deletedAgent bool
 	var createdVia, updatedVia, deletedVia, createdSystem, updatedSystem sql.NullString
 	if err := row.Scan(&rec.ID, &rec.Revision, &data, &creator,
-		&rec.CreatedAt, &createdName, &createdAgent, &createdVia, &rec.CreatedAction, &createdSystem,
+		&rec.CreatedAt, &createdName, &createdAgent, &createdVia, &rec.CreatedAction, &createdSystem, &createdPublication, &publicationTitle,
 		&rec.UpdatedAt, &updater, &updatedName, &updatedAgent, &updatedVia, &rec.UpdatedAction, &updatedSystem, &updatedAgentEffect,
 		&rec.DeletedAt, &deleter, &deletedName, &deletedAgent, &deletedVia, &rec.DeletedAction); err != nil {
 		return Record{}, sql.NullInt64{}, err
@@ -84,7 +85,13 @@ func scanRecord(row scanner, def Definition) (Record, sql.NullInt64, error) {
 	}
 	rec.Data = declared(def, fields)
 	rec.CreatedBy = authorOrSystem(creator, createdName, createdAgent, createdVia, createdSystem, sql.NullInt64{})
+	if createdPublication.Valid {
+		rec.CreatedBy = publicationAuthor(createdPublication.Int64, publicationTitle)
+	}
 	rec.UpdatedBy = authorOrSystem(updater, updatedName, updatedAgent, updatedVia, updatedSystem, updatedAgentEffect)
+	if rec.Revision == 1 && createdPublication.Valid {
+		rec.UpdatedBy = rec.CreatedBy
+	}
 	rec.DeletedBy = author(deleter, deletedName, deletedAgent, deletedVia)
 	return rec, creator, nil
 }
@@ -124,8 +131,8 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 		return History{}, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT h.revision, h.operation, h.data, h.at, h.actor, coalesce(u.name, ''), h.actor_agent, h.actor_via, coalesce(h.action, ''), h.synthetic, h.actor_system, h.actor_agent_effect
-		FROM app_row_history h LEFT JOIN users u ON u.id = h.actor
+		SELECT h.revision, h.operation, h.data, h.at, h.actor, coalesce(u.name, ''), h.actor_agent, h.actor_via, coalesce(h.action, ''), h.synthetic, h.actor_system, h.actor_agent_effect, h.actor_publication, coalesce(p.title, '')
+		FROM app_row_history h LEFT JOIN users u ON u.id = h.actor LEFT JOIN publications p ON p.id = h.actor_publication
 		WHERE h.row_id = ? AND h.app_id = ?
 		ORDER BY h.revision DESC LIMIT ?`, id, appID, MaxHistory+1)
 	if err != nil {
@@ -135,11 +142,11 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 	out := History{Record: rec, History: []Version{}}
 	for rows.Next() {
 		var ver Version
-		var data, name string
-		var actor, agentEffect sql.NullInt64
+		var data, name, publicationTitle string
+		var actor, agentEffect, publication sql.NullInt64
 		var agent bool
 		var via, system sql.NullString
-		if err := rows.Scan(&ver.Revision, &ver.Operation, &data, &ver.At, &actor, &name, &agent, &via, &ver.Action, &ver.Synthetic, &system, &agentEffect); err != nil {
+		if err := rows.Scan(&ver.Revision, &ver.Operation, &data, &ver.At, &actor, &name, &agent, &via, &ver.Action, &ver.Synthetic, &system, &agentEffect, &publication, &publicationTitle); err != nil {
 			return History{}, err
 		}
 		var fields map[string]any
@@ -148,6 +155,9 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 		}
 		ver.Data = declared(def, fields)
 		ver.By = authorOrSystem(actor, name, agent, via, system, agentEffect)
+		if publication.Valid {
+			ver.By = publicationAuthor(publication.Int64, publicationTitle)
+		}
 		out.History = append(out.History, ver)
 	}
 	if err := rows.Err(); err != nil {

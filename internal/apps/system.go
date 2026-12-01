@@ -24,6 +24,7 @@ func (e *systemFieldError) Is(target error) bool { return target == ErrSystemFie
 const (
 	SystemKindIntegration = "integration"
 	SystemKindAgent       = "agent"
+	SystemKindPublication = "publication"
 )
 
 type SystemActor struct {
@@ -209,14 +210,15 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 }
 
 type SystemInsertWrite struct {
-	Actor          SystemActor
-	SpaceID, AppID int64
-	Action         string
-	Guard          func(ctx context.Context, tx *sql.Tx) error
+	Actor             SystemActor
+	SpaceID, AppID    int64
+	Action            string
+	Guard             func(ctx context.Context, tx *sql.Tx) error
+	publicationScreen string
 }
 
 func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsertWrite, decide func(def Definition) (map[string]any, []string, error)) (int64, error) {
-	if w.Actor.Kind != SystemKindIntegration || w.Actor.ID < 1 {
+	if (w.Actor.Kind != SystemKindIntegration && w.Actor.Kind != SystemKindPublication) || w.Actor.ID < 1 {
 		return 0, invalidf("a system write needs its actor: an integration and its id")
 	}
 	if !systemActionPattern.MatchString(w.Action) {
@@ -249,6 +251,24 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 	if err != nil {
 		return 0, err
 	}
+	if w.Actor.Kind == SystemKindPublication {
+		var found int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM publications p JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id WHERE p.id = ? AND p.space_id = ? AND p.kind = 'app_form' AND p.subject = ? AND p.revoked_at IS NULL`, w.Actor.ID, w.SpaceID, fmt.Sprintf("%d:%s", w.AppID, w.publicationScreen)).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		if err != nil {
+			return 0, err
+		}
+		form, err := PublicForm(def, w.publicationScreen)
+		if err != nil {
+			return 0, err
+		}
+		declared = declared[:0]
+		for _, field := range form.Fields {
+			declared = append(declared, field.Name)
+		}
+	}
 	if len(set) == 0 {
 		return 0, invalidf("a system insert sets at least one field")
 	}
@@ -279,21 +299,25 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 	if count >= MaxRows || size+len(raw) > MaxDataSize {
 		return 0, appFull(fmt.Sprintf("an app holds at most %d rows and %d MiB", MaxRows, MaxDataSize>>20))
 	}
-	at, actor := now(), w.Actor.column()
+	at := now()
+	var actor, publication any = w.Actor.column(), nil
+	if w.Actor.Kind == SystemKindPublication {
+		actor, publication = nil, w.Actor.ID
+	}
 	var id int64
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO app_rows (id, app_id, data, revision,
-			created_at, created_by, created_by_agent, created_via, created_action, created_system,
+			created_at, created_by, created_by_agent, created_via, created_action, created_system, created_publication,
 			updated_at, updated_by, updated_by_agent, updated_via, updated_action, updated_system)
 		VALUES (max(coalesce((SELECT max(id) FROM app_rows), 0), (SELECT high FROM app_row_ids)) + 1,
-			?, ?, 1, ?, NULL, 0, NULL, ?, ?, ?, NULL, 0, NULL, ?, ?) RETURNING id`,
-		w.AppID, string(raw), at, w.Action, actor, at, w.Action, actor).Scan(&id); err != nil {
+			?, ?, 1, ?, NULL, 0, NULL, ?, ?, ?, ?, NULL, 0, NULL, ?, ?) RETURNING id`,
+		w.AppID, string(raw), at, w.Action, actor, publication, at, w.Action, actor).Scan(&id); err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, action)
-		VALUES (?, ?, 1, ?, ?, ?, NULL, 0, NULL, ?, ?)`,
-		w.AppID, id, opInsert, string(raw), at, actor, w.Action); err != nil {
+		INSERT INTO app_row_history (app_id, row_id, revision, operation, data, at, actor, actor_agent, actor_via, actor_system, actor_publication, action)
+		VALUES (?, ?, 1, ?, ?, ?, NULL, 0, NULL, ?, ?, ?)`,
+		w.AppID, id, opInsert, string(raw), at, actor, publication, w.Action); err != nil {
 		return 0, err
 	}
 	if err := s.syncRecordReminders(ctx, tx, w.AppID, id); err != nil {
@@ -314,4 +338,8 @@ func authorOrSystem(id sql.NullInt64, name string, agent bool, via, system sql.N
 		}
 	}
 	return author(id, name, agent, via)
+}
+
+func publicationAuthor(id int64, title string) *Author {
+	return &Author{System: &SystemAuthor{Kind: SystemKindPublication, ID: id, Name: title}}
 }

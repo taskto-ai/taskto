@@ -146,6 +146,7 @@
       "unknownUser": "Deleted user",
       "system": {
         "agent": "Agent",
+        "publication": "Submitted through the link {name}",
         "generic": "an integration",
         "named": "{name} (integration)",
         "providerNamed": "{provider} · {name}",

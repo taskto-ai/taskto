@@ -7,6 +7,7 @@ export function who(a: RecordAuthor | null, t: T): string {
   if (!a) return t('apps.records.unknownUser')
   if (a.system) {
     if (a.system.kind === 'agent') return t('apps.records.system.agent')
+    if (a.system.kind === 'publication') return t('apps.records.system.publication', { name: a.system.name || '' })
     const { provider, name, removed } = a.system
     if (removed) return t('apps.records.system.removed')
     if (provider && name) return t('apps.records.system.providerNamed', { provider, name })
