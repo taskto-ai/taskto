@@ -125,11 +125,17 @@ func TestNFSECustody(t *testing.T) {
 	if err := save(br, rotated, "second password"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.db.Exec(`UPDATE integration_nfse_custody SET bundle = ? WHERE integration_id = ?`, sealed, b.ID); err != nil {
+	if err := open(br); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.QueryRow(`SELECT bundle, password FROM integration_nfse_custody WHERE integration_id = ?`, a.ID).Scan(&sealed, &sealedPassword); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE integration_nfse_custody SET bundle = ?, password = ? WHERE integration_id = ?`, sealed, sealedPassword, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := open(br); err == nil {
-		t.Fatal("copied bundle opened")
+		t.Fatal("copied certificate and password opened")
 	}
 	if _, err := e.db.Exec(`UPDATE integration_nfse_custody SET bundle = password WHERE integration_id = ?`, a.ID); err != nil {
 		t.Fatal(err)
