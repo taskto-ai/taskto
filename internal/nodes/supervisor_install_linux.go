@@ -14,9 +14,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// provisionSupervisorMetadataAt is an internal installer component. Its caller must
-// select identities from trusted local account records, not from an environment or
-// remote request. It requires the destination directories to already exist.
 func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) error {
 	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
 		return errors.New("provisioning requires root")
@@ -84,7 +81,7 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 		return nil
 	}
 	if err = checkExisting(); err == nil {
-		return nil
+		return unix.Fsync(fd)
 	} else if !errors.Is(err, unix.ENOENT) {
 		return err
 	}
@@ -99,7 +96,10 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 	}
 	defer func() { _ = unix.Unlinkat(fd, temp, 0) }()
 	file := os.NewFile(uintptr(f), "metadata temporary file")
-	if _, err = file.Write(data); err == nil {
+	if err = file.Chmod(0600); err == nil {
+		_, err = file.Write(data)
+	}
+	if err == nil {
 		err = file.Sync()
 	}
 	closeErr := file.Close()
@@ -110,9 +110,14 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 		return closeErr
 	}
 	if err = unix.Linkat(fd, temp, fd, name, 0); errors.Is(err, unix.EEXIST) {
-		return checkExisting()
+		if err = checkExisting(); err != nil {
+			return err
+		}
 	} else if err != nil {
 		return fmt.Errorf("install metadata: %w", err)
+	}
+	if err = unix.Unlinkat(fd, temp, 0); err != nil {
+		return err
 	}
 	return unix.Fsync(fd)
 }
