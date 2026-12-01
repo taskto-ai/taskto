@@ -175,7 +175,9 @@ test('a merge past the limits is clipped, a reversed one is skipped, and their c
   })
   const clipped = await readWorkbook(
     await xlsx(
-      sheetWith(`<mergeCells count="2"><mergeCell ref="A1:XFD1048576"/><mergeCell ref="B2:A1"/></mergeCells>`),
+      sheetWith(
+        `<mergeCells count="3"><mergeCell ref="A1:XFD1048576"/><mergeCell ref="B2:A1"/><mergeCell ref="A0:B2"/></mergeCells>`,
+      ),
     ),
   )
   expect(clipped.sheets[0]?.merges).toEqual([{ row: 0, col: 0, rows: MAX_ROWS, cols: MAX_COLS }])
@@ -194,6 +196,21 @@ test('a merge past the limits is clipped, a reversed one is skipped, and their c
   expect(noMin.sheets[0]?.widths.has(0)).toBe(false)
   expect(noMin.sheets[0]?.widths.get(1)).toBe(12.5)
   expect(noMin.sheets[0]?.widths.get(2)).toBe(12.5)
+})
+
+test('a row numbered zero is placed by order, and a merge anchored at it is skipped', async () => {
+  const workbook = await readWorkbook(
+    await xlsx({
+      'xl/workbook.xml': workbookXml([{ name: 'Plan', rid: 'rId1' }]),
+      'xl/_rels/workbook.xml.rels': relsXml({ rId1: 'worksheets/sheet1.xml' }),
+      'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${M}"><sheetData><row r="0"><c r="B2"><v>7</v></c></row><row r="3"><c r="A3"><v>8</v></c></row></sheetData><mergeCells count="1"><mergeCell ref="A0:B2"/></mergeCells></worksheet>`,
+    }),
+  )
+  expect(workbook.sheets[0]?.rows).toEqual([
+    { r: 0, cells: [{ col: 1, fmt: 0, value: { kind: 'number', value: 7 } }] },
+    { r: 2, cells: [{ col: 0, fmt: 0, value: { kind: 'number', value: 8 } }] },
+  ])
+  expect(workbook.sheets[0]?.merges).toEqual([])
 })
 
 test('positions cells and rows without a reference by order', async () => {

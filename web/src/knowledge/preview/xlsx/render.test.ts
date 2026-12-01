@@ -148,6 +148,63 @@ test('a merge across a missing row spans only the rows drawn, so later rows stay
   expect([...(rows[1]?.querySelectorAll('td') ?? [])].map((td) => td.textContent)).toEqual(['5', '6'])
 })
 
+test('a merge whose anchor row was left out hides nothing, so the next row keeps its columns', () => {
+  const into = document.createElement('div')
+  renderSheet(
+    sheet({ B2: { col: 1, fmt: 0, value: { kind: 'number', value: 9 } } }, [{ row: 0, col: 0, rows: 2, cols: 1 }]),
+    workbook,
+    into,
+    'en',
+    labels,
+  )
+  const rows = into.querySelectorAll('tbody tr')
+  expect([...(rows[0]?.querySelectorAll('td') ?? [])].map((td) => td.textContent)).toEqual(['', '9'])
+})
+
+test('merges past the coverage budget render as ordinary cells instead of half-merged tables', () => {
+  const into = document.createElement('div')
+  renderSheet(
+    sheet(
+      {
+        A1: { col: 0, fmt: 0, value: { kind: 'number', value: 1 } },
+        A501: { col: 0, fmt: 0, value: { kind: 'number', value: 2 } },
+        B501: { col: 1, fmt: 0, value: { kind: 'number', value: 3 } },
+      },
+      [
+        { row: 0, col: 0, rows: 500, cols: 200 },
+        { row: 500, col: 0, rows: 500, cols: 200 },
+      ],
+    ),
+    workbook,
+    into,
+    'en',
+    labels,
+  )
+  const rows = into.querySelectorAll('tbody tr')
+  const first = rows[0]?.querySelector('td')
+  expect(first?.getAttribute('colspan')).toBe('200')
+  expect(first?.getAttribute('rowspan')).toBeNull()
+  const lastRow = [...(rows[1]?.querySelectorAll('td') ?? [])].map((td) => td.textContent)
+  expect(lastRow.slice(0, 2)).toEqual(['2', '3'])
+  expect(rows[1]?.querySelector('td')?.getAttribute('colspan')).toBeNull()
+})
+
+test('ten thousand repeated merges cost one coverage pass, not one per merge', () => {
+  const into = document.createElement('div')
+  renderSheet(
+    sheet(
+      { A1: { col: 0, fmt: 0, value: { kind: 'number', value: 1 } } },
+      Array.from({ length: 10_000 }, () => ({ row: 0, col: 0, rows: 500, cols: 200 })),
+    ),
+    workbook,
+    into,
+    'en',
+    labels,
+  )
+  const span = into.querySelector('tbody td')
+  expect(span?.getAttribute('colspan')).toBe('200')
+})
+
 test('column letters run past Z', () => {
   expect(columnLetters(0)).toBe('A')
   expect(columnLetters(25)).toBe('Z')

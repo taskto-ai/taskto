@@ -123,11 +123,15 @@ export function cellRef(ref: string): { row: number; col: number } | null {
   if (!match) return null
   let col = 0
   for (const char of match[1].toUpperCase()) col = col * 26 + (char.charCodeAt(0) - 64)
-  return { row: Number(match[2]) - 1, col: col - 1 }
+  const row = Number(match[2]) - 1
+  if (row < 0) return null
+  return { row, col: col - 1 }
 }
 
 function rowNumber(ref: string): number | null {
-  return /^\d+$/.test(ref) ? Number(ref) - 1 : null
+  if (!/^\d+$/.test(ref)) return null
+  const row = Number(ref) - 1
+  return row >= 0 ? row : null
 }
 
 function textOf(node: Element): string {

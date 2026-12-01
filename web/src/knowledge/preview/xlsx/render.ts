@@ -37,26 +37,27 @@ function spanKey(row: number, col: number): string {
   return `${row}:${col}`
 }
 
-function mergeIndex(merges: Merge[]): Map<string, Merge> {
-  const index = new Map<string, Merge>()
-  for (const merge of merges) index.set(spanKey(merge.row, merge.col), merge)
-  return index
-}
-
 const COVER_BUDGET = 100_000
 
-function coveredSet(merges: Merge[]): Set<string> {
+function coveredCells(merges: Merge[], drawn: Set<number>): { covered: Set<string>; spans: Map<string, Merge> } {
   const covered = new Set<string>()
+  const spans = new Map<string, Merge>()
+  let budget = COVER_BUDGET
   for (const merge of merges) {
+    const origin = spanKey(merge.row, merge.col)
+    if (!drawn.has(merge.row) || covered.has(origin)) continue
+    const size = merge.rows * merge.cols - 1
+    if (size > budget) continue
+    budget -= size
+    spans.set(origin, merge)
     for (let row = merge.row; row < merge.row + merge.rows; row++) {
       for (let col = merge.col; col < merge.col + merge.cols; col++) {
         if (row === merge.row && col === merge.col) continue
-        if (covered.size >= COVER_BUDGET) return covered
         covered.add(spanKey(row, col))
       }
     }
   }
-  return covered
+  return { covered, spans }
 }
 
 function rowsDrawnWithin(order: number[], start: number, end: number): number {
@@ -121,8 +122,8 @@ export function renderSheet(
   head.append(headRow)
   table.append(head)
   const body = doc.createElement('tbody')
-  const spans = mergeIndex(sheet.merges)
-  const covered = coveredSet(sheet.merges)
+  const drawn = new Set(sheet.rows.map((row) => row.r))
+  const { covered, spans } = coveredCells(sheet.merges, drawn)
   const rowOrder = sheet.rows.map((row) => row.r).sort((a, b) => a - b)
   for (const row of sheet.rows) {
     const tr = doc.createElement('tr')
