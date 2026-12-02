@@ -20,6 +20,8 @@ var (
 	ErrExpired             = errors.New("broker handoff invalid or expired")
 	ErrAuthorizationFailed = errors.New("broker authorization failed")
 	ErrUnavailable         = errors.New("broker unavailable")
+	ErrGrantRefused        = errors.New("broker grant refused")
+	ErrRateLimited         = errors.New("broker rate limited")
 )
 
 const responseLimit = 32 << 10
@@ -87,10 +89,59 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 	if result.Error == "authorization_failed" && result.AccessToken == "" && result.RefreshToken == "" {
 		return Tokens{}, ErrAuthorizationFailed
 	}
-	if result.Error != "" || result.AccessToken == "" || result.RefreshToken == "" || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresAt.IsZero() || (result.Scope != nil && !validScope(*result.Scope)) {
+	if result.Error != "" || !validToken(result.AccessToken) || !validToken(result.RefreshToken) || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresAt.IsZero() || (result.Scope != nil && !validScope(*result.Scope)) {
 		return Tokens{}, ErrUnavailable
 	}
 	return result.Tokens, nil
+}
+
+func (c *Client) Refresh(ctx context.Context, refreshToken string) (Tokens, error) {
+	if !validToken(refreshToken) {
+		return Tokens{}, ErrUnavailable
+	}
+	var encoded bytes.Buffer
+	enc := json.NewEncoder(&encoded)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(map[string]string{"refresh_token": refreshToken}) != nil {
+		return Tokens{}, ErrUnavailable
+	}
+	body := bytes.TrimSuffix(encoded.Bytes(), []byte("\n"))
+	status, data, err := c.post(ctx, "/refresh", body)
+	if err != nil {
+		return Tokens{}, ErrUnavailable
+	}
+	switch status {
+	case http.StatusOK:
+	case http.StatusBadRequest:
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &refusal) == nil && refusal.Error == "invalid_grant" {
+			return Tokens{}, ErrGrantRefused
+		}
+		return Tokens{}, ErrUnavailable
+	case http.StatusTooManyRequests:
+		return Tokens{}, ErrRateLimited
+	default:
+		return Tokens{}, ErrUnavailable
+	}
+	var tokens Tokens
+	if json.Unmarshal(data, &tokens) != nil || !validToken(tokens.AccessToken) || !validToken(tokens.RefreshToken) || !strings.EqualFold(tokens.TokenType, "Bearer") || tokens.ExpiresAt.IsZero() || (tokens.Scope != nil && !validScope(*tokens.Scope)) {
+		return Tokens{}, ErrUnavailable
+	}
+	return tokens, nil
+}
+
+func validToken(token string) bool {
+	if len(token) == 0 || len(token) > 16<<10 {
+		return false
+	}
+	for _, c := range token {
+		if c < 0x21 || c > 0x7e {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Client) post(ctx context.Context, path string, body []byte) (int, []byte, error) {
