@@ -36,6 +36,15 @@ func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, e
 	if err := unix.CloseRange(gateSocketFD+1, ^uint(0), unix.CLOSE_RANGE_CLOEXEC); err != nil {
 		return fmt.Errorf("mark gate descriptors close-on-exec: %w", err)
 	}
+	var socket, reserved unix.Stat_t
+	if unix.Fstat(gateSocketFD, &socket) != nil || unix.Fstat(gateMetadataFD, &reserved) != nil ||
+		reserved.Mode&unix.S_IFMT != unix.S_IFSOCK || reserved.Dev != socket.Dev || reserved.Ino != socket.Ino {
+		return errors.New("invalid gate metadata reservation")
+	}
+	if err := installGateMetadata(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, home}); err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(gateMetadataFD) }()
 	if err := unix.Unshare(unix.CLONE_NEWNS); err != nil {
 		return fmt.Errorf("create gate mount namespace: %w", err)
 	}

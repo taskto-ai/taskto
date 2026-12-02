@@ -48,6 +48,6 @@ func prepareGateChildAt(ctx context.Context, gateUID, gateGID, nodeUID, nodeGID 
 	}
 	cmd := exec.CommandContext(ctx, nodeExecutable, "internal-gate-bootstrap")
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C", gateMetadataFingerprintEnv + "=" + metadata.fingerprint()}
-	cmd.ExtraFiles = []*os.File{socket}
+	cmd.ExtraFiles = []*os.File{socket, socket}
 	return cmd, nil
 }

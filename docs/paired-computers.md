@@ -1003,6 +1003,14 @@ child launch do not identify its later holders. The supervisor must first receiv
 readiness, then start the gate; compatibility is a separate post-start check, not a condition
 of that readiness. No runtime invokes this prerequisite yet.
 
+The supervisor reserves descriptor 4 with a duplicate of the gate socket.
+The privileged bootstrap checks the reservation and replaces it with a sealed,
+root-owned in-memory file containing the verified supervisor metadata.
+The reduced gate can consume that descriptor after exec without reopening the
+root-only metadata file. The reader checks the file type, ownership, seals,
+and size before reading from offset zero and closes the descriptor on return.
+The fixed reduced-gate entry still needs to invoke this reader.
+
 ## Must hold before the gate ships
 
 Two Linux details are not designed here. They are requirements on the first build card that ships
