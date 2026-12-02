@@ -564,6 +564,7 @@ func truncateBytes(s string, max int) string {
 }
 
 type payload struct {
+	Message       *messagePin       `json:"message,omitempty"`
 	SpaceID       int64             `json:"space_id,omitempty"`
 	BoardID       int64             `json:"board_id,omitempty"`
 	Column        string            `json:"column,omitempty"`

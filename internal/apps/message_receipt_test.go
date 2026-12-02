@@ -83,14 +83,104 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	e := effectRow{appID: b.app.ID, recordID: receipt.RecordID, userID: b.alice.id, action: "reply", actionKind: ActionUpdate, payload: payload{SpaceID: b.shared.ID}}
 	spec := messageGrant{Slot: "inbox", ToField: "sender", ChannelField: "channel", TextField: "body", SentAtField: "sent"}
 	ctx := context.Background()
+	pin := func(position int) payload {
+		t.Helper()
+		tx, err := b.e.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		p, err := queuedMessagePayload(ctx, tx, b.app.ID, "reply", ActionUpdate, position)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	e.payload = pin(0)
+	rawPayload, err := json.Marshal(e.payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roundtrip payload
+	if err := json.Unmarshal(rawPayload, &roundtrip); err != nil {
+		t.Fatal(err)
+	}
+	e.payload = roundtrip
 	got, err := b.e.s.messageSnapshot(ctx, e, spec)
 	if err != nil || got.To != "ada@example.test" || got.Channel != "email" || got.Text != "hello" {
 		t.Fatalf("grant = %+v, %v", got, err)
 	}
 	second := e
 	second.position = 1
+	second.payload = pin(1)
 	if _, err := b.e.s.messageSnapshot(ctx, second, spec); !isCode(err, apierr.CodeIntegrationConditionChanged) {
 		t.Fatalf("second effect did not use its own condition: %v", err)
+	}
+
+	missing := e
+	missing.payload.Message = nil
+	if _, err := b.e.s.messageSnapshot(ctx, missing, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("missing pin: %v", err)
+	}
+	replacement := b.integration(b.ws, "mailbox", "replacement")
+	b.allow(replacement, b.shared)
+	if _, err := b.e.db.Exec(`INSERT INTO app_message_receipts (app_id, integration_id, provider_message_id, row_id, channel, reply_to) VALUES (?, ?, ?, ?, ?, ?)`, b.app.ID, replacement, "replacement", receipt.RecordID, "email", "ada@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE app_integration_approvals SET integration_id = ? WHERE app_id = ? AND contract_hash = ?`, replacement, b.app.ID, contract.Hash()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("replacement binding: %v", err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE app_integration_approvals SET integration_id = ? WHERE app_id = ? AND contract_hash = ?`, b.stripe, b.app.ID, contract.Hash()); err != nil {
+		t.Fatal(err)
+	}
+	altered := d
+	a := altered.Actions["reply"]
+	a.Effects = append([]Effect(nil), a.Effects...)
+	a.Effects[0].When = &Rule{Field: "body", Op: "eq", Value: "hello"}
+	altered.Actions["reply"] = a
+	raw, err := json.Marshal(altered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newContract := altered.contract("inbox")
+	contractRaw, err := json.Marshal(newContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`INSERT INTO app_releases (definition, app_id, number, definition_version, requires) VALUES (?, ?, 3, 1, '[]')`, string(raw), b.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`INSERT INTO app_integration_approvals (contract_hash, contract, app_id, slot, kind, status, integration_id, decided_at) SELECT ?, ?, app_id, slot, kind, status, integration_id, decided_at FROM app_integration_approvals WHERE app_id = ? AND contract_hash = ?`, newContract.Hash(), string(contractRaw), b.app.ID, contract.Hash()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE apps SET live_release = 3 WHERE id = ?`, b.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("replacement contract: %v", err)
+	}
+	contractOnly := e
+	contractPin := *e.payload.Message
+	contractPin.EffectHash, err = messageEffectHash(a.Effects[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	contractOnly.payload.Message = &contractPin
+	if _, err := b.e.s.messageSnapshot(ctx, contractOnly, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("changed contract pin: %v", err)
+	}
+	forged := e
+	copyPin := *e.payload.Message
+	copyPin.ContractHash = newContract.Hash()
+	forged.payload.Message = &copyPin
+	if _, err := b.e.s.messageSnapshot(ctx, forged, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("changed effect: %v", err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE apps SET live_release = 2 WHERE id = ?`, b.app.ID); err != nil {
+		t.Fatal(err)
 	}
 
 	changed := spec
