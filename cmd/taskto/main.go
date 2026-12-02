@@ -100,7 +100,7 @@ func main() {
 
 func subcommand(name string, args []string) int {
 	ctx := context.Background()
-	if name != "internal-gate-bootstrap" {
+	if name != "internal-gate-bootstrap" && name != "internal-node-installer" {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()

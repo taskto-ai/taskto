@@ -1117,8 +1117,8 @@ through root-owned, non-writable paths without symlinks, selects the fixed
 `taskto-node` gate account, and passes their identities and the login's recorded home
 to the existing metadata provisioner. It does not consult environment variables or
 NSS, create accounts, install services, or enable pairing. The installer must ensure
-that these local account records are managed by trusted administrators; a future
-entry point and end-to-end isolation verification are still required.
+that trusted administrators manage these local account records. Public installation
+and end-to-end isolation verification are still required.
 
 The internal Linux entry `taskto internal-node-installer <local-login>` connects that
 resolver to the fixed metadata destination. It requires exactly one login and root;
