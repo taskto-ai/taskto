@@ -1571,6 +1571,7 @@
     "app_agent_model_cli": "Escolha um modelo de uma conta de provedor: um login de CLI não roda turnos sem alguém para responder aos seus pedidos.",
     "app_effect_space_changed": "O app foi movido para outro espaço depois que este pagamento foi iniciado, então ele nunca foi aprovado lá. Inicie o pagamento de novo.",
     "integration_unavailable": "A integração de pagamentos deste app não pode ser usada agora: um administrador pode tê-la revogado, desativado ou retirado este espaço. Fale com um administrador e tente de novo.",
+    "integration_message_send_unavailable": "Esta caixa de e-mail não tem configurações de envio, então só recebe. Um administrador pode adicionar o servidor SMTP e o endereço de envio e tentar de novo.",
     "integration_amount_refused": "Não dá para pedir esse valor: ele precisa ser maior que zero e ter no máximo as casas decimais da moeda. Corrija o valor no registro e execute a ação de novo.",
     "integration_amount_above_max": "O valor está acima dos {max} {currency} que um administrador permite por pagamento.",
     "integration_currency_refused": "{currency} não é uma moeda que esta integração de pagamentos aceita.",
@@ -2275,6 +2276,9 @@
         "port": "Porta",
         "username": "Nome de usuário",
         "folder": "Pasta",
+        "smtp_host": "Servidor de saída (SMTP)",
+        "smtp_port": "Porta SMTP",
+        "from_address": "Endereço de envio",
         "tenant": "Locatário",
         "download_hosts": "Hosts de download",
         "sharepoint_libraries": "IDs de bibliotecas do SharePoint"
@@ -2282,7 +2286,9 @@
       "settingOption": {
         "sandbox": "Sandbox",
         "production": "Produção",
-        "993": "993"
+        "993": "993",
+        "465": "465 (TLS)",
+        "587": "587 (STARTTLS)"
       },
       "secretSet": "{name} definido",
       "secretNotSet": "{name} não definido",
@@ -2331,7 +2337,7 @@
       "modeConnected": "Conectado",
       "checkRemoteOk": "Conectado à caixa de correio e pasta aberta somente para leitura.",
       "emailImap": {
-        "help": "Use o servidor IMAP do seu provedor de email. Após a aprovação de um aplicativo, a primeira consulta começa naquele momento; emails antigos não são importados. O Microsoft 365 exige OAuth, que ainda não está disponível.",
+        "help": "Use o servidor IMAP do seu provedor de email. Após a aprovação de um aplicativo, a primeira consulta começa naquele momento; emails antigos não são importados. O Microsoft 365 exige OAuth, que ainda não está disponível. Para responder por esta caixa de e-mail, preencha os três campos de envio (servidor de saída, porta SMTP e endereço de envio); deixe-os vazios e ela só recebe.",
         "passwordHint": "Use uma senha de aplicativo do seu provedor de email. Ela é criptografada e nunca mostrada novamente.",
         "credentialsRefused": "O servidor de email recusou o nome de usuário ou a senha de aplicativo. Confira os dados e tente novamente."
       },

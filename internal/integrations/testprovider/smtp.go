@@ -1,4 +1,4 @@
-package mail
+package testprovider
 
 import (
 	"bufio"
@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-type fakeSMTP struct {
+type SMTP struct {
 	t        *testing.T
 	ln       net.Listener
 	cert     tls.Certificate
@@ -32,17 +32,19 @@ type fakeSMTP struct {
 	RejectRcpt    string
 	RejectData    string
 	DropAfterData bool
+	HangAfterData bool
+	RejectCommand string
 	Hang          bool
 	MalformedAuth bool
 	EchoAuth      bool
 
 	start    sync.Once
 	mu       sync.Mutex
-	received []received
+	received []Received
 	cmds     []string
 }
 
-type received struct {
+type Received struct {
 	From     string
 	To       []string
 	Data     string
@@ -50,7 +52,7 @@ type received struct {
 	AuthedAs string
 }
 
-func newFakeSMTP(t *testing.T, implicitTLS bool) *fakeSMTP {
+func NewSMTP(t *testing.T, implicitTLS bool) *SMTP {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -75,46 +77,39 @@ func newFakeSMTP(t *testing.T, implicitTLS bool) *fakeSMTP {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &fakeSMTP{t: t, ln: ln, cert: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, roots: roots,
+	s := &SMTP{t: t, ln: ln, cert: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, roots: roots,
 		implicit: implicitTLS, AuthMechs: "PLAIN LOGIN"}
 	t.Cleanup(func() { _ = ln.Close() })
+	s.Start()
 	return s
 }
 
-func (s *fakeSMTP) host() string { return "127.0.0.1" }
-func (s *fakeSMTP) port() int    { return s.ln.Addr().(*net.TCPAddr).Port }
+func (s *SMTP) Host() string { return "127.0.0.1" }
+func (s *SMTP) Port() int    { return s.ln.Addr().(*net.TCPAddr).Port }
 
-func (s *fakeSMTP) sender(cfg SMTPConfig) *SMTP {
-	s.t.Helper()
+func (s *SMTP) Start() {
 	s.start.Do(func() { go s.serve() })
-	cfg.Host, cfg.Port = s.host(), s.port()
-	if cfg.From == "" {
-		cfg.From = "taskto <taskto@example.com>"
-	}
-	if cfg.Security == "" && s.implicit {
-		cfg.Security = TLS
-	}
-	m, err := NewSMTP(cfg)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	m.tlsConfig = &tls.Config{RootCAs: s.roots}
-	return m
 }
 
-func (s *fakeSMTP) messages() []received {
+func (s *SMTP) Close() { _ = s.ln.Close() }
+
+func (s *SMTP) Implicit() bool { return s.implicit }
+
+func (s *SMTP) RootCAs() *x509.CertPool { return s.roots }
+
+func (s *SMTP) Messages() []Received {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]received(nil), s.received...)
+	return append([]Received(nil), s.received...)
 }
 
-func (s *fakeSMTP) commands() []string {
+func (s *SMTP) Commands() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.cmds...)
 }
 
-func (s *fakeSMTP) serve() {
+func (s *SMTP) serve() {
 	for {
 		conn, err := s.ln.Accept()
 		if err != nil {
@@ -124,7 +119,7 @@ func (s *fakeSMTP) serve() {
 	}
 }
 
-func (s *fakeSMTP) handle(conn net.Conn) {
+func (s *SMTP) handle(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if s.Hang {
@@ -147,7 +142,7 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 	}
 	reply("220 fake.example.com ESMTP")
 
-	var cur received
+	var cur Received
 	authed := ""
 	for {
 		l, ok := line()
@@ -217,7 +212,7 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 				}
 			}
 		case "MAIL":
-			cur = received{TLS: isTLS, AuthedAs: authed}
+			cur = Received{TLS: isTLS, AuthedAs: authed}
 			cur.From = pathOf(strings.TrimPrefix(arg, "FROM:"))
 			reply("250 2.1.0 ok")
 		case "RCPT":
@@ -229,6 +224,10 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 			cur.To = append(cur.To, to)
 			reply("250 2.1.5 ok")
 		case "DATA":
+			if s.RejectCommand != "" {
+				reply("%s", s.RejectCommand)
+				continue
+			}
 			reply("354 go ahead")
 			var data strings.Builder
 			for {
@@ -246,6 +245,13 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 				s.mu.Lock()
 				s.received = append(s.received, cur)
 				s.mu.Unlock()
+				return
+			}
+			if s.HangAfterData {
+				s.mu.Lock()
+				s.received = append(s.received, cur)
+				s.mu.Unlock()
+				time.Sleep(5 * time.Second)
 				return
 			}
 			if s.RejectData != "" {

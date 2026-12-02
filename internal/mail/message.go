@@ -11,11 +11,17 @@ import (
 	"mime/quotedprintable"
 	netmail "net/mail"
 	"net/textproto"
+	"regexp"
 	"strings"
 	"time"
 )
 
-const maxRecipients = 50
+const (
+	maxRecipients = 50
+	maxReferences = 20
+)
+
+var messageIDPattern = regexp.MustCompile(`^<[A-Za-z0-9!#$%&'*+/=?^_{|}~.-]{1,200}@[A-Za-z0-9.-]{1,253}>$`)
 
 type envelope struct {
 	from string
@@ -41,6 +47,9 @@ func build(from *netmail.Address, m Message, now time.Time) (*envelope, error) {
 	if strings.ContainsAny(m.Subject, "\r\n") {
 		return nil, errors.New("mail: the subject is one line")
 	}
+	if err := checkThreading(m); err != nil {
+		return nil, err
+	}
 	env := &envelope{from: envelopeAddress(from)}
 	var to []string
 	for _, raw := range m.To {
@@ -58,11 +67,20 @@ func build(from *netmail.Address, m Message, now time.Time) (*envelope, error) {
 	header("To", strings.Join(to, ",\r\n "))
 	header("Subject", mime.QEncoding.Encode("utf-8", strings.TrimSpace(m.Subject)))
 	header("Date", now.Format(time.RFC1123Z))
-	id, err := messageID(from.Address)
-	if err != nil {
-		return nil, err
+	id := m.MessageID
+	if id == "" {
+		var err error
+		if id, err = messageID(from.Address); err != nil {
+			return nil, err
+		}
 	}
 	header("Message-ID", id)
+	if m.InReplyTo != "" {
+		header("In-Reply-To", m.InReplyTo)
+	}
+	if len(m.References) > 0 {
+		header("References", strings.Join(m.References, "\r\n "))
+	}
 	header("MIME-Version", "1.0")
 	header("Auto-Submitted", "auto-generated")
 	header("X-Auto-Response-Suppress", "All")
@@ -121,3 +139,23 @@ func messageID(from string) (string, error) {
 	}
 	return "<" + hex.EncodeToString(b[:]) + "@" + domain + ">", nil
 }
+
+func checkThreading(m Message) error {
+	if len(m.References) > maxReferences {
+		return fmt.Errorf("mail: a message has at most %d references", maxReferences)
+	}
+	ids := append([]string{m.MessageID, m.InReplyTo}, m.References...)
+	for i, id := range ids {
+		if id == "" && i < 2 {
+			continue
+		}
+		if !messageIDPattern.MatchString(id) {
+			return errors.New("mail: a message id is <local@host>")
+		}
+	}
+	return nil
+}
+
+func ValidMessageID(id string) bool { return messageIDPattern.MatchString(id) }
+
+func NewMessageID(from string) (string, error) { return messageID(from) }

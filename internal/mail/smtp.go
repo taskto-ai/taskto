@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -38,13 +39,13 @@ type SMTPConfig struct {
 	Egress   egress.Policy
 	Hello    string
 	Timeout  time.Duration
+	RootCAs  *x509.CertPool
 }
 
 type SMTP struct {
-	cfg       SMTPConfig
-	from      *netmail.Address
-	tlsConfig *tls.Config
-	resolve   egress.Resolver
+	cfg     SMTPConfig
+	from    *netmail.Address
+	resolve egress.Resolver
 }
 
 func NewSMTP(cfg SMTPConfig) (*SMTP, error) {
@@ -91,45 +92,29 @@ func (s *SMTP) Info() Info {
 }
 
 func (s *SMTP) Send(ctx context.Context, m Message) error {
+	_, err := s.Deliver(ctx, m)
+	return err
+}
+
+func (s *SMTP) Deliver(ctx context.Context, m Message) ([]byte, error) {
 	env, err := build(s.from, m, time.Now())
 	if err != nil {
-		return err
+		return nil, err
 	}
+	if err := s.deliver(ctx, env); err != nil {
+		return nil, err
+	}
+	return env.data, nil
+}
+
+func (s *SMTP) deliver(ctx context.Context, env *envelope) error {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
-
-	conn, err := s.connect(ctx)
+	c, closeSession, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
-	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	}
-
-	c, err := smtp.NewClient(conn, s.cfg.Host)
-	if err != nil {
-		return failed(ctx, StageConnect, err)
-	}
-	defer c.Close()
-	if err := c.Hello(s.cfg.Hello); err != nil {
-		return failed(ctx, StageSend, err)
-	}
-	if s.cfg.Security == STARTTLS {
-		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return &SendError{Stage: StageTLS, Err: errors.New("the server doesn't offer STARTTLS")}
-		}
-		if err := c.StartTLS(s.tlsFor()); err != nil {
-			return failed(ctx, StageTLS, err)
-		}
-	}
-	if s.cfg.Username != "" {
-		if err := s.authenticate(c); err != nil {
-			return failed(ctx, StageAuth, err)
-		}
-	}
+	defer closeSession()
 	if err := c.Mail(env.from); err != nil {
 		return failed(ctx, StageRejected, err)
 	}
@@ -143,15 +128,73 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 		return failed(ctx, StageRejected, err)
 	}
 	if _, err := w.Write(env.data); err != nil {
-		return failed(ctx, StageSend, err)
+		e := failed(ctx, StageSend, err)
+		e.AfterData = true
+		return e
 	}
 	if err := w.Close(); err != nil {
 		e := failed(ctx, StageRejected, err)
 		e.Ambiguous = e.Code == 0
+		e.AfterData = true
 		return e
 	}
 	_ = c.Quit()
 	return nil
+}
+
+func (s *SMTP) Check(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	defer cancel()
+	c, closeSession, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeSession()
+	_ = c.Quit()
+	return nil
+}
+
+func (s *SMTP) open(ctx context.Context) (*smtp.Client, func(), error) {
+	conn, err := s.connect(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+	c, err := smtp.NewClient(conn, s.cfg.Host)
+	if err != nil {
+		stop()
+		_ = conn.Close()
+		return nil, nil, failed(ctx, StageConnect, err)
+	}
+	closeSession := func() {
+		stop()
+		_ = c.Close()
+		_ = conn.Close()
+	}
+	if err := c.Hello(s.cfg.Hello); err != nil {
+		closeSession()
+		return nil, nil, failed(ctx, StageSend, err)
+	}
+	if s.cfg.Security == STARTTLS {
+		if ok, _ := c.Extension("STARTTLS"); !ok {
+			closeSession()
+			return nil, nil, &SendError{Stage: StageTLS, Err: errors.New("the server doesn't offer STARTTLS")}
+		}
+		if err := c.StartTLS(s.tlsFor()); err != nil {
+			closeSession()
+			return nil, nil, failed(ctx, StageTLS, err)
+		}
+	}
+	if s.cfg.Username != "" {
+		if err := s.authenticate(c); err != nil {
+			closeSession()
+			return nil, nil, failed(ctx, StageAuth, err)
+		}
+	}
+	return c, closeSession, nil
 }
 
 func (s *SMTP) connect(ctx context.Context) (net.Conn, error) {
@@ -173,15 +216,7 @@ func (s *SMTP) connect(ctx context.Context) (net.Conn, error) {
 }
 
 func (s *SMTP) tlsFor() *tls.Config {
-	var c *tls.Config
-	if s.tlsConfig != nil {
-		c = s.tlsConfig.Clone()
-	} else {
-		c = &tls.Config{}
-	}
-	c.ServerName = s.cfg.Host
-	c.MinVersion = tls.VersionTLS12
-	return c
+	return &tls.Config{RootCAs: s.cfg.RootCAs, ServerName: s.cfg.Host, MinVersion: tls.VersionTLS12}
 }
 
 func (s *SMTP) authenticate(c *smtp.Client) error {
