@@ -514,8 +514,6 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 	return AuthStatus{LoggedIn: connected}, nil
 }
 
-// importOpenCodeKey is an internal prerequisite, not an account API. The
-// fixed provider and record shape are the OpenCode 2.4.1 import contract.
 func (w *Worker) importOpenCodeKey(ctx context.Context, acct account, slot Slot, key string) error {
 	if !slot.Valid() || slot.Shared() || len(key) == 0 || len(key) > 4096 {
 		return errors.New("invalid OpenCode import")

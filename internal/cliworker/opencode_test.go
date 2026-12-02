@@ -144,8 +144,8 @@ func TestOpenCodeImportKey(t *testing.T) {
 [ "$*" = "auth import --standalone" ] || exit 1
 case "$XDG_DATA_HOME" in */opencode-2/data) ;; *) exit 2 ;; esac
 input=$(cat)
-[ "$input" = '[{"active":true,"id":"taskto-openai","integrationID":"openai","label":"TaskTo","value":{"key":"synthetic-key","type":"key"}}]' ] || exit 3
 printf '%s' "$input" >&2
+[ "$input" = '[{"active":true,"id":"taskto-openai","integrationID":"openai","label":"TaskTo","value":{"key":"synthetic-key","type":"key"}}]' ] || exit 3
 `
 	if err := os.WriteFile(bin, []byte(fixture), 0o700); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ printf '%s' "$input" >&2
 	if err := w.importOpenCodeKey(t.Context(), acct, "2", "synthetic-key"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.importOpenCodeKey(t.Context(), acct, "3", "synthetic-key"); err == nil || strings.Contains(err.Error(), "synthetic-key") {
+	if err := w.importOpenCodeKey(t.Context(), acct, "2", "rejected-synthetic-key"); err == nil || strings.Contains(err.Error(), "rejected-synthetic-key") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if err := w.importOpenCodeKey(t.Context(), acct, "2", ""); err == nil {
