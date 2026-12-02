@@ -41,7 +41,7 @@ func TestPrepareGateChild(t *testing.T) {
 	}
 	selected := supervisorMetadata{123, 124, 125, 126, "/home/person"}
 	env := []string{"PATH=/usr/bin:/bin", "LANG=C", gateMetadataFingerprintEnv + "=" + selected.fingerprint()}
-	if cmd.Path != nodeExecutable || !reflect.DeepEqual(cmd.Args, []string{nodeExecutable, "internal-gate-bootstrap"}) || !reflect.DeepEqual(cmd.Env, env) || gateSocketFD != 3 || !reflect.DeepEqual(cmd.ExtraFiles, []*os.File{ipc.supervisorSocket}) {
+	if cmd.Path != nodeExecutable || !reflect.DeepEqual(cmd.Args, []string{nodeExecutable, "internal-gate-bootstrap"}) || !reflect.DeepEqual(cmd.Env, env) || gateSocketFD != 3 || !reflect.DeepEqual(cmd.ExtraFiles, []*os.File{ipc.supervisorSocket, ipc.supervisorSocket}) {
 		t.Fatal("unexpected gate launch contract")
 	}
 	if cmd.SysProcAttr != nil {
@@ -51,7 +51,7 @@ func TestPrepareGateChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "printf gate >&3; test ! -e /proc/self/fd/4"}, nil
+	cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "test /proc/self/fd/3 -ef /proc/self/fd/4 && printf gate >&3"}, nil
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -34,7 +35,7 @@ func TestGateBootstrapChild(t *testing.T) {
 		return
 	}
 	err := bootstrapGateWith(12345, 12346, 12347, 12348, os.Getenv("TASKTO_BOOTSTRAP_HOME"), func() error {
-		fd := uintptr(gateSocketFD + 1)
+		fd := uintptr(gateSocketFD + 2)
 		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
 		if err != nil {
 			return fmt.Errorf("fixture descriptor was not kept open until exec: %w", err)
@@ -43,7 +44,7 @@ func TestGateBootstrapChild(t *testing.T) {
 			return fmt.Errorf("fixture descriptor not marked close-on-exec: flags %d", flags)
 		}
 		fixture := os.Getenv("TASKTO_BOOTSTRAP_FIXTURE")
-		return unix.Exec(fixture, []string{fixture}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
+		return unix.Exec(fixture, []string{fixture, "-test.run=^TestGateMetadataExecChild$"}, []string{"TASKTO_METADATA_EXEC_CHILD=1"})
 	})
 	t.Fatalf("bootstrap failed: %v", err)
 }
@@ -58,10 +59,6 @@ func TestGateBootstrapFixture(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	if err := os.Chmod(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	fixture := filepath.Join(dir, "gate")
-	if err := os.WriteFile(fixture, []byte("#!/bin/sh\nid -u; id -g; id -G; test ! -e /proc/self/fd/4 || exit 2; test ! -e \"$(dirname \"$0\")/home/marker\" || exit 3; echo gate-ran\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	home := filepath.Join(dir, "home")
@@ -79,9 +76,14 @@ func TestGateBootstrapFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
-		home    string
-		success bool
-	}{{home, true}, {home + "/missing", false}} {
+		home       string
+		badReserve bool
+		wantError  string
+	}{
+		{home, false, ""},
+		{home + "/missing", false, "invalid gate bootstrap home"},
+		{home, true, "invalid gate metadata reservation"},
+	} {
 		pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -93,17 +95,21 @@ func TestGateBootstrapFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
-		cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HOME="+test.home, "TASKTO_BOOTSTRAP_FIXTURE="+fixture)
-		cmd.ExtraFiles = []*os.File{socket, extra}
+		cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HOME="+test.home, "TASKTO_BOOTSTRAP_FIXTURE="+binary)
+		reserved := socket
+		if test.badReserve {
+			reserved = peer
+		}
+		cmd.ExtraFiles = []*os.File{socket, reserved, extra}
 		output, err := cmd.CombinedOutput()
 		_ = socket.Close()
 		_ = peer.Close()
 		_ = extra.Close()
-		if test.success {
-			if err != nil || string(output) != "12345\n12346\n12346\ngate-ran\n" {
+		if test.wantError == "" {
+			if err != nil || !strings.Contains(string(output), "gate-ran") {
 				t.Fatalf("successful bootstrap: %s %v", output, err)
 			}
-		} else if err == nil || strings.Contains(string(output), "gate-ran") || !strings.Contains(string(output), "invalid gate bootstrap home") {
+		} else if err == nil || strings.Contains(string(output), "gate-ran") || !strings.Contains(string(output), test.wantError) {
 			t.Fatalf("failed bootstrap: %s %v", output, err)
 		}
 	}
@@ -152,5 +158,83 @@ func TestGateHomeSelection(t *testing.T) {
 	if unsafeFD, err := openGateHome(home, 0); err == nil {
 		_ = unix.Close(unsafeFD)
 		t.Fatal("accepted writable ancestor")
+	}
+}
+
+func TestGateMetadataExecChild(t *testing.T) {
+	if os.Getenv("TASKTO_METADATA_EXEC_CHILD") != "1" {
+		return
+	}
+	if os.Getuid() != 12345 || os.Getgid() != 12346 {
+		t.Fatal("identity not dropped")
+	}
+	if target, _ := os.Readlink("/proc/self/fd/5"); target == "/dev/null" {
+		t.Fatal("unrelated descriptor survived exec")
+	}
+	m, err := readGateMetadata()
+	if err != nil || m.GateUID != 12345 || m.NodeUID != 12347 {
+		t.Fatalf("metadata: %+v %v", m, err)
+	}
+	if _, err := unix.FcntlInt(gateMetadataFD, unix.F_GETFD, 0); err == nil {
+		t.Fatal("metadata descriptor not consumed")
+	}
+	if _, err := os.Stat(filepath.Join(m.NodeHome, "marker")); err == nil {
+		t.Fatal("home remains visible")
+	}
+	fmt.Println("gate-ran")
+}
+
+func TestGateMetadataDescriptorGuards(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("requires root-owned metadata")
+	}
+	if os.Getenv("TASKTO_METADATA_GUARD_CHILD") != "1" {
+		binary, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		reserved, err := os.Open("/dev/null")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reserved.Close()
+		cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestGateMetadataDescriptorGuards$")
+		cmd.Env = append(os.Environ(), "TASKTO_METADATA_GUARD_CHILD=1")
+		cmd.ExtraFiles = []*os.File{reserved, reserved}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("metadata guard subprocess: %s %v", out, err)
+		}
+		return
+	}
+	m := supervisorMetadata{12345, 12346, 12347, 12348, "/home/person"}
+	if err := installGateMetadata(m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readGateMetadata()
+	if err != nil || got != m {
+		t.Fatalf("metadata: %+v %v", got, err)
+	}
+	if _, err := readGateMetadata(); err == nil {
+		t.Fatal("reused consumed descriptor")
+	}
+	fd, err := unix.MemfdCreate("unsealed", unix.MFD_ALLOW_SEALING)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := unix.Write(fd, data); err != nil || n != len(data) {
+		t.Fatalf("write unsealed fixture: %d %v", n, err)
+	}
+	if fd != gateMetadataFD {
+		if err := unix.Dup3(fd, gateMetadataFD, 0); err != nil {
+			t.Fatal(err)
+		}
+		_ = unix.Close(fd)
+	}
+	if _, err := readGateMetadata(); err == nil {
+		t.Fatal("accepted unsealed metadata")
 	}
 }
