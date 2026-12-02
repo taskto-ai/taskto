@@ -82,7 +82,7 @@ test('browses folders, pages and searches, and sends a reference with the same r
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/search?q=plan'))).toBe(true))
   fireEvent.click(await screen.findByRole('button', { name: 'Plan' }))
   await screen.findByRole('option', { name: 'Work' })
-  expect(screen.queryByRole('option', { name: 'Shared with me' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'My files' })).toBeNull()
   fireEvent.change(screen.getByLabelText('Conversation'), { target: { value: '9' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }))
   await screen.findByRole('alert')
@@ -122,7 +122,7 @@ test('renders text as text and aborts preview when it closes', async () => {
   expect(signal?.aborted).toBe(true)
 })
 
-test('browses Microsoft shared files and searches within a SharePoint library', async () => {
+test('browses OneDrive and searches within a SharePoint library', async () => {
   const calls = fakeFetch({
     ...sources,
     [`GET ${base}/spaces/2/integrations`]: {
@@ -133,10 +133,10 @@ test('browses Microsoft shared files and searches within a SharePoint library', 
       },
     },
     [`GET ${base}/files/7/items?folder=`]: {
-      body: { items: [item('shared-with-me', 'Shared with me', 'folder'), item('sites', 'Sites', 'folder')], next: '' },
+      body: { items: [item('my-files', 'My files', 'folder'), item('sites', 'Sites', 'folder')], next: '' },
     },
-    [`GET ${base}/files/7/items?folder=shared-with-me`]: {
-      body: { items: [item('shared', 'Shared plan', 'doc')], next: '' },
+    [`GET ${base}/files/7/items?folder=my-files`]: {
+      body: { items: [item('own', 'OneDrive plan', 'doc')], next: '' },
     },
     [`GET ${base}/files/7/items?folder=sites`]: {
       body: { items: [item('drive:YWJj', 'Library', 'folder')], next: '' },
@@ -147,8 +147,8 @@ test('browses Microsoft shared files and searches within a SharePoint library', 
     },
   })
   render(<FilesPage workspace={1} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Shared with me' }))
-  expect(await screen.findByRole('button', { name: 'Shared plan' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'My files' }))
+  expect(await screen.findByRole('button', { name: 'OneDrive plan' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Microsoft Files' }))
   fireEvent.click(await screen.findByRole('button', { name: 'SharePoint libraries' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Library' }))

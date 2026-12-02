@@ -38,7 +38,6 @@
     "microsoft": {
       "root": "Arquivos Microsoft",
       "myFiles": "Meus arquivos",
-      "shared": "Compartilhados comigo",
       "sites": "Bibliotecas do SharePoint",
       "notConnected": "Conectar arquivos Microsoft",
       "connect": "Conectar arquivos Microsoft",

@@ -164,11 +164,9 @@ function Browser({
               title={
                 microsoft && item.id === 'my-files'
                   ? t('files.microsoft.myFiles')
-                  : microsoft && item.id === 'shared-with-me'
-                    ? t('files.microsoft.shared')
-                    : microsoft && item.id === 'sites'
-                      ? t('files.microsoft.sites')
-                      : item.name
+                  : microsoft && item.id === 'sites'
+                    ? t('files.microsoft.sites')
+                    : item.name
               }
               leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
               detail={[item.modifiedAt ? f.dateTime(item.modifiedAt) : '', item.size !== null ? f.bytes(item.size) : '']

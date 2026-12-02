@@ -38,7 +38,6 @@
     "microsoft": {
       "root": "Microsoft Files",
       "myFiles": "My files",
-      "shared": "Shared with me",
       "sites": "SharePoint libraries",
       "notConnected": "Connect Microsoft Files",
       "connect": "Connect Microsoft Files",
