@@ -1867,7 +1867,9 @@ integration or operator configuration, for example `download.example.com`. The
 example is illustrative, not a Microsoft host. Wildcards, URL paths, ports and
 suffix matching are not supported. The list must be chosen for the deployment;
 Microsoft documents a preauthenticated redirect but does not publish a closed
-inventory of its download hosts. No registry setting or UI supplies this list yet.
+inventory of its download hosts. The inactive provider adapter accepts the required
+`download_hosts` setting as a comma-separated list of up to 20 DNS hostnames,
+without spaces. The adapter remains unregistered and the setting has no UI yet.
 The same integration egress policy applies to both requests, and should allow only
 public addresses in production. Graph's authorization is sent only to Graph; the
 approved download request has no authorization header and cannot redirect again.

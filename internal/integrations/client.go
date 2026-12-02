@@ -20,9 +20,10 @@ var ErrHostNotOwned = errors.New("integrations: the adapter doesn't own this hos
 const callTimeout = 30 * time.Second
 
 type Client struct {
-	http     *http.Client
-	hosts    []string
-	testHost string
+	http          *http.Client
+	hosts         []string
+	testHost      string
+	downloadHosts []string
 }
 
 type ClientOption func(*Client)
@@ -45,6 +46,9 @@ func WithoutConnectionReuse() ClientOption {
 
 func NewClient(p Provider, settings map[string]string, policy egress.Policy, opts ...ClientOption) *Client {
 	c := &Client{http: policy.Client(callTimeout)}
+	if _, ok := p.(microsoftOAuth); ok {
+		c.downloadHosts, _ = microsoftDownloadHosts(settings[microsoftDownloadHostsSetting])
+	}
 	for _, h := range p.Hosts(settings) {
 		if h, ok := asciiLower(h); ok {
 			c.hosts = append(c.hosts, h)

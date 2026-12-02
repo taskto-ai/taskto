@@ -44,6 +44,7 @@ type SettingSpec struct {
 	Options  []string `json:"options" apitypes:"nonnull"`
 	Required bool     `json:"required"`
 	pattern  *regexp.Regexp
+	validate func(string) bool
 }
 
 type Provider interface {
@@ -164,6 +165,8 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 		case len(spec.Options) > 0 && !slices.Contains(spec.Options, v):
 			return bad(name)
 		case spec.Kind == "host" && (len(v) > 253 || net.ParseIP(v) != nil):
+			return bad(name)
+		case spec.validate != nil && !spec.validate(v):
 			return bad(name)
 		case len(spec.Options) == 0 && !pattern.MatchString(v):
 			return bad(name)

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -388,4 +389,46 @@ func (g graphReader) content(ctx context.Context, id string, limit int64, downlo
 		return FileContent{}, errFileTooLarge
 	}
 	return FileContent{Item: metadata, Data: data, MimeType: metadata.MimeType}, nil
+}
+
+func microsoftDownloadHosts(value string) ([]string, bool) {
+	if len(value) == 0 || len(value) > 2048 {
+		return nil, false
+	}
+	hosts := strings.Split(value, ",")
+	if len(hosts) > 20 {
+		return nil, false
+	}
+	for i, host := range hosts {
+		h, ok := asciiLower(host)
+		if !ok || len(h) > 253 || !graphDownloadHost.MatchString(h) || net.ParseIP(h) != nil {
+			return nil, false
+		}
+		for _, label := range strings.Split(h, ".") {
+			if len(label) > 63 {
+				return nil, false
+			}
+		}
+		hosts[i] = h
+	}
+	return hosts, true
+}
+func validMicrosoftDownloadHosts(value string) bool {
+	_, ok := microsoftDownloadHosts(value)
+	return ok
+}
+
+var _ FilesProvider = microsoftOAuth{}
+
+func (microsoftOAuth) List(ctx context.Context, c *Client, token, folder, page string) (FileList, error) {
+	return (graphReader{c, token}).list(ctx, folder, page)
+}
+func (microsoftOAuth) Search(ctx context.Context, c *Client, token, query, page string) (FileList, error) {
+	return (graphReader{c, token}).search(ctx, query, page)
+}
+func (microsoftOAuth) Item(ctx context.Context, c *Client, token, id string) (FileItem, error) {
+	return (graphReader{c, token}).item(ctx, id)
+}
+func (microsoftOAuth) Content(ctx context.Context, c *Client, token, id string, max int64) (FileContent, error) {
+	return (graphReader{c, token}).content(ctx, id, max, c.downloadHosts)
 }

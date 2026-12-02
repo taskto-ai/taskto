@@ -14,6 +14,7 @@ import (
 )
 
 const microsoftTenant = "tenant"
+const microsoftDownloadHostsSetting = "download_hosts"
 
 var microsoftGUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 var microsoftTenantPattern = regexp.MustCompile(`(?i)^(?:organizations|common|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
@@ -28,7 +29,7 @@ func (microsoftOAuth) Hosts(map[string]string) []string {
 	return []string{"login.microsoftonline.com", graphHost}
 }
 func (microsoftOAuth) Settings() []SettingSpec {
-	return []SettingSpec{{Name: SettingClientID, Required: true, Options: []string{}, pattern: microsoftGUID}, {Name: microsoftTenant, Options: []string{}, pattern: microsoftTenantPattern}}
+	return []SettingSpec{{Name: SettingClientID, Required: true, Options: []string{}, pattern: microsoftGUID}, {Name: microsoftTenant, Options: []string{}, pattern: microsoftTenantPattern}, {Name: microsoftDownloadHostsSetting, Required: true, Options: []string{}, pattern: regexp.MustCompile(`^.+$`), validate: validMicrosoftDownloadHosts}}
 }
 func (microsoftOAuth) Secrets() []SecretSpec {
 	return []SecretSpec{{Name: SecretClientSecret, Required: true}}
