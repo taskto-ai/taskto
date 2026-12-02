@@ -158,7 +158,7 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 		t.Fatalf("send: %+v", chat)
 	}
 	expect(t, owner.do(http.MethodPost, path+"/tricky/send", map[string]any{"conversation_id": 1}), http.StatusAccepted)
-	if want := fmt.Sprintf("Read the Google Drive file at taskto file ref drive:%d:tricky and tell me about it.", integration); chat.content != want {
+	if want := fmt.Sprintf("Read the file at taskto file ref drive:%d:tricky and tell me about it.", integration); chat.content != want {
 		t.Fatalf("send message = %q, want %q", chat.content, want)
 	}
 	reconnectSend := func() { connect(owner, "new-grant-token") }

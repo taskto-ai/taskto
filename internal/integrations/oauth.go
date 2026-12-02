@@ -313,11 +313,11 @@ func (s *Service) oauthCallback(w http.ResponseWriter, r *http.Request, accounts
 	}
 
 	page := struct{ Lang, Title, Button, Code, State, Home string }{
-		Lang: "en", Title: "Connect Google Drive", Button: "Finish connecting", Code: code, State: state,
+		Lang: "en", Title: "Connect account", Button: "Finish connecting", Code: code, State: state,
 	}
 	locale, _ := accounts.UserLocale(r.Context(), user.ID)
 	if _, index := language.MatchStrings(oauthLanguages, locale, r.Header.Get("Accept-Language")); index == 1 {
-		page.Lang, page.Title, page.Button = "pt-BR", "Conectar o Google Drive", "Concluir conexão"
+		page.Lang, page.Title, page.Button = "pt-BR", "Conectar conta", "Concluir conexão"
 	}
 	if finish {
 		if err := s.exchangeConnection(r.Context(), pending, code); err != nil {
@@ -326,9 +326,9 @@ func (s *Service) oauthCallback(w http.ResponseWriter, r *http.Request, accounts
 		}
 		page.Code, page.State = "", ""
 		page.Home = "/w/" + strconv.FormatInt(pending.actor.workspace, 10) + "/home"
-		page.Title, page.Button = "Google Drive connected", "Return to workspace"
+		page.Title, page.Button = "Account connected", "Return to workspace"
 		if page.Lang == "pt-BR" {
-			page.Title, page.Button = "Google Drive conectado", "Voltar ao espaço de trabalho"
+			page.Title, page.Button = "Conta conectada", "Voltar ao espaço de trabalho"
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -117,7 +117,7 @@ func TestGoogleDriveOAuthBindsConsentAndKeepsTokensPrivate(t *testing.T) {
 	granted = driveScope + " openid https://www.googleapis.com/auth/userinfo.email"
 	rec := finishDriveOAuth(e, owner.cookie, stateCookie, q.Get("state"))
 	expect(t, rec, http.StatusOK)
-	if !strings.Contains(rec.Body.String(), "Google Drive connected") ||
+	if !strings.Contains(rec.Body.String(), "Account connected") ||
 		!strings.Contains(rec.Body.String(), fmt.Sprintf(`href="/w/%d/home"`, workspace)) ||
 		strings.Contains(rec.Body.String(), "one-time-code") || len(rec.Result().Cookies()) != 0 {
 		t.Fatal("confirmation must show success without returning the code or clearing a newer state cookie")
