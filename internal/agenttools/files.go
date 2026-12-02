@@ -78,8 +78,8 @@ func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (
 	if s.o.FileService == nil {
 		return nil, errNotFound
 	}
-	parts := strings.Split(a.Ref, ":")
-	if len(parts) != 3 || parts[0] != "drive" {
+	parts := strings.SplitN(a.Ref, ":", 3)
+	if len(parts) != 3 || parts[0] != "drive" || parts[2] == "" {
 		return nil, invalidf("invalid file reference")
 	}
 	id, err := strconv.ParseInt(parts[1], 10, 64)
