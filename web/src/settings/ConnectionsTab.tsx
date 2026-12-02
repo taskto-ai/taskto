@@ -24,7 +24,13 @@ export function ConnectionsTab({ workspace }: { workspace: number }) {
       {sources && sources.length > 0 && (
         <Rows>
           {sources.map((s) => (
-            <Connection key={`${workspace}:${s.id}`} workspace={workspace} id={s.id} name={s.display_name} />
+            <Connection
+              key={`${workspace}:${s.id}`}
+              workspace={workspace}
+              id={s.id}
+              name={s.display_name}
+              microsoft={s.provider === 'microsoft_files'}
+            />
           ))}
         </Rows>
       )}
@@ -32,7 +38,17 @@ export function ConnectionsTab({ workspace }: { workspace: number }) {
   )
 }
 
-function Connection({ workspace, id, name }: { workspace: number; id: number; name: string }) {
+function Connection({
+  workspace,
+  id,
+  name,
+  microsoft,
+}: {
+  workspace: number
+  id: number
+  name: string
+  microsoft: boolean
+}) {
   const t = useT()
   const [state, setState] = useState<State | null>(null)
   const [statusError, setStatusError] = useState<unknown>(null)
@@ -77,7 +93,13 @@ function Connection({ workspace, id, name }: { workspace: number; id: number; na
       actions={
         ((state !== null && state !== 'connected') || statusError !== null) && (
           <Button onClick={connect} loading={busy}>
-            {t(state === 'reconnect' ? 'settings.connections.reconnectAction' : 'files.connect')}
+            {t(
+              state === 'reconnect'
+                ? 'settings.connections.reconnectAction'
+                : microsoft
+                  ? 'files.microsoft.connect'
+                  : 'files.connect',
+            )}
           </Button>
         )
       }

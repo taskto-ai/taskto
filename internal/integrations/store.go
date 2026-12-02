@@ -959,6 +959,7 @@ type SpaceIntegration struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"display_name"`
 	Kind        string `json:"kind"`
+	Provider    string `json:"provider,omitempty"`
 	Status      string `json:"status"`
 }
 
@@ -984,6 +985,9 @@ func (s *Store) forSpace(ctx context.Context, workspace, space int64) ([]SpaceIn
 		}
 		if p := Lookup(provider); p != nil && len(p.Kinds()) > 0 {
 			si.Kind = p.Kinds()[0]
+			if si.Kind == KindFiles {
+				si.Provider = provider
+			}
 		}
 		si.Status = "active"
 		if disabled {

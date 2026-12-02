@@ -41,10 +41,11 @@ func graphParseItemID(id string) (string, string, bool) {
 }
 
 type graphItem struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Size     *int64 `json:"size"`
-	Modified string `json:"lastModifiedDateTime"`
+	Remote   *graphItem `json:"remoteItem"`
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Size     *int64     `json:"size"`
+	Modified string     `json:"lastModifiedDateTime"`
 	Parent   struct {
 		DriveID string `json:"driveId"`
 	} `json:"parentReference"`
@@ -155,7 +156,7 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 		if page != "" {
 			return FileList{}, errFileRefused
 		}
-		return FileList{Items: []FileItem{{ID: "my-files", Name: "My files", Kind: "folder"}, {ID: "sites", Name: "Sites", Kind: "folder"}}}, nil
+		return FileList{Items: []FileItem{{ID: "my-files", Name: "My files", Kind: "folder"}, {ID: "shared-with-me", Name: "Shared with me", Kind: "folder"}, {ID: "sites", Name: "Sites", Kind: "folder"}}}, nil
 	}
 	if folder == "sites" {
 		if page != "" || !g.client.librariesValid {
@@ -168,7 +169,9 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 		return out, nil
 	}
 	var path, drive string
-	if folder == "my-files" {
+	if folder == "shared-with-me" {
+		path = "/v1.0/me/drive/sharedWithMe"
+	} else if folder == "my-files" {
 		path = "/v1.0/me/drive/root/children"
 	} else if d, ok := graphContainerValue(folder, "drive"); ok {
 		if !slices.Contains(g.client.libraries, d) {
@@ -203,6 +206,12 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 	}
 	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
 	for _, f := range list.Value {
+		if folder == "shared-with-me" {
+			if f.Remote == nil {
+				continue
+			}
+			f = *f.Remote
+		}
 		item, valid := graphFile(f, drive)
 		if !valid {
 			return FileList{}, errFileRefused

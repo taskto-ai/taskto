@@ -1301,6 +1301,7 @@ export type SpaceIntegration = {
   name: string
   display_name: string
   kind: string
+  provider?: string
   status: string
 }
 

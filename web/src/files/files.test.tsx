@@ -121,3 +121,39 @@ test('renders text as text and aborts preview when it closes', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Close preview' }))
   expect(signal?.aborted).toBe(true)
 })
+
+test('browses Microsoft shared files and searches within a SharePoint library', async () => {
+  const calls = fakeFetch({
+    ...sources,
+    [`GET ${base}/spaces/2/integrations`]: {
+      body: {
+        integrations: [
+          { id: 7, display_name: 'Microsoft', provider: 'microsoft_files', kind: 'files', status: 'active' },
+        ],
+      },
+    },
+    [`GET ${base}/files/7/items?folder=`]: {
+      body: { items: [item('shared-with-me', 'Shared with me', 'folder'), item('sites', 'Sites', 'folder')], next: '' },
+    },
+    [`GET ${base}/files/7/items?folder=shared-with-me`]: {
+      body: { items: [item('shared', 'Shared plan', 'doc')], next: '' },
+    },
+    [`GET ${base}/files/7/items?folder=sites`]: {
+      body: { items: [item('drive:YWJj', 'Library', 'folder')], next: '' },
+    },
+    [`GET ${base}/files/7/items?folder=drive%3AYWJj`]: { body: { items: [], next: '' } },
+    [`GET ${base}/files/7/items/search?q=plan&scope=drive%3AYWJj`]: {
+      body: { items: [item('result', 'Plan', 'doc')], next: '' },
+    },
+  })
+  render(<FilesPage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Shared with me' }))
+  expect(await screen.findByRole('button', { name: 'Shared plan' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Microsoft Files' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'SharePoint libraries' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Library' }))
+  fireEvent.change(screen.getByLabelText('Search files'), { target: { value: 'plan' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search files' }))
+  expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
+  expect(calls.some((c) => c.path.endsWith('/search?q=plan&scope=drive%3AYWJj'))).toBe(true)
+})

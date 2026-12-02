@@ -195,3 +195,18 @@ func TestMicrosoftScopedSearch(t *testing.T) {
 		t.Fatal("invalid configuration reached Graph")
 	}
 }
+
+func TestGraphSharedWithMe(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.0/me/drive/sharedWithMe" || r.Header.Get("Authorization") != "Bearer synthetic" {
+			t.Errorf("unexpected request: %s", r.URL.String())
+		}
+		_, _ = w.Write([]byte(`{"value":[{"id":"shortcut","remoteItem":{"id":"folder","name":"Shared folder","parentReference":{"driveId":"remote-drive"},"folder":{}}}],"@odata.nextLink":"https://untrusted.invalid/?%24skiptoken=next"}`))
+	}))
+	defer srv.Close()
+	g := graphReader{NewClient(microsoftOAuth{}, nil, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), "synthetic"}
+	list, err := g.list(t.Context(), "shared-with-me", "")
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("remote-drive", "folder") || list.Items[0].Kind != "folder" || list.Next != "next" {
+		t.Fatalf("shared: %+v %v", list, err)
+	}
+}
