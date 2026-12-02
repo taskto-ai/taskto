@@ -248,6 +248,12 @@ function IntegrationRow({
               )}
             </span>
           )}
+          {i.verify_token && (
+            <span>
+              {t('settings.integrations.meta.verifyToken')} <code>{i.verify_token}</code>{' '}
+              <CopyButton size="sm" text={i.verify_token} name={t('settings.integrations.meta.verifyToken')} />
+            </span>
+          )}
           {i.webhook_url_changed && (
             <span className="settings-error-text">
               {t('settings.integrations.webhookMovedHelp', { secret: secretLabel(t, i.provider, 'webhook_secret') })}
@@ -562,6 +568,7 @@ function IntegrationForm({
                           ? 128
                           : 64
                 }
+                readOnly={Boolean(integration && spec.name === 'whatsapp_phone_number_id')}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setSettings((x) => ({ ...x, [spec.name]: e.target.value }))}

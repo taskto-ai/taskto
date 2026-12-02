@@ -50,6 +50,7 @@ type Integration struct {
 	MaxAmountMinor    int64             `json:"max_amount_minor,omitempty"`
 	Currencies        []string          `json:"currencies,omitempty"`
 	Secrets           map[string]string `json:"secrets" apitypes:"nonnull"`
+	VerifyToken       *string           `json:"verify_token,omitempty"`
 	WebhookURL        *string           `json:"webhook_url"`
 	WebhookURLChanged bool              `json:"webhook_url_changed"`
 	Disabled          bool              `json:"disabled"`
@@ -438,6 +439,15 @@ func (s *Store) create(ctx context.Context, workspace, user int64, d draft) (rec
 			return err
 		}
 		ref := sealRef{workspace: workspace, id: id, publicID: publicID}
+		if d.provider.ID() == "meta" {
+			token, err := newPublicID()
+			if err != nil {
+				return err
+			}
+			if err := s.seal(ctx, tx, ref, metaVerifyToken, token, nil); err != nil {
+				return err
+			}
+		}
 		for name, value := range d.secrets {
 			if err := s.seal(ctx, tx, ref, name, value, nil); err != nil {
 				return err
@@ -535,6 +545,10 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 					return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSecretRequired,
 						"the app password is required when changing the IMAP host or login", apierr.Params{"secret": "password"})
 				}
+			}
+			if old.Provider == "meta" && c.settings["whatsapp_phone_number_id"] != old.Settings["whatsapp_phone_number_id"] {
+				return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
+					"create a separate integration for a different WhatsApp phone number", apierr.Params{"setting": "whatsapp_phone_number_id"})
 			}
 			n.Settings = c.settings
 			changed["settings"] = !reflect.DeepEqual(old.Settings, c.settings)
@@ -913,7 +927,7 @@ func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id i
 		return Credentials{}, err
 	}
 	creds := Credentials{Provider: rec.Provider, Mode: rec.Mode, Settings: rec.Settings}
-	rows, err := tx.QueryContext(ctx, `SELECT name, sealed, expires_at FROM integration_secrets WHERE integration_id = ?`, id)
+	rows, err := tx.QueryContext(ctx, `SELECT name, sealed, expires_at FROM integration_secrets WHERE integration_id = ? AND name <> ?`, id, metaVerifyToken)
 	if err != nil {
 		return Credentials{}, err
 	}

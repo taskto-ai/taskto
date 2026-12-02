@@ -97,6 +97,7 @@ var errHookRefused = errors.New("the integration changed since the delivery was 
 type hookGuard struct {
 	mode     string
 	revision string
+	settings string
 }
 
 func (g *hookGuard) check(ctx context.Context, s *Store, tx *sql.Tx, integration int64) error {
@@ -104,15 +105,15 @@ func (g *hookGuard) check(ctx context.Context, s *Store, tx *sql.Tx, integration
 		return nil
 	}
 	var disabled bool
-	var mode string
-	err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL, mode FROM integrations WHERE id = ?`, integration).Scan(&disabled, &mode)
+	var mode, settings string
+	err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL, mode, settings FROM integrations WHERE id = ?`, integration).Scan(&disabled, &mode, &settings)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errHookRefused
 	}
 	if err != nil {
 		return err
 	}
-	if disabled || mode != g.mode {
+	if disabled || mode != g.mode || (g.settings != "" && settings != g.settings) {
 		return errHookRefused
 	}
 	if g.revision == "" {

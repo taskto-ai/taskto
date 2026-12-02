@@ -834,6 +834,7 @@ export type Integration = {
   max_amount_minor?: number
   currencies?: string[]
   secrets: Record<string, string>
+  verify_token?: string
   webhook_url: string | null
   webhook_url_changed: boolean
   disabled: boolean

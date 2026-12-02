@@ -550,7 +550,7 @@ surface abandoned reservations as uncertain. The person who requested the reply
 can check the channel for delivery before starting a separate Send reply action.
 An uncertain attempt can lose a reply, and a separate action can send a duplicate.
 A sender may mark a failure definite only when it knows no message was sent.
-WhatsApp and Instagram delivery also require their channel adapters.
+WhatsApp delivery uses the Meta adapter below. Instagram delivery requires its channel adapter.
 
 ## OAuth connections
 
@@ -1185,7 +1185,7 @@ Each integration has a random 128-bit `public_id`, and its webhook address is
 `<public URL>/hooks/<public_id>`. The settings page shows it when the server has
 `-public-url`; without one it says that webhooks are unavailable and that reconciling payments
 without them isn't built yet. The id is the only thing in the path, and it holds no secret: the
-signature is the authentication. The reverse proxy must forward `POST /hooks/*` (and nothing
+signature is the authentication. The reverse proxy must forward `GET /hooks/*` and `POST /hooks/*` (and nothing
 more has to be exposed for payments; [install](install.md#webhooks-from-payment-providers)).
 The route is in [api.md](api.md#post-hookspublic_id).
 
@@ -1896,3 +1896,16 @@ public addresses in production. Graph's authorization is sent only to Graph; the
 approved download request has no authorization header and cannot redirect again.
 Responses are bounded by the caller's limit. See Microsoft's [download content
 API](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0).
+
+
+### WhatsApp (Meta Cloud API)
+
+Create a Meta business app with the WhatsApp product and a WhatsApp Business account and test phone number. Create a business System User token with `whatsapp_business_messaging` and `whatsapp_business_management`, and obtain the app's App secret. In taskto, connect the Meta messages integration with that token, App secret, the WhatsApp **phone number ID**, and Graph API version `v27.0`. Allow the spaces containing the intended app; approve and publish an app with a messages slot connected to this integration.
+
+Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
+
+The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies and Instagram are separate work.
+
+#### What the adapter was written against (Meta)
+
+Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog/) checked 2026-12-02; WhatsApp Cloud API webhook `messages` payload and subscription verification. Live acceptance requires the Meta configuration above and a real test message; synthetic tests do not verify Meta account setup.
