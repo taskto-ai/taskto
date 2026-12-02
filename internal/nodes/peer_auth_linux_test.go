@@ -52,7 +52,8 @@ func TestNodePeerAuthentication(t *testing.T) {
 				t.Errorf("invalid fixture PID %d", nodePID)
 				return
 			}
-			nodeUID, nodeGID := int64(os.Getuid()), int64(os.Getgid())
+			nodeUID := int64(os.Getuid()) & math.MaxUint32
+			nodeGID := int64(os.Getgid()) & math.MaxUint32
 			if nodeUID <= 0 || nodeUID >= math.MaxUint32 || nodeGID <= 0 || nodeGID >= math.MaxUint32 {
 				t.Errorf("invalid fixture user or group ID")
 				return
