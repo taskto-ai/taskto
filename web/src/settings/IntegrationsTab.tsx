@@ -540,6 +540,9 @@ function IntegrationForm({
           <Input value={form.display_name} onChange={set('display_name')} maxLength={100} placeholder={form.name} />
         </Field>
         {provider?.id === 'email_imap' && <p className="settings-text">{t('settings.integrations.emailImap.help')}</p>}
+        {provider?.id === 'microsoft_files' && (
+          <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
+        )}
         {provider?.settings.map((spec) => (
           <Field key={spec.name} label={label(t, 'setting', spec.name)} required={spec.required}>
             {spec.options.length > 0 ? (
@@ -564,9 +567,11 @@ function IntegrationForm({
                       ? 320
                       : spec.kind === 'folder'
                         ? 100
-                        : spec.name === 'client_id'
-                          ? 128
-                          : 64
+                        : spec.name === 'download_hosts' || spec.name === 'sharepoint_libraries'
+                          ? 2048
+                          : spec.name === 'client_id'
+                            ? 128
+                            : 64
                 }
                 readOnly={Boolean(integration && spec.name === 'whatsapp_phone_number_id')}
                 autoComplete="off"

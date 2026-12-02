@@ -82,7 +82,7 @@ test('browses folders, pages and searches, and sends a reference with the same r
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/search?q=plan'))).toBe(true))
   fireEvent.click(await screen.findByRole('button', { name: 'Plan' }))
   await screen.findByRole('option', { name: 'Work' })
-  expect(screen.queryByRole('option', { name: 'Shared with me' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'My files' })).toBeNull()
   fireEvent.change(screen.getByLabelText('Conversation'), { target: { value: '9' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }))
   await screen.findByRole('alert')
@@ -120,4 +120,40 @@ test('renders text as text and aborts preview when it closes', async () => {
   expect(document.querySelector('.files-preview img')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Close preview' }))
   expect(signal?.aborted).toBe(true)
+})
+
+test('browses OneDrive and searches within a SharePoint library', async () => {
+  const calls = fakeFetch({
+    ...sources,
+    [`GET ${base}/spaces/2/integrations`]: {
+      body: {
+        integrations: [
+          { id: 7, display_name: 'Microsoft', provider: 'microsoft_files', kind: 'files', status: 'active' },
+        ],
+      },
+    },
+    [`GET ${base}/files/7/items?folder=`]: {
+      body: { items: [item('my-files', 'My files', 'folder'), item('sites', 'Sites', 'folder')], next: '' },
+    },
+    [`GET ${base}/files/7/items?folder=my-files`]: {
+      body: { items: [item('own', 'OneDrive plan', 'doc')], next: '' },
+    },
+    [`GET ${base}/files/7/items?folder=sites`]: {
+      body: { items: [item('drive:YWJj', 'Library', 'folder')], next: '' },
+    },
+    [`GET ${base}/files/7/items?folder=drive%3AYWJj`]: { body: { items: [], next: '' } },
+    [`GET ${base}/files/7/items/search?q=plan&scope=drive%3AYWJj`]: {
+      body: { items: [item('result', 'Plan', 'doc')], next: '' },
+    },
+  })
+  render(<FilesPage workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'My files' }))
+  expect(await screen.findByRole('button', { name: 'OneDrive plan' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Microsoft Files' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'SharePoint libraries' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Library' }))
+  fireEvent.change(screen.getByLabelText('Search files'), { target: { value: 'plan' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search files' }))
+  expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
+  expect(calls.some((c) => c.path.endsWith('/search?q=plan&scope=drive%3AYWJj'))).toBe(true)
 })
