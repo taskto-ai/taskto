@@ -17,11 +17,7 @@ type nodeChildHandoff struct {
 
 var inheritedNodeChild nodeChildHandoff
 
-func AcceptNodeChild() (*os.File, *os.File, error) {
-	return inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff)
-}
-
-func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect func() error) (*os.File, *os.File, error) {
+func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect func() error, beforeReady func()) (*os.File, *os.File, error) {
 	if !h.claimed.CompareAndSwap(false, true) {
 		return nil, nil, errors.New("node child descriptors already claimed")
 	}
@@ -79,6 +75,7 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect
 	if err != nil || flags&unix.O_PATH != 0 || flags&unix.O_ACCMODE != unix.O_RDONLY {
 		return nil, nil, errors.New("invalid gate identity reader")
 	}
+	beforeReady()
 	if err := signalNodeReady(writer, protect); err != nil {
 		return nil, nil, err
 	}
@@ -87,11 +84,14 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect
 }
 
 func NodeEntry() error {
-	socket, identity, err := AcceptNodeChild()
+	var deadline time.Time
+	socket, identity, err := inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
+		deadline = time.Now().Add(nodeHandshakeTimeout)
+	})
 	if err != nil {
 		return err
 	}
-	return runNodeEntry(socket, identity, currentIdentity, time.Now().Add(nodeHandshakeTimeout))
+	return runNodeEntry(socket, identity, currentIdentity, deadline)
 }
 
 func runNodeEntry(socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {

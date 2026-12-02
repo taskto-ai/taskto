@@ -94,6 +94,7 @@ func TestAcceptNodeChild(t *testing.T) {
 				t.Fatal(err)
 			}
 			called := false
+			armed := false
 			var handoff nodeChildHandoff
 			socket, identity, err := handoff.accept(socketFD, writerFD, identityFD, func() error {
 				called = true
@@ -107,7 +108,28 @@ func TestAcceptNodeChild(t *testing.T) {
 					return errors.New("refused")
 				}
 				return nil
+			}, func() {
+				armed = true
+				raw, err := r.SyscallConn()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				var n int
+				var readErr error
+				if err := raw.Read(func(fd uintptr) bool {
+					n, readErr = unix.Read(int(fd), make([]byte, 1))
+					return true
+				}); err != nil {
+					t.Error(err)
+				}
+				if !errors.Is(readErr, unix.EAGAIN) {
+					t.Errorf("readiness was signalled before the node's deadline was set: %d, %v", n, readErr)
+				}
 			})
+			if armed != (tc.invalid == "") {
+				t.Fatalf("deadline set: %v, invalid: %q", armed, tc.invalid)
+			}
 			if tc.invalid == "" && !called {
 				t.Fatal("protection not called")
 			}
@@ -126,7 +148,7 @@ func TestAcceptNodeChild(t *testing.T) {
 				if again, againIdentity, err := handoff.accept(socketFD, writerFD, identityFD, func() error {
 					t.Error("second call reached protection")
 					return nil
-				}); err == nil || again != nil || againIdentity != nil {
+				}, func() { t.Error("second call reached the deadline") }); err == nil || again != nil || againIdentity != nil {
 					t.Fatal("second call accepted descriptor ownership")
 				}
 				for _, file := range []*os.File{socket, identity} {
