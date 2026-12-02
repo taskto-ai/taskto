@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -16,8 +15,6 @@ import (
 	"taskto.ai/taskto/internal/msgsend"
 )
 
-// SendMessage is called after the app has authorized and reserved the effect in
-// the send ledger. It never retries a provider request.
 func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend.Sent, error) {
 	var creds Credentials
 	err := s.store.read(ctx, func(tx *sql.Tx) error {
@@ -32,10 +29,6 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 		return err
 	})
 	if err != nil {
-		var unreadable unreadableError
-		if errors.Is(err, errNotFound) || errors.As(err, &unreadable) {
-			return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationUnavailable)
-		}
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationUnavailable)
 	}
 	if creds.Provider != "meta" || creds.Extra["access_token"] == "" || creds.Settings["graph_version"] != MetaGraphVersion {
@@ -47,8 +40,6 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 func metaRefusal(code apierr.Code) error { return &msgsend.Error{Code: code, Definite: true} }
 
 func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsend.Request) (msgsend.Sent, error) {
-	// Meta documents phone numbers for this endpoint. A BSUID must not be
-	// transformed into a phone number; its outbound contract is unverified.
 	if req.Channel != inbound.ChannelWhatsApp || !strings.HasPrefix(req.To, "+") || len(req.To) < 3 || len(req.To) > 16 || !metaDigits.MatchString(req.To[1:]) || req.To[1] == '0' || !metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) || !utf8.ValidString(req.Text) || len(req.Text) == 0 || utf8.RuneCountInString(req.Text) > 4096 {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
