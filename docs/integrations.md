@@ -560,11 +560,13 @@ original send later records success, the outbox resumes completion for that same
 unreadable answer or a response that does not prove an outcome leaves the entry failed with
 `integration_outcome_unknown`, and the ledger keeps it uncertain: neither the worker nor a
 manual retry of the entry sends it again. The person who ran the action checks the chat
-and, if the reply isn't there, runs **Send reply** again, which is a new action and a new
-send. So a reply can be lost, and after that manual step it can reach the customer twice;
+and, if the reply isn't there, changes the reply text a little and runs **Send reply** again,
+which is a new action and a new send (the same text again changes nothing, so it queues
+nothing). A failed entry whose send ended, unknown or refused, is not offered a retry, and
+retrying it is refused (`409 app_effect_not_retryable`): it could only repeat the outcome. So a reply can be lost, and after that manual step it can reach the customer twice;
 it is never sent twice without a person's decision. A sender may mark a failure definite
 only when it knows no message was sent (a refusal before the request, `190` for an access
-token Meta did not accept, `131047` for a closed window).
+token Meta did not accept, `131047` for a closed window). The worker reads the approval, the space and the record again after it has written the reservation and before the request leaves, and a revoked approval then ends the entry as `integration_unavailable` with the ledger `failed` and no request; a revocation in the moments between that read and the request leaving can't be stopped, because the request can't wait inside a database transaction, and the reply is then sent and the entry ends `integration_unavailable` when it is completed.
 
 **The 24-hour window.** Meta delivers free-form text only within 24 hours of the customer's
 last message. Outside it the send fails for good; the entry says the reply was refused, and
@@ -1926,7 +1928,7 @@ Create a Meta business app with the WhatsApp product and a WhatsApp Business acc
 
 Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. To reply, add a `send_message` effect to the app ([Replying](#replying-the-send_message-effect)), approve and publish it, and run it on a record whose message arrived within 24 hours. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
 
-The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies are separate work.
+The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies go to WhatsApp phone numbers only ([Replying](#replying-the-send_message-effect)).
 
 #### What the adapter was written against (Meta)
 

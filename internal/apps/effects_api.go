@@ -89,7 +89,7 @@ func (s *Service) view(e effectRow, caller Actor, canRead func(int64) bool, live
 		ID: e.id, Operation: e.operation, Position: e.position, Kind: e.kind, Name: e.name, Action: e.action,
 		Record: e.recordID, RecordRevision: e.recordRevision, Status: e.state, Attempts: e.attempts,
 		CreatedAt: e.createdAt, UpdatedAt: e.updatedAt,
-		CanRetry: e.state == StateFailed && e.userID == caller.UserID && caller.Via == "",
+		CanRetry: e.state == StateFailed && !e.sendSettled() && e.userID == caller.UserID && caller.Via == "",
 	}
 	v.Detail = EffectDetail{Route: e.payload.Route}
 	if targetReadable {
@@ -319,6 +319,9 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 		}
 		if e.userID != a.UserID {
 			return forbidden("retry_effect")
+		}
+		if e.state == StateFailed && e.sendSettled() {
+			return errEffectNotRetryable
 		}
 		var creator sql.NullInt64
 		if err := tx.QueryRowContext(ctx, `SELECT created_by FROM app_rows WHERE id = ?`, e.recordID).Scan(&creator); err != nil {

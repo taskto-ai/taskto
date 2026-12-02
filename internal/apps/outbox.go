@@ -79,8 +79,9 @@ func (s *Service) WithSources(r datasource.Reader) *Service {
 }
 
 var (
-	ErrOperationReused = errors.New("that operation was used for a different request")
-	errEffectNotFailed = errors.New("only a failed effect can be retried")
+	ErrOperationReused    = errors.New("that operation was used for a different request")
+	errEffectNotFailed    = errors.New("only a failed effect can be retried")
+	errEffectNotRetryable = errors.New("a reply whose send ended can't be retried")
 )
 
 var operationPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
@@ -194,6 +195,9 @@ func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID in
 		if e.Kind == EffectSendMessage {
 			var err error
 			p, err = queuedMessagePayload(ctx, tx, appID, actionName, action.Kind, i)
+			if errors.Is(err, ErrIntegrationUnapproved) {
+				return 0, unapproved(e.Integration)
+			}
 			if err != nil {
 				return 0, err
 			}
@@ -202,7 +206,7 @@ func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID in
 				return 0, err
 			}
 			if p.Message.EffectHash != hash {
-				return 0, ErrIntegrationUnapproved
+				return 0, unapproved(e.Integration)
 			}
 		}
 		if e.Kind == EffectCreatePaymentLink {
@@ -253,6 +257,11 @@ type effectRow struct {
 	errCode, errParams, result                  sql.NullString
 	createdAt, updatedAt                        string
 	doneAt                                      sql.NullString
+	sendState                                   string
+}
+
+func (e effectRow) sendSettled() bool {
+	return e.kind == EffectSendMessage && (e.sendState == "failed" || e.sendState == "unknown")
 }
 
 const effectFrom = `
@@ -262,14 +271,15 @@ const effectFrom = `
 
 const effectColumns = `e.id, e.app_id, e.record_id, e.record_revision, coalesce(e.user_id, 0), e.position, e.attempts, e.lease,
 	o.operation, o.action, e.name, e.kind, e.action_kind, e.acted_by_agent, e.acted_via, e.payload, e.state,
-	e.next_attempt_at, e.error_code, e.error_params, e.result, e.created_at, e.updated_at, e.done_at`
+	e.next_attempt_at, e.error_code, e.error_params, e.result, e.created_at, e.updated_at, e.done_at,
+	coalesce((SELECT s.state FROM integration_sends s WHERE s.effect_id = e.id), '')`
 
 func scanEffect(row scanner) (effectRow, error) {
 	var e effectRow
 	var raw string
 	if err := row.Scan(&e.id, &e.appID, &e.recordID, &e.recordRevision, &e.userID, &e.position, &e.attempts, &e.lease,
 		&e.operation, &e.action, &e.name, &e.kind, &e.actionKind, &e.agent, &e.via, &raw, &e.state,
-		&e.nextAttemptAt, &e.errCode, &e.errParams, &e.result, &e.createdAt, &e.updatedAt, &e.doneAt); err != nil {
+		&e.nextAttemptAt, &e.errCode, &e.errParams, &e.result, &e.createdAt, &e.updatedAt, &e.doneAt, &e.sendState); err != nil {
 		return effectRow{}, err
 	}
 	if err := json.Unmarshal([]byte(raw), &e.payload); err != nil {

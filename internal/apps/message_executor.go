@@ -24,13 +24,13 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 		if err != nil && !newAttempt {
 			return err
 		}
-		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, newAttempt)
-		if err != nil {
-			return err
-		}
 		if !newAttempt {
 			reservation = existing
 			return nil
+		}
+		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, true)
+		if err != nil {
+			return err
 		}
 		if sender == nil {
 			return refuse(apierr.CodeIntegrationUnavailable)
@@ -51,6 +51,12 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 	case sendledger.SendReserved:
 	default:
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationOutcomeUnknown)
+	}
+	if _, err := s.messageSnapshot(ctx, e, pin.Grant); err != nil {
+		if finishErr := ledger.Finish(context.WithoutCancel(ctx), reservation.ID, sendledger.SendFailed, ""); finishErr != nil {
+			return msgsend.Sent{}, finishErr
+		}
+		return msgsend.Sent{}, err
 	}
 	sent, sendErr := sender.SendMessage(ctx, req)
 	state := sendledger.SendSent

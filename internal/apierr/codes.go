@@ -140,6 +140,7 @@ const (
 	CodeAppOperationReused    Code = "app_operation_reused"
 	CodeAppEffectsBacklog     Code = "app_effects_backlog"
 	CodeAppEffectNotFailed    Code = "app_effect_not_failed"
+	CodeAppEffectNotRetryable Code = "app_effect_not_retryable"
 	CodeAppEffectAppAccess    Code = "app_effect_app_access"
 	CodeAppEffectTargetAccess Code = "app_effect_target_access"
 	CodeAppEffectTargetGone   Code = "app_effect_target_gone"

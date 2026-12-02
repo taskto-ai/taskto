@@ -167,9 +167,9 @@
       "reply": {
         "integration_unavailable": "This reply can’t be sent right now: an admin may have revoked the approval, switched the integration off or taken this space away. Ask an admin, then retry.",
         "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or WhatsApp refused it, for example because more than 24 hours have passed since the customer’s last message: WhatsApp then needs an approved template, which taskto doesn’t send.",
-        "integration_outcome_unknown": "WhatsApp never said whether this reply was sent, so it won’t be sent again by itself: the customer could get it twice. Check the chat. If the reply isn’t there, run Send reply again.",
+        "integration_outcome_unknown": "WhatsApp never said whether this reply was sent, so it won’t be sent again by itself: the customer could get it twice. Check the chat. If the reply isn’t there, change its text a little and run Send reply again: the same text again does nothing.",
         "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
-        "integration_credentials_refused": "WhatsApp didn’t accept this integration’s access token, so nothing was sent. An admin needs to enter a valid one, and then the reply has to be started again with Send reply: this entry can’t be retried."
+        "integration_credentials_refused": "WhatsApp didn’t accept this integration’s access token, so nothing was sent. An admin needs to enter a valid one, and then the reply has to be started again with Send reply, with its text changed a little: this entry can’t be retried."
       },
       "working": "Working…",
       "conversation": "Open conversation",
@@ -973,6 +973,7 @@
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
           "replyIntro": "Replies the app may send:",
+          "replyLimits": "Replies go only to WhatsApp phone numbers, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram, or from a WhatsApp contact with no phone number, can’t be answered, and nothing is sent for it.",
           "reply": "When the action {action} ({kind}) runs, it sends the text of {text} (up to {max} characters) to the address in {to}, on the channel in {channel}: only the address and channel the message came from.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
@@ -1556,6 +1557,7 @@
     "app_operation_reused": "That operation was already used for a different request.",
     "app_effects_backlog": "This app has {max} effects waiting: try again once they are done.",
     "app_effect_not_failed": "Only a failed effect can be retried.",
+    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. Change the text a little and run Send reply again.",
     "app_effect_app_access": "The person who acted no longer has the access to this app that the action needs.",
     "app_effect_target_access": "The person who acted can no longer write to the board or space this effect targets.",
     "app_effect_target_gone": "The board or card this effect targets is no longer there.",

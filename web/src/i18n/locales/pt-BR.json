@@ -169,9 +169,9 @@
       "reply": {
         "integration_unavailable": "Esta resposta não pode ser enviada agora: um administrador pode ter revogado a aprovação, desativado a integração ou retirado este espaço. Fale com um administrador e tente de novo.",
         "integration_message_refused": "A resposta não foi enviada. A mensagem está vazia ou é longa demais, o endereço do cliente não é um que esta integração possa responder, ou o WhatsApp a recusou, por exemplo porque passaram mais de 24 horas desde a última mensagem do cliente: o WhatsApp então exige um modelo aprovado, que o taskto não envia.",
-        "integration_outcome_unknown": "O WhatsApp nunca disse se esta resposta foi enviada, então ela não será enviada de novo sozinha: o cliente poderia recebê-la duas vezes. Confira a conversa. Se a resposta não estiver lá, execute Enviar resposta de novo.",
+        "integration_outcome_unknown": "O WhatsApp nunca disse se esta resposta foi enviada, então ela não será enviada de novo sozinha: o cliente poderia recebê-la duas vezes. Confira a conversa. Se a resposta não estiver lá, mude um pouco o texto e execute Enviar resposta de novo: o mesmo texto de novo não faz nada.",
         "integration_condition_changed": "O registro foi alterado e já não cumpre a condição desta ação, então nenhuma resposta foi enviada.",
-        "integration_credentials_refused": "O WhatsApp não aceitou o token de acesso desta integração, então nada foi enviado. Um administrador precisa informar um válido, e então a resposta precisa ser iniciada de novo com Enviar resposta: esta entrada não pode ser repetida."
+        "integration_credentials_refused": "O WhatsApp não aceitou o token de acesso desta integração, então nada foi enviado. Um administrador precisa informar um válido, e então a resposta precisa ser iniciada de novo com Enviar resposta, com o texto um pouco mudado: esta entrada não pode ser repetida."
       },
       "working": "Trabalhando…",
       "conversation": "Abrir conversa",
@@ -984,6 +984,7 @@
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
           "replyIntro": "Respostas que o app pode enviar:",
+          "replyLimits": "As respostas vão só para números de telefone do WhatsApp, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Uma mensagem que veio do Instagram, ou de um contato do WhatsApp sem número de telefone, não pode ser respondida, e nada é enviado para ela.",
           "reply": "Quando a ação {action} ({kind}) é executada, ela envia o texto de {text} (até {max} caracteres) ao endereço em {to}, no canal em {channel}: apenas o endereço e o canal de onde a mensagem veio.",
           "replySent": "{reply} Depois escreve a hora do envio em {sent}."
         }
@@ -1567,6 +1568,7 @@
     "app_operation_reused": "Essa operação já foi usada para outra requisição.",
     "app_effects_backlog": "Este app tem {max} efeitos aguardando: tente de novo quando terminarem.",
     "app_effect_not_failed": "Só um efeito que falhou pode ser tentado de novo.",
+    "app_effect_not_retryable": "Esta resposta não pode ser tentada de novo: o envio dela já terminou. Mude um pouco o texto e execute Enviar resposta de novo.",
     "app_effect_app_access": "Quem agiu não tem mais o acesso a este app que a ação exige.",
     "app_effect_target_access": "Quem agiu não pode mais escrever no quadro ou espaço que este efeito tem como alvo.",
     "app_effect_target_gone": "O quadro ou cartão que este efeito tem como alvo não existe mais.",

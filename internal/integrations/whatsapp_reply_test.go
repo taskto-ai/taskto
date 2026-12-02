@@ -260,6 +260,17 @@ func (r *replyRig) settled(states ...string) replyEntry {
 	return replyEntry{}
 }
 
+func (r *replyRig) replay(effect int64) {
+	r.t.Helper()
+	if _, err := r.db.Exec(`UPDATE app_effects SET state = 'pending', error_code = NULL, error_params = NULL, lease_until = NULL WHERE id = ?`, effect); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *replyRig) effectsPath() string {
+	return r.appsPath(fmt.Sprintf("/%d/effects", r.app.ID))
+}
+
 func (r *replyRig) ledger() string {
 	r.t.Helper()
 	var state string
@@ -296,7 +307,7 @@ func TestAWhatsAppReplyIsSentOnceToTheNumberItCameFromAndStampsTheRecord(t *test
 		t.Fatalf("ledger %q", r.ledger())
 	}
 	var audited int
-	if err := r.db.QueryRow(`SELECT count(*) FROM audit_events WHERE details LIKE ? OR details LIKE ?`, "%thanks, on our way%", "%15551234567%").Scan(&audited); err != nil || audited != 0 {
+	if err := r.db.QueryRow(`SELECT count(*) FROM audit_events WHERE details LIKE ? OR details LIKE ? OR details LIKE ?`, "%thanks, on our way%", "%15551234567%", "%"+strings.Repeat("a", 50)+"%").Scan(&audited); err != nil || audited != 0 {
 		t.Fatalf("the reply reached the audit log: %d %v", audited, err)
 	}
 	for _, secret := range []string{"thanks, on our way", "15551234567", strings.Repeat("a", 50)} {
@@ -360,7 +371,8 @@ func TestAnAnswerLostAfterTheProviderActedIsUnknownAndNeverSentAgain(t *testing.
 		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
 	}
 	r.graph.setMode("ok")
-	expect(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusOK)
+	expectCode(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusConflict, string(apierr.CodeAppEffectNotRetryable))
+	r.replay(e.id)
 	again := r.settled("failed")
 	if again.code != string(apierr.CodeIntegrationOutcomeUnknown) || len(r.graph.requests()) != 1 {
 		t.Fatalf("after a manual retry: entry %+v, %d requests", again, len(r.graph.requests()))
@@ -384,6 +396,12 @@ func TestADefiniteRefusalByWhatsAppFailsTheEntryAndIsNotRepeated(t *testing.T) {
 		if e.code != tc.code || len(r.graph.requests()) != 1 || r.ledger() != "failed" {
 			t.Fatalf("%s: entry %+v, %d requests, ledger %q", tc.mode, e, len(r.graph.requests()), r.ledger())
 		}
+		r.graph.setMode("ok")
+		r.replay(e.id)
+		again := r.settled("failed")
+		if again.id != e.id || len(r.graph.requests()) != 1 || r.ledger() != "failed" {
+			t.Fatalf("%s: after a replay: entry %+v, %d requests, ledger %q", tc.mode, again, len(r.graph.requests()), r.ledger())
+		}
 	}
 }
 
@@ -393,14 +411,10 @@ func TestAReplyIsNotQueuedWhenTheIntegrationLostTheSpaceAfterPublishing(t *testi
 	if _, err := r.db.Exec(`DELETE FROM integration_spaces WHERE integration_id = ?`, r.in.ID); err != nil {
 		t.Fatal(err)
 	}
-	rec := r.reply(record, "hello")
-	if rec.Code == http.StatusOK {
-		var queued int
-		time.Sleep(200 * time.Millisecond)
-		_ = r.db.QueryRow(`SELECT count(*) FROM app_effects WHERE app_id = ? AND state IN ('done', 'running')`, r.app.ID).Scan(&queued)
-		if queued != 0 {
-			t.Fatalf("a send ran without the integration's space")
-		}
+	expectCode(t, r.reply(record, "hello"), http.StatusConflict, string(apierr.CodeAppIntegrationUnapproved))
+	var queued int
+	if err := r.db.QueryRow(`SELECT count(*) FROM app_effects WHERE app_id = ?`, r.app.ID).Scan(&queued); err != nil || queued != 0 {
+		t.Fatalf("%d effects were queued without the integration's space: %v", queued, err)
 	}
 	if n := len(r.graph.requests()); n != 0 {
 		t.Fatalf("%d requests left without the integration's space", n)
@@ -414,4 +428,93 @@ func TestAReplyAppIsNotPublishedWithAnIntegrationThatHasNoWhatsAppNumber(t *test
 	r.request(app, instagramOnly.ID)
 	rec := r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/publish", app.ID)), map[string]any{"version": app.Version, "acknowledge": []any{}})
 	expectCode(t, rec, http.StatusConflict, string(apierr.CodeAppReplyChannel))
+}
+
+func TestAnUnknownOutcomeIsKeptWhenTheAddressIsEditedBeforeTheEntryIsTakenAgain(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	r.graph.setMode("drop")
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
+		t.Fatal(err)
+	}
+	r.graph.setMode("ok")
+	r.replay(e.id)
+	again := r.settled("failed")
+	if again.code != string(apierr.CodeIntegrationOutcomeUnknown) || len(r.graph.requests()) != 1 || r.ledger() != "unknown" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", again, len(r.graph.requests()), r.ledger())
+	}
+}
+
+func TestAnEntryWhoseSendEndedIsNotRetryableAndKeepsItsError(t *testing.T) {
+	for _, tc := range []struct{ mode, code string }{
+		{"drop", string(apierr.CodeIntegrationOutcomeUnknown)},
+		{"token", string(apierr.CodeIntegrationCredentialsRefused)},
+	} {
+		r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+		record := r.whatsApp("wamid.in", "15551234567", "")
+		r.graph.setMode(tc.mode)
+		expect(t, r.reply(record, "hello"), http.StatusOK)
+		e := r.settled("failed")
+		list := r.owner.do(http.MethodGet, r.effectsPath(), nil)
+		expect(t, list, http.StatusOK)
+		view := decode[apps.EffectList](t, list)
+		if len(view.Effects) != 1 || view.Effects[0].CanRetry {
+			t.Fatalf("%s: %+v", tc.mode, view.Effects)
+		}
+		expectCode(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusConflict, string(apierr.CodeAppEffectNotRetryable))
+		after := r.entry()
+		if after.state != "failed" || after.code != tc.code || len(r.graph.requests()) != 1 {
+			t.Fatalf("%s: entry %+v, %d requests", tc.mode, after, len(r.graph.requests()))
+		}
+	}
+}
+
+func TestAnEntryThatFailedBeforeAnyRequestCanStillBeRetried(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	view := decode[apps.EffectList](t, r.owner.do(http.MethodGet, r.effectsPath(), nil))
+	if len(view.Effects) != 1 || !view.Effects[0].CanRetry {
+		t.Fatalf("%+v", view.Effects)
+	}
+	expect(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusOK)
+}
+
+func TestSendingTheReplyAgainAfterAnUnknownOutcomeNeedsEditedText(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	r.graph.setMode("drop")
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	first := r.settled("failed")
+	r.graph.setMode("ok")
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	time.Sleep(300 * time.Millisecond)
+	if r.entry().id != first.id || len(r.graph.requests()) != 1 {
+		t.Fatalf("the same text queued a send: entry %+v, %d requests", r.entry(), len(r.graph.requests()))
+	}
+	expect(t, r.reply(record, "hello again"), http.StatusOK)
+	second := r.settled("done")
+	if second.id == first.id || len(r.graph.requests()) != 2 {
+		t.Fatalf("edited text: entry %+v, %d requests", second, len(r.graph.requests()))
+	}
+}
+
+func TestAReplyIsNotSentWhenTheApprovalWasRevokedAfterTheSendWasReserved(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	if _, err := r.db.Exec(`CREATE TRIGGER revoke_after_reserve AFTER INSERT ON integration_sends BEGIN
+		UPDATE app_integration_approvals SET status = 'revoked', integration_id = NULL; END`); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationUnavailable) || len(r.graph.requests()) != 0 || r.ledger() != "failed" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
 }

@@ -89,6 +89,18 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(line.textContent).toContain('only the address and channel the message came from')
   expect(line.textContent).toContain('writes the time it was sent to “sent”')
   expect(line.textContent).toMatch(/Only when /)
+  const limits = screen.getByText(/Replies go only to WhatsApp phone numbers/)
+  expect(limits.textContent).toContain('within 24 hours of the customer’s last message')
+  expect(limits.textContent).toContain('Instagram')
+})
+
+test('a messages contract that sends no reply does not state reply limits', () => {
+  render(
+    <ContractSummary
+      contract={{ ...contract, kind: 'messages', operations: ['receive'], links: [], handlers: [], messages: [] }}
+    />,
+  )
+  expect(screen.queryByText(/Replies go only to WhatsApp phone numbers/)).toBeNull()
 })
 
 test('two replies with the same action and text field are two lines, with no duplicate key', () => {

@@ -502,6 +502,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, apierr.CodeAppForbidden, err.Error(), params)
 	case errors.Is(err, ErrOperationReused):
 		writeError(w, http.StatusConflict, apierr.CodeAppOperationReused, err.Error())
+	case errors.Is(err, errEffectNotRetryable):
+		writeError(w, http.StatusConflict, apierr.CodeAppEffectNotRetryable, err.Error())
 	case errors.Is(err, errEffectNotFailed):
 		writeError(w, http.StatusConflict, apierr.CodeAppEffectNotFailed, err.Error())
 	case errors.Is(err, ErrOffline):
