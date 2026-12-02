@@ -151,12 +151,16 @@ func backlogError() error {
 	}
 }
 
-func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID int64, def Definition, action Action, ap applied) (int, error) {
+func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID int64, def Definition, actionName string, action Action, ap applied) (int, error) {
 	for _, e := range action.Effects {
 		if e.Kind == EffectSendMessage {
 			return 0, invalidf("send_message is not available yet")
 		}
 	}
+	return enqueueEffectsReady(ctx, tx, actor, appID, opID, def, actionName, action, ap)
+}
+
+func enqueueEffectsReady(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID int64, def Definition, actionName string, action Action, ap applied) (int, error) {
 	if len(action.Effects) == 0 || !ap.changed {
 		return 0, nil
 	}
@@ -183,6 +187,20 @@ func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID in
 	for _, i := range queued {
 		e := action.Effects[i]
 		p := e.payload(def.Collection, ap.data, ap.id)
+		if e.Kind == EffectSendMessage {
+			var err error
+			p, err = queuedMessagePayload(ctx, tx, appID, actionName, action.Kind, i)
+			if err != nil {
+				return 0, err
+			}
+			hash, err := messageEffectHash(e)
+			if err != nil {
+				return 0, err
+			}
+			if p.Message.EffectHash != hash {
+				return 0, ErrIntegrationUnapproved
+			}
+		}
 		if e.Kind == EffectCreatePaymentLink {
 			if err := tx.QueryRowContext(ctx, `SELECT space_id FROM apps WHERE id = ?`, appID).Scan(&p.SpaceID); err != nil {
 				return 0, err

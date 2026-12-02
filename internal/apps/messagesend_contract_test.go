@@ -27,7 +27,7 @@ func TestSendMessageContractAndGuards(t *testing.T) {
 	if err := d.checkSendAvailable(); err == nil {
 		t.Fatal("send was enabled")
 	}
-	if _, err := enqueueEffects(context.Background(), nil, Actor{}, 0, 0, d, d.Actions["reply"], applied{}); err == nil {
+	if _, err := enqueueEffects(context.Background(), nil, Actor{}, 0, 0, d, "reply", d.Actions["reply"], applied{}); err == nil {
 		t.Fatal("send was enqueued")
 	}
 	raw, err := json.Marshal(inboxDef(t).contract("inbox"))
