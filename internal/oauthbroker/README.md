@@ -21,6 +21,16 @@ origin or credentials.
 
 The Google adapter also exchanges a refresh token at the pinned token endpoint. It preserves
 the existing token if Google omits a replacement. Only HTTP 400 with `invalid_grant` is
-classified as a refused grant. The refresh exchange has no HTTP route.
+classified as a refused grant.
+
+`POST /refresh` is served only when the provider can refresh. It takes `{"refresh_token":"…"}`
+as `application/json` (at most 20 KiB, no query, no unknown field), and the token is the only
+credential: the broker keeps no instance key and stores nothing of the request. It answers 200
+with the provider's token JSON, 400 `{"error":"invalid_grant"}` for a refused grant, and a bare
+502 for anything else, never with provider text. It allows 60 requests a minute per client
+address (an IPv6 /64 counts as one) and 1200 in all, 429 with `Retry-After` past that, and 16
+exchanges at a time, 503 past that. Behind a reverse proxy it sees the proxy's address, so only
+the overall limit holds unless the proxy passes the real one on. It must never log a request
+or a reply.
 
 Production routing, abuse controls, deployment, and operational policy are still pending.

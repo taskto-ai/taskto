@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/oauthbrokerclient"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -27,6 +28,12 @@ type Options struct {
 	Egress        *egress.Policy
 	ClientOptions []ClientOption
 	Now           func() time.Time
+
+	ManagedRefresher ManagedRefresher
+}
+
+type ManagedRefresher interface {
+	Refresh(ctx context.Context, refreshToken string) (oauthbrokerclient.Tokens, error)
 }
 
 type ChatSender interface {
@@ -34,21 +41,22 @@ type ChatSender interface {
 }
 
 type Service struct {
-	imapCheck       func(context.Context, string, string, string, string, string) imapCheckResult
-	chat            ChatSender
-	store           *Store
-	spaces          *access.Checker
-	publicURL       string
-	egress          egress.Policy
-	clientOpts      []ClientOption
-	beforeBeginRef  func()
-	afterWriteAhead func() error
-	afterCall       func() error
-	beforeSettle    func(objectID string)
-	beforeCall      func()
-	afterRefresh    func()
-	connLocks       connectionLocks
-	oauthPending    pendingConnections
+	imapCheck        func(context.Context, string, string, string, string, string) imapCheckResult
+	chat             ChatSender
+	store            *Store
+	spaces           *access.Checker
+	publicURL        string
+	egress           egress.Policy
+	clientOpts       []ClientOption
+	beforeBeginRef   func()
+	afterWriteAhead  func() error
+	afterCall        func() error
+	beforeSettle     func(objectID string)
+	beforeCall       func()
+	afterRefresh     func()
+	managedRefresher ManagedRefresher
+	connLocks        connectionLocks
+	oauthPending     pendingConnections
 
 	now                                        func() time.Time
 	hookIP, hookID, hookVerifyIP, hookVerifyID *ratelimit.Limiter
@@ -74,7 +82,7 @@ func New(store *Store, opts Options) *Service {
 	} else {
 		store.now = now
 	}
-	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy()}
+	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy(), managedRefresher: opts.ManagedRefresher}
 	s.hookIP, s.hookID = newHookLimits(now)
 	s.hookVerifyIP, s.hookVerifyID = newHookLimits(now)
 	s.messages.Store(newMessageSink())

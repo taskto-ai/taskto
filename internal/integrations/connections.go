@@ -13,6 +13,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
 
 var (
@@ -167,8 +168,8 @@ func (s *Store) openTokens(c connection, user int64) (sealedToken, error) {
 	return t, nil
 }
 
-func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token) ([]byte, error) {
-	sealed, err := s.sealTokens(c.ref, user, c.id, t, false)
+func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token, managed bool) ([]byte, error) {
+	sealed, err := s.sealTokens(c.ref, user, c.id, t, managed)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +289,10 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 		return nil, nil, err
 	}
 	if held.Managed {
-		return nil, nil, errConnectionExpired
+		if s.managedRefresher == nil || held.Refresh == "" {
+			return nil, nil, errConnectionExpired
+		}
+		return s.refreshManaged(ctx, c, src.user, held)
 	}
 	if tok.RefreshToken == "" {
 		return nil, nil, s.refreshFailed(ctx, c, src.user)
@@ -357,7 +361,39 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 	if s.afterRefresh != nil {
 		s.afterRefresh()
 	}
-	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh)
+	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := s.store.connectionOf(ctx, s.store.db, c.ref.workspace, c.ref.id, user); err != nil {
+		return nil, nil, err
+	}
+	return fresh, sealed, nil
+}
+
+func (s *Service) refreshManaged(ctx context.Context, c connection, user int64, held sealedToken) (*oauth2.Token, []byte, error) {
+	renewed, err := s.managedRefresher.Refresh(ctx, held.Refresh)
+	switch {
+	case errors.Is(err, oauthbrokerclient.ErrGrantRefused):
+		if s.afterRefresh != nil {
+			s.afterRefresh()
+		}
+		return nil, nil, s.refreshFailed(context.WithoutCancel(ctx), c, user)
+	case err != nil:
+		return nil, nil, errConnectionUnreachable
+	}
+	now := s.now()
+	if !renewed.ExpiresAt.After(now) || renewed.ExpiresAt.After(now.Add(365*24*time.Hour)) {
+		return nil, nil, errConnectionRefused
+	}
+	if renewed.RefreshToken == "" {
+		renewed.RefreshToken = held.Refresh
+	}
+	fresh := &oauth2.Token{AccessToken: renewed.AccessToken, RefreshToken: renewed.RefreshToken, TokenType: renewed.TokenType, Expiry: renewed.ExpiresAt}
+	if s.afterRefresh != nil {
+		s.afterRefresh()
+	}
+	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh, true)
 	if err != nil {
 		return nil, nil, err
 	}

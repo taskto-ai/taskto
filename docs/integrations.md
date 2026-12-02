@@ -628,6 +628,42 @@ label they read, the scopes, a state of `active` or `refresh_failed`) and a row 
   that integration, in the same transaction, because a token belongs to the client that asked for
   it. The `integration_updated` event says how many (`connections_removed`), never whose.
 
+### Refreshing a managed Google connection
+
+A connection made through the TaskTo broker rather than the workspace's own OAuth client is
+sealed on the instance with a `managed` mark. The instance holds the person's refresh token,
+and only the broker holds the shared Google client secret, so the instance never renews a
+managed connection at Google itself. Nothing in the server turns this on yet: the instance
+refreshes through a broker only when the service is given one (`Options.ManagedRefresher`),
+and without one a managed connection that ends is `integration_connection_expired` and the
+person connects again, as before.
+
+- The instance calls the broker's `POST /refresh` with `{"refresh_token": "…"}` over HTTPS, on
+  the egress client with no redirects, the reply bounded to 32 KiB. The refresh token is the
+  only credential of the call: the broker and the instance share no other secret, the same as
+  for the consent handoff, whose result is gated by the one-time `poll` value alone.
+- The broker keeps nothing of the request. It exchanges the token at Google's pinned token
+  address with its client secret, answers with the access token, the refresh token (the one it
+  was given when Google sends no new one), the token type, the absolute expiry and the granted
+  scopes, and writes no log of any of it. A grant Google refuses is `400` with
+  `{"error":"invalid_grant"}`; every other failure is a bare `502`, `503` or `429`, never a
+  word of what Google said.
+- The broker limits the route: 60 requests a minute per client address (an IPv6 address counts
+  as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 exchanges
+  with Google at a time, `503` past that. It sees the address of its immediate peer, so
+  behind a reverse proxy every request has the proxy's address and only the overall limit
+  applies, unless the proxy is configured to let the broker see the real one.
+- On the instance the renewal is the custom connection's, one at a time per connection, with
+  the same compare-and-swap: the new tokens replace the old only if the connection is still the
+  very one that was renewed. The renewed token keeps the `managed` mark and the connection's
+  scopes, keeps the old refresh token when none comes back, and is refused (`502`, nothing
+  stored) if its expiry is not in the future or is more than a year away.
+- Only a refused grant marks the connection `refresh_failed`, so the person is asked to connect
+  again. A broker that is down, over its limit or answering badly is
+  `integration_provider_unreachable` (`502`), leaves the connection as it was, and the next use
+  tries again.
+- A refresh is not an audit event, and neither token is ever in a reply, a log or an error.
+
 ## Who may do what
 
 - Every route that manages integrations is **admin only** and **session only**. An access

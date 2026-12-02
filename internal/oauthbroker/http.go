@@ -8,12 +8,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/oauthhandoff"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 type Provider interface {
@@ -21,13 +26,43 @@ type Provider interface {
 	Exchange(ctx context.Context, code, verifier string) ([]byte, error)
 }
 
+type Refresher interface {
+	Refresh(ctx context.Context, refreshToken string) ([]byte, error)
+}
+
+const (
+	refreshBodyLimit      = 20 << 10
+	refreshTokenLimit     = 16 << 10
+	refreshAddressLimit   = 60
+	refreshTotalLimit     = 1200
+	refreshWindow         = time.Minute
+	refreshConcurrency    = 16
+	refreshUpstreamBudget = 15 * time.Second
+	refreshResultLimit    = 32 << 10
+)
+
 type Handler struct {
-	store    *oauthhandoff.Store
-	provider Provider
+	store       *oauthhandoff.Store
+	provider    Provider
+	refresher   Refresher
+	byAddress   *ratelimit.Limiter
+	total       *ratelimit.Limiter
+	refreshSlot chan struct{}
 }
 
 func New(store *oauthhandoff.Store, provider Provider) *Handler {
-	return &Handler{store: store, provider: provider}
+	return newHandler(store, provider, time.Now)
+}
+
+func newHandler(store *oauthhandoff.Store, provider Provider, now func() time.Time) *Handler {
+	h := &Handler{store: store, provider: provider}
+	if r, ok := provider.(Refresher); ok {
+		h.refresher = r
+		h.byAddress = ratelimit.New(refreshAddressLimit, refreshWindow, now)
+		h.total = ratelimit.New(refreshTotalLimit, refreshWindow, now)
+		h.refreshSlot = make(chan struct{}, refreshConcurrency)
+	}
+	return h
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +76,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.callback(w, r)
 	case r.URL.Path == "/result" && r.Method == http.MethodPost:
 		h.result(w, r)
+	case r.URL.Path == "/refresh" && r.Method == http.MethodPost && h.refresher != nil:
+		h.refresh(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -139,6 +176,83 @@ func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(data)
 	}
+}
+
+func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
+	if ok, wait := h.byAddress.Take(clientKey(r)); !ok {
+		tooMany(w, wait)
+		return
+	}
+	if ok, wait := h.total.Take("all"); !ok {
+		tooMany(w, wait)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, refreshBodyLimit)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	var body struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := dec.Decode(&body); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF || body.RefreshToken == "" || len(body.RefreshToken) > refreshTokenLimit {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	select {
+	case h.refreshSlot <- struct{}{}:
+		defer func() { <-h.refreshSlot }()
+	default:
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), refreshUpstreamBudget)
+	defer cancel()
+	data, err := h.refresher.Refresh(ctx, body.RefreshToken)
+	switch {
+	case errors.Is(err, ErrGoogleGrantRefused):
+		writeJSON(w, http.StatusBadRequest, struct {
+			Error string `json:"error"`
+		}{"invalid_grant"})
+	case err != nil || len(data) == 0 || len(data) > refreshResultLimit || !json.Valid(data):
+		http.Error(w, "unavailable", http.StatusBadGateway)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(data)
+	}
+}
+
+func tooMany(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(max(1, int((wait+time.Second-1)/time.Second))))
+	http.Error(w, "too many requests", http.StatusTooManyRequests)
+}
+
+func clientKey(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is6() {
+		prefix, _ := addr.Prefix(64)
+		return prefix.String()
+	}
+	return addr.String()
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
