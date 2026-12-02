@@ -54,14 +54,16 @@ func (filesTestProvider) Hosts(settings map[string]string) []string {
 	return []string{"login.eu.files.test"}
 }
 
-func (p filesTestProvider) AuthURL() string {
+func (p filesTestProvider) AuthURL(map[string]string) string {
 	if p.authURL != "" {
 		return p.authURL
 	}
 	return "https://login.eu.files.test/authorize"
 }
 
-func (filesTestProvider) TokenURL() string { return "https://login.eu.files.test/token" }
+func (filesTestProvider) TokenURL(map[string]string) string {
+	return "https://login.eu.files.test/token"
+}
 
 func useProviders(t *testing.T, providers ...Provider) {
 	t.Helper()

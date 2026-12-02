@@ -1794,3 +1794,15 @@ The reader uses the documented [drive children](https://learn.microsoft.com/en-u
 [site drives](https://learn.microsoft.com/en-us/graph/api/drive-list?view=graph-rest-1.0)
 and [item metadata](https://learn.microsoft.com/en-us/graph/api/driveitem-get?view=graph-rest-1.0)
 routes. Paging extracts only a skip token and rebuilds the Graph request.
+
+The inactive Microsoft Files OAuth groundwork requests delegated `User.Read` (required by
+Graph's `/me`), `Files.Read.All` and `Sites.Read.All`, plus `openid`, `email` and
+`offline_access`. Microsoft describes the two delegated read permissions as limited to
+what the signed-in user can access and as not requiring admin consent by default; tenant
+consent policies can still require an administrator. `organizations` admits work or school
+accounts, `common` also admits personal Microsoft accounts, and a tenant GUID restricts
+sign-in to that tenant. The app registration must support the chosen account types. This
+adapter is not yet available for use: Files operations and production acceptance remain.
+See Microsoft's [user API permissions](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0),
+[permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference), and
+[identity platform endpoints](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc).

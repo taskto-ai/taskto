@@ -331,7 +331,7 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 	}
 	cfg := oauth2.Config{
 		ClientID: creds.Settings[SettingClientID], ClientSecret: creds.ClientSecret.Reveal(),
-		Endpoint: oauth2.Endpoint{TokenURL: c.provider.TokenURL(), AuthStyle: oauth2.AuthStyleInParams},
+		Endpoint: oauth2.Endpoint{TokenURL: c.provider.TokenURL(c.settings), AuthStyle: oauth2.AuthStyleInParams},
 	}
 	hc := &http.Client{Transport: transport{s.Client(c.provider, creds.Settings, s.clientOpts...)}}
 	fresh, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, hc), &oauth2.Token{RefreshToken: old.RefreshToken}).Token()

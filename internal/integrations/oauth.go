@@ -193,7 +193,7 @@ func (c oauthClient) config(redirect string) oauth2.Config {
 	return oauth2.Config{
 		ClientID: c.settings[SettingClientID], ClientSecret: c.secret.Reveal(), RedirectURL: redirect,
 		Scopes:   c.provider.scopes(),
-		Endpoint: oauth2.Endpoint{AuthURL: c.provider.AuthURL(), TokenURL: c.provider.TokenURL(), AuthStyle: oauth2.AuthStyleInParams},
+		Endpoint: oauth2.Endpoint{AuthURL: c.provider.AuthURL(c.settings), TokenURL: c.provider.TokenURL(c.settings), AuthStyle: oauth2.AuthStyleInParams},
 	}
 }
 

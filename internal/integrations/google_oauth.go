@@ -46,9 +46,11 @@ func (googleDrive) CheckSecret(name, value string) error {
 	}
 	return nil
 }
-func (googleDrive) AuthURL() string  { return "https://accounts.google.com/o/oauth2/v2/auth" }
-func (googleDrive) TokenURL() string { return "https://oauth2.googleapis.com/token" }
-func (googleDrive) scopes() []string { return []string{driveScope, "openid", "email"} }
+func (googleDrive) AuthURL(map[string]string) string {
+	return "https://accounts.google.com/o/oauth2/v2/auth"
+}
+func (googleDrive) TokenURL(map[string]string) string { return "https://oauth2.googleapis.com/token" }
+func (googleDrive) scopes() []string                  { return []string{driveScope, "openid", "email"} }
 func (googleDrive) authOptions(settings map[string]string) []oauth2.AuthCodeOption {
 	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent")}
 	if domain := settings[settingHostedDomain]; domain != "" {
