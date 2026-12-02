@@ -1127,3 +1127,13 @@ Both directories must be root-owned and unwritable by group or others. If either
 directory is absent, the command exits before writing metadata and can be retried
 after setup. Account creation, service installation, and enabling pairing belong to
 later installation steps.
+
+On Linux the reserved gate state directory is `/var/lib/taskto/node-gate`, with the
+credential at `/var/lib/taskto/node-gate/credential`. The root-owned ancestors must
+not be writable by group or others; the directory is owned by the dedicated gate UID
+and GID with mode 0700, and the regular credential file by the same UID and GID with
+mode 0600 and one link. No component may be a symbolic link. The internal state opener
+checks the real and effective gate identity and absence of supplementary groups before
+opening these descriptors. The node has this fixed path for its own inaccessibility
+check; it must never open or hold the credential. Provisioning, pairing, the gate and
+node runtimes, and public activation are not supplied by this state boundary.
