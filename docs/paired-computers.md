@@ -1135,5 +1135,12 @@ and GID with mode 0700, and the regular credential file by the same UID and GID 
 mode 0600 and one link. No component may be a symbolic link. The internal state opener
 checks the real and effective gate identity and absence of supplementary groups before
 opening these descriptors. The node has this fixed path for its own inaccessibility
-check; it must never open or hold the credential. Provisioning, pairing, the gate and
-node runtimes, and public activation are not supplied by this state boundary.
+check; it must never open or hold the credential. The root-only internal `nodes.ProvisionInstallerGateState` operation reads the fixed
+trusted supervisor metadata after it has been provisioned, creates trusted ancestors
+as needed, and prepares the directory for that metadata’s gate identity. It preserves
+a matching directory and its contents, refuses conflicting state, and can finish an
+empty root-owned private directory left by an interrupted setup. It serializes
+provisioning on the trusted parent directory, clears inherited setgid before handing
+off ownership, and syncs directory entries along the path. The operating-system
+installer must call it after metadata provisioning; it does not create accounts or
+credentials. Pairing, the gate and node runtimes, and public activation remain unwired.
