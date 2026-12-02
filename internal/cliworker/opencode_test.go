@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
@@ -120,15 +124,14 @@ esac
 	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity}}); err != nil {
 		t.Fatal(err)
 	}
-	acct, err := w.resolve(a, true)
-	if err != nil {
+	if _, err := w.resolve(a, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		slot               Slot
 		connected, invalid bool
 	}{{"", false, false}, {"2", true, false}, {"3", false, true}} {
-		st, err := w.openCodeStatus(t.Context(), acct, tc.slot)
+		st, err := w.OpenCodeStatus(t.Context(), a, tc.slot)
 		if (err != nil) != tc.invalid || st.LoggedIn != tc.connected || st.Method != "" || (err != nil && strings.Contains(err.Error(), "synthetic-secret")) {
 			t.Errorf("slot %q: status %+v, error %v", tc.slot, st, err)
 		}
@@ -160,17 +163,13 @@ printf '%s' "$input" >&2
 	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity}}); err != nil {
 		t.Fatal(err)
 	}
-	acct, err := w.resolve(a, true)
-	if err != nil {
+	if err := w.ImportOpenCodeKey(t.Context(), a, "2", "synthetic-key"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.importOpenCodeKey(t.Context(), acct, "2", "synthetic-key"); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.importOpenCodeKey(t.Context(), acct, "2", "rejected-synthetic-key"); err == nil || strings.Contains(err.Error(), "rejected-synthetic-key") {
+	if err := w.ImportOpenCodeKey(t.Context(), a, "2", "rejected-synthetic-key"); !errors.Is(err, ErrOpenCodeImportUnconfirmed) || strings.Contains(err.Error(), "rejected-synthetic-key") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if err := w.importOpenCodeKey(t.Context(), acct, "2", ""); err == nil {
+	if err := w.ImportOpenCodeKey(t.Context(), a, "2", ""); err == nil {
 		t.Fatal("empty key accepted")
 	}
 	if w.Available(openCode) {
@@ -275,5 +274,96 @@ func TestOpenCodeCancelUnblocksWrite(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("cancellation left the write blocked")
+	}
+}
+
+func TestOpenCodeWorkerBoundary(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	fixture := `#!/bin/sh
+case "$*" in
+ "auth import --standalone") mkdir -p "$XDG_DATA_HOME"; cat > "$XDG_DATA_HOME/credential" ;;
+ "auth list --standalone --format json") if [ -f "$XDG_DATA_HOME/credential" ]; then printf '%s' '[{"id":"openai","connections":[{"type":"credential","id":"x","method":"key"}]}]'; else printf '[]'; fi ;;
+ *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(bin, []byte(fixture), 0700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	a, b := AccountForTest(1), AccountForTest(2)
+	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity, b.User: b.Identity}}); err != nil {
+		t.Fatal(err)
+	}
+	handler := w.Handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Query().Get("slot") == "5" {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, r)
+			if rec.Code != http.StatusNoContent {
+				t.Errorf("import before dropped response: HTTP %d", rec.Code)
+			}
+			panic(http.ErrAbortHandler)
+		}
+		handler.ServeHTTP(rw, r)
+	}))
+	defer srv.Close()
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}}
+	defer transport.CloseIdleConnections()
+	remote := &Remote{http: &http.Client{Transport: transport}}
+	for i, worker := range []interface {
+		ImportOpenCodeKey(context.Context, cliowner.Account, Slot, string) error
+		OpenCodeStatus(context.Context, cliowner.Account, Slot) (AuthStatus, error)
+	}{w, remote} {
+		if st, err := worker.OpenCodeStatus(t.Context(), b, "2"); err != nil || st.LoggedIn {
+			t.Fatalf("unknown owner status: %+v, %v", st, err)
+		}
+		if err := worker.ImportOpenCodeKey(t.Context(), b, "2", ""); err == nil {
+			t.Fatal("empty key accepted")
+		}
+		if _, exists, err := w.record(b.Identity); exists || err != nil {
+			t.Fatalf("status or invalid import provisioned an account: %v, %v", exists, err)
+		}
+		slot := []Slot{"2", "3"}[i]
+		if status, err := worker.OpenCodeStatus(t.Context(), a, slot); err != nil || status.LoggedIn {
+			t.Fatalf("fresh slot %q: %+v, %v", slot, status, err)
+		}
+		if err := worker.ImportOpenCodeKey(t.Context(), a, slot, "synthetic-key"); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			a    cliowner.Account
+			slot Slot
+			want bool
+		}{{a, slot, true}, {a, "", false}, {b, slot, false}} {
+			st, err := worker.OpenCodeStatus(t.Context(), tc.a, tc.slot)
+			if err != nil || st.LoggedIn != tc.want {
+				t.Fatalf("status slot %q = %+v, %v", tc.slot, st, err)
+			}
+		}
+		if err := worker.ImportOpenCodeKey(t.Context(), a, "../bad", "synthetic-key"); err == nil {
+			t.Fatal("invalid slot accepted")
+		}
+	}
+	for _, body := range []any{
+		map[string]string{"unexpected-sensitive-field": "synthetic-key"},
+		map[string]string{"key": strings.Repeat("x", 33<<10)},
+	} {
+		err := remote.do(t.Context(), a, http.MethodPost, openCodePath(a, "4"), body, nil)
+		if err == nil || strings.Contains(err.Error(), "unexpected-sensitive-field") || strings.Contains(err.Error(), "synthetic-key") {
+			t.Fatalf("invalid remote import did not return a redacted error")
+		}
+	}
+	if err := remote.ImportOpenCodeKey(t.Context(), a, "5", "synthetic-key"); !errors.Is(err, ErrOpenCodeImportUnconfirmed) {
+		t.Fatalf("dropped import acknowledgement: %v", err)
+	}
+	if st, err := remote.OpenCodeStatus(t.Context(), a, "5"); err != nil || !st.LoggedIn {
+		t.Fatalf("import after dropped acknowledgement: %+v, %v", st, err)
 	}
 }

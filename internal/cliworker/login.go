@@ -471,13 +471,20 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 	}
 }
 
-func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (AuthStatus, error) {
+func (w *Worker) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Slot) (AuthStatus, error) {
 	if !slot.Valid() || slot.Shared() {
-		return AuthStatus{}, errors.New("invalid account")
+		return AuthStatus{}, badRequest{errors.New("invalid account")}
 	}
 	bin := w.cfg.Bins[openCode]
 	if bin == "" {
 		return AuthStatus{}, ErrUnavailable
+	}
+	acct, err := w.resolve(a, false)
+	if errors.Is(err, ErrUnknownAccount) {
+		return AuthStatus{}, nil
+	}
+	if err != nil {
+		return AuthStatus{}, err
 	}
 	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: openCode, Slot: slot, Bin: bin, Args: []string{"auth", "list", "--standalone", "--format", "json"}})
 	if err != nil {
@@ -514,9 +521,11 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 	return AuthStatus{LoggedIn: connected}, nil
 }
 
-func (w *Worker) importOpenCodeKey(ctx context.Context, acct account, slot Slot, key string) error {
+var ErrOpenCodeImportUnconfirmed = errors.New("OpenCode import outcome could not be confirmed")
+
+func (w *Worker) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot Slot, key string) error {
 	if !slot.Valid() || slot.Shared() || len(key) == 0 || len(key) > 4096 {
-		return errors.New("invalid OpenCode import")
+		return badRequest{errors.New("invalid OpenCode import")}
 	}
 	bin := w.cfg.Bins[openCode]
 	if bin == "" {
@@ -527,7 +536,14 @@ func (w *Worker) importOpenCodeKey(ctx context.Context, acct account, slot Slot,
 		"active": true, "value": map[string]string{"type": "key", "key": key},
 	}})
 	if err != nil {
-		return errors.New("invalid OpenCode import")
+		return badRequest{errors.New("invalid OpenCode import")}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	acct, err := w.resolve(a, true)
+	if err != nil {
+		return err
 	}
 	ctx, release, err := w.admit(ctx, acct, openCode, slot)
 	if err != nil {
@@ -536,7 +552,7 @@ func (w *Worker) importOpenCodeKey(ctx context.Context, acct account, slot Slot,
 	defer release()
 	_, _, err = w.runHelperInput(ctx, acct, helperRequest{Op: "exec", CLI: openCode, Slot: slot, Bin: bin, Args: []string{"auth", "import", "--standalone"}}, payload, true)
 	if err != nil {
-		return errors.New("OpenCode import failed")
+		return ErrOpenCodeImportUnconfirmed
 	}
 	return nil
 }

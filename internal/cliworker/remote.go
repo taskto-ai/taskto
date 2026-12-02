@@ -18,6 +18,7 @@ import (
 )
 
 var remoteErrors = map[string]error{
+	"import_unconfirmed":    ErrOpenCodeImportUnconfirmed,
 	"unavailable":           ErrUnavailable,
 	"turn_clash":            ErrTurnClash,
 	"closed":                ErrClosed,
@@ -131,6 +132,42 @@ func (w *Worker) Handler() http.Handler {
 		}
 		reply(rw, st)
 	}))
+	mux.HandleFunc("POST /opencode/{user}", func(rw http.ResponseWriter, r *http.Request) {
+		user, err := strconv.ParseInt(r.PathValue("user"), 10, 64)
+		a, slot := accountOf(r, user), Slot(r.URL.Query().Get("slot"))
+		if err != nil || !a.Valid() || !slot.Valid() || slot.Shared() {
+			refuse(rw, badRequest{errors.New("invalid account")})
+			return
+		}
+		var req struct {
+			Key string `json:"key"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 32<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil || dec.Decode(new(json.RawMessage)) != io.EOF {
+			refuse(rw, badRequest{errors.New("invalid OpenCode import body")})
+			return
+		}
+		if err := w.ImportOpenCodeKey(r.Context(), a, slot, req.Key); err != nil {
+			refuse(rw, err)
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /opencode/{user}", func(rw http.ResponseWriter, r *http.Request) {
+		user, err := strconv.ParseInt(r.PathValue("user"), 10, 64)
+		a, slot := accountOf(r, user), Slot(r.URL.Query().Get("slot"))
+		if err != nil || !a.Valid() || !slot.Valid() || slot.Shared() {
+			refuse(rw, badRequest{errors.New("invalid account")})
+			return
+		}
+		st, err := w.OpenCodeStatus(r.Context(), a, slot)
+		if err != nil {
+			refuse(rw, err)
+			return
+		}
+		reply(rw, st)
+	})
 	mux.HandleFunc("POST /logout", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			User int64 `json:"user"`
@@ -292,6 +329,8 @@ func refuse(rw http.ResponseWriter, err error) {
 		if errors.Is(err, sentinel) {
 			code = name
 			switch {
+			case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
+				status = http.StatusBadGateway
 			case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrFull):
 				status = http.StatusServiceUnavailable
 			case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission):
@@ -461,6 +500,24 @@ func (c *Remote) Status(ctx context.Context, a cliowner.Account, cli CLI, slot S
 	var st AuthStatus
 	err := c.do(ctx, a, http.MethodGet, accountPath("/status/", a.User, cli, slot, ""), nil, &st)
 	return st, err
+}
+
+func openCodePath(a cliowner.Account, slot Slot) string {
+	return "/opencode/" + strconv.FormatInt(a.User, 10) + "?slot=" + url.QueryEscape(string(slot))
+}
+
+func (c *Remote) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Slot) (AuthStatus, error) {
+	var st AuthStatus
+	err := c.do(ctx, a, http.MethodGet, openCodePath(a, slot), nil, &st)
+	return st, err
+}
+
+func (c *Remote) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot Slot, key string) error {
+	err := c.do(ctx, a, http.MethodPost, openCodePath(a, slot), map[string]string{"key": key}, nil)
+	if errors.Is(err, ErrUnreachable) {
+		return ErrOpenCodeImportUnconfirmed
+	}
+	return err
 }
 
 func (c *Remote) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
