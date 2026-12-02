@@ -1,0 +1,270 @@
+package integrations
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+const graphHost = "graph.microsoft.com"
+
+var graphSite = regexp.MustCompile(`^[A-Za-z0-9!_.,-]{1,500}$`)
+var graphPart = regexp.MustCompile(`^[A-Za-z0-9!_.-]{1,200}$`)
+
+func validGraphID(id string, allowed *regexp.Regexp) bool {
+	return id != "." && id != ".." && allowed.MatchString(id)
+}
+
+func graphItemID(drive, item string) string {
+	return "item:" + base64.RawURLEncoding.EncodeToString([]byte(drive)) + ":" + base64.RawURLEncoding.EncodeToString([]byte(item))
+}
+func graphParseItemID(id string) (string, string, bool) {
+	p := strings.Split(id, ":")
+	if len(p) != 3 || p[0] != "item" {
+		return "", "", false
+	}
+	d, e1 := base64.RawURLEncoding.DecodeString(p[1])
+	i, e2 := base64.RawURLEncoding.DecodeString(p[2])
+	if e1 != nil || e2 != nil || !validGraphID(string(d), graphPart) || !validGraphID(string(i), graphPart) || graphItemID(string(d), string(i)) != id {
+		return "", "", false
+	}
+	return string(d), string(i), true
+}
+
+type graphItem struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Size     *int64 `json:"size"`
+	Modified string `json:"lastModifiedDateTime"`
+	Parent   struct {
+		DriveID string `json:"driveId"`
+	} `json:"parentReference"`
+	Folder *json.RawMessage `json:"folder"`
+	File   *struct {
+		Mime string `json:"mimeType"`
+	} `json:"file"`
+}
+type graphList struct {
+	Value []graphItem `json:"value"`
+	Next  string      `json:"@odata.nextLink"`
+}
+type graphContainer struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName"`
+}
+type graphContainers struct {
+	Value []graphContainer `json:"value"`
+	Next  string           `json:"@odata.nextLink"`
+}
+type graphReader struct {
+	client *Client
+	token  string
+}
+
+func graphFile(f graphItem, drive string) (FileItem, bool) {
+	if drive == "" {
+		drive = f.Parent.DriveID
+	}
+	if !validGraphID(drive, graphPart) || !validGraphID(f.ID, graphPart) || !utf8.ValidString(f.Name) || (f.Size != nil && *f.Size < 0) {
+		return FileItem{}, false
+	}
+	out := FileItem{ID: graphItemID(drive, f.ID), Name: f.Name, Kind: "other", Size: f.Size, ModifiedAt: f.Modified}
+	if f.Folder != nil {
+		out.Kind = "folder"
+	} else if f.File != nil {
+		out.MimeType = f.File.Mime
+		switch f.File.Mime {
+		case "application/pdf":
+			out.Kind = "pdf"
+		case "image/png", "image/jpeg", "image/gif", "image/webp":
+			out.Kind = "image"
+		}
+	}
+	return out, true
+}
+
+func graphPage(next string) (string, bool) {
+	if next == "" {
+		return "", true
+	}
+	if len(next) > 8192 {
+		return "", false
+	}
+	u, err := url.Parse(next)
+	if err != nil {
+		return "", false
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q["$skiptoken"]) != 1 {
+		return "", false
+	}
+	token := q.Get("$skiptoken")
+	return token, len(token) > 0 && len(token) <= 2048 && utf8.ValidString(token)
+}
+func (g graphReader) get(ctx context.Context, path string, values url.Values, limit int64) ([]byte, error) {
+	u := g.client.BaseURL(graphHost) + path
+	if len(values) != 0 {
+		u += "?" + values.Encode()
+	}
+	req, err := g.client.NewRequest(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, errFileRefused
+	}
+	req.Header.Set("Authorization", "Bearer "+g.token)
+	resp, err := g.client.Do(req)
+	if err != nil {
+		return nil, errFileRefused
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, errFileNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, errFileRefused
+	}
+	if resp.ContentLength > limit {
+		return nil, errFileTooLarge
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, errFileRefused
+	}
+	if int64(len(b)) > limit {
+		return nil, errFileTooLarge
+	}
+	return b, nil
+}
+func graphContainerID(kind, id string) string {
+	return kind + ":" + base64.RawURLEncoding.EncodeToString([]byte(id))
+}
+func graphContainerValue(value, kind string) (string, bool) {
+	p := strings.Split(value, ":")
+	if len(p) != 2 || p[0] != kind {
+		return "", false
+	}
+	b, err := base64.RawURLEncoding.DecodeString(p[1])
+	id := string(b)
+	return id, err == nil && graphContainerID(kind, id) == value
+}
+func (g graphReader) containers(ctx context.Context, path, page, kind string, values url.Values) (FileList, error) {
+	if page != "" {
+		values.Set("$skiptoken", page)
+	}
+	b, err := g.get(ctx, path, values, 1<<20)
+	if err != nil {
+		return FileList{}, err
+	}
+	var list graphContainers
+	if json.Unmarshal(b, &list) != nil || len(list.Value) > 100 {
+		return FileList{}, errFileRefused
+	}
+	next, ok := graphPage(list.Next)
+	if !ok {
+		return FileList{}, errFileRefused
+	}
+	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
+	for _, f := range list.Value {
+		valid := validGraphID(f.ID, graphSite)
+		if kind == "drive" {
+			valid = validGraphID(f.ID, graphPart)
+		}
+		name := f.Name
+		if f.DisplayName != "" {
+			name = f.DisplayName
+		}
+		if !valid || !utf8.ValidString(name) {
+			return FileList{}, errFileRefused
+		}
+		out.Items = append(out.Items, FileItem{ID: graphContainerID(kind, f.ID), Name: name, Kind: "folder"})
+	}
+	return out, nil
+}
+func (g graphReader) list(ctx context.Context, folder, page string) (FileList, error) {
+	if len(page) > 2048 || !utf8.ValidString(page) {
+		return FileList{}, errFileRefused
+	}
+	if folder == "" {
+		if page != "" {
+			return FileList{}, errFileRefused
+		}
+		return FileList{Items: []FileItem{{ID: "my-files", Name: "My files", Kind: "folder"}, {ID: "sites", Name: "Sites", Kind: "folder"}}}, nil
+	}
+	if folder == "sites" {
+		return g.containers(ctx, "/v1.0/sites", page, "site", url.Values{"search": {"*"}, "$top": {"100"}})
+	}
+	if site, ok := graphContainerValue(folder, "site"); ok {
+		if !validGraphID(site, graphSite) {
+			return FileList{}, errFileNotFound
+		}
+		return g.containers(ctx, "/v1.0/sites/"+site+"/drives", page, "drive", url.Values{"$top": {"100"}})
+	}
+	var path, drive string
+	if folder == "my-files" {
+		path = "/v1.0/me/drive/root/children"
+	} else if d, ok := graphContainerValue(folder, "drive"); ok {
+		if !validGraphID(d, graphPart) {
+			return FileList{}, errFileNotFound
+		}
+		drive = d
+		path = "/v1.0/drives/" + d + "/root/children"
+	} else {
+		var item string
+		var ok bool
+		drive, item, ok = graphParseItemID(folder)
+		if !ok {
+			return FileList{}, errFileNotFound
+		}
+		path = "/v1.0/drives/" + drive + "/items/" + item + "/children"
+	}
+	v := url.Values{"$top": {"100"}}
+	if page != "" {
+		v.Set("$skiptoken", page)
+	}
+	b, err := g.get(ctx, path, v, 1<<20)
+	if err != nil {
+		return FileList{}, err
+	}
+	var list graphList
+	if json.Unmarshal(b, &list) != nil || len(list.Value) > 100 {
+		return FileList{}, errFileRefused
+	}
+	next, ok := graphPage(list.Next)
+	if !ok {
+		return FileList{}, errFileRefused
+	}
+	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
+	for _, f := range list.Value {
+		item, valid := graphFile(f, drive)
+		if !valid {
+			return FileList{}, errFileRefused
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+func (g graphReader) item(ctx context.Context, id string) (FileItem, error) {
+	drive, item, ok := graphParseItemID(id)
+	if !ok {
+		return FileItem{}, errFileNotFound
+	}
+	b, err := g.get(ctx, "/v1.0/drives/"+drive+"/items/"+item, nil, 64<<10)
+	if err != nil {
+		return FileItem{}, err
+	}
+	var f graphItem
+	if json.Unmarshal(b, &f) != nil || f.ID != item || (f.Parent.DriveID != "" && f.Parent.DriveID != drive) {
+		return FileItem{}, errFileRefused
+	}
+	out, valid := graphFile(f, drive)
+	if !valid {
+		return FileItem{}, errFileRefused
+	}
+	return out, nil
+}
