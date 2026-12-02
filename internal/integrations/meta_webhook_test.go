@@ -137,6 +137,14 @@ func TestMetaHookDeliveryAndHandshake(t *testing.T) {
 	if w := request("GET", path+"?"+q.Encode(), nil, ""); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("verification was not rate-limited: %d", w.Code)
 	}
+	unknownBody := []byte(`{"object":"unrecognized","entry":[]}`)
+	if w := request("POST", path, unknownBody, secret); w.Code != http.StatusOK {
+		t.Fatalf("unknown object: %d", w.Code)
+	}
+	var unknownCount int
+	if err := e.db.QueryRow(`SELECT count(*) FROM integration_messages WHERE integration_id = ?`, in.ID).Scan(&unknownCount); err != nil || unknownCount != 0 {
+		t.Fatalf("unknown object stored: %d %v", unknownCount, err)
+	}
 	body := []byte(fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"12345"},"messages":[{"id":"wamid.one","from":"15551234567","timestamp":"%d","type":"text","text":{"body":"hello"}}]}}]}]}`, clock.Now().Unix()))
 	if w := request("POST", strings.TrimPrefix(*other.WebhookURL, hookOrigin), body, secret); w.Code != 404 {
 		t.Fatalf("cross-secret: %d", w.Code)
@@ -176,4 +184,23 @@ func TestMetaHookDeliveryAndHandshake(t *testing.T) {
 	}
 	expect(t, owner.do(http.MethodGet, wsPath(ws, "integrations"), nil), http.StatusOK)
 
+}
+
+func TestInstagramNormalization(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 123000000, time.UTC)
+	receiver := metaReceiver{settings: map[string]string{"instagram_account_id": "12345"}, now: now}
+	body := []byte(fmt.Sprintf(`{"object":"instagram","entry":[{"id":"12345","messaging":[{"sender":{"id":"98765"},"timestamp":%d,"message":{"mid":"dm.1","text":"hello"}},{"sender":{"id":"98765"},"timestamp":%d,"message":{"mid":"dm.2","attachments":[{}]}},{"sender":{"id":"98765"},"timestamp":%d,"message":{"mid":"echo","is_echo":true}},{"sender":{"id":"98765"},"timestamp":%d,"message":{"mid":"deleted","is_deleted":true}},{"read":{}},{"reaction":{}}]},{"id":"99999","messaging":[{"sender":{"id":"98765"},"timestamp":%d,"message":{"mid":"other","text":"wrong"}}]}]}`, now.UnixMilli(), now.UnixMilli(), now.UnixMilli(), now.UnixMilli(), now.UnixMilli()))
+	msgs, ok := receiver.NormalizeMessages(body)
+	if !ok || len(msgs) != 2 || msgs[0].Channel != inbound.ChannelInstagram || msgs[0].Body != "hello" || msgs[0].FromAddress != "ig:98765" || msgs[0].ThreadKey != "ig:98765" || !msgs[0].OccurredAt.Equal(now) || msgs[1].Attachments != 1 || msgs[1].Body != "" || msgs[0].Check() != nil || msgs[1].Check() != nil {
+		t.Fatalf("messages: %+v", msgs)
+	}
+	if got, ok := receiver.NormalizeMessages([]byte(`{"object":"unknown"}`)); ok || len(got) != 0 {
+		t.Fatal("unknown object accepted")
+	}
+	if err := checkSettings(meta{}, map[string]string{"graph_version": MetaGraphVersion}); err == nil {
+		t.Fatal("missing channel accepted")
+	}
+	if err := checkSettings(meta{}, map[string]string{"graph_version": MetaGraphVersion, "instagram_account_id": "12345"}); err != nil {
+		t.Fatal(err)
+	}
 }

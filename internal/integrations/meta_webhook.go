@@ -74,6 +74,15 @@ func (meta) WithSettings(settings map[string]string, now time.Time) MessageRecei
 }
 func (meta) NormalizeMessages([]byte) ([]inbound.Message, bool) { return nil, false }
 func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
+	var envelope struct {
+		Object string `json:"object"`
+	}
+	if json.Unmarshal(body, &envelope) != nil {
+		return nil, false
+	}
+	if envelope.Object == "instagram" {
+		return m.normalizeInstagram(body)
+	}
 	var data struct {
 		Object string `json:"object"`
 		Entry  []struct {
@@ -166,6 +175,51 @@ func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
 				}
 				out = append(out, item)
 			}
+		}
+	}
+	return out, true
+}
+
+// normalizeInstagram accepts only messages addressed to the configured account.
+func (m metaReceiver) normalizeInstagram(body []byte) ([]inbound.Message, bool) {
+	var data struct {
+		Entry []struct {
+			ID        string `json:"id"`
+			Messaging []struct {
+				Sender struct {
+					ID string `json:"id"`
+				} `json:"sender"`
+				Timestamp int64 `json:"timestamp"`
+				Message   *struct {
+					ID          string            `json:"mid"`
+					Text        string            `json:"text"`
+					Echo        bool              `json:"is_echo"`
+					Deleted     bool              `json:"is_deleted"`
+					Attachments []json.RawMessage `json:"attachments"`
+				} `json:"message"`
+			} `json:"messaging"`
+		} `json:"entry"`
+	}
+	if json.Unmarshal(body, &data) != nil {
+		return nil, false
+	}
+	var out []inbound.Message
+	account := m.settings["instagram_account_id"]
+	for _, entry := range data.Entry {
+		if account == "" || entry.ID != account {
+			continue
+		}
+		for _, event := range entry.Messaging {
+			msg := event.Message
+			if msg == nil || msg.Echo || msg.Deleted || !metaDigits.MatchString(event.Sender.ID) {
+				continue
+			}
+			at := time.UnixMilli(event.Timestamp)
+			if at.Before(m.now.Add(-7*24*time.Hour)) || at.After(m.now.Add(5*time.Minute)) {
+				continue
+			}
+			address := "ig:" + event.Sender.ID
+			out = append(out, inbound.Message{ProviderID: msg.ID, Channel: inbound.ChannelInstagram, ThreadKey: address, FromAddress: address, OccurredAt: at, Body: msg.Text, Attachments: len(msg.Attachments)})
 		}
 	}
 	return out, true

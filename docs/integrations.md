@@ -550,7 +550,7 @@ surface abandoned reservations as uncertain. The person who requested the reply
 can check the channel for delivery before starting a separate Send reply action.
 An uncertain attempt can lose a reply, and a separate action can send a duplicate.
 A sender may mark a failure definite only when it knows no message was sent.
-WhatsApp delivery uses the Meta adapter below. Instagram delivery requires its channel adapter.
+WhatsApp and Instagram delivery use the Meta adapter below.
 
 ## OAuth connections
 
@@ -1904,8 +1904,19 @@ Create a Meta business app with the WhatsApp product and a WhatsApp Business acc
 
 Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
 
-The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies and Instagram are separate work.
+The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies are separate work.
 
 #### What the adapter was written against (Meta)
 
 Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog/) checked 2026-12-02; WhatsApp Cloud API webhook `messages` payload and subscription verification. Live acceptance requires the Meta configuration above and a real test message; synthetic tests do not verify Meta account setup.
+
+
+### Instagram direct messages (Meta)
+
+Connect a Meta integration with the Instagram professional account ID, access token and app secret; at least one of the WhatsApp phone number ID and Instagram account ID is required. For Instagram Login, configure the Instagram product and grant `instagram_business_basic` and `instagram_business_manage_messages`. Subscribe to the `messages` webhook field using the callback address and verify token shown in taskto, and subscribe the professional account as described by Meta. With Facebook Login, the professional account must be linked to a Facebook Page and the applicable permission is `instagram_manage_messages`. Meta App Review and the appropriate access level are required for accounts beyond the app's own testers. Allow the space and approve and publish its app's messages slot as above.
+
+The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names and Instagram replies are not supported. Create a separate integration to change the receiving account; this keeps queued messages tied to their original account.
+
+#### What the adapter was written against (Instagram)
+
+Graph API `v27.0`; Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) and [webhooks documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/webhooks/), checked 2026-12-02. Live acceptance requires a configured professional account, subscription and a real test DM; synthetic tests cannot verify Meta setup.

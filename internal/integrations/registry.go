@@ -172,6 +172,9 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 			return bad(name)
 		}
 	}
+	if _, ok := p.(meta); ok && settings["whatsapp_phone_number_id"] == "" && settings["instagram_account_id"] == "" {
+		return bad("channel")
+	}
 	return nil
 }
 
@@ -326,7 +329,7 @@ func (meta) Secrets() []SecretSpec {
 	return []SecretSpec{{Name: "access_token", Required: true}, {Name: SecretWebhookSecret, Required: true}}
 }
 func (meta) Settings() []SettingSpec {
-	return []SettingSpec{{Name: "whatsapp_phone_number_id", Required: true, pattern: metaPhoneRe, Options: []string{}}, {Name: "graph_version", Required: true, Options: []string{MetaGraphVersion}}}
+	return []SettingSpec{{Name: "whatsapp_phone_number_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "instagram_account_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "graph_version", Required: true, Options: []string{MetaGraphVersion}}}
 }
 func (meta) Hosts(map[string]string) []string      { return []string{"graph.facebook.com"} }
 func (meta) APIVersion() string                    { return MetaGraphVersion }
