@@ -528,6 +528,10 @@ approved live action. Before dispatch is enabled, the sender must reserve the
 effect in the durable send ledger and refuse to repeat an uncertain delivery,
 including on manual outbox retry.
 
+The reply payload constructor runs in the same transaction as the outbox insert.
+It records the space, approved contract, bound integration, and exact effect. The
+reply check refuses a missing or changed binding before deriving a destination.
+
 ## OAuth connections
 
 ### Google Drive

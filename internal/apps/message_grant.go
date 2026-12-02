@@ -18,7 +18,6 @@ type messageGrant struct {
 	Slot, ToField, ChannelField, TextField, SentAtField string
 }
 
-// messagePin is captured from the approved live release in the enqueue transaction.
 type messagePin struct {
 	Grant         messageGrant `json:"grant"`
 	ContractHash  string       `json:"contract_hash"`
@@ -34,7 +33,6 @@ func messageEffectHash(effect Effect) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(raw)), nil
 }
 
-// queuedMessagePayload must run in the transaction that inserts the outbox row.
 func queuedMessagePayload(ctx context.Context, tx *sql.Tx, appID int64, actionName, actionKind string, position int) (payload, error) {
 	var p payload
 	var release sql.NullInt64
@@ -101,8 +99,9 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 		if err != nil {
 			return err
 		}
-		if e.payload.Message == nil || e.payload.Message.ContractHash == "" || e.payload.Message.IntegrationID <= 0 || e.payload.Message.EffectHash == "" ||
-			b.Kind != KindMessages || b.ContractHash != e.payload.Message.ContractHash || b.IntegrationID != e.payload.Message.IntegrationID || e.payload.Message.Grant != spec {
+		pin := e.payload.Message
+		if pin == nil || pin.ContractHash == "" || pin.IntegrationID <= 0 || pin.EffectHash == "" ||
+			b.Kind != KindMessages || b.ContractHash != pin.ContractHash || b.IntegrationID != pin.IntegrationID || pin.Grant != spec {
 			return refuse(apierr.CodeIntegrationUnavailable)
 		}
 		ap, err := launchable(ctx, tx, spaceID, e.appID)
@@ -127,7 +126,7 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 		if err != nil {
 			return err
 		}
-		if hash != e.payload.Message.EffectHash {
+		if hash != pin.EffectHash {
 			return refuse(apierr.CodeIntegrationUnavailable)
 		}
 		if effect.Kind != EffectSendMessage || effect.Integration != spec.Slot || effect.ToField != spec.ToField ||
