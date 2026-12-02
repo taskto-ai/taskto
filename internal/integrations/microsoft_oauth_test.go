@@ -16,7 +16,7 @@ import (
 func TestMicrosoftOAuthSettingsAndEndpoints(t *testing.T) {
 	p := microsoftOAuth{}
 	for _, tenant := range []string{"", "common", "organizations", "01234567-89ab-cdef-0123-456789abcdef"} {
-		s := map[string]string{SettingClientID: "01234567-89ab-cdef-0123-456789abcdef"}
+		s := map[string]string{SettingClientID: "01234567-89ab-cdef-0123-456789abcdef", microsoftDownloadHostsSetting: "download.example.test"}
 		if tenant != "" {
 			s[microsoftTenant] = tenant
 		}
@@ -32,7 +32,7 @@ func TestMicrosoftOAuthSettingsAndEndpoints(t *testing.T) {
 		}
 	}
 	for _, tenant := range []string{"consumers", "../common", "evil.example", "00000000-0000-0000-0000-00000000000z"} {
-		s := map[string]string{SettingClientID: "01234567-89ab-cdef-0123-456789abcdef", microsoftTenant: tenant}
+		s := map[string]string{SettingClientID: "01234567-89ab-cdef-0123-456789abcdef", microsoftTenant: tenant, microsoftDownloadHostsSetting: "download.example.test"}
 		if checkSettings(p, s) == nil || oauthEndpointsOwned(p, s) {
 			t.Fatalf("accepted %q", tenant)
 		}
