@@ -19,12 +19,6 @@ func ProvisionInstallerAccounts(name string) error {
 }
 
 func provisionInstallerAccountsAt(name, accountsPath, metadataPath string) error {
-	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
-		return errors.New("installer requires root")
-	}
-	if !validInstallerName(name) || name == installerGateAccount {
-		return errors.New("invalid node account name")
-	}
 	selected, err := resolveInstallerAccounts(name, accountsPath)
 	if err != nil {
 		return err
@@ -48,11 +42,7 @@ func resolveInstallerAccounts(name, accountsPath string) (supervisorMetadata, er
 	if !nok || !gok {
 		return supervisorMetadata{}, errors.New("installer account missing")
 	}
-	selected := supervisorMetadata{gate.uid, gate.gid, node.uid, node.gid, node.home}
-	if err := validateInstallerSelection(selected); err != nil {
-		return supervisorMetadata{}, err
-	}
-	return selected, nil
+	return supervisorMetadata{gate.uid, gate.gid, node.uid, node.gid, node.home}, nil
 }
 
 type installerAccount struct {

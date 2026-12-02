@@ -11,6 +11,9 @@ func setupInstallerAt(name, accountsPath, metadataPath, gatePath string) error {
 	if err != nil {
 		return err
 	}
+	if _, err = installerMetadataBytes(selected); err != nil {
+		return err
+	}
 	if err = prepareInstallerMetadataDirectoriesAt(filepath.Dir(metadataPath)); err != nil {
 		return err
 	}

@@ -14,37 +14,34 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func validateInstallerSelection(selected supervisorMetadata) error {
+func installerMetadataBytes(selected supervisorMetadata) ([]byte, error) {
 	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
-		return errors.New("provisioning requires root")
+		return nil, errors.New("provisioning requires root")
 	}
 	data, err := json.Marshal(selected)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(data) > supervisorMetadataLimit {
-		return errors.New("metadata too large")
+		return nil, errors.New("metadata too large")
 	}
 	decoded, err := decodeSupervisorMetadata(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if decoded != selected {
-		return errors.New("metadata cannot be encoded without loss")
+		return nil, errors.New("metadata cannot be encoded without loss")
 	}
 	home, err := openGateHome(selected.NodeHome, selected.NodeUID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_ = unix.Close(home)
-	return nil
+	return data, nil
 }
 
 func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) error {
-	if err := validateInstallerSelection(selected); err != nil {
-		return err
-	}
-	data, err := json.Marshal(selected)
+	data, err := installerMetadataBytes(selected)
 	if err != nil {
 		return err
 	}
