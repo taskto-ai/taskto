@@ -28,22 +28,22 @@ func (s *Service) completeMessage(ctx context.Context, e effectRow) error {
 		if completed != 0 {
 			return nil
 		}
-		finish := func() error {
-			_, err := tx.ExecContext(ctx, `UPDATE integration_sends SET completed = 1 WHERE id = ?`, id)
+		finish := func(field string) error {
+			_, err := tx.ExecContext(ctx, `UPDATE integration_sends SET completed = 1, completed_field = NULLIF(?, '') WHERE id = ?`, field, id)
 			return err
 		}
 		if pin.Grant.SentAtField == "" {
-			return finish()
+			return finish("")
 		}
 		if _, err := s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, false); err != nil {
 			return err
 		}
 		var newer int
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM integration_sends WHERE app_id = ? AND record_id = ? AND state = 'sent' AND (ended_at > ? OR (ended_at = ? AND id > ?)))`, e.appID, e.recordID, ended, ended, id).Scan(&newer); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM integration_sends WHERE app_id = ? AND record_id = ? AND state = 'sent' AND completed_field = ? AND (ended_at > ? OR (ended_at = ? AND id > ?)))`, e.appID, e.recordID, pin.Grant.SentAtField, ended, ended, id).Scan(&newer); err != nil {
 			return err
 		}
 		if newer != 0 {
-			return finish()
+			return finish("")
 		}
 		stamp, err := time.Parse(time.RFC3339Nano, ended)
 		if err != nil {
@@ -64,6 +64,6 @@ func (s *Service) completeMessage(ctx context.Context, e effectRow) error {
 		if err != nil {
 			return err
 		}
-		return finish()
+		return finish(pin.Grant.SentAtField)
 	})
 }

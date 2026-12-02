@@ -182,22 +182,36 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&edited); err != nil || edited != "manual" {
 					t.Fatalf("replay changed edit = %q, %v", edited, err)
 				}
+				older := makeEffect(29)
 				newer := makeEffect(30)
-				if _, err := b.e.s.executeMessage(ctx, newer, sender); err != nil {
-					t.Fatal(err)
+				for _, pending := range []effectRow{older, newer} {
+					if _, err := b.e.s.executeMessage(ctx, pending, sender); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if _, err := b.e.db.Exec(`UPDATE integration_sends SET ended_at = '2099-01-01T00:00:00.000Z' WHERE effect_id = ?`, newer.id); err != nil {
 					t.Fatal(err)
 				}
+				for _, field := range []any{nil, "other_sent"} {
+					if _, err := b.e.db.Exec(`INSERT INTO integration_sends (integration_id, app_id, record_id, state, ended_at, completed, completed_field) VALUES (?, ?, ?, 'sent', '2099-01-02T00:00:00.000Z', 1, ?)`, b.stripe, b.app.ID, receipt.RecordID, field); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if err := b.e.s.completeMessage(ctx, newer); err != nil {
 					t.Fatal(err)
 				}
-				if err := b.e.s.completeMessage(ctx, effect); err != nil {
+				if _, err := b.e.db.Exec(`DELETE FROM app_effects WHERE id = ?`, newer.id); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.e.s.completeMessage(ctx, older); err != nil {
 					t.Fatal(err)
 				}
 				var latest string
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest == stamp {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest != "2099-01-01T00:00:00Z" {
 					t.Fatalf("newer completion = %q, %v", latest, err)
+				}
+				if err := b.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent'`, receipt.RecordID).Scan(&history); err != nil || history != 2 {
+					t.Fatalf("completion history after superseded send = %d, %v", history, err)
 				}
 				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.body', 'later') WHERE id = ?`, receipt.RecordID); err != nil {
 					t.Fatal(err)
@@ -219,7 +233,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 
 			wantCalls := 1
 			if tc.name == "success" {
-				wantCalls = 2
+				wantCalls = 3
 			}
 			if sender.calls != wantCalls {
 				t.Fatalf("sent %d times, want %d", sender.calls, wantCalls)
@@ -320,10 +334,10 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		t.Fatalf("completion without a sent attempt: %v", err)
 	}
 	var successfulID int64
-	if err := b.e.db.QueryRow(`SELECT effect_id FROM integration_sends WHERE app_id = ? AND state = 'sent' LIMIT 1`, b.app.ID).Scan(&successfulID); err != nil {
+	if err := b.e.db.QueryRow(`SELECT effect_id FROM integration_sends WHERE app_id = ? AND state = 'sent' AND effect_id IS NOT NULL ORDER BY id LIMIT 1`, b.app.ID).Scan(&successfulID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.e.db.Exec(`UPDATE integration_sends SET completed = 0 WHERE effect_id = ?`, successfulID); err != nil {
+	if _, err := b.e.db.Exec(`UPDATE integration_sends SET completed = 0, completed_field = NULL WHERE effect_id = ?`, successfulID); err != nil {
 		t.Fatal(err)
 	}
 	completed := e

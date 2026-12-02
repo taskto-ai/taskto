@@ -538,7 +538,7 @@ completion step after a recorded success. Completion rechecks the original grant
 binding, access and receipt in the record write transaction. It writes only the
 approved `sent_at` field as the integration, using the persisted attempt end time
 (or its UTC date for a date field). A replay adds no history, and an older success
-cannot overwrite a newer successful attempt for the record. A refused or failed
+cannot overwrite a newer completed write to the same record and field. A refused or failed
 completion leaves the durable send outcome intact; it can be retried independently
 without calling the provider again. The executor reserves
 each effect in the same transaction as grant validation, before invoking a sender.
