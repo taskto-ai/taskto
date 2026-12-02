@@ -1842,3 +1842,11 @@ personal Microsoft accounts.
 References: [driveItem search](https://learn.microsoft.com/en-us/graph/api/driveitem-search?view=graph-rest-1.0),
 [Microsoft Search for files](https://learn.microsoft.com/en-us/graph/search-concept-files), and
 [search query permissions](https://learn.microsoft.com/en-us/graph/api/search-query?view=graph-rest-1.0).
+
+The provider-independent reply executor remains inactive. Before enabling it, the outbox
+must enqueue the pinned grant, route the effect to the executor, and define an
+idempotent, authorized `sent_at` write after a recorded success. The executor reserves
+each effect before invoking a sender; an interrupted or uncertain attempt is never
+automatically sent again. This can lose a reply, and a separate manual action can
+send a duplicate. A sender may mark a failure definite only when it knows no message
+was sent. WhatsApp and Instagram delivery also require their channel adapters.

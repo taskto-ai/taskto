@@ -19,8 +19,10 @@ type Request struct {
 type Sent struct{ ProviderID string }
 
 type Error struct {
-	Code      apierr.Code
-	Params    apierr.Params
+	Code   apierr.Code
+	Params apierr.Params
+	// Definite means the provider confirmed that no message was sent.
+	Definite  bool
 	Transient bool
 	Wait      time.Duration
 }

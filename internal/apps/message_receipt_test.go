@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/msgsend"
 )
 
 func TestReplyReceiptUsesOriginalDestination(t *testing.T) {
@@ -110,6 +111,55 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if err != nil || got.To != "ada@example.test" || got.Channel != "email" || got.Text != "hello" {
 		t.Fatalf("grant = %+v, %v", got, err)
 	}
+	operation, err := b.e.db.Exec(`INSERT INTO app_operations (app_id, user_id, operation, action, request_hash, record_id) VALUES (?, ?, 'message-executor-test', 'reply', 'x', ?)`, b.app.ID, b.alice.id, receipt.RecordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opID, err := operation.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeEffect := func(pos int) effectRow {
+		t.Helper()
+		row, err := b.e.db.Exec(`INSERT INTO app_effects (app_id, operation_id, position, kind, record_id, record_revision, user_id, action_kind, payload, next_attempt_at) VALUES (?, ?, ?, 'create_card', ?, 1, ?, 'update', '{}', '2026-01-01T00:00:00.000Z')`, b.app.ID, opID, pos, receipt.RecordID, b.alice.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := row.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		copy := e
+		copy.id = id
+		return copy
+	}
+	for _, tc := range []struct {
+		name    string
+		failure error
+		want    apierr.Code
+	}{
+		{"success", nil, ""},
+		{"uncertain", errors.New("connection lost"), apierr.CodeIntegrationOutcomeUnknown},
+		{"definite", &msgsend.Error{Code: apierr.CodeIntegrationMessageRefused, Definite: true}, apierr.CodeIntegrationMessageRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			effect := makeEffect(len(tc.name))
+			sender := &syntheticMessageSender{err: tc.failure}
+			for attempt := 0; attempt < 2; attempt++ {
+				got, err := b.e.s.executeMessage(ctx, effect, sender)
+				if tc.want == "" {
+					if err != nil || got.ProviderID != "provider-id" {
+						t.Fatalf("send = %+v, %v", got, err)
+					}
+				} else if !isCode(err, tc.want) {
+					t.Fatalf("send error = %v", err)
+				}
+			}
+			if sender.calls != 1 {
+				t.Fatalf("sent %d times", sender.calls)
+			}
+		})
+	}
 	second := e
 	second.position = 1
 	second.payload = pin(1)
@@ -200,4 +250,25 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("revoked approval: %v", err)
 	}
+	refused := makeEffect(20)
+	sender := &syntheticMessageSender{}
+	if _, err := b.e.s.executeMessage(ctx, refused, sender); !isCode(err, apierr.CodeIntegrationUnavailable) || sender.calls != 0 {
+		t.Fatalf("revoked executor: %v, calls %d", err, sender.calls)
+	}
+}
+
+type syntheticMessageSender struct {
+	calls int
+	err   error
+}
+
+func (s *syntheticMessageSender) SendMessage(_ context.Context, req msgsend.Request) (msgsend.Sent, error) {
+	s.calls++
+	if req.To != "ada@example.test" || req.Channel != "email" || req.Text != "hello" {
+		return msgsend.Sent{}, errors.New("wrong request")
+	}
+	if s.err != nil {
+		return msgsend.Sent{}, s.err
+	}
+	return msgsend.Sent{ProviderID: "provider-id"}, nil
 }
