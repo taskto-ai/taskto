@@ -307,8 +307,6 @@ func (g graphReader) search(ctx context.Context, query, page string) (FileList, 
 	return out, nil
 }
 
-// content fetches a Graph content redirect using exact hostnames supplied by trusted
-// integration configuration. It never uses the Graph credential on the download.
 func (g graphReader) content(ctx context.Context, id string, limit int64, downloadHosts []string) (FileContent, error) {
 	if limit < 1 || limit > fileContentLimit {
 		return FileContent{}, errFileTooLarge
@@ -317,8 +315,6 @@ func (g graphReader) content(ctx context.Context, id string, limit int64, downlo
 	if !ok {
 		return FileContent{}, errFileNotFound
 	}
-	// Reuse the integration's guarded transport and its no-redirect policy. This
-	// client has no test endpoint and owns only the supplied download hosts.
 	download := &Client{http: g.client.http}
 	for _, host := range downloadHosts {
 		h, valid := asciiLower(host)
