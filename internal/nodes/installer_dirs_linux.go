@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// PrepareInstallerMetadataDirectories is for the OS installer to call before
-// invoking the metadata-only installer command on a fresh Linux host.
 func PrepareInstallerMetadataDirectories() error {
 	return prepareInstallerMetadataDirectoriesAt(filepath.Dir(supervisorMetadataPath))
 }

@@ -12,7 +12,11 @@ func TestInstallerMetadataDirectories(t *testing.T) {
 	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
 		t.Skip("requires isolated root fixture")
 	}
-	base := t.TempDir()
+	base, err := os.MkdirTemp("/", "taskto-installer-dirs-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
 	target := filepath.Join(base, "etc", "taskto", "node")
 	if err := prepareInstallerMetadataDirectoriesAt(target); err != nil {
 		t.Fatal(err)
