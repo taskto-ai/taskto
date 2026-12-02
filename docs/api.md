@@ -226,7 +226,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_token_rate_limited` | 429 | The caller's access tokens ran their budget of actions in this workspace (60 a minute); `Retry-After` says when to try again (params: `max`, `seconds`). |
 | `app_effects_backlog` | 409 | The app has `max` effects waiting: the action changed nothing. |
 | `app_effect_not_failed` | 409 | Only a failed effect is retried. |
-| `app_effect_not_retryable` | 409 | A `send_message` entry whose send ended (the ledger says failed or unknown) is not retried: a retry could only repeat the outcome. Its `can_retry` is `false`. Run the action again with a changed reply text. |
+| `app_effect_not_retryable` | 409 | A `send_message` entry whose send ended (the ledger says failed or unknown) is not retried: a retry could only repeat the outcome. Its `can_retry` is `false`. If its outcome is unknown, check the chat first; if the reply isn't there, run the action again with a changed reply text. |
 | `app_integration_unapproved` | 409 | The release has no approved contract for the slot `slot`, or the integration it was approved with is switched off or no longer allowed in the app's space. It also refuses an action run whose `send_message` effect would be queued under such a slot: nothing is queued. |
 | `app_integration_slot_unknown` | 404 | The draft declares no slot `slot`. |
 | `app_integration_contract_changed` | 409 | The draft's contract is no longer the one the request named: read it again. |
@@ -240,7 +240,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_data_source_unapproved` | 409 | The release has no approved contract for the data source `slot`. |
 | `app_data_source_slot_unknown` | 404 | The draft declares no data source `slot`. |
 | `app_data_source_contract_changed` | 409 | The draft's data source contract is no longer the one the request named: read it again. |
-| `integration_unavailable` | — | A failed `create_payment_link` entry: the live release's approved contract no longer covers it, the integration is switched off or not allowed in the app's space, or its key can't be read. The same code ends a `send_message` entry whose approved contract, integration or space no longer allows the reply, or that has no sender registered; nothing was sent, except when it is raised after the send, while the entry is completed: the ledger then says `sent`, and the reply did reach the customer. |
+| `integration_unavailable` | — | A failed `create_payment_link` entry: the live release's approved contract no longer covers it, the integration is switched off or not allowed in the app's space, or its key can't be read. The same code ends a `send_message` entry whose approved contract, integration or space no longer allows the reply, or that has no sender registered; nothing was sent, except when it is raised while a reply the provider accepted is completed (the ledger says `sent`: the provider returned a message id). |
 | `integration_amount_refused` | — | A failed `create_payment_link` entry: the amount is zero or less, not a number, or has more decimals than the currency. |
 | `integration_amount_above_max` | — | A failed `create_payment_link` entry: the amount is above the admin's ceiling (params: `max`, `currency`). |
 | `integration_currency_refused` | — | A failed `create_payment_link` entry: the currency isn't one the integration allows (params: `currency`). |

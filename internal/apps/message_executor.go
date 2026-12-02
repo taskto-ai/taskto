@@ -52,9 +52,13 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 	default:
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationOutcomeUnknown)
 	}
-	if _, err := s.messageSnapshot(ctx, e, pin.Grant); err != nil {
-		if finishErr := ledger.Finish(context.WithoutCancel(ctx), reservation.ID, sendledger.SendFailed, ""); finishErr != nil {
-			return msgsend.Sent{}, finishErr
+	req, err = s.messageSnapshot(ctx, e, pin.Grant)
+	if err != nil {
+		if releaseErr := ledger.Release(context.WithoutCancel(ctx), reservation.ID); releaseErr != nil {
+			return msgsend.Sent{}, releaseErr
+		}
+		if off, disabledErr := s.access.Disabled(ctx, e.userID); disabledErr == nil && off {
+			return msgsend.Sent{}, errHeld
 		}
 		return msgsend.Sent{}, err
 	}

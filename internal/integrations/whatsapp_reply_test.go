@@ -514,7 +514,60 @@ func TestAReplyIsNotSentWhenTheApprovalWasRevokedAfterTheSendWasReserved(t *test
 	}
 	expect(t, r.reply(record, "hello"), http.StatusOK)
 	e := r.settled("failed")
-	if e.code != string(apierr.CodeIntegrationUnavailable) || len(r.graph.requests()) != 0 || r.ledger() != "failed" {
+	if e.code != string(apierr.CodeIntegrationUnavailable) || len(r.graph.requests()) != 0 || r.ledger() != "" {
 		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
+	view := decode[apps.EffectList](t, r.owner.do(http.MethodGet, r.effectsPath(), nil))
+	if len(view.Effects) != 1 || !view.Effects[0].CanRetry {
+		t.Fatalf("an entry that sent nothing can be retried: %+v", view.Effects)
+	}
+}
+
+func TestTheReplyTextOfTheLastReadIsTheOneSent(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	if _, err := r.db.Exec(`CREATE TRIGGER edit_after_reserve AFTER INSERT ON integration_sends BEGIN
+		UPDATE app_rows SET data = json_set(data, '$.answer', 'corrected reply'); END`); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r.reply(record, "original reply"), http.StatusOK)
+	r.settled("done")
+	calls := r.graph.requests()
+	if len(calls) != 1 {
+		t.Fatalf("%d requests", len(calls))
+	}
+	text, _ := calls[0].body["text"].(map[string]any)
+	if text["body"] != "corrected reply" {
+		t.Fatalf("sent %v", text["body"])
+	}
+}
+
+func TestAReplyWaitsForADisabledActorWhoseAccountWasDisabledAfterTheSendWasReserved(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	if _, err := r.db.Exec(`CREATE TRIGGER disable_after_reserve AFTER INSERT ON integration_sends BEGIN
+		UPDATE users SET disabled_at = '2026-01-01T00:00:00Z'; END`); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		var off int
+		if err := r.db.QueryRow(`SELECT count(*) FROM users WHERE disabled_at IS NOT NULL`).Scan(&off); err != nil || off > 0 {
+			break
+		}
+	}
+	time.Sleep(400 * time.Millisecond)
+	held := r.entry()
+	if held.state != "pending" || held.code != "" || len(r.graph.requests()) != 0 || r.ledger() != "" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", held, len(r.graph.requests()), r.ledger())
+	}
+	for _, stmt := range []string{`DROP TRIGGER disable_after_reserve`, `UPDATE users SET disabled_at = NULL`, `UPDATE app_effects SET next_attempt_at = '2000-01-01T00:00:00Z'`} {
+		if _, err := r.db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.settled("done")
+	if len(r.graph.requests()) != 1 || r.ledger() != "sent" {
+		t.Fatalf("%d requests, ledger %q", len(r.graph.requests()), r.ledger())
 	}
 }

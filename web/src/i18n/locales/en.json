@@ -1557,7 +1557,7 @@
     "app_operation_reused": "That operation was already used for a different request.",
     "app_effects_backlog": "This app has {max} effects waiting: try again once they are done.",
     "app_effect_not_failed": "Only a failed effect can be retried.",
-    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. Change the text a little and run Send reply again.",
+    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. If WhatsApp never said whether it was sent, check the chat first; if it isn’t there, change the text a little and run Send reply again.",
     "app_effect_app_access": "The person who acted no longer has the access to this app that the action needs.",
     "app_effect_target_access": "The person who acted can no longer write to the board or space this effect targets.",
     "app_effect_target_gone": "The board or card this effect targets is no longer there.",

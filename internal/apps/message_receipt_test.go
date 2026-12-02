@@ -134,7 +134,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		stale := d.Actions["reply"]
 		stale.Effects = append([]Effect(nil), stale.Effects...)
 		stale.Effects[0].TextField = "subject"
-		if _, err := enqueueEffects(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", stale, applied{id: receipt.RecordID, revision: 1, data: data, changed: true}); !errors.Is(err, ErrIntegrationUnapproved) {
+		if _, err := enqueueEffects(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", stale, applied{id: receipt.RecordID, revision: 1, data: data, changed: true}); !isUnapproved(err, "inbox") {
 			t.Fatalf("stale effect: %v", err)
 		}
 	})
@@ -545,4 +545,9 @@ func (s *syntheticMessageSender) SendMessage(_ context.Context, req msgsend.Requ
 		return msgsend.Sent{}, s.err
 	}
 	return msgsend.Sent{ProviderID: "provider-id"}, nil
+}
+
+func isUnapproved(err error, slot string) bool {
+	var refusal *apierr.Error
+	return errors.As(err, &refusal) && refusal.Code == apierr.CodeAppIntegrationUnapproved && refusal.Params["slot"] == slot
 }

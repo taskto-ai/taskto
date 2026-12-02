@@ -1568,7 +1568,7 @@
     "app_operation_reused": "Essa operação já foi usada para outra requisição.",
     "app_effects_backlog": "Este app tem {max} efeitos aguardando: tente de novo quando terminarem.",
     "app_effect_not_failed": "Só um efeito que falhou pode ser tentado de novo.",
-    "app_effect_not_retryable": "Esta resposta não pode ser tentada de novo: o envio dela já terminou. Mude um pouco o texto e execute Enviar resposta de novo.",
+    "app_effect_not_retryable": "Esta resposta não pode ser tentada de novo: o envio dela já terminou. Se o WhatsApp nunca disse se ela foi enviada, confira a conversa primeiro; se ela não estiver lá, mude um pouco o texto e execute Enviar resposta de novo.",
     "app_effect_app_access": "Quem agiu não tem mais o acesso a este app que a ação exige.",
     "app_effect_target_access": "Quem agiu não pode mais escrever no quadro ou espaço que este efeito tem como alvo.",
     "app_effect_target_gone": "O quadro ou cartão que este efeito tem como alvo não existe mais.",
