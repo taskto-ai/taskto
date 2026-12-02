@@ -1128,6 +1128,12 @@ directory is absent, the command exits before writing metadata and can be retrie
 after setup. Account creation, service installation, and enabling pairing belong to
 later installation steps.
 
+The separate root-only `taskto internal-node-setup <local-login>` entry validates the
+existing local accounts and home, prepares the metadata parents, provisions metadata,
+and prepares the gate state directory. It can be retried after a partial setup; existing
+conflicting metadata or state is refused. It creates no accounts or services and does not
+enable pairing.
+
 On Linux the reserved gate state directory is `/var/lib/taskto/node-gate`, with the
 credential at `/var/lib/taskto/node-gate/credential`. The root-owned ancestors must
 not be writable by group or others; the directory is owned by the dedicated gate UID

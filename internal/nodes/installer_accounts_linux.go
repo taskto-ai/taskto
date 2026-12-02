@@ -25,17 +25,34 @@ func provisionInstallerAccountsAt(name, accountsPath, metadataPath string) error
 	if !validInstallerName(name) || name == installerGateAccount {
 		return errors.New("invalid node account name")
 	}
-	accounts, err := readInstallerAccounts(accountsPath)
+	selected, err := resolveInstallerAccounts(name, accountsPath)
 	if err != nil {
 		return err
+	}
+	return provisionSupervisorMetadataAt(metadataPath, selected)
+}
+
+func resolveInstallerAccounts(name, accountsPath string) (supervisorMetadata, error) {
+	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
+		return supervisorMetadata{}, errors.New("installer requires root")
+	}
+	if !validInstallerName(name) || name == installerGateAccount {
+		return supervisorMetadata{}, errors.New("invalid node account name")
+	}
+	accounts, err := readInstallerAccounts(accountsPath)
+	if err != nil {
+		return supervisorMetadata{}, err
 	}
 	node, nok := accounts[name]
 	gate, gok := accounts[installerGateAccount]
 	if !nok || !gok {
-		return errors.New("installer account missing")
+		return supervisorMetadata{}, errors.New("installer account missing")
 	}
 	selected := supervisorMetadata{gate.uid, gate.gid, node.uid, node.gid, node.home}
-	return provisionSupervisorMetadataAt(metadataPath, selected)
+	if err := validateInstallerSelection(selected); err != nil {
+		return supervisorMetadata{}, err
+	}
+	return selected, nil
 }
 
 type installerAccount struct {

@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) error {
+func validateInstallerSelection(selected supervisorMetadata) error {
 	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
 		return errors.New("provisioning requires root")
 	}
@@ -37,6 +37,17 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 		return err
 	}
 	_ = unix.Close(home)
+	return nil
+}
+
+func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) error {
+	if err := validateInstallerSelection(selected); err != nil {
+		return err
+	}
+	data, err := json.Marshal(selected)
+	if err != nil {
+		return err
+	}
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return errors.New("invalid metadata path")
 	}
