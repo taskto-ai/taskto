@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -410,6 +411,37 @@ func (microsoftOAuth) List(ctx context.Context, c *Client, token, folder, page s
 }
 func (microsoftOAuth) Search(ctx context.Context, c *Client, token, query, page string) (FileList, error) {
 	return (graphReader{c, token}).search(ctx, query, page)
+}
+func (microsoftOAuth) SearchScope(ctx context.Context, c *Client, token, query, scope, page string) (FileList, error) {
+	drive, ok := graphContainerValue(scope, "drive")
+	if !ok || !c.librariesValid || !slices.Contains(c.libraries, drive) {
+		return FileList{}, errFileNotFound
+	}
+	// Bind continuation tokens to their query and library. This is a consistency
+	// check, not an authorization token; access is checked on every request.
+	digest := sha256.Sum256([]byte(scope + "\x00" + query))
+	prefix := base64.RawURLEncoding.EncodeToString(digest[:]) + "."
+	if page != "" {
+		if len(page) > 2048 || !strings.HasPrefix(page, prefix) {
+			return FileList{}, errFileRefused
+		}
+		decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(page, prefix))
+		if err != nil || len(decoded) == 0 {
+			return FileList{}, errFileRefused
+		}
+		page = string(decoded)
+	}
+	list, err := (graphReader{c, token}).searchDrive(ctx, drive, query, page)
+	if err != nil {
+		return FileList{}, err
+	}
+	if list.Next != "" {
+		list.Next = prefix + base64.RawURLEncoding.EncodeToString([]byte(list.Next))
+		if len(list.Next) > 2048 {
+			return FileList{}, errFileRefused
+		}
+	}
+	return list, nil
 }
 func (microsoftOAuth) Item(ctx context.Context, c *Client, token, id string) (FileItem, error) {
 	return (graphReader{c, token}).item(ctx, id)

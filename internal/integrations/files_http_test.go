@@ -146,6 +146,9 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	if err != nil || len(results.Items) != 1 {
 		t.Fatalf("owner search: %v %v", results, err)
 	}
+	if _, err := e.svc.SearchFilesScope(ctx, ws, integration, owner.id, "test", "unsupported", ""); err == nil {
+		t.Fatal("Google Drive accepted an unsupported search scope")
+	}
 	path := wsPath(ws, fmt.Sprintf("files/%d/items", integration))
 	chat := &fakeChatSender{}
 	e.svc.SetChatSender(chat)

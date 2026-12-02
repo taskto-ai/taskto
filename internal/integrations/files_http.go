@@ -155,7 +155,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		if len(page) > 2048 {
 			err = errFileRefused
 		} else {
-			list, err = reader.Search(r.Context(), client, token.AccessToken, query, page)
+			list, err = searchFiles(r.Context(), reader, client, token.AccessToken, query, r.URL.Query().Get("scope"), page)
 		}
 	case "send":
 		var item FileItem

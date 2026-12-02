@@ -1852,9 +1852,11 @@ Graph's delegated driveItem search (work or school and personal accounts). It ca
 search one known SharePoint library drive at a time via `/drives/{drive-id}/root/search`.
 The drive is supplied by the caller, validated, and used with each result's item ID; a
 conflicting parent drive ID is refused. It does not discover or fan out across libraries,
-and library-scoped search is not wired to the Files interface. Supporting it needs
-a coordinated scope and pagination contract for the shared interface and UI. Results
-and response size are bounded, and paging rebuilds the request using only the skip token. The reader escapes the OData
+The shared Files search route accepts the configured library root ID as the optional `scope`
+query parameter. Scoped continuation tokens are bound to the query and scope as a
+consistency check; every request still checks access and the configured roots. The agent
+service also exposes scoped search, but the agent tool and web UI do not yet offer it.
+Results and response size are bounded, and paging rebuilds the request using only the skip token. The reader escapes the OData
 search term before encoding it as one path segment. The provider remains unregistered.
 SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without

@@ -152,3 +152,43 @@ func TestGraphSearchSharePointDrive(t *testing.T) {
 		t.Fatal("accepted invalid drive", err)
 	}
 }
+
+func TestMicrosoftScopedSearch(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.EscapedPath() != "/v1.0/drives/d!1/root/search(q='words')" || (calls == 2 && r.URL.Query().Get("$skiptoken") != "next") {
+			t.Errorf("unexpected request %s", r.URL.String())
+		}
+		fmt.Fprint(w, `{"value":[{"id":"item","name":"File"}],"@odata.nextLink":"https://evil.example/?$skiptoken=next"}`)
+	}))
+	defer srv.Close()
+	c := NewClient(microsoftOAuth{}, map[string]string{microsoftLibrariesSetting: "d!1,d!2"}, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://")))
+	provider := microsoftOAuth{}
+	scope := graphContainerID("drive", "d!1")
+	list, err := provider.SearchScope(t.Context(), c, "synthetic", "words", scope, "")
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("d!1", "item") || list.Next == "" {
+		t.Fatalf("first page: %+v %v", list, err)
+	}
+	if _, err := provider.SearchScope(t.Context(), c, "synthetic", "words", scope, list.Next); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ query, scope, page string }{
+		{"changed", scope, list.Next},
+		{"words", graphContainerID("drive", "d!2"), list.Next},
+		{"words", scope, "next"},
+		{"words", graphContainerID("drive", "other"), ""},
+		{"words", "my-files", ""},
+	} {
+		if _, err := provider.SearchScope(t.Context(), c, "synthetic", tc.query, tc.scope, tc.page); err == nil {
+			t.Errorf("accepted invalid search %+v", tc)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("invalid search reached Graph: %d calls", calls)
+	}
+	c.librariesValid = false
+	if _, err := provider.SearchScope(t.Context(), c, "synthetic", "words", scope, ""); err == nil || calls != 2 {
+		t.Fatal("invalid configuration reached Graph")
+	}
+}
