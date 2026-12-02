@@ -561,6 +561,19 @@ func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot S
 	if !slot.Valid() {
 		return errors.New("invalid account")
 	}
+	return w.removeSlot(ctx, a, cli, slot, true)
+}
+
+func (w *Worker) OpenCodeInstalled() (bool, error) { return w.cfg.Bins[openCode] != "", nil }
+
+func (w *Worker) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot Slot) error {
+	if !slot.Valid() || slot.Shared() {
+		return badRequest{errors.New("invalid account")}
+	}
+	return w.removeSlot(ctx, a, openCode, slot, false)
+}
+
+func (w *Worker) removeSlot(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, signOut bool) error {
 	acct, err := w.resolve(a, false)
 	if errors.Is(err, ErrUnknownAccount) {
 		return nil
@@ -580,7 +593,7 @@ func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot S
 	if err := w.quiesce(ctx, sc); err != nil {
 		return err
 	}
-	if bin := w.cfg.Bins[cli]; bin != "" && !slot.Shared() {
+	if bin := w.cfg.Bins[cli]; signOut && bin != "" && !slot.Shared() {
 		if _, _, err := w.runHelper(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: logoutCommand(cli)}); err != nil {
 			var ee *exec.ExitError
 			if !errors.As(err, &ee) {

@@ -73,7 +73,8 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		slices.Equal(req.Args, []string{"auth", "list", "--standalone", "--format", "json"})
 	openCodeImport := req.CLI == openCode && req.Op == "exec" && !req.Slot.Shared() &&
 		slices.Equal(req.Args, []string{"auth", "import", "--standalone"})
-	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus && !openCodeImport) || !req.Slot.Valid() {
+	openCodeReset := req.CLI == openCode && req.Op == "reset" && !req.Slot.Shared()
+	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus && !openCodeImport && !openCodeReset) || !req.Slot.Valid() {
 		return errors.New("invalid request")
 	}
 	switch req.Op {

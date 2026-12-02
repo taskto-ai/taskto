@@ -367,3 +367,145 @@ esac
 		t.Fatalf("import after dropped acknowledgement: %+v, %v", st, err)
 	}
 }
+
+func TestOpenCodeSlotRemoval(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "opencode")
+	fixture := `#!/bin/sh
+case "$*" in
+ "auth import --standalone")
+  mkdir -p "$XDG_DATA_HOME"
+  cat > "$XDG_DATA_HOME/credential"
+  case "$(cat "$XDG_DATA_HOME/credential")" in *hold*) touch "` + dir + `/held"; sleep 60 ;; esac
+  ;;
+ "auth list --standalone --format json") if [ -f "$XDG_DATA_HOME/credential" ]; then printf '%s' '[{"id":"openai","connections":[{"type":"credential","id":"x","method":"key"}]}]'; else printf '[]'; fi ;;
+ *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(bin, []byte(fixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	a, b, c := AccountForTest(1), AccountForTest(2), AccountForTest(3)
+	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity, b.User: b.Identity, c.User: c.Identity}}); err != nil {
+		t.Fatal(err)
+	}
+	loggedIn := func(worker interface {
+		OpenCodeStatus(context.Context, cliowner.Account, Slot) (AuthStatus, error)
+	}, who cliowner.Account, slot Slot) bool {
+		t.Helper()
+		st, err := worker.OpenCodeStatus(t.Context(), who, slot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.LoggedIn
+	}
+	for _, in := range []struct {
+		who  cliowner.Account
+		slot Slot
+	}{{a, ""}, {a, "2"}, {a, "3"}, {b, "2"}} {
+		if err := w.ImportOpenCodeKey(t.Context(), in.who, in.slot, "synthetic-key"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := w.RemoveOpenCodeSlot(t.Context(), a, "2"); err != nil {
+		t.Fatal(err)
+	}
+	if loggedIn(w, a, "2") || !loggedIn(w, a, "") || !loggedIn(w, a, "3") || !loggedIn(w, b, "2") {
+		t.Fatal("removing one slot touched another slot or another owner")
+	}
+	for _, slot := range []Slot{"s1", "../x", "10"} {
+		var bad badRequest
+		if err := w.RemoveOpenCodeSlot(t.Context(), a, slot); !errors.As(err, &bad) {
+			t.Fatalf("slot %q: %v", slot, err)
+		}
+	}
+	acct, err := w.resolve(a, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range []helperRequest{
+		{Op: "reset", CLI: openCode, Slot: "s1"},
+		{Op: "reset", CLI: CLI("other"), Slot: "2"},
+		{Op: "reset", CLI: openCode, Slot: "x"},
+	} {
+		if _, _, err := w.runHelper(t.Context(), acct, req); err == nil {
+			t.Fatalf("the helper accepted %+v", req)
+		}
+	}
+	if !loggedIn(w, a, "") {
+		t.Fatal("a refused reset removed a slot")
+	}
+	if err := w.RemoveOpenCodeSlot(t.Context(), AccountForTest(9), "2"); err != nil {
+		t.Fatalf("an account the worker never saw: %v", err)
+	}
+	if _, exists, err := w.record(AccountForTest(9).Identity); exists || err != nil {
+		t.Fatalf("a removal provisioned an account: %v, %v", exists, err)
+	}
+
+	imported := make(chan error, 1)
+	go func() { imported <- w.ImportOpenCodeKey(t.Context(), c, "4", "synthetic-hold-key") }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "held")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the import never started")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := w.RemoveOpenCodeSlot(t.Context(), c, "4"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-imported:
+		if !errors.Is(err, ErrOpenCodeImportUnconfirmed) {
+			t.Fatalf("the import a removal stopped: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the removal left the import running")
+	}
+	if loggedIn(w, c, "4") {
+		t.Fatal("a credential written by the stopped import survived the removal")
+	}
+	if err := w.ImportOpenCodeKey(t.Context(), c, "4", "synthetic-key"); err != nil || !loggedIn(w, c, "4") {
+		t.Fatalf("the slot is not usable again after a removal: %v", err)
+	}
+
+	srv := httptest.NewServer(w.Handler())
+	defer srv.Close()
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}}
+	defer transport.CloseIdleConnections()
+	remote := &Remote{http: &http.Client{Transport: transport}}
+	if ok, err := remote.OpenCodeInstalled(); err != nil || !ok {
+		t.Fatalf("installed = %v, %v", ok, err)
+	}
+	if err := remote.RemoveOpenCodeSlot(t.Context(), b, "3"); err != nil {
+		t.Fatal(err)
+	}
+	if !loggedIn(w, a, "3") {
+		t.Fatal("another owner's remote removal reached the owner's slot")
+	}
+	if err := remote.RemoveOpenCodeSlot(t.Context(), a, "3"); err != nil || loggedIn(w, a, "3") || !loggedIn(w, a, "") {
+		t.Fatalf("remote removal: %v", err)
+	}
+	if err := remote.RemoveOpenCodeSlot(t.Context(), a, "s1"); err == nil || !strings.Contains(err.Error(), "invalid account") {
+		t.Fatalf("a shared slot remotely: %v", err)
+	}
+	if err := remote.Logout(t.Context(), a, openCode, ""); err == nil || !loggedIn(w, a, "") {
+		t.Fatalf("the generic logout reached OpenCode: %v", err)
+	}
+	w.cfg.Bins = nil
+	if ok, err := remote.OpenCodeInstalled(); err != nil || ok {
+		t.Fatalf("installed without a binary = %v, %v", ok, err)
+	}
+}

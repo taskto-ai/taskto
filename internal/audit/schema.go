@@ -78,6 +78,7 @@ var (
 	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
+	personalCLIs         = oneOf("opencode")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files", "messages")
 	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage", "host_metrics")
@@ -164,6 +165,8 @@ var schemas = map[string]map[string]kind{
 	},
 	SharedCLIAccountRemoved: {"cli": clis, "members_signed_out": number},
 	CLIModesChanged:         {"default_mode": modes, "members_changed": number},
+	CLIAccountConnected:     {"cli": personalCLIs, "slot": number},
+	CLIAccountDisconnected:  {"cli": personalCLIs, "slot": number},
 	SearchEmbeddingsChanged: {"enabled": boolean, "account": number, "cascade": cascadeFlag},
 	SearchConsentChanged:    {"enabled": boolean, "cascade": cascadeFlag},
 	DictationSettingsChanged: {

@@ -444,6 +444,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_worker_not_ready` | 503 | The CLI worker can't be reached (it is starting, or restarting). This comes before any other answer about the CLIs or the agent browser: the settings' list, a sign-in, a turn and its stop, the browser's routes and its live view. Try again in a moment. |
 | `cli_account_removing` | 409 | The account's CLI files are being removed (it is being disconnected): a sign-in or a check can't start on it meanwhile. |
 | `cli_account_busy` | 409 | A process of the account's CLI is still running after it was stopped: nothing was removed, try again. |
+| `cli_opencode_key_invalid` | 400 | The OpenCode key must be one line of up to 4096 characters with no spaces. |
+| `cli_opencode_import_unconfirmed` | 502 | OpenCode's answer to the key's import could not be confirmed. The key was not sent again: check the account, or disconnect it and import again. |
 | `cli_account_forgotten` | 410 | The CLI worker removed this account's files (a purge) and refuses it; after a restore of the server's data it says so until the server has told the worker who is here again, a moment after it starts. |
 | `cli_no_login` | 404 | No sign-in is in progress for this account. |
 | `cli_login_code_invalid` | 400 | A sign-in's code must be 1 to `max` printable characters. |
@@ -6426,6 +6428,48 @@ Asks the CLI whether its login works (`claude auth status`, `codex login status`
 credentials file) and records the answer: `200` with the account, `connected` or, for an
 account that was connected, `reconnect`.
 
+### OpenCode accounts
+
+OpenCode is connected by importing an API key, never by a login: `opencode`, `opencode-2` to
+`opencode-9` name its accounts, each in a config directory of its own
+([cli-workers.md](cli-workers.md#opencode-accounts)). The list has an `opencode` entry (`name`
+"OpenCode", `login` always `null`, `auth_method` `api_key` once connected) only when the worker
+has the OpenCode binary, then every other OpenCode account that is connected or needs a new
+import. Without the binary, these routes answer `503` with `cli_not_installed`. `login`,
+`login/code`, `PATCH` and the other CLIs' handles refuse an OpenCode handle with `404`, and the
+three routes below refuse any other CLI's handle. Connecting an account doesn't let a
+conversation run on OpenCode: its turns stay off, and its accounts are never offered by
+[automatic switching](#automatic-switching).
+
+#### `POST /api/me/cli-accounts/{account}/key`
+
+`{"key": "…"}`: the API key to import, one line of up to 4096 characters with no spaces (it is
+trimmed first; anything else is `400` with `cli_opencode_key_invalid`, before the CLI runs). The
+key is sent to OpenCode once, on stdin, and never returned, logged, audited or put in an error.
+`200` with the account, `connected`, once the import succeeded and OpenCode then reported a
+credential. `502` with `cli_opencode_import_unconfirmed` when that couldn't be confirmed (the
+CLI refused the key, the answer was lost, or it reported nothing after): no account is made, the
+key is **not** sent again, whatever the client does, and the person is told to check the
+account or disconnect it and import again. Of one account, imports, checks and disconnects run
+one at a time, and an import goes on when the client has gone. Recorded as
+`cli_account_connected`.
+
+#### `POST /api/me/cli-accounts/{account}/check`
+
+For an OpenCode account, asks OpenCode for the credentials of this account's directory (it
+doesn't say whose key it is). A credential found makes the account `connected`, also one the
+server had no record of (this is how an import that was `502` but did install the key is
+recovered; recorded as `cli_account_connected` when it changed anything). None found makes a
+connected account `reconnect` and creates nothing. `200` with the account.
+
+#### `DELETE /api/me/cli-accounts/{account}`
+
+For an OpenCode account: closes the account to new work, stops what runs on it and waits for it,
+removes its directory (the imported credential with it) and the account's record, nothing of any
+other account or user. It also runs when there is no record, to remove a key an unconfirmed
+import left. `204`; `409` with `cli_account_busy` when something still runs, with nothing
+removed, to try again. Recorded as `cli_account_disconnected`.
+
 ### `PATCH /api/me/cli-accounts/{account}`
 
 `{"label": "Work"}`: the user's name for the account, up to 40 characters on one line (empty
@@ -6435,7 +6479,7 @@ for none). `200` with the account; `404` for an account that isn't connected.
 
 Signs the CLI out of the account with its own logout command and removes everything it kept
 there (sessions, settings), and the account with its conversations' sessions. The user's
-other accounts aren't touched. `204`.
+other accounts aren't touched. `204`. (OpenCode's accounts: [above](#opencode-accounts).)
 
 ## Automatic switching
 

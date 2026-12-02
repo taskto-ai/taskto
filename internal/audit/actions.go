@@ -61,6 +61,8 @@ const (
 	SharedCLIAccountUpdated  = "shared_cli_account_updated"
 	SharedCLIAccountRemoved  = "shared_cli_account_removed"
 	CLIModesChanged          = "cli_account_modes_changed"
+	CLIAccountConnected      = "cli_account_connected"
+	CLIAccountDisconnected   = "cli_account_disconnected"
 	SearchEmbeddingsChanged  = "search_embeddings_changed"
 	SearchConsentChanged     = "search_consent_changed"
 	DictationSettingsChanged = "dictation_settings_changed"

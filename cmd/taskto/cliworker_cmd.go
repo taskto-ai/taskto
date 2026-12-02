@@ -68,7 +68,7 @@ func runCLIWorker(args []string, stderr io.Writer) error {
 		return err
 	}
 	bins := map[cliworker.CLI]string{}
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range cliworker.Binaries {
 		if p, err := exec.LookPath(string(cli)); err == nil {
 			if abs, err := filepath.Abs(p); err == nil {
 				bins[cli] = abs
@@ -121,7 +121,7 @@ func runCLIWorker(args []string, stderr io.Writer) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	found := make([]string, 0, len(bins))
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range cliworker.Binaries {
 		if bins[cli] != "" {
 			found = append(found, string(cli))
 		}

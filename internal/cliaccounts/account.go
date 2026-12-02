@@ -116,6 +116,10 @@ type userWorker interface {
 	Permissions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error)
 	Answer(ctx context.Context, user, conversation int64, id string, allow bool) error
 	availability(cli cliworker.CLI) (bool, error)
+	openCodeInstalled() (bool, error)
+	openCodeStatus(ctx context.Context, user int64, slot cliworker.Slot) (cliworker.AuthStatus, error)
+	importOpenCodeKey(ctx context.Context, user int64, slot cliworker.Slot, key string) error
+	removeOpenCodeSlot(ctx context.Context, user int64, slot cliworker.Slot) error
 }
 
 type accountWorker struct {

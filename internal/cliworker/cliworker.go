@@ -20,7 +20,11 @@ const (
 	openCode CLI = "opencode"
 )
 
+const OpenCode = openCode
+
 var CLIs = []CLI{Claude, Codex, Grok}
+
+var Binaries = []CLI{Claude, Codex, Grok, openCode}
 
 func (c CLI) Valid() bool {
 	switch c {

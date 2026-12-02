@@ -113,3 +113,43 @@ func TestAWorkerIsSwappedOnlyBeforeTheFirstLogin(t *testing.T) {
 		t.Error("a call after a login made another swap")
 	}
 }
+
+func (s *swapWorker) openCode() (OpenCodeWorker, error) {
+	w, ok := s.w().(OpenCodeWorker)
+	if !ok {
+		return nil, cliworker.ErrUnavailable
+	}
+	return w, nil
+}
+
+func (s *swapWorker) OpenCodeInstalled() (bool, error) {
+	w, ok := s.w().(OpenCodeWorker)
+	if !ok {
+		return false, nil
+	}
+	return w.OpenCodeInstalled()
+}
+
+func (s *swapWorker) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot cliworker.Slot) (cliworker.AuthStatus, error) {
+	w, err := s.openCode()
+	if err != nil {
+		return cliworker.AuthStatus{}, err
+	}
+	return w.OpenCodeStatus(ctx, a, slot)
+}
+
+func (s *swapWorker) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot cliworker.Slot, key string) error {
+	w, err := s.openCode()
+	if err != nil {
+		return err
+	}
+	return w.ImportOpenCodeKey(ctx, a, slot, key)
+}
+
+func (s *swapWorker) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot cliworker.Slot) error {
+	w, err := s.openCode()
+	if err != nil {
+		return err
+	}
+	return w.RemoveOpenCodeSlot(ctx, a, slot)
+}

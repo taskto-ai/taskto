@@ -168,6 +168,23 @@ func (w *Worker) Handler() http.Handler {
 		}
 		reply(rw, st)
 	})
+	mux.HandleFunc("GET /opencode/installed", func(rw http.ResponseWriter, _ *http.Request) {
+		installed, _ := w.OpenCodeInstalled()
+		reply(rw, map[string]bool{"installed": installed})
+	})
+	mux.HandleFunc("DELETE /opencode/{user}", func(rw http.ResponseWriter, r *http.Request) {
+		user, err := strconv.ParseInt(r.PathValue("user"), 10, 64)
+		a, slot := accountOf(r, user), Slot(r.URL.Query().Get("slot"))
+		if err != nil || !a.Valid() {
+			refuse(rw, badRequest{errors.New("invalid account")})
+			return
+		}
+		if err := w.RemoveOpenCodeSlot(r.Context(), a, slot); err != nil {
+			refuse(rw, err)
+			return
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /logout", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			User int64 `json:"user"`
@@ -518,6 +535,22 @@ func (c *Remote) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot
 		return ErrOpenCodeImportUnconfirmed
 	}
 	return err
+}
+
+func (c *Remote) OpenCodeInstalled() (bool, error) {
+	ctx, cancel := quick()
+	defer cancel()
+	var out struct {
+		Installed bool `json:"installed"`
+	}
+	if err := c.do(ctx, cliowner.Account{}, http.MethodGet, "/opencode/installed", nil, &out); err != nil {
+		return false, err
+	}
+	return out.Installed, nil
+}
+
+func (c *Remote) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot Slot) error {
+	return c.do(ctx, a, http.MethodDelete, openCodePath(a, slot), nil, nil)
 }
 
 func (c *Remote) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {

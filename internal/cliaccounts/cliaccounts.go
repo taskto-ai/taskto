@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -226,10 +227,16 @@ func refOf(cli cliworker.CLI, n int) ref {
 	return ref{cli: cli, slot: cliworker.Slot(strconv.Itoa(n))}
 }
 
-func parseHandle(s string) (ref, bool) {
+func parseHandle(s string) (ref, bool) { return parseHandleOf(s, cliworker.CLI.Valid) }
+
+func parseOpenCodeHandle(s string) (ref, bool) {
+	return parseHandleOf(s, func(c cliworker.CLI) bool { return c == cliworker.OpenCode })
+}
+
+func parseHandleOf(s string, valid func(cliworker.CLI) bool) (ref, bool) {
 	name, n, found := strings.Cut(s, "-")
 	cli := cliworker.CLI(name)
-	if !cli.Valid() {
+	if !valid(cli) {
 		return ref{}, false
 	}
 	if !found {
@@ -495,7 +502,7 @@ func (s *Service) load(ctx context.Context, user int64, a ref) (row, bool, error
 
 func (s *Service) own(ctx context.Context, user int64, cli cliworker.CLI) ([]row, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+rowColumns+` FROM cli_accounts
-		WHERE user_id = ? AND slot IS NOT NULL AND (? = '' OR cli = ?) ORDER BY cli, slot`, user, string(cli), string(cli))
+		WHERE user_id = ? AND slot IS NOT NULL AND ((? = '' AND cli <> 'opencode') OR cli = ?) ORDER BY cli, slot`, user, string(cli), string(cli))
 	if err != nil {
 		return nil, err
 	}
@@ -513,7 +520,13 @@ func (s *Service) own(ctx context.Context, user int64, cli cliworker.CLI) ([]row
 
 func (s *Service) account(ctx context.Context, user int64, a ref) (Account, error) {
 	out := Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
-	if s.worker != nil {
+	if s.worker != nil && a.cli == cliworker.OpenCode {
+		available, err := s.openCodeInstalled()
+		if err != nil {
+			return Account{}, err
+		}
+		out.Available = available
+	} else if s.worker != nil {
 		available, err := s.cliAvailable(a.cli)
 		if err != nil {
 			return Account{}, err
@@ -633,17 +646,26 @@ func (s *Service) forget(key watchKey, info cliworker.LoginInfo, ok bool) {
 }
 
 func (s *Service) setConnected(ctx context.Context, user int64, a ref, method string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method) VALUES (?, ?, ?, 'connected', ?)
+	_, err := upsertConnected(ctx, s.db, user, a, method)
+	if err == nil {
+		s.notifyChanged()
+	}
+	return err
+}
+
+func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, method string) (int64, error) {
+	res, err := x.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method) VALUES (?, ?, ?, 'connected', ?)
 		ON CONFLICT (user_id, cli, slot) DO UPDATE SET
 			state = 'connected',
 			auth_method = CASE WHEN excluded.auth_method = '' THEN cli_accounts.auth_method ELSE excluded.auth_method END,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE cli_accounts.state <> 'connected' OR (excluded.auth_method <> '' AND cli_accounts.auth_method <> excluded.auth_method)`,
 		user, string(a.cli), a.number(), method)
-	if err == nil {
-		s.notifyChanged()
+	if err != nil {
+		return 0, err
 	}
-	return err
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 func (s *Service) setReconnect(ctx context.Context, id int64) error {

@@ -1,0 +1,280 @@
+package cliaccounts
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
+)
+
+type OpenCodeWorker interface {
+	OpenCodeInstalled() (bool, error)
+	OpenCodeStatus(ctx context.Context, a cliowner.Account, slot cliworker.Slot) (cliworker.AuthStatus, error)
+	ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot cliworker.Slot, key string) error
+	RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot cliworker.Slot) error
+}
+
+const (
+	openCodeMethod = "api_key"
+	maxOpenCodeKey = 4096
+	maxKeyBody     = 16 << 10
+)
+
+func (a accountWorker) openCode() (OpenCodeWorker, bool) {
+	w, ok := a.w.(OpenCodeWorker)
+	return w, ok
+}
+
+func (a accountWorker) openCodeInstalled() (bool, error) {
+	w, ok := a.openCode()
+	if !ok {
+		return false, nil
+	}
+	return w.OpenCodeInstalled()
+}
+
+func (a accountWorker) openCodeStatus(ctx context.Context, user int64, slot cliworker.Slot) (cliworker.AuthStatus, error) {
+	w, ok := a.openCode()
+	if !ok {
+		return cliworker.AuthStatus{}, cliworker.ErrUnavailable
+	}
+	acct, err := a.s.Account(ctx, user)
+	if err != nil {
+		return cliworker.AuthStatus{}, err
+	}
+	return w.OpenCodeStatus(ctx, acct, slot)
+}
+
+func (a accountWorker) importOpenCodeKey(ctx context.Context, user int64, slot cliworker.Slot, key string) error {
+	w, ok := a.openCode()
+	if !ok {
+		return cliworker.ErrUnavailable
+	}
+	acct, err := a.s.Account(ctx, user)
+	if err != nil {
+		return err
+	}
+	return w.ImportOpenCodeKey(ctx, acct, slot, key)
+}
+
+func (a accountWorker) removeOpenCodeSlot(ctx context.Context, user int64, slot cliworker.Slot) error {
+	w, ok := a.openCode()
+	if !ok {
+		return cliworker.ErrUnavailable
+	}
+	acct, err := a.s.Account(ctx, user)
+	if err != nil {
+		return err
+	}
+	return w.RemoveOpenCodeSlot(ctx, acct, slot)
+}
+
+func (s *Service) openCodeInstalled() (bool, error) {
+	ok, err := s.worker.openCodeInstalled()
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrNotReady, err)
+	}
+	return ok, nil
+}
+
+func (s *Service) withOpenCode(h accountHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a, ok := parseOpenCodeHandle(r.PathValue("account"))
+		if !ok {
+			writeError(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account")
+			return
+		}
+		if !s.usable(w, r) {
+			return
+		}
+		installed, err := s.openCodeInstalled()
+		if err != nil {
+			workerError(w, r, a, err)
+			return
+		}
+		if !installed {
+			writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, a.cli.Name()+" is not installed on this server",
+				apierr.Params{"cli": a.cli.Name()})
+			return
+		}
+		h(w, r, caller(r), a)
+	}
+}
+
+func (s *Service) withAnyAccount(generic, openCode accountHandler) http.HandlerFunc {
+	g, o := s.withAccount(generic), s.withOpenCode(openCode)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := parseOpenCodeHandle(r.PathValue("account")); ok {
+			o(w, r)
+			return
+		}
+		g(w, r)
+	}
+}
+
+func openCodeKey(raw string) (string, bool) {
+	key := strings.TrimSpace(raw)
+	if key == "" || len(key) > maxOpenCodeKey || !utf8.ValidString(key) {
+		return "", false
+	}
+	if strings.IndexFunc(key, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return "", false
+	}
+	return key, true
+}
+
+func (s *Service) handleOpenCodeKey(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	var req struct {
+		Key string `json:"key"`
+	}
+	if !readJSONLimit(w, r, &req, maxKeyBody) {
+		return
+	}
+	key, ok := openCodeKey(req.Key)
+	req.Key = ""
+	if !ok {
+		writeError(w, http.StatusBadRequest, apierr.CodeCLIOpenCodeKeyInvalid, "the key must be one line of up to 4096 characters with no spaces",
+			apierr.Params{"max": maxOpenCodeKey})
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
+	if err := s.worker.importOpenCodeKey(ctx, user, a.slot, key); err != nil {
+		workerError(w, r, a, err)
+		return
+	}
+	if st, err := s.worker.openCodeStatus(ctx, user, a.slot); err != nil || !st.LoggedIn {
+		workerError(w, r, a, cliworker.ErrOpenCodeImportUnconfirmed)
+		return
+	}
+	if err := s.markOpenCodeConnected(ctx, user, a, true); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	s.respondAccount(ctx, w, r, user, a)
+}
+
+func (s *Service) handleOpenCodeCheck(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	ctx := context.WithoutCancel(r.Context())
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
+	st, err := s.worker.openCodeStatus(ctx, user, a.slot)
+	if err != nil {
+		workerError(w, r, a, err)
+		return
+	}
+	if st.LoggedIn {
+		err = s.markOpenCodeConnected(ctx, user, a, false)
+	} else {
+		var known row
+		var found bool
+		if known, found, err = s.load(ctx, user, a); err == nil && found {
+			err = s.setReconnect(ctx, known.id)
+		}
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	s.respondAccount(ctx, w, r, user, a)
+}
+
+func (s *Service) handleOpenCodeDisconnect(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	ctx := context.WithoutCancel(r.Context())
+	key := watchKey{user, a}
+	unlock := s.lockAccount(key)
+	defer unlock()
+	if err := s.worker.removeOpenCodeSlot(ctx, user, a.slot); err != nil {
+		workerError(w, r, a, err)
+		return
+	}
+	if err := s.deleteOpenCodeRow(ctx, user, a); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	s.mu.Lock()
+	delete(s.started, key)
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) respondAccount(ctx context.Context, w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	acct, err := s.account(ctx, user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, acct)
+}
+
+func openCodeEvent(action string, user int64, a ref) audit.Event {
+	return audit.Event{Actor: user, Action: action, TargetType: audit.TargetUser, Target: user,
+		Details: audit.Details{"cli": string(a.cli), "slot": a.number()}}
+}
+
+func (s *Service) markOpenCodeConnected(ctx context.Context, user int64, a ref, always bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	n, err := upsertConnected(ctx, tx, user, a, openCodeMethod)
+	if err != nil {
+		return err
+	}
+	if always || n > 0 {
+		if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountConnected, user, a)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.notifyChanged()
+	return nil
+}
+
+func (s *Service) deleteOpenCodeRow(ctx context.Context, user int64, a ref) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`,
+		user, string(a.cli), a.number()); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) withOpenCodeRefs(ctx context.Context, user int64, refs []ref) ([]ref, error) {
+	installed, err := s.openCodeInstalled()
+	if err != nil || !installed {
+		return refs, err
+	}
+	rows, err := s.own(ctx, user, cliworker.OpenCode)
+	if err != nil {
+		return nil, err
+	}
+	shown := map[ref]bool{{cli: cliworker.OpenCode}: true}
+	for _, r := range rows {
+		shown[r.ref] = true
+	}
+	for n := 1; n <= maxSlot; n++ {
+		if a := refOf(cliworker.OpenCode, n); shown[a] {
+			refs = append(refs, a)
+		}
+	}
+	return refs, nil
+}
