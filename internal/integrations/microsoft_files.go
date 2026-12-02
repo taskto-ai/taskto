@@ -1,7 +1,5 @@
 package integrations
 
-// This reader is deliberately unregistered until the OAuth and remaining Files
-// operations are ready. Graph routes are constructed here, never from nextLink.
 import (
 	"context"
 	"encoding/base64"
@@ -19,7 +17,10 @@ const graphHost = "graph.microsoft.com"
 var graphSite = regexp.MustCompile(`^[A-Za-z0-9!_.,-]{1,500}$`)
 var graphPart = regexp.MustCompile(`^[A-Za-z0-9!_.-]{1,200}$`)
 
-// Length-separated base64 avoids ambiguity even when either Graph ID contains !.
+func validGraphID(id string, allowed *regexp.Regexp) bool {
+	return id != "." && id != ".." && allowed.MatchString(id)
+}
+
 func graphItemID(drive, item string) string {
 	return "item:" + base64.RawURLEncoding.EncodeToString([]byte(drive)) + ":" + base64.RawURLEncoding.EncodeToString([]byte(item))
 }
@@ -30,7 +31,7 @@ func graphParseItemID(id string) (string, string, bool) {
 	}
 	d, e1 := base64.RawURLEncoding.DecodeString(p[1])
 	i, e2 := base64.RawURLEncoding.DecodeString(p[2])
-	if e1 != nil || e2 != nil || !graphPart.Match(d) || !graphPart.Match(i) || graphItemID(string(d), string(i)) != id {
+	if e1 != nil || e2 != nil || !validGraphID(string(d), graphPart) || !validGraphID(string(i), graphPart) || graphItemID(string(d), string(i)) != id {
 		return "", "", false
 	}
 	return string(d), string(i), true
@@ -71,7 +72,7 @@ func graphFile(f graphItem, drive string) (FileItem, bool) {
 	if drive == "" {
 		drive = f.Parent.DriveID
 	}
-	if !graphPart.MatchString(drive) || !graphPart.MatchString(f.ID) || !utf8.ValidString(f.Name) || (f.Size != nil && *f.Size < 0) {
+	if !validGraphID(drive, graphPart) || !validGraphID(f.ID, graphPart) || !utf8.ValidString(f.Name) || (f.Size != nil && *f.Size < 0) {
 		return FileItem{}, false
 	}
 	out := FileItem{ID: graphItemID(drive, f.ID), Name: f.Name, Kind: "other", Size: f.Size, ModifiedAt: f.Modified}
@@ -89,8 +90,6 @@ func graphFile(f graphItem, drive string) (FileItem, bool) {
 	return out, true
 }
 
-// nextLink is untrusted: extract only a single bounded skip token and rebuild
-// the request on the pinned route. Other query parameters are never replayed.
 func graphPage(next string) (string, bool) {
 	if next == "" {
 		return "", true
@@ -172,9 +171,9 @@ func (g graphReader) containers(ctx context.Context, path, page, kind string, va
 	}
 	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
 	for _, f := range list.Value {
-		valid := graphSite.MatchString(f.ID)
+		valid := validGraphID(f.ID, graphSite)
 		if kind == "drive" {
-			valid = graphPart.MatchString(f.ID)
+			valid = validGraphID(f.ID, graphPart)
 		}
 		name := f.Name
 		if f.DisplayName != "" {
@@ -201,7 +200,7 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 		return g.containers(ctx, "/v1.0/sites", page, "site", url.Values{"search": {"*"}, "$top": {"100"}})
 	}
 	if site, ok := graphContainerValue(folder, "site"); ok {
-		if !graphSite.MatchString(site) {
+		if !validGraphID(site, graphSite) {
 			return FileList{}, errFileNotFound
 		}
 		return g.containers(ctx, "/v1.0/sites/"+site+"/drives", page, "drive", url.Values{"$top": {"100"}})
@@ -210,7 +209,7 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 	if folder == "my-files" {
 		path = "/v1.0/me/drive/root/children"
 	} else if d, ok := graphContainerValue(folder, "drive"); ok {
-		if !graphPart.MatchString(d) {
+		if !validGraphID(d, graphPart) {
 			return FileList{}, errFileNotFound
 		}
 		drive = d

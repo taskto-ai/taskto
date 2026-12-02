@@ -72,7 +72,7 @@ func TestGraphIdentityAndPagingValidation(t *testing.T) {
 	if !ok || d != "a!b" || i != "c!d" || id == graphItemID("a", "b!c!d") {
 		t.Fatal(id, d, i)
 	}
-	for _, bad := range []string{"item:a:b", "item:Li4:YS9i", "item:YQ:Yg:extra"} {
+	for _, bad := range []string{"item:a:b", "item:Li4:YS9i", "item:YQ:Yg:extra", graphItemID(".", "item"), graphItemID("drive", "..")} {
 		if _, _, ok := graphParseItemID(bad); ok {
 			t.Fatalf("accepted %q", bad)
 		}
