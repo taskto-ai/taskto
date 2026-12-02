@@ -526,3 +526,30 @@ func TestADocumentLinkTakesNoSubmissions(t *testing.T) {
 		t.Errorf("the document changed: %q", got)
 	}
 }
+
+func TestAFormAnswerIsStoredAsTheAppsOwnActionsStoreIt(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), true)
+	p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+
+	for name, values := range map[string]map[string]any{
+		"a required field with only spaces": {"name": "   ", "message": "hi"},
+		"a required field left empty":       {"name": "", "message": "hi"},
+		"a required field null":             {"name": nil, "message": "hi"},
+		"only empty answers":                {"message": ""},
+	} {
+		if rec := s.submit(p.token, map[string]any{"values": values}); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if s.rows(app) != 0 {
+		t.Fatalf("a blank answer was stored: %d rows", s.rows(app))
+	}
+	if rec := s.submit(p.token, map[string]any{"values": map[string]any{"name": "  Ann  ", "message": " "}}); rec.Code != http.StatusCreated {
+		t.Fatalf("submit = %d %s", rec.Code, rec.Body)
+	}
+	var data string
+	if err := s.db.QueryRow(`SELECT data FROM app_rows WHERE app_id = ?`, app.id).Scan(&data); err != nil || data != `{"name":"Ann"}` {
+		t.Errorf("stored %s, %v", data, err)
+	}
+}

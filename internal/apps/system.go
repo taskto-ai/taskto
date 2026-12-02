@@ -284,10 +284,24 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 			return 0, &systemFieldError{field: name, why: "is captured by a person"}
 		}
 	}
-	if err := def.Collection.Fits(set); err != nil {
+	row := make(map[string]any, len(set))
+	for name, v := range set {
+		f, _ := def.Collection.field(name)
+		value, present, err := f.parse(v)
+		if err != nil {
+			return 0, err
+		}
+		if present {
+			row[name] = value
+		}
+	}
+	if len(row) == 0 {
+		return 0, invalidf("a system insert sets at least one field")
+	}
+	if err := def.Collection.Fits(row); err != nil {
 		return 0, err
 	}
-	raw, err := json.Marshal(set)
+	raw, err := json.Marshal(row)
 	if err != nil {
 		return 0, err
 	}
