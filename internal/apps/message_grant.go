@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"slices"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
@@ -13,8 +12,6 @@ import (
 	"taskto.ai/taskto/internal/msgsend"
 )
 
-// messageGrant is an internal prerequisite for dispatch. The caller must still
-// reserve the effect in the durable send ledger before any external request.
 type messageGrant struct {
 	Slot, ToField, ChannelField, TextField, SentAtField string
 }
@@ -65,6 +62,20 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 		if ap.liveDef == nil {
 			return refuse(apierr.CodeIntegrationUnavailable)
 		}
+		action, ok := ap.liveDef.Actions[e.action]
+		if !ok || action.Kind != e.actionKind || e.position < 0 || e.position >= len(action.Effects) {
+			return refuse(apierr.CodeIntegrationUnavailable)
+		}
+		effect := action.Effects[e.position]
+		if effect.Kind != EffectSendMessage || effect.Integration != spec.Slot || effect.ToField != spec.ToField ||
+			effect.ChannelField != spec.ChannelField || effect.TextField != spec.TextField || effect.SentAtField != spec.SentAtField {
+			return refuse(apierr.CodeIntegrationUnavailable)
+		}
+		field, ok := ap.liveDef.Collection.field(effect.TextField)
+		if !ok || field.Type != TypeString || field.MaxLength < 1 || field.MaxLength > 4096 {
+			return refuse(apierr.CodeIntegrationUnavailable)
+		}
+
 		var raw string
 		err = tx.QueryRowContext(ctx, `SELECT data FROM app_rows WHERE id = ? AND app_id = ? AND deleted_at IS NULL`, e.recordID, e.appID).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -77,20 +88,13 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 		if err := json.Unmarshal([]byte(raw), &data); err != nil {
 			return err
 		}
-		idx := slices.IndexFunc(b.Contract.Messages, func(m ContractMessage) bool {
-			return m.Action == e.action && m.ActionKind == e.actionKind && m.ToField == spec.ToField && m.ChannelField == spec.ChannelField && m.TextField == spec.TextField && m.SentAtField == spec.SentAtField
-		})
-		if idx < 0 {
-			return refuse(apierr.CodeIntegrationUnavailable)
-		}
-		m := b.Contract.Messages[idx]
-		if m.When != nil && !ap.liveDef.Collection.holds(*m.When, data) {
+		if effect.When != nil && !ap.liveDef.Collection.holds(*effect.When, data) {
 			return refuse(apierr.CodeIntegrationConditionChanged)
 		}
 		to, okTo := data[spec.ToField].(string)
 		channel, okChannel := data[spec.ChannelField].(string)
 		text, okText := data[spec.TextField].(string)
-		if !okTo || !okChannel || !okText || text == "" || utf8.RuneCountInString(text) > m.MaxLength {
+		if !okTo || !okChannel || !okText || text == "" || utf8.RuneCountInString(text) > field.MaxLength {
 			return refuse(apierr.CodeIntegrationMessageRefused)
 		}
 		to, channel, err = replyReceipt(ctx, tx, e.appID, b.IntegrationID, e.recordID, to, channel)

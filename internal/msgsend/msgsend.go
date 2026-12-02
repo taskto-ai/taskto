@@ -1,4 +1,3 @@
-// Package msgsend defines the boundary between app reply effects and send providers.
 package msgsend
 
 import (
@@ -8,8 +7,6 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 )
 
-// Sender must use EffectID to prevent an uncertain delivery from being repeated,
-// including when an outbox entry is manually retried.
 type Sender interface {
 	SendMessage(context.Context, Request) (Sent, error)
 }

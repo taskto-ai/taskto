@@ -57,6 +57,11 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := sendDefinition(t)
+	action := d.Actions["reply"]
+	conditional := action.Effects[0]
+	conditional.When = &Rule{Field: "body", Op: "eq", Value: "later"}
+	action.Effects = append(action.Effects, conditional)
+	d.Actions["reply"] = action
 	definition, err := json.Marshal(d)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +71,6 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Install a hypothetical approved release directly: normal publishing is guarded.
 	if _, err := b.e.db.Exec(`INSERT INTO app_releases (definition, app_id, number, definition_version, requires) VALUES (?, ?, 2, 1, '[]')`, string(definition), b.app.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +87,12 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if err != nil || got.To != "ada@example.test" || got.Channel != "email" || got.Text != "hello" {
 		t.Fatalf("grant = %+v, %v", got, err)
 	}
+	second := e
+	second.position = 1
+	if _, err := b.e.s.messageSnapshot(ctx, second, spec); !isCode(err, apierr.CodeIntegrationConditionChanged) {
+		t.Fatalf("second effect did not use its own condition: %v", err)
+	}
+
 	changed := spec
 	changed.SentAtField = ""
 	if _, err := b.e.s.messageSnapshot(ctx, e, changed); !isCode(err, apierr.CodeIntegrationUnavailable) {
