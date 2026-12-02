@@ -76,7 +76,7 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect
 		return nil, nil, errors.New("invalid gate identity pipe")
 	}
 	flags, err = unix.FcntlInt(uintptr(identityFD), unix.F_GETFL, 0)
-	if err != nil || flags&unix.O_ACCMODE != unix.O_RDONLY {
+	if err != nil || flags&unix.O_PATH != 0 || flags&unix.O_ACCMODE != unix.O_RDONLY {
 		return nil, nil, errors.New("invalid gate identity reader")
 	}
 	if err := signalNodeReady(writer, protect); err != nil {
@@ -91,11 +91,17 @@ func NodeEntry() error {
 	if err != nil {
 		return err
 	}
-	own, err := currentIdentity()
+	return runNodeEntry(socket, identity, currentIdentity, time.Now().Add(2*nodeReadinessTimeout))
+}
+
+func runNodeEntry(socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {
+	id, err := own()
 	if err != nil {
+		_ = socket.Close()
+		_ = identity.Close()
 		return err
 	}
-	return runNodeHandshake(socket, identity, own, time.Now().Add(2*nodeReadinessTimeout))
+	return runNodeHandshake(socket, identity, id, deadline)
 }
 
 func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time.Time) error {
@@ -109,7 +115,7 @@ func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time
 		return err
 	}
 	fd := int(socket.Fd())
-	if err := sendAuthByte(fd, nodeAuthByte); err != nil {
+	if err := sendAuthByte(fd, nodeAuthByte, deadline); err != nil {
 		return fmt.Errorf("send node identity: %w", err)
 	}
 	if err := authenticateGateMessage(fd, gate.PID, gate.UID, gate.GID, deadline); err != nil {

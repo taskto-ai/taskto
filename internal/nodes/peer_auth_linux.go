@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -88,10 +89,19 @@ func authenticatePeerMessage(peerName string, want byte, fd int, pid int32, uid,
 	}
 }
 
-func sendAuthByte(fd int, value byte) error {
+func sendAuthByte(fd int, value byte, deadline time.Time) error {
 	for {
-		n, err := unix.SendmsgN(fd, []byte{value}, nil, nil, unix.MSG_NOSIGNAL)
+		if !time.Now().Before(deadline) {
+			return errors.New("authentication send timed out")
+		}
+		n, err := unix.SendmsgN(fd, []byte{value}, nil, nil, unix.MSG_NOSIGNAL|unix.MSG_DONTWAIT)
 		if err == unix.EINTR {
+			continue
+		}
+		if err == unix.EAGAIN {
+			if err := waitWritable(fd, deadline); err != nil {
+				return err
+			}
 			continue
 		}
 		if err != nil {
@@ -101,5 +111,29 @@ func sendAuthByte(fd int, value byte) error {
 			return io.ErrShortWrite
 		}
 		return nil
+	}
+}
+
+func waitWritable(fd int, deadline time.Time) error {
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return errors.New("authentication send timed out")
+		}
+		ms := remaining.Milliseconds() + 1
+		if ms > 1000 {
+			ms = 1000
+		}
+		poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+		n, err := unix.Poll(poll, int(ms))
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("poll for sending: %w", err)
+		}
+		if n > 0 {
+			return nil
+		}
 	}
 }

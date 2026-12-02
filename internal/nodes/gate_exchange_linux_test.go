@@ -1,0 +1,150 @@
+package nodes
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+func newExchangePair(t *testing.T, passcred bool) (gate, node int) {
+	t.Helper()
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if passcred {
+		if err := unix.SetsockoptInt(pair[0], unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _ = unix.Close(pair[0]); _ = unix.Close(pair[1]) })
+	return pair[0], pair[1]
+}
+
+func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
+	uid, gid := testIdentity()
+	if uid == 0 || gid == 0 {
+		t.Skip("fixture requires an unprivileged identity")
+	}
+	gate, node := newExchangePair(t, true)
+	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
+	done := make(chan error, 1)
+	go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second)) }()
+	if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var b [1]byte
+	if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
+		t.Fatalf("gate reply: %d bytes, %v, %v", n, b[0], err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("gate ended before the node had closed its end: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := unix.Close(node); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("gate did not end after the node closed")
+	}
+}
+
+func TestGateExchangeRefusesDataAndBoundsTheWait(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		send bool
+		want string
+	}{
+		{name: "node sends more", send: true, want: "unexpected data from the node"},
+		{name: "node never closes", want: "node did not finish the exchange"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, false)
+			if tc.send {
+				if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(time.Second)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			start := time.Now()
+			err := awaitNodeClose(gate, time.Now().Add(150*time.Millisecond))
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("got %v, want %s", err, tc.want)
+			}
+			if time.Since(start) > 2*time.Second {
+				t.Fatal("wait was not bounded")
+			}
+		})
+	}
+}
+
+func TestAuthByteSendIsBoundedByTheDeadline(t *testing.T) {
+	gate, node := newExchangePair(t, false)
+	if err := unix.SetsockoptInt(node, unix.SOL_SOCKET, unix.SO_SNDBUF, 4096); err != nil {
+		t.Fatal(err)
+	}
+	chunk := make([]byte, 4096)
+	for {
+		if _, err := unix.SendmsgN(node, chunk, nil, nil, unix.MSG_DONTWAIT|unix.MSG_NOSIGNAL); err != nil {
+			if !errors.Is(err, unix.EAGAIN) {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	done := make(chan error, 1)
+	go func() { done <- sendAuthByte(node, nodeAuthByte, time.Now().Add(100*time.Millisecond)) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "timed out") {
+			t.Fatalf("got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		_ = unix.Shutdown(gate, unix.SHUT_RDWR)
+		t.Fatal("send outlasted its deadline")
+	}
+}
+
+func TestAuthByteIsNotSentAfterTheDeadline(t *testing.T) {
+	gate, node := newExchangePair(t, false)
+	if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(-time.Millisecond)); err == nil {
+		t.Fatal("sent after the deadline")
+	}
+	var b [1]byte
+	if n, _, err := unix.Recvfrom(gate, b[:], unix.MSG_DONTWAIT); !errors.Is(err, unix.EAGAIN) {
+		t.Fatalf("a byte arrived: %d, %v", n, err)
+	}
+}
+
+func TestNodeEntryClosesItsDescriptorsWhenItsOwnIdentityIsRefused(t *testing.T) {
+	_, nodeFD := newExchangePair(t, true)
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	socketFD, err := unix.Dup(nodeFD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := os.NewFile(uintptr(socketFD), "node socket")
+	refused := errors.New("invalid node identity")
+	err = runNodeEntry(socket, reader, func() (gateIdentity, error) { return gateIdentity{}, refused }, time.Now().Add(time.Second))
+	if !errors.Is(err, refused) {
+		t.Fatalf("got %v", err)
+	}
+	for name, file := range map[string]*os.File{"socket": socket, "identity": reader} {
+		if err := file.Close(); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("%s left open: %v", name, err)
+		}
+	}
+}

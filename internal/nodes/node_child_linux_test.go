@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -16,7 +17,7 @@ func TestAcceptNodeChild(t *testing.T) {
 		failProtect bool
 	}{
 		{name: "ready"}, {name: "protection fails", failProtect: true}, {name: "missing socket", invalid: "missing"}, {name: "pipe as socket", invalid: "socket"}, {name: "socket as writer", invalid: "writer"}, {name: "read end as writer", invalid: "reader"},
-		{name: "credentials not enabled", invalid: "passcred"}, {name: "missing identity", invalid: "no identity"}, {name: "socket as identity", invalid: "identity socket"}, {name: "write end as identity", invalid: "identity writer"}, {name: "file as identity", invalid: "identity file"},
+		{name: "credentials not enabled", invalid: "passcred"}, {name: "missing identity", invalid: "no identity"}, {name: "socket as identity", invalid: "identity socket"}, {name: "write end as identity", invalid: "identity writer"}, {name: "file as identity", invalid: "identity file"}, {name: "path only pipe as identity", invalid: "identity path"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
@@ -78,6 +79,12 @@ func TestAcceptNodeChild(t *testing.T) {
 				if err == nil {
 					identityFD, err = unix.Dup(int(file.Fd()))
 					file.Close()
+				}
+			case "identity path":
+				unix.Close(identityFD)
+				fifo := filepath.Join(t.TempDir(), "identity")
+				if err = unix.Mkfifo(fifo, 0o600); err == nil {
+					identityFD, err = unix.Open(fifo, unix.O_PATH, 0)
 				}
 			case "identity writer":
 				unix.Close(identityFD)

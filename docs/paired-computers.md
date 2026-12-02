@@ -1028,8 +1028,13 @@ trailing byte, a PID, UID or GID of zero or all ones, and a gate whose PID, UID 
 its own. Only then does it send its one byte; the node sends nothing before the frame is
 valid. The gate sends its own byte (the value 2) only after it has authenticated the node,
 and the node requires it to arrive with kernel credentials equal to the frame's PID, UID and
-GID within its deadline. A refusal on either side ends that process with an error and the
-supervisor ends the other. Both still stop before the protocol, and the compatibility
+GID within its deadline. Every wait and both sends share a deadline: a send into a full queue
+gives up at the deadline instead of blocking, and no byte is sent after it. The gate then
+waits, within the same deadline, for the node to close its end, so the supervisor, which ends
+the pair when either process ends, cannot cut the node's check of the gate short. The node
+refuses a descriptor 5 that is not readable (a path-only descriptor is refused), and when it
+refuses its own identity it closes its descriptors before it returns. A refusal on either
+side ends that process with an error and the supervisor ends the other. Both still stop before the protocol, and the compatibility
 exchange is still not invoked.
 
 ## Must hold before the gate ships

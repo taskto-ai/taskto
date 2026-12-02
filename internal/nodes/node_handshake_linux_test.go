@@ -20,11 +20,11 @@ func runHandshakeFixture() {
 	}
 	switch os.Getenv(handshakeFixtureEnv) {
 	case "gate":
-		if err := sendAuthByte(3, gateAuthByte); err != nil {
+		if err := sendAuthByte(3, gateAuthByte, time.Now().Add(5*time.Second)); err != nil {
 			os.Exit(3)
 		}
 	case "reflect":
-		if err := sendAuthByte(3, nodeAuthByte); err != nil {
+		if err := sendAuthByte(3, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
 			os.Exit(3)
 		}
 	}

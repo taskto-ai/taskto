@@ -60,6 +60,9 @@ func readGateIdentity(fd int, deadline time.Time) (gateIdentity, error) {
 	if filled != gateIdentitySize {
 		return gateIdentity{}, io.ErrUnexpectedEOF
 	}
+	if !time.Now().Before(deadline) {
+		return gateIdentity{}, errors.New("gate identity timed out")
+	}
 	return decodeGateIdentity(frame)
 }
 
