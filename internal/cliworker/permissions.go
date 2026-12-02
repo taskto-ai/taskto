@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -52,6 +53,10 @@ type pending struct {
 const maxPermissionInput = 2 << 10
 
 func (w *Worker) ask(t *Turn, tool, input string) (bool, string) {
+	return w.askContext(context.Background(), t, tool, input)
+}
+
+func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string) (bool, string) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	p := &pending{
@@ -61,7 +66,7 @@ func (w *Worker) ask(t *Turn, tool, input string) (bool, string) {
 		},
 		answer: make(chan bool, 1),
 	}
-	if !t.addPending(p) {
+	if ctx.Err() != nil || !t.addPending(p) {
 		return false, "the turn has ended"
 	}
 	timer := time.NewTimer(w.cfg.AskTimeout)
@@ -75,8 +80,13 @@ func (w *Worker) ask(t *Turn, tool, input string) (bool, string) {
 		}
 	case <-t.ended:
 		reason = "the turn has ended"
+	case <-ctx.Done():
+		reason = "the turn has ended"
 	case <-timer.C:
 		reason = "nobody answered in " + w.cfg.AskTimeout.String()
+	}
+	if ctx.Err() != nil {
+		allow, reason = false, "the turn has ended"
 	}
 	t.removePending(p, allow, reason)
 	return allow, reason

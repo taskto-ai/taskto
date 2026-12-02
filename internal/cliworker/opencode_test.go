@@ -1,0 +1,197 @@
+//go:build unix
+
+package cliworker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/cliworker/opencodeacp"
+)
+
+func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	if err := os.WriteFile(bin, []byte(openCodeFixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{
+		Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0,
+		TurnTimeout: 5 * time.Second, StopGrace: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	a := AccountForTest(1)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	if err := w.Reconcile(ctx, Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity}}); err != nil {
+		t.Fatal(err)
+	}
+	spec := TurnSpec{ID: "first", User: a.User, Identity: a.Identity, Boot: a.Boot, Installation: a.Installation, CLI: openCode, Conversation: 7, Prompt: "first"}
+	if _, _, err := w.Start(spec); !errors.Is(err, ErrUnavailable) || w.Available(openCode) {
+		t.Fatalf("OpenCode is public before managed permissions are wired: %v", err)
+	}
+	first, _, err := w.start(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := waitOpenCodeEvent(t, ctx, first, EventPermission)
+	if ask.Permission == nil || ask.Permission.Tool != "Run a tool" || ask.Permission.Input != "pwd" {
+		t.Fatalf("permission = %+v", ask)
+	}
+	spec.ID, spec.Prompt, spec.Resume, spec.Session = "second", "second", true, "ses_fixture"
+	second, _, err := w.start(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOpenCodeEvent(t, ctx, second, EventNotice)
+	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" {
+		t.Fatalf("concurrent permissions: %+v", pending)
+	}
+	if err := w.Answer(a, 7, ask.Permission.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if done := waitOpenCodeEvent(t, ctx, first, EventDone); done.Status != StatusOK || done.Text != "hello" {
+		t.Fatalf("first turn: %+v", done)
+	}
+	events, _, _ := first.Events(0)
+	if !slices.ContainsFunc(events, func(e Event) bool { return e.Type == EventSession && e.Session == "ses_fixture" }) ||
+		!slices.ContainsFunc(events, func(e Event) bool { return e.Type == EventUsage && e.Tokens != nil && e.Tokens.Input == 12 }) {
+		t.Fatalf("first turn events: %+v", events)
+	}
+	waitOpenCodeEvent(t, ctx, second, EventPermission)
+	w.StopTurnOf(a, second.spec.ID)
+	if done := waitOpenCodeEvent(t, ctx, second, EventDone); done.Status != StatusStopped {
+		t.Fatalf("second turn: %+v", done)
+	}
+	if pending := w.Permissions(a, 7); len(pending) != 0 {
+		t.Fatalf("cancel left approvals: %+v", pending)
+	}
+	dir := w.cfg.Layout.Home(first.acct.home).Conversation(7)
+	if b, err := os.ReadFile(filepath.Join(dir, "fixture.log")); err != nil || string(b) != "first\nclosed\nsecond\n" {
+		t.Fatalf("process lifecycle: %q, %v", b, err)
+	}
+
+	spec.ID, spec.Prompt = "third", "third"
+	third, _, err := w.start(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := waitOpenCodeEvent(t, ctx, third, EventDone); done.Status != StatusFailed || !strings.Contains(done.Text, "invalid OpenCode ACP message") {
+		t.Fatalf("unacknowledged prompt: %+v", done)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "fixture.log")); err != nil || strings.Count(string(b), "third\n") != 1 {
+		t.Fatalf("unacknowledged prompt was replayed: %q, %v", b, err)
+	}
+}
+
+func waitOpenCodeEvent(t *testing.T, ctx context.Context, turn *Turn, typ EventType) Event {
+	t.Helper()
+	after := 0
+	for {
+		events, done, err := turn.Wait(ctx, after)
+		if err != nil {
+			t.Fatalf("waiting for %s: %v", typ, err)
+		}
+		for _, e := range events {
+			if e.Type == typ {
+				return e
+			}
+			if e.Type == EventDone {
+				t.Fatalf("turn ended before %s: %+v", typ, e)
+			}
+		}
+		if done {
+			t.Fatalf("turn ended before %s", typ)
+		}
+		after += len(events)
+	}
+}
+
+const openCodeFixture = `#!/bin/sh
+set -eu
+[ "$1" = acp ]
+case "$XDG_DATA_HOME" in */config/opencode/data) ;; *) exit 7 ;; esac
+IFS= read -r req
+case "$req" in *'"method":"initialize"'*) ;; *) exit 2 ;; esac
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+IFS= read -r req
+case "$req" in
+  *'"method":"session/new"'*) mode=new ;;
+  *'"method":"session/resume"'*) mode=resume; grep -qx closed fixture.log ;;
+  *) exit 3 ;;
+esac
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_fixture"}}'
+IFS= read -r req
+case "$req" in
+  *'"text":"first"'*) [ "$mode" = new ]; printf '%s\n' first >> fixture.log ;;
+  *'"text":"second"'*) [ "$mode" = resume ]; printf '%s\n' second >> fixture.log ;;
+  *'"text":"third"'*) printf '%s\n' third >> fixture.log; printf '%s\n' invalid; exec sleep 30 ;;
+  *) exit 4 ;;
+esac
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"tool_call","toolCallId":"tool1","title":"Run a tool","rawInput":{"command":"pwd"}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_fixture","toolCall":{"toolCallId":"tool1"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
+IFS= read -r decision
+case "$decision" in *'"optionId":"once"'*) ;; *) exit 5 ;; esac
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":12,"outputTokens":3}}}'
+if IFS= read -r req; then exit 6; fi
+printf '%s\n' closed >> fixture.log
+`
+
+func TestOpenCodePartialToolUpdates(t *testing.T) {
+	var event Event
+	update := openCodeUpdates{emit: func(e Event) { event = e }, tools: make(map[string]Tool)}
+	update.tool(opencodeacp.ToolCall{ID: "call", Title: "Read a file", Status: "completed", RawInput: json.RawMessage(`{"path":"sample"}`)})
+	update.tool(opencodeacp.ToolCall{ID: "call", RawOutput: json.RawMessage(`"done"`)})
+	if event.Tool == nil || event.Tool.Status != "completed" || event.Tool.Output != "done" || event.Tool.Name != "Read a file" {
+		t.Fatalf("output-only update = %+v", event.Tool)
+	}
+	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "call", Title: "Read different file", RawInput: json.RawMessage(`{"path":"other"}`)})
+	if name != "Read different file" || input != `{"path":"other"}` {
+		t.Fatalf("explicit permission details = %q, %q", name, input)
+	}
+}
+
+func TestOpenCodeCancelUnblocksWrite(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan Event, 1)
+	go func() {
+		w := &Worker{}
+		done <- w.exchangeOpenCode(ctx, nil, TurnSpec{}, nil, write, bytes.Repeat([]byte{'x'}, 4<<20), nil)
+	}()
+	var first [1]byte
+	if err := read.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(read, first[:]); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case event := <-done:
+		if event.Status != StatusFailed {
+			t.Fatalf("cancelled write = %+v", event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancellation left the write blocked")
+	}
+}

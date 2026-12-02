@@ -14,9 +14,10 @@ import (
 type CLI string
 
 const (
-	Claude CLI = "claude"
-	Codex  CLI = "codex"
-	Grok   CLI = "grok"
+	Claude   CLI = "claude"
+	Codex    CLI = "codex"
+	Grok     CLI = "grok"
+	openCode CLI = "opencode"
 )
 
 var CLIs = []CLI{Claude, Codex, Grok}
@@ -37,6 +38,8 @@ func (c CLI) Name() string {
 		return "Codex"
 	case Grok:
 		return "Grok Build"
+	case openCode:
+		return "OpenCode"
 	}
 	return string(c)
 }

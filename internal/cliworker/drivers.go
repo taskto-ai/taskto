@@ -15,6 +15,8 @@ type command struct {
 
 func turnCommand(spec TurnSpec) command {
 	switch spec.CLI {
+	case openCode:
+		return command{args: []string{"acp"}}
 	case Claude:
 		mode := "default"
 		if spec.Permissions == AllowAll {
@@ -81,9 +83,14 @@ func env(cli CLI, slot Slot, dirs Dirs, path string, o Overrides, proxy *Proxy, 
 		vars = append(vars, "CODEX_HOME="+dirs.ConfigOf(Codex, slot))
 	case Grok:
 		vars = append(vars, "GROK_HOME="+dirs.ConfigOf(Grok, slot), "GROK_DISABLE_AUTOUPDATER=1")
+	case openCode:
+		root := dirs.ConfigOf(openCode, slot)
+		vars = append(vars, "XDG_CONFIG_HOME="+filepath.Join(root, "config"),
+			"XDG_DATA_HOME="+filepath.Join(root, "data"), "XDG_CACHE_HOME="+filepath.Join(root, "cache"),
+			"XDG_STATE_HOME="+filepath.Join(root, "state"))
 	}
 	vars = append(vars, proxyEnv(cli, proxy)...)
-	if tools != nil {
+	if tools != nil && cli != openCode {
 		vars = append(vars, toolsTokenVar+"="+tools.Token)
 	}
 	return mergeEnv(vars, o.Env)
@@ -179,6 +186,9 @@ func mergeEnv(base, extra []string) []string {
 }
 
 func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *Proxy, tools *Tools, approve []string) error {
+	if cli == openCode {
+		return nil
+	}
 	config := dirs.ConfigOf(cli, slot)
 	if err := writeHooks(cli, config, approve, tools); err != nil {
 		return err

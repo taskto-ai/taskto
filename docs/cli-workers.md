@@ -107,7 +107,15 @@ identifies the conversation and says nothing about whether the prompt finished.
 The worker must close the streams and reap the process on every outcome before
 letting another turn use that session. An exchange error after prompt submission
 can leave the outcome unknown. Resuming on a later turn must never replay that
-prompt automatically. The transport currently has no runtime caller.
+prompt automatically.
+
+The worker runs the ACP exchange on the same tracked child process groups as
+other engines and closes stdin on cancellation or when the exchange ends. A second OpenCode
+turn for the same owner and conversation waits until the first child is reaped.
+The worker routes permission requests through the conversation's existing
+approval flow and uses separate XDG roots for each OpenCode account slot.
+OpenCode remains unavailable through the public worker until managed permissions
+and account integration are ready.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
 format and supported session methods.
