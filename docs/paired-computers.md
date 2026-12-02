@@ -1139,6 +1139,8 @@ check; it must never open or hold the credential. The root-only internal `nodes.
 trusted supervisor metadata after it has been provisioned, creates trusted ancestors
 as needed, and prepares the directory for that metadata’s gate identity. It preserves
 a matching directory and its contents, refuses conflicting state, and can finish an
-empty root-owned private directory left by an interrupted setup. The operating-system
+empty root-owned private directory left by an interrupted setup. It serializes
+provisioning on the trusted parent directory, clears inherited setgid before handing
+off ownership, and syncs directory entries along the path. The operating-system
 installer must call it after metadata provisioning; it does not create accounts or
 credentials. Pairing, the gate and node runtimes, and public activation remain unwired.

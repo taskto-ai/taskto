@@ -57,6 +57,32 @@ func TestProvisionInstallerGateState(t *testing.T) {
 	if err := provision(); err != nil {
 		t.Fatalf("partial retry: %v", err)
 	}
+	groupParent := filepath.Join(base, "setgid-parent")
+	if err := os.Mkdir(groupParent, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(groupParent, 0, 1238); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Chmod(groupParent, 02755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"fresh", "interrupted"} {
+		dir := filepath.Join(groupParent, name)
+		if name == "interrupted" {
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := provisionInstallerGateStateAt(metadata, dir); err != nil {
+			t.Fatalf("%s setup under a setgid parent: %v", name, err)
+		}
+		var got unix.Stat_t
+		if err := unix.Stat(dir, &got); err != nil || got.Uid != 1234 || got.Gid != 1235 || got.Mode&07777 != 0700 {
+			t.Fatalf("%s state identity or mode: %+v, %v", name, got, err)
+		}
+	}
+
 	for _, tc := range []struct {
 		name  string
 		setup func() error

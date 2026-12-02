@@ -50,6 +50,9 @@ func provisionInstallerGateStateAt(metadataPath, path string) error {
 	if unix.Fstat(fd, &parent) != nil || parent.Uid != 0 || parent.Mode&0022 != 0 {
 		return errGateState
 	}
+	if err := unix.Flock(fd, unix.LOCK_EX); err != nil {
+		return err
+	}
 	name := parts[len(parts)-1]
 	if err = unix.Mkdirat(fd, name, 0700); err != nil && !errors.Is(err, unix.EEXIST) {
 		return err
@@ -65,7 +68,7 @@ func provisionInstallerGateStateAt(metadataPath, path string) error {
 		return errGateState
 	}
 	if st.Uid != metadata.GateUID || st.Gid != metadata.GateGID || st.Mode&07777 != 0700 {
-		if st.Uid != 0 || st.Gid != 0 || st.Mode&^uint32(unix.S_IFMT|0700) != 0 {
+		if st.Uid != 0 || st.Mode&^uint32(unix.S_IFMT|unix.S_ISGID|0700) != 0 {
 			return errGateState
 		}
 		_, err = file.Readdirnames(1)
