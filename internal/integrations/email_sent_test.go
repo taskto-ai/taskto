@@ -31,6 +31,8 @@ type sentFake struct {
 	folder                       string
 	failAppend                   bool
 	listsSpecialUseOnRequestOnly bool
+	capabilities                 string
+	rejectsExtendedList          bool
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -78,7 +80,13 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 		f.commands = append(f.commands, command)
 		f.mu.Unlock()
 		switch command {
+		case "CAPABILITY":
+			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", f.capabilities, fields[0])
 		case "LIST":
+			if f.rejectsExtendedList && strings.Contains(strings.ToUpper(line), "RETURN") {
+				_, _ = fmt.Fprintf(conn, "%s BAD extended LIST is not understood\r\n", fields[0])
+				continue
+			}
 			shown := listed
 			if f.listsSpecialUseOnRequestOnly && !strings.Contains(strings.ToUpper(line), "SPECIAL-USE") {
 				shown = strings.ReplaceAll(listed, "\\Sent ", "")
@@ -215,6 +223,7 @@ func TestASentReplyIsCopiedWhenTheServerListsSpecialUseOnlyOnRequest(t *testing.
 	m := newSMTPBox(t, true, "127.0.0.1")
 	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
 	imap.listsSpecialUseOnRequestOnly = true
+	imap.capabilities = "SPECIAL-USE"
 	imap.wire(m)
 	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
 		t.Fatal(err)
@@ -240,5 +249,18 @@ func TestTheSentCopyNeverWaitsPastHalfOfTheTimeTheCallerHasLeft(t *testing.T) {
 	}
 	if copyDeadline.IsZero() || copyDeadline.After(callerDeadline.Add(-3*time.Second)) {
 		t.Fatalf("the copy may run until %v, the caller's deadline is %v", copyDeadline, callerDeadline)
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheServerMarksSentInOrdinaryListAndRefusesTheExtendedOne(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.rejectsExtendedList = true
+	imap.wire(m)
+	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
+		t.Fatal(err)
+	}
+	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
+		t.Fatalf("appended %d into %q", len(imap.appended), imap.folder)
 	}
 }

@@ -37,6 +37,7 @@ type SMTP struct {
 	StallAfterDataCommand bool
 	CloseWithoutQuitReply bool
 	OnRcpt                func()
+	OnDataCommand         func()
 	RejectCommand         string
 	Hang                  bool
 	MalformedAuth         bool
@@ -234,6 +235,9 @@ func (s *SMTP) handle(conn net.Conn) {
 			if s.RejectCommand != "" {
 				reply("%s", s.RejectCommand)
 				continue
+			}
+			if s.OnDataCommand != nil {
+				s.OnDataCommand()
 			}
 			reply("354 go ahead")
 			if s.StallAfterDataCommand {

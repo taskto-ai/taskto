@@ -127,3 +127,37 @@ func TestAPayloadWriteThatFailsOnceTheTextStartedIsFlaggedAfterData(t *testing.T
 		t.Fatalf("%v (AfterData %v)", err, se != nil && se.AfterData)
 	}
 }
+
+func TestALongSubjectIsFoldedSoNoLinePassesTheLimit(t *testing.T) {
+	for name, subject := range map[string]string{
+		"non-ASCII":         strings.Repeat("á", 1500),
+		"ASCII with spaces": strings.Repeat("word ", 400),
+	} {
+		s := testprovider.NewSMTP(t, false)
+		msg := reply()
+		msg.Subject = subject
+		data, err := senderFor(s, SMTPConfig{}).Deliver(ctx(t), msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(data), "\r\n") {
+			if len(line) > 998 {
+				t.Errorf("%s: a line of %d bytes", name, len(line))
+			}
+		}
+	}
+}
+
+func TestARecipientWithControlFormatOrSeparatorCharactersIsRefusedBeforeConnecting(t *testing.T) {
+	s := testprovider.NewSMTP(t, false)
+	for _, r := range []rune{0x85, 0x9f, 0x200b, 0x202e, 0x2028, 0x2029} {
+		msg := reply()
+		msg.To = []string{"ana" + string(r) + "x@example.com"}
+		if _, err := senderFor(s, SMTPConfig{}).Deliver(ctx(t), msg); err == nil {
+			t.Errorf("U+%04X was accepted", r)
+		}
+	}
+	if len(s.Commands()) != 0 {
+		t.Errorf("a refused message reached the server: %v", s.Commands())
+	}
+}

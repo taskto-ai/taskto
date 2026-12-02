@@ -48,7 +48,11 @@ func (c *imapCheckClient) appendSent(ctx context.Context, host, port, username, 
 	if err := client.Login(username, password).Wait(); err != nil {
 		return err
 	}
-	boxes, err := client.List("", "*", &imap.ListOptions{ReturnSpecialUse: true}).Collect()
+	var listOptions *imap.ListOptions
+	if client.Caps().Has(imap.CapSpecialUse) {
+		listOptions = &imap.ListOptions{ReturnSpecialUse: true}
+	}
+	boxes, err := client.List("", "*", listOptions).Collect()
 	if err != nil {
 		return err
 	}

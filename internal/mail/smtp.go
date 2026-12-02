@@ -124,14 +124,14 @@ func (s *SMTP) deliver(ctx context.Context, env *envelope) error {
 			return failed(ctx, StageRejected, err)
 		}
 	}
+	w, err := c.Data()
+	if err != nil {
+		return failed(ctx, StageRejected, err)
+	}
 	if s.cfg.BeforeData != nil {
 		if err := s.cfg.BeforeData(ctx); err != nil {
 			return &SendError{Stage: StageRejected, Err: err}
 		}
-	}
-	w, err := c.Data()
-	if err != nil {
-		return failed(ctx, StageRejected, err)
 	}
 	if _, err := w.Write(env.data); err != nil {
 		e := failed(ctx, StageSend, err)

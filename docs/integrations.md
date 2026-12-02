@@ -1829,15 +1829,15 @@ enqueued; the email channel is not turned on by this change.
   cancellation) is an unknown outcome: the send ledger records it as such, the entry fails
   with `integration_outcome_unknown` and the message is never sent again by the server. Once the server has accepted the end of the text
   (`250`), the reply counts as sent: an error of the `QUIT` that follows is ignored. The
-  mailbox is checked again just before the `DATA` command, so one disabled or removed from the
+  mailbox is checked again once the server has granted the text (its `354` answer), before the first byte of it is written, so one disabled or removed from the
   space while the send waited on the server is not sent through (`integration_unavailable`).
   The trade-off is the one WhatsApp replies have: a reply can be lost, or sent twice after a
   person chooses to send again, but never twice silently.
 - **Sent folder.** After a successful send the server tries to add the same message to the
   mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
-  `SPECIAL-USE` return option; nothing is done when it has none), byte for byte what was
-  mailed. The copy gets at most half of the time the caller has left, so it never delays
-  the answer past the caller's deadline. This copy is best effort: when it fails the reply was still sent, the
+  `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise;
+  nothing is done when it has none), byte for byte what was
+  mailed. The IMAP attempt gets at most half of the time the caller has left. This copy is best effort: when it fails the reply was still sent, the
   outcome stays a success and nothing is sent again.
 - **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and
   quits, without sending, when the three settings are present. A refused sign-in is

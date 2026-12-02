@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -505,7 +504,7 @@ func TestEmailReplyIsNotSentWhenTheMailboxIsDisabledWhileTheSendWaits(t *testing
 	}
 	_, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi"))
 	wantFailure(t, err, apierr.CodeIntegrationUnavailable, true)
-	if len(m.smtp.Messages()) != 0 || slices.Contains(m.smtp.Commands(), "DATA") {
+	if len(m.smtp.Messages()) != 0 {
 		t.Fatalf("the message went out after the mailbox was disabled: %v", m.smtp.Commands())
 	}
 }
@@ -558,4 +557,47 @@ func TestEmailIMAPOutgoingServerChangeRequiresPassword(t *testing.T) {
 	expect(t, owner.do(http.MethodPatch, path, map[string]any{
 		"settings": settings, "secrets": map[string]string{"password": "new-app-password"},
 	}), http.StatusOK)
+}
+
+func TestEmailReplyIsNotSentWhenTheMailboxIsDisabledWhileTheServerGrantsTheText(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	m.smtp.OnDataCommand = func() {
+		if _, err := m.e.db.Exec(`UPDATE integrations SET disabled_at = ? WHERE id = ?`, "2030-01-01T00:00:00.000Z", m.in.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	_, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi"))
+	wantFailure(t, err, apierr.CodeIntegrationUnavailable, true)
+	if len(m.smtp.Messages()) != 0 {
+		t.Fatal("the message was accepted after the mailbox was disabled")
+	}
+}
+
+func TestEmailRecipientRefusesControlFormatAndSeparatorCharacters(t *testing.T) {
+	for _, r := range []rune{0x85, 0x9f, 0x200b, 0x202e, 0x2028, 0x2029} {
+		to := "ana" + string(r) + "x@customer.example"
+		receipt := emailReceipt{channel: inbound.ChannelEmail, replyTo: to}
+		if _, ok := emailRecipient(receipt, msgsend.Request{Channel: inbound.ChannelEmail, To: to}); ok {
+			t.Errorf("U+%04X was accepted", r)
+		}
+	}
+	receipt := emailReceipt{channel: inbound.ChannelEmail, replyTo: "josé@customer.example"}
+	if _, ok := emailRecipient(receipt, msgsend.Request{Channel: inbound.ChannelEmail, To: "josé@customer.example"}); !ok {
+		t.Error("a letter with an accent was refused")
+	}
+}
+
+func TestEmailReplySubjectIsCutAtTwoHundredBytesAndPutOnTheWireAsCut(t *testing.T) {
+	if got := replySubject(strings.Repeat("a", 990)); len(got) != 200 {
+		t.Fatalf("the subject is %d bytes", len(got))
+	}
+	m := newSMTPBox(t, true, "127.0.0.1")
+	if _, err := m.send(m.record("<cut@customer.example>", "ana@customer.example", inbound.ChannelEmail, strings.Repeat("w", 990))); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(m.smtp.Messages()[0].Data, "\r\n ", " "), "\r\n") {
+		if strings.HasPrefix(line, "Subject: ") && len(line) != len("Subject: ")+200 {
+			t.Fatalf("the Subject line is %d bytes", len(line))
+		}
+	}
 }
