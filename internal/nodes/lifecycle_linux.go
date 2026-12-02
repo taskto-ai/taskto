@@ -16,11 +16,11 @@ type nodeCommand struct {
 
 func (cmd nodeCommand) Kill() error { return cmd.Process.Kill() }
 
-func startNodeLifecycle(ctx context.Context, uid, gid uint32, startGate func(*os.File) error) (nodeChild, error) {
+func startNodeLifecycle(ctx context.Context, uid, gid uint32, startGate func(*os.File, int) error) (nodeChild, error) {
 	return startNodeLifecycleWith(ctx, uid, gid, nodeReadinessTimeout, prepareNodeChild, startGate)
 }
 
-func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.Duration, prepare func(context.Context, uint32, uint32, *supervisorIPC) (*exec.Cmd, error), startGate func(*os.File) error) (nodeChild, error) {
+func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.Duration, prepare func(context.Context, uint32, uint32, *supervisorIPC) (*exec.Cmd, error), startGate func(*os.File, int) error) (nodeChild, error) {
 	if ctx == nil || timeout <= 0 || timeout > nodeReadinessTimeout || startGate == nil {
 		return nil, fmt.Errorf("invalid lifecycle configuration")
 	}
@@ -45,7 +45,7 @@ func startNodeLifecycleWith(ctx context.Context, uid, gid uint32, timeout time.D
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := startGate(ipc.supervisorSocket); err != nil {
+		if err := startGate(ipc.supervisorSocket, cmd.Process.Pid); err != nil {
 			return err
 		}
 		ipc.supervisorSocket = nil

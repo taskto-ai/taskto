@@ -13,15 +13,15 @@ func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32,
 }
 
 func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string,
-	startNode func(context.Context, uint32, uint32, func(*os.File) error) (nodeChild, error),
-	prepareGate func(context.Context, uint32, uint32, uint32, uint32, string, *os.File) (*exec.Cmd, error),
+	startNode func(context.Context, uint32, uint32, func(*os.File, int) error) (nodeChild, error),
+	prepareGate func(context.Context, uint32, uint32, uint32, uint32, string, *os.File, int) (*exec.Cmd, error),
 ) error {
 	if ctx == nil || startNode == nil || prepareGate == nil {
 		return errors.New("invalid pair lifecycle configuration")
 	}
 	var gate *exec.Cmd
-	node, err := startNode(ctx, nodeUID, nodeGID, func(socket *os.File) error {
-		cmd, err := prepareGate(ctx, gateUID, gateGID, nodeUID, nodeGID, home, socket)
+	node, err := startNode(ctx, nodeUID, nodeGID, func(socket *os.File, nodePID int) error {
+		cmd, err := prepareGate(ctx, gateUID, gateGID, nodeUID, nodeGID, home, socket, nodePID)
 		if err != nil {
 			return err
 		}

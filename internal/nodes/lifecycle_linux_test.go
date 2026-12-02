@@ -48,7 +48,7 @@ func TestNodeLifecycle(t *testing.T) {
 			called := false
 			var socket *os.File
 			gateErr := errors.New("gate failure")
-			process, err := startNodeLifecycleWith(t.Context(), 1, 1, 100*time.Millisecond, prepare, func(f *os.File) error {
+			process, err := startNodeLifecycleWith(t.Context(), 1, 1, 100*time.Millisecond, prepare, func(f *os.File, _ int) error {
 				called = true
 				if ipc.nodeSocket != nil || ipc.readinessWriter != nil {
 					t.Error("parent still owns child descriptors")

@@ -15,9 +15,9 @@ func TestGateEntryFixture(t *testing.T) {
 		return
 	}
 	called := false
-	err := gateBootstrapEntryAt(os.Getenv("TASKTO_GATE_ENTRY_METADATA"), os.Getenv(gateMetadataFingerprintEnv), func(guid, ggid, nuid, ngid uint32, home string) error {
+	err := gateBootstrapEntryAt(os.Getenv("TASKTO_GATE_ENTRY_METADATA"), os.Getenv(gateMetadataFingerprintEnv), os.Getenv(gateNodePIDEnv), func(metadata supervisorMetadata, pid int32) error {
 		called = true
-		if guid != 100 || ggid != 101 || nuid != 102 || ngid != 103 || home != "/home/person" {
+		if metadata != (supervisorMetadata{100, 101, 102, 103, "/home/person"}) || pid != 1234 {
 			t.Fatal("wrong metadata")
 		}
 		return nil
@@ -53,10 +53,10 @@ func TestGateEntryGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected := supervisorMetadata{100, 101, 102, 103, "/home/person"}
-	run := func(name, metadata, fingerprint string, inherited *os.File, accept bool) {
+	run := func(name, metadata, fingerprint, pid string, inherited *os.File, accept bool) {
 		t.Helper()
 		cmd := exec.Command(binary, "-test.run=^TestGateEntryFixture$")
-		cmd.Env = append(os.Environ(), "TASKTO_GATE_ENTRY_FIXTURE=1", "TASKTO_GATE_ENTRY_METADATA="+metadata, gateMetadataFingerprintEnv+"="+fingerprint)
+		cmd.Env = append(os.Environ(), "TASKTO_GATE_ENTRY_FIXTURE=1", "TASKTO_GATE_ENTRY_METADATA="+metadata, gateMetadataFingerprintEnv+"="+fingerprint, gateNodePIDEnv+"="+pid)
 		if accept {
 			cmd.Env = append(cmd.Env, "TASKTO_GATE_ENTRY_ACCEPT=1")
 		}
@@ -67,20 +67,23 @@ func TestGateEntryGuards(t *testing.T) {
 			t.Fatalf("%s: %v: %s", name, err, out)
 		}
 	}
-	run("valid", path, selected.fingerprint(), socket, true)
-	run("missing metadata", path+".missing", selected.fingerprint(), socket, false)
-	run("missing socket", path, selected.fingerprint(), nil, false)
-	run("missing fingerprint", path, "", socket, false)
+	run("valid", path, selected.fingerprint(), "1234", socket, true)
+	for _, pid := range []string{"", "0", "-1", "2147483648", "invalid"} {
+		run("invalid PID "+pid, path, selected.fingerprint(), pid, socket, false)
+	}
+	run("missing metadata", path+".missing", selected.fingerprint(), "1234", socket, false)
+	run("missing socket", path, selected.fingerprint(), "1234", nil, false)
+	run("missing fingerprint", path, "", "1234", socket, false)
 	changed := strings.Replace(validSupervisorMetadata, "/home/person", "/home/other", 1)
 	if err := os.WriteFile(path, []byte(changed), 0600); err != nil {
 		t.Fatal(err)
 	}
-	run("changed metadata", path, selected.fingerprint(), socket, false)
+	run("changed metadata", path, selected.fingerprint(), "1234", socket, false)
 	if err := os.WriteFile(path, []byte(validSupervisorMetadata), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(path, 0620); err != nil {
 		t.Fatal(err)
 	}
-	run("untrusted metadata", path, selected.fingerprint(), socket, false)
+	run("untrusted metadata", path, selected.fingerprint(), "1234", socket, false)
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 
 	"golang.org/x/sys/unix"
 )
@@ -11,12 +12,16 @@ import (
 const supervisorMetadataPath = "/etc/taskto/node/supervisor.json"
 
 func GateBootstrapEntry() error {
-	return gateBootstrapEntryAt(supervisorMetadataPath, os.Getenv(gateMetadataFingerprintEnv), bootstrapGate)
+	return gateBootstrapEntryAt(supervisorMetadataPath, os.Getenv(gateMetadataFingerprintEnv), os.Getenv(gateNodePIDEnv), bootstrapGate)
 }
 
-func gateBootstrapEntryAt(path, fingerprint string, bootstrap func(uint32, uint32, uint32, uint32, string) error) error {
+func gateBootstrapEntryAt(path, fingerprint, nodePIDValue string, bootstrap func(supervisorMetadata, int32) error) error {
 	if unix.Getuid() != 0 || unix.Geteuid() != 0 {
 		return errors.New("gate entry requires root")
+	}
+	nodePID, err := strconv.ParseInt(nodePIDValue, 10, 32)
+	if err != nil || nodePID <= 0 {
+		return errors.New("invalid gate node process ID")
 	}
 	metadata, err := readSupervisorMetadataAt(path)
 	if err != nil {
@@ -40,5 +45,5 @@ func gateBootstrapEntryAt(path, fingerprint string, bootstrap func(uint32, uint3
 	if _, ok := peer.(*unix.SockaddrUnix); !ok {
 		return errors.New("invalid gate entry socket peer")
 	}
-	return bootstrap(metadata.GateUID, metadata.GateGID, metadata.NodeUID, metadata.NodeGID, metadata.NodeHome)
+	return bootstrap(metadata, int32(nodePID))
 }

@@ -24,7 +24,7 @@ func TestGateBootstrapInvalidInputs(t *testing.T) {
 		{[4]uint32{1, 2, 1, 4}, "/tmp"}, {[4]uint32{1, 2, 3, 2}, "/tmp"},
 		{[4]uint32{1, 2, 3, 4}, "/"}, {[4]uint32{1, 2, 3, 4}, "relative"}, {[4]uint32{1, 2, 3, 4}, "/tmp/../tmp"},
 	} {
-		if err := bootstrapGate(tc.ids[0], tc.ids[1], tc.ids[2], tc.ids[3], tc.home); err == nil {
+		if err := bootstrapGate(supervisorMetadata{tc.ids[0], tc.ids[1], tc.ids[2], tc.ids[3], tc.home}, 1234); err == nil {
 			t.Fatalf("accepted %+v", tc)
 		}
 	}
@@ -34,7 +34,7 @@ func TestGateBootstrapChild(t *testing.T) {
 	if os.Getenv("TASKTO_BOOTSTRAP_CHILD") != "1" {
 		return
 	}
-	err := bootstrapGateWith(12345, 12346, 12347, 12348, os.Getenv("TASKTO_BOOTSTRAP_HOME"), func() error {
+	err := bootstrapGateWith(supervisorMetadata{12345, 12346, 12347, 12348, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, 1234, func() error {
 		fd := uintptr(gateSocketFD + 2)
 		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
 		if err != nil {
@@ -214,7 +214,12 @@ func TestGateMetadataDescriptorGuards(t *testing.T) {
 		}
 		return
 	}
-	m := supervisorMetadata{12345, 12346, 12347, 12348, "/home/person"}
+	m := gateMetadata{supervisorMetadata{12345, 12346, 12347, 12348, "/home/person"}, 1234}
+	invalid := m
+	invalid.NodePID = 0
+	if err := installGateMetadata(invalid); err == nil {
+		t.Fatal("accepted a missing node PID")
+	}
 	if err := installGateMetadata(m); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +234,7 @@ func TestGateMetadataDescriptorGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(m)
+	data, err := json.Marshal(m.supervisorMetadata)
 	if err != nil {
 		t.Fatal(err)
 	}
