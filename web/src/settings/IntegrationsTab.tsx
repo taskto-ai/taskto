@@ -248,6 +248,16 @@ function IntegrationRow({
               )}
             </span>
           )}
+          {i.provider === 'meta' && (
+            <span>
+              {[
+                i.settings.whatsapp_phone_number_id && t('settings.integrations.meta.whatsapp'),
+                i.settings.instagram_account_id && t('settings.integrations.meta.instagram'),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
           {i.verify_token && (
             <span>
               {t('settings.integrations.meta.verifyToken')} <code>{i.verify_token}</code>{' '}
@@ -540,6 +550,7 @@ function IntegrationForm({
           <Input value={form.display_name} onChange={set('display_name')} maxLength={100} placeholder={form.name} />
         </Field>
         {provider?.id === 'email_imap' && <p className="settings-text">{t('settings.integrations.emailImap.help')}</p>}
+        {provider?.id === 'meta' && <p className="settings-text">{t('settings.integrations.meta.channelsHelp')}</p>}
         {provider?.id === 'microsoft_files' && (
           <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
         )}
@@ -573,7 +584,10 @@ function IntegrationForm({
                             ? 128
                             : 64
                 }
-                readOnly={Boolean(integration && spec.name === 'whatsapp_phone_number_id')}
+                readOnly={Boolean(
+                  integration?.settings[spec.name] &&
+                    (spec.name === 'whatsapp_phone_number_id' || spec.name === 'instagram_account_id'),
+                )}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setSettings((x) => ({ ...x, [spec.name]: e.target.value }))}

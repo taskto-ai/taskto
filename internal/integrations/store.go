@@ -546,7 +546,11 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 						"the app password is required when changing the IMAP host or login", apierr.Params{"secret": "password"})
 				}
 			}
-			if old.Provider == "meta" && c.settings["whatsapp_phone_number_id"] != old.Settings["whatsapp_phone_number_id"] {
+			if old.Provider == "meta" && old.Settings["instagram_account_id"] != "" && c.settings["instagram_account_id"] != old.Settings["instagram_account_id"] {
+				return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
+					"create a separate integration for a different Instagram account", apierr.Params{"setting": "instagram_account_id"})
+			}
+			if old.Provider == "meta" && old.Settings["whatsapp_phone_number_id"] != "" && c.settings["whatsapp_phone_number_id"] != old.Settings["whatsapp_phone_number_id"] {
 				return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
 					"create a separate integration for a different WhatsApp phone number", apierr.Params{"setting": "whatsapp_phone_number_id"})
 			}
