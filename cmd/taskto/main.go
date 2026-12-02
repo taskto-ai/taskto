@@ -72,7 +72,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup") {
+	if len(os.Args) > 1 && (os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -100,13 +100,15 @@ func main() {
 
 func subcommand(name string, args []string) int {
 	ctx := context.Background()
-	if name != "internal-gate-bootstrap" && name != "internal-node-installer" && name != "internal-node-setup" {
+	if name != "node" && name != "internal-gate-bootstrap" && name != "internal-node-installer" && name != "internal-node-setup" {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 	}
 	var err error
 	switch name {
+	case "node":
+		err = runNodeGate(args)
 	case "backup":
 		err = runBackup(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "backup-schedule":

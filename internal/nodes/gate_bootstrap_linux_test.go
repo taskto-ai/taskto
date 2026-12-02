@@ -44,7 +44,10 @@ func TestGateBootstrapChild(t *testing.T) {
 			return fmt.Errorf("fixture descriptor not marked close-on-exec: flags %d", flags)
 		}
 		fixture := os.Getenv("TASKTO_BOOTSTRAP_FIXTURE")
-		return unix.Exec(fixture, []string{fixture, "-test.run=^TestGateMetadataExecChild$"}, []string{"TASKTO_METADATA_EXEC_CHILD=1"})
+		if actual := os.Getenv("TASKTO_GATE_ACTUAL_BINARY"); actual != "" {
+			return unix.Exec(actual, []string{actual, "node", "gate"}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
+		}
+		return unix.Exec(fixture, []string{fixture, "-test.run=^TestGateMetadataExecChild$"}, []string{"TASKTO_METADATA_EXEC_CHILD=1", "TASKTO_BOOTSTRAP_HOME=" + os.Getenv("TASKTO_BOOTSTRAP_HOME")})
 	})
 	t.Fatalf("bootstrap failed: %v", err)
 }
@@ -106,7 +109,11 @@ func TestGateBootstrapFixture(t *testing.T) {
 		_ = peer.Close()
 		_ = extra.Close()
 		if test.wantError == "" {
-			if err != nil || !strings.Contains(string(output), "gate-ran") {
+			if actual := os.Getenv("TASKTO_GATE_ACTUAL_BINARY"); actual != "" {
+				if err == nil || !strings.Contains(string(output), "gate runtime is not yet available") {
+					t.Fatalf("actual gate entry: %s %v", output, err)
+				}
+			} else if err != nil || !strings.Contains(string(output), "gate-ran") {
 				t.Fatalf("successful bootstrap: %s %v", output, err)
 			}
 		} else if err == nil || strings.Contains(string(output), "gate-ran") || !strings.Contains(string(output), test.wantError) {
@@ -171,14 +178,15 @@ func TestGateMetadataExecChild(t *testing.T) {
 	if target, _ := os.Readlink("/proc/self/fd/5"); target == "/dev/null" {
 		t.Fatal("unrelated descriptor survived exec")
 	}
-	m, err := readGateMetadata()
-	if err != nil || m.GateUID != 12345 || m.NodeUID != 12347 {
-		t.Fatalf("metadata: %+v %v", m, err)
+	socket, err := verifiedGateSocket()
+	if err != nil {
+		t.Fatalf("verified entry: %v", err)
 	}
+	_ = socket.Close()
 	if _, err := unix.FcntlInt(gateMetadataFD, unix.F_GETFD, 0); err == nil {
 		t.Fatal("metadata descriptor not consumed")
 	}
-	if _, err := os.Stat(filepath.Join(m.NodeHome, "marker")); err == nil {
+	if _, err := os.Stat(filepath.Join(os.Getenv("TASKTO_BOOTSTRAP_HOME"), "marker")); err == nil {
 		t.Fatal("home remains visible")
 	}
 	fmt.Println("gate-ran")
