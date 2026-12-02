@@ -305,11 +305,15 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
   ) => {
     let refused: EgressRefused | undefined
     const go = model.baseUrl.replace(/\/$/, '') === 'https://opencode.ai/inference/go/openai/v1'
+    const policyFetch = fetcher?.((r) => (refused = r))
+    const transport = policyFetch ?? options?.fetch ?? globalThis.fetch
+    const noRedirect: typeof globalThis.fetch = (input, init) => transport(input, { ...init, redirect: 'error' })
     const guarded = {
       ...options,
-      ...(fetcher ? { fetch: fetcher((r) => (refused = r)) } : {}),
+      ...(policyFetch ? { fetch: policyFetch } : {}),
       ...(go
         ? {
+            fetch: noRedirect,
             headers: {
               ...options?.headers,
               'user-agent': 'taskto/1.0',

@@ -228,4 +228,5 @@ The preset uses the OpenAI Chat Completions endpoint and `glm-5.3-flash`; edit t
 model IDs using the [current model list](https://opencode.ai/inference/go/v1/models).
 OpenCode's workspace privacy settings and regional restrictions can restrict models.
 TaskTo identifies itself and sends a stable conversation session ID to the Go endpoint.
+Go requests refuse redirects.
 The operator's provider egress policy must allow `opencode.ai`.

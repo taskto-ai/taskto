@@ -501,6 +501,8 @@ describe('OpenCode Go requests', () => {
     expect(requests[0]?.url).toBe('https://opencode.ai/inference/go/openai/v1/chat/completions')
     expect(requests[0]?.headers.get('x-opencode-session')).toBe('conversation-123')
     expect(requests[0]?.headers.get('user-agent')).toBe('taskto/1.0')
+    expect(requests[0]?.redirect).toBe('error')
     expect(requests[1]?.headers.has('x-opencode-session')).toBe(false)
+    expect(requests[1]?.redirect).toBe('follow')
   })
 })
