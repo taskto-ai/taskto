@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -81,5 +82,49 @@ func TestGraphIdentityAndPagingValidation(t *testing.T) {
 		if _, ok := graphPage(bad); ok {
 			t.Fatalf("accepted %q", bad)
 		}
+	}
+}
+
+func TestGraphSearch(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.EscapedPath() != "/v1.0/me/drive/root/search(q='a%27%27b%2Fc%3F')" || r.Header.Get("Authorization") != "Bearer synthetic" {
+			t.Errorf("unexpected request %s", r.URL.String())
+		}
+		if r.URL.Query().Get("$top") != "100" {
+			t.Error("missing bound")
+		}
+		if calls == 1 {
+			fmt.Fprint(w, `{"value":[{"id":"item","name":"File","parentReference":{"driveId":"drive"}},{"id":"item","name":"File","parentReference":{"driveId":"drive"}}],"@odata.nextLink":"https://evil.example/?$skiptoken=next"}`)
+		} else {
+			if r.URL.Query().Get("$skiptoken") != "next" {
+				t.Error("paging token not forwarded")
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+	}))
+	defer srv.Close()
+	g := graphReader{NewClient(stripe{}, nil, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), "synthetic"}
+	list, err := g.search(context.Background(), "a'b/c?", "")
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("drive", "item") || list.Next != "next" {
+		t.Fatalf("search: %+v %v", list, err)
+	}
+	if _, err = g.search(context.Background(), "a'b/c?", list.Next); !errors.Is(err, errFileRefused) || calls != 2 {
+		t.Fatalf("throttling: %v, calls %d", err, calls)
+	}
+}
+
+func TestGraphSearchRejectsInvalidResults(t *testing.T) {
+	body := `{"value":[{"id":"item","name":"File"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+	defer srv.Close()
+	g := graphReader{NewClient(stripe{}, nil, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), "synthetic"}
+	if _, err := g.search(context.Background(), "x", ""); !errors.Is(err, errFileRefused) {
+		t.Fatal("accepted item without drive identity", err)
+	}
+	body = `{"value":[` + strings.Repeat(`{"id":"i","name":"n","parentReference":{"driveId":"d"}},`, 100) + `{"id":"i","name":"n","parentReference":{"driveId":"d"}}]}`
+	if _, err := g.search(context.Background(), "x", ""); !errors.Is(err, errFileRefused) {
+		t.Fatal("accepted more than 100 results", err)
 	}
 }

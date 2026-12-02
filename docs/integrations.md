@@ -1815,3 +1815,18 @@ adapter is not yet available for use: Files operations and production acceptance
 See Microsoft's [user API permissions](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0),
 [permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference), and
 [identity platform endpoints](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc).
+
+### Microsoft Files search groundwork
+
+The inactive Microsoft adapter can search the signed-in person's OneDrive using
+Graph's delegated driveItem search (work or school and personal accounts). It is
+not registered as a Files provider yet. SharePoint-wide search remains unfinished:
+Microsoft Search's documented driveItem examples include results without
+`parentReference.driveId`, which is required to address an item with the existing
+Graph identity. A reliable way to obtain that identity is needed before enabling
+that surface. The Microsoft Search query API also does not support delegated
+personal Microsoft accounts.
+
+References: [driveItem search](https://learn.microsoft.com/en-us/graph/api/driveitem-search?view=graph-rest-1.0),
+[Microsoft Search for files](https://learn.microsoft.com/en-us/graph/search-concept-files), and
+[search query permissions](https://learn.microsoft.com/en-us/graph/api/search-query?view=graph-rest-1.0).
