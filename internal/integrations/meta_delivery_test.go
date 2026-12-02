@@ -78,11 +78,27 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count, &data); err != nil || count != 1 || !strings.Contains(data, "hello") {
 		t.Fatalf("rows %d %s: %v", count, data, err)
 	}
+	expect(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{"settings": map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890", "graph_version": MetaGraphVersion}}), http.StatusOK)
+	body = fmt.Sprintf(`{"object":"instagram","entry":[{"id":"67890","messaging":[{"sender":{"id":"55555"},"timestamp":%d,"message":{"mid":"ig.one","text":"instagram hello"}},{"sender":{"id":"55555"},"timestamp":%d,"message":{"mid":"ig.echo","is_echo":true}}]}]}`, time.Now().UnixMilli(), time.Now().UnixMilli())
+	mac = hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(body))
+	for range 2 {
+		req := httptest.NewRequest(http.MethodPost, strings.TrimPrefix(*in.WebhookURL, hookOrigin), strings.NewReader(body))
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		res := httptest.NewRecorder()
+		e.h.ServeHTTP(res, req)
+		expect(t, res, http.StatusOK)
+	}
+	expectCode(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{"settings": map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "99999", "graph_version": MetaGraphVersion}}), http.StatusBadRequest, "integration_setting_invalid")
+	e.svc.drainMessages(context.Background())
+	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count, &data); err != nil || count != 2 || !strings.Contains(data, "instagram hello") {
+		t.Fatalf("Instagram rows %d %s: %v", count, data, err)
+	}
 	// Removing the integration's space allowance prevents another delivery reaching the app.
 	if _, err := e.db.Exec(`DELETE FROM integration_spaces WHERE integration_id = ? AND space_id = ?`, in.ID, space); err != nil {
 		t.Fatal(err)
 	}
-	body = strings.Replace(body, "wamid.one", "wamid.two", 1)
+	body = strings.Replace(body, "ig.one", "ig.two", 1)
 	mac = hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write([]byte(body))
 	req := httptest.NewRequest(http.MethodPost, strings.TrimPrefix(*in.WebhookURL, hookOrigin), strings.NewReader(body))
@@ -91,7 +107,7 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	e.h.ServeHTTP(res, req)
 	expect(t, res, http.StatusOK)
 	e.svc.drainMessages(context.Background())
-	if err := e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count); err != nil || count != 1 {
+	if err := e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("disallowed space rows %d: %v", count, err)
 	}
 

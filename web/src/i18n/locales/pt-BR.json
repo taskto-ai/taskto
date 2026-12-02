@@ -2236,7 +2236,7 @@
       "newIntegration": "Nova integração",
       "providerLabel": "Provedor",
       "provider": {
-        "meta": "Meta (WhatsApp)",
+        "meta": "Meta (WhatsApp / Instagram)",
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)",
@@ -2265,6 +2265,7 @@
         }
       },
       "setting": {
+        "instagram_account_id": "ID da conta do Instagram",
         "whatsapp_phone_number_id": "ID do número de telefone do WhatsApp",
         "graph_version": "Versão da API Graph",
         "environment": "Ambiente",
@@ -2302,7 +2303,12 @@
       "webhookAddress": "Registre este endereço no provedor:",
       "webhookMoved": "Endereço mudou",
       "webhookMovedHelp": "A URL pública do servidor mudou depois que o campo “{secret}” foi salvo, então o provedor ainda envia os eventos para o endereço antigo. Registre o endereço acima no provedor e salve o campo “{secret}” de novo.",
-      "meta": { "verifyToken": "Token de verificação do webhook" },
+      "meta": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "channelsHelp": "Informe pelo menos um ID de conta. Para mudar a conta de recebimento, crie outra integração.",
+        "verifyToken": "Token de verificação do webhook"
+      },
       "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",
       "polling": "Sem URL pública: os webhooks ficam indisponíveis, e a conferência de pagamentos sem eles ainda não foi construída.",
       "switchedOff": "Desligada",
