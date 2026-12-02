@@ -1578,6 +1578,7 @@
     "app_agent_model_cli": "Choose a model from a provider account: a CLI login can’t run turns without someone to answer its prompts.",
     "app_effect_space_changed": "The app was moved to another space after this payment was started, so it was never approved there. Start the payment again.",
     "integration_unavailable": "This app’s payments integration can’t be used right now: an admin may have revoked it, switched it off or taken this space away. Ask an admin, then retry.",
+    "integration_message_send_unavailable": "This mailbox has no outgoing mail settings, so it can only receive. An admin can add its SMTP server and sending address, then retry.",
     "integration_amount_refused": "The amount can’t be asked for: it must be more than zero and have no more decimals than the currency. Fix the amount on the record, then run the action again.",
     "integration_amount_above_max": "The amount is above the {max} {currency} that an admin allows for one payment.",
     "integration_currency_refused": "{currency} isn’t a currency this payments integration allows.",
@@ -2280,6 +2281,9 @@
         "port": "Port",
         "username": "Username",
         "folder": "Folder",
+        "smtp_host": "Outgoing mail server (SMTP)",
+        "smtp_port": "SMTP port",
+        "from_address": "Sending address",
         "tenant": "Tenant",
         "download_hosts": "Download hosts",
         "sharepoint_libraries": "SharePoint library IDs"
@@ -2287,7 +2291,9 @@
       "settingOption": {
         "sandbox": "Sandbox",
         "production": "Production",
-        "993": "993"
+        "993": "993",
+        "465": "465 (TLS)",
+        "587": "587 (STARTTLS)"
       },
       "secretSet": "{name} set",
       "secretNotSet": "{name} not set",
@@ -2334,7 +2340,7 @@
       "modeConnected": "Connected",
       "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
       "emailImap": {
-        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet.",
+        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) prepare this mailbox for replies; for now it only receives, and replying from it is not available yet.",
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
         "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
       },

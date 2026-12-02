@@ -11,6 +11,10 @@ type Message struct {
 	Subject string
 	Text    string
 	HTML    string
+
+	MessageID  string
+	InReplyTo  string
+	References []string
 }
 
 type Sender interface {
@@ -34,6 +38,7 @@ type SendError struct {
 	Code      int
 	Err       error
 	Ambiguous bool
+	AfterData bool
 }
 
 func (e *SendError) Error() string {

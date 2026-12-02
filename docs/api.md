@@ -241,6 +241,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_data_source_slot_unknown` | 404 | The draft declares no data source `slot`. |
 | `app_data_source_contract_changed` | 409 | The draft's data source contract is no longer the one the request named: read it again. |
 | `integration_unavailable` | — | A failed `create_payment_link` entry: the live release's approved contract no longer covers it, the integration is switched off or not allowed in the app's space, or its key can't be read. The same code ends a `send_message` entry whose approved contract, integration or space no longer allows the reply, or that has no sender registered; nothing was sent, except when it is raised while a reply the provider accepted is completed (the ledger says `sent`: the provider returned a message id). |
+| `integration_message_send_unavailable` | — | A failed `send_message` entry whose mailbox integration has no outgoing mail settings (`smtp_host`, `smtp_port` and `from_address` are all or none), so it only receives; nothing is sent. |
 | `integration_amount_refused` | — | A failed `create_payment_link` entry: the amount is zero or less, not a number, or has more decimals than the currency. |
 | `integration_amount_above_max` | — | A failed `create_payment_link` entry: the amount is above the admin's ceiling (params: `max`, `currency`). |
 | `integration_currency_refused` | — | A failed `create_payment_link` entry: the currency isn't one the integration allows (params: `currency`). |

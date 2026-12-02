@@ -540,10 +540,10 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			if err := checkOAuthEndpoints(p, c.settings); err != nil {
 				return err
 			}
-			if old.Provider == "email_imap" && (c.settings["host"] != old.Settings["host"] || c.settings["username"] != old.Settings["username"]) {
+			if old.Provider == "email_imap" && (c.settings["host"] != old.Settings["host"] || c.settings["username"] != old.Settings["username"] || c.settings["smtp_host"] != old.Settings["smtp_host"]) {
 				if _, given := c.secrets["password"]; !given {
 					return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSecretRequired,
-						"the app password is required when changing the IMAP host or login", apierr.Params{"secret": "password"})
+						"the app password is required when changing the IMAP host, the login or the SMTP host", apierr.Params{"secret": "password"})
 				}
 			}
 			if old.Provider == "meta" && old.Settings["instagram_account_id"] != "" && c.settings["instagram_account_id"] != old.Settings["instagram_account_id"] {

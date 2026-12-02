@@ -1012,6 +1012,35 @@ the file type, ownership, seals, size and PID range, reads from offset zero, and
 closes the descriptor on return. The expected PID is an input to future peer
 authentication. The entry closes the socket and exits before opening the protocol.
 
+The gate proves its identity back to the node the same way. The node cannot read the
+root-only metadata and the gate does not exist when the node starts, so the supervisor makes
+a second pipe with the socketpair and gives the node its read end as descriptor 5, which the
+node checks (a pipe, read-only), marks close-on-exec and claims once. The supervisor keeps
+the only write end and passes it to no child. It also enables credential delivery on the
+node's end of the socketpair before the node starts, and the node refuses a socket without it.
+Node readiness still comes before gate startup: only after the gate has started does the
+supervisor write one fixed frame to the pipe and close it, the frame being the marker
+`taskto-gate-id` with a version byte, then the gate's PID, UID and GID as big-endian 32-bit
+numbers. The PID is the process the supervisor started, which the bootstrap keeps through
+its exec. A frame that cannot be written stops the gate and the node. The node reads exactly
+that frame before its deadline and refuses a different length, marker or version, any
+trailing byte, a PID, UID or GID of zero or all ones, and a gate whose PID, UID or GID equals
+its own. Only then does it send its one byte; the node sends nothing before the frame is
+valid. The gate sends its own byte (the value 2) only after it has authenticated the node,
+and the node requires it to arrive with kernel credentials equal to the frame's PID, UID and
+GID within its deadline. Every wait and both sends share a deadline: a send into a full queue
+gives up at the deadline instead of blocking, and no byte is sent after it. Each side has one
+deadline of 20 seconds. The node sets its own before it signals readiness, and the gate sets
+its own when it starts, which is after the node is ready, so the gate's deadline is never
+earlier than the node's. After it has sent its byte the gate uses the rest of its 20 seconds
+to wait for the node to close its end, so the supervisor, which ends the pair when either
+process ends, cannot cut the node's check of the gate short; a closure that arrives after the
+gate's deadline is refused, as is a frame whose end arrives after the node's. The node
+refuses a descriptor 5 that is not readable (a path-only descriptor is refused), and when it
+refuses its own identity it closes its descriptors before it returns. A refusal on either
+side ends that process with an error and the supervisor ends the other. Both still stop before the protocol, and the compatibility
+exchange is still not invoked.
+
 ## Must hold before the gate ships
 
 Two Linux details are not designed here. They are requirements on the first build card that ships

@@ -125,9 +125,9 @@ func (s *Service) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Re
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO app_message_receipts
-			(app_id, integration_id, provider_message_id, row_id, channel, reply_to)
-			VALUES (?, ?, ?, ?, ?, ?)`,
-			w.AppID, w.IntegrationID, w.Message.ProviderID, id, w.Message.Channel, w.Message.FromAddress); err != nil {
+			(app_id, integration_id, provider_message_id, row_id, channel, reply_to, subject)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			w.AppID, w.IntegrationID, w.Message.ProviderID, id, w.Message.Channel, w.Message.FromAddress, receiptSubject(w.Message)); err != nil {
 			return err
 		}
 		res = inbound.Result{RecordID: id, Written: true}

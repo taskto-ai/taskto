@@ -17,6 +17,8 @@ import (
 
 func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend.Sent, error) {
 	var creds Credentials
+	var receipt emailReceipt
+	var receiptErr error
 	err := s.store.read(ctx, func(tx *sql.Tx) error {
 		usable, err := s.store.usableIn(ctx, tx, req.WorkspaceID, req.IntegrationID, req.SpaceID)
 		if err != nil {
@@ -26,10 +28,19 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 			return errNotFound
 		}
 		creds, err = s.store.openCredentials(ctx, tx, req.WorkspaceID, req.IntegrationID)
+		if err == nil && creds.Provider == emailProvider {
+			receipt, receiptErr = readEmailReceipt(ctx, tx, req)
+		}
 		return err
 	})
 	if err != nil {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)
+	}
+	if creds.Provider == emailProvider {
+		if receiptErr != nil {
+			return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
+		}
+		return s.sendEmail(ctx, creds, receipt, req)
 	}
 	if creds.Provider != "meta" || creds.Extra["access_token"] == "" || creds.Settings["graph_version"] != MetaGraphVersion {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)

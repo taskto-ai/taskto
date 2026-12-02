@@ -1,7 +1,8 @@
-package mail
+package testprovider
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -19,30 +20,36 @@ import (
 	"time"
 )
 
-type fakeSMTP struct {
+type SMTP struct {
 	t        *testing.T
 	ln       net.Listener
 	cert     tls.Certificate
 	roots    *x509.CertPool
 	implicit bool
 
-	NoSTARTTLS    bool
-	AuthMechs     string
-	User, Pass    string
-	RejectRcpt    string
-	RejectData    string
-	DropAfterData bool
-	Hang          bool
-	MalformedAuth bool
-	EchoAuth      bool
+	NoSTARTTLS            bool
+	AuthMechs             string
+	User, Pass            string
+	RejectRcpt            string
+	RejectData            string
+	DropAfterData         bool
+	HangAfterData         bool
+	StallAfterDataCommand bool
+	CloseWithoutQuitReply bool
+	OnRcpt                func()
+	OnDataCommand         func()
+	RejectCommand         string
+	Hang                  bool
+	MalformedAuth         bool
+	EchoAuth              bool
 
 	start    sync.Once
 	mu       sync.Mutex
-	received []received
+	received []Received
 	cmds     []string
 }
 
-type received struct {
+type Received struct {
 	From     string
 	To       []string
 	Data     string
@@ -50,7 +57,7 @@ type received struct {
 	AuthedAs string
 }
 
-func newFakeSMTP(t *testing.T, implicitTLS bool) *fakeSMTP {
+func NewSMTP(t *testing.T, implicitTLS bool) *SMTP {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -71,50 +78,43 @@ func newFakeSMTP(t *testing.T, implicitTLS bool) *fakeSMTP {
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &fakeSMTP{t: t, ln: ln, cert: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, roots: roots,
+	s := &SMTP{t: t, ln: ln, cert: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, roots: roots,
 		implicit: implicitTLS, AuthMechs: "PLAIN LOGIN"}
 	t.Cleanup(func() { _ = ln.Close() })
+	s.Start()
 	return s
 }
 
-func (s *fakeSMTP) host() string { return "127.0.0.1" }
-func (s *fakeSMTP) port() int    { return s.ln.Addr().(*net.TCPAddr).Port }
+func (s *SMTP) Host() string { return "127.0.0.1" }
+func (s *SMTP) Port() int    { return s.ln.Addr().(*net.TCPAddr).Port }
 
-func (s *fakeSMTP) sender(cfg SMTPConfig) *SMTP {
-	s.t.Helper()
+func (s *SMTP) Start() {
 	s.start.Do(func() { go s.serve() })
-	cfg.Host, cfg.Port = s.host(), s.port()
-	if cfg.From == "" {
-		cfg.From = "taskto <taskto@example.com>"
-	}
-	if cfg.Security == "" && s.implicit {
-		cfg.Security = TLS
-	}
-	m, err := NewSMTP(cfg)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	m.tlsConfig = &tls.Config{RootCAs: s.roots}
-	return m
 }
 
-func (s *fakeSMTP) messages() []received {
+func (s *SMTP) Close() { _ = s.ln.Close() }
+
+func (s *SMTP) Implicit() bool { return s.implicit }
+
+func (s *SMTP) RootCAs() *x509.CertPool { return s.roots }
+
+func (s *SMTP) Messages() []Received {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]received(nil), s.received...)
+	return append([]Received(nil), s.received...)
 }
 
-func (s *fakeSMTP) commands() []string {
+func (s *SMTP) Commands() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.cmds...)
 }
 
-func (s *fakeSMTP) serve() {
+func (s *SMTP) serve() {
 	for {
 		conn, err := s.ln.Accept()
 		if err != nil {
@@ -124,7 +124,7 @@ func (s *fakeSMTP) serve() {
 	}
 }
 
-func (s *fakeSMTP) handle(conn net.Conn) {
+func (s *SMTP) handle(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if s.Hang {
@@ -134,7 +134,7 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 	isTLS := false
 	if s.implicit {
 		tc := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{s.cert}})
-		if tc.Handshake() != nil {
+		if tc.HandshakeContext(context.Background()) != nil {
 			return
 		}
 		conn, isTLS = tc, true
@@ -147,7 +147,7 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 	}
 	reply("220 fake.example.com ESMTP")
 
-	var cur received
+	var cur Received
 	authed := ""
 	for {
 		l, ok := line()
@@ -172,7 +172,7 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 		case "STARTTLS":
 			reply("220 ready")
 			tc := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{s.cert}})
-			if tc.Handshake() != nil {
+			if tc.HandshakeContext(context.Background()) != nil {
 				return
 			}
 			conn, isTLS = tc, true
@@ -217,7 +217,7 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 				}
 			}
 		case "MAIL":
-			cur = received{TLS: isTLS, AuthedAs: authed}
+			cur = Received{TLS: isTLS, AuthedAs: authed}
 			cur.From = pathOf(strings.TrimPrefix(arg, "FROM:"))
 			reply("250 2.1.0 ok")
 		case "RCPT":
@@ -225,11 +225,25 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 				reply("%s", s.RejectRcpt)
 				continue
 			}
+			if s.OnRcpt != nil {
+				s.OnRcpt()
+			}
 			to := pathOf(strings.TrimPrefix(arg, "TO:"))
 			cur.To = append(cur.To, to)
 			reply("250 2.1.5 ok")
 		case "DATA":
+			if s.RejectCommand != "" {
+				reply("%s", s.RejectCommand)
+				continue
+			}
+			if s.OnDataCommand != nil {
+				s.OnDataCommand()
+			}
 			reply("354 go ahead")
+			if s.StallAfterDataCommand {
+				time.Sleep(5 * time.Second)
+				return
+			}
 			var data strings.Builder
 			for {
 				l, ok := line()
@@ -248,6 +262,13 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 				s.mu.Unlock()
 				return
 			}
+			if s.HangAfterData {
+				s.mu.Lock()
+				s.received = append(s.received, cur)
+				s.mu.Unlock()
+				time.Sleep(5 * time.Second)
+				return
+			}
 			if s.RejectData != "" {
 				reply("%s", s.RejectData)
 				continue
@@ -260,6 +281,9 @@ func (s *fakeSMTP) handle(conn net.Conn) {
 		case "RSET", "NOOP":
 			reply("250 ok")
 		case "QUIT":
+			if s.CloseWithoutQuitReply {
+				return
+			}
 			reply("221 bye")
 			return
 		default:

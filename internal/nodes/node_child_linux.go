@@ -3,8 +3,7 @@ package nodes
 import (
 	"errors"
 	"fmt"
-	"io"
-	"net"
+	"math"
 	"os"
 	"sync/atomic"
 	"time"
@@ -18,87 +17,124 @@ type nodeChildHandoff struct {
 
 var inheritedNodeChild nodeChildHandoff
 
-func AcceptNodeChild() (*os.File, error) {
-	return inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, ProtectNodeForHandoff)
-}
-
-func (h *nodeChildHandoff) accept(socketFD, readinessFD int, protect func() error) (*os.File, error) {
+func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect func() error, beforeReady func()) (*os.File, *os.File, error) {
 	if !h.claimed.CompareAndSwap(false, true) {
-		return nil, errors.New("node child descriptors already claimed")
+		return nil, nil, errors.New("node child descriptors already claimed")
 	}
 	if socketFD < 3 || readinessFD < 3 || socketFD == readinessFD {
-		return nil, errors.New("invalid node child descriptors")
+		return nil, nil, errors.New("invalid node child descriptors")
 	}
 	socket := os.NewFile(uintptr(socketFD), "node socket")
 	writer := os.NewFile(uintptr(readinessFD), "node readiness")
+	identity := os.NewFile(uintptr(identityFD), "gate identity")
 	success := false
 	defer func() {
 		if !success {
 			socket.Close()
 			writer.Close()
+			identity.Close()
 		}
 	}()
-	for _, fd := range []int{socketFD, readinessFD} {
+	for _, fd := range []int{socketFD, readinessFD, identityFD} {
 		flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
 		if err != nil {
-			return nil, fmt.Errorf("inspect node descriptor: %w", err)
+			return nil, nil, fmt.Errorf("inspect node descriptor: %w", err)
 		}
 		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, flags|unix.FD_CLOEXEC); err != nil {
-			return nil, fmt.Errorf("protect node descriptor: %w", err)
+			return nil, nil, fmt.Errorf("protect node descriptor: %w", err)
 		}
 	}
 	var stat unix.Stat_t
 	if err := unix.Fstat(socketFD, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFSOCK {
-		return nil, errors.New("invalid node socket")
+		return nil, nil, errors.New("invalid node socket")
 	}
 	kind, err := unix.GetsockoptInt(socketFD, unix.SOL_SOCKET, unix.SO_TYPE)
 	if err != nil || kind != unix.SOCK_STREAM {
-		return nil, errors.New("invalid node socket type")
+		return nil, nil, errors.New("invalid node socket type")
 	}
 	if peer, err := unix.Getpeername(socketFD); err != nil {
-		return nil, fmt.Errorf("inspect node socket peer: %w", err)
+		return nil, nil, fmt.Errorf("inspect node socket peer: %w", err)
 	} else if _, ok := peer.(*unix.SockaddrUnix); !ok {
-		return nil, errors.New("invalid node socket peer")
+		return nil, nil, errors.New("invalid node socket peer")
 	}
 	if err := unix.Fstat(readinessFD, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFIFO {
-		return nil, errors.New("invalid readiness pipe")
+		return nil, nil, errors.New("invalid readiness pipe")
 	}
 	flags, err := unix.FcntlInt(uintptr(readinessFD), unix.F_GETFL, 0)
 	if err != nil || flags&unix.O_ACCMODE != unix.O_WRONLY {
-		return nil, errors.New("invalid readiness writer")
+		return nil, nil, errors.New("invalid readiness writer")
 	}
+	enabled, err := unix.GetsockoptInt(socketFD, unix.SOL_SOCKET, unix.SO_PASSCRED)
+	if err != nil || enabled != 1 {
+		return nil, nil, errors.New("node socket credentials not enabled")
+	}
+	if err := unix.Fstat(identityFD, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFIFO {
+		return nil, nil, errors.New("invalid gate identity pipe")
+	}
+	flags, err = unix.FcntlInt(uintptr(identityFD), unix.F_GETFL, 0)
+	if err != nil || flags&unix.O_PATH != 0 || flags&unix.O_ACCMODE != unix.O_RDONLY {
+		return nil, nil, errors.New("invalid gate identity reader")
+	}
+	beforeReady()
 	if err := signalNodeReady(writer, protect); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	success = true
-	return socket, nil
+	return socket, identity, nil
 }
 
 func NodeEntry() error {
-	socket, err := AcceptNodeChild()
+	var deadline time.Time
+	socket, identity, err := inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
+		deadline = time.Now().Add(nodeHandshakeTimeout)
+	})
 	if err != nil {
 		return err
 	}
-	conn, err := net.FileConn(socket)
-	closeErr := socket.Close()
+	return runNodeEntry(socket, identity, currentIdentity, deadline)
+}
+
+func runNodeEntry(socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {
+	id, err := own()
+	if err != nil {
+		_ = socket.Close()
+		_ = identity.Close()
+		return err
+	}
+	return runNodeHandshake(socket, identity, id, deadline)
+}
+
+func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time.Time) error {
+	defer func() { _ = socket.Close() }()
+	defer func() { _ = identity.Close() }()
+	gate, err := readGateIdentity(int(identity.Fd()), deadline)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
-	if closeErr != nil {
-		return closeErr
-	}
-	if err := conn.SetDeadline(time.Now().Add(2 * nodeReadinessTimeout)); err != nil {
+	if err := gate.differsFromNode(own.PID, own.UID, own.GID); err != nil {
 		return err
 	}
-	if n, err := conn.Write([]byte{1}); err != nil {
+	fd := int(socket.Fd())
+	if err := sendAuthByte(fd, nodeAuthByte, deadline); err != nil {
 		return fmt.Errorf("send node identity: %w", err)
-	} else if n != 1 {
-		return io.ErrShortWrite
 	}
-	var b [1]byte
-	if _, err := conn.Read(b[:]); err != nil && !errors.Is(err, io.EOF) {
+	if err := authenticateGateMessage(fd, gate.PID, gate.UID, gate.GID, deadline); err != nil {
 		return err
 	}
 	return errors.New("node runtime is not yet available")
+}
+
+func currentIdentity() (gateIdentity, error) {
+	return identityOf(os.Getpid(), os.Getuid(), os.Getgid())
+}
+
+func identityOf(pid, uid, gid int) (gateIdentity, error) {
+	if pid <= 0 || pid > math.MaxInt32 {
+		return gateIdentity{}, errors.New("invalid node identity")
+	}
+	id := gateIdentity{PID: int32(pid), UID: uint32(int64(uid) & math.MaxUint32), GID: uint32(int64(gid) & math.MaxUint32)}
+	if err := id.check(); err != nil {
+		return gateIdentity{}, errors.New("invalid node identity")
+	}
+	return id, nil
 }
