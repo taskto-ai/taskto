@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
@@ -82,6 +83,8 @@ type PublicPage struct {
 	Title     string `json:"title"`
 	Content   string `json:"content"`
 	UpdatedAt string `json:"updated_at"`
+
+	Form *apps.PublicFormView `json:"form,omitempty"`
 }
 
 type PublishRequest struct {
@@ -102,11 +105,15 @@ type Service struct {
 	accounts           *auth.Service
 	unlockPublications *ratelimit.Limiter
 	unlockClients      *ratelimit.Limiter
+	submitClients      *ratelimit.Limiter
+	submitTokens       *ratelimit.Limiter
+	forms              Forms
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
 	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL,
-		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now)}
+		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
+		submitClients: ratelimit.New(formClientHits, formClientSpan, time.Now), submitTokens: ratelimit.New(publicReads, time.Minute, time.Now)}
 }
 
 const columns = `id, space_id, kind, subject, title, access, token_hint, created_by,
@@ -247,7 +254,10 @@ func (s *Service) record(ctx context.Context, tx *sql.Tx, actor int64, action st
 }
 
 func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req PublishRequest) (PublicationCreated, error) {
-	if req.Kind != KindDocument || req.Subject == "" || len(req.Subject) > MaxSubject {
+	if (req.Kind != KindDocument && req.Kind != KindAppForm) || req.Subject == "" || len(req.Subject) > MaxSubject {
+		return PublicationCreated{}, errInvalid
+	}
+	if req.Kind == KindAppForm && strings.TrimSpace(req.Title) == "" {
 		return PublicationCreated{}, errInvalid
 	}
 	if req.Access == "" {
@@ -268,12 +278,14 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 		return PublicationCreated{}, errNoPublicURL
 	}
 	var boundary int64
-	if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
-		return PublicationCreated{}, err
-	}
-	snap, err := s.snapshot(ctx, sp, req.Subject)
-	if err != nil {
-		return PublicationCreated{}, err
+	var snap knowledge.Doc
+	if req.Kind == KindDocument {
+		if err := s.db.QueryRowContext(ctx, `SELECT `+removalBoundary).Scan(&boundary); err != nil {
+			return PublicationCreated{}, err
+		}
+		if snap, err = s.snapshot(ctx, sp, req.Subject); err != nil {
+			return PublicationCreated{}, err
+		}
 	}
 	token, hash, sealed, err := s.newToken(req.Access)
 	if err != nil {
@@ -281,6 +293,11 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 	}
 	var created Publication
 	err = s.writeSpace(ctx, actor, sp, req.Access != "team", func(tx *sql.Tx) error {
+		if req.Kind == KindAppForm {
+			if err := s.mayPublishForm(ctx, tx, actor, sp, req.Subject); err != nil {
+				return err
+			}
+		}
 		created, err = scan(tx.QueryRowContext(ctx, `
 			INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, token_sealed, title, created_by, access, password_hash)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+columns,
@@ -291,9 +308,11 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			}
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
-			created.ID, string(snap.Content), snap.Version, boundary); err != nil {
-			return err
+		if req.Kind == KindDocument {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
+				created.ID, string(snap.Content), snap.Version, boundary); err != nil {
+				return err
+			}
 		}
 		return s.record(ctx, tx, actor, audit.PublicationCreated, created, sp.WorkspaceID)
 	})

@@ -21,6 +21,7 @@ const maxTokenLength = 64
 
 func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler, accounts *auth.Service) {
 	mux.HandleFunc("POST /api/public/p/{token}/unlock", func(w http.ResponseWriter, r *http.Request) { s.handleUnlock(w, r, accounts) })
+	mux.HandleFunc("POST /api/public/p/{token}/submit", func(w http.ResponseWriter, r *http.Request) { s.handleSubmit(w, r, accounts) })
 	mux.HandleFunc("GET /api/public/p/{token}", func(w http.ResponseWriter, r *http.Request) { s.handlePublic(w, r, accounts) })
 	mux.Handle("GET "+PagePrefix+"{token}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		harden(w)
@@ -73,16 +74,8 @@ func (s *Service) handlePublic(w http.ResponseWriter, r *http.Request, accounts 
 		tooManyReads(w, wait)
 		return
 	}
-	user, ok, err := accounts.PublicationUser(r)
-	if err != nil {
-		apierr.Internal(w)
-		return
-	}
-	var userID int64
-	if ok {
-		userID = user.ID
-	}
-	page, id, err := s.page(r.Context(), token, userID, func(id int64, hash string) bool { return s.cookieValid(r, id, hash) })
+	visitor := func(ctx context.Context, tx *sql.Tx) (int64, error) { return accounts.PublicationUserTx(ctx, tx, r) }
+	page, id, err := s.page(r.Context(), token, visitor, func(id int64, hash string) bool { return s.cookieValid(r, id, hash) })
 	if errors.Is(err, errPasswordRequired) {
 		apierr.Write(w, http.StatusUnauthorized, apierr.CodePublicationPasswordRequired, "password required")
 		return
@@ -113,7 +106,7 @@ var errPasswordRequired = errors.New("publication: password required")
 var errLoginRequired = errors.New("publication: workspace login required")
 
 func (s *Service) Page(ctx context.Context, token string, userID int64) (page PublicPage, id int64, err error) {
-	return s.page(ctx, token, userID, nil)
+	return s.page(ctx, token, func(context.Context, *sql.Tx) (int64, error) { return userID, nil }, nil)
 }
 
 type publicationVisitor struct {
@@ -163,11 +156,30 @@ func (s *Service) authorizeVisitorTx(ctx context.Context, tx *sql.Tx, v publicat
 	return nil
 }
 
-func (s *Service) page(ctx context.Context, token string, userID int64, unlocked func(int64, string) bool) (page PublicPage, id int64, err error) {
-	err = s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+type visitorFunc func(context.Context, *sql.Tx) (int64, error)
+
+func anonymous(context.Context, *sql.Tx) (int64, error) { return 0, nil }
+
+func (s *Service) page(ctx context.Context, token string, visitor visitorFunc, unlocked func(int64, string) bool) (page PublicPage, id int64, err error) {
+	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		v, err := s.findVisitorTx(ctx, tx, token)
 		if err != nil {
 			return err
+		}
+		userID, err := visitor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if v.kind == KindAppForm {
+			form, err := s.formView(ctx, snap, tx, v)
+			if err != nil {
+				return err
+			}
+			if err = s.authorizeVisitorTx(ctx, tx, v, userID, unlocked); err != nil {
+				return err
+			}
+			id, page.Kind, page.Title, page.Form = v.id, v.kind, v.title, &form
+			return nil
 		}
 		err = tx.QueryRowContext(ctx, `
 			SELECT n.content, n.taken_at FROM publication_snapshots n

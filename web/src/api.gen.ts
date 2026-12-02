@@ -427,6 +427,17 @@ export type AppsField = {
   editable?: boolean
 }
 
+export type AppsFormField = {
+  name: string
+  type: string
+  required: boolean
+  max_length?: number
+  min?: number
+  max?: number
+  options?: string[]
+  option_labels?: Record<string, string>
+}
+
 export type AppsHomeRelease = {
   number: number
   definition_version: number
@@ -469,6 +480,11 @@ export type AppsOfflineDefinition = {
 export type AppsOfflineScreen = {
   name: string
   record?: boolean
+}
+
+export type AppsPublicFormView = {
+  components: unknown[]
+  fields: AppsFormField[]
 }
 
 export type AppsReminder = {
@@ -1055,6 +1071,7 @@ export type PublicPage = {
   title: string
   content: string
   updated_at: string
+  form?: AppsPublicFormView
 }
 
 export type PublicationCreated = {

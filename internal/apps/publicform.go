@@ -68,6 +68,11 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 	if !ok || len(context) != len(fields) {
 		return FormSpec{}, fmt.Errorf("button context must submit the input fields")
 	}
+	for _, f := range def.Collection.Fields {
+		if _, shown := fields[f.Name]; !shown && (f.Required || f.RequiredWhen != nil) {
+			return FormSpec{}, fmt.Errorf("required field %q is not in the form", f.Name)
+		}
+	}
 	for name := range fields {
 		v, ok := context[name].(map[string]any)
 		if !ok || len(v) != 1 || v["path"] != "/"+DraftKey+"/"+name {

@@ -200,6 +200,22 @@ func (s *Service) PublicationUser(r *http.Request) (User, bool, error) {
 	return s.browserUser(r, false)
 }
 
+func (s *Service) PublicationUserTx(ctx context.Context, tx *sql.Tx, r *http.Request) (int64, error) {
+	scheme, _, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	token := s.sessionToken(r)
+	if strings.EqualFold(scheme, "Bearer") || token == "" {
+		return 0, nil
+	}
+	var id int64
+	err := tx.QueryRowContext(ctx, `
+		SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`, hashToken(token), stamp(s.now())).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
 func (s *Service) SessionID(r *http.Request) (id int64, ok bool, err error) {
 	token := s.sessionToken(r)
 	if token == "" {

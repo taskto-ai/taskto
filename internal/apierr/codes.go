@@ -513,6 +513,11 @@ const (
 	CodePublicationNotPublisher     Code = "publication_not_publisher"
 	CodePublicationRateLimited      Code = "publication_rate_limited"
 
+	CodePublicationFormInvalid     Code = "publication_form_invalid"
+	CodePublicationFormFull        Code = "publication_form_full"
+	CodePublicationFormLimit       Code = "publication_form_limit"
+	CodePublicationFormNotEligible Code = "publication_form_not_eligible"
+
 	CodeRoutineNotFound     Code = "routine_not_found"
 	CodeRoutineLimit        Code = "routine_limit"
 	CodeRoutineModelCLI     Code = "routine_model_cli"

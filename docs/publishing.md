@@ -6,7 +6,7 @@ makes readable outside the workspace, so every rule below is checked on each rea
 the link is made.
 
 This page describes what the server and the web app do today: publishing a document, through the
-API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Publishing of app forms comes later.
+API ([docs/api.md](api.md#publishing)) or the web app ([The web app](#the-web-app)). Publishing an app's form is [Forms](#forms): the server side is done, the web app's dialog and form page come later.
 
 ## What is public
 
@@ -156,3 +156,15 @@ the password or access mode invalidates earlier unlocks. Wrong attempts are limi
 client address. Requests over the limit receive `429` before password hashing. Publication
 passwords have their own hashing concurrency limit, separate from account logins. The publisher or an admin with write access can change the mode and rotate the
 password; the audit event records the mode and whether the password changed, never its value.
+
+## Forms
+
+A person who may write a space and publish an app (the app's `publisher` role, or any role set that gives the publish capability) may publish one screen of it as a form: anyone with the link, the password or a workspace login fills it in, and each submission becomes a record of the app. The publisher chooses the access mode as for a document. Visitors never see a record, not even the one they just sent.
+
+- **Live, not a snapshot.** The link points at the app's live release and one named screen (`subject` is `<app id>:<screen>`, fixed when it is published and never taken from a visitor). A republish moves the form with it. When the release no longer has the screen, the screen is no longer a valid form, the app is offline or deleted, or the publisher no longer holds the app's publish capability, the link answers `404`. An app's number is never given to another app (`app_ids`), so a link whose app was deleted, or moved out of the space and then deleted with its owner's space, answers `404` for good and never reaches a later app.
+- **What a form may be** (`apps.PublicForm`, the one place the rules are, used when publishing, reading and submitting): a screen that doesn't show a record, made of layout, text and inputs bound to plain fields (text, number, date, choice, yes/no), with exactly one button that runs an `insert` action with no effects and no navigation to another screen, and no binding that reads records, and every field of the app that is required (or required under a rule, whose condition may hold) is one of its inputs, since a form that can't set one could never be accepted. A screen that doesn't fit is refused when publishing (`publication_form_not_eligible`), and the link ends if a release makes it stop fitting.
+- **What is public.** The screen's components and the fields they set (name, type, whether required, limits and options), the publisher's title, and nothing else: no record, no other field of the app, no roles, no rule, no space or app name.
+- **A submission** is one write transaction that re-checks the link as a read does and the publisher's publish capability on the app, then inserts the record through the attributed system writer: no user is its author, its history shows `actor_publication` and the record's author reads "Submitted through the link" with the publisher's title. Only the form's fields are accepted (another field, or a key that isn't `values` or `website`, is refused), and each answer is read as an action's context is (text trimmed, a blank answer is no answer, a number may come as text) before the app's own rules (`Collection.Fits`: types, required, lengths) and limits (rows, size) apply, so a blank answer to a required field is refused and a submission with no answer at all is refused too. The hidden `website` input is a honeypot: a filled one answers `201` and stores nothing, but only after the link's checks (the link, the visitor's password or login, the form), so it never turns a refusal into a success: a dead link is still `404` and a locked one still `401`. It comes before the daily count and the answers, so a filled one on a live link is `201` even at the day's limit. The visitor's browser session is read inside the same transaction as the insert. The reply is `201 {}`.
+- **Limits.** 10 submissions per client address per 10 minutes, 120 a minute per link, 64 KiB a body, and 500 records per link per 24 hours (counted in the submission's transaction; a daily cap that an admin can set, and an email or inbox note to the publisher, are later work). A refused submission writes no record and no audit event.
+- **Audit.** Publishing and withdrawing a form are `publication_created` and `publication_revoked` events with `kind` `app_form`. Submissions are records with history, not audit events.
+- **Updating.** A form has no snapshot to take again; a form link can't be updated, only withdrawn.

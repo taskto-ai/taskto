@@ -227,7 +227,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("/", web)
 	if kb != nil && opts.Auth.Key != nil {
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
-		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).Routes(mux, accounts, spaces, web)
+		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).Routes(mux, accounts, spaces, web)
 	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil

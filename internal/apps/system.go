@@ -284,10 +284,16 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 			return 0, &systemFieldError{field: name, why: "is captured by a person"}
 		}
 	}
-	if err := def.Collection.Fits(set); err != nil {
+	row := set
+	if w.Actor.Kind == SystemKindPublication {
+		if row, err = def.Collection.readAnswers(set); err != nil {
+			return 0, err
+		}
+	}
+	if err := def.Collection.Fits(row); err != nil {
 		return 0, err
 	}
-	raw, err := json.Marshal(set)
+	raw, err := json.Marshal(row)
 	if err != nil {
 		return 0, err
 	}
@@ -342,4 +348,22 @@ func authorOrSystem(id sql.NullInt64, name string, agent bool, via, system sql.N
 
 func publicationAuthor(id int64, title string) *Author {
 	return &Author{System: &SystemAuthor{Kind: SystemKindPublication, ID: id, Name: title}}
+}
+
+func (c Collection) readAnswers(set map[string]any) (map[string]any, error) {
+	row := make(map[string]any, len(set))
+	for name, v := range set {
+		f, _ := c.field(name)
+		value, present, err := f.parse(v)
+		if err != nil {
+			return nil, err
+		}
+		if present {
+			row[name] = value
+		}
+	}
+	if len(row) == 0 {
+		return nil, invalidf("a system insert sets at least one field")
+	}
+	return row, nil
 }

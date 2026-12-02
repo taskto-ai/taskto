@@ -510,13 +510,17 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_password_required` | 401 | The published page requires a password, or the submitted password was wrong. |
 | `publication_login_required` | 401 | The published page requires a workspace member session. |
 | `publication_not_found` | 404 | No such live publication in this space or workspace, or a link that doesn't work: one answer for every reason. |
-| `publication_invalid` | 400 | A publication's `kind` isn't `document`, its `subject` is empty, over 1024 bytes or not a Markdown document, or its `title` isn't 1 to `max` characters on one line. |
+| `publication_invalid` | 400 | A publication's `kind` isn't `document` or `app_form`, its `subject` is empty or over 1024 bytes, isn't a Markdown document (`document`) or `<app id>:<screen>` (`app_form`), or its `title` isn't 1 to `max` characters on one line. |
 | `publication_public_off` | 403 | An admin has not turned public links on for the workspace. |
 | `publication_no_public_url` | 409 | The server has no public address (`-public-url`), so no link can be made. |
 | `publication_too_large` | 413 | The document is over `max` bytes. |
-| `publication_exists` | 409 | The document has a live publication already. |
+| `publication_exists` | 409 | The document, or the app's screen, has a live publication already. |
 | `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
-| `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute (`Retry-After`). |
+| `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute, or sent more than 10 form submissions in 10 minutes, or a link took more than 120 submissions in a minute (`Retry-After`). |
+| `publication_form_invalid` | 400 / 413 | A form submission set a field the form doesn't have, set no field, or is over 64 KiB (`413`). A value that doesn't fit its field answers with that field's code (`app_field_required` and the others). |
+| `publication_form_full` | 409 | The app behind a form can't take more records. |
+| `publication_form_limit` | 429 | A form took 500 submissions in the last 24 hours. |
+| `publication_form_not_eligible` | 400 | The screen named by an `app_form` publication isn't a form that can be published (the app has no live release, is offline, or the screen isn't a valid form). |
 | `routine_not_found` | 404 | The routine doesn't exist, isn't yours, or you are no longer a member of its workspace. |
 | `routine_limit` | 409 | You already have 20 routines in this workspace. |
 | `routine_model_cli` | 400 | A routine can't use a CLI model: nobody is there to answer its permission prompts. |
@@ -1888,6 +1892,15 @@ doc_not_found`, `413 publication_too_large` (over 1 MiB of text) and `409 public
 (the document has a live link already). The write access, the switch and the space's generation
 are checked again in the transaction that makes the publication.
 
+An app's form is published with `{"kind": "app_form", "subject": "<app id>:<screen>", "title": "Contact us"}`
+(the title is required, `access` and `password` work as above). It needs write access to the space
+and the app's `publish` capability (`403 app_forbidden` otherwise), and a screen of the app's live release that
+`apps.PublicForm` accepts: `400 publication_form_not_eligible` when the app has no live release, is
+offline, or the screen isn't a valid form, `404 publication_not_found` for an app that isn't in the
+space, `400 publication_invalid` for a subject that isn't a plain app id, a colon and a screen name. The same
+checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so it can't be updated (`400
+publication_invalid`); it follows the app's live release. See [Forms](publishing.md#forms).
+
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
@@ -1935,7 +1948,8 @@ checked again in the transaction.
 A `team` link requires a current browser session for a workspace member. Logged-out readers, nonmembers and bearer-token callers receive `401 publication_login_required`. The public-links switch does not affect team links.
 
 No CSRF (a read): public links need no session; workspace links check the browser session. `{"kind": "document",
-"title", "content", "updated_at"}`, with `Cache-Control: no-store`, `X-Robots-Tag: noindex,
+"title", "content", "updated_at"}`; for an `app_form` link `{"kind": "app_form", "title", "content": "", "updated_at": "", "form": {"components": [...], "fields": [{"name", "type", "required", "max_length", "min", "max", "options", "option_labels"}]}}`:
+the form screen's components and the fields it may set, never a record, another field, a role or the app's name. With `Cache-Control: no-store`, `X-Robots-Tag: noindex,
 nofollow` and `Referrer-Policy: no-referrer`, and never sets a cookie. Every case in which the link
 doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
@@ -1944,6 +1958,10 @@ per token whoever asks) carries `Retry-After`. **The one write of this `GET`:** 
 adds one to the publication's view count, in a separate statement that may fail without failing
 the read; no other state changes. The page the web app
 serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
+
+### `POST /api/public/p/{token}/submit`
+
+Submits an `app_form` link's form: `{"values": {"<field>": …}, "website": ""}` (`application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the visitor's password or workspace login and the form's own checks passed (all but the daily count below), and before the daily count and the answers are looked at, so a dead link is still `404` and a locked one `401` and a filled honeypot on a live link is `201` even when the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at 500), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
 
 ## Audit log
 
