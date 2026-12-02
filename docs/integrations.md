@@ -1851,10 +1851,12 @@ The inactive Microsoft adapter can search the signed-in person's OneDrive using
 Graph's delegated driveItem search (work or school and personal accounts). It can also
 search one known SharePoint library drive at a time via `/drives/{drive-id}/root/search`.
 The drive is supplied by the caller, validated, and used with each result's item ID; a
-conflicting parent drive ID is refused. It does not discover or fan out across libraries,
-and library-scoped search is not wired to the Files interface. Supporting it needs
-a coordinated scope and pagination contract for the shared interface and UI. Results
-and response size are bounded, and paging rebuilds the request using only the skip token. The reader escapes the OData
+conflicting parent drive ID is refused. Search runs within one library at a time.
+The shared Files search route accepts the configured library root ID as the optional `scope`
+query parameter. Scoped continuation tokens carry a query and scope digest to detect
+accidental reuse. Every request still checks access and the configured roots. The agent
+service also exposes scoped search, but the agent tool and web UI do not yet offer it.
+Results and response size are bounded, and paging rebuilds the request using only the skip token. The reader escapes the OData
 search term before encoding it as one path segment. The provider remains unregistered.
 SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without

@@ -140,7 +140,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	case "list":
 		folder := r.URL.Query().Get("folder")
 		page := r.URL.Query().Get("page")
-		if len(page) > 2048 {
+		if len(page) > maxFilesPageBytes {
 			err = errFileRefused
 		} else {
 			list, err = reader.List(r.Context(), client, token.AccessToken, folder, page)
@@ -152,11 +152,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			return
 		}
 		page := r.URL.Query().Get("page")
-		if len(page) > 2048 {
-			err = errFileRefused
-		} else {
-			list, err = reader.Search(r.Context(), client, token.AccessToken, query, page)
-		}
+		list, err = searchFiles(r.Context(), reader, client, token.AccessToken, query, r.URL.Query().Get("scope"), page)
 	case "send":
 		var item FileItem
 		item, err = reader.Item(r.Context(), client, token.AccessToken, r.PathValue("id"))
@@ -186,7 +182,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		return
 	}
 	if action != "content" {
-		if len(list.Items) > 100 || len(list.Next) > 2048 {
+		if action == "list" && (len(list.Items) > 100 || len(list.Next) > maxFilesPageBytes) {
 			fileError(w, r, errFileRefused)
 			return
 		}

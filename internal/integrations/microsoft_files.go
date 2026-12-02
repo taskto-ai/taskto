@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -99,7 +100,7 @@ func graphPage(next string) (string, bool) {
 		return "", false
 	}
 	token := q.Get("$skiptoken")
-	return token, len(token) > 0 && len(token) <= 2048 && utf8.ValidString(token)
+	return token, len(token) > 0 && len(token) <= maxFilesPageBytes && utf8.ValidString(token)
 }
 func (g graphReader) get(ctx context.Context, path string, values url.Values, limit int64) ([]byte, error) {
 	u := g.client.BaseURL(graphHost) + path
@@ -147,7 +148,7 @@ func graphContainerValue(value, kind string) (string, bool) {
 	return id, err == nil && graphContainerID(kind, id) == value
 }
 func (g graphReader) list(ctx context.Context, folder, page string) (FileList, error) {
-	if len(page) > 2048 || !utf8.ValidString(page) {
+	if len(page) > maxFilesPageBytes || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
 	}
 	if folder == "" {
@@ -238,7 +239,7 @@ func (g graphReader) searchDrive(ctx context.Context, drive, query, page string)
 	if drive != "" && !validGraphID(drive, graphPart) {
 		return FileList{}, errFileRefused
 	}
-	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > 2048 || !utf8.ValidString(page) {
+	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > maxFilesPageBytes || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
 	}
 	term := strings.ReplaceAll(query, "'", "''")
@@ -410,6 +411,29 @@ func (microsoftOAuth) List(ctx context.Context, c *Client, token, folder, page s
 }
 func (microsoftOAuth) Search(ctx context.Context, c *Client, token, query, page string) (FileList, error) {
 	return (graphReader{c, token}).search(ctx, query, page)
+}
+func (microsoftOAuth) SearchScope(ctx context.Context, c *Client, token, query, scope, page string) (FileList, error) {
+	drive, ok := graphContainerValue(scope, "drive")
+	if !ok || !c.librariesValid || !slices.Contains(c.libraries, drive) {
+		return FileList{}, errFileNotFound
+	}
+	digest := sha256.Sum256([]byte(scope + "\x00" + query))
+	prefix := base64.RawURLEncoding.EncodeToString(digest[:]) + "."
+	if page != "" {
+		var found bool
+		page, found = strings.CutPrefix(page, prefix)
+		if !found || page == "" {
+			return FileList{}, errFileRefused
+		}
+	}
+	list, err := (graphReader{c, token}).searchDrive(ctx, drive, query, page)
+	if err != nil {
+		return FileList{}, err
+	}
+	if list.Next != "" {
+		list.Next = prefix + list.Next
+	}
+	return list, nil
 }
 func (microsoftOAuth) Item(ctx context.Context, c *Client, token, id string) (FileItem, error) {
 	return (graphReader{c, token}).item(ctx, id)

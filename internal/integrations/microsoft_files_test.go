@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"taskto.ai/taskto/internal/egress"
@@ -150,5 +151,47 @@ func TestGraphSearchSharePointDrive(t *testing.T) {
 	before := calls
 	if _, err = g.searchDrive(context.Background(), "../bad", "x", ""); !errors.Is(err, errFileRefused) || calls != before {
 		t.Fatal("accepted invalid drive", err)
+	}
+}
+
+func TestMicrosoftScopedSearch(t *testing.T) {
+	var calls atomic.Int32
+	skip := strings.Repeat("n", 2048)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := calls.Add(1)
+		if r.URL.EscapedPath() != "/v1.0/drives/d!1/root/search(q='words')" || (call == 2 && r.URL.Query().Get("$skiptoken") != skip) {
+			t.Errorf("unexpected request %s", r.URL.String())
+		}
+		fmt.Fprintf(w, `{"value":[{"id":"item","name":"File"}],"@odata.nextLink":"https://evil.example/?$skiptoken=%s"}`, skip)
+	}))
+	defer srv.Close()
+	c := NewClient(microsoftOAuth{}, map[string]string{microsoftLibrariesSetting: "d!1,d!2"}, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://")))
+	provider := microsoftOAuth{}
+	scope := graphContainerID("drive", "d!1")
+	list, err := searchFiles(t.Context(), provider, c, "synthetic", "words", scope, "")
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("d!1", "item") || len(list.Next) != 2092 {
+		t.Fatalf("first page: %+v %v", list, err)
+	}
+	if _, err := searchFiles(t.Context(), provider, c, "synthetic", "words", scope, list.Next); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ query, scope, page string }{
+		{"changed", scope, list.Next},
+		{"words", graphContainerID("drive", "d!2"), list.Next},
+		{"words", scope, "next"},
+		{"words", scope, list.Next + "x"},
+		{"words", graphContainerID("drive", "other"), ""},
+		{"words", "my-files", ""},
+	} {
+		if _, err := searchFiles(t.Context(), provider, c, "synthetic", tc.query, tc.scope, tc.page); err == nil {
+			t.Errorf("accepted invalid search %+v", tc)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("invalid search reached Graph: %d calls", calls.Load())
+	}
+	c.librariesValid = false
+	if _, err := provider.SearchScope(t.Context(), c, "synthetic", "words", scope, ""); err == nil || calls.Load() != 2 {
+		t.Fatal("invalid configuration reached Graph")
 	}
 }
