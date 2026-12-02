@@ -986,6 +986,21 @@ Held until the owner answers the open questions that touch them: shared accounts
 spaces that keep data off devices, the browser on the local network, the everyday profile and
 login, what the home connection's node may keep, and the hardenings.
 
+## Private compatibility prerequisite
+
+The inactive compatibility exchange uses the inherited stream's first bytes: the node sends
+`taskto-node` followed by three zero bytes and version byte 1; the gate checks that exact
+frame and replies with `taskto-gate` and the same version encoding. Both require a deadline,
+refuse any other frame or incomplete exchange, and close the stream on failure. The exchange
+checks protocol compatibility only: it proves neither process identity nor authorization.
+
+Runtime integration must retain the trusted supervisor's exclusive descriptor inheritance and
+closure contract, verify the child identities, isolation and gate credential boundary, and fail
+closed if the exchange fails. In particular, peer credentials on the socketpair created before
+child launch do not identify its later holders. The supervisor must first receive local node
+readiness, then start the gate; compatibility is a separate post-start check, not a condition
+of that readiness. No runtime invokes this prerequisite yet.
+
 ## Must hold before the gate ships
 
 Two Linux details are not designed here. They are requirements on the first build card that ships
