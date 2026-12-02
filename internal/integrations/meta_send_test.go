@@ -1,0 +1,115 @@
+package integrations
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/inbound"
+	"taskto.ai/taskto/internal/msgsend"
+)
+
+func TestMetaSendSynthetic(t *testing.T) {
+	calls := 0
+	status, response := http.StatusOK, `{"messages":[{"id":"wamid.synthetic"}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Method != http.MethodPost || r.URL.Path != "/"+MetaGraphVersion+"/12345/messages" || r.Header.Get("Authorization") != "Bearer synthetic" {
+			t.Errorf("wrong request: %s %s", r.Method, r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if body["to"] != "15551234567" || body["messaging_product"] != "whatsapp" || body["type"] != "text" || body["recipient_type"] != "individual" || body["text"].(map[string]any)["body"] != "hello" {
+			t.Errorf("wrong body: %#v", body)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(response))
+	}))
+	defer server.Close()
+	client := NewClient(meta{}, nil, egress.Policy{}, WithTestEndpoint(strings.TrimPrefix(server.URL, "http://")))
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	req := msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "+15551234567", Text: "hello"}
+	sent, err := sendMeta(context.Background(), client, creds, req)
+	if err != nil || sent.ProviderID != "wamid.synthetic" {
+		t.Fatalf("send: %+v %v", sent, err)
+	}
+	for _, tc := range []struct {
+		status   int
+		body     string
+		code     apierr.Code
+		definite bool
+	}{
+		{400, `{"error":{"code":190}}`, apierr.CodeIntegrationCredentialsRefused, true},
+		{400, `{"error":{"code":131047}}`, apierr.CodeIntegrationMessageRefused, true},
+		{500, `{"error":{"code":1}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{200, `{}`, apierr.CodeIntegrationOutcomeUnknown, false},
+	} {
+		status, response = tc.status, tc.body
+		_, err = sendMeta(context.Background(), client, creds, req)
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || failure.Code != tc.code || failure.Definite != tc.definite {
+			t.Errorf("response %d %s: %v", tc.status, tc.body, err)
+		}
+	}
+	before := calls
+	for _, address := range []string{"bsuid:abc", "+123/456", "+0123", "15551234567", "+1234567890123456"} {
+		req.To = address
+		_, err = sendMeta(context.Background(), client, creds, req)
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || !failure.Definite {
+			t.Errorf("address %q: %v", address, err)
+		}
+	}
+	req.Channel, req.To = inbound.ChannelInstagram, "ig:12345"
+	_, err = sendMeta(context.Background(), client, creds, req)
+	if err == nil || calls != before {
+		t.Fatalf("unsupported recipient reached provider: calls %d, err %v", calls-before, err)
+	}
+	server.Close()
+	req.Channel, req.To = inbound.ChannelWhatsApp, "+15551234567"
+	_, err = sendMeta(context.Background(), client, creds, req)
+	var failure *msgsend.Error
+	if !errors.As(err, &failure) || failure.Definite || failure.Code != apierr.CodeIntegrationOutcomeUnknown {
+		t.Fatalf("transport failure: %v", err)
+	}
+}
+
+func TestMetaSendRequiresWorkspaceAndSpace(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.synthetic"}]}`))
+	}))
+	defer server.Close()
+	policy := egress.MustParse("127.0.0.1")
+	e := newEnvWith(t, Options{PublicURL: hookOrigin, Egress: &policy, ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(server.URL, "http://"))}})
+	owner, workspace := e.setup()
+	space := e.privateSpace(owner, workspace)
+	in := e.create(owner, workspace, map[string]any{"provider": "meta", "name": "whatsapp", "settings": map[string]string{"whatsapp_phone_number_id": "12345", "graph_version": MetaGraphVersion}, "secrets": map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": strings.Repeat("a", 32)}})
+	req := msgsend.Request{WorkspaceID: workspace, IntegrationID: in.ID, SpaceID: space, Channel: inbound.ChannelWhatsApp, To: "+15551234567", Text: "hello"}
+	if _, err := e.svc.SendMessage(context.Background(), req); err == nil {
+		t.Fatal("unallowed space accepted")
+	}
+	if _, err := e.db.Exec(`INSERT INTO integration_spaces (integration_id, space_id) VALUES (?, ?)`, in.ID, space); err != nil {
+		t.Fatal(err)
+	}
+	req.WorkspaceID++
+	if _, err := e.svc.SendMessage(context.Background(), req); err == nil {
+		t.Fatal("wrong workspace accepted")
+	}
+	req.WorkspaceID = workspace
+	if _, err := e.svc.SendMessage(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("provider received %d calls", calls)
+	}
+}
