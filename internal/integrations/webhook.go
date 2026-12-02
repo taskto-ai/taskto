@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"log/slog"
 	"net"
@@ -259,5 +260,5 @@ func (s *Service) handleHookVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte(challenge)) // #nosec G705 -- challenge is restricted to ASCII digits above and served as text/plain.
+	_, _ = w.Write([]byte(html.EscapeString(challenge)))
 }
