@@ -24,7 +24,7 @@ func TestOpenCodeAccountMigrationPreservesSessionsAndSwitchQueue(t *testing.T) {
 		`INSERT INTO cli_shared_accounts (id, workspace_id, cli, label, base_url) VALUES (9, 1, 'claude', 'team', 'https://gateway.example.test')`,
 		`INSERT INTO cli_accounts (id, user_id, cli, slot, label, state, auth_method, limits) VALUES (7, 1, 'codex', 2, 'Work', 'reconnect', 'chatgpt', '[]')`,
 		`INSERT INTO cli_accounts (id, user_id, cli, shared_account_id, state) VALUES (8, 1, 'claude', 9, 'connected')`,
-		`INSERT INTO cli_sessions (conversation_id, account_id, session_id, used) VALUES (5, 7, 'old-session', 6), (5, 8, 'shared-session', 7)`,
+		`INSERT INTO cli_sessions (conversation_id, account_id, session_id, used, skills_hash) VALUES (5, 7, 'old-session', 6, 'skills-stamp'), (5, 8, 'shared-session', 7, '')`,
 		`INSERT INTO cli_switch_queue (user_id, position, account_id) VALUES (1, 1, 7)`,
 		`INSERT INTO cli_switch_queue (user_id, position, shared_account_id) VALUES (1, 2, 9)`,
 		`INSERT INTO cli_switch_queue (user_id, position, provider, model_id) VALUES (1, 3, 'test-provider', 'test-model')`,
@@ -43,8 +43,8 @@ func TestOpenCodeAccountMigrationPreservesSessionsAndSwitchQueue(t *testing.T) {
 	}
 	check(`SELECT cli || ':' || slot || ':' || label || ':' || state || ':' || auth_method || ':' || limits FROM cli_accounts WHERE id = 7`, "codex:2:Work:reconnect:chatgpt:[]")
 	check(`SELECT shared_account_id FROM cli_accounts WHERE id = 8`, "9")
-	check(`SELECT session_id || ':' || used FROM cli_sessions WHERE conversation_id = 5 AND account_id = 7`, "old-session:6")
-	check(`SELECT session_id || ':' || used FROM cli_sessions WHERE conversation_id = 5 AND account_id = 8`, "shared-session:7")
+	check(`SELECT session_id || ':' || used || ':' || skills_hash FROM cli_sessions WHERE conversation_id = 5 AND account_id = 7`, "old-session:6:skills-stamp")
+	check(`SELECT session_id || ':' || used || ':' || skills_hash FROM cli_sessions WHERE conversation_id = 5 AND account_id = 8`, "shared-session:7:")
 	check(`SELECT account_id FROM cli_switch_queue WHERE user_id = 1 AND position = 1`, "7")
 	check(`SELECT shared_account_id FROM cli_switch_queue WHERE user_id = 1 AND position = 2`, "9")
 	check(`SELECT provider || ':' || model_id FROM cli_switch_queue WHERE user_id = 1 AND position = 3`, "test-provider:test-model")

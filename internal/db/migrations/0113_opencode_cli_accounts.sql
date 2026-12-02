@@ -1,6 +1,6 @@
 -- Preserve the rows that would cascade when the personal account table is rebuilt.
 CREATE TEMP TABLE cli_sessions_kept AS
-    SELECT conversation_id, account_id, session_id, created_at, used FROM cli_sessions;
+    SELECT conversation_id, account_id, session_id, created_at, used, skills_hash FROM cli_sessions;
 
 CREATE TEMP TABLE cli_switch_accounts_kept AS
     SELECT user_id, position, account_id FROM cli_switch_queue WHERE account_id IS NOT NULL;
@@ -30,8 +30,8 @@ DROP TABLE cli_accounts;
 ALTER TABLE cli_accounts_new RENAME TO cli_accounts;
 CREATE UNIQUE INDEX cli_accounts_shared ON cli_accounts (user_id, shared_account_id);
 
-INSERT INTO cli_sessions (conversation_id, account_id, session_id, created_at, used)
-    SELECT conversation_id, account_id, session_id, created_at, used FROM cli_sessions_kept;
+INSERT INTO cli_sessions (conversation_id, account_id, session_id, created_at, used, skills_hash)
+    SELECT conversation_id, account_id, session_id, created_at, used, skills_hash FROM cli_sessions_kept;
 
 INSERT INTO cli_switch_queue (user_id, position, account_id)
     SELECT user_id, position, account_id FROM cli_switch_accounts_kept;
