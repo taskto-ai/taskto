@@ -73,7 +73,8 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		slices.Equal(req.Args, []string{"auth", "list", "--standalone", "--format", "json"})
 	openCodeImport := req.CLI == openCode && req.Op == "exec" && !req.Slot.Shared() &&
 		slices.Equal(req.Args, []string{"auth", "import", "--standalone"})
-	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus && !openCodeImport) || !req.Slot.Valid() {
+	openCodeReset := req.CLI == openCode && req.Op == "reset" && !req.Slot.Shared()
+	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus && !openCodeImport && !openCodeReset) || !req.Slot.Valid() {
 		return errors.New("invalid request")
 	}
 	switch req.Op {
@@ -85,12 +86,17 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		info, err := os.Stat(filepath.Join(dirs.ConfigOf(req.CLI, req.Slot), credentials(req.CLI)))
 		return json.NewEncoder(stdout).Encode(map[string]bool{"exists": err == nil && info.Mode().IsRegular() && info.Size() > 0})
 	case "reset":
-		if err := os.RemoveAll(layout.Home(req.Home).ConfigOf(req.CLI, req.Slot)); err != nil {
+		dir := layout.Home(req.Home).ConfigOf(req.CLI, req.Slot)
+		_, statErr := os.Lstat(dir)
+		if err := os.RemoveAll(dir); err != nil {
 			return err
 		}
-		_, err := layout.Ensure(req.Home)
+		var err error
+		if req.CLI != openCode {
+			_, err = layout.Ensure(req.Home)
+		}
 		if err == nil {
-			_, err = io.WriteString(stdout, "{}\n")
+			err = json.NewEncoder(stdout).Encode(map[string]bool{"removed": statErr == nil})
 		}
 		return err
 	case "exec":

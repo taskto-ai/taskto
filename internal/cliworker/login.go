@@ -561,26 +561,40 @@ func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot S
 	if !slot.Valid() {
 		return errors.New("invalid account")
 	}
+	_, err := w.removeSlot(ctx, a, cli, slot, true)
+	return err
+}
+
+func (w *Worker) OpenCodeInstalled() (bool, error) { return w.cfg.Bins[openCode] != "", nil }
+
+func (w *Worker) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot Slot) (bool, error) {
+	if !slot.Valid() || slot.Shared() {
+		return false, badRequest{errors.New("invalid account")}
+	}
+	return w.removeSlot(ctx, a, openCode, slot, false)
+}
+
+func (w *Worker) removeSlot(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, signOut bool) (bool, error) {
 	acct, err := w.resolve(a, false)
 	if errors.Is(err, ErrUnknownAccount) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	sc := scope{id: acct.id, cli: cli, slot: slot}
 	end, err := w.beginGate(ctx, sc)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer end()
 	if w.retired(acct.id) {
-		return ErrForgotten
+		return false, ErrForgotten
 	}
 	if err := w.quiesce(ctx, sc); err != nil {
-		return err
+		return false, err
 	}
-	if bin := w.cfg.Bins[cli]; bin != "" && !slot.Shared() {
+	if bin := w.cfg.Bins[cli]; signOut && bin != "" && !slot.Shared() {
 		if _, _, err := w.runHelper(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: logoutCommand(cli)}); err != nil {
 			var ee *exec.ExitError
 			if !errors.As(err, &ee) {
@@ -589,10 +603,19 @@ func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot S
 		}
 	}
 	if err := w.waitGroups(ctx, sc); err != nil {
-		return err
+		return false, err
 	}
-	_, _, err = w.runHelper(ctx, acct, helperRequest{Op: "reset", CLI: cli, Slot: slot})
-	return err
+	out, _, err := w.runHelper(ctx, acct, helperRequest{Op: "reset", CLI: cli, Slot: slot})
+	if err != nil {
+		return false, err
+	}
+	var done struct {
+		Removed bool `json:"removed"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(out), &done); err != nil {
+		return false, errors.New("invalid removal output")
+	}
+	return done.Removed, nil
 }
 
 func (w *Worker) codexLimits(acct account, slot Slot, thread string) []Limit {

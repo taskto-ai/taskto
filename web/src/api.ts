@@ -1097,7 +1097,7 @@ export type CliLimit = {
 
 export type CliAccount = {
   id: string
-  cli: CliName
+  cli: CliName | 'opencode'
   slot: number
   label: string
   name: string

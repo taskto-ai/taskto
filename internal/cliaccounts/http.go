@@ -25,9 +25,10 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{account}/login", me(s.withAccount(s.handleLogin)))
 	mux.Handle("POST "+base+"/{account}/login/code", me(s.withAccount(s.handleCode)))
 	mux.Handle("DELETE "+base+"/{account}/login", me(s.withAccount(s.handleCancel)))
-	mux.Handle("POST "+base+"/{account}/check", me(s.withAccount(s.handleCheck)))
+	mux.Handle("POST "+base+"/{account}/check", me(s.withAnyAccount(s.handleCheck, s.handleOpenCodeCheck)))
+	mux.Handle("POST "+base+"/{account}/key", me(s.withOpenCode(s.handleOpenCodeKey)))
 	mux.Handle("PATCH "+base+"/{account}", me(s.withAccount(s.handleUpdate)))
-	mux.Handle("DELETE "+base+"/{account}", me(s.withAccount(s.handleDisconnect)))
+	mux.Handle("DELETE "+base+"/{account}", me(s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect)))
 }
 
 func caller(r *http.Request) int64 {
@@ -96,6 +97,10 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.mode != Off {
 		refs, err := s.listed(r.Context(), caller(r))
+		if outage(err) {
+			workerError(w, r, ref{cli: cliworker.OpenCode}, err)
+			return
+		}
 		if err != nil {
 			serverError(w, r, err)
 			return
@@ -145,7 +150,7 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 			}
 		}
 	}
-	return out, nil
+	return s.withOpenCodeRefs(ctx, user, out)
 }
 
 func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user int64, a ref) {
@@ -314,6 +319,8 @@ func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 		writeError(w, http.StatusConflict, apierr.CodeCLIAccountRemoving, err.Error())
 	case errors.Is(err, cliworker.ErrBusy):
 		writeError(w, http.StatusConflict, apierr.CodeCLIAccountBusy, err.Error())
+	case errors.Is(err, cliworker.ErrOpenCodeImportUnconfirmed):
+		writeError(w, http.StatusBadGateway, apierr.CodeCLIOpenCodeUnconfirmed, "OpenCode's acknowledgement of the key could not be confirmed")
 	default:
 		serverError(w, r, err)
 	}

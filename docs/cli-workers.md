@@ -785,6 +785,46 @@ model has: every switch of that call is refused until the person sends the messa
 remembers a round's revision before the round's turn, so a restart between the two is never taken
 for such a call.
 
+## OpenCode accounts
+
+OpenCode is connected by importing an API key, not by a sign-in. One account is one slot: its
+own directory under the user's home (`config/opencode`, `config/opencode-2` and so on), set as
+OpenCode's XDG roots, so the credential and everything else it keeps stay in that slot
+([account-switching.md](account-switching.md)). The routes are `POST …/{account}/key`,
+`POST …/{account}/check` and `DELETE …/{account}` ([api.md](api.md#opencode-accounts)), for the
+signed-in user only.
+
+- **The key** goes through the helper to `opencode auth import --standalone`, once, on stdin.
+  It is never in an argument, environment, event, log, audit row, response or error.
+- **No replay.** When the worker can't say whether the import happened (the CLI failed, or the
+  answer was lost on the socket, which the server's remote client detects and sends once), the
+  worker or its client answers `import_unconfirmed` and the server
+  `502`s with `cli_opencode_import_unconfirmed`. Nothing resends it. The person can check the
+  account, which asks OpenCode for the slot's credentials (`opencode auth list`; it can't say
+  which key it holds), or disconnect it and import again. A check that finds a credential makes
+  the account connected even when the import was `502`.
+- **Status and an invalid import** never make an account in the worker or a row in the
+  server's database.
+- **Disconnect** is `Worker.RemoveOpenCodeSlot` (`DELETE /opencode/{user}?slot=` on the
+  worker's socket): the removal's gate of one slot (new work is refused with `ErrRemoving`),
+  what runs on it stopped and waited for, then the helper's `reset` of the slot's directory, which says whether it existed
+  (`DELETE /opencode/{user}?slot=` answers `{"removed": true|false}`, what the server records), which recreates nothing of
+  another CLI's directories (so a broken one of theirs can't leave a half-done disconnect).
+  The generic `POST /logout` still refuses OpenCode. The server holds the account's lock from
+  the worker call to its own change, so an import's row can't land after a disconnect that ran
+  in between.
+- **A known limit of a rare double fault.** The worker removes the slot first, then the server
+  deletes the row and records `cli_account_disconnected` in one transaction. If the audit write
+  fails, the server restarts, or the worker's reply is lost after the removal, the person's retry
+  finishes the removal and answers `204`, but when the slot had no row it may record no event:
+  the retry finds nothing left to remove. The server keeps the evidence only in memory and writes
+  no durable pending record, so a failure of that kind can lose the event, never the removal.
+- **Not a runnable engine.** `Worker.Available(opencode)` stays false and `Start` refuses
+  OpenCode, with an account or without one; its accounts are left out of the switching queue
+  and its hops. Turns stay off until managed approvals are verified independently
+  (see [above](#opencode-acp-groundwork)). The worker looks for the `opencode` binary like the
+  others' (`GET /opencode/installed`), and the routes answer `503` without it.
+
 ## Usage limits
 
 Shown per account in Settings and in the conversation header, "as of" the time they were read:

@@ -11,6 +11,7 @@ import {
   cliAccountTitle,
   codeText,
   errorText,
+  isCliName,
   MAX_CLI_ACCOUNTS,
 } from '../api'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
@@ -24,6 +25,7 @@ import type { IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { OpenCodeCard, OpenCodeKeyForm } from './OpenCodeAccount'
 import { Alert, CopyField, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 import { SharedCliAccountsPanel } from './SharedCliAccounts'
 import { SwitchingPanel } from './SwitchingPanel'
@@ -62,7 +64,11 @@ export function CliAccountsTab({ workspace, admin = false }: { workspace?: numbe
         {list.data?.enabled &&
           list.data.accounts.map((a, i, all) => (
             <div key={a.id} className="settings-cli-account">
-              <AccountCard account={a} onChanged={list.reload} />
+              {a.cli === 'opencode' ? (
+                <OpenCodeCard account={a} onChanged={list.reload} />
+              ) : (
+                <AccountCard account={a} onChanged={list.reload} />
+              )}
               {all[i + 1]?.cli !== a.cli && (
                 <AddAccount accounts={all.filter((b) => b.cli === a.cli)} onChanged={list.reload} />
               )}
@@ -87,14 +93,25 @@ function AddAccount({ accounts, onChanged }: { accounts: CliAccount[]; onChanged
   if (next > MAX_CLI_ACCOUNTS) return null
   return (
     <div className="settings-cli-add">
-      <CliLoginFlow
-        account={`${first.cli}-${next}`}
-        name={first.name}
-        label={t('settings.cliAccounts.addAnother')}
-        icon="plus"
-        onConnected={onChanged}
-      />
-      <p className="settings-muted">{t('settings.cliAccounts.ownLogin')}</p>
+      {first.cli === 'opencode' ? (
+        <OpenCodeKeyForm
+          account={`${first.cli}-${next}`}
+          name={cliAccountTitle({ ...first, slot: next, label: '' })}
+          recover
+          onDone={onChanged}
+        />
+      ) : (
+        <CliLoginFlow
+          account={`${first.cli}-${next}`}
+          name={first.name}
+          label={t('settings.cliAccounts.addAnother')}
+          icon="plus"
+          onConnected={onChanged}
+        />
+      )}
+      <p className="settings-muted">
+        {t(first.cli === 'opencode' ? 'settings.cliAccounts.opencode.ownKey' : 'settings.cliAccounts.ownLogin')}
+      </p>
     </div>
   )
 }
@@ -174,9 +191,11 @@ function AccountCard({ account: a, onChanged }: { account: CliAccount; onChanged
           />
           <p className="settings-muted">
             {t('settings.cliAccounts.ownSubscription')}{' '}
-            <a href={CLI_TERMS[a.cli]} target="_blank" rel="noopener noreferrer">
-              {t('settings.actions.termsOf', { name: a.name })}
-            </a>
+            {isCliName(a.cli) && (
+              <a href={CLI_TERMS[a.cli]} target="_blank" rel="noopener noreferrer">
+                {t('settings.actions.termsOf', { name: a.name })}
+              </a>
+            )}
           </p>
         </>
       )}

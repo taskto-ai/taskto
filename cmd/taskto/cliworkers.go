@@ -54,7 +54,7 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 		}, nil
 	}
 	bins := map[cliworker.CLI]string{}
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range cliworker.Binaries {
 		path, err := exec.LookPath(string(cli))
 		if err != nil {
 			continue
@@ -75,7 +75,7 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 		return nil, nil, fmt.Errorf("cli workers: %w", err)
 	}
 	found := make([]string, 0, len(bins))
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range cliworker.Binaries {
 		if bins[cli] != "" {
 			found = append(found, string(cli))
 		}

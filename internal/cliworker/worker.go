@@ -107,7 +107,7 @@ func New(cfg Config) (*Worker, error) {
 		return nil, errors.New("cliworker: the layout's root must be an absolute path")
 	}
 	for cli, bin := range cfg.Bins {
-		if !cli.Valid() || !filepath.IsAbs(bin) {
+		if (!cli.Valid() && cli != openCode) || !filepath.IsAbs(bin) {
 			return nil, fmt.Errorf("cliworker: %s's executable must be an absolute path", cli)
 		}
 	}
