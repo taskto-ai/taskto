@@ -72,7 +72,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap") {
+	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -100,7 +100,7 @@ func main() {
 
 func subcommand(name string, args []string) int {
 	ctx := context.Background()
-	if name != "internal-gate-bootstrap" {
+	if name != "internal-gate-bootstrap" && name != "internal-node-installer" {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -119,6 +119,8 @@ func subcommand(name string, args []string) int {
 		err = runAgentCompact(ctx, args, os.Getenv, os.Stderr)
 	case "internal-gate-bootstrap":
 		err = runGateBootstrap(args)
+	case "internal-node-installer":
+		err = runNodeInstaller(args)
 	}
 	switch {
 	case errors.Is(err, flag.ErrHelp):

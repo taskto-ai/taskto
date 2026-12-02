@@ -265,6 +265,11 @@ linters:
         linters: [gosec]
         text: 'G304|G703'
         source: 'f, err := os\.OpenFile\(path, os\.O_RDWR\|os\.O_CREATE\|noFollow, 0o600\)'
+      # The agent entry point is a local path chosen by the operator.
+      - path: '^cmd/taskto/agent\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: '^\s*info, err := os\.Stat\(path\)$'
       # The worker's own state files and directories, under the volume it owns and locks.
       - path: '^internal/cliworker/accounts\.go$'
         linters: [gosec]

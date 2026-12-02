@@ -1104,12 +1104,9 @@ descriptor 3 before setup. Installation must create the metadata from trusted lo
 identity choices. Verification of the complete isolation boundary remains necessary
 before activation.
 
-The Linux metadata provisioning component is internal and is not an install command.
-Its eventual caller must select both accounts and the node home from trusted local
-account records, create the root-owned destination directories, and verify the rest of
-the installation before enabling a service. It creates the metadata once and refuses
-to replace an existing different or invalid file. This component does not create
-accounts, install a service, pair a computer, or activate a release.
+The Linux metadata provisioner creates the metadata once and refuses to replace an
+existing different or invalid file. It uses the selected local account identities
+and the recorded node home.
 
 The inactive Linux installer account resolver is an internal helper for a trusted root
 installer that has explicitly chosen a local login name. It reads only `/etc/passwd`
@@ -1117,5 +1114,14 @@ through root-owned, non-writable paths without symlinks, selects the fixed
 `taskto-node` gate account, and passes their identities and the login's recorded home
 to the existing metadata provisioner. It does not consult environment variables or
 NSS, create accounts, install services, or enable pairing. The installer must ensure
-that these local account records are managed by trusted administrators; a future
-entry point and end-to-end isolation verification are still required.
+that trusted administrators manage these local account records. Public installation
+and end-to-end isolation verification are still required.
+
+The internal Linux entry `taskto internal-node-installer <local-login>` connects that
+resolver to the fixed metadata destination. It requires exactly one login, root, and
+pre-existing local accounts. On a fresh host, the operating-system installer setup
+step must create `/etc/taskto` and `/etc/taskto/node` before invoking the command.
+Both directories must be root-owned and unwritable by group or others. If either
+directory is absent, the command exits before writing metadata and can be retried
+after setup. Account creation, service installation, and enabling pairing belong to
+later installation steps.
