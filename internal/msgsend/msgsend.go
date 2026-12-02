@@ -21,6 +21,7 @@ type Sent struct{ ProviderID string }
 type Error struct {
 	Code      apierr.Code
 	Params    apierr.Params
+	Definite  bool
 	Transient bool
 	Wait      time.Duration
 }

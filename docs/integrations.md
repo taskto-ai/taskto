@@ -532,6 +532,18 @@ The reply payload constructor runs in the same transaction as the outbox insert.
 It records the space, approved contract, bound integration, and exact effect. The
 reply check refuses a missing or changed binding before deriving a destination.
 
+The provider-independent reply executor remains inactive. Before enabling it, the outbox
+must enqueue the pinned grant, route the effect to the executor, and define an
+idempotent, authorized `sent_at` write after a recorded success. The executor reserves
+each effect in the same transaction as grant validation, before invoking a sender.
+A replay checks the current grant and receipt and returns the recorded outcome
+without re-evaluating the send condition. Before activation, the worker must
+surface abandoned reservations as uncertain. The person who requested the reply
+can check the channel for delivery before starting a separate Send reply action.
+An uncertain attempt can lose a reply, and a separate action can send a duplicate.
+A sender may mark a failure definite only when it knows no message was sent.
+WhatsApp and Instagram delivery also require their channel adapters.
+
 ## OAuth connections
 
 ### Google Drive
