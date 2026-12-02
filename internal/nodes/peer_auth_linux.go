@@ -68,6 +68,9 @@ func authenticateNodeMessage(fd int, pid int32, uid, gid uint32, deadline time.T
 		if err != nil || cred.Pid != pid || cred.Uid != uid || cred.Gid != gid {
 			return errors.New("node identity mismatch")
 		}
+		if !time.Now().Before(deadline) {
+			return errors.New("node authentication timed out")
+		}
 		return nil
 	}
 }

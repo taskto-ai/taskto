@@ -52,8 +52,8 @@ func TestNodePeerAuthentication(t *testing.T) {
 				t.Errorf("invalid fixture PID %d", nodePID)
 				return
 			}
-			nodeUID, nodeGID := os.Getuid(), os.Getgid()
-			if nodeUID <= 0 || nodeUID >= math.MaxInt32 || nodeGID <= 0 || nodeGID >= math.MaxInt32 {
+			nodeUID, nodeGID := int64(os.Getuid()), int64(os.Getgid())
+			if nodeUID <= 0 || nodeUID >= math.MaxUint32 || nodeGID <= 0 || nodeGID >= math.MaxUint32 {
 				t.Errorf("invalid fixture user or group ID")
 				return
 			}
@@ -62,9 +62,9 @@ func TestNodePeerAuthentication(t *testing.T) {
 			case "pid":
 				pid++
 			case "uid":
-				uid++
+				uid = 1 + uid%2
 			case "gid":
-				gid++
+				gid = 1 + gid%2
 			}
 			err = authenticateNodeMessage(fds[0], pid, uid, gid, time.Now().Add(time.Second))
 			if (mismatch == "match" && err != nil) || (mismatch != "match" && (err == nil || err.Error() != "node identity mismatch")) {
