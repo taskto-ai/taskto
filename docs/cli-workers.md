@@ -120,6 +120,14 @@ workspace-shared account types limited to Claude Code, Codex, and Grok Build.
 OpenCode remains unavailable through the public worker until managed permissions
 and account integration are ready.
 
+With OpenCode 2.4.1, an isolated `debug config --standalone` run loaded both
+a global `permissions` rule asking for every action and a project rule allowing
+every action. Listing the configuration sources does not establish which rule
+wins during a tool call. Before enabling the worker, test actual read, edit,
+shell and MCP calls against a local synthetic model, including project and agent
+overrides, and show that each reaches the owner's approval flow. A failed or
+unverified override must keep activation gated.
+
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
 format and supported session methods.
 
