@@ -110,7 +110,7 @@ can leave the outcome unknown. Resuming on a later turn must never replay that
 prompt automatically.
 
 The worker runs the ACP exchange on the same tracked child process groups as
-other engines and closes stdin at the end of the exchange. A second OpenCode
+other engines and closes stdin on cancellation or when the exchange ends. A second OpenCode
 turn for the same owner and conversation waits until the first child is reaped.
 The worker routes permission requests through the conversation's existing
 approval flow and uses separate XDG roots for each OpenCode account slot.

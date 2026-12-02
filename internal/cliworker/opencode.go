@@ -9,7 +9,9 @@ import (
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
-func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.Writer, header []byte, emit func(Event)) Event {
+func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event)) Event {
+	stopClosing := context.AfterFunc(ctx, func() { _ = stdin.Close() })
+	defer stopClosing()
 	if _, err := stdin.Write(header); err != nil {
 		return Event{Status: StatusFailed, Text: "OpenCode's worker initialization failed"}
 	}
@@ -38,7 +40,8 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 			if spec.Permissions == AllowAll {
 				return true
 			}
-			allowed, _ := w.askContext(ctx, t, tool.Title, describeInput(tool.RawInput))
+			name, input := update.permissionDetails(tool)
+			allowed, _ := w.askContext(ctx, t, name, input)
 			return allowed
 		},
 	})
@@ -89,6 +92,18 @@ func (a *openCodeUpdates) handle(up opencodeacp.Update) {
 	}
 }
 
+func (a *openCodeUpdates) permissionDetails(call opencodeacp.ToolCall) (name, input string) {
+	cached := a.tools[call.ID]
+	name, input = cached.Name, cached.Input
+	if call.Title != "" {
+		name = call.Title
+	}
+	if call.RawInput != nil {
+		input = describeInput(call.RawInput)
+	}
+	return name, input
+}
+
 func (a *openCodeUpdates) tool(up opencodeacp.ToolCall) {
 	if up.ID == "" || len(up.ID) > 256 {
 		return
@@ -105,7 +120,11 @@ func (a *openCodeUpdates) tool(up opencodeacp.ToolCall) {
 		tool.Input = cut(describeInput(up.RawInput), maxToolText)
 	}
 	switch up.Status {
-	case "", "pending", "in_progress":
+	case "":
+		if tool.Status == "" {
+			tool.Status = "in_progress"
+		}
+	case "pending", "in_progress":
 		tool.Status = "in_progress"
 	case "completed", "failed":
 		tool.Status = up.Status

@@ -3,14 +3,19 @@
 package cliworker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
 func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
@@ -42,7 +47,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask := waitOpenCodeEvent(t, ctx, first, EventPermission)
-	if ask.Permission == nil || ask.Permission.Tool != "Run a tool" {
+	if ask.Permission == nil || ask.Permission.Tool != "Run a tool" || ask.Permission.Input != "pwd" {
 		t.Fatalf("permission = %+v", ask)
 	}
 	spec.ID, spec.Prompt, spec.Resume, spec.Session = "second", "second", true, "ses_fixture"
@@ -135,7 +140,8 @@ case "$req" in
   *'"text":"third"'*) printf '%s\n' third >> fixture.log; printf '%s\n' invalid; exec sleep 30 ;;
   *) exit 4 ;;
 esac
-printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_fixture","toolCall":{"toolCallId":"tool1","title":"Run a tool","rawInput":{"command":"pwd"}},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"tool_call","toolCallId":"tool1","title":"Run a tool","rawInput":{"command":"pwd"}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_fixture","toolCall":{"toolCallId":"tool1"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
 IFS= read -r decision
 case "$decision" in *'"optionId":"once"'*) ;; *) exit 5 ;; esac
 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
@@ -143,3 +149,49 @@ printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage"
 if IFS= read -r req; then exit 6; fi
 printf '%s\n' closed >> fixture.log
 `
+
+func TestOpenCodePartialToolUpdates(t *testing.T) {
+	var event Event
+	update := openCodeUpdates{emit: func(e Event) { event = e }, tools: make(map[string]Tool)}
+	update.tool(opencodeacp.ToolCall{ID: "call", Title: "Read a file", Status: "completed", RawInput: json.RawMessage(`{"path":"sample"}`)})
+	update.tool(opencodeacp.ToolCall{ID: "call", RawOutput: json.RawMessage(`"done"`)})
+	if event.Tool == nil || event.Tool.Status != "completed" || event.Tool.Output != "done" || event.Tool.Name != "Read a file" {
+		t.Fatalf("output-only update = %+v", event.Tool)
+	}
+	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "call", Title: "Read different file", RawInput: json.RawMessage(`{"path":"other"}`)})
+	if name != "Read different file" || input != `{"path":"other"}` {
+		t.Fatalf("explicit permission details = %q, %q", name, input)
+	}
+}
+
+func TestOpenCodeCancelUnblocksWrite(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan Event, 1)
+	go func() {
+		w := &Worker{}
+		done <- w.exchangeOpenCode(ctx, nil, TurnSpec{}, nil, write, bytes.Repeat([]byte{'x'}, 4<<20), nil)
+	}()
+	var first [1]byte
+	if err := read.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(read, first[:]); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case event := <-done:
+		if event.Status != StatusFailed {
+			t.Fatalf("cancelled write = %+v", event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancellation left the write blocked")
+	}
+}
