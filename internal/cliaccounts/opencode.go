@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -147,6 +148,9 @@ func (s *Service) handleOpenCodeKey(w http.ResponseWriter, r *http.Request, user
 	ctx := context.WithoutCancel(r.Context())
 	unlock := s.lockAccount(watchKey{user, a})
 	defer unlock()
+	s.mu.Lock()
+	s.started[watchKey{user, a}] = time.Now()
+	s.mu.Unlock()
 	if err := s.worker.importOpenCodeKey(ctx, user, a.slot, key); err != nil {
 		workerError(w, r, a, err)
 		return
@@ -271,6 +275,13 @@ func (s *Service) withOpenCodeRefs(ctx context.Context, user int64, refs []ref) 
 	for _, r := range rows {
 		shown[r.ref] = true
 	}
+	s.mu.Lock()
+	for k, at := range s.started {
+		if k.user == user && k.cli == cliworker.OpenCode && time.Since(at) < recentLogin {
+			shown[k.ref] = true
+		}
+	}
+	s.mu.Unlock()
 	for n := 1; n <= maxSlot; n++ {
 		if a := refOf(cliworker.OpenCode, n); shown[a] {
 			refs = append(refs, a)

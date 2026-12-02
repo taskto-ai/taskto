@@ -67,7 +67,13 @@ export function OpenCodeCard({ account: a, onChanged }: { account: CliAccount; o
       {!a.available && <Notice tone="neutral">{t('settings.cliAccounts.notInstalled')}</Notice>}
       <Alert error={action.error} />
       {a.available && (
-        <OpenCodeKeyForm account={a.id} name={title} connected={a.state === 'connected'} onDone={onChanged} />
+        <OpenCodeKeyForm
+          key={a.state}
+          account={a.id}
+          name={title}
+          connected={a.state === 'connected'}
+          onDone={onChanged}
+        />
       )}
       <p className="settings-muted">{t('settings.cliAccounts.opencode.turnsOff')}</p>
       {confirmDialog}

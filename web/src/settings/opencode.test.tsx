@@ -95,6 +95,7 @@ test('an import that could not be confirmed is explained, is not sent again, and
 
   fireEvent.click(screen.getByRole('button', { name: 'Check OpenCode' }))
   expect(await screen.findByText('Connected')).toBeTruthy()
+  expect(screen.queryByText(/could not confirm that OpenCode accepted the key/)).toBeNull()
   expect(posts(calls, '/api/me/cli-accounts/opencode/key')).toHaveLength(1)
 
   fireEvent.click(screen.getByRole('button', { name: 'Disconnect OpenCode' }))

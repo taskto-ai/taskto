@@ -646,3 +646,34 @@ func TestOpenCodeDisconnectThatCannotFinishRemovesAndRecordsNothing(t *testing.T
 		t.Fatal("a disconnect that failed changed something")
 	}
 }
+
+func TestAnUnconfirmedImportIntoAnotherSlotStaysListedToBeCheckedOrDisconnected(t *testing.T) {
+	e, fx := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.importKey("opencode", keyGood), http.StatusOK)
+	expect(t, owner.importKey("opencode-2", keyLost), http.StatusBadGateway)
+	if a := owner.accountByID("opencode-2"); a.State != Disconnected || !a.Available {
+		t.Fatalf("the unconfirmed slot is not listed: %+v", a)
+	}
+	rec := owner.do(http.MethodPost, base+"/opencode-2/check", nil)
+	expect(t, rec, http.StatusOK)
+	if got := decode[Account](t, rec); got.State != Connected {
+		t.Fatalf("checked = %+v", got)
+	}
+	expect(t, owner.importKey("opencode-3", keyReject), http.StatusBadGateway)
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-3", nil), http.StatusNoContent)
+	for _, a := range owner.list().Accounts {
+		if a.ID == "opencode-3" {
+			t.Fatalf("a disconnected slot is still listed: %+v", a)
+		}
+	}
+	other := e.invite(owner, 1, "other@example.com")
+	for _, a := range other.list().Accounts {
+		if a.ID == "opencode-2" || a.ID == "opencode-3" {
+			t.Fatalf("another user sees the owner's pending slot: %+v", a)
+		}
+	}
+	if fx.calls() != 3 {
+		t.Fatalf("calls = %d", fx.calls())
+	}
+}

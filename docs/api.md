@@ -6434,8 +6434,8 @@ OpenCode is connected by importing an API key, never by a login: `opencode`, `op
 `opencode-9` name its accounts, each in a config directory of its own
 ([cli-workers.md](cli-workers.md#opencode-accounts)). The list has an `opencode` entry (`name`
 "OpenCode", `login` always `null`, `auth_method` `api_key` once connected) only when the worker
-has the OpenCode binary, then every other OpenCode account that is connected or needs a new
-import. Without the binary, these routes answer `503` with `cli_not_installed`. `login`,
+has the OpenCode binary, then every other OpenCode account that is connected, needs a new
+import, or had an import in the last 20 minutes (so one that couldn't be confirmed can be checked or disconnected). Without the binary, these routes answer `503` with `cli_not_installed`. `login`,
 `login/code`, `PATCH` and the other CLIs' handles refuse an OpenCode handle with `404`, and the
 three routes below refuse any other CLI's handle. Connecting an account doesn't let a
 conversation run on OpenCode: its turns stay off, and its accounts are never offered by
