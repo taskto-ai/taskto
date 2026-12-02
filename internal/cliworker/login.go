@@ -471,6 +471,49 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 	}
 }
 
+func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (AuthStatus, error) {
+	if !slot.Valid() || slot.Shared() {
+		return AuthStatus{}, errors.New("invalid account")
+	}
+	bin := w.cfg.Bins[openCode]
+	if bin == "" {
+		return AuthStatus{}, ErrUnavailable
+	}
+	out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: openCode, Slot: slot, Bin: bin, Args: []string{"auth", "list", "--standalone", "--format", "json"}})
+	if err != nil {
+		return AuthStatus{}, errors.New("OpenCode status probe failed")
+	}
+	var integrations []struct {
+		ID          string `json:"id"`
+		Connections []struct {
+			Type   string `json:"type"`
+			ID     string `json:"id"`
+			Method string `json:"method"`
+		} `json:"connections"`
+	}
+	if len(out) >= 64<<10 {
+		return AuthStatus{}, errors.New("invalid OpenCode status output")
+	}
+	if err := json.Unmarshal(out, &integrations); err != nil || integrations == nil {
+		return AuthStatus{}, errors.New("invalid OpenCode status output")
+	}
+	connected := false
+	for _, integration := range integrations {
+		if integration.ID == "" || integration.Connections == nil {
+			return AuthStatus{}, errors.New("invalid OpenCode status output")
+		}
+		for _, connection := range integration.Connections {
+			if connection.Type == "" || connection.ID == "" || connection.Method == "" {
+				return AuthStatus{}, errors.New("invalid OpenCode status output")
+			}
+			if connection.Type == "credential" {
+				connected = true
+			}
+		}
+	}
+	return AuthStatus{LoggedIn: connected}, nil
+}
+
 func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
 	if !slot.Valid() {
 		return errors.New("invalid account")

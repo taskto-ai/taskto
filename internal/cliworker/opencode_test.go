@@ -96,6 +96,48 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 	}
 }
 
+func TestOpenCodeStatusSlots(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	fixture := `#!/bin/sh
+if [ "$*" != "auth list --standalone --format json" ]; then exit 1; fi
+case "$XDG_DATA_HOME" in
+  */opencode-2/data) printf '%s' '[{"id":"openai","name":"OpenAI","connections":[{"type":"credential","id":"synthetic","label":"Synthetic","method":"key"}]}]' ;;
+  */opencode-3/data) printf '%s' 'synthetic-secret invalid output' ;;
+  */opencode/data) printf '%s' '[]' ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(bin, []byte(fixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	a := AccountForTest(1)
+	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity}}); err != nil {
+		t.Fatal(err)
+	}
+	acct, err := w.resolve(a, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		slot               Slot
+		connected, invalid bool
+	}{{"", false, false}, {"2", true, false}, {"3", false, true}} {
+		st, err := w.openCodeStatus(t.Context(), acct, tc.slot)
+		if (err != nil) != tc.invalid || st.LoggedIn != tc.connected || st.Method != "" || (err != nil && strings.Contains(err.Error(), "synthetic-secret")) {
+			t.Errorf("slot %q: status %+v, error %v", tc.slot, st, err)
+		}
+	}
+	if w.Available(openCode) {
+		t.Fatal("status probe exposed the engine")
+	}
+}
+
 func waitOpenCodeEvent(t *testing.T, ctx context.Context, turn *Turn, typ EventType) Event {
 	t.Helper()
 	after := 0

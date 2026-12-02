@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,7 +69,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	}
 	openCodeTurn := req.CLI == openCode && req.Op == "exec" && len(req.Args) == 1 &&
 		req.Args[0] == "acp" && !req.Slot.Shared() && req.Conversation > 0
-	if (!req.CLI.Valid() && !openCodeTurn) || !req.Slot.Valid() {
+	openCodeStatus := req.CLI == openCode && req.Op == "exec" && !req.Slot.Shared() &&
+		slices.Equal(req.Args, []string{"auth", "list", "--standalone", "--format", "json"})
+	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus) || !req.Slot.Valid() {
 		return errors.New("invalid request")
 	}
 	switch req.Op {
