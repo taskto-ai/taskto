@@ -535,9 +535,9 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 			return errTooManyApps
 		}
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO apps (space_id, name, icon, definition, origin, draft_differs,
+			INSERT INTO apps (id, space_id, name, icon, definition, origin, draft_differs,
 				created_by, created_by_agent, created_via, updated_by, updated_by_agent, updated_via)
-			VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			VALUES (max(coalesce((SELECT max(id) FROM apps), 0), (SELECT high FROM app_ids WHERE id = 1)) + 1, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) RETURNING id`,
 			sp.ID, name, icon, string(raw), origin, a.UserID, a.Agent, via(a), a.UserID, a.Agent, via(a)).Scan(&id); err != nil {
 			return err
 		}

@@ -583,25 +583,58 @@ func TestAFormThatLeavesOutARequiredFieldIsNotPublished(t *testing.T) {
 	}
 }
 
-func TestAFormLinkDoesNotReachAnAppThatTookTheNumberOfADeletedOne(t *testing.T) {
-	s := newPublishStack(t, publicOrigin)
-	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), true)
-	p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
-	s.exec(`DELETE FROM apps WHERE id = ?`, app.id)
-	replacement := s.createApp(s.bob.cookie, s.one, s.team, "Replacement", formDefinition("form", goodContext()), true)
-	if replacement.id != app.id {
-		t.Fatalf("the replacement app is %d, not %d: the sequence this test drives didn't happen", replacement.id, app.id)
+func TestAFormLinkDoesNotReachAnAppThatCameAfterItsAppWasRemoved(t *testing.T) {
+	for name, remove := range map[string]func(s *stack, app formApp){
+		"the app is deleted": func(s *stack, app formApp) { s.exec(`DELETE FROM apps WHERE id = ?`, app.id) },
+		"the app is moved to a space that is then deleted": func(s *stack, app formApp) {
+			s.exec(`UPDATE apps SET space_id = ? WHERE id = ?`, s.secret, app.id)
+			s.exec(`DELETE FROM spaces WHERE id = ?`, s.secret)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newPublishStack(t, publicOrigin)
+			app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), true)
+			p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+			remove(s, app)
+			replacement := s.createApp(s.bob.cookie, s.one, s.team, "Replacement", formDefinition("form", goodContext()), true)
+			if replacement.id <= app.id {
+				t.Fatalf("the replacement app is %d and the removed one was %d", replacement.id, app.id)
+			}
+			s.refusedWith(s.submit(p.token, formAnswers("Ann", "hi")), http.StatusNotFound, "publication_not_found")
+			s.refusedWith(s.read(p.token), http.StatusNotFound, "publication_not_found")
+			if s.rows(replacement) != 0 {
+				t.Errorf("the old link wrote %d rows to the replacement app", s.rows(replacement))
+			}
+			fresh := s.mustPublishForm(s.bob.cookie, s.one, s.team, replacement, nil)
+			if rec := s.submit(fresh.token, formAnswers("Ann", "hi")); rec.Code != http.StatusCreated || s.rows(replacement) != 1 {
+				t.Errorf("a new link to the replacement app = %d %s, rows %d", rec.Code, rec.Body, s.rows(replacement))
+			}
+		})
 	}
-	s.refusedWith(s.submit(p.token, formAnswers("Ann", "hi")), http.StatusNotFound, "publication_not_found")
-	s.refusedWith(s.read(p.token), http.StatusNotFound, "publication_not_found")
-	if s.rows(replacement) != 0 {
-		t.Errorf("the old link wrote %d rows to the replacement app", s.rows(replacement))
+}
+
+func TestAWorkspaceFormRefusesAMemberWhoseSessionEndsAfterTheRequestWasAdmitted(t *testing.T) {
+	signOut := func(s *stack) {
+		if rec := s.request(http.MethodPost, "/api/logout", nil, sameOrigin(s.carol.cookie)); rec.Code != http.StatusNoContent {
+			t.Errorf("logout = %d %s", rec.Code, rec.Body)
+		}
 	}
-	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil); code != http.StatusNoContent {
-		t.Fatalf("withdraw = %d %v", code, body)
+	setup := func() (*stack, published, formApp) {
+		s := newPublishStack(t, publicOrigin)
+		app := s.createApp(s.bob.cookie, s.one, s.team, "Team form", formDefinition("form", goodContext()), true)
+		return s, s.mustPublishForm(s.bob.cookie, s.one, s.team, app, map[string]any{"access": "team"}), app
 	}
-	fresh := s.mustPublishForm(s.bob.cookie, s.one, s.team, replacement, nil)
-	if rec := s.submit(fresh.token, formAnswers("Ann", "hi")); rec.Code != http.StatusCreated || s.rows(replacement) != 1 {
-		t.Errorf("a new link to the replacement app = %d %s, rows %d", rec.Code, rec.Body, s.rows(replacement))
-	}
+	t.Run("submit", func(t *testing.T) {
+		s, p, app := setup()
+		s.hooks.BeforeBegin(s.once(func() { signOut(s) }))
+		s.refusedWith(s.submit(p.token, formAnswers("Carol", "hi"), sameOrigin(s.carol.cookie)), http.StatusUnauthorized, "publication_login_required")
+		if s.rows(app) != 0 {
+			t.Errorf("a member whose session ended stored %d rows", s.rows(app))
+		}
+	})
+	t.Run("read", func(t *testing.T) {
+		s, p, _ := setup()
+		s.hooks.BeforeQuery("p.revoked_at IS NULL AND p.created_by IS NOT NULL", s.once(func() { signOut(s) }))
+		s.refusedWith(s.request(http.MethodGet, "/api/public/p/"+p.token, nil, freshClient, sameOrigin(s.carol.cookie)), http.StatusUnauthorized, "publication_login_required")
+	})
 }

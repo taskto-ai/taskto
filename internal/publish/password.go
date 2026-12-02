@@ -144,7 +144,7 @@ func (s *Service) handleUnlock(w http.ResponseWriter, r *http.Request, accounts 
 	var hash string
 	var id int64
 	if validToken(token) {
-		_, _, _ = s.page(r.Context(), token, 0, func(n int64, h string) bool { id = n; hash = h; return false })
+		_, _, _ = s.page(r.Context(), token, anonymous, func(n int64, h string) bool { id = n; hash = h; return false })
 	}
 	if hash == "" {
 		accounts.BurnSecret(r.Context(), req.Password)
@@ -161,7 +161,7 @@ func (s *Service) handleUnlock(w http.ResponseWriter, r *http.Request, accounts 
 		return
 	}
 	// The publication and hash must still be live after the expensive verification.
-	_, _, err = s.page(r.Context(), token, 0, func(n int64, h string) bool { return n == id && h == hash })
+	_, _, err = s.page(r.Context(), token, anonymous, func(n int64, h string) bool { return n == id && h == hash })
 	if err != nil {
 		apierr.WriteError(w, ErrNotFound)
 		return

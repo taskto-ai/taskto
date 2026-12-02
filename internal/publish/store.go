@@ -308,12 +308,6 @@ func (s *Service) Publish(ctx context.Context, actor int64, sp access.Space, req
 			}
 			return err
 		}
-		if req.Kind == KindAppForm {
-			appID, _, _ := parseFormSubject(req.Subject)
-			if _, err := tx.ExecContext(ctx, `UPDATE publications SET subject_created_at = (SELECT created_at FROM apps WHERE id = ?) WHERE id = ?`, appID, created.ID); err != nil {
-				return err
-			}
-		}
 		if req.Kind == KindDocument {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO publication_snapshots (publication_id, content, source_version, removal_seq) VALUES (?, ?, ?, ?)`,
 				created.ID, string(snap.Content), snap.Version, boundary); err != nil {

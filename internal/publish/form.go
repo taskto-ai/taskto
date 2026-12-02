@@ -70,13 +70,6 @@ func (s *Service) formTargetTx(ctx context.Context, tx *sql.Tx, checker *access.
 	if !ok || s.forms == nil {
 		return 0, "", view, ErrNotFound
 	}
-	var sameApp bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM apps a JOIN publications p ON p.id = ? WHERE a.id = ? AND a.space_id = p.space_id AND a.created_at = p.subject_created_at)`, v.id, appID).Scan(&sameApp); err != nil {
-		return 0, "", view, err
-	}
-	if !sameApp {
-		return 0, "", view, ErrNotFound
-	}
 	acc, err := checker.App(ctx, v.creator, v.space, appID)
 	if err != nil {
 		return 0, "", view, notFoundIfGone(err)
