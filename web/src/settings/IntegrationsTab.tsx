@@ -250,7 +250,10 @@ function IntegrationRow({
           )}
           {i.provider === 'meta' && (
             <span>
-              {[i.settings.whatsapp_phone_number_id && 'WhatsApp', i.settings.instagram_account_id && 'Instagram']
+              {[
+                i.settings.whatsapp_phone_number_id && t('settings.integrations.meta.whatsapp'),
+                i.settings.instagram_account_id && t('settings.integrations.meta.instagram'),
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
@@ -548,6 +551,9 @@ function IntegrationForm({
         </Field>
         {provider?.id === 'email_imap' && <p className="settings-text">{t('settings.integrations.emailImap.help')}</p>}
         {provider?.id === 'meta' && <p className="settings-text">{t('settings.integrations.meta.channelsHelp')}</p>}
+        {provider?.id === 'microsoft_files' && (
+          <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
+        )}
         {provider?.settings.map((spec) => (
           <Field key={spec.name} label={label(t, 'setting', spec.name)} required={spec.required}>
             {spec.options.length > 0 ? (
@@ -572,9 +578,11 @@ function IntegrationForm({
                       ? 320
                       : spec.kind === 'folder'
                         ? 100
-                        : spec.name === 'client_id'
-                          ? 128
-                          : 64
+                        : spec.name === 'download_hosts' || spec.name === 'sharepoint_libraries'
+                          ? 2048
+                          : spec.name === 'client_id'
+                            ? 128
+                            : 64
                 }
                 readOnly={Boolean(
                   integration?.settings[spec.name] &&

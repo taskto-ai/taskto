@@ -16,7 +16,7 @@
     "title": "Files",
     "sourcesError": "Could not load file sources. Try again later.",
     "noSources": "No file sources available",
-    "askAdmin": "Ask a workspace admin to set up Google Drive for a space you can read.",
+    "askAdmin": "Ask a workspace admin to set up a file source for a space you can read.",
     "source": "File source",
     "root": "My Drive",
     "search": "Search files",
@@ -34,7 +34,15 @@
     "untitled": "Untitled conversation",
     "sharedNotice": "People who can read a shared conversation can see the file reference and the agent’s reply.",
     "sent": "Sent to chat.",
-    "send": "Send to chat"
+    "send": "Send to chat",
+    "microsoft": {
+      "root": "Microsoft Files",
+      "myFiles": "My files",
+      "sites": "SharePoint libraries",
+      "notConnected": "Connect Microsoft Files",
+      "connect": "Connect Microsoft Files",
+      "connectHelp": "Connect your Microsoft account to browse its files."
+    }
   },
   "apps": {
     "agentConsent": {
@@ -2218,7 +2226,8 @@
         "meta": "Meta (WhatsApp / Instagram)",
         "stripe": "Stripe",
         "square": "Square",
-        "email_imap": "Email (IMAP)"
+        "email_imap": "Email (IMAP)",
+        "microsoft_files": "Microsoft Files"
       },
       "kind": {
         "payments": "Payments",
@@ -2252,7 +2261,10 @@
         "host": "Mail server",
         "port": "Port",
         "username": "Username",
-        "folder": "Folder"
+        "folder": "Folder",
+        "tenant": "Tenant",
+        "download_hosts": "Download hosts",
+        "sharepoint_libraries": "SharePoint library IDs"
       },
       "settingOption": {
         "sandbox": "Sandbox",
@@ -2278,6 +2290,8 @@
       "webhookMoved": "Address changed",
       "webhookMovedHelp": "The server’s public URL changed after “{secret}” was saved, so the provider still sends events to the old address. Register the address above at the provider, then save “{secret}” again.",
       "meta": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
         "channelsHelp": "Set at least one account ID. To change a receiving account, create a new integration.",
         "verifyToken": "Webhook verify token"
       },
@@ -2305,7 +2319,8 @@
         "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet.",
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
         "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
-      }
+      },
+      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required."
     },
     "cliAccounts": {
       "title": "Your CLI accounts",

@@ -1030,7 +1030,14 @@ export type PaymentLinkAttempt = {
 }
 export type PaymentLinkOutcomes = { payment_links: PaymentLinkOutcome[] }
 
-export type SpaceIntegration = { id: number; name: string; display_name: string; kind: string; status: string }
+export type SpaceIntegration = {
+  id: number
+  name: string
+  display_name: string
+  kind: string
+  status: string
+  provider?: string
+}
 
 export type SearchSettings = {
   embeddings: { account: number; provider: string; model: string } | null

@@ -550,7 +550,8 @@ surface abandoned reservations as uncertain. The person who requested the reply
 can check the channel for delivery before starting a separate Send reply action.
 An uncertain attempt can lose a reply, and a separate action can send a duplicate.
 A sender may mark a failure definite only when it knows no message was sent.
-WhatsApp and Instagram delivery use the Meta adapter below.
+The [Meta adapter](#whatsapp-meta-cloud-api) receives WhatsApp and Instagram messages.
+Outbound replies on both channels are separate work.
 
 ## OAuth connections
 
@@ -1916,6 +1917,17 @@ Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://d
 Connect a Meta integration with the Instagram professional account ID, access token and app secret; at least one of the WhatsApp phone number ID and Instagram account ID is required. For Instagram Login, configure the Instagram product and grant `instagram_business_basic` and `instagram_business_manage_messages`. Subscribe to the `messages` webhook field using the callback address and verify token shown in taskto, and subscribe the professional account as described by Meta. With Facebook Login, the professional account must be linked to a Facebook Page and the applicable permission is `instagram_manage_messages`. Meta App Review and the appropriate access level are required for accounts beyond the app's own testers. Allow the space and approve and publish its app's messages slot as above.
 
 The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names and Instagram replies are not supported. You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
+
+If an approved app excludes Instagram from its channel choices, it refuses the
+record and notifies workspace admins. Include Instagram in the app's channel
+choices before enabling DM delivery to that app.
+
+Before rolling back to a version without Instagram support, pause the Instagram
+subscription in Meta and drain queued DMs on the current version. During a
+mixed-version rollout, route Instagram callbacks to a version that supports
+them. Earlier versions can acknowledge a signed Instagram callback without
+storing its messages and reject Instagram settings on edits. Resume the
+subscription after upgrading and confirm a test DM creates a record.
 
 #### What the adapter was written against (Instagram)
 

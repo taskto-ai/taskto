@@ -41,18 +41,33 @@ export function FilesPage({ workspace }: { workspace: number }) {
               </Select>
             </label>
           )}
-          <Browser key={`${workspace}:${source.id}`} workspace={workspace} integration={source.id} />
+          <Browser
+            key={`${workspace}:${source.id}`}
+            workspace={workspace}
+            integration={source.id}
+            microsoft={source.provider === 'microsoft_files'}
+          />
         </>
       )}
     </Page>
   )
 }
 
-function Browser({ workspace, integration }: { workspace: number; integration: number }) {
+function Browser({
+  workspace,
+  integration,
+  microsoft,
+}: {
+  workspace: number
+  integration: number
+  microsoft: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const base = `${ws(workspace)}/files/${integration}/items`
-  const [folders, setFolders] = useState<{ id: string; name: string }[]>([{ id: 'root', name: t('files.root') }])
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([
+    { id: microsoft ? '' : 'root', name: t(microsoft ? 'files.microsoft.root' : 'files.root') },
+  ])
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState<{ token: string } | null>(null)
@@ -64,7 +79,8 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
   useEffect(() => {
     const controller = new AbortController()
     setError(null)
-    const params = new URLSearchParams(query ? { q: query } : { folder })
+    const scope = microsoft ? folders.find((part) => part.id.startsWith('drive:'))?.id : undefined
+    const params = new URLSearchParams(query ? { q: query, ...(scope ? { scope } : {}) } : { folder })
     if (page) params.set('page', page.token)
     setLoadingPage(page !== null)
     void api<FileList>(`${base}${query ? '/search' : ''}?${params}`, { signal: controller.signal })
@@ -79,7 +95,7 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
         if (!controller.signal.aborted) setLoadingPage(false)
       })
     return () => controller.abort()
-  }, [base, folder, query, page])
+  }, [base, folder, query, page, folders, microsoft])
   const reset = () => {
     setPage(null)
     setList(null)
@@ -91,12 +107,14 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
   )
     return (
       <EmptyState
-        title={t('files.notConnected')}
+        title={t(microsoft ? 'files.microsoft.notConnected' : 'files.notConnected')}
         actions={
-          <Link href={routePath({ workspace, section: 'settings', item: 'connections' })}>{t('files.connect')}</Link>
+          <Link href={routePath({ workspace, section: 'settings', item: 'connections' })}>
+            {t(microsoft ? 'files.microsoft.connect' : 'files.connect')}
+          </Link>
         }
       >
-        {t('files.connectHelp')}
+        {t(microsoft ? 'files.microsoft.connectHelp' : 'files.connectHelp')}
       </EmptyState>
     )
   return (
@@ -143,7 +161,13 @@ function Browser({ workspace, integration }: { workspace: number; integration: n
           {list.items.map((item) => (
             <Row
               key={item.id}
-              title={item.name}
+              title={
+                microsoft && item.id === 'my-files'
+                  ? t('files.microsoft.myFiles')
+                  : microsoft && item.id === 'sites'
+                    ? t('files.microsoft.sites')
+                    : item.name
+              }
               leading={<Icon name={item.kind === 'folder' ? 'folder' : 'file'} />}
               detail={[item.modifiedAt ? f.dateTime(item.modifiedAt) : '', item.size !== null ? f.bytes(item.size) : '']
                 .filter(Boolean)
