@@ -111,7 +111,7 @@ func TestGateBootstrapFixture(t *testing.T) {
 		_ = extra.Close()
 		if test.wantError == "" {
 			if actual := os.Getenv("TASKTO_GATE_ACTUAL_BINARY"); actual != "" {
-				if err == nil || !strings.Contains(string(output), "gate runtime is not yet available") {
+				if err == nil || !strings.Contains(string(output), "node credentials not enabled") {
 					t.Fatalf("actual gate entry: %s %v", output, err)
 				}
 			} else if err != nil || !strings.Contains(string(output), "gate-ran") {
@@ -179,7 +179,7 @@ func TestGateMetadataExecChild(t *testing.T) {
 	if target, _ := os.Readlink("/proc/self/fd/5"); target == "/dev/null" {
 		t.Fatal("unrelated descriptor survived exec")
 	}
-	socket, err := verifiedGateSocket()
+	socket, _, err := verifiedGateSocket()
 	if err != nil {
 		t.Fatalf("verified entry: %v", err)
 	}

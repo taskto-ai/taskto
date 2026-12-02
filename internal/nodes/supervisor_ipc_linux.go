@@ -27,6 +27,10 @@ func newSupervisorIPCWith(socketpair func(int, int, int) ([2]int, error), pipe f
 		supervisorSocket: os.NewFile(uintptr(fds[0]), "supervisor socket"),
 		nodeSocket:       os.NewFile(uintptr(fds[1]), "node socket"),
 	}
+	if err = unix.SetsockoptInt(fds[0], unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
+		ipc.close()
+		return nil, fmt.Errorf("enable node credentials: %w", err)
+	}
 	ipc.readinessReader, ipc.readinessWriter, err = pipe()
 	if err != nil {
 		ipc.close()

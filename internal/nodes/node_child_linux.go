@@ -3,8 +3,11 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -69,4 +72,33 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD int, protect func() erro
 	}
 	success = true
 	return socket, nil
+}
+
+func NodeEntry() error {
+	socket, err := AcceptNodeChild()
+	if err != nil {
+		return err
+	}
+	conn, err := net.FileConn(socket)
+	closeErr := socket.Close()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := conn.SetDeadline(time.Now().Add(2 * nodeReadinessTimeout)); err != nil {
+		return err
+	}
+	if n, err := conn.Write([]byte{1}); err != nil {
+		return fmt.Errorf("send node identity: %w", err)
+	} else if n != 1 {
+		return io.ErrShortWrite
+	}
+	var b [1]byte
+	if _, err := conn.Read(b[:]); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return errors.New("node runtime is not yet available")
 }

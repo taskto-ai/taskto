@@ -13,7 +13,7 @@ func TestGateRuntimeGuards(t *testing.T) {
 	if mode := os.Getenv("TASKTO_GATE_GUARD_CHILD"); mode != "" {
 		if mode == "verify" {
 			want := os.Getenv("TASKTO_GATE_GUARD_ERROR")
-			_, err := verifiedGateSocket()
+			_, _, err := verifiedGateSocket()
 			if err == nil || err.Error() != want {
 				t.Fatalf("gate entry: got %v, want %q", err, want)
 			}
