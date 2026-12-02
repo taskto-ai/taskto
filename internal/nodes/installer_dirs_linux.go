@@ -39,8 +39,12 @@ func prepareInstallerMetadataDirectoriesAt(path string) error {
 		if e != nil {
 			return e
 		}
+		err = unix.Fsync(fd)
 		_ = unix.Close(fd)
 		fd = next
+		if err != nil {
+			return err
+		}
 	}
 	var st unix.Stat_t
 	if unix.Fstat(fd, &st) != nil || st.Uid != 0 || st.Mode&0022 != 0 {

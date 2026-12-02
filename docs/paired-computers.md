@@ -1122,11 +1122,18 @@ resolver to the fixed metadata destination. It requires exactly one login, root,
 pre-existing local accounts. On a fresh host, the operating-system installer setup
 step calls `nodes.PrepareInstallerMetadataDirectories` to create `/etc/taskto` and
 `/etc/taskto/node` before invoking the command. The helper refuses untrusted existing
-paths and can be retried after partial setup.
+paths and syncs each containing directory before proceeding. A retry syncs the
+same entries again after partial setup.
 Both directories must be root-owned and unwritable by group or others. If either
 directory is absent, the command exits before writing metadata and can be retried
 after setup. Account creation, service installation, and enabling pairing belong to
 later installation steps.
+
+The separate root-only `taskto internal-node-setup <local-login>` entry validates the
+existing local accounts and home, prepares the metadata parents, provisions metadata,
+and prepares the gate state directory. It can be retried after a partial setup; existing
+conflicting metadata or state is refused. It creates no accounts or services and does not
+enable pairing.
 
 On Linux the reserved gate state directory is `/var/lib/taskto/node-gate`, with the
 credential at `/var/lib/taskto/node-gate/credential`. The root-owned ancestors must
