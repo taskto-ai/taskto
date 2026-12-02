@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AppEffect, type AppEffectList, api, codeText, errorText } from '../api'
-import { type Format, type Key, useFormat, useT } from '../i18n'
+import { type Format, has, type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { boardItem, documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
@@ -229,10 +229,8 @@ export function EffectItems({
                       role={e.status === 'failed' ? 'alert' : undefined}
                     >
                       {e.status === 'simulated'
-                        ? t('apps.effects.preview.wouldFail', {
-                            error: codeText(e.error.code, e.error.params, e.error.code),
-                          })
-                        : codeText(e.error.code, e.error.params, e.error.code)}
+                        ? t('apps.effects.preview.wouldFail', { error: failureText(e, t) })
+                        : failureText(e, t)}
                     </span>
                   )}
                   {e.kind === 'run_agent' &&
@@ -290,6 +288,13 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   done: 'success',
   failed: 'danger',
   simulated: 'neutral',
+}
+
+function failureText(e: AppEffect, t: ReturnType<typeof useT>): string {
+  const code = e.error?.code
+  const key = `apps.effects.reply.${code}`
+  if (e.kind === 'send_message' && code && has(key)) return t(key as Key)
+  return codeText(code, e.error?.params, code ?? '')
 }
 
 function detail(e: AppEffect, t: ReturnType<typeof useT>, f: Pick<Format, 'number'>): string {

@@ -442,6 +442,10 @@ export type DraftEffect = {
   id_field?: string
   prompt?: string
   result_field?: string
+  to_field?: string
+  channel_field?: string
+  text_field?: string
+  sent_at_field?: string
 }
 
 export type EffectTarget = {
@@ -625,6 +629,7 @@ export type EffectKind =
   | 'open_route'
   | 'create_payment_link'
   | 'run_agent'
+  | 'send_message'
 export type EffectStatus = 'pending' | 'running' | 'done' | 'failed' | 'simulated'
 export type AppEffect = {
   id: number
@@ -912,6 +917,18 @@ export type IntegrationContract = {
   handlers: ContractHandler[]
   fields: ContractField[]
   truncates?: ContractTruncate[]
+  messages?: ContractMessage[]
+}
+
+export type ContractMessage = {
+  action: string
+  action_kind: string
+  to_field: string
+  channel_field: string
+  text_field: string
+  max_length: number
+  sent_at_field?: string
+  when?: Rule
 }
 
 export type ApprovalStatus = 'none' | 'requested' | 'approved' | 'rejected' | 'revoked'

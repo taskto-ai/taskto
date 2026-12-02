@@ -87,6 +87,11 @@ func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker
 		if e.payload.SpaceID != spaceID {
 			return refuse(apierr.CodeAppEffectSpaceChanged)
 		}
+		if off, err := snap.DisabledTx(ctx, tx, e.userID); err != nil {
+			return err
+		} else if off {
+			return errHeld
+		}
 		if err := s.authorizeAppOn(ctx, tx, snap, e, spaceID); err != nil {
 			return err
 		}

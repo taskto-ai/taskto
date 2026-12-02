@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/msgsend"
@@ -24,13 +25,13 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 		if err != nil && !newAttempt {
 			return err
 		}
-		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, newAttempt)
-		if err != nil {
-			return err
-		}
 		if !newAttempt {
 			reservation = existing
 			return nil
+		}
+		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, true)
+		if err != nil {
+			return err
 		}
 		if sender == nil {
 			return refuse(apierr.CodeIntegrationUnavailable)
@@ -52,12 +53,26 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 	default:
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationOutcomeUnknown)
 	}
+	req, err = s.messageSnapshot(ctx, e, pin.Grant)
+	if err != nil {
+		if releaseErr := releaseReservation(context.WithoutCancel(ctx), ledger, reservation.ID); releaseErr != nil {
+			return msgsend.Sent{}, releaseErr
+		}
+		return msgsend.Sent{}, err
+	}
 	sent, sendErr := sender.SendMessage(ctx, req)
+	var failure *msgsend.Error
+	errors.As(sendErr, &failure)
+	if failure != nil && failure.Unsent {
+		if releaseErr := releaseReservation(context.WithoutCancel(ctx), ledger, reservation.ID); releaseErr != nil {
+			return msgsend.Sent{}, releaseErr
+		}
+		return msgsend.Sent{}, &effectError{code: failure.Code, params: failure.Params}
+	}
 	state := sendledger.SendSent
 	if sendErr != nil {
 		state = sendledger.SendUnknown
-		var failure *msgsend.Error
-		if errors.As(sendErr, &failure) && failure.Definite {
+		if failure != nil && failure.Definite {
 			state = sendledger.SendFailed
 		}
 	}
@@ -72,13 +87,30 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 		if state == sendledger.SendUnknown {
 			return msgsend.Sent{}, refuse(apierr.CodeIntegrationOutcomeUnknown)
 		}
-		var failure *msgsend.Error
-		if errors.As(sendErr, &failure) {
+		if failure != nil {
 			return msgsend.Sent{}, &effectError{code: failure.Code, params: failure.Params}
 		}
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationMessageRefused)
 	}
 	return sent, nil
+}
+
+const (
+	releaseAttempts = 3
+	releaseBackoff  = 100 * time.Millisecond
+)
+
+func releaseReservation(ctx context.Context, ledger *sendledger.SendLedger, reservationID int64) error {
+	var err error
+	for attempt := 0; attempt < releaseAttempts; attempt++ {
+		if attempt > 0 {
+			time.Sleep(releaseBackoff)
+		}
+		if err = ledger.Release(ctx, reservationID); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 type messageCompletionError struct{ error }

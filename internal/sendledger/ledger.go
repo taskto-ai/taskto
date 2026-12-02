@@ -81,6 +81,21 @@ func (l *SendLedger) LookupTx(ctx context.Context, tx *sql.Tx, integrationID, ap
 	return out, nil
 }
 
+func (l *SendLedger) Release(ctx context.Context, reservationID int64) error {
+	res, err := l.db.ExecContext(ctx, `DELETE FROM integration_sends WHERE id = ? AND state = 'sending'`, reservationID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("send is not in flight")
+	}
+	return nil
+}
+
 func (l *SendLedger) Finish(ctx context.Context, reservationID int64, state SendState, providerMessageID string) error {
 	if state != SendSent && state != SendUnknown && state != SendFailed {
 		return fmt.Errorf("invalid send outcome")

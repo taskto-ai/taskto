@@ -512,52 +512,69 @@ app (a reader, a data manager, and a builder or publisher). The role that reads 
 records does not see it. The contract summary says so. Another member of the workspace still
 cannot read an app in someone else's private space.
 
-### Reply effect in drafts
+### Replying: the `send_message` effect
 
 A draft may declare a `send_message` effect for a messages slot. Its `to_field` and
 `channel_field` must be populated by that slot from `from_address` and `channel`, and
 its `text_field` must be a string with a `max_length` of at most 4096. The optional
 `sent_at_field` names a date or timestamp string field, and `when` is an ordinary
-condition. The approval contract records these fields and the action. Publishing or
-rolling back to a release with this effect is refused until message dispatch is available.
+condition. The effect has no literal text, URL or address: the recipient is the address
+the integration itself wrote. The approval contract records these fields and the action,
+and the admin's approval screen says what is sent, how long it may be, to whom and when.
 
-The internal reply check reads the destination from the original inbound receipt.
-It requires the record's address and channel to match that receipt and refuses
-ambiguous matches. It rechecks the condition of the selected effect in the
-approved live action. Before dispatch is enabled, the sender must reserve the
-effect in the durable send ledger and refuse to repeat an uncertain delivery,
-including on manual outbox retry.
+**What is supported.** WhatsApp replies to a phone number, through an integration of the
+`meta` provider that has an access token, the WhatsApp phone number ID and the pinned
+Graph version. Instagram replies and WhatsApp contacts known only by a business-scoped
+user ID are refused, each with its own code (`integration_instagram_reply_unsupported`,
+`integration_business_scoped_reply_unsupported`), before anything leaves the server;
+the entry fails and the send ledger records a definite failure. Email goes through a
+different sender and is not part of this section.
 
-The reply payload constructor runs in the same transaction as the outbox insert.
-It records the space, approved contract, bound integration, and exact effect. The
-reply check refuses a missing or changed binding before deriving a destination.
+**Where it is checked.**
 
-The provider-independent reply executor remains inactive. Before enabling it, the outbox
-must enqueue the pinned grant and route the effect to the executor and its separate
-completion step after a recorded success. Completion rechecks the original grant,
-binding, access and receipt in the record write transaction. It writes only the
-approved `sent_at` field as the integration, using the persisted attempt end time
-(or its UTC date for a date field). A replay adds no history, and an older success
-cannot overwrite a newer completed write to the same record and field. A refused or failed
-completion leaves the durable send outcome intact. The outbox grants additional
-bounded attempts to finish a recorded success without calling the provider again.
-If an expired lease leaves an unknown outcome and the original send later records
-success, the outbox can resume completion for that same effect. The executor reserves
-each effect in the same transaction as grant validation, before invoking a sender.
-A replay checks the current grant and receipt and returns the recorded outcome
-without re-evaluating the send condition. Before activation, the worker must
-surface abandoned reservations as uncertain. The person who requested the reply
-can check the channel for delivery before starting a separate Send reply action.
-An uncertain attempt can lose a reply, and a separate action can send a duplicate.
-A sender may mark a failure definite only when it knows no message was sent.
-The [Meta adapter](#whatsapp-meta-cloud-api) receives WhatsApp and Instagram messages.
-An inactive WhatsApp sender accepts only international phone-number receipts and sends
-through the configured phone-number ID. It refuses business-scoped user IDs until their
-outbound format is verified. Meta enforces the 24-hour service window; a closed-window
-response is a definite refusal. Transport failures and responses that do not prove an
-outcome remain uncertain. Instagram sends still need a verified relationship between the
-receiving Instagram account, the Page endpoint and the access token. The sender is not
-wired into the app and replies remain disabled pending that work and live acceptance.
+- Publishing, and rolling back to a release, with a `send_message` effect is refused
+  (`409 app_reply_channel_unavailable`) unless the slot's approved integration can reply
+  on WhatsApp, on top of the approval itself. An app without the effect never asks.
+- The action's transaction pins the space, the approved contract, the bound integration
+  and the exact effect into the queued entry. The reply check reads the destination from
+  the original inbound receipt, requires the record's address and channel to match it,
+  refuses ambiguous matches and rechecks the condition of the effect in the approved live
+  action. A person who edits the record's address changes nothing: the message goes to
+  the receipt's address or nowhere (`integration_message_refused`).
+- The worker reserves the effect in the durable send ledger in the same transaction as the
+  grant check, before it calls the sender. A replay returns the recorded outcome
+  without sending again or re-evaluating the condition. A reply can be sent only through
+  the integration's allowed spaces, in its own workspace.
+
+**What happens after.** After a recorded success, a separate completion step rechecks the
+grant, binding, access and receipt in the record's write transaction and writes only the
+approved `sent_at` field as the integration (`integration:<id>`, action `message.sent`),
+using the persisted attempt's end time (or its UTC date for a date field). A replay
+adds no history, and an older success cannot overwrite a newer completed write to the
+same record and field. A refused or failed completion leaves the durable send outcome
+intact, and the worker grants bounded extra attempts to finish a recorded success
+without calling the provider again. If an expired lease leaves an unknown outcome and the
+original send later records success, the outbox resumes completion for that same effect.
+
+**Delivery is at most once.** Meta has no idempotency key. A transport failure, an
+unreadable answer or a response that does not prove an outcome leaves the entry failed with
+`integration_outcome_unknown`, and the ledger keeps it uncertain: neither the worker nor a
+manual retry of the entry sends it again. The person who ran the action checks the chat
+and, if the reply isn't there, changes the reply text a little and runs **Send reply** again,
+which is a new action and a new send (the same text again changes nothing, so it queues
+nothing). A failed entry whose send ended, unknown or refused, is not offered a retry, and
+retrying it is refused (`409 app_effect_not_retryable`): it could only repeat the outcome. So a reply can be lost, and after that manual step it can reach the customer twice;
+it is never sent twice without a person's decision. A sender may mark a failure definite
+only when it knows no message was sent (a refusal before the request, `190` for an access
+token Meta did not accept, `131047` for a closed window). The worker reads the approval, the space, the actor's access and the record again after it has written the reservation and before the request leaves, and sends the text of that last read. If that read refuses (a revoked approval, a lost space), the reservation is released: no request left, the entry ends with the refusal's code and can be retried; if the actor's account is disabled, the entry waits like other queued work. A revocation in the moments between that read and the request leaving can't be stopped, because the request can't wait inside a database transaction: the request can still go out, and if the provider accepts it, the entry ends `integration_unavailable` when it is completed.
+
+**The 24-hour window.** Meta delivers free-form text only within 24 hours of the customer's
+last message. Outside it the send fails for good; the entry says the reply was refused, and
+taskto doesn't send approved templates yet.
+
+The text, the recipient and the provider's answer are never written to logs, the audit log
+or an entry's error: an entry carries a code only. The app's own `sent_at` field is the only
+record of the send; the provider's message id stays in the send ledger.
 
 ## OAuth connections
 
@@ -2018,9 +2035,9 @@ API](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=grap
 
 Create a Meta business app with the WhatsApp product and a WhatsApp Business account and test phone number. Create a business System User token with `whatsapp_business_messaging` and `whatsapp_business_management`, and obtain the app's App secret. In taskto, connect the Meta messages integration with that token, App secret, the WhatsApp **phone number ID**, and Graph API version `v27.0`. Allow the spaces containing the intended app; approve and publish an app with a messages slot connected to this integration.
 
-Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
+Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. To reply, add a `send_message` effect to the app ([Replying](#replying-the-send_message-effect)), approve and publish it, and run it on a record whose message arrived within 24 hours. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
 
-The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies are separate work.
+The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies go to WhatsApp phone numbers only ([Replying](#replying-the-send_message-effect)).
 
 #### What the adapter was written against (Meta)
 
@@ -2031,7 +2048,7 @@ Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://d
 
 Connect a Meta integration with the Instagram professional account ID, access token and app secret; at least one of the WhatsApp phone number ID and Instagram account ID is required. For Instagram Login, configure the Instagram product and grant `instagram_business_basic` and `instagram_business_manage_messages`. Subscribe to the `messages` webhook field using the callback address and verify token shown in taskto, and subscribe the professional account as described by Meta. With Facebook Login, the professional account must be linked to a Facebook Page and the applicable permission is `instagram_manage_messages`. Meta App Review and the appropriate access level are required for accounts beyond the app's own testers. Allow the space and approve and publish its app's messages slot as above.
 
-The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names and Instagram replies are not supported. You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
+The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names are not kept and Instagram replies are not supported. You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
 
 If an approved app excludes Instagram from its channel choices, it refuses the
 record and notifies workspace admins. Include Instagram in the app's channel

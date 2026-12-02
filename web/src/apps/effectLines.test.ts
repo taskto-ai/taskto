@@ -56,3 +56,42 @@ test('an agent turn is said as sending the record to the agent for the person wh
     'Asks the agent, on the model each person picks, and writes its answer into summary.',
   ])
 })
+
+test('a reply is said as a message to the address the message came from, never as opening a document', () => {
+  const draft: AppDraft = {
+    definition_version: 5,
+    requires: ['effect.send_message'],
+    actions: {
+      reply: {
+        kind: 'update',
+        effects: [
+          {
+            kind: 'send_message',
+            integration: 'inbox',
+            to_field: 'sender',
+            channel_field: 'channel',
+            text_field: 'reply',
+            sent_at_field: 'sent',
+          },
+        ],
+      },
+      again: {
+        kind: 'update',
+        effects: [
+          {
+            kind: 'send_message',
+            integration: 'inbox',
+            to_field: 'sender',
+            channel_field: 'channel',
+            text_field: 'reply',
+            when: { field: 'status', op: 'eq', value: 'open' },
+          },
+        ],
+      },
+    },
+  }
+  expect(effectLines({ effect_targets: [] }, draft, f)).toEqual([
+    'Sends the text of reply through the “inbox” integration to the address the message came from, only when status is “open”.',
+    'Sends the text of reply through the “inbox” integration to the address the message came from, and writes the time it was sent to sent.',
+  ])
+})

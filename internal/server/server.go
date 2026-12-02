@@ -138,7 +138,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	platform := apps.Platform{Boards: boardSvc, ProviderKinds: providerKinds, Sources: datasource.For(datasource.Services{Quota: opts.Quota, Conversations: opts.Conversations, AIUsage: opts.CLIAccounts.AIUsageSource()}).WithHost(opts.HostMetrics.Source(), auth.OperatorCheck(sqlDB))}
 	if opts.Integrations != nil {
-		platform.Payments = opts.Integrations
+		platform = platform.WithIntegrations(opts.Integrations)
 	}
 	appsService := apps.New(sqlDB, spaces).WithFiles(opts.DataDir).WithPlatform(platform).WithGallery(opts.Gallery)
 	if opts.Scheduler != nil {

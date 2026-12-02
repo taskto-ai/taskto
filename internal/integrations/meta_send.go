@@ -34,7 +34,7 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 		return err
 	})
 	if err != nil {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationUnavailable)
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)
 	}
 	if creds.Provider == emailProvider {
 		if receiptErr != nil {
@@ -43,14 +43,24 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 		return s.sendEmail(ctx, creds, receipt, req)
 	}
 	if creds.Provider != "meta" || creds.Extra["access_token"] == "" || creds.Settings["graph_version"] != MetaGraphVersion {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationUnavailable)
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)
 	}
 	return sendMeta(ctx, s.Client(meta{}, creds.Settings, s.clientOpts...), creds, req)
 }
 
 func metaRefusal(code apierr.Code) error { return &msgsend.Error{Code: code, Definite: true} }
 
+func metaUnsent(code apierr.Code) error {
+	return &msgsend.Error{Code: code, Definite: true, Unsent: true}
+}
+
 func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsend.Request) (msgsend.Sent, error) {
+	if req.Channel == inbound.ChannelInstagram {
+		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationInstagramReply)
+	}
+	if req.Channel == inbound.ChannelWhatsApp && strings.HasPrefix(req.To, "bsuid:") {
+		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationBusinessScopedReply)
+	}
 	if req.Channel != inbound.ChannelWhatsApp || !strings.HasPrefix(req.To, "+") || len(req.To) < 3 || len(req.To) > 16 || !metaDigits.MatchString(req.To[1:]) || req.To[1] == '0' || !metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) || !utf8.ValidString(req.Text) || len(req.Text) == 0 || utf8.RuneCountInString(req.Text) > 4096 {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
@@ -61,7 +71,7 @@ func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsen
 	endpoint := client.BaseURL("graph.facebook.com") + "/" + MetaGraphVersion + "/" + creds.Settings["whatsapp_phone_number_id"] + "/messages"
 	httpReq, err := client.NewRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationUnavailable)
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+creds.Extra["access_token"].Reveal())
 	httpReq.Header.Set("Content-Type", "application/json")

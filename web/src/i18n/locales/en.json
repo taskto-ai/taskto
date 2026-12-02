@@ -164,6 +164,13 @@
       "versionsTruncated": "Only the {count} latest versions are shown."
     },
     "effects": {
+      "reply": {
+        "integration_unavailable": "This reply can’t be sent right now: an admin may have revoked the approval, switched the integration off or taken this space away. Ask an admin, then retry.",
+        "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or WhatsApp refused it, for example because more than 24 hours have passed since the customer’s last message: WhatsApp then needs an approved template, which taskto doesn’t send.",
+        "integration_outcome_unknown": "WhatsApp never said whether this reply was sent, so it won’t be sent again by itself: the customer could get it twice. Check the chat. If the reply isn’t there, change its text a little and run Send reply again: the same text again does nothing.",
+        "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
+        "integration_credentials_refused": "WhatsApp didn’t accept this integration’s access token, so nothing was sent. An admin needs to enter a valid one, and then the reply has to be started again with Send reply, with its text changed a little: this entry can’t be retried."
+      },
       "working": "Working…",
       "conversation": "Open conversation",
       "open": "Effects",
@@ -178,7 +185,8 @@
         "create_document": "Create a document",
         "open_route": "Open a place",
         "create_payment_link": "Create a payment link",
-        "run_agent": "Start an agent turn"
+        "run_agent": "Start an agent turn",
+        "send_message": "Send a reply"
       },
       "status": {
         "pending": "Waiting",
@@ -422,6 +430,8 @@
           "createPaymentLink": "Asks the “{slot}” integration for a link to pay {amount} in {currency}, and puts the link in {url} and its id in {id}",
           "createPaymentLinkField": "Asks the “{slot}” integration for a link to pay {amount} in the currency of {currencyField}, and puts the link in {url} and its id in {id}",
           "runAgent": "Asks the agent, on the model each person picks, and writes its answer into {field}",
+          "sendMessage": "Sends the text of {text} through the “{slot}” integration to the address the message came from",
+          "sendMessageSent": "Sends the text of {text} through the “{slot}” integration to the address the message came from, and writes the time it was sent to {sent}",
           "openBoard": "Offers a link to {board}",
           "openCard": "Offers a link to the card this record made",
           "openDocument": "Offers a link to the document {path} in {space}"
@@ -961,7 +971,11 @@
           },
           "cut_one": "Text in {field} longer than {count} character is cut.",
           "cut_other": "Text in {field} longer than {count} characters is cut.",
-          "readers": "Messages are visible to people who may read all records of this app."
+          "readers": "Messages are visible to people who may read all records of this app.",
+          "replyIntro": "Replies the app may send:",
+          "replyLimits": "Replies go only to WhatsApp phone numbers, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram, or from a WhatsApp contact with no phone number, can’t be answered, and nothing is sent for it.",
+          "reply": "When the action {action} ({kind}) runs, it sends the text of {text} (up to {max} characters) to the address in {to}, on the channel in {channel}: only the address and channel the message came from.",
+          "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
       }
     },
@@ -1433,6 +1447,9 @@
     "integration_event_gave_up": "The event couldn't be applied after several tries.",
     "integration_message_no_app": "A message arrived, but no app is connected to receive messages from this integration. Nothing was kept.",
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
+    "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply on WhatsApp right now: it isn’t a Meta integration with a WhatsApp phone number ID and an access token, it is switched off, or it isn’t allowed in this space. Ask an admin.",
+    "integration_instagram_reply_unsupported": "Replying on Instagram isn’t supported yet, so nothing was sent.",
+    "integration_business_scoped_reply_unsupported": "This WhatsApp contact is identified by a business-scoped user ID, not a phone number, and replying to those isn’t supported yet, so nothing was sent.",
     "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
     "webhook_rate_limited": "Too many requests: try again later.",
     "webhook_too_large": "The request is too large.",
@@ -1544,6 +1561,7 @@
     "app_operation_reused": "That operation was already used for a different request.",
     "app_effects_backlog": "This app has {max} effects waiting: try again once they are done.",
     "app_effect_not_failed": "Only a failed effect can be retried.",
+    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. If WhatsApp never said whether it was sent, check the chat first; if it isn’t there, change the text a little and run Send reply again.",
     "app_effect_app_access": "The person who acted no longer has the access to this app that the action needs.",
     "app_effect_target_access": "The person who acted can no longer write to the board or space this effect targets.",
     "app_effect_target_gone": "The board or card this effect targets is no longer there.",

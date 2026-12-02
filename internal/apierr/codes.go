@@ -140,6 +140,7 @@ const (
 	CodeAppOperationReused    Code = "app_operation_reused"
 	CodeAppEffectsBacklog     Code = "app_effects_backlog"
 	CodeAppEffectNotFailed    Code = "app_effect_not_failed"
+	CodeAppEffectNotRetryable Code = "app_effect_not_retryable"
 	CodeAppEffectAppAccess    Code = "app_effect_app_access"
 	CodeAppEffectTargetAccess Code = "app_effect_target_access"
 	CodeAppEffectTargetGone   Code = "app_effect_target_gone"
@@ -413,6 +414,9 @@ const (
 	CodeIntegrationMessageNoApp        Code = "integration_message_no_app"
 	CodeIntegrationMessageRefused      Code = "integration_message_refused"
 	CodeIntegrationMessageAppFull      Code = "integration_message_app_full"
+	CodeAppReplyChannel                Code = "app_reply_channel_unavailable"
+	CodeIntegrationInstagramReply      Code = "integration_instagram_reply_unsupported"
+	CodeIntegrationBusinessScopedReply Code = "integration_business_scoped_reply_unsupported"
 	CodeWebhookRateLimited             Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                Code = "webhook_too_large"
 
