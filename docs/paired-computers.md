@@ -992,7 +992,9 @@ The inactive compatibility exchange uses the inherited stream's first bytes: the
 `taskto-node` followed by three zero bytes and version byte 1; the gate checks that exact
 frame and replies with `taskto-gate` and the same version encoding. Both require a deadline,
 refuse any other frame or incomplete exchange, and close the stream on failure. The exchange
-checks protocol compatibility only: it proves neither process identity nor authorization.
+checks protocol compatibility only. After the child checks, the handoff helper converts the
+inherited file to a connection, closes the original descriptor, and returns the connection
+after a successful exchange. A failed exchange closes the connection.
 
 Runtime integration must retain the trusted supervisor's exclusive descriptor inheritance and
 closure contract, verify the child identities, isolation and gate credential boundary, and fail

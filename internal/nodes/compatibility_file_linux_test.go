@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"io"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -31,6 +32,9 @@ func TestCompatibleHandoffOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
+	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := node.Stat(); err == nil {
 		t.Fatal("original node descriptor remains open")
 	}
@@ -52,8 +56,19 @@ func TestCompatibleHandoffFailureClosesDescriptors(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := os.NewFile(uintptr(fds[0]), "node")
-	peer := os.NewFile(uintptr(fds[1]), "peer")
+	peerFile := os.NewFile(uintptr(fds[1]), "peer")
+	peer, err := net.FileConn(peerFile)
+	closeErr := peerFile.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer peer.Close()
+	if closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err := peer.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := CompatibleHandoff(file, true, time.Now().Add(20*time.Millisecond)); err == nil {
 		t.Fatal("accepted silent peer")
 	}

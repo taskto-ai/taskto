@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-// CompatibleHandoff consumes a handoff file after the caller has verified the
-// child protection, identity and descriptor checks. It closes the original file
-// and returns the connection only after the compatibility exchange succeeds.
-// The exchange does not authenticate the peer.
 func CompatibleHandoff(file *os.File, node bool, deadline time.Time) (net.Conn, error) {
 	if file == nil {
 		return nil, errors.New("missing handoff file")
