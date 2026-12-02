@@ -533,8 +533,14 @@ It records the space, approved contract, bound integration, and exact effect. Th
 reply check refuses a missing or changed binding before deriving a destination.
 
 The provider-independent reply executor remains inactive. Before enabling it, the outbox
-must enqueue the pinned grant, route the effect to the executor, and define an
-idempotent, authorized `sent_at` write after a recorded success. The executor reserves
+must enqueue the pinned grant and route the effect to the executor and its separate
+completion step after a recorded success. Completion rechecks the original grant,
+binding, access and receipt in the record write transaction. It writes only the
+approved `sent_at` field as the integration, using the persisted attempt end time
+(or its UTC date for a date field). A replay adds no history, and an older success
+cannot overwrite a newer completed write to the same record and field. A refused or failed
+completion leaves the durable send outcome intact; it can be retried independently
+without calling the provider again. The executor reserves
 each effect in the same transaction as grant validation, before invoking a sender.
 A replay checks the current grant and receipt and returns the recorded outcome
 without re-evaluating the send condition. Before activation, the worker must
