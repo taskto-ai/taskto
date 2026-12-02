@@ -294,6 +294,7 @@ export type AppsContractMessage = {
   channel_field: string
   text_field: string
   max_length: number
+  sent_at_field?: string
   when?: AppsRule
 }
 

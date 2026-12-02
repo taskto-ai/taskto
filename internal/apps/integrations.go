@@ -467,6 +467,7 @@ type ContractMessage struct {
 	ChannelField string `json:"channel_field"`
 	TextField    string `json:"text_field"`
 	MaxLength    int    `json:"max_length"`
+	SentAtField  string `json:"sent_at_field,omitempty"`
 	When         *Rule  `json:"when,omitempty"`
 }
 
@@ -553,7 +554,7 @@ func (d Definition) contract(slot string) Contract {
 			}
 			if e.Kind == EffectSendMessage {
 				f, _ := d.Collection.field(e.TextField)
-				c.Messages = append(c.Messages, ContractMessage{Action: name, ActionKind: d.Actions[name].Kind, ToField: e.ToField, ChannelField: e.ChannelField, TextField: e.TextField, MaxLength: f.MaxLength, When: e.When})
+				c.Messages = append(c.Messages, ContractMessage{Action: name, ActionKind: d.Actions[name].Kind, ToField: e.ToField, ChannelField: e.ChannelField, TextField: e.TextField, MaxLength: f.MaxLength, SentAtField: e.SentAtField, When: e.When})
 				for _, field := range []string{e.ToField, e.ChannelField, e.TextField} {
 					sends[field] = true
 				}

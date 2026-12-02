@@ -43,6 +43,21 @@ func TestSendMessageContractAndGuards(t *testing.T) {
 	}
 }
 
+func TestSendMessageContractBindsTimestampToAction(t *testing.T) {
+	d := sendDefinition(t)
+	first := d.Actions["reply"].Effects[0]
+	second := first
+	second.SentAtField = ""
+	d.Actions["reply_again"] = Action{Kind: ActionUpdate, Effects: []Effect{second}}
+	original := d.contract("inbox").Hash()
+
+	d.Actions["reply"].Effects[0].SentAtField = ""
+	d.Actions["reply_again"].Effects[0].SentAtField = first.SentAtField
+	if d.contract("inbox").Hash() == original {
+		t.Fatal("moving the timestamp write to another action retained approval")
+	}
+}
+
 func TestSendMessageRejectsInvalidFields(t *testing.T) {
 	for name, change := range map[string]func(*Effect){
 		"recipient provenance": func(e *Effect) { e.ToField = "name" },
