@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +70,13 @@ func (s *Service) formTargetTx(ctx context.Context, tx *sql.Tx, checker *access.
 	if !ok || s.forms == nil {
 		return 0, "", view, ErrNotFound
 	}
+	var sameApp bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM apps a JOIN publications p ON p.id = ? WHERE a.id = ? AND a.space_id = p.space_id AND a.created_at = p.subject_created_at)`, v.id, appID).Scan(&sameApp); err != nil {
+		return 0, "", view, err
+	}
+	if !sameApp {
+		return 0, "", view, ErrNotFound
+	}
 	acc, err := checker.App(ctx, v.creator, v.space, appID)
 	if err != nil {
 		return 0, "", view, notFoundIfGone(err)
@@ -104,7 +110,7 @@ func (s *Service) mayPublishForm(ctx context.Context, tx *sql.Tx, actor int64, s
 	return err
 }
 
-func formRefusal(err error, bound []apps.FormField) error {
+func formRefusal(err error) error {
 	if err = notFoundIfGone(err); errors.Is(err, ErrNotFound) {
 		return err
 	}
@@ -114,7 +120,7 @@ func formRefusal(err error, bound []apps.FormField) error {
 	case errors.Is(err, apps.ErrSystemField):
 		return errFormInvalid
 	case errors.Is(err, apps.ErrInvalid):
-		if code, params, ok := apps.InvalidCode(err); ok && boundField(params, bound) {
+		if code, params, ok := apps.InvalidCode(err); ok {
 			return apierr.New(http.StatusBadRequest, code, "the form's answers were not accepted", params)
 		}
 		return errFormInvalid
@@ -122,23 +128,22 @@ func formRefusal(err error, bound []apps.FormField) error {
 	return err
 }
 
-func boundField(params apierr.Params, bound []apps.FormField) bool {
-	name, _ := params["field"].(string)
-	return slices.ContainsFunc(bound, func(f apps.FormField) bool { return f.Name == name })
-}
-
 func (s *Service) formView(ctx context.Context, checker *access.Checker, tx *sql.Tx, v publicationVisitor) (apps.PublicFormView, error) {
 	_, _, view, err := s.formTargetTx(ctx, tx, checker, v)
 	return view, err
 }
 
-func (s *Service) submit(ctx context.Context, token string, userID int64, unlocked func(int64, string) bool, sub FormSubmission) error {
+func (s *Service) submit(ctx context.Context, token string, visitor func(context.Context, *sql.Tx) (int64, error), unlocked func(int64, string) bool, sub FormSubmission) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		v, err := s.findVisitorTx(ctx, tx, token)
 		if err != nil {
 			return err
 		}
-		appID, screen, view, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
+		appID, screen, _, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
+		if err != nil {
+			return err
+		}
+		userID, err := visitor(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -155,7 +160,7 @@ func (s *Service) submit(ctx context.Context, token string, userID int64, unlock
 		if today >= formDailyCap {
 			return errFormLimit
 		}
-		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values), view.Fields)
+		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values))
 	})
 }
 
@@ -197,16 +202,8 @@ func (s *Service) handleSubmit(w http.ResponseWriter, r *http.Request, accounts 
 	if !readFormBody(w, r, &sub) {
 		return
 	}
-	user, ok, err := accounts.PublicationUser(r)
-	if err != nil {
-		apierr.Internal(w)
-		return
-	}
-	var userID int64
-	if ok {
-		userID = user.ID
-	}
-	err = s.submit(r.Context(), token, userID, func(id int64, hash string) bool { return s.cookieValid(r, id, hash) }, sub)
+	visitor := func(ctx context.Context, tx *sql.Tx) (int64, error) { return accounts.PublicationUserTx(ctx, tx, r) }
+	err := s.submit(r.Context(), token, visitor, func(id int64, hash string) bool { return s.cookieValid(r, id, hash) }, sub)
 	var refusal *apierr.Error
 	switch {
 	case err == nil:

@@ -431,6 +431,7 @@ func TestAPasswordOrWorkspaceFormChallengesBeforeAnythingIsWritten(t *testing.T)
 	locked := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, map[string]any{"access": "password", "password": "correct horse battery"})
 
 	s.refusedWith(s.submit(locked.token, formAnswers("A", "b")), http.StatusUnauthorized, "publication_password_required")
+	s.refusedWith(s.submit(locked.token, map[string]any{"values": map[string]any{}, "website": "http://x.example"}), http.StatusUnauthorized, "publication_password_required")
 	wrong := s.request(http.MethodPost, "/api/public/p/"+locked.token+"/unlock", map[string]any{"password": "not the password"}, freshClient)
 	if wrong.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong password = %d", wrong.Code)
@@ -451,6 +452,7 @@ func TestAPasswordOrWorkspaceFormChallengesBeforeAnythingIsWritten(t *testing.T)
 	inside := s.mustPublishForm(s.bob.cookie, s.one, s.team, team, map[string]any{"access": "team"})
 	s.refusedWith(s.submit(inside.token, formAnswers("A", "b")), http.StatusUnauthorized, "publication_login_required")
 	s.refusedWith(s.submit(inside.token, formAnswers("A", "b"), bearer("not-a-session")), http.StatusUnauthorized, "publication_login_required")
+	s.refusedWith(s.submit(inside.token, map[string]any{"values": map[string]any{}, "website": "http://x.example"}), http.StatusUnauthorized, "publication_login_required")
 	if s.rows(team) != 0 {
 		t.Fatalf("a workspace form stored %d rows for a logged-out visitor", s.rows(team))
 	}
@@ -461,6 +463,14 @@ func TestAPasswordOrWorkspaceFormChallengesBeforeAnythingIsWritten(t *testing.T)
 	s.refusedWith(s.submit(inside.token, formAnswers("Carol", "again"), sameOrigin(s.carol.cookie)), http.StatusUnauthorized, "publication_login_required")
 	if s.rows(team) != 1 {
 		t.Errorf("a disabled member stored a record")
+	}
+	s.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, s.carol.id)
+	if rec := s.request(http.MethodPost, "/api/logout", nil, sameOrigin(s.carol.cookie)); rec.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d %s", rec.Code, rec.Body)
+	}
+	s.refusedWith(s.submit(inside.token, formAnswers("Carol", "after sign-out"), sameOrigin(s.carol.cookie)), http.StatusUnauthorized, "publication_login_required")
+	if s.rows(team) != 1 {
+		t.Errorf("a member whose session ended stored a record")
 	}
 }
 
@@ -554,21 +564,44 @@ func TestAFormAnswerIsStoredAsTheAppsOwnActionsStoreIt(t *testing.T) {
 	}
 }
 
-func TestAFormRefusalNeverNamesAFieldTheFormDoesNotShow(t *testing.T) {
+func TestAFormThatLeavesOutARequiredFieldIsNotPublished(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	def := formDefinition("form", goodContext())
 	def["collection"].(map[string]any)["fields"].([]any)[2].(map[string]any)["required"] = true
 	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", def, true)
-	p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+	events, links := s.auditRows(), s.scalar(`SELECT count(*) FROM publications`)
 
-	rec := s.submit(p.token, formAnswers("Ann", "hi"))
-	s.refusedWith(rec, http.StatusBadRequest, "publication_form_invalid")
-	if strings.Contains(rec.Body.String(), "secret") {
-		t.Errorf("the refusal names an unshown field: %s", rec.Body)
+	code, body := s.publishForm(s.bob.cookie, s.one, s.team, app, "form", "Contact us", nil)
+	if code != http.StatusBadRequest || body["code"] != "publication_form_not_eligible" {
+		t.Fatalf("publish = %d %v", code, body)
 	}
-	rec = s.submit(p.token, map[string]any{"values": map[string]any{"message": "hi"}})
-	s.refusedWith(rec, http.StatusBadRequest, "app_field_required")
-	if !strings.Contains(rec.Body.String(), `"name"`) || s.rows(app) != 0 {
-		t.Errorf("a shown field's refusal lost its name: %s, rows %d", rec.Body, s.rows(app))
+	if s.auditRows() != events || s.scalar(`SELECT count(*) FROM publications`) != links {
+		t.Errorf("a refused publish left a row")
+	}
+	if strings.Contains(fmt.Sprint(body), "secret") {
+		t.Errorf("the refusal names the field: %v", body)
+	}
+}
+
+func TestAFormLinkDoesNotReachAnAppThatTookTheNumberOfADeletedOne(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), true)
+	p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+	s.exec(`DELETE FROM apps WHERE id = ?`, app.id)
+	replacement := s.createApp(s.bob.cookie, s.one, s.team, "Replacement", formDefinition("form", goodContext()), true)
+	if replacement.id != app.id {
+		t.Fatalf("the replacement app is %d, not %d: the sequence this test drives didn't happen", replacement.id, app.id)
+	}
+	s.refusedWith(s.submit(p.token, formAnswers("Ann", "hi")), http.StatusNotFound, "publication_not_found")
+	s.refusedWith(s.read(p.token), http.StatusNotFound, "publication_not_found")
+	if s.rows(replacement) != 0 {
+		t.Errorf("the old link wrote %d rows to the replacement app", s.rows(replacement))
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("withdraw = %d %v", code, body)
+	}
+	fresh := s.mustPublishForm(s.bob.cookie, s.one, s.team, replacement, nil)
+	if rec := s.submit(fresh.token, formAnswers("Ann", "hi")); rec.Code != http.StatusCreated || s.rows(replacement) != 1 {
+		t.Errorf("a new link to the replacement app = %d %s, rows %d", rec.Code, rec.Body, s.rows(replacement))
 	}
 }

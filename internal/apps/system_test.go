@@ -286,6 +286,33 @@ func TestSystemInsertRecordsTheIntegrationAndNotAPerson(t *testing.T) {
 	}
 }
 
+func TestAnIntegrationInsertStoresTheTextExactlyAsItWasSent(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.editable(w.alice, s)
+	ctx := context.Background()
+	var id int64
+	err := w.e.s.write(ctx, func(tx *sql.Tx) error {
+		var err error
+		id, err = w.e.s.systemInsertTx(ctx, tx, SystemInsertWrite{
+			Actor: testSystem, SpaceID: s.ID, AppID: a.ID, Action: "message.received",
+		}, func(Definition) (map[string]any, []string, error) {
+			return map[string]any{"description": "  Hello  ", "amount": 4.0}, []string{"description", "amount"}, nil
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data string
+	if err := w.e.db.QueryRow(`SELECT data FROM app_rows WHERE id = ?`, id).Scan(&data); err != nil {
+		t.Fatal(err)
+	}
+	if data != `{"amount":4,"description":"  Hello  "}` {
+		t.Fatalf("stored %s", data)
+	}
+}
+
 func TestSystemWriteQueuesNoEffects(t *testing.T) {
 	f := newFX(t)
 	f.mustSubmit(f.alice, "op-fail-0001", "East gate", "fail")

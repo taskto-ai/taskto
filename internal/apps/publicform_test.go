@@ -44,6 +44,10 @@ func TestPublicForm(t *testing.T) {
 		{"unknown input", "supported", func(d *Definition) {
 			d.Screens[0].Components[1] = json.RawMessage(`{"component":"TextField","value":{"path":"/draft/missing"}}`)
 		}},
+		{"required field left out", "not in the form", func(d *Definition) { d.Collection.Fields[1].Required = true }},
+		{"conditionally required field left out", "not in the form", func(d *Definition) {
+			d.Collection.Fields[1].RequiredWhen = &Rule{}
+		}},
 		{"second button", "exactly one", func(d *Definition) {
 			d.Screens[0].Components = append(d.Screens[0].Components, json.RawMessage(`{"component":"Button"}`))
 		}},

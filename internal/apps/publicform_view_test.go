@@ -18,6 +18,11 @@ func (w *world) formApp(u *user, s access.Space, publish bool) App {
 	def.Components = nil
 	def.Screens = publicFormFixture().Screens
 	def.Entry = "form"
+	for i := range def.Collection.Fields {
+		if def.Collection.Fields[i].Name != "description" {
+			def.Collection.Fields[i].Required, def.Collection.Fields[i].RequiredWhen = false, nil
+		}
+	}
 	for i, c := range def.Screens[0].Components {
 		def.Screens[0].Components[i] = []byte(strings.ReplaceAll(strings.ReplaceAll(string(c), "/draft/name", "/draft/description"), `"name":{"path"`, `"description":{"path"`))
 	}
