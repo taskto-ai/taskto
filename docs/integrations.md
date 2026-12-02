@@ -651,8 +651,9 @@ person connects again, as before.
 - The broker limits the route: 60 requests a minute per client address (an IPv6 address counts
   as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 exchanges
   with Google at a time, `503` past that. It sees the address of its immediate peer, so
-  behind a reverse proxy every request has the proxy's address and only the overall limit
-  applies, unless the proxy is configured to let the broker see the real one.
+  behind a reverse proxy every request has the proxy's address, so all of them share the one
+  60-a-minute bucket of that address (a tighter cap than the 1200 in all), and clients get
+  separate buckets only when the broker sees their individual addresses.
 - On the instance the renewal is the custom connection's, one at a time per connection, with
   the same compare-and-swap: the new tokens replace the old only if the connection is still the
   very one that was renewed. The renewed token keeps the `managed` mark and the connection's

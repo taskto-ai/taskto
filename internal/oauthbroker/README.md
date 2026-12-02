@@ -29,8 +29,9 @@ credential: the broker keeps no instance key and stores nothing of the request. 
 with the provider's token JSON, 400 `{"error":"invalid_grant"}` for a refused grant, and a bare
 502 for anything else, never with provider text. It allows 60 requests a minute per client
 address (an IPv6 /64 counts as one) and 1200 in all, 429 with `Retry-After` past that, and 16
-exchanges at a time, 503 past that. Behind a reverse proxy it sees the proxy's address, so only
-the overall limit holds unless the proxy passes the real one on. It must never log a request
+exchanges at a time, 503 past that. Behind a reverse proxy it sees the proxy's address, so every
+proxied client shares that address's 60 a minute (tighter than the 1200 in all), and clients
+have separate buckets only when the broker sees their individual addresses. It must never log a request
 or a reply.
 
 Production routing, abuse controls, deployment, and operational policy are still pending.
