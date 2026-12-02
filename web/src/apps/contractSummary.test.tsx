@@ -90,3 +90,36 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(line.textContent).toContain('writes the time it was sent to “sent”')
   expect(line.textContent).toMatch(/Only when /)
 })
+
+test('two replies with the same action and text field are two lines, with no duplicate key', () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const reply = {
+      action: 'reply',
+      action_kind: 'update',
+      to_field: 'sender',
+      channel_field: 'channel',
+      text_field: 'answer',
+      max_length: 500,
+    }
+    render(
+      <ContractSummary
+        contract={{
+          ...contract,
+          kind: 'messages',
+          operations: ['receive', 'send'],
+          links: [],
+          handlers: [],
+          messages: [
+            { ...reply, when: { field: 'status', op: 'eq', value: 'open' } },
+            { ...reply, when: { field: 'status', op: 'eq', value: 'new' } },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getAllByText(/it sends the text of “answer”/)).toHaveLength(2)
+    expect(error.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([])
+  } finally {
+    error.mockRestore()
+  }
+})

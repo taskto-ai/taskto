@@ -491,6 +491,12 @@ test('a failed reply is told in words about messages, not payments', async () =>
             error: { code: 'integration_instagram_reply_unsupported' },
             detail: {},
           }),
+          effect(6, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_credentials_refused' },
+            detail: {},
+          }),
           effect(3, {
             kind: 'create_payment_link',
             status: 'failed',
@@ -499,7 +505,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
           }),
         ],
         active: 0,
-        failed: 3,
+        failed: 4,
       },
     },
   })
@@ -509,4 +515,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
   expect(screen.getByText(/Replying on Instagram isn’t supported yet/)).toBeTruthy()
   expect(screen.getByText(/payment provider never said whether it made this payment link/)).toBeTruthy()
   expect(screen.getAllByText(/payment provider never said/)).toHaveLength(1)
+  const token = screen.getByText(/WhatsApp didn’t accept this integration’s access token/)
+  expect(token.textContent).toContain('started again with Send reply')
+  expect(token.textContent).not.toMatch(/then you can retry/)
 })

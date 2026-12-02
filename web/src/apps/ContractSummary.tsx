@@ -81,7 +81,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyIntro')}</p>}
         {(contract.messages ?? []).length > 0 && (
           <ul className="apps-contract-list">
-            {(contract.messages ?? []).map((m) => {
+            {byPlace(contract.messages ?? []).map(({ key, item: m }) => {
               const kindKey = `apps.integrations.contract.actionKind.${m.action_kind}`
               const reply = t('apps.integrations.contract.messages.reply', {
                 action: quoted(t, m.action),
@@ -95,7 +95,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
                 ? t('apps.integrations.contract.messages.replySent', { reply, sent: quoted(t, m.sent_at_field) })
                 : reply
               return (
-                <li key={`${m.action}-${m.text_field}`}>
+                <li key={`${m.action}-${m.text_field}-${key}`}>
                   {m.when ? t('apps.integrations.contract.linkWhen', { link: sent, rule: ruleText(m.when, f) }) : sent}
                 </li>
               )

@@ -171,7 +171,7 @@
         "integration_message_refused": "A resposta não foi enviada. A mensagem está vazia ou é longa demais, o endereço do cliente não é um que esta integração possa responder, ou o WhatsApp a recusou, por exemplo porque passaram mais de 24 horas desde a última mensagem do cliente: o WhatsApp então exige um modelo aprovado, que o taskto não envia.",
         "integration_outcome_unknown": "O WhatsApp nunca disse se esta resposta foi enviada, então ela não será enviada de novo sozinha: o cliente poderia recebê-la duas vezes. Confira a conversa. Se a resposta não estiver lá, execute Enviar resposta de novo.",
         "integration_condition_changed": "O registro foi alterado e já não cumpre a condição desta ação, então nenhuma resposta foi enviada.",
-        "integration_credentials_refused": "O WhatsApp não aceitou o token de acesso desta integração, então nada foi enviado. Um administrador precisa informar um válido, e então você pode tentar de novo."
+        "integration_credentials_refused": "O WhatsApp não aceitou o token de acesso desta integração, então nada foi enviado. Um administrador precisa informar um válido, e então a resposta precisa ser iniciada de novo com Enviar resposta: esta entrada não pode ser repetida."
       },
       "working": "Trabalhando…",
       "conversation": "Abrir conversa",
