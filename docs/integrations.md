@@ -1826,7 +1826,11 @@ explicitly configured SharePoint libraries and read item metadata. The optional
 `sharepoint_libraries` setting is a comma-separated list of up to 20 distinct Graph
 drive IDs (at most 200 characters each and 2048 for the list). The Sites folder lists
 those IDs and opens only configured library roots. An empty setting lists no libraries.
-Graph continues to enforce the signed-in person's access on item requests.
+The list controls library discovery and scoped search. Direct folder, metadata,
+and content requests use the signed-in person's delegated Graph permissions,
+including for a valid item ID in a library outside the list. Limit Microsoft
+access through the user's OneDrive and SharePoint permissions and control TaskTo
+access through the integration's allowed spaces.
 Shared-with-me navigation, provider-specific web controls, and live tenant
 verification remain open.
 
@@ -1843,6 +1847,13 @@ accounts, `common` also admits personal Microsoft accounts, and a tenant GUID re
 sign-in to that tenant. Set `client_id` to the Entra app's application ID and configure
 its `client_secret` through the integration's credential form. The Entra app must support
 the selected account types and register `<public-url>/oauth/callback` as a web redirect URI.
+
+Before rolling back to a TaskTo version without Microsoft Files, remove its
+integrations while running a version that supports them if you want to discard
+their local connections. The old binary cannot use or update the Microsoft Files
+integration, but a rollback can leave its sealed connection tokens in the database.
+Revoke the grants in Microsoft Entra or the connected Microsoft account to end
+provider-side consent. Deleting an integration in TaskTo removes local connections.
 See Microsoft's [user API permissions](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0),
 [permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference), and
 [identity platform endpoints](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc).
