@@ -3,6 +3,7 @@ package integrations
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,9 +13,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -23,10 +24,11 @@ import (
 )
 
 const (
-	maxHookBody    = 256 << 10
-	hookIPAttempts = 600
-	hookIDAttempts = 600
-	hookWindow     = time.Minute
+	maxHookBody     = 256 << 10
+	maxMetaHookBody = 3 << 20
+	hookIPAttempts  = 600
+	hookIDAttempts  = 600
+	hookWindow      = time.Minute
 )
 
 var hookReadTimeout = 30 * time.Second
@@ -73,11 +75,16 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, wait)
 		return
 	}
-	if r.ContentLength > maxHookBody {
+	limit := int64(maxHookBody)
+	signatures := r.Header.Values("X-Hub-Signature-256")
+	if len(signatures) == 1 && len(signatures[0]) == 71 && strings.HasPrefix(signatures[0], "sha256=") {
+		limit = maxMetaHookBody
+	}
+	if r.ContentLength > limit {
 		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeWebhookTooLarge, "the body is too large")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
@@ -92,6 +99,10 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 	sub, err := s.hookSubject(ctx, r.PathValue("public_id"))
 	if err != nil {
 		s.hookFailed(w, r, err)
+		return
+	}
+	if _, isMeta := sub.provider.(meta); !isMeta && len(body) > maxHookBody {
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeWebhookTooLarge, "the body is too large")
 		return
 	}
 	verr := sub.provider.VerifyWebhook(r.Header, body, sub.secrets, s.now())
@@ -141,13 +152,12 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 }
 
 type hookSubject struct {
-	target      hookTarget
-	provider    Verifier
-	secrets     WebhookSecrets
-	revision    string
-	settings    map[string]string
-	verifyToken Secret
-	live        bool
+	target   hookTarget
+	provider Verifier
+	secrets  WebhookSecrets
+	revision string
+	settings map[string]string
+	live     bool
 }
 
 func (s *Service) hookSubject(ctx context.Context, publicID string) (hookSubject, error) {
@@ -184,7 +194,7 @@ func (s *Service) hookSubject(ctx context.Context, publicID string) (hookSubject
 		return sub, nil
 	}
 	return hookSubject{
-		target: target, provider: provider, revision: revision, settings: creds.Settings, verifyToken: creds.VerifyToken,
+		target: target, provider: provider, revision: revision, settings: creds.Settings,
 		secrets: WebhookSecrets{
 			Current: creds.WebhookSecret, Previous: creds.WebhookSecretPrevious,
 			URL:         signedURL(hookURL(s.publicURL, publicID), target.registeredURL),
@@ -231,34 +241,50 @@ func newHookLimits(now func() time.Time) (ip, id *ratelimit.Limiter) {
 	return ratelimit.New(hookIPAttempts, hookWindow, now), ratelimit.New(hookIDAttempts, hookWindow, now)
 }
 
-type HookVerifier interface {
-	VerifySubscription(url.Values, Secret) (string, bool)
-}
-
 func (s *Service) handleHookVerify(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if ok, wait := s.hookIP.Take(hookClient(r)); !ok {
+	if ok, wait := s.hookVerifyIP.Take(hookClient(r)); !ok {
 		tooMany(w, wait)
 		return
 	}
-	sub, err := s.hookSubject(r.Context(), r.PathValue("public_id"))
+	publicID := r.PathValue("public_id")
+	token, err := s.metaSubscriptionToken(r.Context(), publicID, true)
 	if err != nil {
 		s.hookFailed(w, r, err)
 		return
 	}
-	verifier, ok := sub.provider.(HookVerifier)
-	if !ok {
-		verifier = meta{}
-	}
-	challenge, valid := verifier.VerifySubscription(r.URL.Query(), sub.verifyToken)
-	if !ok || !sub.live || !valid || len(challenge) == 0 || len(challenge) > 64 || !metaDigits.MatchString(challenge) {
+	challenge, valid := (meta{}).VerifySubscription(r.URL.Query(), token)
+	if !valid {
 		notFound(w)
 		return
 	}
-	if ok, wait := s.hookID.Take(r.PathValue("public_id")); !ok {
+	if ok, wait := s.hookVerifyID.Take(publicID); !ok {
 		tooMany(w, wait)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte(html.EscapeString(challenge)))
+}
+
+func (s *Service) metaSubscriptionToken(ctx context.Context, publicID string, activeOnly bool) (Secret, error) {
+	if !publicIDRe.MatchString(publicID) {
+		return "", nil
+	}
+	ref := sealRef{publicID: publicID}
+	var sealed []byte
+	err := s.store.db.QueryRowContext(ctx, `SELECT i.workspace_id, i.id, s.sealed
+		FROM integrations i JOIN integration_secrets s ON s.integration_id = i.id
+		WHERE i.public_id = ? AND i.provider = 'meta' AND (NOT ? OR i.disabled_at IS NULL) AND s.name = ?`,
+		publicID, activeOnly, metaVerifyToken).Scan(&ref.workspace, &ref.id, &sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	plain, ok := s.store.opens(sealed, ref, metaVerifyToken)
+	if !ok {
+		return "", nil
+	}
+	return Secret(plain), nil
 }

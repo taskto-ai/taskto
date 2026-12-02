@@ -50,17 +50,17 @@ type Service struct {
 	connLocks       connectionLocks
 	oauthPending    pendingConnections
 
-	now            func() time.Time
-	hookIP, hookID *ratelimit.Limiter
-	decoy          WebhookSecrets
-	afterLookup    func()
-	applier        atomic.Pointer[Applier]
-	messages       atomic.Pointer[messageSink]
-	wake           chan struct{}
-	messageWake    chan struct{}
-	messageTidy    <-chan time.Time
-	pollMu         sync.Mutex
-	polls          pollLimits
+	now                                        func() time.Time
+	hookIP, hookID, hookVerifyIP, hookVerifyID *ratelimit.Limiter
+	decoy                                      WebhookSecrets
+	afterLookup                                func()
+	applier                                    atomic.Pointer[Applier]
+	messages                                   atomic.Pointer[messageSink]
+	wake                                       chan struct{}
+	messageWake                                chan struct{}
+	messageTidy                                <-chan time.Time
+	pollMu                                     sync.Mutex
+	polls                                      pollLimits
 }
 
 func New(store *Store, opts Options) *Service {
@@ -76,6 +76,7 @@ func New(store *Store, opts Options) *Service {
 	}
 	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy()}
 	s.hookIP, s.hookID = newHookLimits(now)
+	s.hookVerifyIP, s.hookVerifyID = newHookLimits(now)
 	s.messages.Store(newMessageSink())
 	return s
 }
@@ -124,7 +125,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Che
 		s.spaces.RequireSpace(access.Read, http.HandlerFunc(s.handleForSpace)))
 }
 
-func (s *Service) view(rec record, visible map[int64]bool) Integration {
+func (s *Service) view(ctx context.Context, rec record, visible map[int64]bool) Integration {
 	out := rec.Integration
 	out.Spaces = []int64{}
 	out.ApprovalSpaces = []int64{}
@@ -149,6 +150,12 @@ func (s *Service) view(rec record, visible map[int64]bool) Integration {
 	u := hookURL(s.publicURL, rec.publicID)
 	if u != "" {
 		out.WebhookURL = &u
+		if rec.Provider == "meta" {
+			if token, err := s.metaSubscriptionToken(ctx, rec.publicID, false); err == nil && token != "" {
+				value := token.Reveal()
+				out.VerifyToken = &value
+			}
+		}
 	}
 	out.WebhookURLChanged = rec.registeredURL != "" && rec.registeredURL != u
 	return out
@@ -175,8 +182,8 @@ func visibleTo(ids []int64) map[int64]bool {
 	return set
 }
 
-func (s *Service) respondOne(w http.ResponseWriter, status int, rec record, visible map[int64]bool) {
-	writeJSON(w, status, s.view(rec, visible))
+func (s *Service) respondOne(w http.ResponseWriter, r *http.Request, status int, rec record, visible map[int64]bool) {
+	writeJSON(w, status, s.view(r.Context(), rec, visible))
 }
 
 func workspaceOf(r *http.Request) int64 {
@@ -225,7 +232,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	visible := visibleTo(ids)
 	out := make([]Integration, len(recs))
 	for i, rec := range recs {
-		out[i] = s.view(rec, visible)
+		out[i] = s.view(r.Context(), rec, visible)
 	}
 	writeJSON(w, http.StatusOK, map[string][]Integration{"integrations": out})
 }
@@ -253,7 +260,7 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	s.respondOne(w, http.StatusOK, rec, visibleTo(ids))
+	s.respondOne(w, r, http.StatusOK, rec, visibleTo(ids))
 }
 
 type createRequest struct {
@@ -287,7 +294,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.InfoContext(r.Context(), "integration created", "integration", rec.ID, "provider", rec.Provider, "by", actorOf(r))
-	s.respondOne(w, http.StatusCreated, rec, visibleTo(ids))
+	s.respondOne(w, r, http.StatusCreated, rec, visibleTo(ids))
 }
 
 type updateRequest struct {
@@ -321,7 +328,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.InfoContext(r.Context(), "integration changed", "integration", rec.ID, "provider", rec.Provider, "by", actorOf(r))
-	s.respondOne(w, http.StatusOK, rec, visibleTo(ids))
+	s.respondOne(w, r, http.StatusOK, rec, visibleTo(ids))
 }
 
 func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -383,7 +390,7 @@ func (s *Service) handleSpaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.InfoContext(r.Context(), "integration spaces changed", "integration", id, "spaces", len(rec.Spaces), "by", actorOf(r))
-	s.respondOne(w, http.StatusOK, rec, visibleTo(manageable))
+	s.respondOne(w, r, http.StatusOK, rec, visibleTo(manageable))
 }
 
 type CheckResult struct {

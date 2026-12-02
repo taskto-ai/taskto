@@ -251,7 +251,10 @@ integration's own, `https://<your domain>/hooks/<id>`, which Settings → Integr
   front of it: the provider can't answer one. The provider's **signature** is what
   authenticates a delivery, and it is checked by the server.
 
-The route reads at most 256 KiB, answers `404` for everything that isn't an authentic delivery
+For [WhatsApp](integrations.md#whatsapp-meta-cloud-api), allow `GET` as well as `POST` on
+`/hooks/` so Meta can verify its subscription. Those requests have their own rate limits.
+
+The route reads at most 256 KiB for payment deliveries and 3 MiB for Meta deliveries, answers `404` for everything that isn't an authentic delivery
 (a wrong id and a wrong signature look the same), and limits requests per client address and
 per id. The limit by address uses the address the server finds for the client, so set
 `TASKTO_TRUSTED_PROXIES` as [above](#the-clients-address-behind-a-proxy): behind a proxy that

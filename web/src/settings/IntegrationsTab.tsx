@@ -568,6 +568,7 @@ function IntegrationForm({
                           ? 128
                           : 64
                 }
+                readOnly={Boolean(integration && spec.name === 'whatsapp_phone_number_id')}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setSettings((x) => ({ ...x, [spec.name]: e.target.value }))}

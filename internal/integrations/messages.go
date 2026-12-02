@@ -15,8 +15,9 @@ import (
 const KindMessages = "messages"
 
 const (
-	maxMessagesPerDelivery = 100
-	messageBatch           = 100
+	maxMessagesPerDelivery     = 100
+	maxMetaMessagesPerDelivery = 1000
+	messageBatch               = 100
 )
 
 type MessageReceiver interface {
@@ -88,7 +89,11 @@ func (s *Store) recordMessagesTx(ctx context.Context, tx *sql.Tx, integration in
 func (s *Service) acceptMessages(w http.ResponseWriter, r *http.Request, integration int64, guard *hookGuard, p MessageReceiver, body []byte) {
 	ctx := r.Context()
 	msgs, ok := p.NormalizeMessages(body)
-	if ok && len(msgs) > maxMessagesPerDelivery {
+	limit := maxMessagesPerDelivery
+	if _, isMeta := p.(metaReceiver); isMeta {
+		limit = maxMetaMessagesPerDelivery
+	}
+	if ok && len(msgs) > limit {
 		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeWebhookTooLarge, "the delivery has too many messages")
 		return
 	}

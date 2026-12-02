@@ -17,6 +17,7 @@ import (
 )
 
 var metaDigits = regexp.MustCompile(`^[0-9]+$`)
+var metaUserID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
 
 func (meta) VerifySubscription(q url.Values, token Secret) (string, bool) {
 	mode, mt := q["hub.mode"]
@@ -84,16 +85,18 @@ func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
 					} `json:"metadata"`
 					Contacts []struct {
 						ID      string `json:"wa_id"`
+						UserID  string `json:"user_id"`
 						Profile struct {
 							Name string `json:"name"`
 						} `json:"profile"`
 					} `json:"contacts"`
 					Messages []struct {
-						ID        string `json:"id"`
-						From      string `json:"from"`
-						Timestamp string `json:"timestamp"`
-						Type      string `json:"type"`
-						Text      struct {
+						ID         string `json:"id"`
+						From       string `json:"from"`
+						FromUserID string `json:"from_user_id"`
+						Timestamp  string `json:"timestamp"`
+						Type       string `json:"type"`
+						Text       struct {
 							Body string `json:"body"`
 						} `json:"text"`
 						Button struct {
@@ -124,16 +127,24 @@ func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
 			}
 			for _, msg := range v.Messages {
 				ts, err := strconv.ParseInt(msg.Timestamp, 10, 64)
-				if err != nil || !metaDigits.MatchString(msg.From) {
+				if err != nil {
 					continue
 				}
 				at := time.Unix(ts, 0)
 				if at.Before(m.now.Add(-7*24*time.Hour)) || at.After(m.now.Add(5*time.Minute)) {
 					continue
 				}
-				item := inbound.Message{ProviderID: msg.ID, Channel: inbound.ChannelWhatsApp, ThreadKey: "wa:" + msg.From, FromAddress: "+" + msg.From, OccurredAt: at}
+				address, thread := "+"+msg.From, "wa:"+msg.From
+				switch {
+				case metaDigits.MatchString(msg.From):
+				case msg.From == "" && metaUserID.MatchString(msg.FromUserID):
+					address, thread = "bsuid:"+msg.FromUserID, "wa:bsuid:"+msg.FromUserID
+				default:
+					continue
+				}
+				item := inbound.Message{ProviderID: msg.ID, Channel: inbound.ChannelWhatsApp, ThreadKey: thread, FromAddress: address, OccurredAt: at}
 				for _, c := range v.Contacts {
-					if c.ID == msg.From {
+					if (msg.From != "" && c.ID == msg.From) || (msg.From == "" && c.UserID == msg.FromUserID) {
 						item.FromName = c.Profile.Name
 						break
 					}

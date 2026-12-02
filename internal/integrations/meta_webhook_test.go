@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/inbound"
 	"taskto.ai/taskto/internal/integrations/testprovider"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 func TestMetaSignatureAndNormalization(t *testing.T) {
@@ -35,6 +36,12 @@ func TestMetaSignatureAndNormalization(t *testing.T) {
 	msgs, ok := receiver.NormalizeMessages(body)
 	if !ok || len(msgs) != 1 || msgs[0].Body != "hello" || msgs[0].FromName != "Alice" || msgs[0].ThreadKey != "wa:15551234567" {
 		t.Fatalf("messages: %+v", msgs)
+	}
+	idOnly := bytes.ReplaceAll(body, []byte(`"from":"15551234567"`), []byte(`"from_user_id":"US.synthetic"`))
+	idOnly = bytes.ReplaceAll(idOnly, []byte(`"wa_id":"15551234567"`), []byte(`"user_id":"US.synthetic"`))
+	msgs, ok = receiver.NormalizeMessages(idOnly)
+	if !ok || len(msgs) != 1 || msgs[0].FromAddress != "bsuid:US.synthetic" || msgs[0].ThreadKey != "wa:bsuid:US.synthetic" || msgs[0].FromName != "Alice" || msgs[0].Check() != nil {
+		t.Fatalf("business-scoped sender: %+v", msgs)
 	}
 	statusOnly := []byte(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"12345"},"statuses":[{"id":"wamid.one"}]}}]}]}`)
 	if got, ok := receiver.NormalizeMessages(statusOnly); !ok || len(got) != 0 {
@@ -78,6 +85,9 @@ func TestMetaHookDeliveryAndHandshake(t *testing.T) {
 		return e.create(owner, ws, map[string]any{"provider": "meta", "name": name, "settings": map[string]string{"whatsapp_phone_number_id": "12345", "graph_version": MetaGraphVersion}, "secrets": map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": key}})
 	}
 	in := create("metaone", secret)
+	expectCode(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{
+		"settings": map[string]string{"whatsapp_phone_number_id": "67890", "graph_version": MetaGraphVersion},
+	}), http.StatusBadRequest, "integration_setting_invalid")
 	other := create("metatwo", strings.Repeat("b", 32))
 	if in.VerifyToken == nil || in.WebhookURL == nil {
 		t.Fatal("missing handshake details")
@@ -120,8 +130,12 @@ func TestMetaHookDeliveryAndHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 	q.Set("hub.verify_token", "wrong")
+	e.svc.hookVerifyIP = ratelimit.New(1, time.Minute, clock.Now)
 	if w := request("GET", path+"?"+q.Encode(), nil, ""); w.Code != 404 {
 		t.Fatalf("wrong token: %d", w.Code)
+	}
+	if w := request("GET", path+"?"+q.Encode(), nil, ""); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("verification was not rate-limited: %d", w.Code)
 	}
 	body := []byte(fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"12345"},"messages":[{"id":"wamid.one","from":"15551234567","timestamp":"%d","type":"text","text":{"body":"hello"}}]}}]}]}`, clock.Now().Unix()))
 	if w := request("POST", strings.TrimPrefix(*other.WebhookURL, hookOrigin), body, secret); w.Code != 404 {
@@ -140,4 +154,26 @@ func TestMetaHookDeliveryAndHandshake(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT count(*) FROM integration_messages WHERE integration_id = ?`, in.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("replay count %d: %v", count, err)
 	}
+	var large strings.Builder
+	large.WriteString(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"12345"},"messages":[`)
+	for i := range 101 {
+		if i > 0 {
+			large.WriteByte(',')
+		}
+		fmt.Fprintf(&large, `{"id":"wamid.batch.%d","from":"15551234567","timestamp":"%d","type":"text","text":{"body":"%s"}}`, i, clock.Now().Unix(), strings.Repeat("x", 3000))
+	}
+	large.WriteString(`]}}]}]}`)
+	for range 2 {
+		if w := request("POST", path, []byte(large.String()), secret); w.Code != http.StatusOK {
+			t.Fatalf("large delivery: %d %s", w.Code, w.Body.String())
+		}
+	}
+	if err := e.db.QueryRow(`SELECT count(*) FROM integration_messages WHERE integration_id = ?`, in.ID).Scan(&count); err != nil || count != 102 {
+		t.Fatalf("large delivery replay count %d: %v", count, err)
+	}
+	if _, err := e.db.Exec(`UPDATE integration_secrets SET sealed = ? WHERE integration_id = ? AND name = ?`, []byte("invalid"), in.ID, metaVerifyToken); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, owner.do(http.MethodGet, wsPath(ws, "integrations"), nil), http.StatusOK)
+
 }
