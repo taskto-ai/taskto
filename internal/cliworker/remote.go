@@ -18,6 +18,7 @@ import (
 )
 
 var remoteErrors = map[string]error{
+	"import_unconfirmed":    ErrOpenCodeImportUnconfirmed,
 	"unavailable":           ErrUnavailable,
 	"turn_clash":            ErrTurnClash,
 	"closed":                ErrClosed,
@@ -328,6 +329,8 @@ func refuse(rw http.ResponseWriter, err error) {
 		if errors.Is(err, sentinel) {
 			code = name
 			switch {
+			case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
+				status = http.StatusBadGateway
 			case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrFull):
 				status = http.StatusServiceUnavailable
 			case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission):
@@ -510,7 +513,11 @@ func (c *Remote) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Sl
 }
 
 func (c *Remote) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot Slot, key string) error {
-	return c.do(ctx, a, http.MethodPost, openCodePath(a, slot), map[string]string{"key": key}, nil)
+	err := c.do(ctx, a, http.MethodPost, openCodePath(a, slot), map[string]string{"key": key}, nil)
+	if errors.Is(err, ErrUnreachable) {
+		return ErrOpenCodeImportUnconfirmed
+	}
+	return err
 }
 
 func (c *Remote) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
