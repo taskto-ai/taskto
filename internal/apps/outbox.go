@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/msgsend"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
@@ -52,6 +53,7 @@ type Platform struct {
 	Docs          *knowledge.Store
 	ProviderKinds func(provider string) []string
 	Payments      paylink.Opener
+	Messages      msgsend.Sender
 	Sources       datasource.Reader
 }
 
@@ -403,22 +405,24 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 			var id int64
 			var state string
 			var attempts int
-			var recoverAgent bool
+			var recoverEffect bool
 			err := tx.QueryRowContext(ctx, `
-				SELECT id, state, attempts, kind = 'run_agent' AND (
+				SELECT id, state, attempts, (kind = 'run_agent' AND (
 					coalesce(error_code, '') = ? OR EXISTS (
 						SELECT 1 FROM app_agent_turns t WHERE t.effect_id = app_effects.id AND t.state = 'done'
 					)
-				) FROM app_effects
+				)) OR (kind = 'send_message' AND state = 'running' AND EXISTS (
+					SELECT 1 FROM integration_sends m WHERE m.effect_id = app_effects.id
+				)) FROM app_effects
 				WHERE (state = 'pending' AND next_attempt_at <= ?) OR (state = 'running' AND lease_until <= ?)
-				ORDER BY id LIMIT 1`, string(apierr.CodeAppAgentTimedOut), at, at).Scan(&id, &state, &attempts, &recoverAgent)
+				ORDER BY id LIMIT 1`, string(apierr.CodeAppAgentTimedOut), at, at).Scan(&id, &state, &attempts, &recoverEffect)
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			if attempts >= maxAttempts && !recoverAgent {
+			if attempts >= maxAttempts && !recoverEffect {
 				if _, err := tx.ExecContext(ctx, `
 					UPDATE app_effects SET state = 'failed', lease_until = NULL, error_code = ?, error_params = NULL, updated_at = ?
 					WHERE id = ?`, string(apierr.CodeAppEffectGaveUp), at, id); err != nil {
@@ -579,6 +583,8 @@ func (s *Service) perform(ctx context.Context, e effectRow) (map[string]any, err
 		return s.openRoute(ctx, e)
 	case EffectCreatePaymentLink:
 		return s.createPaymentLink(ctx, e)
+	case EffectSendMessage:
+		return s.sendMessage(ctx, e)
 	case EffectRunAgent:
 		return s.runAgent(ctx, e)
 	}
