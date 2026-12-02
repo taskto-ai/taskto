@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"time"
 
@@ -14,10 +16,62 @@ func GateEntry() error {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	if err := authenticateNodeMessage(gateSocketFD, metadata.NodePID, metadata.NodeUID, metadata.NodeGID, time.Now().Add(nodeReadinessTimeout)); err != nil {
+	if err := runGateExchange(gateSocketFD, metadata, time.Now().Add(gateExchangeTimeout)); err != nil {
 		return err
 	}
 	return errors.New("gate runtime is not yet available")
+}
+
+func runGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
+	if err := authenticateNodeMessage(fd, metadata.NodePID, metadata.NodeUID, metadata.NodeGID, deadline); err != nil {
+		return err
+	}
+	if err := sendAuthByte(fd, gateAuthByte, deadline); err != nil {
+		return fmt.Errorf("send gate identity: %w", err)
+	}
+	return awaitNodeClose(fd, deadline)
+}
+
+func awaitNodeClose(fd int, deadline time.Time) error {
+	if fd < 0 || fd > math.MaxInt32 {
+		return errors.New("invalid gate socket descriptor")
+	}
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return errors.New("node did not finish the exchange")
+		}
+		ms := remaining.Milliseconds() + 1
+		if ms > 1000 {
+			ms = 1000
+		}
+		poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(poll, int(ms))
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("poll node: %w", err)
+		}
+		if n == 0 {
+			continue
+		}
+		var b [1]byte
+		count, _, err := unix.Recvfrom(fd, b[:], unix.MSG_DONTWAIT)
+		if err == unix.EINTR || err == unix.EAGAIN {
+			continue
+		}
+		if err == unix.ECONNRESET || (err == nil && count == 0) {
+			if !time.Now().Before(deadline) {
+				return errors.New("node did not finish the exchange")
+			}
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("receive from node: %w", err)
+		}
+		return errors.New("unexpected data from the node")
+	}
 }
 
 func verifiedGateSocket() (*os.File, gateMetadata, error) {
