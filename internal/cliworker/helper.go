@@ -71,7 +71,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		req.Args[0] == "acp" && !req.Slot.Shared() && req.Conversation > 0
 	openCodeStatus := req.CLI == openCode && req.Op == "exec" && !req.Slot.Shared() &&
 		slices.Equal(req.Args, []string{"auth", "list", "--standalone", "--format", "json"})
-	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus) || !req.Slot.Valid() {
+	openCodeImport := req.CLI == openCode && req.Op == "exec" && !req.Slot.Shared() &&
+		slices.Equal(req.Args, []string{"auth", "import", "--standalone"})
+	if (!req.CLI.Valid() && !openCodeTurn && !openCodeStatus && !openCodeImport) || !req.Slot.Valid() {
 		return errors.New("invalid request")
 	}
 	switch req.Op {
