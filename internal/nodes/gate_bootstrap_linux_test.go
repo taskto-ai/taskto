@@ -111,7 +111,7 @@ func TestGateBootstrapFixture(t *testing.T) {
 		_ = extra.Close()
 		if test.wantError == "" {
 			if actual := os.Getenv("TASKTO_GATE_ACTUAL_BINARY"); actual != "" {
-				if err == nil || !strings.Contains(string(output), "gate runtime is not yet available") {
+				if err == nil || !strings.Contains(string(output), "node credentials not enabled") {
 					t.Fatalf("actual gate entry: %s %v", output, err)
 				}
 			} else if err != nil || !strings.Contains(string(output), "gate-ran") {

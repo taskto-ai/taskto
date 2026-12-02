@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -13,10 +14,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const supervisedFixtureBinary = "/fixture/taskto"
+
 func TestSupervisedAuthentication(t *testing.T) {
 	switch os.Getenv("TASKTO_AUTH_FIXTURE") {
 	case "node":
-		_ = NodeEntry()
+		err := NodeEntry()
+		if err == nil || err.Error() != "node runtime is not yet available" {
+			t.Fatalf("node: %v", err)
+		}
 		return
 	case "gate-setup":
 		var pid int32
@@ -41,6 +47,11 @@ func TestSupervisedAuthentication(t *testing.T) {
 		}
 		if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 			t.Fatal(err)
+		}
+		if os.Getenv("TASKTO_SUPERVISED_ACTUAL_TEST") == "1" {
+			if err := unix.Exec(supervisedFixtureBinary, []string{supervisedFixtureBinary, "node", "gate"}, []string{"PATH=/usr/bin:/bin"}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		binary, err := os.Executable()
 		if err != nil {
@@ -81,23 +92,54 @@ func TestSupervisedAuthentication(t *testing.T) {
 			defer cancel()
 			node := exec.CommandContext(ctx, binary, "-test.run=^TestSupervisedAuthentication$")
 			node.Env = []string{"TASKTO_AUTH_FIXTURE=node"}
+			actual := os.Getenv("TASKTO_SUPERVISED_ACTUAL_TEST")
+			if actual == "1" {
+				node = exec.CommandContext(ctx, supervisedFixtureBinary, "node", "run")
+				node.Env = []string{"PATH=/usr/bin:/bin"}
+			}
 			node.ExtraFiles = []*os.File{ipc.nodeSocket, ipc.readinessWriter}
 			node.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 12347, Gid: 12348, Groups: []uint32{}}}
+			var nodeOutput bytes.Buffer
+			node.Stdout, node.Stderr = &nodeOutput, &nodeOutput
 			if err := node.Start(); err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = node.Process.Kill(); _ = node.Wait() }()
+			defer func() {
+				if node.ProcessState == nil {
+					_ = node.Process.Kill()
+					_ = node.Wait()
+				}
+			}()
 			_ = ipc.nodeSocket.Close()
 			_ = ipc.readinessWriter.Close()
 			if err := awaitNodeReady(ipc.readinessReader, time.Now().Add(5*time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			gate := exec.CommandContext(ctx, binary, "-test.run=^TestSupervisedAuthentication$")
-			gate.Env = []string{"TASKTO_AUTH_FIXTURE=gate-setup", fmt.Sprintf("TASKTO_AUTH_PID=%d", node.Process.Pid), "TASKTO_AUTH_MISMATCH=" + mismatch}
+			gate.Env = []string{"TASKTO_AUTH_FIXTURE=gate-setup", fmt.Sprintf("TASKTO_AUTH_PID=%d", node.Process.Pid), "TASKTO_AUTH_MISMATCH=" + mismatch, "TASKTO_SUPERVISED_ACTUAL_TEST=" + actual}
 			gate.ExtraFiles = []*os.File{ipc.supervisorSocket, ipc.supervisorSocket}
 			out, err := gate.CombinedOutput()
-			if err != nil || !strings.Contains(string(out), "PASS") {
+			if actual == "1" {
+				want := "gate runtime is not yet available"
+				if mismatch == "1" {
+					want = "node identity mismatch"
+				}
+				if err == nil || !strings.Contains(string(out), want) {
+					t.Fatalf("actual gate: %s %v, want %s", out, err, want)
+				}
+			} else if err != nil || !strings.Contains(string(out), "PASS") {
 				t.Fatalf("gate: %s %v", out, err)
+			}
+			if err := ipc.supervisorSocket.Close(); err != nil {
+				t.Fatal(err)
+			}
+			err = node.Wait()
+			if actual == "1" {
+				if err == nil || !strings.Contains(nodeOutput.String(), "node runtime is not yet available") {
+					t.Fatalf("actual node: %s %v", nodeOutput.String(), err)
+				}
+			} else if err != nil {
+				t.Fatalf("node: %s %v", nodeOutput.String(), err)
 			}
 		})
 	}
