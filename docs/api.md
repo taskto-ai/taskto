@@ -5626,13 +5626,17 @@ Anyone who can read the space. What may be used in the space:
 or `disabled`. Nothing about the account: no secret, no webhook address, no limit, no
 provider.
 
+### `GET /hooks/{public_id}`
+
+Meta subscription verification: supply `hub.mode=subscribe`, the integration's generated `hub.verify_token`, and a numeric `hub.challenge` of at most 64 digits. An enabled Meta integration returns the challenge as plain text; refusals return the same `404`. This endpoint is rate-limited by client address and integration. The verify token is shown only in the admin integration view.
+
 ### `POST /hooks/{public_id}`
 
 The route a provider sends its events to, **outside `/api`**: there is no session, no cookie and
 no CSRF check (the guard wraps only `/api`), and no `Content-Type` is required. The provider's
 **signature over the exact body is the authentication**. Without a valid one, a request
 changes nothing and tells nothing. The route is for providers, not for the web app, and
-nothing else under `/hooks/` exists. The reverse proxy has to forward `POST /hooks/*`
+the Meta subscription handshake also uses `GET /hooks/{public_id}`. The reverse proxy has to forward `GET /hooks/*` and `POST /hooks/*`
 ([install](install.md#webhooks-from-payment-providers)).
 
 In order:

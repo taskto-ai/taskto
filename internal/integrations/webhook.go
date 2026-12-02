@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"time"
@@ -31,6 +33,7 @@ var hookReadTimeout = 30 * time.Second
 var publicIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func (s *Service) HookRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+HookPrefix+"{public_id}", s.handleHookVerify)
 	mux.HandleFunc("POST "+HookPrefix+"{public_id}", s.handleHook)
 }
 
@@ -100,8 +103,14 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	guard := &hookGuard{mode: sub.target.mode, revision: sub.revision}
+	settings, _ := json.Marshal(sub.settings)
+	guard := &hookGuard{mode: sub.target.mode, revision: sub.revision, settings: string(settings)}
 	if mr, isMessages := sub.provider.(MessageReceiver); isMessages {
+		if mp, ok := mr.(interface {
+			WithSettings(map[string]string, time.Time) MessageReceiver
+		}); ok {
+			mr = mp.WithSettings(sub.settings, s.now())
+		}
 		s.acceptMessages(w, r, sub.target.id, guard, mr, body)
 		return
 	}
@@ -131,11 +140,13 @@ func (s *Service) handleHook(w http.ResponseWriter, r *http.Request) {
 }
 
 type hookSubject struct {
-	target   hookTarget
-	provider Verifier
-	secrets  WebhookSecrets
-	revision string
-	live     bool
+	target      hookTarget
+	provider    Verifier
+	secrets     WebhookSecrets
+	revision    string
+	settings    map[string]string
+	verifyToken Secret
+	live        bool
 }
 
 func (s *Service) hookSubject(ctx context.Context, publicID string) (hookSubject, error) {
@@ -172,7 +183,7 @@ func (s *Service) hookSubject(ctx context.Context, publicID string) (hookSubject
 		return sub, nil
 	}
 	return hookSubject{
-		target: target, provider: provider, revision: revision,
+		target: target, provider: provider, revision: revision, settings: creds.Settings, verifyToken: creds.VerifyToken,
 		secrets: WebhookSecrets{
 			Current: creds.WebhookSecret, Previous: creds.WebhookSecretPrevious,
 			URL:         signedURL(hookURL(s.publicURL, publicID), target.registeredURL),
@@ -217,4 +228,36 @@ func (s *Service) hookFailed(w http.ResponseWriter, r *http.Request, err error) 
 
 func newHookLimits(now func() time.Time) (ip, id *ratelimit.Limiter) {
 	return ratelimit.New(hookIPAttempts, hookWindow, now), ratelimit.New(hookIDAttempts, hookWindow, now)
+}
+
+type HookVerifier interface {
+	VerifySubscription(url.Values, Secret) (string, bool)
+}
+
+func (s *Service) handleHookVerify(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if ok, wait := s.hookIP.Take(hookClient(r)); !ok {
+		tooMany(w, wait)
+		return
+	}
+	sub, err := s.hookSubject(r.Context(), r.PathValue("public_id"))
+	if err != nil {
+		s.hookFailed(w, r, err)
+		return
+	}
+	verifier, ok := sub.provider.(HookVerifier)
+	if !ok {
+		verifier = meta{}
+	}
+	challenge, valid := verifier.VerifySubscription(r.URL.Query(), sub.verifyToken)
+	if !ok || !sub.live || !valid || len(challenge) == 0 || len(challenge) > 64 || !metaDigits.MatchString(challenge) {
+		notFound(w)
+		return
+	}
+	if ok, wait := s.hookID.Take(r.PathValue("public_id")); !ok {
+		tooMany(w, wait)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte(challenge)) // #nosec G705 -- challenge is restricted to ASCII digits above and served as text/plain.
 }

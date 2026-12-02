@@ -2215,6 +2215,7 @@
       "newIntegration": "New integration",
       "providerLabel": "Provider",
       "provider": {
+        "meta": "Meta (WhatsApp)",
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)"
@@ -2235,12 +2236,15 @@
         "password": "App password"
       },
       "secretOf": {
+        "meta": { "access_token": "Access token", "webhook_secret": "App secret" },
         "square": {
           "api_key": "Access token",
           "webhook_secret": "Webhook signature key"
         }
       },
       "setting": {
+        "whatsapp_phone_number_id": "WhatsApp phone number ID",
+        "graph_version": "Graph API version",
         "environment": "Environment",
         "location_id": "Location ID",
         "client_id": "Client ID",
@@ -2272,6 +2276,7 @@
       "webhookAddress": "Register this address at the provider:",
       "webhookMoved": "Address changed",
       "webhookMovedHelp": "The server’s public URL changed after “{secret}” was saved, so the provider still sends events to the old address. Register the address above at the provider, then save “{secret}” again.",
+      "meta": { "verifyToken": "Webhook verify token" },
       "squareSignsAddress": "Square signs each event over this exact address: if the server’s public URL changes, register the new address at Square and save the signature key again.",
       "polling": "No public URL: webhooks are unavailable, and reconciling payments without them isn't built yet.",
       "switchedOff": "Switched off",

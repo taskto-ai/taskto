@@ -50,6 +50,7 @@ type Integration struct {
 	MaxAmountMinor    int64             `json:"max_amount_minor,omitempty"`
 	Currencies        []string          `json:"currencies,omitempty"`
 	Secrets           map[string]string `json:"secrets" apitypes:"nonnull"`
+	VerifyToken       *string           `json:"verify_token,omitempty"`
 	WebhookURL        *string           `json:"webhook_url"`
 	WebhookURLChanged bool              `json:"webhook_url_changed"`
 	Disabled          bool              `json:"disabled"`
@@ -153,7 +154,7 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	for i := range recs {
 		at[recs[i].ID] = &recs[i]
 	}
-	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name FROM integration_secrets s
+	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name, s.sealed FROM integration_secrets s
 		JOIN integrations i ON i.id = s.integration_id
 		WHERE i.workspace_id = ? AND (? = 0 OR i.id = ?) AND s.name <> 'webhook_secret_previous'`, workspace, id, id)
 	if err != nil {
@@ -162,11 +163,21 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	for srows.Next() {
 		var rid int64
 		var name string
-		if err := srows.Scan(&rid, &name); err != nil {
+		var sealed []byte
+		if err := srows.Scan(&rid, &name, &sealed); err != nil {
 			_ = srows.Close()
 			return nil, err
 		}
 		if r := at[rid]; r != nil {
+			if name == metaVerifyToken && r.Provider == "meta" {
+				plain, err := s.key.Open(sealed, r.sealRef(workspace).ad(name))
+				if err != nil {
+					_ = srows.Close()
+					return nil, unreadableError{secret: name}
+				}
+				token := string(plain)
+				r.VerifyToken = &token
+			}
 			if _, declared := r.Secrets[name]; declared {
 				r.Secrets[name] = secretSet
 			}
@@ -438,6 +449,15 @@ func (s *Store) create(ctx context.Context, workspace, user int64, d draft) (rec
 			return err
 		}
 		ref := sealRef{workspace: workspace, id: id, publicID: publicID}
+		if d.provider.ID() == "meta" {
+			token, err := newPublicID()
+			if err != nil {
+				return err
+			}
+			if err := s.seal(ctx, tx, ref, metaVerifyToken, token, nil); err != nil {
+				return err
+			}
+		}
 		for name, value := range d.secrets {
 			if err := s.seal(ctx, tx, ref, name, value, nil); err != nil {
 				return err
@@ -940,6 +960,8 @@ func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id i
 			creds.WebhookSecret = Secret(plain)
 		case SecretWebhookSecretPrevious:
 			creds.WebhookSecretPrevious = Secret(plain)
+		case metaVerifyToken:
+			creds.VerifyToken = Secret(plain)
 		case SecretClientSecret:
 			creds.ClientSecret = Secret(plain)
 		default:

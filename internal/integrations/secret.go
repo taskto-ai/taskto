@@ -26,6 +26,7 @@ type Credentials struct {
 	APIKey                Secret
 	WebhookSecret         Secret
 	WebhookSecretPrevious Secret
+	VerifyToken           Secret
 	ClientSecret          Secret
 	Extra                 map[string]Secret
 }

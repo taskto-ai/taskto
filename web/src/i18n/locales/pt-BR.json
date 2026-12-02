@@ -2228,6 +2228,7 @@
       "newIntegration": "Nova integração",
       "providerLabel": "Provedor",
       "provider": {
+        "meta": "Meta (WhatsApp)",
         "stripe": "Stripe",
         "square": "Square",
         "email_imap": "Email (IMAP)"
@@ -2248,12 +2249,15 @@
         "password": "Senha de aplicativo"
       },
       "secretOf": {
+        "meta": { "access_token": "Token de acesso", "webhook_secret": "Chave secreta do aplicativo" },
         "square": {
           "api_key": "Token de acesso",
           "webhook_secret": "Chave de assinatura do webhook"
         }
       },
       "setting": {
+        "whatsapp_phone_number_id": "ID do número de telefone do WhatsApp",
+        "graph_version": "Versão da API Graph",
         "environment": "Ambiente",
         "location_id": "ID do local",
         "client_id": "ID do cliente",
@@ -2286,6 +2290,7 @@
       "webhookAddress": "Registre este endereço no provedor:",
       "webhookMoved": "Endereço mudou",
       "webhookMovedHelp": "A URL pública do servidor mudou depois que o campo “{secret}” foi salvo, então o provedor ainda envia os eventos para o endereço antigo. Registre o endereço acima no provedor e salve o campo “{secret}” de novo.",
+      "meta": { "verifyToken": "Token de verificação do webhook" },
       "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",
       "polling": "Sem URL pública: os webhooks ficam indisponíveis, e a conferência de pagamentos sem eles ainda não foi construída.",
       "switchedOff": "Desligada",

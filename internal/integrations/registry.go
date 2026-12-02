@@ -78,7 +78,7 @@ func settingPattern(name string) *regexp.Regexp {
 	return settingRe
 }
 
-var registry = []Provider{stripe{}, square{}, googleDrive{}, microsoftOAuth{}, emailIMAP{}}
+var registry = []Provider{stripe{}, square{}, googleDrive{}, microsoftOAuth{}, emailIMAP{}, meta{}}
 
 func pays(p Provider) bool { return slices.Contains(p.Kinds(), KindPayments) }
 
@@ -309,4 +309,31 @@ func normalizeSettings(p Provider, settings map[string]string) map[string]string
 		out["folder"] = "INBOX"
 	}
 	return out
+}
+
+const MetaGraphVersion = "v27.0"
+const metaVerifyToken = "verify_token"
+
+type meta struct{}
+
+var metaTokenRe = regexp.MustCompile(`^[A-Za-z0-9]+$`)
+var metaSecretRe = regexp.MustCompile(`^[a-f0-9]{32}$`)
+var metaPhoneRe = regexp.MustCompile(`^[0-9]{5,30}$`)
+
+func (meta) ID() string      { return "meta" }
+func (meta) Kinds() []string { return []string{KindMessages} }
+func (meta) Secrets() []SecretSpec {
+	return []SecretSpec{{Name: "access_token", Required: true}, {Name: SecretWebhookSecret, Required: true}}
+}
+func (meta) Settings() []SettingSpec {
+	return []SettingSpec{{Name: "whatsapp_phone_number_id", Required: true, pattern: metaPhoneRe, Options: []string{}}, {Name: "graph_version", Required: true, Options: []string{MetaGraphVersion}}}
+}
+func (meta) Hosts(map[string]string) []string      { return []string{"graph.facebook.com"} }
+func (meta) APIVersion() string                    { return MetaGraphVersion }
+func (meta) Mode(map[string]string, string) string { return ModeLive }
+func (meta) CheckSecret(name, value string) error {
+	if name == "access_token" && len(value) >= 50 && len(value) <= 1024 && metaTokenRe.MatchString(value) || name == SecretWebhookSecret && metaSecretRe.MatchString(value) {
+		return nil
+	}
+	return invalidSecret(name)
 }
