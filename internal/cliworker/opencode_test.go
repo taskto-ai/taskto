@@ -311,18 +311,22 @@ esac
 	}}
 	defer transport.CloseIdleConnections()
 	remote := &Remote{http: &http.Client{Transport: transport}}
-	for _, worker := range []interface {
+	for i, worker := range []interface {
 		ImportOpenCodeKey(context.Context, cliowner.Account, Slot, string) error
 		OpenCodeStatus(context.Context, cliowner.Account, Slot) (AuthStatus, error)
 	}{w, remote} {
-		if err := worker.ImportOpenCodeKey(t.Context(), a, "2", "synthetic-key"); err != nil {
+		slot := []Slot{"2", "3"}[i]
+		if status, err := worker.OpenCodeStatus(t.Context(), a, slot); err != nil || status.LoggedIn {
+			t.Fatalf("fresh slot %q: %+v, %v", slot, status, err)
+		}
+		if err := worker.ImportOpenCodeKey(t.Context(), a, slot, "synthetic-key"); err != nil {
 			t.Fatal(err)
 		}
 		for _, tc := range []struct {
 			a    cliowner.Account
 			slot Slot
 			want bool
-		}{{a, "2", true}, {a, "", false}, {b, "2", false}} {
+		}{{a, slot, true}, {a, "", false}, {b, slot, false}} {
 			st, err := worker.OpenCodeStatus(t.Context(), tc.a, tc.slot)
 			if err != nil || st.LoggedIn != tc.want {
 				t.Fatalf("status slot %q = %+v, %v", tc.slot, st, err)
@@ -330,6 +334,15 @@ esac
 		}
 		if err := worker.ImportOpenCodeKey(t.Context(), a, "../bad", "synthetic-key"); err == nil {
 			t.Fatal("invalid slot accepted")
+		}
+	}
+	for _, body := range []any{
+		map[string]string{"unexpected-sensitive-field": "synthetic-key"},
+		map[string]string{"key": strings.Repeat("x", 33<<10)},
+	} {
+		err := remote.do(t.Context(), a, http.MethodPost, openCodePath(a, "4"), body, nil)
+		if err == nil || strings.Contains(err.Error(), "unexpected-sensitive-field") || strings.Contains(err.Error(), "synthetic-key") {
+			t.Fatalf("invalid remote import did not return a redacted error")
 		}
 	}
 }

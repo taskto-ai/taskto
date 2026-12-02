@@ -141,7 +141,10 @@ func (w *Worker) Handler() http.Handler {
 		var req struct {
 			Key string `json:"key"`
 		}
-		if !decodeBodyLimit(rw, r, &req, 1<<20) {
+		dec := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 32<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil || dec.Decode(new(json.RawMessage)) != io.EOF {
+			refuse(rw, badRequest{errors.New("invalid OpenCode import body")})
 			return
 		}
 		if err := w.ImportOpenCodeKey(r.Context(), a, slot, req.Key); err != nil {

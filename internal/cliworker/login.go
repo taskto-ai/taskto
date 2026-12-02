@@ -514,7 +514,6 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 	return AuthStatus{LoggedIn: connected}, nil
 }
 
-// OpenCodeStatus probes a personal slot without enabling OpenCode as a runnable CLI.
 func (w *Worker) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Slot) (AuthStatus, error) {
 	acct, err := w.resolve(a, true)
 	if err != nil {
@@ -523,7 +522,6 @@ func (w *Worker) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Sl
 	return w.openCodeStatus(ctx, acct, slot)
 }
 
-// ImportOpenCodeKey imports a credential into the owner's personal slot.
 func (w *Worker) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot Slot, key string) error {
 	acct, err := w.resolve(a, true)
 	if err != nil {
