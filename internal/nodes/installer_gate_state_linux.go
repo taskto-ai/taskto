@@ -64,20 +64,22 @@ func provisionInstallerGateStateAt(metadataPath, path string) error {
 	if unix.Fstat(child, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return errGateState
 	}
-	if st.Uid == metadata.GateUID && st.Gid == metadata.GateGID && st.Mode&07777 == 0700 {
-		return nil
+	if st.Uid != metadata.GateUID || st.Gid != metadata.GateGID || st.Mode&07777 != 0700 {
+		if st.Uid != 0 || st.Gid != 0 || st.Mode&^uint32(unix.S_IFMT|0700) != 0 {
+			return errGateState
+		}
+		_, err = file.Readdirnames(1)
+		if !errors.Is(err, io.EOF) {
+			return errGateState
+		}
+		if err = unix.Fchmod(child, 0700); err != nil {
+			return err
+		}
+		if err = unix.Fchown(child, int(metadata.GateUID), int(metadata.GateGID)); err != nil {
+			return err
+		}
 	}
-	if st.Uid != 0 || st.Gid != 0 || st.Mode&^uint32(unix.S_IFMT|0700) != 0 {
-		return errGateState
-	}
-	_, err = file.Readdirnames(1)
-	if !errors.Is(err, io.EOF) {
-		return errGateState
-	}
-	if err = unix.Fchmod(child, 0700); err != nil {
-		return err
-	}
-	if err = unix.Fchown(child, int(metadata.GateUID), int(metadata.GateGID)); err != nil {
+	if err = file.Sync(); err != nil {
 		return err
 	}
 	return unix.Fsync(fd)
