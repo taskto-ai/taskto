@@ -25,6 +25,7 @@ func (s *Service) searchFiles(ctx context.Context, c *call, args json.RawMessage
 	var a struct {
 		Integration int64  `json:"integration"`
 		Query       string `json:"query"`
+		Scope       string `json:"scope"`
 		Page        string `json:"page"`
 	}
 	if err := decode(args, &a); err != nil {
@@ -43,7 +44,15 @@ func (s *Service) searchFiles(ctx context.Context, c *call, args json.RawMessage
 		}
 		a.Integration = sources[0].ID
 	}
-	result, err := s.o.FileService.SearchFiles(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Page)
+	var result integrations.FileList
+	var err error
+	if a.Scope == "" {
+		result, err = s.o.FileService.SearchFiles(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Page)
+	} else if scoped, ok := s.o.FileService.(scopedFileTools); ok {
+		result, err = scoped.SearchFilesScope(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Scope, a.Page)
+	} else {
+		return nil, invalidf("file search scope is not supported")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +78,8 @@ func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (
 	if s.o.FileService == nil {
 		return nil, errNotFound
 	}
-	parts := strings.Split(a.Ref, ":")
-	if len(parts) != 3 || parts[0] != "drive" {
+	parts := strings.SplitN(a.Ref, ":", 3)
+	if len(parts) != 3 || parts[0] != "drive" || parts[2] == "" {
 		return nil, invalidf("invalid file reference")
 	}
 	id, err := strconv.ParseInt(parts[1], 10, 64)

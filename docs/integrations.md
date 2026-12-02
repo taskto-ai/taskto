@@ -1856,10 +1856,12 @@ The drive is supplied by the caller, validated, and used with each result's item
 conflicting parent drive ID is refused. Search runs within one library at a time.
 The shared Files search route accepts the configured library root ID as the optional `scope`
 query parameter. Scoped continuation tokens carry a query and scope digest to detect
-accidental reuse. Every request still checks access and the configured roots. The agent
-service also exposes scoped search, but the agent tool and web UI do not yet offer it.
-Results and response size are bounded, and paging rebuilds the request using only the skip token. The reader escapes the OData
-search term before encoding it as one path segment. The provider remains unregistered.
+accidental reuse. Every request still checks access and the configured roots. The agent's
+`search_files` tool also accepts `scope`. Pass the returned `next` as `page` with the
+same query and scope, and pass item references to `read_file` unchanged.
+Results and response size are bounded, and paging rebuilds the request using only
+the skip token. The reader escapes the OData search term before encoding it as one
+path segment. Provider registration and web UI wiring remain open.
 SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without
 `parentReference.driveId`, which is required to address an item with the existing

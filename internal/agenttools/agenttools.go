@@ -64,6 +64,10 @@ type FileTools interface {
 	ReadFile(context.Context, int64, int64, int64, string) (string, error)
 }
 
+type scopedFileTools interface {
+	SearchFilesScope(context.Context, int64, int64, int64, string, string, string) (integrations.FileList, error)
+}
+
 type BrowserTools interface {
 	Call(ctx context.Context, user, conversation int64, name string, args json.RawMessage) (any, error)
 }
