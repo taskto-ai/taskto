@@ -70,10 +70,10 @@ func queuedMessagePayload(ctx context.Context, tx *sql.Tx, appID int64, actionNa
 }
 
 func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec messageGrant) (msgsend.Request, error) {
-	return s.messageSnapshotOn(ctx, s.access, e, spec)
+	return s.messageSnapshotOn(ctx, s.access, e, spec, true)
 }
 
-func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant) (msgsend.Request, error) {
+func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant, checkCondition bool) (msgsend.Request, error) {
 	var req msgsend.Request
 	err := checker.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		var spaceID, workspaceID int64
@@ -154,7 +154,7 @@ func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker
 		if err := json.Unmarshal([]byte(raw), &data); err != nil {
 			return err
 		}
-		if effect.When != nil && !ap.liveDef.Collection.holds(*effect.When, data) {
+		if checkCondition && effect.When != nil && !ap.liveDef.Collection.holds(*effect.When, data) {
 			return refuse(apierr.CodeIntegrationConditionChanged)
 		}
 		to, okTo := data[spec.ToField].(string)

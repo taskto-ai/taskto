@@ -59,6 +59,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	}
 	d := sendDefinition(t)
 	action := d.Actions["reply"]
+	action.Effects[0].When = &Rule{Field: "body", Op: "eq", Value: "hello"}
 	conditional := action.Effects[0]
 	conditional.When = &Rule{Field: "body", Op: "eq", Value: "later"}
 	action.Effects = append(action.Effects, conditional)
@@ -155,6 +156,25 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 					t.Fatalf("send error = %v", err)
 				}
 			}
+			if tc.name == "success" {
+				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.body', 'later') WHERE id = ?`, receipt.RecordID); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.body', 'hello') WHERE id = ?`, receipt.RecordID); err != nil {
+						t.Fatal(err)
+					}
+				})
+				got, err := b.e.s.executeMessage(ctx, effect, sender)
+				if err != nil || got.ProviderID != "provider-id" {
+					t.Fatalf("recorded outcome after edit = %+v, %v", got, err)
+				}
+				if _, err := b.e.s.executeMessage(ctx, makeEffect(10), sender); !isCode(err, apierr.CodeIntegrationConditionChanged) {
+					t.Fatalf("new send after edit: %v", err)
+				}
+
+			}
+
 			if sender.calls != 1 {
 				t.Fatalf("sent %d times", sender.calls)
 			}
@@ -189,7 +209,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	altered := d
 	a := altered.Actions["reply"]
 	a.Effects = append([]Effect(nil), a.Effects...)
-	a.Effects[0].When = &Rule{Field: "body", Op: "eq", Value: "hello"}
+	a.Effects[0].When = &Rule{Field: "body", Op: "eq", Value: "later"}
 	altered.Actions["reply"] = a
 	raw, err := json.Marshal(altered)
 	if err != nil {

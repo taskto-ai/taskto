@@ -15,13 +15,22 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationUnavailable)
 	}
 	ledger := sendledger.NewSendLedger(s.db)
+	pin := e.payload.Message
 	var req msgsend.Request
 	var reservation sendledger.SendReservation
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		var err error
-		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, e.payload.Message.Grant)
+		existing, err := ledger.LookupTx(ctx, tx, pin.IntegrationID, e.appID, e.recordID, e.id)
+		newAttempt := errors.Is(err, sql.ErrNoRows)
+		if err != nil && !newAttempt {
+			return err
+		}
+		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, newAttempt)
 		if err != nil {
 			return err
+		}
+		if !newAttempt {
+			reservation = existing
+			return nil
 		}
 		reservation, err = ledger.ReserveTx(ctx, tx, req.IntegrationID, req.AppID, req.RecordID, req.EffectID)
 		return err

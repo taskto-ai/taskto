@@ -59,14 +59,19 @@ func (l *SendLedger) ReserveTx(ctx context.Context, tx *sql.Tx, integrationID, a
 	if !errors.Is(err, sql.ErrNoRows) {
 		return SendReservation{}, err
 	}
-	var out SendReservation
-	var storedIntegration sql.NullInt64
-	var storedApp, storedRecord int64
-	err = tx.QueryRowContext(ctx, `SELECT state, coalesce(provider_message_id, ''), integration_id, app_id, record_id
-		FROM integration_sends WHERE effect_id = ?`, effectID).Scan(&out.State, &out.ProviderMessageID, &storedIntegration, &storedApp, &storedRecord)
+	out, err := l.LookupTx(ctx, tx, integrationID, appID, recordID, effectID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SendReservation{}, fmt.Errorf("send effect not found")
 	}
+	return out, err
+}
+
+func (l *SendLedger) LookupTx(ctx context.Context, tx *sql.Tx, integrationID, appID, recordID, effectID int64) (SendReservation, error) {
+	var out SendReservation
+	var storedIntegration sql.NullInt64
+	var storedApp, storedRecord int64
+	err := tx.QueryRowContext(ctx, `SELECT state, coalesce(provider_message_id, ''), integration_id, app_id, record_id
+		FROM integration_sends WHERE effect_id = ?`, effectID).Scan(&out.State, &out.ProviderMessageID, &storedIntegration, &storedApp, &storedRecord)
 	if err != nil {
 		return SendReservation{}, err
 	}
