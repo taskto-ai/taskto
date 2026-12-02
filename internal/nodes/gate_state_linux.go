@@ -9,14 +9,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// GateStatePath is also the fixed path the node must test for inaccessibility.
 const GateStatePath = "/var/lib/taskto/node-gate"
 const gateCredentialName = "credential"
 
 var errGateState = errors.New("untrusted or unavailable gate state")
 
-// openGateStateAt is internal preparation for the gate runtime. The caller must
-// obtain the expected identity from trusted supervisor metadata.
 func openGateStateAt(path string, uid, gid uint32) (*os.File, error) {
 	if uid == 0 || gid == 0 || uid == ^uint32(0) || gid == ^uint32(0) || int64(unix.Getuid()) != int64(uid) || int64(unix.Geteuid()) != int64(uid) || int64(unix.Getgid()) != int64(gid) || int64(unix.Getegid()) != int64(gid) || !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return nil, errGateState
@@ -51,8 +48,6 @@ func openGateStateAt(path string, uid, gid uint32) (*os.File, error) {
 	return os.NewFile(uintptr(fd), "gate state"), nil
 }
 
-// openGateCredential opens only an existing private regular file, relative to
-// the validated directory descriptor. It never creates or reads the credential.
 func openGateCredential(state *os.File, uid, gid uint32) (*os.File, error) {
 	if state == nil || uid == 0 || gid == 0 || int64(unix.Getuid()) != int64(uid) || int64(unix.Geteuid()) != int64(uid) || int64(unix.Getgid()) != int64(gid) || int64(unix.Getegid()) != int64(gid) {
 		return nil, errGateState

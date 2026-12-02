@@ -46,7 +46,7 @@ func TestGateStateFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(base)
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
 	if err := os.Chmod(base, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -64,9 +64,13 @@ func TestGateStateFixture(t *testing.T) {
 	if err := os.Chown(cred, 12345, 12346); err != nil {
 		t.Fatal(err)
 	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := func(extra string) {
 		t.Helper()
-		cmd := exec.Command(os.Args[0], "-test.run=^TestGateStateFixture$") // #nosec G702 -- rerun this test binary with a reduced identity
+		cmd := exec.Command(executable, "-test.run=^TestGateStateFixture$") // #nosec G702 -- rerun this test binary with a reduced identity
 		cmd.Env = []string{"TASKTO_TEST_GATE_STATE=" + state, extra}
 		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 12345, Gid: 12346}}
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -74,16 +78,29 @@ func TestGateStateFixture(t *testing.T) {
 		}
 	}
 	run("")
+	alias := filepath.Join(state, "credential-link")
+	if err := os.Link(cred, alias); err != nil {
+		t.Fatal(err)
+	}
+	run("TASKTO_TEST_BAD_CREDENTIAL=1")
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := os.Chown(cred, 12344, 12346); err != nil {
 		t.Fatal(err)
 	}
 	run("TASKTO_TEST_BAD_CREDENTIAL=1")
-	_ = os.Chown(cred, 12345, 12346)
+	if err := os.Chown(cred, 12345, 12346); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chmod(cred, 0644); err != nil {
 		t.Fatal(err)
 	}
 	run("TASKTO_TEST_BAD_CREDENTIAL=1")
-	_ = os.Chmod(cred, 0600)
+	if err := os.Chmod(cred, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(cred); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +113,9 @@ func TestGateStateFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	run("TASKTO_TEST_REJECT=1")
-	_ = os.Chmod(state, 0700)
+	if err := os.Chmod(state, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chmod(base, 0777); err != nil {
 		t.Fatal(err)
 	}
