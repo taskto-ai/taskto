@@ -1778,3 +1778,19 @@ field is always returned, so this conservative check must be verified before act
 approved payments and fully refunded payments become events. A notice body is never passed to
 this read. The future queue must preserve the account and mode checks and use the existing event
 reference, amount and currency guards before applying an event.
+
+### Microsoft Graph Files groundwork
+
+The unregistered Graph reader can browse the signed-in person's OneDrive root and
+SharePoint site libraries and read item metadata. It is not yet a usable Files
+provider: Microsoft OAuth and consent, shared-with-me navigation, search, content
+and download redirect validation, provider registration, and the interface and UI
+integration remain to be implemented. No Graph credentials are configured by this
+work. Graph's delegated `Files.Read.All` and `Sites.Read.All` permissions cover files
+the signed-in person can access; tenant administrator consent may be required.
+
+The reader uses the documented [drive children](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children?view=graph-rest-1.0),
+[site search](https://learn.microsoft.com/en-us/graph/api/site-search?view=graph-rest-1.0),
+[site drives](https://learn.microsoft.com/en-us/graph/api/drive-list?view=graph-rest-1.0)
+and [item metadata](https://learn.microsoft.com/en-us/graph/api/driveitem-get?view=graph-rest-1.0)
+routes. Paging extracts only a skip token and rebuilds the Graph request.
