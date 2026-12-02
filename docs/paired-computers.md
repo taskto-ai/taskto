@@ -1119,3 +1119,8 @@ to the existing metadata provisioner. It does not consult environment variables 
 NSS, create accounts, install services, or enable pairing. The installer must ensure
 that these local account records are managed by trusted administrators; a future
 entry point and end-to-end isolation verification are still required.
+
+The internal Linux entry `taskto internal-node-installer <local-login>` connects that
+resolver to the fixed metadata destination. It requires exactly one login and root;
+it only records identities for accounts that already exist. It does not create accounts,
+install a service, or enable pairing. It is not a public installation interface.
