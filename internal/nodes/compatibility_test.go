@@ -1,0 +1,91 @@
+package nodes
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net"
+	"testing"
+	"time"
+)
+
+func TestCompatibilityExchange(t *testing.T) {
+	node, gate := net.Pipe()
+	defer node.Close()
+	defer gate.Close()
+	result := make(chan error, 1)
+	go func() { result <- exchangeCompatibility(gate, false, time.Now().Add(time.Second)) }()
+	if err := exchangeCompatibility(node, true, time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = gate.Write([]byte("next")) }()
+	var next [4]byte
+	if _, err := io.ReadFull(node, next[:]); err != nil || string(next[:]) != "next" {
+		t.Fatalf("subsequent traffic: %q, %v", next, err)
+	}
+}
+
+func TestCompatibilityRefuses(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		frame []byte
+	}{
+		{"wrong role", gateCompatibility},
+		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 2)},
+		{"truncated", nodeCompatibility[:3]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			peer, gate := net.Pipe()
+			defer peer.Close()
+			result := make(chan error, 1)
+			go func() { result <- exchangeCompatibility(gate, false, time.Now().Add(time.Second)) }()
+			if _, err := peer.Write(tc.frame); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "truncated" {
+				_ = peer.Close()
+			}
+			var timeout net.Error
+			if err := <-result; err == nil || (errors.As(err, &timeout) && timeout.Timeout()) {
+				t.Fatalf("expected frame rejection before the deadline: %v", err)
+			}
+			if _, err := gate.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatalf("expected a closed stream: %v", err)
+			}
+		})
+	}
+}
+
+func TestCompatibilityDeadline(t *testing.T) {
+	node, peer := net.Pipe()
+	defer peer.Close()
+	if err := exchangeCompatibility(node, true, time.Now().Add(20*time.Millisecond)); err == nil {
+		t.Fatal("accepted silent peer")
+	}
+	if _, err := node.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("expected a closed stream after timeout: %v", err)
+	}
+}
+
+func TestCompatibilityNodeRejectsReply(t *testing.T) {
+	node, peer := net.Pipe()
+	defer peer.Close()
+	result := make(chan error, 1)
+	go func() { result <- exchangeCompatibility(node, true, time.Now().Add(time.Second)) }()
+	request := make([]byte, len(nodeCompatibility))
+	if _, err := io.ReadFull(peer, request); err != nil || !bytes.Equal(request, nodeCompatibility) {
+		t.Fatalf("request: %q, %v", request, err)
+	}
+	if _, err := peer.Write(nodeCompatibility); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err == nil {
+		t.Fatal("accepted reflected node frame")
+	}
+	if _, err := node.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("expected a closed stream: %v", err)
+	}
+}
