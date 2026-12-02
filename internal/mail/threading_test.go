@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/integrations/testprovider"
 )
@@ -112,5 +113,17 @@ func TestCheckSignsInAndQuitsWithoutSending(t *testing.T) {
 	var se *SendError
 	if err := senderFor(s, SMTPConfig{Username: "u", Password: "no"}).Check(ctx(t)); !errors.As(err, &se) || se.Stage != StageAuth {
 		t.Errorf("a refused sign-in: %v", err)
+	}
+}
+
+func TestAPayloadWriteThatFailsOnceTheTextStartedIsFlaggedAfterData(t *testing.T) {
+	s := testprovider.NewSMTP(t, false)
+	s.StallAfterDataCommand = true
+	msg := reply()
+	msg.Text = strings.Repeat("a long line of text\r\n", 2<<20)
+	err := senderFor(s, SMTPConfig{Timeout: 500 * time.Millisecond}).Send(ctx(t), msg)
+	var se *SendError
+	if !errors.As(err, &se) || !se.AfterData || se.Stage != StageSend {
+		t.Fatalf("%v (AfterData %v)", err, se != nil && se.AfterData)
 	}
 }

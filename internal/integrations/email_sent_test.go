@@ -23,13 +23,14 @@ import (
 var appendFolder = regexp.MustCompile(`^\S+ APPEND "([^"]*)"`)
 
 type sentFake struct {
-	roots      *x509.CertPool
-	host, port string
-	mu         sync.Mutex
-	commands   []string
-	appended   []string
-	folder     string
-	failAppend bool
+	roots                        *x509.CertPool
+	host, port                   string
+	mu                           sync.Mutex
+	commands                     []string
+	appended                     []string
+	folder                       string
+	failAppend                   bool
+	listsSpecialUseOnRequestOnly bool
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -78,7 +79,11 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 		f.mu.Unlock()
 		switch command {
 		case "LIST":
-			_, _ = fmt.Fprintf(conn, "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n%s%s OK done\r\n", listed, fields[0])
+			shown := listed
+			if f.listsSpecialUseOnRequestOnly && !strings.Contains(strings.ToUpper(line), "SPECIAL-USE") {
+				shown = strings.ReplaceAll(listed, "\\Sent ", "")
+			}
+			_, _ = fmt.Fprintf(conn, "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n%s%s OK done\r\n", shown, fields[0])
 		case "APPEND":
 			open, close := strings.LastIndex(line, "{"), strings.LastIndex(line, "}")
 			size, _ := strconv.Atoi(strings.TrimSuffix(line[open+1:close], "+"))
@@ -124,7 +129,7 @@ func TestASentReplyIsCopiedToTheMailboxsSentFolder(t *testing.T) {
 	if len(sent) != 1 || len(imap.appended) != 1 || imap.folder != "Sent Items" {
 		t.Fatalf("smtp %d, appended %d into %q", len(sent), len(imap.appended), imap.folder)
 	}
-	if strings.TrimSpace(strings.ReplaceAll(imap.appended[0], "\r\n", "\n")) != strings.TrimSpace(strings.ReplaceAll(sent[0].Data, "\r\n", "\n")) {
+	if imap.appended[0] != sent[0].Data {
 		t.Errorf("the Sent copy differs from what was mailed:\n%s\n---\n%s", imap.appended[0], sent[0].Data)
 	}
 }
@@ -203,5 +208,37 @@ func TestTheSentCopyIsBounded(t *testing.T) {
 	m.e.svc.copyToSent(context.Background(), Credentials{}, []byte("x"))
 	if !called {
 		t.Fatal("a normal message wasn't copied")
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheServerListsSpecialUseOnlyOnRequest(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.wire(m)
+	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
+		t.Fatal(err)
+	}
+	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
+		t.Fatalf("appended %d into %q", len(imap.appended), imap.folder)
+	}
+}
+
+func TestTheSentCopyNeverWaitsPastHalfOfTheTimeTheCallerHasLeft(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	var copyDeadline time.Time
+	m.e.svc.appendSent = func(ctx context.Context, _, _, _, _ string, _ []byte) error {
+		copyDeadline, _ = ctx.Deadline()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	callerDeadline, _ := ctx.Deadline()
+	req := m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi")
+	if _, err := m.e.svc.SendMessage(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if copyDeadline.IsZero() || copyDeadline.After(callerDeadline.Add(-3*time.Second)) {
+		t.Fatalf("the copy may run until %v, the caller's deadline is %v", copyDeadline, callerDeadline)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
@@ -17,7 +18,14 @@ func (s *Service) copyToSent(ctx context.Context, creds Credentials, data []byte
 	if len(data) == 0 || len(data) > maxSentCopyBytes {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imapCheckTimeout)
+	budget := imapCheckTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/2)
+	}
+	if budget <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	appendSent := s.appendSent
 	if appendSent == nil {
@@ -40,7 +48,7 @@ func (c *imapCheckClient) appendSent(ctx context.Context, host, port, username, 
 	if err := client.Login(username, password).Wait(); err != nil {
 		return err
 	}
-	boxes, err := client.List("", "*", nil).Collect()
+	boxes, err := client.List("", "*", &imap.ListOptions{ReturnSpecialUse: true}).Collect()
 	if err != nil {
 		return err
 	}

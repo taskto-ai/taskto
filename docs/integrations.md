@@ -1804,7 +1804,8 @@ enqueued; the email channel is not turned on by this change.
 - **Recipient.** The mail goes only to the address the message arrived from, read from the
   record's receipt (`app_message_receipts.reply_to`, for this app, integration and record, channel
   `email`) when the mail is sent. If the request's address differs from the receipt, the
-  receipt is missing or is not an email's, or the address is anything but one bare address,
+  receipt is missing or is not an email's, or the address is anything but one bare address
+  (a control, format or line-separator character in it is refused too),
   nothing is sent and no connection is made (`integration_message_refused`). No other
   recipient, copy or blind copy exists.
 - **Connection.** Port `465` is implicit TLS and `587` is STARTTLS; no other port is
@@ -1813,22 +1814,28 @@ enqueued; the email channel is not turned on by this change.
   `smtp_host` that resolves to a private or loopback address is refused. The mailbox's
   password is opened for the call only and is not in any error, log or audit row.
 - **Threading.** The reply's subject is `Re: ` and the original subject (as stored on the
-  receipt, cut to 998 bytes; a subject that already starts with `Re:` is kept as it is).
+  receipt, cut to 200 bytes; a subject that already starts with `Re:` is kept as it is).
   `In-Reply-To` and `References` carry the customer's `Message-ID` when it is a well-formed
   `<local@host>` and are left out when it is not. Every id is checked before it is written and
-  a line break in any header value is refused. The text is plain, at most 4096 characters.
+  a line break in any header value is refused; a long subject is folded so no line of the
+  message passes 998 bytes. The text is plain, at most 4096 characters.
 - **Outcome.** SMTP has no idempotency key. A failure before the message text was
   sent (connection, TLS, sign-in, a refused sender or recipient, a refused `DATA` command) is a
   definite failure with a code (`integration_unreachable`,
   `integration_credentials_refused`, `integration_message_refused`). Any error once the text started
   to go (a write error, a lost or refused answer to the end of the text, a time limit or a
   cancellation) is an unknown outcome: the send ledger records it as such, the entry fails
-  with `integration_outcome_unknown` and the message is never sent again by the server. The
-  trade-off is the one WhatsApp replies have: a reply can be lost, or sent twice after a
+  with `integration_outcome_unknown` and the message is never sent again by the server. Once the server has accepted the end of the text
+  (`250`), the reply counts as sent: an error of the `QUIT` that follows is ignored. The
+  mailbox is checked again just before the `DATA` command, so one disabled or removed from the
+  space while the send waited on the server is not sent through (`integration_unavailable`).
+  The trade-off is the one WhatsApp replies have: a reply can be lost, or sent twice after a
   person chooses to send again, but never twice silently.
 - **Sent folder.** After a successful send the server tries to add the same message to the
-  mailbox's Sent folder over IMAP (the folder the server marks `\Sent`; nothing is done
-  when it has none). This copy is best effort: when it fails the reply was still sent, the
+  mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
+  `SPECIAL-USE` return option; nothing is done when it has none), byte for byte what was
+  mailed. The copy gets at most half of the time the caller has left, so it never delays
+  the answer past the caller's deadline. This copy is best effort: when it fails the reply was still sent, the
   outcome stays a success and nothing is sent again.
 - **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and
   quits, without sending, when the three settings are present. A refused sign-in is

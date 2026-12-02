@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +157,7 @@ func TestEmailReplySubjects(t *testing.T) {
 	if _, err := m.send(m.record("<long@customer.example>", "ana@customer.example", inbound.ChannelEmail, long[:998])); err != nil {
 		t.Fatal(err)
 	}
-	if got := replySubject(long[:998]); len(got) > inbound.MaxSubject || !strings.HasPrefix(got, "Re: á") {
+	if got := replySubject(long[:998]); len(got) > maxReplySubject || !strings.HasPrefix(got, "Re: á") {
 		t.Errorf("a long subject became %d bytes", len(got))
 	}
 }
@@ -437,5 +438,104 @@ func TestEmailSMTPConfigNeedsEveryPiece(t *testing.T) {
 	delete(c.Extra, "password")
 	if _, ok := m.e.svc.smtpConfig(c); ok {
 		t.Error("credentials without a password accepted")
+	}
+}
+
+func (m *smtpBox) secondMailbox() Integration {
+	m.e.t.Helper()
+	settings := map[string]string{"host": "imap.example.com", "port": "993", "username": smtpTestLogin,
+		"smtp_host": "smtp.example.com", "smtp_port": "587", "from_address": smtpTestLogin}
+	in := m.e.create(m.owner, m.ws, map[string]any{"provider": "email_imap", "name": "second", "settings": settings, "secrets": map[string]string{"password": smtpTestPassword}})
+	if _, err := m.e.db.Exec(`INSERT INTO integration_spaces (integration_id, space_id) VALUES (?, ?)`, in.ID, m.space); err != nil {
+		m.e.t.Fatal(err)
+	}
+	return in
+}
+
+func TestEmailReplyIsRefusedThroughAnotherMailboxThanTheOneThatReceivedIt(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	req := m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi")
+	req.IntegrationID = m.secondMailbox().ID
+	_, err := m.send(req)
+	wantFailure(t, err, apierr.CodeIntegrationMessageRefused, true)
+	m.untouched()
+}
+
+func longestLine(data string) int {
+	longest := 0
+	for _, line := range strings.Split(data, "\r\n") {
+		longest = max(longest, len(line))
+	}
+	return longest
+}
+
+func TestEmailReplySubjectStaysWithinTheLineLimitOnTheWire(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	for name, subject := range map[string]string{
+		"non-ASCII":         strings.Repeat("á", 499),
+		"ASCII with spaces": strings.Repeat("word ", 199),
+		"ASCII one word":    strings.Repeat("w", 990),
+	} {
+		before := len(m.smtp.Messages())
+		if _, err := m.send(m.record(fmt.Sprintf("<line%d@customer.example>", m.counter), "ana@customer.example", inbound.ChannelEmail, subject)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		data := m.smtp.Messages()[before].Data
+		if got := longestLine(data); got > 998 {
+			t.Errorf("%s: a line of %d bytes", name, got)
+		}
+	}
+}
+
+func TestEmailReplyIsRefusedToAnAddressWithControlOrFormatCharacters(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	for i, to := range []string{"ana\u0085x@customer.example", "ana\u009fx@customer.example", "ana\u200bx@customer.example", "ana\u2028x@customer.example", "ana\u202ex@customer.example"} {
+		_, err := m.send(m.record(fmt.Sprintf("<d%d@customer.example>", i), to, inbound.ChannelEmail, nil))
+		wantFailure(t, err, apierr.CodeIntegrationMessageRefused, true)
+	}
+	m.untouched()
+}
+
+func TestEmailReplyIsNotSentWhenTheMailboxIsDisabledWhileTheSendWaits(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	m.smtp.OnRcpt = func() {
+		if _, err := m.e.db.Exec(`UPDATE integrations SET disabled_at = ? WHERE id = ?`, "2030-01-01T00:00:00.000Z", m.in.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	_, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi"))
+	wantFailure(t, err, apierr.CodeIntegrationUnavailable, true)
+	if len(m.smtp.Messages()) != 0 || slices.Contains(m.smtp.Commands(), "DATA") {
+		t.Fatalf("the message went out after the mailbox was disabled: %v", m.smtp.Commands())
+	}
+}
+
+func TestEmailReplyAcceptedByTheServerIsSentEvenWhenQuitFails(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	m.smtp.CloseWithoutQuitReply = true
+	sent, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi"))
+	if err != nil || sent.ProviderID == "" {
+		t.Fatalf("send: %+v %v", sent, err)
+	}
+	datas := 0
+	for _, c := range m.smtp.Commands() {
+		if c == "DATA" {
+			datas++
+		}
+	}
+	if datas != 1 || len(m.smtp.Messages()) != 1 {
+		t.Fatalf("DATA commands %d, messages %d", datas, len(m.smtp.Messages()))
+	}
+}
+
+func TestEmailReplyFromAnAddressWithADomainLiteralIsStillSent(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	m.e.svc.adjustSMTP = func(c *mail.SMTPConfig) {
+		c.Host, c.Port, c.RootCAs = m.smtp.Host(), m.smtp.Port(), m.smtp.RootCAs()
+		c.From = "support@[192.0.2.1]"
+	}
+	sent, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi"))
+	if err != nil || !mail.ValidMessageID(sent.ProviderID) || len(m.smtp.Messages()) != 1 {
+		t.Fatalf("send: %+v %v", sent, err)
 	}
 }

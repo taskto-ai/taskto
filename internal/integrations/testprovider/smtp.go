@@ -27,17 +27,20 @@ type SMTP struct {
 	roots    *x509.CertPool
 	implicit bool
 
-	NoSTARTTLS    bool
-	AuthMechs     string
-	User, Pass    string
-	RejectRcpt    string
-	RejectData    string
-	DropAfterData bool
-	HangAfterData bool
-	RejectCommand string
-	Hang          bool
-	MalformedAuth bool
-	EchoAuth      bool
+	NoSTARTTLS            bool
+	AuthMechs             string
+	User, Pass            string
+	RejectRcpt            string
+	RejectData            string
+	DropAfterData         bool
+	HangAfterData         bool
+	StallAfterDataCommand bool
+	CloseWithoutQuitReply bool
+	OnRcpt                func()
+	RejectCommand         string
+	Hang                  bool
+	MalformedAuth         bool
+	EchoAuth              bool
 
 	start    sync.Once
 	mu       sync.Mutex
@@ -221,6 +224,9 @@ func (s *SMTP) handle(conn net.Conn) {
 				reply("%s", s.RejectRcpt)
 				continue
 			}
+			if s.OnRcpt != nil {
+				s.OnRcpt()
+			}
 			to := pathOf(strings.TrimPrefix(arg, "TO:"))
 			cur.To = append(cur.To, to)
 			reply("250 2.1.5 ok")
@@ -230,6 +236,10 @@ func (s *SMTP) handle(conn net.Conn) {
 				continue
 			}
 			reply("354 go ahead")
+			if s.StallAfterDataCommand {
+				time.Sleep(5 * time.Second)
+				return
+			}
 			var data strings.Builder
 			for {
 				l, ok := line()
@@ -267,6 +277,9 @@ func (s *SMTP) handle(conn net.Conn) {
 		case "RSET", "NOOP":
 			reply("250 ok")
 		case "QUIT":
+			if s.CloseWithoutQuitReply {
+				return
+			}
 			reply("221 bye")
 			return
 		default:

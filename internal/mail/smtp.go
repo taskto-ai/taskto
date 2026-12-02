@@ -30,16 +30,17 @@ const (
 const DefaultTimeout = 30 * time.Second
 
 type SMTPConfig struct {
-	Host     string
-	Port     int
-	Security Security
-	From     string
-	Username string
-	Password string
-	Egress   egress.Policy
-	Hello    string
-	Timeout  time.Duration
-	RootCAs  *x509.CertPool
+	Host       string
+	Port       int
+	Security   Security
+	From       string
+	Username   string
+	Password   string
+	Egress     egress.Policy
+	Hello      string
+	Timeout    time.Duration
+	RootCAs    *x509.CertPool
+	BeforeData func(context.Context) error
 }
 
 type SMTP struct {
@@ -121,6 +122,11 @@ func (s *SMTP) deliver(ctx context.Context, env *envelope) error {
 	for _, to := range env.to {
 		if err := c.Rcpt(to); err != nil {
 			return failed(ctx, StageRejected, err)
+		}
+	}
+	if s.cfg.BeforeData != nil {
+		if err := s.cfg.BeforeData(ctx); err != nil {
+			return &SendError{Stage: StageRejected, Err: err}
 		}
 	}
 	w, err := c.Data()

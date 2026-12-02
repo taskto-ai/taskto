@@ -2322,7 +2322,7 @@
       "modeConnected": "Connected",
       "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
       "emailImap": {
-        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. To reply from this mailbox, fill in the three sending fields (outgoing server, SMTP port and sending address); leave them empty and it only receives.",
+        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) prepare this mailbox for replies; for now it only receives, and replying from it is not available yet.",
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
         "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
       },

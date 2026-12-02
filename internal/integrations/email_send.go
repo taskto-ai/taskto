@@ -20,6 +20,7 @@ import (
 const (
 	emailProvider    = "email_imap"
 	maxEmailReplyLen = 4096
+	maxReplySubject  = 200
 )
 
 type emailReceipt struct {
@@ -61,6 +62,18 @@ func (s *Service) sendEmail(ctx context.Context, creds Credentials, receipt emai
 	if !ok {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageSendUnavailable)
 	}
+	unavailable := false
+	cfg.BeforeData = func(ctx context.Context) error {
+		err := s.store.read(ctx, func(tx *sql.Tx) error {
+			usable, err := s.store.usableIn(ctx, tx, req.WorkspaceID, req.IntegrationID, req.SpaceID)
+			if err == nil && !usable {
+				err = errNotFound
+			}
+			return err
+		})
+		unavailable = err != nil
+		return err
+	}
 	sender, err := mail.NewSMTP(cfg)
 	if err != nil {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageSendUnavailable)
@@ -74,6 +87,9 @@ func (s *Service) sendEmail(ctx context.Context, creds Credentials, receipt emai
 		message.InReplyTo, message.References = receipt.providerID, []string{receipt.providerID}
 	}
 	data, err := sender.Deliver(ctx, message)
+	if unavailable {
+		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationUnavailable)
+	}
 	if err != nil {
 		return msgsend.Sent{}, emailFailure(err)
 	}
@@ -86,7 +102,7 @@ func emailRecipient(receipt emailReceipt, req msgsend.Request) (string, bool) {
 		return "", false
 	}
 	a, err := netmail.ParseAddress(req.To)
-	if err != nil || a.Address != req.To || a.Name != "" {
+	if err != nil || a.Address != req.To || a.Name != "" || !mail.PlainAddress(req.To) {
 		return "", false
 	}
 	return req.To, true
@@ -130,8 +146,8 @@ func replySubject(original string) string {
 	if len(original) < 3 || !strings.EqualFold(original[:3], "re:") {
 		subject = strings.TrimSpace("Re: " + original)
 	}
-	if len(subject) > inbound.MaxSubject {
-		subject = subject[:inbound.MaxSubject]
+	if len(subject) > maxReplySubject {
+		subject = subject[:maxReplySubject]
 		for !utf8.ValidString(subject) {
 			subject = subject[:len(subject)-1]
 		}
