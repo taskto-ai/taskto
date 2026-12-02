@@ -19,7 +19,7 @@ type OpenCodeWorker interface {
 	OpenCodeInstalled() (bool, error)
 	OpenCodeStatus(ctx context.Context, a cliowner.Account, slot cliworker.Slot) (cliworker.AuthStatus, error)
 	ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot cliworker.Slot, key string) error
-	RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot cliworker.Slot) error
+	RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot cliworker.Slot) (bool, error)
 }
 
 const (
@@ -65,14 +65,14 @@ func (a accountWorker) importOpenCodeKey(ctx context.Context, user int64, slot c
 	return w.ImportOpenCodeKey(ctx, acct, slot, key)
 }
 
-func (a accountWorker) removeOpenCodeSlot(ctx context.Context, user int64, slot cliworker.Slot) error {
+func (a accountWorker) removeOpenCodeSlot(ctx context.Context, user int64, slot cliworker.Slot) (bool, error) {
 	w, ok := a.openCode()
 	if !ok {
-		return cliworker.ErrUnavailable
+		return false, cliworker.ErrUnavailable
 	}
 	acct, err := a.s.Account(ctx, user)
 	if err != nil {
-		return err
+		return false, err
 	}
 	return w.RemoveOpenCodeSlot(ctx, acct, slot)
 }
@@ -141,7 +141,7 @@ func (s *Service) handleOpenCodeKey(w http.ResponseWriter, r *http.Request, user
 	key, ok := openCodeKey(req.Key)
 	req.Key = ""
 	if !ok {
-		writeError(w, http.StatusBadRequest, apierr.CodeCLIOpenCodeKeyInvalid, "the key must be one line of up to 4096 characters with no spaces",
+		writeError(w, http.StatusBadRequest, apierr.CodeCLIOpenCodeKeyInvalid, "the key must be one line of up to 4096 bytes with no spaces",
 			apierr.Params{"max": maxOpenCodeKey})
 		return
 	}
@@ -199,17 +199,22 @@ func (s *Service) handleOpenCodeDisconnect(w http.ResponseWriter, r *http.Reques
 	if r.Context().Err() != nil {
 		return
 	}
-	st, probeErr := s.worker.openCodeStatus(ctx, user, a.slot)
-	if err := s.worker.removeOpenCodeSlot(ctx, user, a.slot); err != nil {
+	removed, err := s.worker.removeOpenCodeSlot(ctx, user, a.slot)
+	if err != nil {
 		workerError(w, r, a, err)
 		return
 	}
-	if err := s.deleteOpenCodeRow(ctx, user, a, probeErr != nil || st.LoggedIn); err != nil {
+	s.mu.Lock()
+	removed = removed || s.unrecorded[key]
+	s.unrecorded[key] = removed
+	s.mu.Unlock()
+	if err := s.deleteOpenCodeRow(ctx, user, a, removed); err != nil {
 		serverError(w, r, err)
 		return
 	}
 	s.mu.Lock()
 	delete(s.started, key)
+	delete(s.unrecorded, key)
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

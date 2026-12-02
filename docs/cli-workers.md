@@ -807,7 +807,8 @@ signed-in user only.
   server's database.
 - **Disconnect** is `Worker.RemoveOpenCodeSlot` (`DELETE /opencode/{user}?slot=` on the
   worker's socket): the removal's gate of one slot (new work is refused with `ErrRemoving`),
-  what runs on it stopped and waited for, then the helper's `reset` of the slot's directory, which recreates nothing of
+  what runs on it stopped and waited for, then the helper's `reset` of the slot's directory, which says whether it existed
+  (`DELETE /opencode/{user}?slot=` answers `{"removed": true|false}`, what the server records), which recreates nothing of
   another CLI's directories (so a broken one of theirs can't leave a half-done disconnect).
   The generic `POST /logout` still refuses OpenCode. The server holds the account's lock from
   the worker call to its own change, so an import's row can't land after a disconnect that ran

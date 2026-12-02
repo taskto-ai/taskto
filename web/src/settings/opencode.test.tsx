@@ -243,3 +243,73 @@ test('the card says an API key was imported in words, never the stored code', as
   expect(screen.getByText(/Each key must be your own/)).toBeTruthy()
   expect(screen.queryByText(/Each account must be your own login\. Providers/)).toBeNull()
 })
+
+test('a key import that finishes after the same user signed in again elsewhere does not reload the list', async () => {
+  rememberLogin(1, 'first', 1)
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fake({
+    'GET /api/me/cli-accounts': () => list(account('opencode', 1)),
+    'POST /api/me/cli-accounts/opencode/key': async () => {
+      await held
+      return { body: account('opencode', 1, { state: 'connected' }) }
+    },
+  })
+  render(<CliAccountsTab />)
+  const card = await screen.findByRole('region', { name: 'OpenCode' })
+  fireEvent.change(within(card).getByLabelText('OpenAI API key'), { target: { value: synthetic } })
+  fireEvent.click(within(card).getByRole('button', { name: 'Import key OpenCode' }))
+  await waitFor(() => expect(posts(calls, '/api/me/cli-accounts/opencode/key')).toHaveLength(1))
+  const loads = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/me/cli-accounts').length
+  const before = loads()
+  rememberLogin(1, 'second', 2)
+  release()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(loads()).toBe(before)
+})
+
+test('a slot that cannot be checked can still be disconnected from its form', async () => {
+  const calls = fake({
+    'GET /api/me/cli-accounts': () => list(account('opencode', 1, { state: 'connected', auth_method: 'api_key' })),
+    'POST /api/me/cli-accounts/opencode-2/check': { status: 500, body: { error: 'x', code: 'internal' } },
+    'DELETE /api/me/cli-accounts/opencode-2': { status: 204 },
+  })
+  render(<CliAccountsTab />)
+  await screen.findByRole('region', { name: 'OpenCode' })
+  const form = screen.getByRole('form', { name: 'API key for OpenCode · account 2' })
+  expect(within(form).queryByRole('button', { name: /^Disconnect/ })).toBeNull()
+  fireEvent.click(within(form).getByRole('button', { name: 'Check OpenCode · account 2' }))
+  const disconnect = await within(form).findByRole('button', { name: 'Disconnect OpenCode · account 2' })
+  fireEvent.click(disconnect)
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, disconnect' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
+  expect(calls.find((c) => c.method === 'DELETE')?.path).toBe('/api/me/cli-accounts/opencode-2')
+})
+
+test('a check that finishes after the same user signed in again elsewhere does not reload the list', async () => {
+  rememberLogin(1, 'first', 1)
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fake({
+    'GET /api/me/cli-accounts': () => list(account('opencode', 1)),
+    'POST /api/me/cli-accounts/opencode/check': async () => {
+      await held
+      return { body: account('opencode', 1) }
+    },
+  })
+  render(<CliAccountsTab />)
+  await screen.findByRole('region', { name: 'OpenCode' })
+  fireEvent.click(screen.getByRole('button', { name: 'Check OpenCode' }))
+  await waitFor(() => expect(posts(calls, '/api/me/cli-accounts/opencode/check')).toHaveLength(1))
+  const loads = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/me/cli-accounts').length
+  const before = loads()
+  rememberLogin(1, 'second', 2)
+  release()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(loads()).toBe(before)
+})

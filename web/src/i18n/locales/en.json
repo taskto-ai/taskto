@@ -1469,7 +1469,7 @@
     "cli_worker_not_ready": "The CLI worker isn't ready yet: try again in a moment.",
     "cli_account_removing": "This account is being disconnected: try again in a moment.",
     "cli_account_busy": "A process of this account's CLI is still running, so nothing was removed: try again in a moment.",
-    "cli_opencode_key_invalid": "Paste one API key on a single line, up to 4096 characters, with no spaces.",
+    "cli_opencode_key_invalid": "Paste one API key on a single line, up to 4096 bytes, with no spaces.",
     "cli_opencode_import_unconfirmed": "taskto.ai could not confirm that OpenCode accepted the key. It was not sent again. Check the connection, or disconnect and import the key again.",
     "cli_account_forgotten": "The CLI files of this account were removed from the worker. If you did not ask for that, try again in a moment: taskto.ai is still telling the worker who is here.",
     "cli_no_login": "No sign-in is in progress.",

@@ -533,6 +533,9 @@ func TestOpenCodeThroughARemoteWorker(t *testing.T) {
 	if !exists(e.credential(owner.id, "2")) {
 		t.Fatal("another user's remote disconnect removed the owner's credential")
 	}
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 0 {
+		t.Fatalf("a remote disconnect of an empty slot recorded %d events", n)
+	}
 	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
 	if exists(e.credential(owner.id, "2")) || !exists(e.credential(owner.id, "")) {
 		t.Fatal("the remote disconnect removed the wrong slot")
@@ -540,6 +543,9 @@ func TestOpenCodeThroughARemoteWorker(t *testing.T) {
 	expect(t, owner.do(http.MethodDelete, base+"/opencode", nil), http.StatusNoContent)
 	if exists(e.credential(owner.id, "")) {
 		t.Fatal("the remote disconnect left the credential")
+	}
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 2 {
+		t.Fatalf("remote disconnects of two used slots recorded %d events", n)
 	}
 }
 
@@ -623,8 +629,8 @@ type busyOpenCode struct {
 	OpenCodeWorker
 }
 
-func (busyOpenCode) RemoveOpenCodeSlot(context.Context, cliowner.Account, cliworker.Slot) error {
-	return cliworker.ErrBusy
+func (busyOpenCode) RemoveOpenCodeSlot(context.Context, cliowner.Account, cliworker.Slot) (bool, error) {
+	return false, cliworker.ErrBusy
 }
 
 func TestOpenCodeDisconnectThatCannotFinishRemovesAndRecordsNothing(t *testing.T) {
@@ -738,11 +744,12 @@ func TestOpenCodeDisconnectRecordsOnlyWhatItRemoved(t *testing.T) {
 	}
 
 	expect(t, owner.importKey("opencode-2", keyLost), http.StatusBadGateway)
-	if !exists(e.credential(owner.id, "2")) || owner.accountByID("opencode-2").State != Disconnected {
+	credential := e.credential(owner.id, "2")
+	if !exists(credential) || owner.accountByID("opencode-2").State != Disconnected {
 		t.Fatal("the fixture should leave a credential and no row")
 	}
 	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
-	if exists(e.credential(owner.id, "2")) {
+	if exists(credential) {
 		t.Fatal("the credential of an unconfirmed import survived")
 	}
 	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
@@ -855,5 +862,60 @@ func TestOpenCodeDisconnectWhoseClientLeftWhileWaitingRemovesNothing(t *testing.
 	}
 	if !exists(e.credential(owner.id, "")) || owner.accountByID("opencode").State != Connected || e.auditCount(audit.CLIAccountDisconnected) != 0 {
 		t.Fatal("a disconnect whose client left before it ran still removed the slot")
+	}
+}
+
+func (e *env) codexDir(user int64) string {
+	e.t.Helper()
+	return e.dirsSlot(user, cliworker.OpenCode, "").Config(cliworker.Codex)
+}
+
+func TestOpenCodeDisconnectNeedsNothingOfAnotherCLIsDirectories(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.importKey("opencode-2", keyGood), http.StatusOK)
+
+	codex, credential := e.codexDir(owner.id), e.credential(owner.id, "2")
+	if err := os.RemoveAll(codex); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if exists(codex) {
+		t.Fatal("a disconnect recreated another CLI's directory")
+	}
+	if exists(credential) || e.auditCount(audit.CLIAccountDisconnected) != 1 {
+		t.Fatal("the disconnect did not finish")
+	}
+
+	if err := os.WriteFile(codex, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		expect(t, owner.do(http.MethodDelete, base+"/opencode-4", nil), http.StatusNoContent)
+	}
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 1 {
+		t.Fatalf("an empty slot beside a broken directory recorded %d events", n-1)
+	}
+}
+
+func TestOpenCodeDisconnectOfAKeyWithNoRowIsRecordedOnceEvenWhenTheAuditFailsFirst(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.importKey("opencode-2", keyLost), http.StatusBadGateway)
+	if !exists(e.credential(owner.id, "2")) || e.opencodeRows() != 0 {
+		t.Fatal("the fixture should leave a credential and no row")
+	}
+	e.failAudit()
+	if rec := owner.do(http.MethodDelete, base+"/opencode-2", nil); rec.Code < 500 {
+		t.Fatalf("a disconnect whose audit failed answered %d", rec.Code)
+	}
+	e.allowAudit()
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 1 {
+		t.Fatalf("the removal was recorded %d times", n)
+	}
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 1 {
+		t.Fatalf("a repeat was recorded: %d", n)
 	}
 }

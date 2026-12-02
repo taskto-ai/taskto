@@ -179,11 +179,12 @@ func (w *Worker) Handler() http.Handler {
 			refuse(rw, badRequest{errors.New("invalid account")})
 			return
 		}
-		if err := w.RemoveOpenCodeSlot(r.Context(), a, slot); err != nil {
+		removed, err := w.RemoveOpenCodeSlot(r.Context(), a, slot)
+		if err != nil {
 			refuse(rw, err)
 			return
 		}
-		rw.WriteHeader(http.StatusNoContent)
+		reply(rw, map[string]bool{"removed": removed})
 	})
 	mux.HandleFunc("POST /logout", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -549,8 +550,12 @@ func (c *Remote) OpenCodeInstalled() (bool, error) {
 	return out.Installed, nil
 }
 
-func (c *Remote) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot Slot) error {
-	return c.do(ctx, a, http.MethodDelete, openCodePath(a, slot), nil, nil)
+func (c *Remote) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot Slot) (bool, error) {
+	var out struct {
+		Removed bool `json:"removed"`
+	}
+	err := c.do(ctx, a, http.MethodDelete, openCodePath(a, slot), nil, &out)
+	return out.Removed, err
 }
 
 func (c *Remote) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {

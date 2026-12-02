@@ -420,7 +420,7 @@ esac
 		}
 	}
 
-	if err := w.RemoveOpenCodeSlot(t.Context(), a, "2"); err != nil {
+	if _, err := w.RemoveOpenCodeSlot(t.Context(), a, "2"); err != nil {
 		t.Fatal(err)
 	}
 	if loggedIn(w, a, "2") || !loggedIn(w, a, "") || !loggedIn(w, a, "3") || !loggedIn(w, b, "2") {
@@ -428,7 +428,7 @@ esac
 	}
 	for _, slot := range []Slot{"s1", "../x", "10"} {
 		var bad badRequest
-		if err := w.RemoveOpenCodeSlot(t.Context(), a, slot); !errors.As(err, &bad) {
+		if _, err := w.RemoveOpenCodeSlot(t.Context(), a, slot); !errors.As(err, &bad) {
 			t.Fatalf("slot %q: %v", slot, err)
 		}
 	}
@@ -448,7 +448,7 @@ esac
 	if !loggedIn(w, a, "") {
 		t.Fatal("a refused reset removed a slot")
 	}
-	if err := w.RemoveOpenCodeSlot(t.Context(), AccountForTest(9), "2"); err != nil {
+	if _, err := w.RemoveOpenCodeSlot(t.Context(), AccountForTest(9), "2"); err != nil {
 		t.Fatalf("an account the worker never saw: %v", err)
 	}
 	if _, exists, err := w.record(AccountForTest(9).Identity); exists || err != nil {
@@ -467,7 +467,7 @@ esac
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if err := w.RemoveOpenCodeSlot(t.Context(), c, "4"); err != nil {
+	if _, err := w.RemoveOpenCodeSlot(t.Context(), c, "4"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -495,16 +495,16 @@ esac
 	if ok, err := remote.OpenCodeInstalled(); err != nil || !ok {
 		t.Fatalf("installed = %v, %v", ok, err)
 	}
-	if err := remote.RemoveOpenCodeSlot(t.Context(), b, "3"); err != nil {
+	if _, err := remote.RemoveOpenCodeSlot(t.Context(), b, "3"); err != nil {
 		t.Fatal(err)
 	}
 	if !loggedIn(w, a, "3") {
 		t.Fatal("another owner's remote removal reached the owner's slot")
 	}
-	if err := remote.RemoveOpenCodeSlot(t.Context(), a, "3"); err != nil || loggedIn(w, a, "3") || !loggedIn(w, a, "") {
+	if _, err := remote.RemoveOpenCodeSlot(t.Context(), a, "3"); err != nil || loggedIn(w, a, "3") || !loggedIn(w, a, "") {
 		t.Fatalf("remote removal: %v", err)
 	}
-	if err := remote.RemoveOpenCodeSlot(t.Context(), a, "s1"); err == nil || !strings.Contains(err.Error(), "invalid account") {
+	if _, err := remote.RemoveOpenCodeSlot(t.Context(), a, "s1"); err == nil || !strings.Contains(err.Error(), "invalid account") {
 		t.Fatalf("a shared slot remotely: %v", err)
 	}
 	if err := remote.Logout(t.Context(), a, openCode, ""); err == nil || !loggedIn(w, a, "") {
@@ -587,7 +587,7 @@ func TestOpenCodeSlotRemovalIgnoresAnotherCLIsBrokenDirectory(t *testing.T) {
 	if err := os.WriteFile(codex, []byte("not a directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.RemoveOpenCodeSlot(t.Context(), a, "2"); err != nil {
+	if _, err := w.RemoveOpenCodeSlot(t.Context(), a, "2"); err != nil {
 		t.Fatalf("an unrelated CLI's directory stopped the removal: %v", err)
 	}
 	if _, err := os.Stat(w.cfg.Layout.Home(acct.home).ConfigOf(openCode, "2")); !os.IsNotExist(err) {

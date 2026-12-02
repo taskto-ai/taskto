@@ -6444,7 +6444,7 @@ conversation run on OpenCode: its turns stay off, and its accounts are never off
 
 #### `POST /api/me/cli-accounts/{account}/key`
 
-`{"key": "…"}`: the API key to import, one line of up to 4096 characters with no spaces (it is
+`{"key": "…"}`: the API key to import, one line of up to 4096 bytes with no spaces (it is
 trimmed first; anything else is `400` with `cli_opencode_key_invalid`, before the CLI runs). The
 key is sent to OpenCode once, on stdin, and never returned, logged, audited or put in an error.
 `200` with the account, `connected`, once the import succeeded and OpenCode then reported a
@@ -6468,8 +6468,10 @@ connected account `reconnect` and creates nothing. `200` with the account.
 For an OpenCode account: closes the account to new work, stops what runs on it and waits for it,
 removes its directory (the imported credential with it) and the account's record, nothing of any
 other account or user. It also runs when there is no record, to remove a key an unconfirmed
-import left. It is recorded only when it removed a record or a credential, so repeating it
-records nothing more. A request whose client left while it waited for the account's lock
+import left. It is recorded only when the worker found and removed the account's directory or a
+record was deleted, so repeating it records nothing more (if the record couldn't be deleted
+after the worker removed the directory, the event is kept in memory for the retry). Disconnect
+does not probe OpenCode first and touches no other CLI's directory. A request whose client left while it waited for the account's lock
 does nothing. If a step after the worker's removal fails, the record stays and a second
 `DELETE` finishes. `204`; `409` with `cli_account_busy` when something still runs, with nothing
 removed, to try again. Recorded as `cli_account_disconnected` when something was removed.

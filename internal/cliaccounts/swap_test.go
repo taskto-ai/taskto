@@ -146,10 +146,10 @@ func (s *swapWorker) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, 
 	return w.ImportOpenCodeKey(ctx, a, slot, key)
 }
 
-func (s *swapWorker) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot cliworker.Slot) error {
+func (s *swapWorker) RemoveOpenCodeSlot(ctx context.Context, a cliowner.Account, slot cliworker.Slot) (bool, error) {
 	w, err := s.openCode()
 	if err != nil {
-		return err
+		return false, err
 	}
 	return w.RemoveOpenCodeSlot(ctx, a, slot)
 }

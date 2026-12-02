@@ -119,7 +119,7 @@ type userWorker interface {
 	openCodeInstalled() (bool, error)
 	openCodeStatus(ctx context.Context, user int64, slot cliworker.Slot) (cliworker.AuthStatus, error)
 	importOpenCodeKey(ctx context.Context, user int64, slot cliworker.Slot, key string) error
-	removeOpenCodeSlot(ctx context.Context, user int64, slot cliworker.Slot) error
+	removeOpenCodeSlot(ctx context.Context, user int64, slot cliworker.Slot) (bool, error)
 }
 
 type accountWorker struct {

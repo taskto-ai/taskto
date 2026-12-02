@@ -1480,7 +1480,7 @@
     "cli_worker_not_ready": "O worker de CLI ainda não está pronto: tente de novo daqui a pouco.",
     "cli_account_removing": "Esta conta está sendo desconectada: tente de novo daqui a pouco.",
     "cli_account_busy": "Um processo da CLI desta conta ainda está rodando, então nada foi removido: tente de novo daqui a pouco.",
-    "cli_opencode_key_invalid": "Cole uma chave de API em uma única linha, com até 4096 caracteres e sem espaços.",
+    "cli_opencode_key_invalid": "Cole uma chave de API em uma única linha, com até 4096 bytes e sem espaços.",
     "cli_opencode_import_unconfirmed": "O taskto.ai não conseguiu confirmar que o OpenCode aceitou a chave. Ela não foi enviada de novo. Verifique a conexão, ou desconecte e importe a chave outra vez.",
     "cli_account_forgotten": "Os arquivos de CLI desta conta foram removidos do worker. Se você não pediu isso, tente de novo daqui a pouco: o taskto.ai ainda está avisando o worker quem está aqui.",
     "cli_no_login": "Nenhum login em andamento.",
