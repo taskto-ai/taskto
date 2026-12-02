@@ -114,6 +114,9 @@ other engines and closes stdin on cancellation or when the exchange ends. A seco
 turn for the same owner and conversation waits until the first child is reaped.
 The worker routes permission requests through the conversation's existing
 approval flow and uses separate XDG roots for each OpenCode account slot.
+The database allows OpenCode as a personal account with a numbered slot.
+It preserves existing CLI sessions and switching queues and keeps the
+workspace-shared account types limited to Claude Code, Codex, and Grok Build.
 OpenCode remains unavailable through the public worker until managed permissions
 and account integration are ready.
 
