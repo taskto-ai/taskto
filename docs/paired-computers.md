@@ -1120,7 +1120,9 @@ and end-to-end isolation verification are still required.
 The internal Linux entry `taskto internal-node-installer <local-login>` connects that
 resolver to the fixed metadata destination. It requires exactly one login, root, and
 pre-existing local accounts. On a fresh host, the operating-system installer setup
-step must create `/etc/taskto` and `/etc/taskto/node` before invoking the command.
+step calls `nodes.PrepareInstallerMetadataDirectories` to create `/etc/taskto` and
+`/etc/taskto/node` before invoking the command. The helper refuses untrusted existing
+paths and can be retried after partial setup.
 Both directories must be root-owned and unwritable by group or others. If either
 directory is absent, the command exits before writing metadata and can be retried
 after setup. Account creation, service installation, and enabling pairing belong to
