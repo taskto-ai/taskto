@@ -122,7 +122,6 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if _, err := b.e.s.messageSnapshot(ctx, missing, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("missing pin: %v", err)
 	}
-	// A new approval for the same contract can bind a different integration.
 	replacement := b.integration(b.ws, "mailbox", "replacement")
 	b.allow(replacement, b.shared)
 	if _, err := b.e.db.Exec(`INSERT INTO app_message_receipts (app_id, integration_id, provider_message_id, row_id, channel, reply_to) VALUES (?, ?, ?, ?, ?, ?)`, b.app.ID, replacement, "replacement", receipt.RecordID, "email", "ada@example.test"); err != nil {
@@ -137,7 +136,6 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if _, err := b.e.db.Exec(`UPDATE app_integration_approvals SET integration_id = ? WHERE app_id = ? AND contract_hash = ?`, b.stripe, b.app.ID, contract.Hash()); err != nil {
 		t.Fatal(err)
 	}
-	// Even a freshly approved replacement contract cannot change the condition.
 	altered := d
 	a := altered.Actions["reply"]
 	a.Effects = append([]Effect(nil), a.Effects...)
@@ -164,7 +162,6 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("replacement contract: %v", err)
 	}
-	// Isolate the contract pin when the effect fingerprint matches the replacement.
 	contractOnly := e
 	contractPin := *e.payload.Message
 	contractPin.EffectHash, err = messageEffectHash(a.Effects[0])
@@ -175,7 +172,6 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if _, err := b.e.s.messageSnapshot(ctx, contractOnly, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("changed contract pin: %v", err)
 	}
-	// Isolate the effect fingerprint even if the contract pin were replaced too.
 	forged := e
 	copyPin := *e.payload.Message
 	copyPin.ContractHash = newContract.Hash()
