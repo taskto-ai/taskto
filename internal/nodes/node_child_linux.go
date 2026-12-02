@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sync/atomic"
 
@@ -69,4 +70,24 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD int, protect func() erro
 	}
 	success = true
 	return socket, nil
+}
+
+// NodeEntry sends the internal identity frame and waits for the gate to close.
+// No general protocol is available until the gate can authenticate itself.
+func NodeEntry() error {
+	socket, err := AcceptNodeChild()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = socket.Close() }()
+	if n, err := socket.Write([]byte{1}); err != nil {
+		return fmt.Errorf("send node identity: %w", err)
+	} else if n != 1 {
+		return io.ErrShortWrite
+	}
+	var b [1]byte
+	if _, err := socket.Read(b[:]); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return errors.New("node runtime is not yet available")
 }

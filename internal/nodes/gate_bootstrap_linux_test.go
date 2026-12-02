@@ -179,7 +179,7 @@ func TestGateMetadataExecChild(t *testing.T) {
 	if target, _ := os.Readlink("/proc/self/fd/5"); target == "/dev/null" {
 		t.Fatal("unrelated descriptor survived exec")
 	}
-	socket, err := verifiedGateSocket()
+	socket, _, err := verifiedGateSocket()
 	if err != nil {
 		t.Fatalf("verified entry: %v", err)
 	}
