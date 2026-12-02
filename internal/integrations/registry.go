@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	netmail "net/mail"
 	"net/url"
 	"regexp"
 	"slices"
@@ -130,6 +131,16 @@ func invalidSecret(name string) *apierr.Error {
 		fmt.Sprintf("%s isn't a valid credential for this provider", name), apierr.Params{"secret": name})
 }
 
+func allOrNone(settings map[string]string, names ...string) bool {
+	given := 0
+	for _, name := range names {
+		if _, ok := settings[name]; ok {
+			given++
+		}
+	}
+	return given == 0 || given == len(names)
+}
+
 func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 	bad := func(name string) *apierr.Error {
 		return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
@@ -171,6 +182,9 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 		case len(spec.Options) == 0 && !pattern.MatchString(v):
 			return bad(name)
 		}
+	}
+	if _, ok := p.(emailIMAP); ok && !allOrNone(settings, settingSMTPHost, settingSMTPPort, settingFromAddress) {
+		return bad(settingSMTPHost)
 	}
 	if _, ok := p.(meta); ok && settings["whatsapp_phone_number_id"] == "" && settings["instagram_account_id"] == "" {
 		return bad("channel")
@@ -266,6 +280,17 @@ var (
 	folderRe = regexp.MustCompile(`^[A-Za-z0-9 ._/\[\]-]{1,100}$`)
 )
 
+const (
+	settingSMTPHost    = "smtp_host"
+	settingSMTPPort    = "smtp_port"
+	settingFromAddress = "from_address"
+)
+
+func bareAddress(v string) bool {
+	a, err := netmail.ParseAddress(v)
+	return err == nil && a.Address == v && a.Name == ""
+}
+
 type emailIMAP struct{}
 
 func (emailIMAP) ID() string            { return "email_imap" }
@@ -277,6 +302,9 @@ func (emailIMAP) Settings() []SettingSpec {
 		{Name: "port", Required: true, Options: []string{"993"}},
 		{Name: "username", Kind: "login", Required: true, Options: []string{}},
 		{Name: "folder", Kind: "folder", Required: true, Options: []string{}},
+		{Name: settingSMTPHost, Kind: "host", Options: []string{}},
+		{Name: settingSMTPPort, Options: []string{"465", "587"}},
+		{Name: settingFromAddress, Kind: "login", Options: []string{}, validate: bareAddress},
 	}
 }
 func (emailIMAP) Hosts(settings map[string]string) []string { return []string{settings["host"]} }
@@ -305,8 +333,12 @@ func normalizeSettings(p Provider, settings map[string]string) map[string]string
 	for k, v := range settings {
 		out[k] = v
 	}
-	if host, ok := asciiLower(out["host"]); ok {
-		out["host"] = host
+	for _, name := range []string{"host", settingSMTPHost} {
+		if value, set := out[name]; set {
+			if host, ok := asciiLower(value); ok {
+				out[name] = host
+			}
+		}
 	}
 	if _, ok := out["folder"]; !ok {
 		out["folder"] = "INBOX"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 )
@@ -13,31 +14,42 @@ func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32,
 }
 
 func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string,
-	startNode func(context.Context, uint32, uint32, func(*os.File, int) error) (nodeChild, error),
+	startNode func(context.Context, uint32, uint32, func(*os.File, int) (gateIdentity, error)) (nodeChild, error),
 	prepareGate func(context.Context, uint32, uint32, uint32, uint32, string, *os.File, int) (*exec.Cmd, error),
 ) error {
 	if ctx == nil || startNode == nil || prepareGate == nil {
 		return errors.New("invalid pair lifecycle configuration")
 	}
 	var gate *exec.Cmd
-	node, err := startNode(ctx, nodeUID, nodeGID, func(socket *os.File, nodePID int) error {
+	node, err := startNode(ctx, nodeUID, nodeGID, func(socket *os.File, nodePID int) (gateIdentity, error) {
 		cmd, err := prepareGate(ctx, gateUID, gateGID, nodeUID, nodeGID, home, socket, nodePID)
 		if err != nil {
-			return err
+			return gateIdentity{}, err
 		}
 		if err := cmd.Start(); err != nil {
-			return fmt.Errorf("start gate: %w", err)
+			return gateIdentity{}, fmt.Errorf("start gate: %w", err)
 		}
 		gate = cmd
 		if err := socket.Close(); err != nil {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 			gate = nil
-			return fmt.Errorf("close gate socket: %w", err)
+			return gateIdentity{}, fmt.Errorf("close gate socket: %w", err)
 		}
-		return nil
+		pid := cmd.Process.Pid
+		if pid <= 0 || pid > math.MaxInt32 {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			gate = nil
+			return gateIdentity{}, errors.New("invalid gate process ID")
+		}
+		return gateIdentity{PID: int32(pid), UID: gateUID, GID: gateGID}, nil
 	})
 	if err != nil {
+		if gate != nil {
+			_ = gate.Process.Kill()
+			_ = gate.Wait()
+		}
 		return err
 	}
 	if node == nil || gate == nil {

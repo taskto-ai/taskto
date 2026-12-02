@@ -114,21 +114,21 @@ func TestGateFixtureStartsOnlyAfterReadiness(t *testing.T) {
 			node = cmd
 			return cmd, nil
 		}
-		child, err := startNodeLifecycleWith(t.Context(), 1, 2, time.Second, prepare, func(socket *os.File, pid int) error {
+		child, err := startNodeLifecycleWith(t.Context(), 1, 2, time.Second, prepare, func(socket *os.File, pid int) (gateIdentity, error) {
 			called = true
 			cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", socket, pid, path)
 			if err != nil {
-				return err
+				return gateIdentity{}, err
 			}
 			fixture, err := exec.LookPath("sh")
 			if err != nil {
-				return err
+				return gateIdentity{}, err
 			}
 			cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "test -e /proc/self/fd/3 && test \"$TASKTO_GATE_NODE_PID\" = \"$1\"", "sh", strconv.Itoa(node.Process.Pid)}, nil
 			if err := cmd.Run(); err != nil {
-				return err
+				return gateIdentity{}, err
 			}
-			return socket.Close()
+			return gateIdentity{PID: 99, UID: 123, GID: 124}, socket.Close()
 		})
 		if called != ready || (err == nil) != ready {
 			t.Fatalf("ready %v: called %v, error %v", ready, called, err)
