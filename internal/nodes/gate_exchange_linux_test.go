@@ -148,3 +148,50 @@ func TestNodeEntryClosesItsDescriptorsWhenItsOwnIdentityIsRefused(t *testing.T) 
 		}
 	}
 }
+
+func TestGateWaitsAtLeastAsLongAsTheNodeDoes(t *testing.T) {
+	gate, node := gateExchangeTimeout, nodeHandshakeTimeout
+	if gate < node {
+		t.Fatalf("the gate's exchange ends after %v, before the node's deadline of %v", gate, node)
+	}
+}
+
+func TestGateExchangeRefusesAClosureAfterItsDeadline(t *testing.T) {
+	for range 30 {
+		gate, node := newExchangePair(t, false)
+		deadline := time.Now().Add(20 * time.Millisecond)
+		go func() {
+			time.Sleep(time.Until(deadline) + 100*time.Microsecond)
+			_ = unix.Close(node)
+		}()
+		if err := awaitNodeClose(gate, deadline); err == nil {
+			t.Fatal("accepted a closure after the deadline")
+		}
+	}
+}
+
+func TestGateIdentityIsNotAcceptedAfterItsDeadline(t *testing.T) {
+	frame, err := gateIdentity{PID: 4242, UID: 12345, GID: 12346}.encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 30 {
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(20 * time.Millisecond)
+		if _, err := writer.Write(frame); err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			time.Sleep(time.Until(deadline) + 100*time.Microsecond)
+			_ = writer.Close()
+		}()
+		_, err = readGateIdentity(int(reader.Fd()), deadline)
+		_ = reader.Close()
+		if err == nil {
+			t.Fatal("accepted a frame whose end came after the deadline")
+		}
+	}
+}

@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"time"
 
@@ -15,7 +16,7 @@ func GateEntry() error {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	if err := runGateExchange(gateSocketFD, metadata, time.Now().Add(nodeReadinessTimeout)); err != nil {
+	if err := runGateExchange(gateSocketFD, metadata, time.Now().Add(gateExchangeTimeout)); err != nil {
 		return err
 	}
 	return errors.New("gate runtime is not yet available")
@@ -32,6 +33,9 @@ func runGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
 }
 
 func awaitNodeClose(fd int, deadline time.Time) error {
+	if fd < 0 || fd > math.MaxInt32 {
+		return errors.New("invalid gate socket descriptor")
+	}
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
@@ -58,6 +62,9 @@ func awaitNodeClose(fd int, deadline time.Time) error {
 			continue
 		}
 		if err == unix.ECONNRESET || (err == nil && count == 0) {
+			if !time.Now().Before(deadline) {
+				return errors.New("node did not finish the exchange")
+			}
 			return nil
 		}
 		if err != nil {

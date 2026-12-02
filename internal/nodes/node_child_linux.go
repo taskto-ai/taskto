@@ -91,7 +91,7 @@ func NodeEntry() error {
 	if err != nil {
 		return err
 	}
-	return runNodeEntry(socket, identity, currentIdentity, time.Now().Add(2*nodeReadinessTimeout))
+	return runNodeEntry(socket, identity, currentIdentity, time.Now().Add(nodeHandshakeTimeout))
 }
 
 func runNodeEntry(socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {

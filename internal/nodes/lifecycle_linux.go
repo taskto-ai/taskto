@@ -8,7 +8,11 @@ import (
 	"time"
 )
 
-const nodeReadinessTimeout = 10 * time.Second
+const (
+	nodeReadinessTimeout = 10 * time.Second
+	nodeHandshakeTimeout = 2 * nodeReadinessTimeout
+	gateExchangeTimeout  = nodeHandshakeTimeout
+)
 
 type nodeCommand struct {
 	*exec.Cmd

@@ -1030,8 +1030,11 @@ valid. The gate sends its own byte (the value 2) only after it has authenticated
 and the node requires it to arrive with kernel credentials equal to the frame's PID, UID and
 GID within its deadline. Every wait and both sends share a deadline: a send into a full queue
 gives up at the deadline instead of blocking, and no byte is sent after it. The gate then
-waits, within the same deadline, for the node to close its end, so the supervisor, which ends
-the pair when either process ends, cannot cut the node's check of the gate short. The node
+waits for the node to close its end, so the supervisor, which ends the pair when either
+process ends, cannot cut the node's check of the gate short. The gate's wait lasts as long as
+the node's whole deadline (20 seconds) and starts later, because the gate is started after the
+node is ready, so it ends after the node's deadline; a closure that arrives after the gate's
+deadline is refused, as is a frame whose end arrives after the node's. The node
 refuses a descriptor 5 that is not readable (a path-only descriptor is refused), and when it
 refuses its own identity it closes its descriptors before it returns. A refusal on either
 side ends that process with an error and the supervisor ends the other. Both still stop before the protocol, and the compatibility

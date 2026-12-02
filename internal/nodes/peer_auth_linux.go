@@ -115,6 +115,9 @@ func sendAuthByte(fd int, value byte, deadline time.Time) error {
 }
 
 func waitWritable(fd int, deadline time.Time) error {
+	if fd < 0 || fd > math.MaxInt32 {
+		return errors.New("invalid socket descriptor")
+	}
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
