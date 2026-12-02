@@ -138,6 +138,46 @@ esac
 	}
 }
 
+func TestOpenCodeImportKey(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	fixture := `#!/bin/sh
+[ "$*" = "auth import --standalone" ] || exit 1
+case "$XDG_DATA_HOME" in */opencode-2/data) ;; *) exit 2 ;; esac
+input=$(cat)
+[ "$input" = '[{"active":true,"id":"taskto-openai","integrationID":"openai","label":"TaskTo","value":{"key":"synthetic-key","type":"key"}}]' ] || exit 3
+printf '%s' "$input" >&2
+`
+	if err := os.WriteFile(bin, []byte(fixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	a := AccountForTest(1)
+	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity}}); err != nil {
+		t.Fatal(err)
+	}
+	acct, err := w.resolve(a, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.importOpenCodeKey(t.Context(), acct, "2", "synthetic-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.importOpenCodeKey(t.Context(), acct, "3", "synthetic-key"); err == nil || strings.Contains(err.Error(), "synthetic-key") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := w.importOpenCodeKey(t.Context(), acct, "2", ""); err == nil {
+		t.Fatal("empty key accepted")
+	}
+	if w.Available(openCode) {
+		t.Fatal("import exposed the engine")
+	}
+}
+
 func waitOpenCodeEvent(t *testing.T, ctx context.Context, turn *Turn, typ EventType) Event {
 	t.Helper()
 	after := 0

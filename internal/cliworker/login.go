@@ -514,6 +514,35 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 	return AuthStatus{LoggedIn: connected}, nil
 }
 
+// importOpenCodeKey is an internal prerequisite, not an account API. The
+// fixed provider and record shape are the OpenCode 2.4.1 import contract.
+func (w *Worker) importOpenCodeKey(ctx context.Context, acct account, slot Slot, key string) error {
+	if !slot.Valid() || slot.Shared() || len(key) == 0 || len(key) > 4096 {
+		return errors.New("invalid OpenCode import")
+	}
+	bin := w.cfg.Bins[openCode]
+	if bin == "" {
+		return ErrUnavailable
+	}
+	payload, err := json.Marshal([]any{map[string]any{
+		"id": "taskto-openai", "integrationID": "openai", "label": "TaskTo",
+		"active": true, "value": map[string]string{"type": "key", "key": key},
+	}})
+	if err != nil {
+		return errors.New("invalid OpenCode import")
+	}
+	ctx, release, err := w.admit(ctx, acct, openCode, slot)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, _, err = w.runHelperInput(ctx, acct, helperRequest{Op: "exec", CLI: openCode, Slot: slot, Bin: bin, Args: []string{"auth", "import", "--standalone"}}, payload, true)
+	if err != nil {
+		return errors.New("OpenCode import failed")
+	}
+	return nil
+}
+
 func (w *Worker) Logout(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) error {
 	if !slot.Valid() {
 		return errors.New("invalid account")
@@ -580,6 +609,10 @@ func (w *Worker) runQuick(ctx context.Context, acct account, req helperRequest) 
 }
 
 func (w *Worker) runHelper(ctx context.Context, acct account, req helperRequest) (stdoutBytes, stderrBytes []byte, err error) {
+	return w.runHelperInput(ctx, acct, req, nil, false)
+}
+
+func (w *Worker) runHelperInput(ctx context.Context, acct account, req helperRequest, input []byte, discardOutput bool) (stdoutBytes, stderrBytes []byte, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -589,10 +622,14 @@ func (w *Worker) runHelper(ctx context.Context, acct account, req helperRequest)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd.Stdin = bytes.NewReader(header)
+	cmd.Stdin = io.MultiReader(bytes.NewReader(header), bytes.NewReader(input))
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &limitedWriter{w: &stdout, n: 64 << 10}
-	cmd.Stderr = &limitedWriter{w: &stderr, n: 4 << 10}
+	if discardOutput {
+		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+	} else {
+		cmd.Stdout = &limitedWriter{w: &stdout, n: 64 << 10}
+		cmd.Stderr = &limitedWriter{w: &stderr, n: 4 << 10}
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, nil, err
 	}
