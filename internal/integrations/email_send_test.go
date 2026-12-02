@@ -218,6 +218,22 @@ func TestEmailReplyOnlyGoesToTheAddressTheMessageCameFrom(t *testing.T) {
 	m.untouched()
 }
 
+func TestEmailReplyIsRefusedForARecordOrAppTheOnlyReceiptIsNotOf(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	req := m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi")
+
+	otherRecord := req
+	otherRecord.RecordID += 1000
+	_, err := m.send(otherRecord)
+	wantFailure(t, err, apierr.CodeIntegrationMessageRefused, true)
+
+	otherApp := req
+	otherApp.AppID += 1000
+	_, err = m.send(otherApp)
+	wantFailure(t, err, apierr.CodeIntegrationMessageRefused, true)
+	m.untouched()
+}
+
 func TestEmailReplyTextIsBounded(t *testing.T) {
 	m := newSMTPBox(t, true, "127.0.0.1")
 	req := m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi")
