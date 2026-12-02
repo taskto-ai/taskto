@@ -1013,7 +1013,7 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 			}
 		}
 	}
-	n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, live.Actions[action.Name], ap)
+	n, err := enqueueEffects(ctx, tx, actor, appID, opID, live, action.Name, live.Actions[action.Name], ap)
 	if err != nil {
 		return out, err
 	}

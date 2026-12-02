@@ -101,6 +101,43 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		}
 		return p
 	}
+	t.Run("enqueue pins the live authorization in its transaction", func(t *testing.T) {
+		tx, err := b.e.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		res, err := tx.ExecContext(ctx, `INSERT INTO app_operations (app_id, user_id, operation, action, request_hash, record_id) VALUES (?, ?, 'enqueue-pin-test', 'reply', 'x', ?)`, b.app.ID, b.alice.id, receipt.RecordID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := map[string]any{"body": "hello"}
+		n, err := enqueueEffectsReady(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", d.Actions["reply"], applied{id: receipt.RecordID, revision: 1, data: data, changed: true})
+		if err != nil || n != 2 {
+			t.Fatalf("enqueue = %d, %v", n, err)
+		}
+		var raw string
+		if err := tx.QueryRowContext(ctx, `SELECT payload FROM app_effects WHERE operation_id = ? AND position = 0`, opID).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var got payload
+		if err := json.Unmarshal([]byte(raw), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Message == nil || got.Message.IntegrationID != b.stripe || got.Message.ContractHash != contract.Hash() || got.SpaceID != b.shared.ID {
+			t.Fatalf("pin = %+v", got)
+		}
+		stale := d.Actions["reply"]
+		stale.Effects = append([]Effect(nil), stale.Effects...)
+		stale.Effects[0].TextField = "subject"
+		if _, err := enqueueEffectsReady(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", stale, applied{id: receipt.RecordID, revision: 1, data: data, changed: true}); !errors.Is(err, ErrIntegrationUnapproved) {
+			t.Fatalf("stale effect: %v", err)
+		}
+	})
 	e.payload = pin(0)
 	rawPayload, err := json.Marshal(e.payload)
 	if err != nil {
