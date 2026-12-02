@@ -31,7 +31,7 @@ type Refresher interface {
 }
 
 const (
-	refreshBodyLimit      = 20 << 10
+	refreshBodyLimit      = 40 << 10
 	refreshTokenLimit     = 16 << 10
 	refreshAddressLimit   = 60
 	refreshTotalLimit     = 1200

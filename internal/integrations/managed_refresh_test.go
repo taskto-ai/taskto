@@ -99,7 +99,7 @@ func TestManagedConnectionRefreshesThroughTheBroker(t *testing.T) {
 		t.Fatalf("token: %v", err)
 	}
 	if got := b.tokensSent(); len(got) != 1 || got[0] != "held-refresh" {
-		t.Fatalf("broker was sent %v", got)
+		t.Fatalf("broker was called %d times", len(got))
 	}
 	held := e.heldBy(a)
 	if !held.Managed || held.Refresh != "held-refresh" || held.Access != "renewed-access" {
@@ -207,7 +207,7 @@ func TestManagedRefreshOutagesAreRetryableAndLeaveTheConnectionActive(t *testing
 			before := e.heldBy(a)
 			_, err := e.managedToken(a)
 			if !errors.Is(err, errConnectionUnreachable) || strings.Contains(err.Error(), "private") {
-				t.Fatalf("error: %v", err)
+				t.Fatalf("error is the unreachable error: %v, carries provider text: %v", errors.Is(err, errConnectionUnreachable), err != nil && strings.Contains(err.Error(), "private"))
 			}
 			if e.connectionState(a) != connectionActive || e.heldBy(a) != before {
 				t.Fatal("an outage changed the connection")
@@ -321,6 +321,58 @@ func TestManagedRefreshRechecksTheConnectionAfterTheBrokerAnswers(t *testing.T) 
 	}
 }
 
+func (e *env) rawConnection(a connectActor) (state string, sealed []byte) {
+	e.t.Helper()
+	err := e.db.QueryRow(`SELECT c.state, t.sealed FROM integration_connections c
+		JOIN integration_connection_tokens t ON t.connection_id = c.id
+		WHERE c.integration_id = ? AND c.user_id = ?`, a.integration, a.user).Scan(&state, &sealed)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return state, sealed
+}
+
+func TestManagedRefreshWritesNothingAfterTheConnectionBecomesUnusable(t *testing.T) {
+	changes := map[string]func(e *env, a connectActor){
+		"the integration was disabled": func(e *env, a connectActor) {
+			if _, err := e.db.Exec(`UPDATE integrations SET disabled_at = ? WHERE id = ?`, e.store.stamp(e.svc.now()), a.integration); err != nil {
+				e.t.Fatal(err)
+			}
+		},
+		"the person was disabled": func(e *env, a connectActor) {
+			if _, err := e.db.Exec(`UPDATE users SET disabled_at = ? WHERE id = ?`, e.store.stamp(e.svc.now()), a.user); err != nil {
+				e.t.Fatal(err)
+			}
+		},
+	}
+	answers := map[string]func(e *env) (oauthbrokerclient.Tokens, error){
+		"the broker renewed": func(e *env) (oauthbrokerclient.Tokens, error) {
+			return renewed(e, "renewed-access", "held-refresh", time.Hour), nil
+		},
+		"the broker refused the grant": func(*env) (oauthbrokerclient.Tokens, error) {
+			return oauthbrokerclient.Tokens{}, oauthbrokerclient.ErrGrantRefused
+		},
+	}
+	for changeName, change := range changes {
+		for answerName, answer := range answers {
+			t.Run(changeName+" and "+answerName, func(t *testing.T) {
+				e, a := managedFixture(t)
+				e.svc.managedRefresher = &fakeManagedRefresher{reply: func(int, string) (oauthbrokerclient.Tokens, error) { return answer(e) }}
+				e.saveManaged(a, "held-refresh", e.svc.now().Add(tokenSkew/2))
+				stateBefore, sealedBefore := e.rawConnection(a)
+				e.svc.afterRefresh = func() { change(e, a) }
+				if tok, err := e.managedToken(a); tok != nil || err == nil {
+					t.Fatal("a token was handed out after the connection became unusable")
+				}
+				state, sealed := e.rawConnection(a)
+				if state != stateBefore || !bytes.Equal(sealed, sealedBefore) {
+					t.Fatalf("the connection was written after it became unusable: state %q", state)
+				}
+			})
+		}
+	}
+}
+
 func TestManagedRefreshNeverSendsAnotherMembersToken(t *testing.T) {
 	e := newEnv(t, "https://work.example")
 	owner, ws := e.setup()
@@ -340,7 +392,7 @@ func TestManagedRefreshNeverSendsAnotherMembersToken(t *testing.T) {
 		t.Fatalf("member: %v", err)
 	}
 	if got := fake.tokensSent(); len(got) != 1 || got[0] != "refresh-of-b" {
-		t.Fatalf("broker was sent %v", got)
+		t.Fatalf("broker was called %d times", len(got))
 	}
 	if held := e.heldBy(a); held.Access != "old-access-refresh-of-a" || held.Refresh != "refresh-of-a" {
 		t.Fatal("the other member's connection changed")
@@ -361,7 +413,7 @@ func TestManagedRefreshWritesNoAuditEventAndLeaksNothingInTheError(t *testing.T)
 	audits := e.count(`SELECT count(*) FROM audit_events`)
 	_, err := e.managedToken(a)
 	if err == nil || strings.Contains(err.Error(), secret) {
-		t.Fatalf("error: %v", err)
+		t.Fatalf("no error: %v, carries the token: %v", err == nil, err != nil && strings.Contains(err.Error(), secret))
 	}
 	if e.count(`SELECT count(*) FROM audit_events`) != audits {
 		t.Fatal("a refresh was audited")

@@ -106,7 +106,7 @@ func TestRefresh(t *testing.T) {
 		t.Fatalf("refresh: %v", err)
 	}
 	if string(seen) != `{"refresh_token":"`+refreshCredential+`"}` {
-		t.Fatalf("request body %s", seen)
+		t.Fatal("the request body is not the token alone")
 	}
 }
 
@@ -155,8 +155,8 @@ func TestRefreshSendsNothingForAnInvalidToken(t *testing.T) {
 		return nil, errors.New("unexpected")
 	})
 	for _, token := range []string{"", "has space", "line\nbreak", strings.Repeat("a", 16<<10+1)} {
-		if _, err := c.Refresh(context.Background(), token); !errors.Is(err, ErrGrantRefused) {
-			t.Fatalf("token %q: %v", token, err)
+		if _, err := c.Refresh(context.Background(), token); !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("invalid token of %d bytes: %v", len(token), err)
 		}
 	}
 	if calls != 0 {

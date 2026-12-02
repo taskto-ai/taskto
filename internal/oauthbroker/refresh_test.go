@@ -62,7 +62,7 @@ func TestRefreshReturnsTheProvidersResultForTheTokenSent(t *testing.T) {
 	h := refreshHandler(t, p, time.Now)
 	w := refreshRequest(h, "192.0.2.1:1000", "application/json", `{"refresh_token":"`+secretRefresh+`"}`)
 	if w.Code != 200 || w.Body.String() != `{"access_token":"fresh"}` || got != secretRefresh {
-		t.Fatalf("%d %q %q", w.Code, w.Body.String(), got)
+		t.Fatalf("status %d, body matches %v, token matches %v", w.Code, w.Body.String() == `{"access_token":"fresh"}`, got == secretRefresh)
 	}
 	if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "application/json" {
 		t.Fatal("headers")
@@ -88,7 +88,7 @@ func TestRefreshRefusesMalformedRequests(t *testing.T) {
 		"trailing data":    {"application/json", `{"refresh_token":"x"}{}`, "/refresh"},
 		"not json":         {"application/json", `refresh_token=x`, "/refresh"},
 		"token too long":   {"application/json", `{"refresh_token":"` + strings.Repeat("a", refreshTokenLimit+1) + `"}`, "/refresh"},
-		"body over cap":    {"application/json", `{"refresh_token":"` + strings.Repeat("a", refreshBodyLimit) + `"}`, "/refresh"},
+		"body over cap":    {"application/json", `{"refresh_token":"x"` + strings.Repeat(" ", refreshBodyLimit) + `}`, "/refresh"},
 		"query in the url": {"application/json", `{"refresh_token":"x"}`, "/refresh?refresh_token=x"},
 	} {
 		r := httptest.NewRequest(http.MethodPost, tc.target, strings.NewReader(tc.body))
@@ -130,7 +130,7 @@ func TestRefreshAnswersAreFixedAndNeverCarryTheToken(t *testing.T) {
 		h := refreshHandler(t, p, time.Now)
 		w := refreshRequest(h, "192.0.2.1:1000", "application/json", `{"refresh_token":"`+secretRefresh+`"}`)
 		if w.Code != tc.status || strings.TrimSpace(w.Body.String()) != tc.body {
-			t.Fatalf("%s: %d %q", name, w.Code, w.Body.String())
+			t.Fatalf("%s: status %d, body matches %v", name, w.Code, strings.TrimSpace(w.Body.String()) == tc.body)
 		}
 		for k, v := range w.Header() {
 			if strings.Contains(strings.Join(v, ""), secretRefresh) || strings.Contains(k, secretRefresh) {

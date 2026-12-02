@@ -175,7 +175,13 @@ func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, rep
 	}
 	if err := s.write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE integration_connection_tokens SET sealed = ?, expires_at = ?
-			WHERE connection_id = ? AND sealed = ?`, sealed, s.expiryOf(t), c.id, replaced)
+			WHERE connection_id = ? AND sealed = ?
+			AND (? = 0 OR EXISTS (SELECT 1 FROM integration_connections c
+				JOIN integrations i ON i.id = c.integration_id
+				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = c.user_id
+				JOIN users u ON u.id = c.user_id
+				WHERE c.id = integration_connection_tokens.connection_id AND i.disabled_at IS NULL AND u.disabled_at IS NULL))`,
+			sealed, s.expiryOf(t), c.id, replaced, managed)
 		if err != nil {
 			return err
 		}
@@ -193,12 +199,16 @@ func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, rep
 	return sealed, nil
 }
 
-func (s *Store) markRefreshFailed(ctx context.Context, c connection, user int64, replaced []byte) error {
+func (s *Store) markRefreshFailed(ctx context.Context, c connection, user int64, replaced []byte, requireUsable bool) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE integration_connections SET state = 'refresh_failed', updated_at = ?
 			WHERE id = ? AND integration_id = ? AND user_id = ? AND state = 'active'
-			AND EXISTS (SELECT 1 FROM integration_connection_tokens t WHERE t.connection_id = id AND t.sealed = ?)`,
-			s.stamp(s.now()), c.id, c.ref.id, user, replaced)
+			AND EXISTS (SELECT 1 FROM integration_connection_tokens t WHERE t.connection_id = integration_connections.id AND t.sealed = ?)
+			AND (? = 0 OR EXISTS (SELECT 1 FROM integrations i
+				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = integration_connections.user_id
+				JOIN users u ON u.id = integration_connections.user_id
+				WHERE i.id = integration_connections.integration_id AND i.disabled_at IS NULL AND u.disabled_at IS NULL))`,
+			s.stamp(s.now()), c.id, c.ref.id, user, replaced, requireUsable)
 		return err
 	})
 }
@@ -295,7 +305,7 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 		return s.refreshManaged(ctx, c, src.user, held)
 	}
 	if tok.RefreshToken == "" {
-		return nil, nil, s.refreshFailed(ctx, c, src.user)
+		return nil, nil, s.refreshFailed(ctx, c, src.user, false)
 	}
 	return s.refresh(ctx, c, src.user, tok)
 }
@@ -317,8 +327,8 @@ func (s *Store) storedOAuthToken(c connection, user int64) (*oauth2.Token, error
 	return tok, nil
 }
 
-func (s *Service) refreshFailed(ctx context.Context, c connection, user int64) error {
-	if err := s.store.markRefreshFailed(ctx, c, user, c.sealed); err != nil {
+func (s *Service) refreshFailed(ctx context.Context, c connection, user int64, requireUsable bool) error {
+	if err := s.store.markRefreshFailed(ctx, c, user, c.sealed, requireUsable); err != nil {
 		return err
 	}
 	return errConnectionExpired
@@ -346,7 +356,7 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 			if s.afterRefresh != nil {
 				s.afterRefresh()
 			}
-			return nil, nil, s.refreshFailed(context.WithoutCancel(ctx), c, user)
+			return nil, nil, s.refreshFailed(context.WithoutCancel(ctx), c, user, false)
 		case errors.As(err, &re):
 			return nil, nil, errConnectionRefused
 		}
@@ -378,7 +388,7 @@ func (s *Service) refreshManaged(ctx context.Context, c connection, user int64, 
 		if s.afterRefresh != nil {
 			s.afterRefresh()
 		}
-		return nil, nil, s.refreshFailed(context.WithoutCancel(ctx), c, user)
+		return nil, nil, s.refreshFailed(context.WithoutCancel(ctx), c, user, true)
 	case err != nil:
 		return nil, nil, errConnectionUnreachable
 	}

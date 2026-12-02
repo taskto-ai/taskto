@@ -89,7 +89,7 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 	if result.Error == "authorization_failed" && result.AccessToken == "" && result.RefreshToken == "" {
 		return Tokens{}, ErrAuthorizationFailed
 	}
-	if result.Error != "" || result.AccessToken == "" || result.RefreshToken == "" || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresAt.IsZero() || (result.Scope != nil && !validScope(*result.Scope)) {
+	if result.Error != "" || !validToken(result.AccessToken) || !validToken(result.RefreshToken) || !strings.EqualFold(result.TokenType, "Bearer") || result.ExpiresAt.IsZero() || (result.Scope != nil && !validScope(*result.Scope)) {
 		return Tokens{}, ErrUnavailable
 	}
 	return result.Tokens, nil
@@ -97,12 +97,15 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 
 func (c *Client) Refresh(ctx context.Context, refreshToken string) (Tokens, error) {
 	if !validToken(refreshToken) {
-		return Tokens{}, ErrGrantRefused
-	}
-	body, err := json.Marshal(map[string]string{"refresh_token": refreshToken})
-	if err != nil {
 		return Tokens{}, ErrUnavailable
 	}
+	var encoded bytes.Buffer
+	enc := json.NewEncoder(&encoded)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(map[string]string{"refresh_token": refreshToken}) != nil {
+		return Tokens{}, ErrUnavailable
+	}
+	body := bytes.TrimSuffix(encoded.Bytes(), []byte("\n"))
 	status, data, err := c.post(ctx, "/refresh", body)
 	if err != nil {
 		return Tokens{}, ErrUnavailable

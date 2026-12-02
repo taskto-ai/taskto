@@ -645,9 +645,12 @@ person connects again, as before.
 - The broker keeps nothing of the request. It exchanges the token at Google's pinned token
   address with its client secret, answers with the access token, the refresh token (the one it
   was given when Google sends no new one), the token type, the absolute expiry and the granted
-  scopes, and writes no log of any of it. A grant Google refuses is `400` with
-  `{"error":"invalid_grant"}`; every other failure is a bare `502`, `503` or `429`, never a
-  word of what Google said.
+  scopes, and writes no log of any of it. The request is `application/json`, at most 40 KiB
+  (a token is at most 16 KiB of visible ASCII, which the instance sends with only quotes and
+  backslashes escaped), with no query and no unknown field; anything else is a plain
+  `400 invalid request`, and a broker whose provider cannot refresh answers `404`. A grant
+  Google refuses is `400` with `{"error":"invalid_grant"}`; every other failure is a bare
+  `502`, `503` or `429` with a fixed word, never a word of what Google said.
 - The broker limits the route: 60 requests a minute per client address (an IPv6 address counts
   as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 exchanges
   with Google at a time, `503` past that. It sees the address of its immediate peer, so
@@ -663,7 +666,17 @@ person connects again, as before.
   again. A broker that is down, over its limit or answering badly is
   `integration_provider_unreachable` (`502`), leaves the connection as it was, and the next use
   tries again.
-- A refresh is not an audit event, and neither token is ever in a reply, a log or an error.
+- A refresh is not an audit event. Apart from the broker's own success answer to the instance,
+  which carries the tokens, neither token is ever in a reply, a log or an error: the instance's
+  own routes answer only with the fixed error codes, and the sealed credential is never
+  returned.
+- The instance saves a renewal, or marks a connection for reconnect, only while the
+  connection, its integration (enabled), the person's account and their membership are still
+  as they were when the broker was called: the write itself checks them, so a change made
+  during the call is never overwritten.
+- A stored refresh token the instance cannot send (not visible ASCII, or over 16 KiB) is not a
+  refused grant: it is `integration_provider_unreachable`, and the connection stays active.
+  The consent handoff refuses such tokens before they are stored.
 
 ## Who may do what
 
