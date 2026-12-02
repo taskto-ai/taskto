@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/msgsend"
 )
 
 const replyApp = `{
@@ -105,6 +107,27 @@ type replyRig struct {
 	app      apps.App
 	secret   string
 	approval apps.IntegrationApproval
+	before   atomic.Pointer[func()]
+}
+
+type interposedSender struct {
+	*Service
+	rig *replyRig
+}
+
+func (s interposedSender) SendMessage(ctx context.Context, req msgsend.Request) (msgsend.Sent, error) {
+	if before := s.rig.before.Load(); before != nil {
+		(*before)()
+	}
+	return s.Service.SendMessage(ctx, req)
+}
+
+func (r *replyRig) beforeSend(fn func()) {
+	if fn == nil {
+		r.before.Store(nil)
+		return
+	}
+	r.before.Store(&fn)
 }
 
 func (r *replyRig) appsPath(rest string) string {
@@ -124,7 +147,7 @@ func newReplyRig(t *testing.T, settings map[string]string) *replyRig {
 			return []string{"messages"}
 		}
 		return nil
-	}, Messages: e.svc}).WithOutboxPoll(25 * time.Millisecond)
+	}, Messages: interposedSender{Service: e.svc, rig: r}}).WithOutboxPoll(25 * time.Millisecond)
 	mux := http.NewServeMux()
 	accounts.Routes(mux)
 	spaces.Routes(mux)
@@ -566,6 +589,96 @@ func TestAReplyWaitsForADisabledActorWhoseAccountWasDisabledAfterTheSendWasReser
 			t.Fatal(err)
 		}
 	}
+	r.settled("done")
+	if len(r.graph.requests()) != 1 || r.ledger() != "sent" {
+		t.Fatalf("%d requests, ledger %q", len(r.graph.requests()), r.ledger())
+	}
+}
+
+func TestAReplyWaitsForAnActorWhoIsEnabledAgainBeforeTheReleaseIsLooked(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	for _, stmt := range []string{
+		`CREATE TABLE release_probe (n INTEGER)`,
+		`CREATE TRIGGER disable_after_reserve AFTER INSERT ON integration_sends BEGIN
+			UPDATE users SET disabled_at = '2026-01-01T00:00:00Z'; END`,
+		`CREATE TRIGGER enable_after_release AFTER DELETE ON integration_sends BEGIN
+			UPDATE users SET disabled_at = NULL; INSERT INTO release_probe VALUES (1); END`,
+	} {
+		if _, err := r.db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		var released int
+		if err := r.db.QueryRow(`SELECT count(*) FROM release_probe`).Scan(&released); err != nil || released > 0 {
+			break
+		}
+	}
+	time.Sleep(400 * time.Millisecond)
+	held := r.entry()
+	if held.state != "pending" || held.code != "" || len(r.graph.requests()) != 0 || r.ledger() != "" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", held, len(r.graph.requests()), r.ledger())
+	}
+	for _, stmt := range []string{`DROP TRIGGER disable_after_reserve`, `DROP TRIGGER enable_after_release`, `UPDATE app_effects SET next_attempt_at = '2000-01-01T00:00:00Z'`} {
+		if _, err := r.db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.settled("done")
+	if len(r.graph.requests()) != 1 || r.ledger() != "sent" {
+		t.Fatalf("%d requests, ledger %q", len(r.graph.requests()), r.ledger())
+	}
+}
+
+func TestATransientFailureReleasingTheReservationOfAReplyThatSentNothingIsRetried(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	for _, stmt := range []string{
+		`CREATE TABLE release_probe (n INTEGER)`,
+		`CREATE TRIGGER revoke_after_reserve AFTER INSERT ON integration_sends BEGIN
+			UPDATE app_integration_approvals SET status = 'revoked', integration_id = NULL; END`,
+		`CREATE TRIGGER locked_release BEFORE DELETE ON integration_sends WHEN (SELECT count(*) FROM release_probe) < 2 BEGIN
+			INSERT INTO release_probe VALUES (1); SELECT RAISE(FAIL, 'database is locked'); END`,
+	} {
+		if _, err := r.db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationUnavailable) || len(r.graph.requests()) != 0 || r.ledger() != "" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
+	view := decode[apps.EffectList](t, r.owner.do(http.MethodGet, r.effectsPath(), nil))
+	if len(view.Effects) != 1 || !view.Effects[0].CanRetry {
+		t.Fatalf("an entry that sent nothing can be retried: %+v", view.Effects)
+	}
+}
+
+func TestAReplyThatTheAdapterRefusedBeforeAnyRequestCanBeRetried(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	r.beforeSend(func() {
+		if _, err := r.db.Exec(`UPDATE integrations SET disabled_at = '2026-01-01T00:00:00Z' WHERE id = ?`, r.in.ID); err != nil {
+			t.Error(err)
+		}
+	})
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationUnavailable) || len(r.graph.requests()) != 0 || r.ledger() != "" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
+	view := decode[apps.EffectList](t, r.owner.do(http.MethodGet, r.effectsPath(), nil))
+	if len(view.Effects) != 1 || !view.Effects[0].CanRetry {
+		t.Fatalf("an entry that sent nothing can be retried: %+v", view.Effects)
+	}
+	r.beforeSend(nil)
+	if _, err := r.db.Exec(`UPDATE integrations SET disabled_at = NULL WHERE id = ?`, r.in.ID); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusOK)
 	r.settled("done")
 	if len(r.graph.requests()) != 1 || r.ledger() != "sent" {
 		t.Fatalf("%d requests, ledger %q", len(r.graph.requests()), r.ledger())

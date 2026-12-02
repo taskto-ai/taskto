@@ -22,6 +22,7 @@ type Error struct {
 	Code      apierr.Code
 	Params    apierr.Params
 	Definite  bool
+	Unsent    bool
 	Transient bool
 	Wait      time.Duration
 }
