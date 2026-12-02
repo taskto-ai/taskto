@@ -1795,7 +1795,9 @@ they are all or none: `smtp_host` (a DNS name, never an address), `smtp_port` (`
 and `from_address` (one bare address, with no display name, which must be an address the
 mail server lets this login send from). Without them the mailbox only receives, and a reply
 that reaches it fails with `integration_message_send_unavailable` before any connection is
-made. The login and app password are the IMAP ones.
+made. The login and app password are the IMAP ones, so changing the IMAP host, the login or
+`smtp_host` asks for the app password again: a saved password is never sent to a server an
+admin only typed in.
 
 The sender is `Service.SendMessage` of `internal/integrations`, the same entry the WhatsApp
 sender has, and it does nothing until the apps' `send_message` effect is published and

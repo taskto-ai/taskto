@@ -539,3 +539,23 @@ func TestEmailReplyFromAnAddressWithADomainLiteralIsStillSent(t *testing.T) {
 		t.Fatalf("send: %+v %v", sent, err)
 	}
 }
+
+func TestEmailIMAPOutgoingServerChangeRequiresPassword(t *testing.T) {
+	e := newEnv(t, "")
+	owner, ws := e.setup()
+	settings := map[string]string{"host": "mail.example.com", "port": "993", "username": "first@example.com",
+		"smtp_host": "smtp.example.com", "smtp_port": "587", "from_address": "first@example.com"}
+	in := e.create(owner, ws, map[string]any{
+		"provider": "email_imap", "name": "mail", "settings": settings,
+		"secrets": map[string]string{"password": "app-password"},
+	})
+	path := wsPath(ws, fmt.Sprintf("integrations/%d", in.ID))
+	settings["from_address"] = "first@example.com"
+	settings["smtp_port"] = "465"
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusOK)
+	settings["smtp_host"] = "elsewhere.example.net"
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusBadRequest)
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{
+		"settings": settings, "secrets": map[string]string{"password": "new-app-password"},
+	}), http.StatusOK)
+}
