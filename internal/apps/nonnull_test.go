@@ -93,3 +93,12 @@ func TestTemplateListsAreNeverNil(t *testing.T) {
 		nonnull.Require(t, info)
 	}
 }
+
+func TestPublicFormViewListsAreNeverNil(t *testing.T) {
+	w := newWorld(t)
+	view, err := w.formView(w.formApp(w.alice, w.shared, true), "form")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, view)
+}

@@ -1,0 +1,218 @@
+package publish
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/auth"
+)
+
+const (
+	KindAppForm = "app_form"
+
+	MaxFormBody    = 64 << 10
+	formClientHits = 10
+	formClientSpan = 10 * time.Minute
+	formDailyCap   = 500
+)
+
+var (
+	errFormInvalid     = apierr.New(http.StatusBadRequest, apierr.CodePublicationFormInvalid, "the form's answers were not accepted")
+	errFormFull        = apierr.New(http.StatusConflict, apierr.CodePublicationFormFull, "the app can't take more records")
+	errFormLimit       = apierr.New(http.StatusTooManyRequests, apierr.CodePublicationFormLimit, "this form has reached its limit for today")
+	errFormNotEligible = apierr.New(http.StatusBadRequest, apierr.CodePublicationFormNotEligible, "this screen can't be published as a form")
+	errFormForbidden   = apierr.New(http.StatusForbidden, apierr.CodeAppForbidden, "your role in this app doesn't allow this", apierr.Params{"capability": "publish"})
+)
+
+type Forms interface {
+	PublicFormTx(ctx context.Context, tx *sql.Tx, spaceID, appID int64, screen string) (apps.PublicFormView, error)
+	SubmitPublicFormTx(ctx context.Context, tx *sql.Tx, publicationID, spaceID, appID int64, screen string, values map[string]any) error
+}
+
+type FormSubmission struct {
+	Values  map[string]any `json:"values"`
+	Website string         `json:"website"`
+}
+
+func (s *Service) WithForms(forms Forms) *Service {
+	s.forms = forms
+	return s
+}
+
+func parseFormSubject(subject string) (appID int64, screen string, ok bool) {
+	id, screen, found := strings.Cut(subject, ":")
+	appID, err := strconv.ParseInt(id, 10, 64)
+	return appID, screen, found && err == nil && appID > 0 && strconv.FormatInt(appID, 10) == id && screen != ""
+}
+
+func notFoundIfGone(err error) error {
+	for _, gone := range []error{access.ErrNotFound, access.ErrAppNotFound, apps.ErrNotFound, apps.ErrOffline, apps.ErrNotPublished, apps.ErrNotPublicForm} {
+		if errors.Is(err, gone) {
+			return ErrNotFound
+		}
+	}
+	return err
+}
+
+func (s *Service) formTargetTx(ctx context.Context, tx *sql.Tx, checker *access.Checker, v publicationVisitor) (appID int64, screen string, view apps.PublicFormView, err error) {
+	appID, screen, ok := parseFormSubject(v.subject)
+	if !ok || s.forms == nil {
+		return 0, "", view, ErrNotFound
+	}
+	acc, err := checker.App(ctx, v.creator, v.space, appID)
+	if err != nil {
+		return 0, "", view, notFoundIfGone(err)
+	}
+	if !acc.Publish {
+		return 0, "", view, ErrNotFound
+	}
+	view, err = s.forms.PublicFormTx(ctx, tx, v.space, appID, screen)
+	return appID, screen, view, notFoundIfGone(err)
+}
+
+func (s *Service) mayPublishForm(ctx context.Context, tx *sql.Tx, actor int64, sp access.Space, subject string) error {
+	appID, screen, ok := parseFormSubject(subject)
+	if !ok || s.forms == nil {
+		return errInvalid
+	}
+	acc, err := s.spaces.On(tx).App(ctx, actor, sp.ID, appID)
+	if err != nil {
+		return notFoundIfGone(err)
+	}
+	if !acc.Publish {
+		return errFormForbidden
+	}
+	_, err = s.forms.PublicFormTx(ctx, tx, sp.ID, appID, screen)
+	switch {
+	case errors.Is(err, apps.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, apps.ErrOffline), errors.Is(err, apps.ErrNotPublished), errors.Is(err, apps.ErrNotPublicForm):
+		return errFormNotEligible
+	}
+	return err
+}
+
+func formRefusal(err error) error {
+	if err = notFoundIfGone(err); errors.Is(err, ErrNotFound) {
+		return err
+	}
+	switch {
+	case errors.Is(err, apps.ErrFull):
+		return errFormFull
+	case errors.Is(err, apps.ErrSystemField):
+		return errFormInvalid
+	case errors.Is(err, apps.ErrInvalid):
+		if code, params, ok := apps.InvalidCode(err); ok {
+			return apierr.New(http.StatusBadRequest, code, "the form's answers were not accepted", params)
+		}
+		return errFormInvalid
+	}
+	return err
+}
+
+func (s *Service) formView(ctx context.Context, checker *access.Checker, tx *sql.Tx, v publicationVisitor) (apps.PublicFormView, error) {
+	_, _, view, err := s.formTargetTx(ctx, tx, checker, v)
+	return view, err
+}
+
+func (s *Service) submit(ctx context.Context, token string, userID int64, unlocked func(int64, string) bool, sub FormSubmission) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		v, err := s.findVisitorTx(ctx, tx, token)
+		if err != nil {
+			return err
+		}
+		appID, screen, _, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
+		if err != nil {
+			return err
+		}
+		if err = s.authorizeVisitorTx(ctx, tx, v, userID, unlocked); err != nil {
+			return err
+		}
+		if sub.Website != "" {
+			return nil
+		}
+		var today int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')`, appID, v.id).Scan(&today); err != nil {
+			return err
+		}
+		if today >= formDailyCap {
+			return errFormLimit
+		}
+		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values))
+	})
+}
+
+func readFormBody(w http.ResponseWriter, r *http.Request, v *FormSubmission) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxFormBody))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		_, err = dec.Token()
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+	}
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodePublicationFormInvalid, "the form's answers are too large")
+		return false
+	}
+	apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+	return false
+}
+
+func (s *Service) handleSubmit(w http.ResponseWriter, r *http.Request, accounts *auth.Service) {
+	harden(w)
+	if ok, wait := s.submitClients.Take("client:" + client(r)); !ok {
+		tooManyReads(w, wait)
+		return
+	}
+	token := r.PathValue("token")
+	if !validToken(token) {
+		apierr.WriteError(w, ErrNotFound)
+		return
+	}
+	if ok, wait := s.submitTokens.Take("token:" + s.hash(token)); !ok {
+		tooManyReads(w, wait)
+		return
+	}
+	var sub FormSubmission
+	if !readFormBody(w, r, &sub) {
+		return
+	}
+	user, ok, err := accounts.PublicationUser(r)
+	if err != nil {
+		apierr.Internal(w)
+		return
+	}
+	var userID int64
+	if ok {
+		userID = user.ID
+	}
+	err = s.submit(r.Context(), token, userID, func(id int64, hash string) bool { return s.cookieValid(r, id, hash) }, sub)
+	var refusal *apierr.Error
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusCreated, struct{}{})
+	case errors.Is(err, errPasswordRequired):
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodePublicationPasswordRequired, "password required")
+	case errors.Is(err, errLoginRequired):
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodePublicationLoginRequired, "workspace login required")
+	case errors.As(err, &refusal):
+		apierr.WriteError(w, refusal)
+	case r.Context().Err() == nil:
+		slog.Error("publish: taking a form submission", "err", err)
+		apierr.Internal(w)
+	}
+}

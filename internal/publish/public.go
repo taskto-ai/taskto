@@ -21,6 +21,7 @@ const maxTokenLength = 64
 
 func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler, accounts *auth.Service) {
 	mux.HandleFunc("POST /api/public/p/{token}/unlock", func(w http.ResponseWriter, r *http.Request) { s.handleUnlock(w, r, accounts) })
+	mux.HandleFunc("POST /api/public/p/{token}/submit", func(w http.ResponseWriter, r *http.Request) { s.handleSubmit(w, r, accounts) })
 	mux.HandleFunc("GET /api/public/p/{token}", func(w http.ResponseWriter, r *http.Request) { s.handlePublic(w, r, accounts) })
 	mux.Handle("GET "+PagePrefix+"{token}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		harden(w)
@@ -164,10 +165,21 @@ func (s *Service) authorizeVisitorTx(ctx context.Context, tx *sql.Tx, v publicat
 }
 
 func (s *Service) page(ctx context.Context, token string, userID int64, unlocked func(int64, string) bool) (page PublicPage, id int64, err error) {
-	err = s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+	err = s.spaces.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		v, err := s.findVisitorTx(ctx, tx, token)
 		if err != nil {
 			return err
+		}
+		if v.kind == KindAppForm {
+			form, err := s.formView(ctx, snap, tx, v)
+			if err != nil {
+				return err
+			}
+			if err = s.authorizeVisitorTx(ctx, tx, v, userID, unlocked); err != nil {
+				return err
+			}
+			id, page.Kind, page.Title, page.Form = v.id, v.kind, v.title, &form
+			return nil
 		}
 		err = tx.QueryRowContext(ctx, `
 			SELECT n.content, n.taken_at FROM publication_snapshots n
