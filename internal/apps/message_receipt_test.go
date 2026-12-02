@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -157,6 +158,47 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 				}
 			}
 			if tc.name == "success" {
+				if err := b.e.s.completeMessage(ctx, effect); err != nil {
+					t.Fatal(err)
+				}
+				var stamp string
+				var history int
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&stamp); err != nil || stamp == "" {
+					t.Fatalf("sent timestamp = %q, %v", stamp, err)
+				}
+				if err := b.e.s.completeMessage(ctx, effect); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, receipt.RecordID, fmt.Sprintf("integration:%d", b.stripe)).Scan(&history); err != nil || history != 1 {
+					t.Fatalf("completion history = %d, %v", history, err)
+				}
+				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sent', 'manual') WHERE id = ?`, receipt.RecordID); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.e.s.completeMessage(ctx, effect); err != nil {
+					t.Fatal(err)
+				}
+				var edited string
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&edited); err != nil || edited != "manual" {
+					t.Fatalf("replay changed edit = %q, %v", edited, err)
+				}
+				newer := makeEffect(30)
+				if _, err := b.e.s.executeMessage(ctx, newer, sender); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := b.e.db.Exec(`UPDATE integration_sends SET ended_at = '2099-01-01T00:00:00.000Z' WHERE effect_id = ?`, newer.id); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.e.s.completeMessage(ctx, newer); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.e.s.completeMessage(ctx, effect); err != nil {
+					t.Fatal(err)
+				}
+				var latest string
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest == stamp {
+					t.Fatalf("newer completion = %q, %v", latest, err)
+				}
 				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.body', 'later') WHERE id = ?`, receipt.RecordID); err != nil {
 					t.Fatal(err)
 				}
@@ -175,8 +217,12 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 
 			}
 
-			if sender.calls != 1 {
-				t.Fatalf("sent %d times", sender.calls)
+			wantCalls := 1
+			if tc.name == "success" {
+				wantCalls = 2
+			}
+			if sender.calls != wantCalls {
+				t.Fatalf("sent %d times, want %d", sender.calls, wantCalls)
 			}
 		})
 	}
@@ -269,6 +315,25 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	}
 	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("revoked approval: %v", err)
+	}
+	if err := b.e.s.completeMessage(ctx, effectRow{appID: b.app.ID, recordID: receipt.RecordID, id: 0, payload: e.payload}); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("completion without a sent attempt: %v", err)
+	}
+	var successfulID int64
+	if err := b.e.db.QueryRow(`SELECT effect_id FROM integration_sends WHERE app_id = ? AND state = 'sent' LIMIT 1`, b.app.ID).Scan(&successfulID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE integration_sends SET completed = 0 WHERE effect_id = ?`, successfulID); err != nil {
+		t.Fatal(err)
+	}
+	completed := e
+	completed.id = successfulID
+	if err := b.e.s.completeMessage(ctx, completed); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("completion after revocation: %v", err)
+	}
+	var state string
+	if err := b.e.db.QueryRow(`SELECT state FROM integration_sends WHERE effect_id = ?`, successfulID).Scan(&state); err != nil || state != "sent" {
+		t.Fatalf("durable success = %q, %v", state, err)
 	}
 	refused := makeEffect(20)
 	sender := &syntheticMessageSender{}
