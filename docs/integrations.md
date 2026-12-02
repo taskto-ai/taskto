@@ -539,8 +539,10 @@ binding, access and receipt in the record write transaction. It writes only the
 approved `sent_at` field as the integration, using the persisted attempt end time
 (or its UTC date for a date field). A replay adds no history, and an older success
 cannot overwrite a newer completed write to the same record and field. A refused or failed
-completion leaves the durable send outcome intact; it can be retried independently
-without calling the provider again. The executor reserves
+completion leaves the durable send outcome intact. The outbox grants additional
+bounded attempts to finish a recorded success without calling the provider again.
+If an expired lease leaves an unknown outcome and the original send later records
+success, the outbox can resume completion for that same effect. The executor reserves
 each effect in the same transaction as grant validation, before invoking a sender.
 A replay checks the current grant and receipt and returns the recorded outcome
 without re-evaluating the send condition. Before activation, the worker must

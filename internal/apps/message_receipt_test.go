@@ -160,6 +160,128 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("outbox dispatch and recovery", func(t *testing.T) {
+		queue := func(name string) int64 {
+			t.Helper()
+			res, err := b.e.db.Exec(`INSERT INTO app_operations (app_id, user_id, operation, action, request_hash, record_id) VALUES (?, ?, ?, 'reply', 'x', ?)`, b.app.ID, b.alice.id, name, receipt.RecordID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := res.LastInsertId()
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err = b.e.db.Exec(`INSERT INTO app_effects (app_id, operation_id, position, kind, record_id, record_revision, user_id, action_kind, payload, next_attempt_at) VALUES (?, ?, 0, 'send_message', ?, 1, ?, 'update', ?, '2020-01-01T00:00:00.000Z')`, b.app.ID, id, receipt.RecordID, b.alice.id, string(rawPayload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err = res.LastInsertId()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		check := func(id int64, state string, code apierr.Code) {
+			t.Helper()
+			var got, failure string
+			if err := b.e.db.QueryRow(`SELECT state, coalesce(error_code, '') FROM app_effects WHERE id = ?`, id).Scan(&got, &failure); err != nil {
+				t.Fatal(err)
+			}
+			if got != state || failure != string(code) {
+				t.Fatalf("effect = %s %s, want %s %s", got, failure, state, code)
+			}
+		}
+		sender := &syntheticMessageSender{}
+		b.e.s.platform.Messages = sender
+		defer func() { b.e.s.platform.Messages = nil }()
+		id := queue("worker-delayed-completion")
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET attempts = ? WHERE id = ?`, maxAttempts-1, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.e.db.Exec(`CREATE TRIGGER test_delay_message_completion BEFORE UPDATE OF completed ON integration_sends BEGIN SELECT RAISE(ABORT, 'delayed'); END`); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(id, StatePending, apierr.CodeAppEffectGaveUp)
+		if sender.calls != 1 {
+			t.Fatalf("calls after send = %d", sender.calls)
+		}
+		exhausted := queue("worker-completion-exhausted")
+		if _, err := b.e.db.Exec(`INSERT INTO integration_sends (integration_id, app_id, record_id, effect_id, state, ended_at)
+			VALUES (?, ?, ?, ?, 'sent', '2026-01-01T00:00:00.000Z')`, b.stripe, b.app.ID, receipt.RecordID, exhausted); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET attempts = ? WHERE id = ?`, maxMessageCompletionAttempts-1, exhausted); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(exhausted, StateFailed, apierr.CodeAppEffectGaveUp)
+		if _, err := b.e.db.Exec(`DROP TRIGGER test_delay_message_completion`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET next_attempt_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.platform.Messages = nil
+		b.e.s.drain(ctx)
+		check(id, StateDone, "")
+		check(exhausted, StateFailed, apierr.CodeAppEffectGaveUp)
+		if sender.calls != 1 {
+			t.Fatalf("calls after completion = %d", sender.calls)
+		}
+		b.e.s.platform.Messages = sender
+		id = queue("worker-abandoned")
+		if _, err := b.e.db.Exec(`INSERT INTO integration_sends (integration_id, app_id, record_id, effect_id, state) VALUES (?, ?, ?, ?, 'sending')`, b.stripe, b.app.ID, receipt.RecordID, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET state = 'running', attempts = ?, lease_until = '2020-01-01T00:00:00.000Z' WHERE id = ?`, maxAttempts, id); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(id, StateFailed, apierr.CodeIntegrationOutcomeUnknown)
+		if sender.calls != 1 {
+			t.Fatalf("calls after abandoned send = %d", sender.calls)
+		}
+		if _, err := b.e.db.Exec(`UPDATE integration_sends SET state = 'sent', ended_at = '2026-01-01T00:00:00.000Z' WHERE effect_id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(id, StateDone, "")
+		if sender.calls != 1 {
+			t.Fatalf("calls after late success = %d", sender.calls)
+		}
+		id = queue("worker-refusal")
+		if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(id, StateFailed, apierr.CodeIntegrationMessageRefused)
+		if sender.calls != 1 {
+			t.Fatalf("calls after refusal = %d", sender.calls)
+		}
+		if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'ada@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name string
+			err  error
+			code apierr.Code
+		}{
+			{"uncertain", errors.New("lost response"), apierr.CodeIntegrationOutcomeUnknown},
+			{"definite", &msgsend.Error{Code: apierr.CodeIntegrationMessageRefused, Definite: true}, apierr.CodeIntegrationMessageRefused},
+		} {
+			sender.err = tc.err
+			id = queue("worker-" + tc.name)
+			b.e.s.drain(ctx)
+			check(id, StateFailed, tc.code)
+		}
+		if sender.calls != 3 {
+			t.Fatalf("calls after provider failures = %d", sender.calls)
+		}
+		if _, err := b.e.db.Exec(`DELETE FROM app_row_history WHERE row_id = ? AND action = 'message.sent'`, receipt.RecordID); err != nil {
+			t.Fatal(err)
+		}
+	})
 	makeEffect := func(pos int) effectRow {
 		t.Helper()
 		row, err := b.e.db.Exec(`INSERT INTO app_effects (app_id, operation_id, position, kind, record_id, record_revision, user_id, action_kind, payload, next_attempt_at) VALUES (?, ?, ?, 'create_card', ?, 1, ?, 'update', '{}', '2026-01-01T00:00:00.000Z')`, b.app.ID, opID, pos, receipt.RecordID, b.alice.id)

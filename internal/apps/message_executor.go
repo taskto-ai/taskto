@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsend.Sender) (msgsend.Sent, error) {
-	if sender == nil || e.payload.Message == nil {
+	if e.payload.Message == nil {
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationUnavailable)
 	}
 	ledger := sendledger.NewSendLedger(s.db)
@@ -31,6 +31,9 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 		if !newAttempt {
 			reservation = existing
 			return nil
+		}
+		if sender == nil {
+			return refuse(apierr.CodeIntegrationUnavailable)
 		}
 		reservation, err = ledger.ReserveTx(ctx, tx, req.IntegrationID, req.AppID, req.RecordID, req.EffectID)
 		return err
@@ -76,4 +79,18 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationMessageRefused)
 	}
 	return sent, nil
+}
+
+type messageCompletionError struct{ error }
+
+func (e *messageCompletionError) Unwrap() error { return e.error }
+
+func (s *Service) sendMessage(ctx context.Context, e effectRow) (map[string]any, error) {
+	if _, err := s.executeMessage(ctx, e, s.platform.Messages); err != nil {
+		return nil, err
+	}
+	if err := s.completeMessage(ctx, e); err != nil {
+		return nil, &messageCompletionError{err}
+	}
+	return map[string]any{"space_id": e.payload.SpaceID}, nil
 }
