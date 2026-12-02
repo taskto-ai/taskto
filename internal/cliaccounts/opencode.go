@@ -196,11 +196,15 @@ func (s *Service) handleOpenCodeDisconnect(w http.ResponseWriter, r *http.Reques
 	key := watchKey{user, a}
 	unlock := s.lockAccount(key)
 	defer unlock()
+	if r.Context().Err() != nil {
+		return
+	}
+	st, probeErr := s.worker.openCodeStatus(ctx, user, a.slot)
 	if err := s.worker.removeOpenCodeSlot(ctx, user, a.slot); err != nil {
 		workerError(w, r, a, err)
 		return
 	}
-	if err := s.deleteOpenCodeRow(ctx, user, a); err != nil {
+	if err := s.deleteOpenCodeRow(ctx, user, a, probeErr != nil || st.LoggedIn); err != nil {
 		serverError(w, r, err)
 		return
 	}
@@ -211,12 +215,16 @@ func (s *Service) handleOpenCodeDisconnect(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Service) respondAccount(ctx context.Context, w http.ResponseWriter, r *http.Request, user int64, a ref) {
-	acct, err := s.account(ctx, user, a)
+	out := Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), Available: true, State: Disconnected, Limits: []cliworker.Limit{}}
+	known, found, err := s.load(ctx, user, a)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, acct)
+	if found {
+		out = known.fill(out)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func openCodeEvent(action string, user int64, a ref) audit.Event {
@@ -246,18 +254,21 @@ func (s *Service) markOpenCodeConnected(ctx context.Context, user int64, a ref, 
 	return nil
 }
 
-func (s *Service) deleteOpenCodeRow(ctx context.Context, user int64, a ref) error {
+func (s *Service) deleteOpenCodeRow(ctx context.Context, user int64, a ref, removedCredential bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`,
-		user, string(a.cli), a.number()); err != nil {
+	res, err := tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`,
+		user, string(a.cli), a.number())
+	if err != nil {
 		return err
 	}
-	if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
-		return err
+	if n, _ := res.RowsAffected(); n > 0 || removedCredential {
+		if err := audit.Record(ctx, tx, openCodeEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

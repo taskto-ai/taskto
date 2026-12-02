@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -324,13 +325,8 @@ func TestOpenCodeRoutesAreTheCallersOwn(t *testing.T) {
 			t.Fatalf("another user changed the owner's %s: %+v", id, a)
 		}
 	}
-	if n := e.auditCount(audit.CLIAccountDisconnected); n != 2 {
-		t.Fatalf("disconnect events = %d", n)
-	}
-	for _, ev := range e.events(0, audit.CLIAccountDisconnected) {
-		if *ev.ActorID != other.id || *ev.TargetID != other.id {
-			t.Fatalf("the event names another user: %+v", ev)
-		}
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 0 {
+		t.Fatalf("disconnecting slots that held nothing recorded %d events", n)
 	}
 
 	expect(t, other.importKey("opencode-3", keyGood), http.StatusOK)
@@ -675,5 +671,189 @@ func TestAnUnconfirmedImportIntoAnotherSlotStaysListedToBeCheckedOrDisconnected(
 	}
 	if fx.calls() != 3 {
 		t.Fatalf("calls = %d", fx.calls())
+	}
+}
+
+type goneAfterStatus struct {
+	Worker
+	OpenCodeWorker
+	seen atomic.Bool
+}
+
+func (g *goneAfterStatus) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot cliworker.Slot) (cliworker.AuthStatus, error) {
+	st, err := g.OpenCodeWorker.OpenCodeStatus(ctx, a, slot)
+	g.seen.Store(true)
+	return st, err
+}
+
+func (g *goneAfterStatus) OpenCodeInstalled() (bool, error) {
+	if g.seen.Load() {
+		return false, cliworker.ErrUnreachable
+	}
+	return g.OpenCodeWorker.OpenCodeInstalled()
+}
+
+func (e *env) goneAfterStatus() {
+	e.t.Helper()
+	local := LocalWorker(e.worker)
+	e.swappable().use(&goneAfterStatus{Worker: local, OpenCodeWorker: local.(OpenCodeWorker)})
+}
+
+func TestOpenCodeImportThatCommittedAnswersOkWhenTheWorkerGoesAwayAfterwards(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	e.goneAfterStatus()
+	rec := owner.importKey("opencode", keyGood)
+	expect(t, rec, http.StatusOK)
+	if got := decode[Account](t, rec); got.State != Connected {
+		t.Fatalf("answered %+v", got)
+	}
+	if e.auditCount(audit.CLIAccountConnected) != 1 {
+		t.Fatal("the connection was not recorded once")
+	}
+}
+
+func TestOpenCodeCheckThatRecoveredAnAccountAnswersOkWhenTheWorkerGoesAwayAfterwards(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.importKey("opencode", keyLost), http.StatusBadGateway)
+	e.goneAfterStatus()
+	rec := owner.do(http.MethodPost, base+"/opencode/check", nil)
+	expect(t, rec, http.StatusOK)
+	if got := decode[Account](t, rec); got.State != Connected {
+		t.Fatalf("answered %+v", got)
+	}
+	if e.auditCount(audit.CLIAccountConnected) != 1 {
+		t.Fatal("the recovery was not recorded once")
+	}
+}
+
+func TestOpenCodeDisconnectRecordsOnlyWhatItRemoved(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-4", nil), http.StatusNoContent)
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-4", nil), http.StatusNoContent)
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 0 {
+		t.Fatalf("a slot that held nothing was recorded %d times", n)
+	}
+
+	expect(t, owner.importKey("opencode-2", keyLost), http.StatusBadGateway)
+	if !exists(e.credential(owner.id, "2")) || owner.accountByID("opencode-2").State != Disconnected {
+		t.Fatal("the fixture should leave a credential and no row")
+	}
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if exists(e.credential(owner.id, "2")) {
+		t.Fatal("the credential of an unconfirmed import survived")
+	}
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 1 {
+		t.Fatalf("erasing a credential with no row was recorded %d times", n)
+	}
+}
+
+func (e *env) failAudit() {
+	e.t.Helper()
+	if _, err := e.db.Exec(`CREATE TRIGGER fail_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'audit refused'); END`); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) allowAudit() {
+	e.t.Helper()
+	if _, err := e.db.Exec(`DROP TRIGGER fail_audit`); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) opencodeRows() int {
+	e.t.Helper()
+	var n int
+	if err := e.db.QueryRow(`SELECT count(*) FROM cli_accounts WHERE cli = 'opencode'`).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+func TestOpenCodeRowAndAuditEventAreOneTransaction(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+
+	e.failAudit()
+	if rec := owner.importKey("opencode", keyGood); rec.Code < 500 {
+		t.Fatalf("an import whose audit failed answered %d", rec.Code)
+	}
+	if e.opencodeRows() != 0 {
+		t.Fatal("a connection was committed without its audit event")
+	}
+	e.allowAudit()
+
+	expect(t, owner.importKey("opencode", keyGood), http.StatusOK)
+	e.failAudit()
+	if rec := owner.do(http.MethodDelete, base+"/opencode", nil); rec.Code < 500 {
+		t.Fatalf("a disconnect whose audit failed answered %d", rec.Code)
+	}
+	if e.opencodeRows() != 1 {
+		t.Fatal("a row was deleted without its audit event")
+	}
+	e.allowAudit()
+	expect(t, owner.do(http.MethodDelete, base+"/opencode", nil), http.StatusNoContent)
+	if e.opencodeRows() != 0 || e.auditCount(audit.CLIAccountDisconnected) != 1 {
+		t.Fatal("the second disconnect did not finish the job")
+	}
+}
+
+func TestOpenCodeCheckWaitsForAnImportThatIsRunning(t *testing.T) {
+	e, fx := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	imported := make(chan *httptest.ResponseRecorder, 1)
+	go func() { imported <- owner.importKey("opencode", keyHold) }()
+	eventually(t, "the import never started", fx.held)
+	checked := make(chan *httptest.ResponseRecorder, 1)
+	go func() { checked <- owner.do(http.MethodPost, base+"/opencode/check", nil) }()
+	select {
+	case rec := <-checked:
+		t.Fatalf("the check did not wait for the import: %d", rec.Code)
+	case <-time.After(400 * time.Millisecond):
+	}
+	fx.release()
+	expect(t, <-imported, http.StatusOK)
+	rec := <-checked
+	expect(t, rec, http.StatusOK)
+	if got := decode[Account](t, rec); got.State != Connected || e.auditCount(audit.CLIAccountConnected) != 1 {
+		t.Fatalf("checked = %+v", got)
+	}
+}
+
+func TestOpenCodeDisconnectWhoseClientLeftWhileWaitingRemovesNothing(t *testing.T) {
+	e, fx := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.importKey("opencode", keyGood), http.StatusOK)
+
+	imported := make(chan *httptest.ResponseRecorder, 1)
+	go func() { imported <- owner.importKey("opencode", keyHold) }()
+	eventually(t, "the import never started", fx.held)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req := httptest.NewRequest(http.MethodDelete, base+"/opencode", nil).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.AddCookie(owner.cookie)
+	done := make(chan struct{})
+	go func() {
+		e.h.ServeHTTP(httptest.NewRecorder(), req)
+		close(done)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	fx.release()
+	expect(t, <-imported, http.StatusOK)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the request never ended")
+	}
+	if !exists(e.credential(owner.id, "")) || owner.accountByID("opencode").State != Connected || e.auditCount(audit.CLIAccountDisconnected) != 0 {
+		t.Fatal("a disconnect whose client left before it ran still removed the slot")
 	}
 }

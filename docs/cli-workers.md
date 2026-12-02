@@ -797,7 +797,8 @@ signed-in user only.
 - **The key** goes through the helper to `opencode auth import --standalone`, once, on stdin.
   It is never in an argument, environment, event, log, audit row, response or error.
 - **No replay.** When the worker can't say whether the import happened (the CLI failed, or the
-  answer was lost on the socket), the worker answers `import_unconfirmed` and the server
+  answer was lost on the socket, which the server's remote client detects and sends once), the
+  worker or its client answers `import_unconfirmed` and the server
   `502`s with `cli_opencode_import_unconfirmed`. Nothing resends it. The person can check the
   account, which asks OpenCode for the slot's credentials (`opencode auth list`; it can't say
   which key it holds), or disconnect it and import again. A check that finds a credential makes
@@ -806,7 +807,8 @@ signed-in user only.
   server's database.
 - **Disconnect** is `Worker.RemoveOpenCodeSlot` (`DELETE /opencode/{user}?slot=` on the
   worker's socket): the removal's gate of one slot (new work is refused with `ErrRemoving`),
-  what runs on it stopped and waited for, then the helper's `reset` of the slot's directory.
+  what runs on it stopped and waited for, then the helper's `reset` of the slot's directory, which recreates nothing of
+  another CLI's directories (so a broken one of theirs can't leave a half-done disconnect).
   The generic `POST /logout` still refuses OpenCode. The server holds the account's lock from
   the worker call to its own change, so an import's row can't land after a disconnect that ran
   in between.

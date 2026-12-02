@@ -89,7 +89,10 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		if err := os.RemoveAll(layout.Home(req.Home).ConfigOf(req.CLI, req.Slot)); err != nil {
 			return err
 		}
-		_, err := layout.Ensure(req.Home)
+		var err error
+		if req.CLI != openCode {
+			_, err = layout.Ensure(req.Home)
+		}
 		if err == nil {
 			_, err = io.WriteString(stdout, "{}\n")
 		}

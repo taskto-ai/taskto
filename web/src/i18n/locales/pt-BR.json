@@ -2350,6 +2350,8 @@
         "import": "Importar chave",
         "replace": "Substituir chave",
         "keyOf": "Chave de API de {name}",
+        "keyImported": "Chave de API importada",
+        "ownKey": "Cada chave precisa ser sua. Os planos dos provedores pressupõem uso individual: chaves extras para driblar os limites de um plano podem violar os termos dele.",
         "turnsOff": "Por enquanto, as contas do OpenCode só guardam a chave: as conversas ainda não rodam no OpenCode.",
         "disconnectQuestion": "Desconectar {name}? Isso apaga a chave importada e tudo o que o OpenCode guardou nesta conta no servidor."
       },

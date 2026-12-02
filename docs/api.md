@@ -444,7 +444,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_worker_not_ready` | 503 | The CLI worker can't be reached (it is starting, or restarting). This comes before any other answer about the CLIs or the agent browser: the settings' list, a sign-in, a turn and its stop, the browser's routes and its live view. Try again in a moment. |
 | `cli_account_removing` | 409 | The account's CLI files are being removed (it is being disconnected): a sign-in or a check can't start on it meanwhile. |
 | `cli_account_busy` | 409 | A process of the account's CLI is still running after it was stopped: nothing was removed, try again. |
-| `cli_opencode_key_invalid` | 400 | The OpenCode key must be one line of up to 4096 characters with no spaces. |
+| `cli_opencode_key_invalid` | 400 | The OpenCode key must be one line of up to 4096 bytes with no spaces. |
 | `cli_opencode_import_unconfirmed` | 502 | OpenCode's answer to the key's import could not be confirmed. The key was not sent again: check the account, or disconnect it and import again. |
 | `cli_account_forgotten` | 410 | The CLI worker removed this account's files (a purge) and refuses it; after a restore of the server's data it says so until the server has told the worker who is here again, a moment after it starts. |
 | `cli_no_login` | 404 | No sign-in is in progress for this account. |
@@ -6436,8 +6436,9 @@ OpenCode is connected by importing an API key, never by a login: `opencode`, `op
 "OpenCode", `login` always `null`, `auth_method` `api_key` once connected) only when the worker
 has the OpenCode binary, then every other OpenCode account that is connected, needs a new
 import, or had an import in the last 20 minutes (so one that couldn't be confirmed can be checked or disconnected). Without the binary, these routes answer `503` with `cli_not_installed`. `login`,
-`login/code`, `PATCH` and the other CLIs' handles refuse an OpenCode handle with `404`, and the
-three routes below refuse any other CLI's handle. Connecting an account doesn't let a
+`login/code`, `PATCH` and the other CLIs' handles refuse an OpenCode handle with `404`. The
+`key` route refuses every other CLI's handle; `check` and `DELETE` are the generic routes'
+for those, and the OpenCode behaviour described below is for an OpenCode handle. Connecting an account doesn't let a
 conversation run on OpenCode: its turns stay off, and its accounts are never offered by
 [automatic switching](#automatic-switching).
 
@@ -6467,8 +6468,11 @@ connected account `reconnect` and creates nothing. `200` with the account.
 For an OpenCode account: closes the account to new work, stops what runs on it and waits for it,
 removes its directory (the imported credential with it) and the account's record, nothing of any
 other account or user. It also runs when there is no record, to remove a key an unconfirmed
-import left. `204`; `409` with `cli_account_busy` when something still runs, with nothing
-removed, to try again. Recorded as `cli_account_disconnected`.
+import left. It is recorded only when it removed a record or a credential, so repeating it
+records nothing more. A request whose client left while it waited for the account's lock
+does nothing. If a step after the worker's removal fails, the record stays and a second
+`DELETE` finishes. `204`; `409` with `cli_account_busy` when something still runs, with nothing
+removed, to try again. Recorded as `cli_account_disconnected` when something was removed.
 
 ### `PATCH /api/me/cli-accounts/{account}`
 

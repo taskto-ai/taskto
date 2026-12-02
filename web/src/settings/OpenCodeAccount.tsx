@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { api, CLI_ACCOUNTS, type CliAccount, cliAccountTitle } from '../api'
 import { useT } from '../i18n'
+import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -21,12 +22,14 @@ export function OpenCodeCard({ account: a, onChanged }: { account: CliAccount; o
   const check = () =>
     action.run(() => api(`${CLI_ACCOUNTS}/${a.id}/check`, { method: 'POST', body: {} })).then((ok) => ok && onChanged())
   const disconnect = async () => {
+    const mine = sameLogin()
     const yes = await confirm({
       title: t('settings.cliAccounts.opencode.disconnectQuestion', { name: title }),
       confirmLabel: t('settings.cliAccounts.disconnectConfirm'),
       tone: 'danger',
     })
-    if (yes) action.run(() => api(`${CLI_ACCOUNTS}/${a.id}`, { method: 'DELETE' })).then((ok) => ok && onChanged())
+    if (yes && mine())
+      action.run(() => api(`${CLI_ACCOUNTS}/${a.id}`, { method: 'DELETE' })).then((ok) => ok && onChanged())
   }
   return (
     <Panel as="section" padded className="settings-panel-body" aria-label={title}>
@@ -38,9 +41,7 @@ export function OpenCodeCard({ account: a, onChanged }: { account: CliAccount; o
               {t(`settings.cliAccounts.state.${a.state}`)}
             </Badge>
           </Heading>
-          {a.auth_method && (
-            <p className="settings-section-help">{t('settings.cliAccounts.signedInWith', { method: a.auth_method })}</p>
-          )}
+          {a.auth_method && <p className="settings-section-help">{t('settings.cliAccounts.opencode.keyImported')}</p>}
         </div>
         {a.available && (
           <div className="settings-section-actions">
@@ -85,11 +86,13 @@ export function OpenCodeKeyForm({
   account,
   name,
   connected = false,
+  recover = false,
   onDone,
 }: {
   account: string
   name: string
   connected?: boolean
+  recover?: boolean
   onDone: () => void
 }) {
   const [key, setKey] = useState('')
@@ -101,8 +104,12 @@ export function OpenCodeKeyForm({
     const value = key.trim()
     if (!value) return
     setKey('')
-    action.run(() => api(`${CLI_ACCOUNTS}/${account}/key`, { method: 'POST', body: { key: value } })).then(onDone)
+    action
+      .run(() => api(`${CLI_ACCOUNTS}/${account}/key`, { method: 'POST', body: { key: value } }))
+      .then((ok) => ok && onDone())
   }
+  const check = () =>
+    action.run(() => api(`${CLI_ACCOUNTS}/${account}/check`, { method: 'POST', body: {} })).then((ok) => ok && onDone())
   return (
     <form className="settings-form" onSubmit={submit} aria-label={t('settings.cliAccounts.opencode.keyOf', { name })}>
       <Field label={t('settings.cliAccounts.opencode.keyLabel')} hint={t('settings.cliAccounts.opencode.keyHelp')}>
@@ -125,6 +132,17 @@ export function OpenCodeKeyForm({
         >
           {label}
         </Button>
+        {recover && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={action.busy}
+            aria-label={t('settings.cliAccounts.checkNamed', { name })}
+            onClick={check}
+          >
+            {t('settings.cliAccounts.check')}
+          </Button>
+        )}
       </FormActions>
     </form>
   )

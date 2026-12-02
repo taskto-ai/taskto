@@ -94,7 +94,12 @@ function AddAccount({ accounts, onChanged }: { accounts: CliAccount[]; onChanged
   return (
     <div className="settings-cli-add">
       {first.cli === 'opencode' ? (
-        <OpenCodeKeyForm account={`${first.cli}-${next}`} name={`${first.name} · ${next}`} onDone={onChanged} />
+        <OpenCodeKeyForm
+          account={`${first.cli}-${next}`}
+          name={cliAccountTitle({ ...first, slot: next, label: '' })}
+          recover
+          onDone={onChanged}
+        />
       ) : (
         <CliLoginFlow
           account={`${first.cli}-${next}`}
@@ -104,7 +109,9 @@ function AddAccount({ accounts, onChanged }: { accounts: CliAccount[]; onChanged
           onConnected={onChanged}
         />
       )}
-      <p className="settings-muted">{t('settings.cliAccounts.ownLogin')}</p>
+      <p className="settings-muted">
+        {t(first.cli === 'opencode' ? 'settings.cliAccounts.opencode.ownKey' : 'settings.cliAccounts.ownLogin')}
+      </p>
     </div>
   )
 }
