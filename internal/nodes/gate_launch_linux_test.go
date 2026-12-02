@@ -51,7 +51,7 @@ func TestPrepareGateChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "printf gate >&3; test ! -e /proc/self/fd/4"}, nil
+	cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "test /proc/self/fd/3 -ef /proc/self/fd/4 && printf gate >&3"}, nil
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
