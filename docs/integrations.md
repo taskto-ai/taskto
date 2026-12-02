@@ -1778,3 +1778,10 @@ field is always returned, so this conservative check must be verified before act
 approved payments and fully refunded payments become events. A notice body is never passed to
 this read. The future queue must preserve the account and mode checks and use the existing event
 reference, amount and currency guards before applying an event.
+
+A draft may declare a `send_message` effect for a messages slot. Its `to_field` and
+`channel_field` must be populated by that slot from `from_address` and `channel`, and
+its `text_field` must be a string with a `max_length` of at most 4096. The optional
+`sent_at_field` names a date or timestamp string field, and `when` is an ordinary
+condition. The approval contract records these fields and the action. Publishing or
+rolling back to a release with this effect is refused until message dispatch is available.

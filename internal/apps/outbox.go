@@ -152,6 +152,11 @@ func backlogError() error {
 }
 
 func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID int64, def Definition, action Action, ap applied) (int, error) {
+	for _, e := range action.Effects {
+		if e.Kind == EffectSendMessage {
+			return 0, invalidf("send_message is not available yet")
+		}
+	}
 	if len(action.Effects) == 0 || !ap.changed {
 		return 0, nil
 	}
