@@ -417,29 +417,21 @@ func (microsoftOAuth) SearchScope(ctx context.Context, c *Client, token, query, 
 	if !ok || !c.librariesValid || !slices.Contains(c.libraries, drive) {
 		return FileList{}, errFileNotFound
 	}
-	// Bind continuation tokens to their query and library. This is a consistency
-	// check, not an authorization token; access is checked on every request.
 	digest := sha256.Sum256([]byte(scope + "\x00" + query))
 	prefix := base64.RawURLEncoding.EncodeToString(digest[:]) + "."
 	if page != "" {
-		if len(page) > 2048 || !strings.HasPrefix(page, prefix) {
+		var found bool
+		page, found = strings.CutPrefix(page, prefix)
+		if !found || page == "" {
 			return FileList{}, errFileRefused
 		}
-		decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(page, prefix))
-		if err != nil || len(decoded) == 0 {
-			return FileList{}, errFileRefused
-		}
-		page = string(decoded)
 	}
 	list, err := (graphReader{c, token}).searchDrive(ctx, drive, query, page)
 	if err != nil {
 		return FileList{}, err
 	}
 	if list.Next != "" {
-		list.Next = prefix + base64.RawURLEncoding.EncodeToString([]byte(list.Next))
-		if len(list.Next) > 2048 {
-			return FileList{}, errFileRefused
-		}
+		list.Next = prefix + list.Next
 	}
 	return list, nil
 }

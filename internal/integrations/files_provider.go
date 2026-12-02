@@ -19,13 +19,15 @@ type FilesProvider interface {
 	Content(context.Context, *Client, string, string, int64) (FileContent, error)
 }
 
-// ScopedFilesProvider searches a provider-specific root returned by List.
 type ScopedFilesProvider interface {
 	SearchScope(context.Context, *Client, string, string, string, string) (FileList, error)
 }
 
 func searchFiles(ctx context.Context, reader FilesProvider, c *Client, token, query, scope, page string) (FileList, error) {
 	if scope == "" {
+		if len(page) > 2048 {
+			return FileList{}, errFileRefused
+		}
 		return reader.Search(ctx, c, token, query, page)
 	}
 	scoped, ok := reader.(ScopedFilesProvider)
