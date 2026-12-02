@@ -217,3 +217,15 @@ them.
 
 pi-ai's other provider kinds (Anthropic, Google, subscription logins), and the model picker in
 the web app.
+
+## OpenCode Go
+
+In Settings → Model providers, choose **Use OpenCode Go** when adding a personal or
+workspace account. Subscribe in the [OpenCode Console](https://opencode.ai/docs/go/),
+then enter a Go-covered API key. Go and Go Plus cover the subscriber's personal key
+and workspace API keys; Go Teams covers members' personal keys, not service accounts.
+The preset uses the OpenAI Chat Completions endpoint and `glm-5.3-flash`; edit the
+model IDs using the [current model list](https://opencode.ai/inference/go/v1/models).
+OpenCode's workspace privacy settings and regional restrictions can restrict models.
+TaskTo identifies itself and sends a stable conversation session ID to the Go endpoint.
+The operator's provider egress policy must allow `opencode.ai`.

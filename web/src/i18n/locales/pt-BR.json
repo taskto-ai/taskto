@@ -2204,6 +2204,8 @@
       "newAccount": "Nova conta",
       "nameHint": "Letras minúsculas, dígitos, '.', '_' e '-'. Não dá para mudar depois.",
       "displayName": "Nome de exibição",
+      "openCodeGoHint": "O OpenCode Go é destinado a solicitações de agentes de programação. Informe uma chave de API coberta pelo Go e consulte as restrições de modelos e privacidade do OpenCode.",
+      "useOpenCodeGo": "Usar OpenCode Go",
       "urlHint": "Qualquer servidor com a API Chat Completions da OpenAI, até o caminho da versão. Com chave, use https, a não ser que seja esta máquina.",
       "keyHint": "Guardada criptografada no servidor e nunca mais mostrada.",
       "keyHintStored": "Guardada criptografada no servidor e nunca mais mostrada: já há uma chave guardada.",

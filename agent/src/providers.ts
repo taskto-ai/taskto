@@ -297,18 +297,36 @@ function redacting(api: ProviderStreams, policy?: Policy): ProviderStreams {
     })
     return out
   }
-  const guard = <T extends { fetch?: typeof globalThis.fetch }>(options: T | undefined) => {
+  const guard = <
+    T extends { fetch?: typeof globalThis.fetch; sessionId?: string; headers?: Record<string, string | null> },
+  >(
+    options: T | undefined,
+    model: Model<string>,
+  ) => {
     let refused: EgressRefused | undefined
-    const guarded = fetcher ? { ...options, fetch: fetcher((r) => (refused = r)) } : options
+    const go = model.baseUrl.replace(/\/$/, '') === 'https://opencode.ai/inference/go/openai/v1'
+    const guarded = {
+      ...options,
+      ...(fetcher ? { fetch: fetcher((r) => (refused = r)) } : {}),
+      ...(go
+        ? {
+            headers: {
+              ...options?.headers,
+              'user-agent': 'taskto/1.0',
+              ...(options?.sessionId ? { 'x-opencode-session': options.sessionId } : {}),
+            },
+          }
+        : {}),
+    }
     return { options: guarded as T | undefined, refusal: () => refused }
   }
   return {
     stream: (model, context, options) => {
-      const g = guard(options)
+      const g = guard(options, model)
       return wrap(api.stream(model, context, g.options), model, g.refusal)
     },
     streamSimple: (model, context, options) => {
-      const g = guard(options)
+      const g = guard(options, model)
       return wrap(api.streamSimple(model, context, g.options), model, g.refusal)
     },
   }
