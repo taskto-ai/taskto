@@ -56,3 +56,53 @@ func TestMicrosoftProviderDownloadSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestMicrosoftLibrarySettingsAndBrowse(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{"", true}, {"drive!1,drive-2", true}, {".", false}, {"..", false},
+		{"drive/other", false}, {"drive,", false}, {"drive,drive", false},
+		{strings.Repeat("a", 201), false}, {strings.Repeat("a,", 20) + "b", false},
+	} {
+		settings := map[string]string{SettingClientID: "12345678-1234-1234-1234-123456789abc", microsoftDownloadHostsSetting: "download.example.test", microsoftLibrariesSetting: tc.value}
+		if tc.value == "" {
+			delete(settings, microsoftLibrariesSetting)
+		}
+		if got := checkSettings(microsoftOAuth{}, settings) == nil; got != tc.valid {
+			t.Errorf("%q valid = %v", tc.value, got)
+		}
+		c := NewClient(microsoftOAuth{}, settings, egress.MustParse("public"))
+		c.http.Transport = graphContentTransport(func(*http.Request) (*http.Response, error) {
+			t.Error("unexpected Graph request")
+			return nil, errors.New("unexpected request")
+		})
+		list, err := (microsoftOAuth{}).List(context.Background(), c, "synthetic", "sites", "")
+		if !tc.valid {
+			if !errors.Is(err, errFileRefused) {
+				t.Errorf("invalid list: %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if tc.value != "" {
+			want = len(strings.Split(tc.value, ","))
+		}
+		if len(list.Items) != want {
+			t.Fatalf("list: %+v", list)
+		}
+		for _, item := range list.Items {
+			id, ok := graphContainerValue(item.ID, "drive")
+			if !ok || id != item.Name || item.Kind != "folder" {
+				t.Errorf("item: %+v", item)
+			}
+		}
+		if _, err := (microsoftOAuth{}).List(context.Background(), c, "synthetic", "sites", "page"); !errors.Is(err, errFileRefused) {
+			t.Errorf("page: %v", err)
+		}
+	}
+}

@@ -20,10 +20,6 @@ func TestGraphBrowseAndPinnedPaging(t *testing.T) {
 		}
 		paths = append(paths, r.URL.Path)
 		switch r.URL.Path {
-		case "/v1.0/sites":
-			fmt.Fprint(w, `{"value":[{"id":"tenant.sharepoint.com,abc,def","displayName":"Team"}]}`)
-		case "/v1.0/sites/tenant.sharepoint.com,abc,def/drives":
-			fmt.Fprint(w, `{"value":[{"id":"d!1","name":"Documents"}]}`)
 		case "/v1.0/drives/d!1/root/children":
 			if r.URL.Query().Get("$skiptoken") == "" {
 				fmt.Fprint(w, `{"value":[{"id":"i!2","name":"Folder","folder":{}}],"@odata.nextLink":"https://evil.example/other?$skiptoken=next&bad=ignored"}`)
@@ -41,17 +37,13 @@ func TestGraphBrowseAndPinnedPaging(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	g := graphReader{NewClient(stripe{}, nil, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), "synthetic"}
+	g := graphReader{NewClient(microsoftOAuth{}, map[string]string{microsoftLibrariesSetting: "d!1"}, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), "synthetic"}
 	ctx := context.Background()
 	sites, err := g.list(ctx, "sites", "")
 	if err != nil || len(sites.Items) != 1 {
 		t.Fatalf("sites: %+v %v", sites, err)
 	}
-	drives, err := g.list(ctx, sites.Items[0].ID, "")
-	if err != nil || len(drives.Items) != 1 {
-		t.Fatalf("drives: %+v %v", drives, err)
-	}
-	items, err := g.list(ctx, drives.Items[0].ID, "")
+	items, err := g.list(ctx, sites.Items[0].ID, "")
 	if err != nil || len(items.Items) != 1 || items.Next != "next" {
 		t.Fatalf("items: %+v %v", items, err)
 	}
@@ -59,7 +51,7 @@ func TestGraphBrowseAndPinnedPaging(t *testing.T) {
 	if err != nil || item.Name != "Folder" {
 		t.Fatalf("item: %+v %v", item, err)
 	}
-	_, err = g.list(ctx, drives.Items[0].ID, items.Next)
+	_, err = g.list(ctx, sites.Items[0].ID, items.Next)
 	if err != nil {
 		t.Fatal(err)
 	}
