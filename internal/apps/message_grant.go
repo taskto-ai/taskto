@@ -70,8 +70,12 @@ func queuedMessagePayload(ctx context.Context, tx *sql.Tx, appID int64, actionNa
 }
 
 func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec messageGrant) (msgsend.Request, error) {
+	return s.messageSnapshotOn(ctx, s.access, e, spec)
+}
+
+func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant) (msgsend.Request, error) {
 	var req msgsend.Request
-	err := s.access.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
+	err := checker.Snapshot(ctx, func(snap *access.Checker, tx *sql.Tx) error {
 		var spaceID, workspaceID int64
 		err := tx.QueryRowContext(ctx, `SELECT a.space_id, sp.workspace_id FROM apps a JOIN spaces sp ON sp.id = a.space_id WHERE a.id = ?`, e.appID).Scan(&spaceID, &workspaceID)
 		if errors.Is(err, sql.ErrNoRows) {

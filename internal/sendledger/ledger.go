@@ -35,17 +35,25 @@ func (l *SendLedger) Reserve(ctx context.Context, integrationID, appID, recordID
 		return SendReservation{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	out, err := l.ReserveTx(ctx, tx, integrationID, appID, recordID, effectID)
+	if err != nil {
+		return SendReservation{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return SendReservation{}, err
+	}
+	return out, nil
+}
+
+func (l *SendLedger) ReserveTx(ctx context.Context, tx *sql.Tx, integrationID, appID, recordID, effectID int64) (SendReservation, error) {
 	var reservationID int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO integration_sends (integration_id, app_id, record_id, effect_id, state)
+	err := tx.QueryRowContext(ctx, `INSERT INTO integration_sends (integration_id, app_id, record_id, effect_id, state)
 		SELECT i.id, e.app_id, e.record_id, e.id, 'sending' FROM app_effects e
 		JOIN apps a ON a.id = e.app_id JOIN spaces s ON s.id = a.space_id
 		JOIN integrations i ON i.id = ? AND i.workspace_id = s.workspace_id
 		WHERE e.id = ? AND e.app_id = ? AND e.record_id = ?
 		ON CONFLICT (effect_id) DO NOTHING RETURNING id`, integrationID, effectID, appID, recordID).Scan(&reservationID)
 	if err == nil {
-		if err := tx.Commit(); err != nil {
-			return SendReservation{}, err
-		}
 		return SendReservation{ID: reservationID, State: SendReserved}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -64,9 +72,6 @@ func (l *SendLedger) Reserve(ctx context.Context, integrationID, appID, recordID
 	}
 	if !storedIntegration.Valid || storedIntegration.Int64 != integrationID || storedApp != appID || storedRecord != recordID {
 		return SendReservation{}, fmt.Errorf("send effect identity mismatch")
-	}
-	if err := tx.Commit(); err != nil {
-		return SendReservation{}, err
 	}
 	return out, nil
 }

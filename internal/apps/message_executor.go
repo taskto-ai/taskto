@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -9,18 +10,22 @@ import (
 	"taskto.ai/taskto/internal/sendledger"
 )
 
-// executeMessage is the inactive outbox boundary. Activation must provide a sender and
-// define an idempotent, authorized sent-at write before wiring this into the worker.
 func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsend.Sender) (msgsend.Sent, error) {
 	if sender == nil || e.payload.Message == nil {
 		return msgsend.Sent{}, refuse(apierr.CodeIntegrationUnavailable)
 	}
-	req, err := s.messageSnapshot(ctx, e, e.payload.Message.Grant)
-	if err != nil {
-		return msgsend.Sent{}, err
-	}
 	ledger := sendledger.NewSendLedger(s.db)
-	reservation, err := ledger.Reserve(ctx, req.IntegrationID, req.AppID, req.RecordID, req.EffectID)
+	var req msgsend.Request
+	var reservation sendledger.SendReservation
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		var err error
+		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, e.payload.Message.Grant)
+		if err != nil {
+			return err
+		}
+		reservation, err = ledger.ReserveTx(ctx, tx, req.IntegrationID, req.AppID, req.RecordID, req.EffectID)
+		return err
+	})
 	if err != nil {
 		return msgsend.Sent{}, err
 	}
@@ -44,7 +49,6 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 			state = sendledger.SendFailed
 		}
 	}
-	// A cancelled request must not prevent recording a known outcome.
 	providerID := sent.ProviderID
 	if state != sendledger.SendSent {
 		providerID = ""
