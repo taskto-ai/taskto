@@ -15,6 +15,7 @@ import (
 const graphHost = "graph.microsoft.com"
 
 var graphSite = regexp.MustCompile(`^[A-Za-z0-9!_.,-]{1,500}$`)
+var graphDownloadHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
 var graphPart = regexp.MustCompile(`^[A-Za-z0-9!_.-]{1,200}$`)
 
 func validGraphID(id string, allowed *regexp.Regexp) bool {
@@ -304,4 +305,78 @@ func (g graphReader) search(ctx context.Context, query, page string) (FileList, 
 		}
 	}
 	return out, nil
+}
+
+// content fetches a Graph content redirect using exact hostnames supplied by trusted
+// integration configuration. It never uses the Graph credential on the download.
+func (g graphReader) content(ctx context.Context, id string, limit int64, downloadHosts []string) (FileContent, error) {
+	if limit < 1 || limit > fileContentLimit {
+		return FileContent{}, errFileTooLarge
+	}
+	drive, item, ok := graphParseItemID(id)
+	if !ok {
+		return FileContent{}, errFileNotFound
+	}
+	// Reuse the integration's guarded transport and its no-redirect policy. This
+	// client has no test endpoint and owns only the supplied download hosts.
+	download := &Client{http: g.client.http}
+	for _, host := range downloadHosts {
+		h, valid := asciiLower(host)
+		if !valid || len(h) > 253 || !graphDownloadHost.MatchString(h) {
+			return FileContent{}, errFileRefused
+		}
+		download.hosts = append(download.hosts, h)
+	}
+	if len(download.hosts) == 0 {
+		return FileContent{}, errFileRefused
+	}
+	metadata, err := g.item(ctx, id)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if metadata.Kind == "folder" {
+		return FileContent{}, errFileRefused
+	}
+	if metadata.Size != nil && *metadata.Size > limit {
+		return FileContent{}, errFileTooLarge
+	}
+	req, err := g.client.NewRequest(ctx, http.MethodGet, g.client.BaseURL(graphHost)+"/v1.0/drives/"+drive+"/items/"+item+"/content", nil)
+	if err != nil {
+		return FileContent{}, errFileRefused
+	}
+	req.Header.Set("Authorization", "Bearer "+g.token)
+	resp, err := g.client.Do(req)
+	if err != nil {
+		return FileContent{}, errFileRefused
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return FileContent{}, errFileNotFound
+	}
+	if resp.StatusCode != http.StatusFound || len(resp.Header.Values("Location")) != 1 {
+		return FileContent{}, errFileRefused
+	}
+	req, err = download.NewRequest(ctx, http.MethodGet, resp.Header.Get("Location"), nil)
+	if err != nil {
+		return FileContent{}, errFileRefused
+	}
+	resp, err = download.Do(req)
+	if err != nil {
+		return FileContent{}, errFileRefused
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return FileContent{}, errFileRefused
+	}
+	if resp.ContentLength > limit {
+		return FileContent{}, errFileTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return FileContent{}, errFileRefused
+	}
+	if int64(len(data)) > limit {
+		return FileContent{}, errFileTooLarge
+	}
+	return FileContent{Item: metadata, Data: data, MimeType: metadata.MimeType}, nil
 }
