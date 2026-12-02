@@ -34,18 +34,19 @@ const (
 )
 
 const (
-	maxAttempts    = 5
-	maxOutstanding = 500
-	leaseTime      = 2 * time.Minute
-	entryTimeout   = time.Minute
-	outboxPoll     = 2 * time.Second
-	keepDone       = 30 * 24 * time.Hour
-	keepAll        = 90 * 24 * time.Hour
-	backoffBase    = 5 * time.Second
-	backoffMax     = 5 * time.Minute
-	holdDelay      = time.Minute
-	maxListed      = 200
-	defaultListed  = 100
+	maxAttempts                  = 5
+	maxMessageCompletionAttempts = maxAttempts + 3
+	maxOutstanding               = 500
+	leaseTime                    = 2 * time.Minute
+	entryTimeout                 = time.Minute
+	outboxPoll                   = 2 * time.Second
+	keepDone                     = 30 * 24 * time.Hour
+	keepAll                      = 90 * 24 * time.Hour
+	backoffBase                  = 5 * time.Second
+	backoffMax                   = 5 * time.Minute
+	holdDelay                    = time.Minute
+	maxListed                    = 200
+	defaultListed                = 100
 )
 
 type Platform struct {
@@ -403,26 +404,31 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 		at := s.stamp(t)
 		for {
 			var id int64
-			var state string
 			var attempts int
-			var recoverEffect bool
+			var recoverEffect, sentMessage bool
 			err := tx.QueryRowContext(ctx, `
-				SELECT id, state, attempts, (kind = 'run_agent' AND (
-					coalesce(error_code, '') = ? OR EXISTS (
-						SELECT 1 FROM app_agent_turns t WHERE t.effect_id = app_effects.id AND t.state = 'done'
+				SELECT e.id, e.attempts, (e.kind = 'run_agent' AND (
+					coalesce(e.error_code, '') = ? OR EXISTS (
+						SELECT 1 FROM app_agent_turns t WHERE t.effect_id = e.id AND t.state = 'done'
 					)
-				)) OR (kind = 'send_message' AND state = 'running' AND EXISTS (
-					SELECT 1 FROM integration_sends m WHERE m.effect_id = app_effects.id
-				)) FROM app_effects
-				WHERE (state = 'pending' AND next_attempt_at <= ?) OR (state = 'running' AND lease_until <= ?)
-				ORDER BY id LIMIT 1`, string(apierr.CodeAppAgentTimedOut), at, at).Scan(&id, &state, &attempts, &recoverEffect)
+				)) OR (e.state = 'running' AND m.state IN ('sending', 'unknown', 'failed') AND m.id IS NOT NULL),
+				coalesce(m.state = 'sent', 0)
+				FROM app_effects e LEFT JOIN integration_sends m ON e.kind = 'send_message' AND m.effect_id = e.id
+				WHERE (e.state = 'pending' AND e.next_attempt_at <= ?) OR (e.state = 'running' AND e.lease_until <= ?)
+				OR (e.state = 'failed' AND e.error_code = ? AND m.state = 'sent')
+				ORDER BY e.id LIMIT 1`, string(apierr.CodeAppAgentTimedOut), at, at, string(apierr.CodeIntegrationOutcomeUnknown)).
+				Scan(&id, &attempts, &recoverEffect, &sentMessage)
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			if attempts >= maxAttempts && !recoverEffect {
+			attemptLimit := maxAttempts
+			if sentMessage {
+				attemptLimit = maxMessageCompletionAttempts
+			}
+			if attempts >= attemptLimit && !recoverEffect {
 				if _, err := tx.ExecContext(ctx, `
 					UPDATE app_effects SET state = 'failed', lease_until = NULL, error_code = ?, error_params = NULL, updated_at = ?
 					WHERE id = ?`, string(apierr.CodeAppEffectGaveUp), at, id); err != nil {
@@ -434,7 +440,7 @@ func (s *Service) claim(ctx context.Context) (effectRow, bool, error) {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE app_effects SET state = 'running', attempts = min(attempts + 1, ?), lease = lease + 1, lease_until = ?, updated_at = ? WHERE id = ?`,
-				maxAttempts, s.stamp(t.Add(leaseTime)), at, id); err != nil {
+				attemptLimit, s.stamp(t.Add(leaseTime)), at, id); err != nil {
 				return err
 			}
 			e, err = scanEffect(tx.QueryRowContext(ctx, `SELECT `+effectColumns+effectFrom+` WHERE e.id = ?`, id))
@@ -522,7 +528,12 @@ func (s *Service) fail(ctx context.Context, e effectRow, cause error) error {
 			WHERE id = ? AND state = 'running' AND lease = ?`, s.stamp(t.Add(ee.wait)), code, params, s.stamp(t), e.id, e.lease)
 		return err
 	}
-	if ee.transient && e.attempts < maxAttempts {
+	attemptLimit := maxAttempts
+	var completion *messageCompletionError
+	if errors.As(cause, &completion) {
+		attemptLimit = maxMessageCompletionAttempts
+	}
+	if ee.transient && e.attempts < attemptLimit {
 		wait := min(backoffBase<<(e.attempts-1), backoffMax)
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE app_effects SET state = 'pending', next_attempt_at = ?, lease_until = NULL, error_code = ?, error_params = ?, updated_at = ?

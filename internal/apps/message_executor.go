@@ -81,12 +81,16 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 	return sent, nil
 }
 
+type messageCompletionError struct{ error }
+
+func (e *messageCompletionError) Unwrap() error { return e.error }
+
 func (s *Service) sendMessage(ctx context.Context, e effectRow) (map[string]any, error) {
 	if _, err := s.executeMessage(ctx, e, s.platform.Messages); err != nil {
 		return nil, err
 	}
 	if err := s.completeMessage(ctx, e); err != nil {
-		return nil, err
+		return nil, &messageCompletionError{err}
 	}
 	return map[string]any{"space_id": e.payload.SpaceID}, nil
 }

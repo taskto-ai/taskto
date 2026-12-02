@@ -195,6 +195,9 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		b.e.s.platform.Messages = sender
 		defer func() { b.e.s.platform.Messages = nil }()
 		id := queue("worker-delayed-completion")
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET attempts = ? WHERE id = ?`, maxAttempts-1, id); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := b.e.db.Exec(`CREATE TRIGGER test_delay_message_completion BEFORE UPDATE OF completed ON integration_sends BEGIN SELECT RAISE(ABORT, 'delayed'); END`); err != nil {
 			t.Fatal(err)
 		}
@@ -203,6 +206,16 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		if sender.calls != 1 {
 			t.Fatalf("calls after send = %d", sender.calls)
 		}
+		exhausted := queue("worker-completion-exhausted")
+		if _, err := b.e.db.Exec(`INSERT INTO integration_sends (integration_id, app_id, record_id, effect_id, state, ended_at)
+			VALUES (?, ?, ?, ?, 'sent', '2026-01-01T00:00:00.000Z')`, b.stripe, b.app.ID, receipt.RecordID, exhausted); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET attempts = ? WHERE id = ?`, maxMessageCompletionAttempts-1, exhausted); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(exhausted, StateFailed, apierr.CodeAppEffectGaveUp)
 		if _, err := b.e.db.Exec(`DROP TRIGGER test_delay_message_completion`); err != nil {
 			t.Fatal(err)
 		}
@@ -212,6 +225,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		b.e.s.platform.Messages = nil
 		b.e.s.drain(ctx)
 		check(id, StateDone, "")
+		check(exhausted, StateFailed, apierr.CodeAppEffectGaveUp)
 		if sender.calls != 1 {
 			t.Fatalf("calls after completion = %d", sender.calls)
 		}
@@ -227,6 +241,14 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		check(id, StateFailed, apierr.CodeIntegrationOutcomeUnknown)
 		if sender.calls != 1 {
 			t.Fatalf("calls after abandoned send = %d", sender.calls)
+		}
+		if _, err := b.e.db.Exec(`UPDATE integration_sends SET state = 'sent', ended_at = '2026-01-01T00:00:00.000Z' WHERE effect_id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(id, StateDone, "")
+		if sender.calls != 1 {
+			t.Fatalf("calls after late success = %d", sender.calls)
 		}
 		id = queue("worker-refusal")
 		if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
