@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
 
 const graphHost = "graph.microsoft.com"
 
-var graphSite = regexp.MustCompile(`^[A-Za-z0-9!_.,-]{1,500}$`)
 var graphDownloadHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
 var graphPart = regexp.MustCompile(`^[A-Za-z0-9!_.-]{1,200}$`)
 
@@ -55,15 +55,6 @@ type graphItem struct {
 type graphList struct {
 	Value []graphItem `json:"value"`
 	Next  string      `json:"@odata.nextLink"`
-}
-type graphContainer struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	DisplayName string `json:"displayName"`
-}
-type graphContainers struct {
-	Value []graphContainer `json:"value"`
-	Next  string           `json:"@odata.nextLink"`
 }
 type graphReader struct {
 	client *Client
@@ -155,39 +146,6 @@ func graphContainerValue(value, kind string) (string, bool) {
 	id := string(b)
 	return id, err == nil && graphContainerID(kind, id) == value
 }
-func (g graphReader) containers(ctx context.Context, path, page, kind string, values url.Values) (FileList, error) {
-	if page != "" {
-		values.Set("$skiptoken", page)
-	}
-	b, err := g.get(ctx, path, values, 1<<20)
-	if err != nil {
-		return FileList{}, err
-	}
-	var list graphContainers
-	if json.Unmarshal(b, &list) != nil || len(list.Value) > 100 {
-		return FileList{}, errFileRefused
-	}
-	next, ok := graphPage(list.Next)
-	if !ok {
-		return FileList{}, errFileRefused
-	}
-	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
-	for _, f := range list.Value {
-		valid := validGraphID(f.ID, graphSite)
-		if kind == "drive" {
-			valid = validGraphID(f.ID, graphPart)
-		}
-		name := f.Name
-		if f.DisplayName != "" {
-			name = f.DisplayName
-		}
-		if !valid || !utf8.ValidString(name) {
-			return FileList{}, errFileRefused
-		}
-		out.Items = append(out.Items, FileItem{ID: graphContainerID(kind, f.ID), Name: name, Kind: "folder"})
-	}
-	return out, nil
-}
 func (g graphReader) list(ctx context.Context, folder, page string) (FileList, error) {
 	if len(page) > 2048 || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
@@ -199,19 +157,20 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 		return FileList{Items: []FileItem{{ID: "my-files", Name: "My files", Kind: "folder"}, {ID: "sites", Name: "Sites", Kind: "folder"}}}, nil
 	}
 	if folder == "sites" {
-		return g.containers(ctx, "/v1.0/sites", page, "site", url.Values{"search": {"*"}, "$top": {"100"}})
-	}
-	if site, ok := graphContainerValue(folder, "site"); ok {
-		if !validGraphID(site, graphSite) {
-			return FileList{}, errFileNotFound
+		if page != "" || !g.client.librariesValid {
+			return FileList{}, errFileRefused
 		}
-		return g.containers(ctx, "/v1.0/sites/"+site+"/drives", page, "drive", url.Values{"$top": {"100"}})
+		out := FileList{Items: make([]FileItem, 0, len(g.client.libraries))}
+		for _, drive := range g.client.libraries {
+			out.Items = append(out.Items, FileItem{ID: graphContainerID("drive", drive), Name: drive, Kind: "folder"})
+		}
+		return out, nil
 	}
 	var path, drive string
 	if folder == "my-files" {
 		path = "/v1.0/me/drive/root/children"
 	} else if d, ok := graphContainerValue(folder, "drive"); ok {
-		if !validGraphID(d, graphPart) {
+		if !slices.Contains(g.client.libraries, d) {
 			return FileList{}, errFileNotFound
 		}
 		drive = d
@@ -413,6 +372,32 @@ func microsoftDownloadHosts(value string) ([]string, bool) {
 	}
 	return hosts, true
 }
+
+func microsoftLibraries(value string) ([]string, bool) {
+	if value == "" {
+		return nil, true
+	}
+	if len(value) > 2048 {
+		return nil, false
+	}
+	ids := strings.Split(value, ",")
+	if len(ids) > 20 {
+		return nil, false
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !validGraphID(id, graphPart) || seen[id] {
+			return nil, false
+		}
+		seen[id] = true
+	}
+	return ids, true
+}
+func validMicrosoftLibraries(value string) bool {
+	_, ok := microsoftLibraries(value)
+	return ok
+}
+
 func validMicrosoftDownloadHosts(value string) bool {
 	_, ok := microsoftDownloadHosts(value)
 	return ok
