@@ -919,3 +919,37 @@ func TestOpenCodeDisconnectOfAKeyWithNoRowIsRecordedOnceEvenWhenTheAuditFailsFir
 		t.Fatalf("a repeat was recorded: %d", n)
 	}
 }
+
+func TestOpenCodeRemoteDisconnectOfAKeyWithNoRowIsRecorded(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	e.swappable().use(RemoteWorker(e.serveRemote()))
+	expect(t, owner.importKey("opencode-2", keyLost), http.StatusBadGateway)
+	if !exists(e.credential(owner.id, "2")) || e.opencodeRows() != 0 {
+		t.Fatal("the fixture should leave a credential and no row")
+	}
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if exists(e.credential(owner.id, "2")) {
+		t.Fatal("the remote disconnect left the credential")
+	}
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 1 {
+		t.Fatalf("a remote removal of a key with no row was recorded %d times", n)
+	}
+}
+
+func TestOpenCodeDisconnectOfARowWhoseSlotIsAlreadyGoneIsRecorded(t *testing.T) {
+	e, _ := newOpenCodeEnv(t)
+	owner, _ := e.setup()
+	expect(t, owner.importKey("opencode-2", keyGood), http.StatusOK)
+	slot := e.dirsSlot(owner.id, cliworker.OpenCode, "2").ConfigOf(cliworker.OpenCode, "2")
+	if err := os.RemoveAll(slot); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, owner.do(http.MethodDelete, base+"/opencode-2", nil), http.StatusNoContent)
+	if e.opencodeRows() != 0 {
+		t.Fatal("the row survived the disconnect")
+	}
+	if n := e.auditCount(audit.CLIAccountDisconnected); n != 1 {
+		t.Fatalf("the deleted row was recorded %d times", n)
+	}
+}

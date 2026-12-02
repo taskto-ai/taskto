@@ -813,6 +813,12 @@ signed-in user only.
   The generic `POST /logout` still refuses OpenCode. The server holds the account's lock from
   the worker call to its own change, so an import's row can't land after a disconnect that ran
   in between.
+- **A known limit of a rare double fault.** The worker removes the slot first, then the server
+  deletes the row and records `cli_account_disconnected` in one transaction. If the audit write
+  fails, the server restarts, or the worker's reply is lost after the removal, the person's retry
+  finishes the removal and answers `204`, but when the slot had no row it may record no event:
+  the retry finds nothing left to remove. The server keeps the evidence only in memory and writes
+  no durable pending record, so a failure of that kind can lose the event, never the removal.
 - **Not a runnable engine.** `Worker.Available(opencode)` stays false and `Start` refuses
   OpenCode, with an account or without one; its accounts are left out of the switching queue
   and its hops. Turns stay off until managed approvals are verified independently

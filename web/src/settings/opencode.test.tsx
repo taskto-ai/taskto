@@ -313,3 +313,29 @@ test('a check that finishes after the same user signed in again elsewhere does n
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   expect(loads()).toBe(before)
 })
+
+test('a disconnect that finishes after the same user signed in again elsewhere does not reload the list', async () => {
+  rememberLogin(1, 'first', 1)
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fake({
+    'GET /api/me/cli-accounts': () => list(account('opencode', 1, { state: 'connected', auth_method: 'api_key' })),
+    'DELETE /api/me/cli-accounts/opencode': async () => {
+      await held
+      return { status: 204 }
+    },
+  })
+  render(<CliAccountsTab />)
+  await screen.findByRole('region', { name: 'OpenCode' })
+  fireEvent.click(screen.getByRole('button', { name: 'Disconnect OpenCode' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, disconnect' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
+  const loads = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/me/cli-accounts').length
+  const before = loads()
+  rememberLogin(1, 'second', 2)
+  release()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(loads()).toBe(before)
+})
