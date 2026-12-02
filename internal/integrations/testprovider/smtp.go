@@ -2,6 +2,7 @@ package testprovider
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -73,7 +74,7 @@ func NewSMTP(t *testing.T, implicitTLS bool) *SMTP {
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func (s *SMTP) handle(conn net.Conn) {
 	isTLS := false
 	if s.implicit {
 		tc := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{s.cert}})
-		if tc.Handshake() != nil {
+		if tc.HandshakeContext(context.Background()) != nil {
 			return
 		}
 		conn, isTLS = tc, true
@@ -167,7 +168,7 @@ func (s *SMTP) handle(conn net.Conn) {
 		case "STARTTLS":
 			reply("220 ready")
 			tc := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{s.cert}})
-			if tc.Handshake() != nil {
+			if tc.HandshakeContext(context.Background()) != nil {
 				return
 			}
 			conn, isTLS = tc, true
