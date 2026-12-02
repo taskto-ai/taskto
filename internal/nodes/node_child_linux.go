@@ -119,9 +119,16 @@ func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time
 }
 
 func currentIdentity() (gateIdentity, error) {
-	pid, uid, gid := os.Getpid(), os.Getuid(), os.Getgid()
-	if pid <= 0 || pid > math.MaxInt32 || uid < 0 || uid > math.MaxInt32 || gid < 0 || gid > math.MaxInt32 {
+	return identityOf(os.Getpid(), os.Getuid(), os.Getgid())
+}
+
+func identityOf(pid, uid, gid int) (gateIdentity, error) {
+	if pid <= 0 || pid > math.MaxInt32 {
 		return gateIdentity{}, errors.New("invalid node identity")
 	}
-	return gateIdentity{PID: int32(pid), UID: uint32(uid), GID: uint32(gid)}, nil
+	id := gateIdentity{PID: int32(pid), UID: uint32(int64(uid) & math.MaxUint32), GID: uint32(int64(gid) & math.MaxUint32)}
+	if err := id.check(); err != nil {
+		return gateIdentity{}, errors.New("invalid node identity")
+	}
+	return id, nil
 }

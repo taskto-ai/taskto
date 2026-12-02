@@ -194,3 +194,17 @@ func TestNodeHandshakeRefusesASocketWithoutCredentials(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestNodeIdentityKeepsEveryUnsignedID(t *testing.T) {
+	high := uint64(4000000000)
+	got, err := identityOf(42, int(high), int(high+1))
+	if err != nil || got != (gateIdentity{PID: 42, UID: 4000000000, GID: 4000000001}) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	allOnes := uint64(math.MaxUint32)
+	for _, tc := range [][3]int{{0, 1, 1}, {-1, 1, 1}, {1, 0, 1}, {1, 1, 0}, {1, int(allOnes), 1}} {
+		if id, err := identityOf(tc[0], tc[1], tc[2]); err == nil {
+			t.Errorf("accepted %v as %+v", tc, id)
+		}
+	}
+}
