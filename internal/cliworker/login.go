@@ -471,8 +471,6 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 	}
 }
 
-// openCodeStatus is internal until account setup and engine discovery are separate.
-// The CLI may output sensitive material, so neither its output nor its errors escape.
 func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (AuthStatus, error) {
 	if !slot.Valid() || slot.Shared() {
 		return AuthStatus{}, errors.New("invalid account")
@@ -486,11 +484,11 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 		return AuthStatus{}, errors.New("OpenCode status probe failed")
 	}
 	var integrations []struct {
-		ID          *string `json:"id"`
-		Connections *[]struct {
-			Type   *string `json:"type"`
-			ID     *string `json:"id"`
-			Method *string `json:"method"`
+		ID          string `json:"id"`
+		Connections []struct {
+			Type   string `json:"type"`
+			ID     string `json:"id"`
+			Method string `json:"method"`
 		} `json:"connections"`
 	}
 	if len(out) >= 64<<10 {
@@ -501,14 +499,14 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 	}
 	connected := false
 	for _, integration := range integrations {
-		if integration.ID == nil || *integration.ID == "" || integration.Connections == nil {
+		if integration.ID == "" || integration.Connections == nil {
 			return AuthStatus{}, errors.New("invalid OpenCode status output")
 		}
-		for _, connection := range *integration.Connections {
-			if connection.Type == nil || *connection.Type == "" || connection.ID == nil || *connection.ID == "" || connection.Method == nil || *connection.Method == "" {
+		for _, connection := range integration.Connections {
+			if connection.Type == "" || connection.ID == "" || connection.Method == "" {
 				return AuthStatus{}, errors.New("invalid OpenCode status output")
 			}
-			if *connection.Type == "credential" {
+			if connection.Type == "credential" {
 				connected = true
 			}
 		}
