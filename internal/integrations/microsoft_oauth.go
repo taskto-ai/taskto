@@ -18,7 +18,6 @@ const microsoftTenant = "tenant"
 var microsoftGUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 var microsoftTenantPattern = regexp.MustCompile(`(?i)^(?:organizations|common|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 
-// microsoftOAuth is deliberately absent from registry until Files is complete.
 type microsoftOAuth struct{}
 
 func (microsoftOAuth) ID() string                            { return "microsoft_files" }

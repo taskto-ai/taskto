@@ -101,7 +101,7 @@ func clientChanged(p OAuthProvider, old, now map[string]string, secrets map[stri
 	if _, set := secrets[SecretClientSecret]; set {
 		return true
 	}
-	return old[SettingClientID] != now[SettingClientID] || old[settingHostedDomain] != now[settingHostedDomain] || old["tenant"] != now["tenant"] || !slices.Equal(p.Hosts(old), p.Hosts(now))
+	return old[SettingClientID] != now[SettingClientID] || old[settingHostedDomain] != now[settingHostedDomain] || p.AuthURL(old) != p.AuthURL(now) || p.TokenURL(old) != p.TokenURL(now) || !slices.Equal(p.Hosts(old), p.Hosts(now))
 }
 
 func Providers() []Provider { return slices.Clone(registry) }

@@ -37,6 +37,12 @@ func TestMicrosoftOAuthSettingsAndEndpoints(t *testing.T) {
 			t.Fatalf("accepted %q", tenant)
 		}
 	}
+	old := map[string]string{SettingClientID: "01234567-89ab-cdef-0123-456789abcdef"}
+	changed := map[string]string{SettingClientID: old[SettingClientID], microsoftTenant: "common"}
+	if !clientChanged(p, old, changed, nil) {
+		t.Fatal("changing OAuth endpoints retained existing connections")
+	}
+
 	if checkSettings(p, map[string]string{SettingClientID: "bad"}) == nil {
 		t.Fatal("accepted client ID")
 	}
