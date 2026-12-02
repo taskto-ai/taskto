@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -214,7 +215,8 @@ func TestGateMetadataDescriptorGuards(t *testing.T) {
 		}
 		return
 	}
-	m := gateMetadata{supervisorMetadata{12345, 12346, 12347, 12348, "/home/person"}, 1234}
+	const nodePID = 1234
+	m := gateMetadata{supervisorMetadata{12345, 12346, 12347, 12348, "/home/person"}, nodePID}
 	invalid := m
 	invalid.NodePID = 0
 	if err := installGateMetadata(invalid); err == nil {
@@ -238,6 +240,7 @@ func TestGateMetadataDescriptorGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	data = append(binary.BigEndian.AppendUint32(nil, nodePID), data...)
 	if n, err := unix.Write(fd, data); err != nil || n != len(data) {
 		t.Fatalf("write unsealed fixture: %d %v", n, err)
 	}
