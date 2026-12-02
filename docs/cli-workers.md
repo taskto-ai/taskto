@@ -102,8 +102,12 @@ the offered one-time option. Denial selects a one-time rejection or cancels the
 request. Before exposing OpenCode as a worker, verify that worker-managed
 configuration makes tool operations request permission, including when project
 configuration tries to override it. The worker must also own child cancellation,
-account storage and login, and the turn's event mapping. The transport currently
-has no runtime caller.
+account storage and login, and the turn's event mapping. A reported session ID
+identifies the conversation and says nothing about whether the prompt finished.
+The worker must close the streams and reap the process on every outcome before
+letting another turn use that session. An exchange error after prompt submission
+can leave the outcome unknown. Resuming on a later turn must never replay that
+prompt automatically. The transport currently has no runtime caller.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
 format and supported session methods.

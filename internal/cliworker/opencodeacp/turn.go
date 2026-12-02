@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -100,9 +101,14 @@ func Run(stdout io.Reader, stdin io.Writer, turn Turn, handler Handler) (Result,
 		return Result{}, errors.New("OpenCode returned an unsupported ACP version")
 	}
 
-	servers := turn.MCP
+	servers := slices.Clone(turn.MCP)
 	if servers == nil {
 		servers = []MCPServer{}
+	}
+	for i := range servers {
+		if servers[i].Headers == nil {
+			servers[i].Headers = []Header{}
+		}
 	}
 	params := map[string]any{"cwd": turn.Directory, "mcpServers": servers}
 	if turn.Session == "" {
@@ -204,7 +210,7 @@ func (x *exchange) handle(msg message, prompting bool) error {
 	if msg.Method == "session/request_permission" {
 		reply["result"] = map[string]any{"outcome": x.permission(msg.Params, prompting)}
 	} else {
-		reply["error"] = rpcError{Code: -32601}
+		reply["error"] = map[string]any{"code": -32601, "message": "Method not found"}
 	}
 	if err := x.out.Encode(reply); err != nil {
 		return fmt.Errorf("write OpenCode ACP reply: %w", err)

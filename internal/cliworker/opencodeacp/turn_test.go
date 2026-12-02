@@ -124,3 +124,59 @@ func TestRunRefusesWrongVersionAndSession(t *testing.T) {
 		}
 	}
 }
+
+func TestRunEncodesMCPHeadersAndUnsupportedRequestReply(t *testing.T) {
+	const unknown = `{"jsonrpc":"2.0","id":"unknown","method":"unsupported/request","params":{}}`
+	for _, tc := range []struct {
+		method  string
+		session string
+	}{
+		{"session/new", ""},
+		{"session/resume", "ses_test"},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			var out bytes.Buffer
+			servers := []MCPServer{
+				{Type: "http", Name: "public", URL: "https://public.example.test"},
+				{Type: "http", Name: "taskto", URL: "https://tools.example.test", Headers: []Header{{Name: "Authorization", Value: "Bearer synthetic"}}},
+			}
+			in := strings.NewReader(strings.Join([]string{initialized, created, unknown, prompted}, "\n"))
+			if _, err := Run(in, &out, Turn{Session: tc.session, MCP: servers}, Handler{}); err != nil {
+				t.Fatal(err)
+			}
+			if servers[0].Headers != nil {
+				t.Fatal("Run changed caller-owned MCP configuration")
+			}
+			d := json.NewDecoder(&out)
+			for d.More() {
+				var msg struct {
+					ID     json.RawMessage `json:"id"`
+					Method string          `json:"method"`
+					Params struct {
+						MCP []MCPServer `json:"mcpServers"`
+					} `json:"params"`
+					Error struct {
+						Code    int    `json:"code"`
+						Message string `json:"message"`
+					} `json:"error"`
+				}
+				if err := d.Decode(&msg); err != nil {
+					t.Fatal(err)
+				}
+				if msg.Method == tc.method {
+					sent := msg.Params.MCP
+					if len(sent) != 2 || sent[0].Headers == nil || len(sent[0].Headers) != 0 || len(sent[1].Headers) != 1 || sent[1].Headers[0] != servers[1].Headers[0] {
+						t.Fatalf("MCP servers = %+v", sent)
+					}
+				}
+				if string(msg.ID) == `"unknown"` {
+					if msg.Error.Code != -32601 || msg.Error.Message != "Method not found" {
+						t.Fatalf("unsupported request reply = %+v", msg.Error)
+					}
+					return
+				}
+			}
+			t.Fatal("missing unsupported request reply")
+		})
+	}
+}
