@@ -9,16 +9,11 @@ import (
 	"time"
 )
 
-// The first exchange on the inherited stream identifies the protocol and its
-// exact version. It does not authenticate the peer or authorize any operation.
 var (
 	nodeCompatibility = []byte("taskto-node\x00\x00\x00\x01")
 	gateCompatibility = []byte("taskto-gate\x00\x00\x00\x01")
 )
 
-// exchangeCompatibility consumes the stream's first frames. The node sends
-// first; the gate replies only after accepting the node's frame. On any error
-// the stream is closed and cannot be used for subsequent traffic.
 func exchangeCompatibility(conn net.Conn, node bool, deadline time.Time) (err error) {
 	if conn == nil {
 		return errors.New("missing compatibility connection")

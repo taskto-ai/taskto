@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -20,7 +21,6 @@ func TestCompatibilityExchange(t *testing.T) {
 	if err := <-result; err != nil {
 		t.Fatal(err)
 	}
-	// The exchange leaves the stream usable and does not consume later traffic.
 	go func() { _, _ = gate.Write([]byte("next")) }()
 	var next [4]byte
 	if _, err := io.ReadFull(node, next[:]); err != nil || string(next[:]) != "next" {
@@ -48,11 +48,12 @@ func TestCompatibilityRefuses(t *testing.T) {
 			if tc.name == "truncated" {
 				_ = peer.Close()
 			}
-			if err := <-result; err == nil {
-				t.Fatal("accepted incompatible frame")
+			var timeout net.Error
+			if err := <-result; err == nil || (errors.As(err, &timeout) && timeout.Timeout()) {
+				t.Fatalf("expected frame rejection before the deadline: %v", err)
 			}
-			if _, err := gate.Write([]byte("x")); err == nil {
-				t.Fatal("failed exchange left stream open")
+			if _, err := gate.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatalf("expected a closed stream: %v", err)
 			}
 		})
 	}
@@ -64,8 +65,8 @@ func TestCompatibilityDeadline(t *testing.T) {
 	if err := exchangeCompatibility(node, true, time.Now().Add(20*time.Millisecond)); err == nil {
 		t.Fatal("accepted silent peer")
 	}
-	if _, err := node.Write([]byte("x")); err == nil {
-		t.Fatal("timed-out stream remains open")
+	if _, err := node.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("expected a closed stream after timeout: %v", err)
 	}
 }
 
@@ -84,7 +85,7 @@ func TestCompatibilityNodeRejectsReply(t *testing.T) {
 	if err := <-result; err == nil {
 		t.Fatal("accepted reflected node frame")
 	}
-	if _, err := node.Write([]byte("x")); err == nil {
-		t.Fatal("failed exchange left stream open")
+	if _, err := node.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("expected a closed stream: %v", err)
 	}
 }
