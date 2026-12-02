@@ -293,9 +293,6 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 		if err != nil {
 			return err
 		}
-		if err := checked.checkSendAvailable(); err != nil {
-			return err
-		}
 		if err := s.checkApprovals(ctx, tx, appID, checked); err != nil {
 			return err
 		}
@@ -398,9 +395,6 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 			return ErrReleaseLive
 		}
 		if err := s.checkEffectTargets(ctx, sp.WorkspaceID, a, *target.Definition); err != nil {
-			return err
-		}
-		if err := target.Definition.checkSendAvailable(); err != nil {
 			return err
 		}
 		if err := s.checkApprovals(ctx, tx, appID, *target.Definition); err != nil {

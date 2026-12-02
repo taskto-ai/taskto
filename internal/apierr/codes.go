@@ -413,6 +413,9 @@ const (
 	CodeIntegrationMessageNoApp        Code = "integration_message_no_app"
 	CodeIntegrationMessageRefused      Code = "integration_message_refused"
 	CodeIntegrationMessageAppFull      Code = "integration_message_app_full"
+	CodeAppReplyChannel                Code = "app_reply_channel_unavailable"
+	CodeIntegrationInstagramReply      Code = "integration_instagram_reply_unsupported"
+	CodeIntegrationBusinessScopedReply Code = "integration_business_scoped_reply_unsupported"
 	CodeWebhookRateLimited             Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                Code = "webhook_too_large"
 

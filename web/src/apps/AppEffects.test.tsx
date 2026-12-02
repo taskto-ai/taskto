@@ -473,3 +473,40 @@ test.each(['app_agent_no_consent', 'app_agent_no_reply'])(
     )
   },
 )
+
+test('a failed reply is told in words about messages, not payments', async () => {
+  fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [
+          effect(5, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_outcome_unknown' },
+            detail: {},
+          }),
+          effect(4, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_instagram_reply_unsupported' },
+            detail: {},
+          }),
+          effect(3, {
+            kind: 'create_payment_link',
+            status: 'failed',
+            error: { code: 'integration_outcome_unknown' },
+            detail: {},
+          }),
+        ],
+        active: 0,
+        failed: 3,
+      },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  expect(await screen.findByText(/WhatsApp never said whether this reply was sent/)).toBeTruthy()
+  expect(screen.getByText(/Replying on Instagram isn’t supported yet/)).toBeTruthy()
+  expect(screen.getByText(/payment provider never said whether it made this payment link/)).toBeTruthy()
+  expect(screen.getAllByText(/payment provider never said/)).toHaveLength(1)
+})

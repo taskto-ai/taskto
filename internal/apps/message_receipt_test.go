@@ -116,7 +116,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 			t.Fatal(err)
 		}
 		data := map[string]any{"body": "hello"}
-		n, err := enqueueEffectsReady(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", d.Actions["reply"], applied{id: receipt.RecordID, revision: 1, data: data, changed: true})
+		n, err := enqueueEffects(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", d.Actions["reply"], applied{id: receipt.RecordID, revision: 1, data: data, changed: true})
 		if err != nil || n != 2 {
 			t.Fatalf("enqueue = %d, %v", n, err)
 		}
@@ -134,7 +134,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		stale := d.Actions["reply"]
 		stale.Effects = append([]Effect(nil), stale.Effects...)
 		stale.Effects[0].TextField = "subject"
-		if _, err := enqueueEffectsReady(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", stale, applied{id: receipt.RecordID, revision: 1, data: data, changed: true}); !errors.Is(err, ErrIntegrationUnapproved) {
+		if _, err := enqueueEffects(ctx, tx, Actor{UserID: b.alice.id}, b.app.ID, opID, d, "reply", stale, applied{id: receipt.RecordID, revision: 1, data: data, changed: true}); !errors.Is(err, ErrIntegrationUnapproved) {
 			t.Fatalf("stale effect: %v", err)
 		}
 	})

@@ -54,3 +54,39 @@ test('a messages contract says which fields a message fills, the cut, and who ca
   expect(screen.getByText(/Text in “body” longer than 20 characters is cut/)).toBeTruthy()
   expect(screen.getByText(/people who may read all records of this app/)).toBeTruthy()
 })
+
+test('a messages contract that sends says what is sent, how long, to whom and when', () => {
+  const messages: IntegrationContract = {
+    version: 5,
+    kind: 'messages',
+    operations: ['receive', 'send'],
+    sends: ['body', 'channel', 'sender'],
+    currencies: [],
+    events: ['message.received'],
+    writes: [],
+    only_if: [],
+    links: [],
+    handlers: [],
+    fields: [],
+    messages: [
+      {
+        action: 'reply',
+        action_kind: 'update',
+        to_field: 'sender',
+        channel_field: 'channel',
+        text_field: 'answer',
+        max_length: 500,
+        sent_at_field: 'sent',
+        when: { field: 'status', op: 'eq', value: 'open' },
+      },
+    ],
+  }
+  render(<ContractSummary contract={messages} />)
+  expect(screen.getByText(/Replies the app may send/)).toBeTruthy()
+  const line = screen.getByText(/When the action “reply” \(it changes a record\) runs, it sends the text of “answer”/)
+  expect(line.textContent).toContain('up to 500 characters')
+  expect(line.textContent).toContain('to the address in “sender”, on the channel in “channel”')
+  expect(line.textContent).toContain('only the address and channel the message came from')
+  expect(line.textContent).toContain('writes the time it was sent to “sent”')
+  expect(line.textContent).toMatch(/Only when /)
+})

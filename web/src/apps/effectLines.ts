@@ -92,6 +92,13 @@ export function effectLines(
       case 'run_agent':
         line = t('apps.builder.can.effect.runAgent', { field: e.result_field ?? '' })
         break
+      case 'send_message': {
+        const send = { slot: e.integration ?? '', text: e.text_field ?? '' }
+        line = e.sent_at_field
+          ? t('apps.builder.can.effect.sendMessageSent', { ...send, sent: e.sent_at_field })
+          : t('apps.builder.can.effect.sendMessage', send)
+        break
+      }
       default:
         if (e.route === 'board') line = t('apps.builder.can.effect.openBoard', { board: boardOf(e, targets) })
         else if (e.route === 'card') line = t('apps.builder.can.effect.openCard')

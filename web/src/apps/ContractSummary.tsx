@@ -78,6 +78,30 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
             })}
           </p>
         ))}
+        {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyIntro')}</p>}
+        {(contract.messages ?? []).length > 0 && (
+          <ul className="apps-contract-list">
+            {(contract.messages ?? []).map((m) => {
+              const kindKey = `apps.integrations.contract.actionKind.${m.action_kind}`
+              const reply = t('apps.integrations.contract.messages.reply', {
+                action: quoted(t, m.action),
+                kind: has(kindKey) ? t(kindKey as Key) : m.action_kind,
+                text: quoted(t, m.text_field),
+                max: m.max_length,
+                to: quoted(t, m.to_field),
+                channel: quoted(t, m.channel_field),
+              })
+              const sent = m.sent_at_field
+                ? t('apps.integrations.contract.messages.replySent', { reply, sent: quoted(t, m.sent_at_field) })
+                : reply
+              return (
+                <li key={`${m.action}-${m.text_field}`}>
+                  {m.when ? t('apps.integrations.contract.linkWhen', { link: sent, rule: ruleText(m.when, f) }) : sent}
+                </li>
+              )
+            })}
+          </ul>
+        )}
         <p>{t('apps.integrations.contract.messages.readers')}</p>
         <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
       </div>

@@ -7,6 +7,7 @@ export const EFFECT_KINDS = [
   'open_route',
   'create_payment_link',
   'run_agent',
+  'send_message',
 ] as const
 
 export const COMPONENTS = [

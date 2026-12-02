@@ -264,7 +264,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer stopGallery()
-	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb, Payments: integrationSvc}).WithDeletedRetention(cfg.AppDeletedRetention()).WithGallery(gallerySvc)
+	appSvc := apps.New(sqlDB, spaces).WithPlatform(apps.Platform{Boards: boardSvc, Docs: kb}.WithIntegrations(integrationSvc)).WithDeletedRetention(cfg.AppDeletedRetention()).WithGallery(gallerySvc)
 	integrationSvc.UseRecords(appSvc)
 	integrationSvc.UseMessages(appSvc, appSvc)
 	if err := appSvc.EnableReminders(scheduler); err != nil {

@@ -721,14 +721,3 @@ func (e Effect) describes() (fields []string, id bool) {
 	})
 	return fields, id
 }
-
-func (d Definition) checkSendAvailable() error {
-	for _, action := range d.Actions {
-		for _, effect := range action.Effects {
-			if effect.Kind == EffectSendMessage {
-				return invalidf("send_message is not available yet")
-			}
-		}
-	}
-	return nil
-}

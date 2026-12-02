@@ -15,6 +15,8 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/inbound"
+	"taskto.ai/taskto/internal/msgsend"
 )
 
 const (
@@ -237,6 +239,29 @@ func (s *Service) checkApprovals(ctx context.Context, q queryer, appID int64, de
 		if !ok || r.status != ApprovalApproved || !r.usable {
 			return unapproved(slot)
 		}
+		if err := s.checkReplyChannel(ctx, def, slot, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkReplyChannel(ctx context.Context, def Definition, slot string, r approvalRow) error {
+	if len(def.contract(slot).Messages) == 0 {
+		return nil
+	}
+	refused := apierr.New(http.StatusConflict, apierr.CodeAppReplyChannel,
+		fmt.Sprintf("the integration %q cannot send replies on WhatsApp", slot), apierr.Params{"slot": slot})
+	lister, ok := s.platform.Messages.(msgsend.ChannelLister)
+	if !ok || !r.integrationID.Valid {
+		return refused
+	}
+	channels, err := lister.ReplyChannels(ctx, r.workspaceID, r.integrationID.Int64, r.spaceID)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(channels, inbound.ChannelWhatsApp) {
+		return refused
 	}
 	return nil
 }

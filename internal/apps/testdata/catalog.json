@@ -40,6 +40,7 @@
     "effect.create_payment_link",
     "effect.open_route",
     "effect.run_agent",
+    "effect.send_message",
     "effect.update_card",
     "field.attachment",
     "field.barcode",

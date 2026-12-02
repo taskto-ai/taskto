@@ -1,0 +1,417 @@
+package integrations
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/egress"
+)
+
+const replyApp = `{
+  "components": [{"id":"root","component":"Text","text":"Inbox"}],
+  "collection": {"fields": [
+    {"name": "channel", "type": "choice", "options": ["whatsapp", "instagram"], "required": true},
+    {"name": "sender", "type": "string", "max_length": 320, "required": true},
+    {"name": "body", "type": "string", "max_length": 4096, "required": true},
+    {"name": "answer", "type": "string", "max_length": 200},
+    {"name": "sent", "type": "string", "max_length": 40}
+  ]},
+  "actions": {
+    "add": {"kind": "insert"},
+    "reply": {"kind": "update", "effects": [{"kind": "send_message", "integration": "inbox", "to_field": "sender", "channel_field": "channel", "text_field": "answer", "sent_at_field": "sent"}]}
+  },
+  "integrations": {"inbox": {"kind": "messages", "on": {"message.received": {"set": {
+    "channel": {"from": "channel"}, "sender": {"from": "from_address"}, "body": {"from": "body"}}}}}}
+}`
+
+type graphCall struct {
+	path, authorization string
+	body                map[string]any
+}
+
+type graphFake struct {
+	mu    sync.Mutex
+	mode  string
+	calls []graphCall
+	srv   *httptest.Server
+}
+
+func newGraphFake(t *testing.T) *graphFake {
+	t.Helper()
+	g := &graphFake{mode: "ok"}
+	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		g.mu.Lock()
+		g.calls = append(g.calls, graphCall{path: r.URL.Path, authorization: r.Header.Get("Authorization"), body: body})
+		mode := g.mode
+		g.mu.Unlock()
+		switch mode {
+		case "drop":
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+		case "closed":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":131047}}`))
+		case "token":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":190}}`))
+		default:
+			_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.reply"}]}`))
+		}
+	}))
+	t.Cleanup(g.srv.Close)
+	return g
+}
+
+func (g *graphFake) setMode(mode string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mode = mode
+}
+
+func (g *graphFake) requests() []graphCall {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]graphCall(nil), g.calls...)
+}
+
+type replyRig struct {
+	*env
+	graph    *graphFake
+	apps     *apps.Service
+	owner    *client
+	ws       int64
+	space    int64
+	in       Integration
+	app      apps.App
+	secret   string
+	approval apps.IntegrationApproval
+}
+
+func (r *replyRig) appsPath(rest string) string {
+	return fmt.Sprintf("/api/workspaces/%d/spaces/%d/apps%s", r.ws, r.space, rest)
+}
+
+func newReplyRig(t *testing.T, settings map[string]string) *replyRig {
+	t.Helper()
+	g := newGraphFake(t)
+	policy := egress.MustParse("127.0.0.1")
+	e := newEnvWith(t, Options{PublicURL: hookOrigin, Egress: &policy, ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(g.srv.URL, "http://")), WithoutConnectionReuse()}})
+	accounts := auth.New(e.db, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken})
+	spaces := access.New(e.db, accounts)
+	r := &replyRig{env: e, graph: g, secret: strings.Repeat("0123456789abcdef", 2)}
+	r.apps = apps.New(e.db, spaces).WithPlatform(apps.Platform{ProviderKinds: func(p string) []string {
+		if p == "meta" {
+			return []string{"messages"}
+		}
+		return nil
+	}, Messages: e.svc}).WithOutboxPoll(25 * time.Millisecond)
+	mux := http.NewServeMux()
+	accounts.Routes(mux)
+	spaces.Routes(mux)
+	e.svc.Routes(mux, accounts, spaces)
+	e.svc.HookRoutes(mux)
+	r.apps.Routes(mux)
+	r.apps.ApprovalRoutes(mux, accounts)
+	e.h = accounts.ClientAddr(auth.CSRF(mux))
+	e.svc.UseRecords(r.apps)
+	e.svc.UseMessages(r.apps, r.apps)
+	r.owner, r.ws = e.setup()
+	r.space = e.privateSpace(r.owner, r.ws)
+	r.in = r.connect("whatsapp", settings, r.secret)
+	r.app, r.approval = r.publish("Inbox")
+	stop := r.apps.StartOutbox(context.Background())
+	t.Cleanup(stop)
+	return r
+}
+
+func (r *replyRig) connect(name string, settings map[string]string, secret string) Integration {
+	r.t.Helper()
+	settings["graph_version"] = MetaGraphVersion
+	in := r.create(r.owner, r.ws, map[string]any{"provider": "meta", "name": name, "settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": secret}})
+	if _, err := r.db.Exec(`INSERT INTO integration_spaces (integration_id, space_id) VALUES (?, ?)`, in.ID, r.space); err != nil {
+		r.t.Fatal(err)
+	}
+	return in
+}
+
+func (r *replyRig) request(app apps.App, integration int64) apps.IntegrationApproval {
+	r.t.Helper()
+	path := r.appsPath(fmt.Sprintf("/%d/integrations", app.ID))
+	rec := r.owner.do(http.MethodGet, path, nil)
+	expect(r.t, rec, http.StatusOK)
+	hash := decode[apps.IntegrationStatus](r.t, rec).Slots[0].ContractHash
+	rec = r.owner.do(http.MethodPost, path+"/inbox/request", map[string]any{"contract_hash": hash})
+	expect(r.t, rec, http.StatusOK)
+	approval := decode[apps.IntegrationApproval](r.t, rec)
+	expect(r.t, r.owner.do(http.MethodPost, wsPath(r.ws, fmt.Sprintf("integration-approvals/%d/approve", approval.ID)), map[string]any{"integration_id": integration}), http.StatusOK)
+	return approval
+}
+
+func (r *replyRig) draft(name string) apps.App {
+	r.t.Helper()
+	var def any
+	if err := json.Unmarshal([]byte(replyApp), &def); err != nil {
+		r.t.Fatal(err)
+	}
+	rec := r.owner.do(http.MethodPost, r.appsPath(""), map[string]any{"name": name, "definition": def})
+	expect(r.t, rec, http.StatusCreated)
+	return decode[apps.App](r.t, rec)
+}
+
+func (r *replyRig) publish(name string) (apps.App, apps.IntegrationApproval) {
+	r.t.Helper()
+	app := r.draft(name)
+	approval := r.request(app, r.in.ID)
+	expect(r.t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/publish", app.ID)), map[string]any{"version": app.Version, "acknowledge": []any{}}), http.StatusOK)
+	return app, approval
+}
+
+func (r *replyRig) deliver(body string) {
+	r.t.Helper()
+	mac := hmac.New(sha256.New, []byte(r.secret))
+	_, _ = mac.Write([]byte(body))
+	req := httptest.NewRequest(http.MethodPost, strings.TrimPrefix(*r.in.WebhookURL, hookOrigin), strings.NewReader(body))
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	res := httptest.NewRecorder()
+	r.h.ServeHTTP(res, req)
+	expect(r.t, res, http.StatusOK)
+	r.svc.drainMessages(context.Background())
+}
+
+func (r *replyRig) whatsApp(id, from, fromUser string) int64 {
+	r.t.Helper()
+	sender := fmt.Sprintf(`"from":%q`, from)
+	if from == "" {
+		sender = fmt.Sprintf(`"from_user_id":%q`, fromUser)
+	}
+	r.deliver(fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"12345"},"messages":[{"id":%q,%s,"timestamp":"%d","type":"text","text":{"body":"hello"}}]}}]}]}`, id, sender, time.Now().Unix()))
+	return r.latestRecord()
+}
+
+func (r *replyRig) instagram(id string) int64 {
+	r.t.Helper()
+	r.deliver(fmt.Sprintf(`{"object":"instagram","entry":[{"id":"67890","messaging":[{"sender":{"id":"55555"},"timestamp":%d,"message":{"mid":%q,"text":"hello"}}]}]}`, time.Now().UnixMilli(), id))
+	return r.latestRecord()
+}
+
+func (r *replyRig) latestRecord() int64 {
+	r.t.Helper()
+	var id int64
+	if err := r.db.QueryRow(`SELECT coalesce(max(id), 0) FROM app_rows WHERE app_id = ?`, r.app.ID).Scan(&id); err != nil || id == 0 {
+		r.t.Fatalf("no record: %v", err)
+	}
+	return id
+}
+
+func (r *replyRig) reply(record int64, text string) *httptest.ResponseRecorder {
+	r.t.Helper()
+	a := apps.ClientAction{Name: "reply", SurfaceID: apps.SurfaceID(r.app.ID), SourceComponentID: "add", Context: map[string]any{"id": record, "answer": text}}
+	return r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/actions", r.app.ID)), a)
+}
+
+type replyEntry struct {
+	id          int64
+	state, code string
+}
+
+func (r *replyRig) entry() replyEntry {
+	r.t.Helper()
+	var e replyEntry
+	err := r.db.QueryRow(`SELECT id, state, coalesce(error_code, '') FROM app_effects WHERE app_id = ? ORDER BY id DESC LIMIT 1`, r.app.ID).Scan(&e.id, &e.state, &e.code)
+	if err != nil {
+		return replyEntry{}
+	}
+	return e
+}
+
+func (r *replyRig) settled(states ...string) replyEntry {
+	r.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		e := r.entry()
+		for _, s := range states {
+			if e.state == s {
+				return e
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	r.t.Fatalf("the entry never reached %v: %+v", states, r.entry())
+	return replyEntry{}
+}
+
+func (r *replyRig) ledger() string {
+	r.t.Helper()
+	var state string
+	if err := r.db.QueryRow(`SELECT coalesce(max(state), '') FROM integration_sends WHERE app_id = ?`, r.app.ID).Scan(&state); err != nil {
+		r.t.Fatal(err)
+	}
+	return state
+}
+
+func TestAWhatsAppReplyIsSentOnceToTheNumberItCameFromAndStampsTheRecord(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	expect(t, r.reply(record, "thanks, on our way"), http.StatusOK)
+	r.settled("done")
+	calls := r.graph.requests()
+	if len(calls) != 1 {
+		t.Fatalf("%d requests", len(calls))
+	}
+	c := calls[0]
+	text, _ := c.body["text"].(map[string]any)
+	if c.path != "/"+MetaGraphVersion+"/12345/messages" || c.authorization != "Bearer "+strings.Repeat("a", 50) || c.body["to"] != "15551234567" ||
+		c.body["messaging_product"] != "whatsapp" || c.body["type"] != "text" || text["body"] != "thanks, on our way" {
+		t.Fatalf("request: %+v", c)
+	}
+	var sent string
+	var history int
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
+		t.Fatalf("sent: %q %v", sent, err)
+	}
+	if err := r.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, record, fmt.Sprintf("integration:%d", r.in.ID)).Scan(&history); err != nil || history != 1 {
+		t.Fatalf("history %d: %v", history, err)
+	}
+	if r.ledger() != "sent" {
+		t.Fatalf("ledger %q", r.ledger())
+	}
+	var audited int
+	if err := r.db.QueryRow(`SELECT count(*) FROM audit_events WHERE details LIKE ? OR details LIKE ?`, "%thanks, on our way%", "%15551234567%").Scan(&audited); err != nil || audited != 0 {
+		t.Fatalf("the reply reached the audit log: %d %v", audited, err)
+	}
+	for _, secret := range []string{"thanks, on our way", "15551234567", strings.Repeat("a", 50)} {
+		if strings.Contains(r.logs.String(), secret) {
+			t.Fatalf("%q reached the log", secret)
+		}
+	}
+}
+
+func TestAReplyToARecordWhoseAddressWasEditedSendsNothing(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', '+15559999999') WHERE id = ?`, record); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationMessageRefused) || len(r.graph.requests()) != 0 {
+		t.Fatalf("entry %+v, %d requests", e, len(r.graph.requests()))
+	}
+}
+
+func TestAnInstagramRecordAndABusinessScopedContactAreRefusedWithTheirOwnCodesAndNothingIsSent(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890"})
+	for _, tc := range []struct {
+		name   string
+		record func() int64
+		code   apierr.Code
+	}{
+		{"instagram", func() int64 { return r.instagram("ig.in") }, apierr.CodeIntegrationInstagramReply},
+		{"business scoped", func() int64 { return r.whatsApp("wamid.bsuid", "", "US.13491208655302741918") }, apierr.CodeIntegrationBusinessScopedReply},
+	} {
+		record := tc.record()
+		expect(t, r.reply(record, "hello"), http.StatusOK)
+		e := r.settled("failed")
+		if e.code != string(tc.code) {
+			t.Fatalf("%s: entry %+v", tc.name, e)
+		}
+		if n := len(r.graph.requests()); n != 0 {
+			t.Fatalf("%s: %d requests left", tc.name, n)
+		}
+		if r.ledger() != "failed" {
+			t.Fatalf("%s: ledger %q", tc.name, r.ledger())
+		}
+		if _, err := r.db.Exec(`DELETE FROM integration_sends`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.db.Exec(`DELETE FROM app_effects`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAnAnswerLostAfterTheProviderActedIsUnknownAndNeverSentAgain(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	r.graph.setMode("drop")
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationOutcomeUnknown) || len(r.graph.requests()) != 1 || r.ledger() != "unknown" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
+	r.graph.setMode("ok")
+	expect(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusOK)
+	again := r.settled("failed")
+	if again.code != string(apierr.CodeIntegrationOutcomeUnknown) || len(r.graph.requests()) != 1 {
+		t.Fatalf("after a manual retry: entry %+v, %d requests", again, len(r.graph.requests()))
+	}
+	var sent any
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
+		t.Fatalf("an unknown outcome stamped the record: %v %v", sent, err)
+	}
+}
+
+func TestADefiniteRefusalByWhatsAppFailsTheEntryAndIsNotRepeated(t *testing.T) {
+	for _, tc := range []struct{ mode, code string }{
+		{"closed", string(apierr.CodeIntegrationMessageRefused)},
+		{"token", string(apierr.CodeIntegrationCredentialsRefused)},
+	} {
+		r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+		record := r.whatsApp("wamid.in", "15551234567", "")
+		r.graph.setMode(tc.mode)
+		expect(t, r.reply(record, "hello"), http.StatusOK)
+		e := r.settled("failed")
+		if e.code != tc.code || len(r.graph.requests()) != 1 || r.ledger() != "failed" {
+			t.Fatalf("%s: entry %+v, %d requests, ledger %q", tc.mode, e, len(r.graph.requests()), r.ledger())
+		}
+	}
+}
+
+func TestAReplyIsNotQueuedWhenTheIntegrationLostTheSpaceAfterPublishing(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.in", "15551234567", "")
+	if _, err := r.db.Exec(`DELETE FROM integration_spaces WHERE integration_id = ?`, r.in.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := r.reply(record, "hello")
+	if rec.Code == http.StatusOK {
+		var queued int
+		time.Sleep(200 * time.Millisecond)
+		_ = r.db.QueryRow(`SELECT count(*) FROM app_effects WHERE app_id = ? AND state IN ('done', 'running')`, r.app.ID).Scan(&queued)
+		if queued != 0 {
+			t.Fatalf("a send ran without the integration's space")
+		}
+	}
+	if n := len(r.graph.requests()); n != 0 {
+		t.Fatalf("%d requests left without the integration's space", n)
+	}
+}
+
+func TestAReplyAppIsNotPublishedWithAnIntegrationThatHasNoWhatsAppNumber(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	instagramOnly := r.connect("instagram", map[string]string{"instagram_account_id": "67890"}, strings.Repeat("fedcba9876543210", 2))
+	app := r.draft("Instagram inbox")
+	r.request(app, instagramOnly.ID)
+	rec := r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/publish", app.ID)), map[string]any{"version": app.Version, "acknowledge": []any{}})
+	expectCode(t, rec, http.StatusConflict, string(apierr.CodeAppReplyChannel))
+}

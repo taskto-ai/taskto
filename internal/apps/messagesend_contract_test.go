@@ -1,7 +1,6 @@
 package apps
 
 import (
-	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -23,12 +22,6 @@ func TestSendMessageContractAndGuards(t *testing.T) {
 	c := d.contract("inbox")
 	if !slices.Equal(c.Operations, []string{"receive", "send"}) || !slices.Equal(c.Sends, []string{"body", "channel", "sender"}) || len(c.Messages) != 1 || c.Messages[0].MaxLength != 20 {
 		t.Fatalf("contract: %+v", c)
-	}
-	if err := d.checkSendAvailable(); err == nil {
-		t.Fatal("send was enabled")
-	}
-	if _, err := enqueueEffects(context.Background(), nil, Actor{}, 0, 0, d, "reply", d.Actions["reply"], applied{}); err == nil {
-		t.Fatal("send was enqueued")
 	}
 	raw, err := json.Marshal(inboxDef(t).contract("inbox"))
 	if err != nil || strings.Contains(string(raw), `"messages":`) {

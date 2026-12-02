@@ -58,6 +58,16 @@ type Platform struct {
 	Sources       datasource.Reader
 }
 
+type IntegrationService interface {
+	paylink.Opener
+	msgsend.Sender
+}
+
+func (p Platform) WithIntegrations(i IntegrationService) Platform {
+	p.Payments, p.Messages = i, i
+	return p
+}
+
 func (s *Service) WithPlatform(p Platform) *Service {
 	s.platform = p
 	return s
@@ -155,15 +165,6 @@ func backlogError() error {
 }
 
 func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID int64, def Definition, actionName string, action Action, ap applied) (int, error) {
-	for _, e := range action.Effects {
-		if e.Kind == EffectSendMessage {
-			return 0, invalidf("send_message is not available yet")
-		}
-	}
-	return enqueueEffectsReady(ctx, tx, actor, appID, opID, def, actionName, action, ap)
-}
-
-func enqueueEffectsReady(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID int64, def Definition, actionName string, action Action, ap applied) (int, error) {
 	if len(action.Effects) == 0 || !ap.changed {
 		return 0, nil
 	}
