@@ -1819,8 +1819,9 @@ See Microsoft's [user API permissions](https://learn.microsoft.com/en-us/graph/a
 ### Microsoft Files search groundwork
 
 The inactive Microsoft adapter can search the signed-in person's OneDrive using
-Graph's delegated driveItem search (work or school and personal accounts). It is
-not registered as a Files provider yet. SharePoint-wide search remains unfinished:
+Graph's delegated driveItem search (work or school and personal accounts). The reader
+escapes the OData search term before encoding it as one path segment. The provider
+remains unregistered. SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without
 `parentReference.driveId`, which is required to address an item with the existing
 Graph identity. A reliable way to obtain that identity is needed before enabling

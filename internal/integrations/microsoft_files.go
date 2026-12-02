@@ -269,13 +269,10 @@ func (g graphReader) item(ctx context.Context, id string) (FileItem, error) {
 	return out, nil
 }
 
-// search searches the signed-in person's OneDrive. Search API results for SharePoint
-// do not consistently include parentReference.driveId, which our item IDs require.
 func (g graphReader) search(ctx context.Context, query, page string) (FileList, error) {
 	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > 2048 || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
 	}
-	// Escape the OData string before encoding it as one path segment.
 	term := strings.ReplaceAll(query, "'", "''")
 	path := "/v1.0/me/drive/root/search(q='" + url.PathEscape(term) + "')"
 	values := url.Values{"$top": {"100"}}
