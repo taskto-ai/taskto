@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
@@ -275,5 +279,57 @@ func TestOpenCodeCancelUnblocksWrite(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("cancellation left the write blocked")
+	}
+}
+
+func TestOpenCodeWorkerBoundary(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	fixture := `#!/bin/sh
+case "$*" in
+ "auth import --standalone") mkdir -p "$XDG_DATA_HOME"; cat > "$XDG_DATA_HOME/credential" ;;
+ "auth list --standalone --format json") if [ -f "$XDG_DATA_HOME/credential" ]; then printf '%s' '[{"id":"openai","connections":[{"type":"credential","id":"x","method":"key"}]}]'; else printf '[]'; fi ;;
+ *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(bin, []byte(fixture), 0700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	a, b := AccountForTest(1), AccountForTest(2)
+	if err := w.Reconcile(t.Context(), Census{Boot: a.Boot, Installation: a.Installation, Before: time.Now(), Owners: map[int64]string{a.User: a.Identity, b.User: b.Identity}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(w.Handler())
+	defer srv.Close()
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}}
+	defer transport.CloseIdleConnections()
+	remote := &Remote{http: &http.Client{Transport: transport}}
+	for _, worker := range []interface {
+		ImportOpenCodeKey(context.Context, cliowner.Account, Slot, string) error
+		OpenCodeStatus(context.Context, cliowner.Account, Slot) (AuthStatus, error)
+	}{w, remote} {
+		if err := worker.ImportOpenCodeKey(t.Context(), a, "2", "synthetic-key"); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			a    cliowner.Account
+			slot Slot
+			want bool
+		}{{a, "2", true}, {a, "", false}, {b, "2", false}} {
+			st, err := worker.OpenCodeStatus(t.Context(), tc.a, tc.slot)
+			if err != nil || st.LoggedIn != tc.want {
+				t.Fatalf("status slot %q = %+v, %v", tc.slot, st, err)
+			}
+		}
+		if err := worker.ImportOpenCodeKey(t.Context(), a, "../bad", "synthetic-key"); err == nil {
+			t.Fatal("invalid slot accepted")
+		}
 	}
 }

@@ -514,6 +514,24 @@ func (w *Worker) openCodeStatus(ctx context.Context, acct account, slot Slot) (A
 	return AuthStatus{LoggedIn: connected}, nil
 }
 
+// OpenCodeStatus probes a personal slot without enabling OpenCode as a runnable CLI.
+func (w *Worker) OpenCodeStatus(ctx context.Context, a cliowner.Account, slot Slot) (AuthStatus, error) {
+	acct, err := w.resolve(a, true)
+	if err != nil {
+		return AuthStatus{}, err
+	}
+	return w.openCodeStatus(ctx, acct, slot)
+}
+
+// ImportOpenCodeKey imports a credential into the owner's personal slot.
+func (w *Worker) ImportOpenCodeKey(ctx context.Context, a cliowner.Account, slot Slot, key string) error {
+	acct, err := w.resolve(a, true)
+	if err != nil {
+		return err
+	}
+	return w.importOpenCodeKey(ctx, acct, slot, key)
+}
+
 func (w *Worker) importOpenCodeKey(ctx context.Context, acct account, slot Slot, key string) error {
 	if !slot.Valid() || slot.Shared() || len(key) == 0 || len(key) > 4096 {
 		return errors.New("invalid OpenCode import")
