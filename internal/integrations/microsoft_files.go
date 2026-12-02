@@ -391,7 +391,6 @@ func (g graphReader) content(ctx context.Context, id string, limit int64, downlo
 	return FileContent{Item: metadata, Data: data, MimeType: metadata.MimeType}, nil
 }
 
-// microsoftDownloadHosts accepts a bounded, comma-separated list of exact DNS names.
 func microsoftDownloadHosts(value string) ([]string, bool) {
 	if len(value) == 0 || len(value) > 2048 {
 		return nil, false

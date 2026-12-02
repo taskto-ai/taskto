@@ -43,7 +43,7 @@ func TestMicrosoftOAuthSettingsAndEndpoints(t *testing.T) {
 		t.Fatal("changing OAuth endpoints retained existing connections")
 	}
 
-	if checkSettings(p, map[string]string{SettingClientID: "bad"}) == nil {
+	if checkSettings(p, map[string]string{SettingClientID: "bad", microsoftDownloadHostsSetting: "download.example.test"}) == nil {
 		t.Fatal("accepted client ID")
 	}
 }
