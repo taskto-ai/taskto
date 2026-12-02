@@ -1,0 +1,113 @@
+package apps
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+)
+
+func TestReplyReceiptUsesOriginalDestination(t *testing.T) {
+	b := newBox(t, func(i *inv) access.Space { return i.shared })
+	receipt, err := b.write("reply-source", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	check := func(app, integration, record int64, to, channel string, want error) {
+		t.Helper()
+		gotTo, gotChannel, err := replyReceipt(ctx, b.e.db, app, integration, record, to, channel)
+		if !errors.Is(err, want) {
+			t.Fatalf("receipt error = %v, want %v", err, want)
+		}
+		if want == nil && (gotTo != "ada@example.test" || gotChannel != "email") {
+			t.Fatalf("destination = %q %q", gotTo, gotChannel)
+		}
+		if want != nil && (gotTo != "" || gotChannel != "") {
+			t.Fatal("refused receipt exposed destination")
+		}
+	}
+	check(b.app.ID, b.stripe, receipt.RecordID, "ada@example.test", "email", nil)
+	check(b.app.ID, b.stripe, receipt.RecordID, "other@example.test", "email", errReplyReceipt)
+	check(b.app.ID, b.stripe, receipt.RecordID, "ada@example.test", "whatsapp", errReplyReceipt)
+	check(b.app.ID, b.stripe+10000, receipt.RecordID, "ada@example.test", "email", sql.ErrNoRows)
+	check(b.app.ID+10000, b.stripe, receipt.RecordID, "ada@example.test", "email", sql.ErrNoRows)
+	if _, err := b.e.db.Exec(`INSERT INTO app_message_receipts (app_id, integration_id, provider_message_id, row_id, channel, reply_to) VALUES (?, ?, ?, ?, ?, ?)`, b.app.ID, b.stripe, "another", receipt.RecordID, "email", "other@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	check(b.app.ID, b.stripe, receipt.RecordID, "ada@example.test", "email", errReplyReceipt)
+}
+
+func TestMessageSnapshotRefusesMissingApp(t *testing.T) {
+	b := newBox(t, func(i *inv) access.Space { return i.shared })
+	_, err := b.e.s.messageSnapshot(context.Background(), effectRow{appID: b.app.ID + 10000}, messageGrant{Slot: "inbox"})
+	if !isCode(err, apierr.CodeAppEffectAppAccess) {
+		t.Fatalf("missing app: %v", err)
+	}
+}
+
+func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
+	b := newBox(t, func(i *inv) access.Space { return i.shared })
+	receipt, err := b.write("grant-source", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := sendDefinition(t)
+	action := d.Actions["reply"]
+	conditional := action.Effects[0]
+	conditional.When = &Rule{Field: "body", Op: "eq", Value: "later"}
+	action.Effects = append(action.Effects, conditional)
+	d.Actions["reply"] = action
+	definition, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract := d.contract("inbox")
+	contractJSON, err := json.Marshal(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`INSERT INTO app_releases (definition, app_id, number, definition_version, requires) VALUES (?, ?, 2, 1, '[]')`, string(definition), b.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE apps SET live_release = 2 WHERE id = ?`, b.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.db.Exec(`INSERT INTO app_integration_approvals (contract_hash, contract, app_id, slot, kind, status, integration_id, decided_at) SELECT ?, ?, app_id, slot, kind, status, integration_id, decided_at FROM app_integration_approvals WHERE app_id = ? AND slot = 'inbox'`, contract.Hash(), string(contractJSON), b.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	e := effectRow{appID: b.app.ID, recordID: receipt.RecordID, userID: b.alice.id, action: "reply", actionKind: ActionUpdate, payload: payload{SpaceID: b.shared.ID}}
+	spec := messageGrant{Slot: "inbox", ToField: "sender", ChannelField: "channel", TextField: "body", SentAtField: "sent"}
+	ctx := context.Background()
+	got, err := b.e.s.messageSnapshot(ctx, e, spec)
+	if err != nil || got.To != "ada@example.test" || got.Channel != "email" || got.Text != "hello" {
+		t.Fatalf("grant = %+v, %v", got, err)
+	}
+	second := e
+	second.position = 1
+	if _, err := b.e.s.messageSnapshot(ctx, second, spec); !isCode(err, apierr.CodeIntegrationConditionChanged) {
+		t.Fatalf("second effect did not use its own condition: %v", err)
+	}
+
+	changed := spec
+	changed.SentAtField = ""
+	if _, err := b.e.s.messageSnapshot(ctx, e, changed); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("unapproved action: %v", err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', 'other@example.test') WHERE id = ?`, receipt.RecordID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationMessageRefused) {
+		t.Fatalf("edited recipient: %v", err)
+	}
+	if _, err := b.e.db.Exec(`UPDATE app_integration_approvals SET status = 'revoked', integration_id = NULL WHERE app_id = ?`, b.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.e.s.messageSnapshot(ctx, e, spec); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("revoked approval: %v", err)
+	}
+}

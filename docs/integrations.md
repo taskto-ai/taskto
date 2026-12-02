@@ -521,6 +521,13 @@ its `text_field` must be a string with a `max_length` of at most 4096. The optio
 condition. The approval contract records these fields and the action. Publishing or
 rolling back to a release with this effect is refused until message dispatch is available.
 
+The internal reply check reads the destination from the original inbound receipt.
+It requires the record's address and channel to match that receipt and refuses
+ambiguous matches. It rechecks the condition of the selected effect in the
+approved live action. Before dispatch is enabled, the sender must reserve the
+effect in the durable send ledger and refuse to repeat an uncertain delivery,
+including on manual outbox retry.
+
 ## OAuth connections
 
 ### Google Drive
