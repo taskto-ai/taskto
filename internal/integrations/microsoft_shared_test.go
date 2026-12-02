@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestMicrosoftRegisteredSharedFiles(t *testing.T) {
 			}
 			headers.Set("Content-Type", "application/json")
 			body = fmt.Sprintf(`{"access_token":%q,"refresh_token":"refresh-token","token_type":"Bearer","expires_in":3600,"scope":"openid email offline_access User.Read Files.Read.All Sites.Read.All"}`, token)
-		case r.URL.Host == "download.example.test":
+		case r.URL.Host != graphHost:
 			downloads++
 			if r.Header.Get("Authorization") != "" {
 				t.Error("download received bearer token")
@@ -38,6 +39,9 @@ func TestMicrosoftRegisteredSharedFiles(t *testing.T) {
 			status = http.StatusNotFound
 		case r.URL.Path == "/v1.0/drives/library/root/children" || strings.Contains(r.URL.Path, "/root/search("):
 			body = `{"value":[{"id":"item","name":"note.txt","parentReference":{"driveId":"library"},"file":{"mimeType":"text/plain"}}]}`
+			if strings.Contains(r.URL.Path, "/root/search(") && r.URL.Query().Get("$skiptoken") == "" {
+				body = strings.TrimSuffix(body, "}") + `,"@odata.nextLink":"https://graph.microsoft.com/next?$skiptoken=` + strings.Repeat("a", 2048) + `"}`
+			}
 		case r.URL.Path == "/v1.0/drives/library/items/item":
 			body = `{"id":"item","name":"note.txt","file":{"mimeType":"text/plain"}}`
 		case r.URL.Path == "/v1.0/drives/library/items/item/content":
@@ -83,6 +87,20 @@ func TestMicrosoftRegisteredSharedFiles(t *testing.T) {
 	result, err := e.svc.SearchFilesScope(ctx, ws, in.ID, owner.id, "note", scope, "")
 	if err != nil || len(result.Items) != 1 || result.Items[0].ID != items[0].ID {
 		t.Fatalf("scoped search = %+v, %v", result, err)
+	}
+	searchPath := path + "/search"
+	searchQuery := url.Values{"q": {"note"}, "scope": {scope}}
+	page := owner.do(http.MethodGet, searchPath+"?"+searchQuery.Encode(), nil)
+	expect(t, page, http.StatusOK)
+	first := decode[FileList](t, page)
+	if len(first.Items) != 1 || len(first.Next) != 2092 {
+		t.Fatalf("scoped HTTP first page = %+v", first)
+	}
+	searchQuery.Set("page", first.Next)
+	page = owner.do(http.MethodGet, searchPath+"?"+searchQuery.Encode(), nil)
+	expect(t, page, http.StatusOK)
+	if next := decode[FileList](t, page); len(next.Items) != 1 || next.Next != "" {
+		t.Fatalf("scoped HTTP continuation = %+v", next)
 	}
 	id := items[0].ID
 	content, err := e.svc.ReadFile(ctx, ws, in.ID, owner.id, id)

@@ -1819,37 +1819,37 @@ approved payments and fully refunded payments become events. A notice body is ne
 this read. The future queue must preserve the account and mode checks and use the existing event
 reference, amount and currency guards before applying an event.
 
-### Microsoft Graph Files groundwork
+### OneDrive and SharePoint
 
-The unregistered Graph reader can browse the signed-in person's OneDrive root and
+The `microsoft_files` provider can browse the signed-in person's OneDrive root and
 explicitly configured SharePoint libraries and read item metadata. The optional
 `sharepoint_libraries` setting is a comma-separated list of up to 20 distinct Graph
 drive IDs (at most 200 characters each and 2048 for the list). The Sites folder lists
 those IDs and opens only configured library roots. An empty setting lists no libraries.
 Graph continues to enforce the signed-in person's access on item requests.
-Shared-with-me navigation, provider registration, UI integration, and live tenant
-validation remain to be implemented. Graph's delegated `Files.Read.All` and `Sites.Read.All` permissions cover files
-the signed-in person can access; tenant administrator consent may be required.
+Shared-with-me navigation, provider-specific web controls, and live tenant
+verification remain open.
 
 The reader uses the documented [drive children](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children?view=graph-rest-1.0),
 [item metadata](https://learn.microsoft.com/en-us/graph/api/driveitem-get?view=graph-rest-1.0)
 routes. Paging extracts only a skip token and rebuilds the Graph request.
 
-The inactive Microsoft Files OAuth groundwork requests delegated `User.Read` (required by
+Microsoft Files OAuth requests delegated `User.Read` (required by
 Graph's `/me`), `Files.Read.All` and `Sites.Read.All`, plus `openid`, `email` and
 `offline_access`. Microsoft describes the two delegated read permissions as limited to
 what the signed-in user can access and as not requiring admin consent by default; tenant
 consent policies can still require an administrator. `organizations` admits work or school
 accounts, `common` also admits personal Microsoft accounts, and a tenant GUID restricts
-sign-in to that tenant. The app registration must support the chosen account types. This
-adapter is not yet available for use: Files operations and production acceptance remain.
+sign-in to that tenant. Set `client_id` to the Entra app's application ID and configure
+its `client_secret` through the integration's credential form. The Entra app must support
+the selected account types and register `<public-url>/oauth/callback` as a web redirect URI.
 See Microsoft's [user API permissions](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0),
 [permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference), and
 [identity platform endpoints](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc).
 
-### Microsoft Files search groundwork
+### Microsoft Files search
 
-The inactive Microsoft adapter can search the signed-in person's OneDrive using
+The Microsoft Files adapter can search the signed-in person's OneDrive using
 Graph's delegated driveItem search (work or school and personal accounts). It can also
 search one known SharePoint library drive at a time via `/drives/{drive-id}/root/search`.
 The drive is supplied by the caller, validated, and used with each result's item ID; a
@@ -1861,7 +1861,7 @@ accidental reuse. Every request still checks access and the configured roots. Th
 same query and scope, and pass item references to `read_file` unchanged.
 Results and response size are bounded, and paging rebuilds the request using only
 the skip token. The reader escapes the OData search term before encoding it as one
-path segment. Provider registration and web UI wiring remain open.
+path segment. The web Files pane still needs a library search control.
 SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without
 `parentReference.driveId`, which is required to address an item with the existing
@@ -1873,17 +1873,13 @@ References: [driveItem search](https://learn.microsoft.com/en-us/graph/api/drive
 [Microsoft Search for files](https://learn.microsoft.com/en-us/graph/search-concept-files), and
 [search query permissions](https://learn.microsoft.com/en-us/graph/api/search-query?view=graph-rest-1.0).
 
-### Inactive Microsoft Graph content reader
+### Microsoft Graph content downloads
 
-The internal Graph reader is not registered as a files provider. Its content method
-requires a nonempty list of exact HTTPS download hostnames supplied by trusted
-integration or operator configuration, for example `download.example.com`. The
-example is illustrative, not a Microsoft host. Wildcards, URL paths, ports and
-suffix matching are not supported. The list must be chosen for the deployment;
-Microsoft documents a preauthenticated redirect but does not publish a closed
-inventory of its download hosts. The inactive provider adapter accepts the required
-`download_hosts` setting as a comma-separated list of up to 20 DNS hostnames,
-without spaces. The adapter remains unregistered and the setting has no UI yet.
+Set `download_hosts` to a comma-separated list of up to 20 exact HTTPS download
+hostnames, without spaces. Choose the hosts for the deployment. Microsoft documents
+a preauthenticated redirect but does not publish a closed inventory of download
+hosts. Use DNS hostnames only. The provider refuses wildcards, URL paths, ports,
+and suffix matches.
 The same integration egress policy applies to both requests, and should allow only
 public addresses in production. Graph's authorization is sent only to Graph; the
 approved download request has no authorization header and cannot redirect again.
