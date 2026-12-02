@@ -553,3 +553,22 @@ func TestAFormAnswerIsStoredAsTheAppsOwnActionsStoreIt(t *testing.T) {
 		t.Errorf("stored %s, %v", data, err)
 	}
 }
+
+func TestAFormRefusalNeverNamesAFieldTheFormDoesNotShow(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	def := formDefinition("form", goodContext())
+	def["collection"].(map[string]any)["fields"].([]any)[2].(map[string]any)["required"] = true
+	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", def, true)
+	p := s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil)
+
+	rec := s.submit(p.token, formAnswers("Ann", "hi"))
+	s.refusedWith(rec, http.StatusBadRequest, "publication_form_invalid")
+	if strings.Contains(rec.Body.String(), "secret") {
+		t.Errorf("the refusal names an unshown field: %s", rec.Body)
+	}
+	rec = s.submit(p.token, map[string]any{"values": map[string]any{"message": "hi"}})
+	s.refusedWith(rec, http.StatusBadRequest, "app_field_required")
+	if !strings.Contains(rec.Body.String(), `"name"`) || s.rows(app) != 0 {
+		t.Errorf("a shown field's refusal lost its name: %s, rows %d", rec.Body, s.rows(app))
+	}
+}

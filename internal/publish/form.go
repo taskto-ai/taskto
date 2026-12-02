@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,7 +104,7 @@ func (s *Service) mayPublishForm(ctx context.Context, tx *sql.Tx, actor int64, s
 	return err
 }
 
-func formRefusal(err error) error {
+func formRefusal(err error, bound []apps.FormField) error {
 	if err = notFoundIfGone(err); errors.Is(err, ErrNotFound) {
 		return err
 	}
@@ -113,12 +114,17 @@ func formRefusal(err error) error {
 	case errors.Is(err, apps.ErrSystemField):
 		return errFormInvalid
 	case errors.Is(err, apps.ErrInvalid):
-		if code, params, ok := apps.InvalidCode(err); ok {
+		if code, params, ok := apps.InvalidCode(err); ok && boundField(params, bound) {
 			return apierr.New(http.StatusBadRequest, code, "the form's answers were not accepted", params)
 		}
 		return errFormInvalid
 	}
 	return err
+}
+
+func boundField(params apierr.Params, bound []apps.FormField) bool {
+	name, _ := params["field"].(string)
+	return slices.ContainsFunc(bound, func(f apps.FormField) bool { return f.Name == name })
 }
 
 func (s *Service) formView(ctx context.Context, checker *access.Checker, tx *sql.Tx, v publicationVisitor) (apps.PublicFormView, error) {
@@ -132,7 +138,7 @@ func (s *Service) submit(ctx context.Context, token string, userID int64, unlock
 		if err != nil {
 			return err
 		}
-		appID, screen, _, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
+		appID, screen, view, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
 		if err != nil {
 			return err
 		}
@@ -149,7 +155,7 @@ func (s *Service) submit(ctx context.Context, token string, userID int64, unlock
 		if today >= formDailyCap {
 			return errFormLimit
 		}
-		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values))
+		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values), view.Fields)
 	})
 }
 
