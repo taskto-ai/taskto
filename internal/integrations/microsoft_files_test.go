@@ -168,8 +168,8 @@ func TestMicrosoftScopedSearch(t *testing.T) {
 	c := NewClient(microsoftOAuth{}, map[string]string{microsoftLibrariesSetting: "d!1,d!2"}, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://")))
 	provider := microsoftOAuth{}
 	scope := graphContainerID("drive", "d!1")
-	list, err := provider.SearchScope(t.Context(), c, "synthetic", "words", scope, "")
-	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("d!1", "item") || list.Next == "" {
+	list, err := searchFiles(t.Context(), provider, c, "synthetic", "words", scope, "")
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("d!1", "item") || len(list.Next) != 2092 {
 		t.Fatalf("first page: %+v %v", list, err)
 	}
 	if _, err := searchFiles(t.Context(), provider, c, "synthetic", "words", scope, list.Next); err != nil {
@@ -179,10 +179,11 @@ func TestMicrosoftScopedSearch(t *testing.T) {
 		{"changed", scope, list.Next},
 		{"words", graphContainerID("drive", "d!2"), list.Next},
 		{"words", scope, "next"},
+		{"words", scope, list.Next + "x"},
 		{"words", graphContainerID("drive", "other"), ""},
 		{"words", "my-files", ""},
 	} {
-		if _, err := provider.SearchScope(t.Context(), c, "synthetic", tc.query, tc.scope, tc.page); err == nil {
+		if _, err := searchFiles(t.Context(), provider, c, "synthetic", tc.query, tc.scope, tc.page); err == nil {
 			t.Errorf("accepted invalid search %+v", tc)
 		}
 	}

@@ -100,7 +100,7 @@ func graphPage(next string) (string, bool) {
 		return "", false
 	}
 	token := q.Get("$skiptoken")
-	return token, len(token) > 0 && len(token) <= 2048 && utf8.ValidString(token)
+	return token, len(token) > 0 && len(token) <= maxFilesPageBytes && utf8.ValidString(token)
 }
 func (g graphReader) get(ctx context.Context, path string, values url.Values, limit int64) ([]byte, error) {
 	u := g.client.BaseURL(graphHost) + path
@@ -148,7 +148,7 @@ func graphContainerValue(value, kind string) (string, bool) {
 	return id, err == nil && graphContainerID(kind, id) == value
 }
 func (g graphReader) list(ctx context.Context, folder, page string) (FileList, error) {
-	if len(page) > 2048 || !utf8.ValidString(page) {
+	if len(page) > maxFilesPageBytes || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
 	}
 	if folder == "" {
@@ -239,7 +239,7 @@ func (g graphReader) searchDrive(ctx context.Context, drive, query, page string)
 	if drive != "" && !validGraphID(drive, graphPart) {
 		return FileList{}, errFileRefused
 	}
-	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > 2048 || !utf8.ValidString(page) {
+	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > maxFilesPageBytes || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
 	}
 	term := strings.ReplaceAll(query, "'", "''")

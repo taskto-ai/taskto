@@ -96,7 +96,7 @@ func (s *Service) SearchFiles(ctx context.Context, workspace, integration, user 
 }
 
 func (s *Service) SearchFilesScope(ctx context.Context, workspace, integration, user int64, query, scope, page string) (FileList, error) {
-	if scope == "" && len(page) > 2048 {
+	if len(page) > filesSearchPageLimit(scope) {
 		return FileList{}, fileAgentError(errFileRefused)
 	}
 	reader, client, token, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
@@ -109,9 +109,6 @@ func (s *Service) SearchFilesScope(ctx context.Context, workspace, integration, 
 	}
 	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed); err != nil {
 		return FileList{}, fileAgentError(err)
-	}
-	if len(list.Items) > 100 || len(list.Next) > 2048 {
-		return FileList{}, fileAgentError(errFileRefused)
 	}
 	return list, nil
 }
