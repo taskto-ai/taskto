@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -61,6 +62,8 @@ type Service struct {
 	messageTidy                                <-chan time.Time
 	pollMu                                     sync.Mutex
 	polls                                      pollLimits
+	adjustSMTP                                 func(*mail.SMTPConfig)
+	appendSent                                 func(ctx context.Context, host, port, username, password string, data []byte) error
 }
 
 func New(store *Store, opts Options) *Service {
@@ -462,6 +465,9 @@ func (s *Service) prepareCheck(ctx context.Context, tx *sql.Tx, workspace int64,
 		}
 		return CheckResult{}, func() CheckResult {
 			result := check(ctx, rec.Settings["host"], rec.Settings["port"], rec.Settings["username"], creds.Extra["password"].Reveal(), rec.Settings["folder"])
+			if result == imapCheckOK && rec.Settings[settingSMTPHost] != "" {
+				result = s.smtpCheck(ctx, creds)
+			}
 			if result == imapCheckOK {
 				return CheckResult{OK: true, Remote: true}
 			}

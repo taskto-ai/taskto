@@ -16,7 +16,23 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/integrations/testprovider"
 )
+
+func senderFor(s *testprovider.SMTP, cfg SMTPConfig) *SMTP {
+	cfg.Host, cfg.Port, cfg.RootCAs = s.Host(), s.Port(), s.RootCAs()
+	if cfg.From == "" {
+		cfg.From = "taskto <taskto@example.com>"
+	}
+	if cfg.Security == "" && s.Implicit() {
+		cfg.Security = TLS
+	}
+	m, err := NewSMTP(cfg)
+	if err != nil {
+		panic(err)
+	}
+	return m
+}
 
 func ctx(t *testing.T) context.Context {
 	t.Helper()
@@ -27,19 +43,19 @@ func ctx(t *testing.T) context.Context {
 
 var hello = Message{To: []string{"Ana <ana@example.com>"}, Subject: "Olá, mundo", Text: "Line one.\nA line with ünïcode.\n.dot first\n"}
 
-func sentTo(t *testing.T, s *fakeSMTP) received {
+func sentTo(t *testing.T, s *testprovider.SMTP) testprovider.Received {
 	t.Helper()
-	got := s.messages()
+	got := s.Messages()
 	if len(got) != 1 {
-		t.Fatalf("the server got %d messages, want 1 (commands %v)", len(got), s.commands())
+		t.Fatalf("the server got %d messages, want 1 (commands %v)", len(got), s.Commands())
 	}
 	return got[0]
 }
 
 func TestSendWithSTARTTLSAndSignIn(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.User, s.Pass = "taskto", "correct horse"
-	if err := s.sender(SMTPConfig{Username: "taskto", Password: "correct horse"}).Send(ctx(t), hello); err != nil {
+	if err := senderFor(s, SMTPConfig{Username: "taskto", Password: "correct horse"}).Send(ctx(t), hello); err != nil {
 		t.Fatal(err)
 	}
 	got := sentTo(t, s)
@@ -73,10 +89,10 @@ func TestSendWithSTARTTLSAndSignIn(t *testing.T) {
 }
 
 func TestSendMultipart(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	m := hello
 	m.HTML = `<p>Olá <b>Ana</b></p>`
-	if err := s.sender(SMTPConfig{}).Send(ctx(t), m); err != nil {
+	if err := senderFor(s, SMTPConfig{}).Send(ctx(t), m); err != nil {
 		t.Fatal(err)
 	}
 	got := sentTo(t, s)
@@ -108,9 +124,9 @@ func TestSendMultipart(t *testing.T) {
 }
 
 func TestSendImplicitTLS(t *testing.T) {
-	s := newFakeSMTP(t, true)
+	s := testprovider.NewSMTP(t, true)
 	s.User, s.Pass = "u", "p"
-	if err := s.sender(SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello); err != nil {
+	if err := senderFor(s, SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello); err != nil {
 		t.Fatal(err)
 	}
 	if got := sentTo(t, s); !got.TLS || got.AuthedAs != "u" {
@@ -119,9 +135,9 @@ func TestSendImplicitTLS(t *testing.T) {
 }
 
 func TestSendSignsInWithLOGINWhenPLAINIsNotOffered(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.User, s.Pass, s.AuthMechs = "u", "p", "LOGIN"
-	if err := s.sender(SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello); err != nil {
+	if err := senderFor(s, SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello); err != nil {
 		t.Fatal(err)
 	}
 	if got := sentTo(t, s); got.AuthedAs != "u" {
@@ -130,8 +146,8 @@ func TestSendSignsInWithLOGINWhenPLAINIsNotOffered(t *testing.T) {
 }
 
 func TestSendWithoutEncryptionToALocalRelay(t *testing.T) {
-	s := newFakeSMTP(t, false)
-	if err := s.sender(SMTPConfig{Security: None}).Send(ctx(t), hello); err != nil {
+	s := testprovider.NewSMTP(t, false)
+	if err := senderFor(s, SMTPConfig{Security: None}).Send(ctx(t), hello); err != nil {
 		t.Fatal(err)
 	}
 	if got := sentTo(t, s); got.TLS {
@@ -140,113 +156,113 @@ func TestSendWithoutEncryptionToALocalRelay(t *testing.T) {
 }
 
 func TestSTARTTLSIsNeverOptional(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.NoSTARTTLS = true
 	s.User, s.Pass = "u", "p"
-	err := s.sender(SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello)
+	err := senderFor(s, SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello)
 	assertStage(t, err, StageTLS, 0)
-	for _, c := range s.commands() {
+	for _, c := range s.Commands() {
 		if c == "AUTH" || c == "MAIL" {
-			t.Fatalf("the server saw %v: nothing may be sent before TLS", s.commands())
+			t.Fatalf("the server saw %v: nothing may be sent before TLS", s.Commands())
 		}
 	}
 }
 
 func TestCertificateIsChecked(t *testing.T) {
-	s := newFakeSMTP(t, false)
-	m := s.sender(SMTPConfig{})
-	m.tlsConfig = nil
+	s := testprovider.NewSMTP(t, false)
+	m := senderFor(s, SMTPConfig{})
+	m.cfg.RootCAs = nil
 	assertStage(t, m.Send(ctx(t), hello), StageTLS, 0)
-	if len(s.messages()) != 0 {
+	if len(s.Messages()) != 0 {
 		t.Fatal("a message went to a server whose certificate wasn't trusted")
 	}
 }
 
 func TestAuthFailureNamesTheStageAndNeverThePassword(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.User, s.Pass = "u", "right"
-	err := s.sender(SMTPConfig{Username: "u", Password: "s3cret-wrong"}).Send(ctx(t), hello)
+	err := senderFor(s, SMTPConfig{Username: "u", Password: "s3cret-wrong"}).Send(ctx(t), hello)
 	assertStage(t, err, StageAuth, 535)
 	if strings.Contains(err.Error(), "s3cret-wrong") {
 		t.Fatalf("the error holds the password: %v", err)
 	}
 
-	s2 := newFakeSMTP(t, false)
-	assertStage(t, s2.sender(SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello), StageAuth, 0)
+	s2 := testprovider.NewSMTP(t, false)
+	assertStage(t, senderFor(s2, SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello), StageAuth, 0)
 }
 
 func TestRejections(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.RejectRcpt = "550 5.1.1 no such user"
-	assertStage(t, s.sender(SMTPConfig{}).Send(ctx(t), hello), StageRejected, 550)
+	assertStage(t, senderFor(s, SMTPConfig{}).Send(ctx(t), hello), StageRejected, 550)
 
-	s = newFakeSMTP(t, false)
+	s = testprovider.NewSMTP(t, false)
 	s.RejectData = "554 5.7.1 rejected as spam"
-	assertStage(t, s.sender(SMTPConfig{}).Send(ctx(t), hello), StageRejected, 554)
+	assertStage(t, senderFor(s, SMTPConfig{}).Send(ctx(t), hello), StageRejected, 554)
 }
 
 func TestOnlyALostAnswerToTheMessageIsAmbiguous(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.DropAfterData = true
-	err := s.sender(SMTPConfig{}).Send(ctx(t), hello)
+	err := senderFor(s, SMTPConfig{}).Send(ctx(t), hello)
 	var se *SendError
 	if !errors.As(err, &se) || !se.Ambiguous || se.Code != 0 {
 		t.Fatalf("err = %#v", err)
 	}
-	if len(s.messages()) != 1 {
+	if len(s.Messages()) != 1 {
 		t.Fatal("the fake should have taken the message")
 	}
-	for name, setup := range map[string]func(*fakeSMTP){
-		"a refused recipient": func(s *fakeSMTP) { s.RejectRcpt = "550 5.1.1 no such user" },
-		"a refused message":   func(s *fakeSMTP) { s.RejectData = "451 4.3.0 try later" },
+	for name, setup := range map[string]func(*testprovider.SMTP){
+		"a refused recipient": func(s *testprovider.SMTP) { s.RejectRcpt = "550 5.1.1 no such user" },
+		"a refused message":   func(s *testprovider.SMTP) { s.RejectData = "451 4.3.0 try later" },
 	} {
-		s := newFakeSMTP(t, false)
+		s := testprovider.NewSMTP(t, false)
 		setup(s)
-		if err := s.sender(SMTPConfig{}).Send(ctx(t), hello); !errors.As(err, &se) || se.Ambiguous {
+		if err := senderFor(s, SMTPConfig{}).Send(ctx(t), hello); !errors.As(err, &se) || se.Ambiguous {
 			t.Fatalf("%s: err = %#v", name, err)
 		}
 	}
-	if err := newFakeSMTP(t, false).sender(SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello); !errors.As(err, &se) || se.Ambiguous {
+	if err := senderFor(testprovider.NewSMTP(t, false), SMTPConfig{Username: "u", Password: "p"}).Send(ctx(t), hello); !errors.As(err, &se) || se.Ambiguous {
 		t.Fatalf("a refused sign-in: err = %#v", err)
 	}
 }
 
 func TestEgressPolicyRefusesTheConnection(t *testing.T) {
-	s := newFakeSMTP(t, false)
-	m := s.sender(SMTPConfig{Egress: egress.MustParse("public")})
+	s := testprovider.NewSMTP(t, false)
+	m := senderFor(s, SMTPConfig{Egress: egress.MustParse("public")})
 	err := m.Send(ctx(t), hello)
 	assertStage(t, err, StageConnect, 0)
 	if !errors.Is(err, egress.ErrRefused) {
 		t.Fatalf("err = %v, want the egress policy's refusal", err)
 	}
-	if len(s.commands()) != 0 {
-		t.Fatalf("the server was reached: %v", s.commands())
+	if len(s.Commands()) != 0 {
+		t.Fatalf("the server was reached: %v", s.Commands())
 	}
 
-	m = s.sender(SMTPConfig{Egress: egress.MustParse("127.0.0.1")})
+	m = senderFor(s, SMTPConfig{Egress: egress.MustParse("127.0.0.1")})
 	if err := m.Send(ctx(t), hello); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestEgressPolicyChecksTheResolvedAddress(t *testing.T) {
-	s := newFakeSMTP(t, false)
-	m := s.sender(SMTPConfig{Egress: egress.MustParse("public")})
+	s := testprovider.NewSMTP(t, false)
+	m := senderFor(s, SMTPConfig{Egress: egress.MustParse("public")})
 	m.cfg.Host = "smtp.example.com"
 	m.resolve = func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
 	}
 	err := m.Send(ctx(t), hello)
-	if !errors.Is(err, egress.ErrRefused) || len(s.commands()) != 0 {
-		t.Fatalf("err = %v, commands %v", err, s.commands())
+	if !errors.Is(err, egress.ErrRefused) || len(s.Commands()) != 0 {
+		t.Fatalf("err = %v, commands %v", err, s.Commands())
 	}
 }
 
 func TestATimeoutEndsASendThatHangs(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	s.Hang = true
 	start := time.Now()
-	err := s.sender(SMTPConfig{Timeout: 300 * time.Millisecond}).Send(ctx(t), hello)
+	err := senderFor(s, SMTPConfig{Timeout: 300 * time.Millisecond}).Send(ctx(t), hello)
 	if err == nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("err = %v after %v", err, time.Since(start))
 	}
@@ -257,15 +273,15 @@ func TestATimeoutEndsASendThatHangs(t *testing.T) {
 }
 
 func TestNothingListening(t *testing.T) {
-	s := newFakeSMTP(t, false)
-	m := s.sender(SMTPConfig{})
-	_ = s.ln.Close()
+	s := testprovider.NewSMTP(t, false)
+	m := senderFor(s, SMTPConfig{})
+	s.Close()
 	assertStage(t, m.Send(ctx(t), hello), StageConnect, 0)
 }
 
 func TestMessageIsCheckedBeforeConnecting(t *testing.T) {
-	s := newFakeSMTP(t, false)
-	m := s.sender(SMTPConfig{})
+	s := testprovider.NewSMTP(t, false)
+	m := senderFor(s, SMTPConfig{})
 	for name, msg := range map[string]Message{
 		"no recipient":            {Subject: "s", Text: "t"},
 		"no text":                 {To: []string{"a@example.com"}, Subject: "s"},
@@ -277,17 +293,17 @@ func TestMessageIsCheckedBeforeConnecting(t *testing.T) {
 			t.Errorf("%s: sent", name)
 		}
 	}
-	if len(s.commands()) != 0 {
-		t.Fatalf("the server was reached: %v", s.commands())
+	if len(s.Commands()) != 0 {
+		t.Fatalf("the server was reached: %v", s.Commands())
 	}
 }
 
 func TestANameWithSpecialCharactersCannotInjectHeaders(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	m := hello
 	m.To = []string{`"Ana\r\nBcc: x@example.com" <ana@example.com>`}
-	_ = s.sender(SMTPConfig{}).Send(ctx(t), m)
-	for _, got := range s.messages() {
+	_ = senderFor(s, SMTPConfig{}).Send(ctx(t), m)
+	for _, got := range s.Messages() {
 		msg, err := netmail.ReadMessage(strings.NewReader(got.Data))
 		if err != nil {
 			t.Fatal(err)
@@ -371,21 +387,21 @@ func TestTheRelaysReplyTextIsNeverKept(t *testing.T) {
 		}
 	}
 	t.Run("sign-in echoed", func(t *testing.T) {
-		s := newFakeSMTP(t, false)
+		s := testprovider.NewSMTP(t, false)
 		s.User, s.Pass, s.EchoAuth = "taskto-user", "right", true
-		err := s.sender(SMTPConfig{Username: "taskto-user", Password: secret}).Send(ctx(t), hello)
+		err := senderFor(s, SMTPConfig{Username: "taskto-user", Password: secret}).Send(ctx(t), hello)
 		check(t, err, StageAuth, 535, secret, "taskto-user")
 	})
 	t.Run("login mechanism echoed", func(t *testing.T) {
-		s := newFakeSMTP(t, false)
+		s := testprovider.NewSMTP(t, false)
 		s.User, s.Pass, s.EchoAuth, s.AuthMechs = "taskto-user", "right", true, "LOGIN"
-		err := s.sender(SMTPConfig{Username: "taskto-user", Password: secret}).Send(ctx(t), hello)
+		err := senderFor(s, SMTPConfig{Username: "taskto-user", Password: secret}).Send(ctx(t), hello)
 		check(t, err, StageAuth, 535, secret, "taskto-user")
 	})
 	t.Run("a reply that is not a reply", func(t *testing.T) {
-		s := newFakeSMTP(t, false)
+		s := testprovider.NewSMTP(t, false)
 		s.User, s.Pass, s.MalformedAuth = "taskto-user", "right", true
-		err := s.sender(SMTPConfig{Username: "taskto-user", Password: secret}).Send(ctx(t), hello)
+		err := senderFor(s, SMTPConfig{Username: "taskto-user", Password: secret}).Send(ctx(t), hello)
 		var se *SendError
 		if !errors.As(err, &se) || se.Stage != StageAuth {
 			t.Fatalf("err = %v, want a sign-in failure", err)
@@ -396,14 +412,14 @@ func TestTheRelaysReplyTextIsNeverKept(t *testing.T) {
 		}
 	})
 	t.Run("recipient", func(t *testing.T) {
-		s := newFakeSMTP(t, false)
+		s := testprovider.NewSMTP(t, false)
 		s.RejectRcpt = "550 5.1.1 no such user ana@example.com " + secret
-		check(t, s.sender(SMTPConfig{}).Send(ctx(t), hello), StageRejected, 550, secret, "ana@example.com")
+		check(t, senderFor(s, SMTPConfig{}).Send(ctx(t), hello), StageRejected, 550, secret, "ana@example.com")
 	})
 	t.Run("message", func(t *testing.T) {
-		s := newFakeSMTP(t, false)
+		s := testprovider.NewSMTP(t, false)
 		s.RejectData = "554 5.7.1 no such user " + secret
-		check(t, s.sender(SMTPConfig{}).Send(ctx(t), hello), StageRejected, 554, secret)
+		check(t, senderFor(s, SMTPConfig{}).Send(ctx(t), hello), StageRejected, 554, secret)
 	})
 }
 
@@ -432,10 +448,10 @@ func TestSignInMechanismsNeedAnEncryptedConnection(t *testing.T) {
 }
 
 func TestEnvelopeKeepsQuotedLocalParts(t *testing.T) {
-	s := newFakeSMTP(t, false)
+	s := testprovider.NewSMTP(t, false)
 	m := hello
 	m.To = []string{`Ana <"ana smith"@example.com>`, `"a@b"@example.org`}
-	if err := s.sender(SMTPConfig{From: `"billing alerts"@example.com`}).Send(ctx(t), m); err != nil {
+	if err := senderFor(s, SMTPConfig{From: `"billing alerts"@example.com`}).Send(ctx(t), m); err != nil {
 		t.Fatal(err)
 	}
 	got := sentTo(t, s)
@@ -446,8 +462,8 @@ func TestEnvelopeKeepsQuotedLocalParts(t *testing.T) {
 		t.Fatalf("RCPT TO = %q", got.To)
 	}
 
-	s = newFakeSMTP(t, false)
-	if err := s.sender(SMTPConfig{}).Send(ctx(t), hello); err != nil {
+	s = testprovider.NewSMTP(t, false)
+	if err := senderFor(s, SMTPConfig{}).Send(ctx(t), hello); err != nil {
 		t.Fatal(err)
 	}
 	if got := sentTo(t, s); got.From != "taskto@example.com" || got.To[0] != "ana@example.com" {

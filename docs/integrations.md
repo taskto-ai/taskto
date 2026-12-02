@@ -1788,6 +1788,65 @@ After a UIDVALIDITY change, the recent rescan deduplicates mail with a usable Me
 Mail without one is identified by UIDVALIDITY and UID and can be imported again after a
 reset.
 
+### Email replies (outgoing mail of a mailbox)
+
+A mailbox integration (`email_imap`) can also send. Three optional settings turn it on, and
+they are all or none: `smtp_host` (a DNS name, never an address), `smtp_port` (`465` or `587`)
+and `from_address` (one bare address, with no display name, which must be an address the
+mail server lets this login send from). Without them the mailbox only receives, and a reply
+that reaches it fails with `integration_message_send_unavailable` before any connection is
+made. The login and app password are the IMAP ones, so changing the IMAP host, the login or
+`smtp_host` asks for the app password again: a saved password is never sent to a server an
+admin only typed in.
+
+The sender is `Service.SendMessage` of `internal/integrations`, the same entry the WhatsApp
+sender has, and it does nothing until the apps' `send_message` effect is published and
+enqueued; the email channel is not turned on by this change.
+
+- **Recipient.** The mail goes only to the address the message arrived from, read from the
+  record's receipt (`app_message_receipts.reply_to`, for this app, integration and record, channel
+  `email`) when the mail is sent. If the request's address differs from the receipt, the
+  receipt is missing or is not an email's, or the address is anything but one bare address
+  (a control, format or line-separator character in it is refused too),
+  nothing is sent and no connection is made (`integration_message_refused`). No other
+  recipient, copy or blind copy exists.
+- **Connection.** Port `465` is implicit TLS and `587` is STARTTLS; no other port is
+  used and a connection is never in the clear, with certificates verified. The connection goes
+  through the integrations' egress policy, so under the default `public` policy a
+  `smtp_host` that resolves to a private or loopback address is refused. The mailbox's
+  password is opened for the call only and is not in any error, log or audit row.
+- **Threading.** The reply's subject is `Re: ` and the original subject (as stored on the
+  receipt, cut to 200 bytes; a subject that already starts with `Re:` is kept as it is).
+  `In-Reply-To` and `References` carry the customer's `Message-ID` when it is a well-formed
+  `<local@host>` and are left out when it is not. Every id is checked before it is written and
+  a line break in any header value is refused; a long subject is folded so no line of the
+  message passes 998 bytes. The text is plain, at most 4096 characters.
+- **Outcome.** SMTP has no idempotency key. A failure before the message text was
+  sent (connection, TLS, sign-in, a refused sender or recipient, a refused `DATA` command) is a
+  definite failure with a code (`integration_unreachable`,
+  `integration_credentials_refused`, `integration_message_refused`). Any error once the text started
+  to go (a write error, a lost or refused answer to the end of the text, a time limit or a
+  cancellation) is an unknown outcome: the send ledger records it as such, the entry fails
+  with `integration_outcome_unknown` and the message is never sent again by the server. Once the server has accepted the end of the text
+  (`250`), the reply counts as sent: an error of the `QUIT` that follows is ignored. The
+  mailbox is checked again once the server has granted the text (its `354` answer), before the first byte of it is written, so one disabled or removed from the
+  space while the send waited on the server is not sent through (`integration_unavailable`).
+  The trade-off is the one WhatsApp replies have: a reply can be lost, or sent twice after a
+  person chooses to send again, but never twice silently.
+- **Sent folder.** After a successful send the server tries to add the same message to the
+  mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
+  `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise;
+  nothing is done when it has none), byte for byte what was
+  mailed. The IMAP attempt gets at most half of the time the caller has left. This copy is best effort: when it fails the reply was still sent, the
+  outcome stays a success and nothing is sent again.
+- **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and
+  quits, without sending, when the three settings are present. A refused sign-in is
+  `integration_credentials_refused`.
+
+The receipt keeps the subject of an arriving email (`app_message_receipts.subject`, NULL for
+one that arrived before the column and for other channels). It is text from the sender and is
+used only as the reply's subject line; it is never logged or audited.
+
 ### Mercado Pago contract groundwork
 
 Mercado Pago is not yet available as an integration. The notification signature verifier is
