@@ -1915,7 +1915,7 @@ Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://d
 
 Connect a Meta integration with the Instagram professional account ID, access token and app secret; at least one of the WhatsApp phone number ID and Instagram account ID is required. For Instagram Login, configure the Instagram product and grant `instagram_business_basic` and `instagram_business_manage_messages`. Subscribe to the `messages` webhook field using the callback address and verify token shown in taskto, and subscribe the professional account as described by Meta. With Facebook Login, the professional account must be linked to a Facebook Page and the applicable permission is `instagram_manage_messages`. Meta App Review and the appropriate access level are required for accounts beyond the app's own testers. Allow the space and approve and publish its app's messages slot as above.
 
-The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names and Instagram replies are not supported. Create a separate integration to change the receiving account; this keeps queued messages tied to their original account.
+The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names and Instagram replies are not supported. You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
 
 #### What the adapter was written against (Instagram)
 

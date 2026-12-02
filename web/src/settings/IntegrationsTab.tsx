@@ -577,7 +577,8 @@ function IntegrationForm({
                           : 64
                 }
                 readOnly={Boolean(
-                  integration && (spec.name === 'whatsapp_phone_number_id' || spec.name === 'instagram_account_id'),
+                  integration?.settings[spec.name] &&
+                    (spec.name === 'whatsapp_phone_number_id' || spec.name === 'instagram_account_id'),
                 )}
                 autoComplete="off"
                 spellCheck={false}

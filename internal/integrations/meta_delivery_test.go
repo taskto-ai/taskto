@@ -39,7 +39,7 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	owner, ws := e.setup()
 	space := e.privateSpace(owner, ws)
 	secret := strings.Repeat("0123456789abcdef", 2)
-	in := e.create(owner, ws, map[string]any{"provider": "meta", "name": "whatsapp", "settings": map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890", "graph_version": MetaGraphVersion}, "secrets": map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": secret}})
+	in := e.create(owner, ws, map[string]any{"provider": "meta", "name": "whatsapp", "settings": map[string]string{"whatsapp_phone_number_id": "12345", "graph_version": MetaGraphVersion}, "secrets": map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": secret}})
 	if _, err := e.db.Exec(`INSERT INTO integration_spaces (integration_id, space_id) VALUES (?, ?)`, in.ID, space); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestMetaDeliveryToApprovedApp(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT count(*), coalesce(max(data),'') FROM app_rows WHERE app_id = ?`, app.ID).Scan(&count, &data); err != nil || count != 1 || !strings.Contains(data, "hello") {
 		t.Fatalf("rows %d %s: %v", count, data, err)
 	}
-	// An Instagram retry produces one record in the same approved app.
+	expect(t, owner.do(http.MethodPatch, wsPath(ws, fmt.Sprintf("integrations/%d", in.ID)), map[string]any{"settings": map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890", "graph_version": MetaGraphVersion}}), http.StatusOK)
 	body = fmt.Sprintf(`{"object":"instagram","entry":[{"id":"67890","messaging":[{"sender":{"id":"55555"},"timestamp":%d,"message":{"mid":"ig.one","text":"instagram hello"}},{"sender":{"id":"55555"},"timestamp":%d,"message":{"mid":"ig.echo","is_echo":true}}]}]}`, time.Now().UnixMilli(), time.Now().UnixMilli())
 	mac = hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write([]byte(body))

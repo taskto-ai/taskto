@@ -58,6 +58,11 @@ func TestMetaSignatureAndNormalization(t *testing.T) {
 	if len(msgs) != 0 {
 		t.Fatal("other number accepted")
 	}
+	delete(receiver.settings, "whatsapp_phone_number_id")
+	withoutPhone := bytes.ReplaceAll(body, []byte(`"phone_number_id":"12345"`), []byte(`"phone_number_id":""`))
+	if msgs, _ := receiver.NormalizeMessages(withoutPhone); len(msgs) != 0 {
+		t.Fatal("WhatsApp delivery accepted without a configured phone")
+	}
 }
 func TestMetaSubscription(t *testing.T) {
 	q := url.Values{"hub.mode": {"subscribe"}, "hub.verify_token": {strings.Repeat("a", 32)}, "hub.challenge": {"123"}}

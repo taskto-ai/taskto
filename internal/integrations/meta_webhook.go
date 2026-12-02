@@ -83,9 +83,12 @@ func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
 	if envelope.Object == "instagram" {
 		return m.normalizeInstagram(body)
 	}
+	phone := m.settings["whatsapp_phone_number_id"]
+	if envelope.Object != "whatsapp_business_account" || phone == "" {
+		return nil, false
+	}
 	var data struct {
-		Object string `json:"object"`
-		Entry  []struct {
+		Entry []struct {
 			Changes []struct {
 				Field string `json:"field"`
 				Value struct {
@@ -124,14 +127,14 @@ func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
 			} `json:"changes"`
 		} `json:"entry"`
 	}
-	if json.Unmarshal(body, &data) != nil || data.Object != "whatsapp_business_account" {
+	if json.Unmarshal(body, &data) != nil {
 		return nil, false
 	}
 	var out []inbound.Message
 	for _, entry := range data.Entry {
 		for _, change := range entry.Changes {
 			v := change.Value
-			if change.Field != "messages" || v.Metadata.Phone != m.settings["whatsapp_phone_number_id"] {
+			if change.Field != "messages" || v.Metadata.Phone != phone {
 				continue
 			}
 			for _, msg := range v.Messages {
@@ -180,7 +183,6 @@ func (m metaReceiver) NormalizeMessages(body []byte) ([]inbound.Message, bool) {
 	return out, true
 }
 
-// normalizeInstagram accepts only messages addressed to the configured account.
 func (m metaReceiver) normalizeInstagram(body []byte) ([]inbound.Message, bool) {
 	var data struct {
 		Entry []struct {
