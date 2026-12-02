@@ -177,7 +177,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			writeError(w, http.StatusServiceUnavailable, apierr.CodeAgentOff, "agent unavailable")
 			return
 		}
-		message := fmt.Sprintf("Read the Google Drive file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
+		message := fmt.Sprintf("Read the file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
 		s.chat.SendOwned(w, r, send.ConversationID, message, send.RequestID)
 		return
 	}
