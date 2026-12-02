@@ -551,7 +551,13 @@ can check the channel for delivery before starting a separate Send reply action.
 An uncertain attempt can lose a reply, and a separate action can send a duplicate.
 A sender may mark a failure definite only when it knows no message was sent.
 The [Meta adapter](#whatsapp-meta-cloud-api) receives WhatsApp and Instagram messages.
-Outbound replies on both channels are separate work.
+An inactive WhatsApp sender accepts only international phone-number receipts and sends
+through the configured phone-number ID. It refuses business-scoped user IDs until their
+outbound format is verified. Meta enforces the 24-hour service window; a closed-window
+response is a definite refusal. Transport failures and responses that do not prove an
+outcome remain uncertain. Instagram sends still need a verified relationship between the
+receiving Instagram account, the Page endpoint and the access token. The sender is not
+wired into the app and replies remain disabled pending that work and live acceptance.
 
 ## OAuth connections
 
