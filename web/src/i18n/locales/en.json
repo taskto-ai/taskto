@@ -2191,6 +2191,8 @@
       "newAccount": "New account",
       "nameHint": "Lowercase letters, digits, '.', '_' and '-'. It can't change later.",
       "displayName": "Display name",
+      "openCodeGoHint": "OpenCode Go is intended for coding agent requests. Enter a Go-covered API key and check OpenCode’s model and privacy restrictions.",
+      "useOpenCodeGo": "Use OpenCode Go",
       "urlHint": "Any server with OpenAI's Chat Completions API, up to its version path. With a key, https unless it is this machine.",
       "keyHint": "Stored encrypted on the server and never shown again.",
       "keyHintStored": "Stored encrypted on the server and never shown again: a key is stored now.",

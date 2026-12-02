@@ -228,6 +228,7 @@ function AccountForm({
   onDone: () => void
   onCancel: () => void
 }) {
+  const [goPreset, setGoPreset] = useState(false)
   const [form, setForm] = useState({
     name: account?.name ?? '',
     display_name: account?.display_name ?? '',
@@ -280,6 +281,24 @@ function AccountForm({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit} aria-label={label}>
+        {!account && (
+          <Button
+            type="button"
+            onClick={() => {
+              setGoPreset(true)
+              setForm((f) => ({
+                ...f,
+                name: 'opencode-go',
+                display_name: 'OpenCode Go',
+                base_url: 'https://opencode.ai/inference/go/openai/v1',
+                models: 'glm-5.3-flash',
+              }))
+            }}
+          >
+            {t('settings.providers.useOpenCodeGo')}
+          </Button>
+        )}
+        {goPreset && <p>{t('settings.providers.openCodeGoHint')}</p>}
         {!account && (
           <Field label={t('settings.actions.name')} hint={t('settings.providers.nameHint')} required>
             <Input

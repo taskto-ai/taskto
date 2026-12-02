@@ -471,3 +471,38 @@ describe('a request that fails upstream', () => {
     expect(reply.errorMessage).not.toMatch(/egress policy/)
   })
 })
+
+describe('OpenCode Go requests', () => {
+  it('sends the conversation session and TaskTo identity only to the Go endpoint', async () => {
+    const requests: Request[] = []
+    const fetcher: typeof fetch = async (input, init) => {
+      requests.push(new Request(input, init))
+      return new Response(JSON.stringify({ error: { message: 'test' } }), { status: 401 })
+    }
+    const models = createModels()
+    installProviders(
+      models,
+      parseConfig({
+        providers: [
+          compatible({ id: 'go', baseUrl: 'https://opencode.ai/inference/go/openai/v1', models: [{ id: 'm' }] }),
+          compatible({ id: 'other', baseUrl: 'https://example.com/v1', models: [{ id: 'm' }] }),
+        ],
+      }),
+    )
+    for (const id of ['go', 'other']) {
+      const model = models.getModel(id, 'm')
+      if (!model) throw new Error('no model')
+      await models.completeSimple(
+        model,
+        { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] },
+        { fetch: fetcher, sessionId: 'conversation-123' },
+      )
+    }
+    expect(requests[0]?.url).toBe('https://opencode.ai/inference/go/openai/v1/chat/completions')
+    expect(requests[0]?.headers.get('x-opencode-session')).toBe('conversation-123')
+    expect(requests[0]?.headers.get('user-agent')).toBe('taskto/1.0')
+    expect(requests[0]?.redirect).toBe('error')
+    expect(requests[1]?.headers.has('x-opencode-session')).toBe(false)
+    expect(requests[1]?.redirect).toBe('follow')
+  })
+})
