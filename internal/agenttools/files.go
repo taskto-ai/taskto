@@ -25,6 +25,7 @@ func (s *Service) searchFiles(ctx context.Context, c *call, args json.RawMessage
 	var a struct {
 		Integration int64  `json:"integration"`
 		Query       string `json:"query"`
+		Scope       string `json:"scope"`
 		Page        string `json:"page"`
 	}
 	if err := decode(args, &a); err != nil {
@@ -43,7 +44,15 @@ func (s *Service) searchFiles(ctx context.Context, c *call, args json.RawMessage
 		}
 		a.Integration = sources[0].ID
 	}
-	result, err := s.o.FileService.SearchFiles(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Page)
+	var result integrations.FileList
+	var err error
+	if a.Scope == "" {
+		result, err = s.o.FileService.SearchFiles(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Page)
+	} else if scoped, ok := s.o.FileService.(scopedFileTools); ok {
+		result, err = scoped.SearchFilesScope(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Scope, a.Page)
+	} else {
+		return nil, invalidf("file search scope is not supported")
+	}
 	if err != nil {
 		return nil, err
 	}

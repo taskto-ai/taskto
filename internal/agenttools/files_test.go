@@ -3,6 +3,7 @@ package agenttools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/integrations"
@@ -13,6 +14,42 @@ type fileToolsProbe struct{ workspace, integration, user int64 }
 func (p *fileToolsProbe) FileSources(_ context.Context, workspace, user int64) ([]integrations.FileSource, error) {
 	p.workspace, p.user = workspace, user
 	return []integrations.FileSource{{ID: 7}}, nil
+}
+
+type scopedFileToolsProbe struct {
+	fileToolsProbe
+	query, scope, page string
+}
+
+func (p *scopedFileToolsProbe) SearchFilesScope(_ context.Context, workspace, integration, user int64, query, scope, page string) (integrations.FileList, error) {
+	p.workspace, p.integration, p.user = workspace, integration, user
+	p.query, p.scope, p.page = query, scope, page
+	return integrations.FileList{Next: page}, nil
+}
+
+func TestSearchFilesScope(t *testing.T) {
+	p := &scopedFileToolsProbe{}
+	s := New(Options{FileService: p})
+	page := strings.Repeat("x", 2092)
+	args, err := json.Marshal(map[string]any{"integration": 8, "query": "words", "scope": "drive:ZDE", "page": page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Call(context.Background(), Caller{Workspace: 12, User: 34}, "search_files", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct{ Next string }
+	if err := json.Unmarshal(got, &result); err != nil {
+		t.Fatal(err)
+	}
+	if p.workspace != 12 || p.integration != 8 || p.user != 34 || p.query != "words" || p.scope != "drive:ZDE" || p.page != page || result.Next != page {
+		t.Fatalf("scoped request or response lost: probe=%+v result=%s", p, got)
+	}
+	legacy := New(Options{FileService: &fileToolsProbe{}})
+	if _, err := legacy.Call(context.Background(), Caller{Workspace: 12, User: 34}, "search_files", args); err == nil {
+		t.Fatal("scope accepted by a service without scoped search")
+	}
 }
 func (p *fileToolsProbe) SearchFiles(_ context.Context, workspace, integration, user int64, _, _ string) (integrations.FileList, error) {
 	p.workspace, p.integration, p.user = workspace, integration, user
