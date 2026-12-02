@@ -49,6 +49,7 @@ type Worker struct {
 	logins               map[loginKey]*Login
 	running              int
 	perUser              map[string]int
+	activeOpenCode       map[openCodeConversation]bool
 	freed                chan struct{}
 	named                chan struct{}
 	closed               bool
@@ -206,7 +207,7 @@ func (w *Worker) browserStopper() Browsers {
 	return w.browsers
 }
 
-func (w *Worker) Available(cli CLI) bool { return w.cfg.Bins[cli] != "" }
+func (w *Worker) Available(cli CLI) bool { return cli != openCode && w.cfg.Bins[cli] != "" }
 
 func (w *Worker) sweep() error {
 	if iso := w.cfg.Isolation; iso != nil {
@@ -271,9 +272,16 @@ func parseRecord(s string) (pid int, start string, ok bool) {
 }
 
 func (w *Worker) Start(spec TurnSpec) (t *Turn, attached bool, err error) {
+	if spec.CLI == openCode {
+		return nil, false, ErrUnavailable
+	}
 	if err := spec.check(); err != nil {
 		return nil, false, err
 	}
+	return w.start(spec)
+}
+
+func (w *Worker) start(spec TurnSpec) (t *Turn, attached bool, err error) {
 	bin := w.cfg.Bins[spec.CLI]
 	if bin == "" {
 		return nil, false, ErrUnavailable
@@ -370,13 +378,31 @@ func (w *Worker) closeVolume() {
 	}
 }
 
+type openCodeConversation struct {
+	owner string
+	id    int64
+}
+
 func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 	waiting := false
+	key := openCodeConversation{t.acct.id, t.spec.Conversation}
 	for {
 		w.mu.Lock()
-		if w.running < w.cfg.MaxTurns && w.perUser[t.acct.id] < w.cfg.MaxTurnsPerUser {
+		if err := ctx.Err(); err != nil {
+			w.mu.Unlock()
+			return err
+		}
+		openCodeTurn := t.spec.CLI == openCode
+		if w.running < w.cfg.MaxTurns && w.perUser[t.acct.id] < w.cfg.MaxTurnsPerUser &&
+			(!openCodeTurn || !w.activeOpenCode[key]) {
 			w.running++
 			w.perUser[t.acct.id]++
+			if openCodeTurn {
+				if w.activeOpenCode == nil {
+					w.activeOpenCode = make(map[openCodeConversation]bool)
+				}
+				w.activeOpenCode[key] = true
+			}
 			w.mu.Unlock()
 			return nil
 		}
@@ -394,9 +420,13 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 	}
 }
 
-func (w *Worker) release(id string) {
+func (w *Worker) release(t *Turn) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	id := t.acct.id
+	if t.spec.CLI == openCode {
+		delete(w.activeOpenCode, openCodeConversation{id, t.spec.Conversation})
+	}
 	w.running--
 	if w.perUser[id]--; w.perUser[id] <= 0 {
 		delete(w.perUser, id)
@@ -417,7 +447,7 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 		t.finish(Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"})
 		return
 	}
-	defer w.release(t.acct.id)
+	defer w.release(t)
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
 	if missing && ctx.Err() == nil {
@@ -440,6 +470,9 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		slog.Error("cliworker: a turn could not start", "turn", spec.ID, "cli", spec.CLI, "err", msg)
 		return Event{Type: EventDone, Status: StatusFailed, Text: "the CLI could not start: " + msg}, false
 	}
+	if !turnIDPattern.MatchString(spec.ID) {
+		return failed("invalid turn ID")
+	}
 	c := turnCommand(spec)
 	cmd, header, err := w.helperCommand(t.acct, helperRequest{
 		Op: "exec", CLI: spec.CLI, Slot: spec.Slot, Proxy: spec.Proxy, Tools: spec.Tools, Bin: bin, Args: c.args, Conversation: spec.Conversation, PromptFile: c.promptFile,
@@ -447,7 +480,16 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	if err != nil {
 		return failed("%v", err)
 	}
-	cmd.Stdin = io.MultiReader(bytes.NewReader(header), strings.NewReader(spec.Prompt))
+	var stdin io.WriteCloser
+	if spec.CLI == openCode {
+		stdin, err = cmd.StdinPipe()
+		if err != nil {
+			return failed("%v", err)
+		}
+		defer stdin.Close()
+	} else {
+		cmd.Stdin = io.MultiReader(bytes.NewReader(header), strings.NewReader(spec.Prompt))
+	}
 	t.startSession(spec.Session)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -460,9 +502,6 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	}
 	pgid := cmd.Process.Pid
 	defer w.trackGroup(pgid, t.acct.id, spec.CLI, spec.Slot)()
-	if !turnIDPattern.MatchString(spec.ID) {
-		return failed("invalid turn ID")
-	}
 	record := filepath.Join(w.stateDir(), spec.ID+".pid")
 	if start, err := startTime(pgid); err == nil {
 		if err := os.WriteFile(record, []byte(strconv.Itoa(pgid)+" "+start+"\n"), 0o600); err != nil {
@@ -471,6 +510,8 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	}
 	defer os.Remove(record)
 
+	exchangeCtx, cancelExchange := context.WithCancel(ctx)
+	defer cancelExchange()
 	var stopped stopReason
 	stopCh := make(chan stopReason, 1)
 	exited := make(chan struct{})
@@ -495,6 +536,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		default:
 		}
 		stopped = why
+		cancelExchange()
 		_ = signalGroup(pgid, sigTerm)
 		grace := time.NewTimer(w.cfg.StopGrace)
 		defer grace.Stop()
@@ -516,9 +558,18 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		}
 		t.emit(e)
 	})
+	var acpDone Event
 	linesDone := make(chan struct{})
 	go func() {
 		defer close(linesDone)
+		if stdin != nil {
+			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit)
+			_ = stdin.Close()
+			if acpDone.Status == StatusFailed || acpDone.Status == StatusLoginRequired {
+				stopCh <- stopProtocol
+			}
+			return
+		}
 		readLines(stdout, func(line []byte) {
 			wasLogin := p.login
 			p.line(line)
@@ -533,6 +584,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	unreaped := waitLeader(pgid)
 	if unreaped {
 		close(exited)
+		cancelExchange()
 		<-stopperDone
 		_ = signalGroup(pgid, sigKill)
 		select {
@@ -551,6 +603,18 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		_ = signalGroup(pgid, sigKill)
 	}
 
+	if stdin != nil {
+		acpDone.Exit = exitCode(waitErr)
+		switch {
+		case stopped == stopByTimeout:
+			acpDone.Status, acpDone.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", w.cfg.TurnTimeout)
+		case stopped == stopByUser || ctx.Err() != nil:
+			acpDone.Status, acpDone.Text = StatusStopped, "stopped"
+		case acpDone.Status == StatusOK && waitErr != nil:
+			acpDone.Status, acpDone.Text = StatusFailed, "OpenCode exited unsuccessfully"
+		}
+		return acpDone, false
+	}
 	if spec.CLI == Codex {
 		thread := session
 		if thread == "" {
@@ -616,6 +680,7 @@ const (
 	stopByUser
 	stopByTimeout
 	stopLogin
+	stopProtocol
 )
 
 func exitCode(err error) *int {

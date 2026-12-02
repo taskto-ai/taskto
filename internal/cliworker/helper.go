@@ -66,7 +66,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	if strings.HasPrefix(req.Op, "browser") {
 		return runBrowserOp(req, layout, stdout)
 	}
-	if !req.CLI.Valid() || !req.Slot.Valid() {
+	openCodeTurn := req.CLI == openCode && req.Op == "exec" && len(req.Args) == 1 &&
+		req.Args[0] == "acp" && !req.Slot.Shared() && req.Conversation > 0
+	if (!req.CLI.Valid() && !openCodeTurn) || !req.Slot.Valid() {
 		return errors.New("invalid request")
 	}
 	switch req.Op {
