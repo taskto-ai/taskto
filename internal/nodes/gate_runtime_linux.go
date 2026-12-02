@@ -7,8 +7,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// GateEntry consumes the supervisor's metadata and checks the process after exec.
-// The gate protocol is not enabled until its peer can also be authenticated.
 func GateEntry() error {
 	file, err := verifiedGateSocket()
 	if err != nil {
@@ -19,7 +17,6 @@ func GateEntry() error {
 }
 
 func verifiedGateSocket() (*os.File, error) {
-	// Take ownership immediately, including on every refusal.
 	file := os.NewFile(uintptr(gateSocketFD), "gate socket")
 	ok := false
 	defer func() {

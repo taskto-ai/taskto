@@ -11,10 +11,11 @@ import (
 
 func TestGateRuntimeGuards(t *testing.T) {
 	if mode := os.Getenv("TASKTO_GATE_GUARD_CHILD"); mode != "" {
-		if mode == "exec" {
+		if mode == "verify" {
+			want := os.Getenv("TASKTO_GATE_GUARD_ERROR")
 			_, err := verifiedGateSocket()
-			if err == nil {
-				t.Fatal("accepted invalid gate entry")
+			if err == nil || err.Error() != want {
+				t.Fatalf("gate entry: got %v, want %q", err, want)
 			}
 			if _, err := unix.FcntlInt(gateSocketFD, unix.F_GETFD, 0); err == nil {
 				t.Fatal("socket not closed on refusal")
@@ -55,7 +56,7 @@ func TestGateRuntimeGuards(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := unix.Exec(binary, []string{binary, "-test.run=^TestGateRuntimeGuards$"}, []string{"TASKTO_GATE_GUARD_CHILD=exec"}); err != nil {
+		if err := unix.Exec(binary, []string{binary, "-test.run=^TestGateRuntimeGuards$"}, []string{"TASKTO_GATE_GUARD_CHILD=verify", "TASKTO_GATE_GUARD_ERROR=" + os.Getenv("TASKTO_GATE_GUARD_ERROR")}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,8 +67,18 @@ func TestGateRuntimeGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"identity", "groups", "privileges", "ownership", "metadata", "socket"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, test := range []struct {
+		mode string
+		want string
+	}{
+		{"identity", "gate identity verification failed"},
+		{"groups", "gate identity verification failed"},
+		{"privileges", "gate privilege verification failed"},
+		{"ownership", "invalid gate socket ownership"},
+		{"metadata", "untrusted gate metadata descriptor"},
+		{"socket", "invalid gate socket ownership"},
+	} {
+		t.Run(test.mode, func(t *testing.T) {
 			pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 			if err != nil {
 				t.Fatal(err)
@@ -75,19 +86,19 @@ func TestGateRuntimeGuards(t *testing.T) {
 			socket := os.NewFile(uintptr(pair[0]), "socket")
 			peer := os.NewFile(uintptr(pair[1]), "peer")
 			defer func() { _ = socket.Close(); _ = peer.Close() }()
-			if mode == "socket" {
+			if test.mode == "socket" {
 				_ = socket.Close()
 				socket, err = os.Open("/dev/null")
 				if err != nil {
 					t.Fatal(err)
 				}
 			}
-			childMode := mode
-			if mode == "metadata" {
-				childMode = "exec"
-			}
 			cmd := exec.Command(binary, "-test.run=^TestGateRuntimeGuards$")
-			cmd.Env = []string{"TASKTO_GATE_GUARD_CHILD=" + childMode}
+			mode := test.mode
+			if mode == "metadata" {
+				mode = "verify"
+			}
+			cmd.Env = []string{"TASKTO_GATE_GUARD_CHILD=" + mode, "TASKTO_GATE_GUARD_ERROR=" + test.want}
 			cmd.ExtraFiles = []*os.File{socket, peer}
 			out, err := cmd.CombinedOutput()
 			if err != nil || !strings.Contains(string(out), "PASS") {
