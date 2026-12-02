@@ -12,13 +12,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func bootstrapGate(gateUID, gateGID, nodeUID, nodeGID uint32, home string) error {
-	return bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID, home, func() error {
+func bootstrapGate(metadata supervisorMetadata, nodePID int32) error {
+	return bootstrapGateWith(metadata, nodePID, func() error {
 		return unix.Exec(nodeExecutable, []string{nodeExecutable, "node", "gate"}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
 	})
 }
 
-func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, execGate func() error) error {
+func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, execGate func() error) error {
+	gateUID, gateGID, nodeUID, nodeGID, home := metadata.GateUID, metadata.GateGID, metadata.NodeUID, metadata.NodeGID, metadata.NodeHome
 	if gateUID == 0 || gateGID == 0 || nodeUID == 0 || nodeGID == 0 || gateUID == ^uint32(0) || gateGID == ^uint32(0) || nodeUID == ^uint32(0) || nodeGID == ^uint32(0) || gateUID == nodeUID || gateGID == nodeGID || !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" {
 		return errors.New("invalid gate bootstrap identity or home")
 	}
@@ -41,7 +42,7 @@ func bootstrapGateWith(gateUID, gateGID, nodeUID, nodeGID uint32, home string, e
 		reserved.Mode&unix.S_IFMT != unix.S_IFSOCK || reserved.Dev != socket.Dev || reserved.Ino != socket.Ino {
 		return errors.New("invalid gate metadata reservation")
 	}
-	if err := installGateMetadata(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, home}); err != nil {
+	if err := installGateMetadata(gateMetadata{metadata, nodePID}); err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(gateMetadataFD) }()

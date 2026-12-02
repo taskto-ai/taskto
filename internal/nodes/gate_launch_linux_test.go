@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -35,12 +36,12 @@ func TestPrepareGateChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ipc.close()
-	cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", ipc.supervisorSocket, path)
+	cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", ipc.supervisorSocket, 1234, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	selected := supervisorMetadata{123, 124, 125, 126, "/home/person"}
-	env := []string{"PATH=/usr/bin:/bin", "LANG=C", gateMetadataFingerprintEnv + "=" + selected.fingerprint()}
+	env := []string{"PATH=/usr/bin:/bin", "LANG=C", gateMetadataFingerprintEnv + "=" + selected.fingerprint(), gateNodePIDEnv + "=1234"}
 	if cmd.Path != nodeExecutable || !reflect.DeepEqual(cmd.Args, []string{nodeExecutable, "internal-gate-bootstrap"}) || !reflect.DeepEqual(cmd.Env, env) || gateSocketFD != 3 || !reflect.DeepEqual(cmd.ExtraFiles, []*os.File{ipc.supervisorSocket, ipc.supervisorSocket}) {
 		t.Fatal("unexpected gate launch contract")
 	}
@@ -79,14 +80,14 @@ func TestPrepareGateChildRejectsInvalidConfiguration(t *testing.T) {
 		{123, "/home/person", path, nil},
 		{123, "/home/person", path, ipc.readinessReader},
 	} {
-		if cmd, err := prepareGateChildAt(t.Context(), tc.uid, 124, 125, 126, tc.home, tc.socket, tc.path); err == nil || cmd != nil {
+		if cmd, err := prepareGateChildAt(t.Context(), tc.uid, 124, 125, 126, tc.home, tc.socket, 1234, tc.path); err == nil || cmd != nil {
 			t.Fatal("accepted invalid configuration")
 		}
 	}
 	if err := os.Chmod(path, 0620); err != nil {
 		t.Fatal(err)
 	}
-	if cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", ipc.supervisorSocket, path); err == nil || cmd != nil {
+	if cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", ipc.supervisorSocket, 1234, path); err == nil || cmd != nil {
 		t.Fatal("accepted untrusted metadata")
 	}
 }
@@ -95,6 +96,7 @@ func TestGateFixtureStartsOnlyAfterReadiness(t *testing.T) {
 	path := gateLaunchMetadata(t)
 	for _, ready := range []bool{false, true} {
 		called := false
+		var node *exec.Cmd
 		prepare := func(ctx context.Context, uid, gid uint32, ipc *supervisorIPC) (*exec.Cmd, error) {
 			cmd, err := prepareNodeChild(ctx, uid, gid, ipc)
 			if err != nil {
@@ -109,11 +111,12 @@ func TestGateFixtureStartsOnlyAfterReadiness(t *testing.T) {
 				script = "printf 'taskto-node-ready\\n' >&4; exec 4>&-; exec sleep 10"
 			}
 			cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", script}, nil
+			node = cmd
 			return cmd, nil
 		}
-		child, err := startNodeLifecycleWith(t.Context(), 1, 2, time.Second, prepare, func(socket *os.File) error {
+		child, err := startNodeLifecycleWith(t.Context(), 1, 2, time.Second, prepare, func(socket *os.File, pid int) error {
 			called = true
-			cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", socket, path)
+			cmd, err := prepareGateChildAt(t.Context(), 123, 124, 125, 126, "/home/person", socket, pid, path)
 			if err != nil {
 				return err
 			}
@@ -121,7 +124,7 @@ func TestGateFixtureStartsOnlyAfterReadiness(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "test -e /proc/self/fd/3"}, nil
+			cmd.Path, cmd.Args, cmd.SysProcAttr = fixture, []string{fixture, "-c", "test -e /proc/self/fd/3 && test \"$TASKTO_GATE_NODE_PID\" = \"$1\"", "sh", strconv.Itoa(node.Process.Pid)}, nil
 			if err := cmd.Run(); err != nil {
 				return err
 			}

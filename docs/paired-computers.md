@@ -1003,13 +1003,14 @@ child launch do not identify its later holders. The supervisor must first receiv
 readiness, then start the gate; compatibility is a separate post-start check, not a condition
 of that readiness. No runtime invokes this prerequisite yet.
 
-The supervisor reserves descriptor 4 with a duplicate of the gate socket.
-The privileged bootstrap checks the reservation and replaces it with a sealed,
-root-owned in-memory file containing the verified supervisor metadata.
-The reduced gate can consume that descriptor after exec without reopening the
-root-only metadata file. The reader checks the file type, ownership, seals,
-and size before reading from offset zero and closes the descriptor on return.
-The fixed reduced-gate entry still needs to invoke this reader.
+After node readiness, the supervisor passes the started node's PID to the root gate
+bootstrap and reserves descriptor 4 with a duplicate of the gate socket. The
+bootstrap checks the reservation and replaces it with a sealed, root-owned
+in-memory file containing the verified supervisor metadata and expected node PID.
+The fixed reduced-gate entry consumes the descriptor after exec. The reader checks
+the file type, ownership, seals, size and PID range, reads from offset zero, and
+closes the descriptor on return. The expected PID is an input to future peer
+authentication. The entry closes the socket and exits before opening the protocol.
 
 ## Must hold before the gate ships
 

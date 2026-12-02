@@ -26,7 +26,7 @@ func TestGateRuntimeGuards(t *testing.T) {
 		if mode == "identity" {
 			m.GateUID++
 		}
-		if err := installGateMetadata(m); err != nil {
+		if err := installGateMetadata(gateMetadata{m, 1234}); err != nil {
 			t.Fatal(err)
 		}
 		if mode == "ownership" {

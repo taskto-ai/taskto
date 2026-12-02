@@ -21,7 +21,7 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 			defer cancel()
 			var nodeCmd, gateCmd *exec.Cmd
 			var passed *os.File
-			start := func(ctx context.Context, _, _ uint32, gate func(*os.File) error) (nodeChild, error) {
+			start := func(ctx context.Context, _, _ uint32, gate func(*os.File, int) error) (nodeChild, error) {
 				ipc, err := newSupervisorIPC()
 				if err != nil {
 					return nil, err
@@ -36,7 +36,7 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 					return nil, err
 				}
 				passed = ipc.supervisorSocket
-				if err := gate(passed); err != nil {
+				if err := gate(passed, nodeCmd.Process.Pid); err != nil {
 					_ = nodeCmd.Process.Kill()
 					_ = nodeCmd.Wait()
 					return nil, err
@@ -45,7 +45,10 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 				t.Cleanup(func() { _ = passed.Close() })
 				return nodeCommand{nodeCmd}, nil
 			}
-			prepare := func(ctx context.Context, _, _, _, _ uint32, _ string, socket *os.File) (*exec.Cmd, error) {
+			prepare := func(ctx context.Context, _, _, _, _ uint32, _ string, socket *os.File, pid int) (*exec.Cmd, error) {
+				if pid != nodeCmd.Process.Pid {
+					t.Fatalf("gate got node PID %d, want %d", pid, nodeCmd.Process.Pid)
+				}
 				script := "exec sleep 30"
 				if gateFirst {
 					script = "exit 0"
