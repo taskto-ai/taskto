@@ -234,7 +234,7 @@ func (d Definition) checkIntegrations(c Collection) (bool, error) {
 	uses := len(d.Integrations) > 0
 	for _, name := range sortedKeys(d.Actions) {
 		for _, e := range d.Actions[name].Effects {
-			if e.Kind == EffectCreatePaymentLink {
+			if e.Kind == EffectCreatePaymentLink || e.Kind == EffectSendMessage {
 				uses = true
 			}
 		}
@@ -250,6 +250,25 @@ func (d Definition) checkIntegrations(c Collection) (bool, error) {
 		a := d.Actions[name]
 		links := 0
 		for i, e := range a.Effects {
+			if e.Kind == EffectSendMessage {
+				slot, ok := d.Integrations[e.Integration]
+				if !ok || slot.Kind != KindMessages {
+					return true, invalidf("actions: %q: effect %d: integration must name a messages slot", name, i)
+				}
+				for _, pair := range []struct{ field, source string }{{e.ToField, SourceFromAddress}, {e.ChannelField, SourceChannel}} {
+					found := false
+					for _, h := range slot.On {
+						if h.Set[pair.field].From == pair.source {
+							found = true
+						}
+					}
+					if !found {
+						return true, invalidf("actions: %q: effect %d: field %q must be set from %s by the same slot", name, i, pair.field, pair.source)
+					}
+				}
+				used[e.Integration] = true
+				continue
+			}
 			if e.Kind != EffectCreatePaymentLink {
 				continue
 			}
@@ -406,6 +425,23 @@ func (e Effect) checkPaymentLink(c Collection) error {
 	return nil
 }
 
+func (e Effect) checkSendMessage(c Collection) error {
+	if !namePattern.MatchString(e.Integration) {
+		return fmt.Errorf("integration names a slot of the app's integrations")
+	}
+	f, ok := c.field(e.TextField)
+	if !ok || f.Type != TypeString || f.MaxLength < 1 || f.MaxLength > 4096 {
+		return fmt.Errorf("text_field must name a string field with max_length from 1 to 4096")
+	}
+	if e.SentAtField != "" {
+		f, ok := c.field(e.SentAtField)
+		if !ok || timestampFits(f) != "" {
+			return fmt.Errorf("sent_at_field must name a date or timestamp string field")
+		}
+	}
+	return nil
+}
+
 const contractVersion = 5
 
 type Contract struct {
@@ -421,6 +457,18 @@ type Contract struct {
 	Handlers   []ContractHandler  `json:"handlers" apitypes:"nonnull"`
 	Fields     []ContractField    `json:"fields" apitypes:"nonnull"`
 	Truncates  []ContractTruncate `json:"truncates,omitempty"`
+	Messages   []ContractMessage  `json:"messages,omitempty"`
+}
+
+type ContractMessage struct {
+	Action       string `json:"action"`
+	ActionKind   string `json:"action_kind"`
+	ToField      string `json:"to_field"`
+	ChannelField string `json:"channel_field"`
+	TextField    string `json:"text_field"`
+	MaxLength    int    `json:"max_length"`
+	SentAtField  string `json:"sent_at_field,omitempty"`
+	When         *Rule  `json:"when,omitempty"`
 }
 
 type ContractField struct {
@@ -501,7 +549,21 @@ func (d Definition) contract(slot string) Contract {
 	}
 	for _, name := range sortedKeys(d.Actions) {
 		for _, e := range d.Actions[name].Effects {
-			if e.Kind != EffectCreatePaymentLink || e.Integration != slot {
+			if e.Integration != slot {
+				continue
+			}
+			if e.Kind == EffectSendMessage {
+				f, _ := d.Collection.field(e.TextField)
+				c.Messages = append(c.Messages, ContractMessage{Action: name, ActionKind: d.Actions[name].Kind, ToField: e.ToField, ChannelField: e.ChannelField, TextField: e.TextField, MaxLength: f.MaxLength, SentAtField: e.SentAtField, When: e.When})
+				for _, field := range []string{e.ToField, e.ChannelField, e.TextField} {
+					sends[field] = true
+				}
+				if e.SentAtField != "" {
+					write(e.SentAtField).From = mergeSorted(write(e.SentAtField).From, []string{"message.sent_at"})
+				}
+				continue
+			}
+			if e.Kind != EffectCreatePaymentLink {
 				continue
 			}
 			c.Operations = mergeSorted(c.Operations, []string{e.Kind})
@@ -593,6 +655,13 @@ func (d Definition) contract(slot string) Contract {
 			}
 		}
 	}
+	for _, m := range c.Messages {
+		if m.When != nil {
+			for _, f := range ruleFields(*m.When) {
+				named[f] = true
+			}
+		}
+	}
 	for _, r := range c.OnlyIf {
 		for _, f := range ruleFields(r.Rule) {
 			named[f] = true
@@ -627,6 +696,9 @@ func (d Definition) contract(slot string) Contract {
 	}
 	if s.Kind == KindMessages {
 		c.Operations = []string{OperationReceive}
+		if len(c.Messages) > 0 {
+			c.Operations = mergeSorted(c.Operations, []string{"send"})
+		}
 		for _, w := range c.Writes {
 			f, ok := d.Collection.field(w.Field)
 			if !ok || f.Type != TypeString || !slices.Contains(w.From, SourceBody) || f.MaxLength >= inbound.MaxBody {

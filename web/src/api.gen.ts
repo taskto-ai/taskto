@@ -250,6 +250,7 @@ export type AppsContract = {
   handlers: AppsContractHandler[]
   fields: AppsContractField[]
   truncates?: AppsContractTruncate[]
+  messages?: AppsContractMessage[]
 }
 
 export type AppsContractField = {
@@ -283,6 +284,17 @@ export type AppsContractLink = {
   currency_options?: string[]
   url_field: string
   id_field: string
+  when?: AppsRule
+}
+
+export type AppsContractMessage = {
+  action: string
+  action_kind: string
+  to_field: string
+  channel_field: string
+  text_field: string
+  max_length: number
+  sent_at_field?: string
   when?: AppsRule
 }
 
@@ -376,6 +388,10 @@ export type AppsEffect = {
   id_field?: string
   prompt?: string
   result_field?: string
+  to_field?: string
+  channel_field?: string
+  text_field?: string
+  sent_at_field?: string
 }
 
 export type AppsEffectDetail = {

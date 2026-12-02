@@ -485,10 +485,10 @@ address, name, subject or text.
 An app declares a slot of kind `messages` and, on `message.received`, which of its fields each
 part of a message fills (`channel`, `from_address`, `from_name`, `subject`, `body`, `thread_key`,
 `received_at`, `occurred_at`, `attachment_count`) or a literal, the same `{"from"}` / `{"value"}`
-shape payments use. There is no `only_if`, and no effect can name the slot: the message is the
+shape payments use. The inbound handler has no `only_if`. Each incoming message becomes a
 record. A string that holds `body` may be shorter than a message; the contract's `truncates`
 lists that field and the length kept, and the text is cut on a character boundary when the
-record is written. The contract's operation is `receive` and it sends nothing.
+record is written. The live contract's operation is `receive`.
 
 An admin approves that contract and binds it to a messages integration, the same approval a
 payments slot has. `MessageTargets` then lists the apps of that integration's workspace whose
@@ -511,6 +511,15 @@ In a shared space a record with no creator is read only by roles that read every
 app (a reader, a data manager, and a builder or publisher). The role that reads only its own
 records does not see it. The contract summary says so. Another member of the workspace still
 cannot read an app in someone else's private space.
+
+### Reply effect in drafts
+
+A draft may declare a `send_message` effect for a messages slot. Its `to_field` and
+`channel_field` must be populated by that slot from `from_address` and `channel`, and
+its `text_field` must be a string with a `max_length` of at most 4096. The optional
+`sent_at_field` names a date or timestamp string field, and `when` is an ordinary
+condition. The approval contract records these fields and the action. Publishing or
+rolling back to a release with this effect is refused until message dispatch is available.
 
 ## OAuth connections
 

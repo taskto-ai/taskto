@@ -229,6 +229,9 @@ func Capabilities() []string {
 		all = append(all, FunctionCapability(name))
 	}
 	for _, kind := range EffectKinds {
+		if kind == EffectSendMessage {
+			continue
+		}
 		all = append(all, EffectCapability(kind))
 	}
 	for _, capability := range fieldCapabilities {

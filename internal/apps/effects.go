@@ -20,9 +20,10 @@ const (
 	EffectOpenRoute         = "open_route"
 	EffectCreatePaymentLink = "create_payment_link"
 	EffectRunAgent          = "run_agent"
+	EffectSendMessage       = "send_message"
 )
 
-var EffectKinds = []string{EffectCreateCard, EffectUpdateCard, EffectCreateDocument, EffectOpenRoute, EffectCreatePaymentLink, EffectRunAgent}
+var EffectKinds = []string{EffectCreateCard, EffectUpdateCard, EffectCreateDocument, EffectOpenRoute, EffectCreatePaymentLink, EffectRunAgent, EffectSendMessage}
 
 const (
 	RouteBoard    = "board"
@@ -76,6 +77,10 @@ type Effect struct {
 	IDField       string   `json:"id_field,omitempty"`
 	Prompt        string   `json:"prompt,omitempty"`
 	ResultField   string   `json:"result_field,omitempty"`
+	ToField       string   `json:"to_field,omitempty"`
+	ChannelField  string   `json:"channel_field,omitempty"`
+	TextField     string   `json:"text_field,omitempty"`
+	SentAtField   string   `json:"sent_at_field,omitempty"`
 }
 
 func (e *Effect) UnmarshalJSON(b []byte) error {
@@ -121,6 +126,10 @@ func (e Effect) given() []string {
 	add(e.IDField != "", "id_field")
 	add(e.Prompt != "", "prompt")
 	add(e.ResultField != "", "result_field")
+	add(e.ToField != "", "to_field")
+	add(e.ChannelField != "", "channel_field")
+	add(e.TextField != "", "text_field")
+	add(e.SentAtField != "", "sent_at_field")
 	return out
 }
 
@@ -181,7 +190,8 @@ var effectSpecs = map[string]effectSpec{
 		allowed:  []string{"when", "integration", "amount_field", "currency", "currency_field", "description", "url_field", "id_field"},
 		required: []string{"integration", "amount_field", "url_field", "id_field"},
 	},
-	EffectRunAgent: {allowed: []string{"when", "prompt", "result_field"}, required: []string{"prompt", "result_field"}},
+	EffectSendMessage: {allowed: []string{"when", "integration", "to_field", "channel_field", "text_field", "sent_at_field"}, required: []string{"integration", "to_field", "channel_field", "text_field"}},
+	EffectRunAgent:    {allowed: []string{"when", "prompt", "result_field"}, required: []string{"prompt", "result_field"}},
 }
 
 var routeFields = map[string][]string{
@@ -337,6 +347,8 @@ func (e Effect) check(c Collection, creators map[string]bool) error {
 		}
 	case EffectCreatePaymentLink:
 		return e.checkPaymentLink(c)
+	case EffectSendMessage:
+		return e.checkSendMessage(c)
 	case EffectRunAgent:
 		return e.checkRunAgent(c)
 	case EffectOpenRoute:
@@ -707,4 +719,15 @@ func (e Effect) describes() (fields []string, id bool) {
 		return nil
 	})
 	return fields, id
+}
+
+func (d Definition) checkSendAvailable() error {
+	for _, action := range d.Actions {
+		for _, effect := range action.Effects {
+			if effect.Kind == EffectSendMessage {
+				return invalidf("send_message is not available yet")
+			}
+		}
+	}
+	return nil
 }
