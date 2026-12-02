@@ -1803,9 +1803,8 @@ reference, amount and currency guards before applying an event.
 
 The unregistered Graph reader can browse the signed-in person's OneDrive root and
 SharePoint site libraries and read item metadata. It is not yet a usable Files
-provider: Microsoft OAuth and consent, shared-with-me navigation, search, content
-and download redirect validation, provider registration, and the interface and UI
-integration remain to be implemented. No Graph credentials are configured by this
+provider: shared-with-me navigation, provider registration, the interface and UI
+integration, and live tenant validation remain to be implemented. No Graph credentials are configured by this
 work. Graph's delegated `Files.Read.All` and `Sites.Read.All` permissions cover files
 the signed-in person can access; tenant administrator consent may be required.
 
@@ -1830,9 +1829,14 @@ See Microsoft's [user API permissions](https://learn.microsoft.com/en-us/graph/a
 ### Microsoft Files search groundwork
 
 The inactive Microsoft adapter can search the signed-in person's OneDrive using
-Graph's delegated driveItem search (work or school and personal accounts). The reader
-escapes the OData search term before encoding it as one path segment. The provider
-remains unregistered. SharePoint-wide search remains unfinished:
+Graph's delegated driveItem search (work or school and personal accounts). It can also
+search one known SharePoint library drive at a time via `/drives/{drive-id}/root/search`.
+The drive is supplied by the caller, validated, and used with each result's item ID; a
+conflicting parent drive ID is refused. It does not discover or fan out across libraries,
+and is not wired to the Files interface. Results and response size are bounded, and
+paging rebuilds the request using only the skip token. The reader escapes the OData
+search term before encoding it as one path segment. The provider remains unregistered.
+SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without
 `parentReference.driveId`, which is required to address an item with the existing
 Graph identity. A reliable way to obtain that identity is needed before enabling

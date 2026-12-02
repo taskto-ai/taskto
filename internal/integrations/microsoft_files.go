@@ -271,11 +271,21 @@ func (g graphReader) item(ctx context.Context, id string) (FileItem, error) {
 }
 
 func (g graphReader) search(ctx context.Context, query, page string) (FileList, error) {
+	return g.searchDrive(ctx, "", query, page)
+}
+
+func (g graphReader) searchDrive(ctx context.Context, drive, query, page string) (FileList, error) {
+	if drive != "" && !validGraphID(drive, graphPart) {
+		return FileList{}, errFileRefused
+	}
 	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > 2048 || !utf8.ValidString(page) {
 		return FileList{}, errFileRefused
 	}
 	term := strings.ReplaceAll(query, "'", "''")
 	path := "/v1.0/me/drive/root/search(q='" + url.PathEscape(term) + "')"
+	if drive != "" {
+		path = "/v1.0/drives/" + drive + "/root/search(q='" + url.PathEscape(term) + "')"
+	}
 	values := url.Values{"$top": {"100"}}
 	if page != "" {
 		values.Set("$skiptoken", page)
@@ -295,7 +305,10 @@ func (g graphReader) search(ctx context.Context, query, page string) (FileList, 
 	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
 	seen := make(map[string]bool, len(list.Value))
 	for _, f := range list.Value {
-		item, valid := graphFile(f, "")
+		if drive != "" && f.Parent.DriveID != "" && f.Parent.DriveID != drive {
+			return FileList{}, errFileRefused
+		}
+		item, valid := graphFile(f, drive)
 		if !valid {
 			return FileList{}, errFileRefused
 		}

@@ -128,3 +128,35 @@ func TestGraphSearchRejectsInvalidResults(t *testing.T) {
 		t.Fatal("accepted more than 100 results", err)
 	}
 }
+
+func TestGraphSearchSharePointDrive(t *testing.T) {
+	body := `{"value":[{"id":"item","name":"File"},{"id":"item","name":"File"}],"@odata.nextLink":"https://evil.example/?$skiptoken=next&extra=ignored"}`
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.EscapedPath() != "/v1.0/drives/d!1/root/search(q='a%27%27b%2Fc')" || r.Header.Get("Authorization") != "Bearer synthetic" || r.URL.Query().Get("$top") != "100" || r.URL.Query().Has("extra") {
+			t.Errorf("unexpected request %s", r.URL.String())
+		}
+		if calls == 2 && r.URL.Query().Get("$skiptoken") != "next" {
+			t.Error("missing paging token")
+		}
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+	g := graphReader{NewClient(stripe{}, nil, egress.MustParse("127.0.0.1"), WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))), "synthetic"}
+	list, err := g.searchDrive(context.Background(), "d!1", "a'b/c", "")
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != graphItemID("d!1", "item") || list.Next != "next" {
+		t.Fatalf("search: %+v %v", list, err)
+	}
+	if _, err = g.searchDrive(context.Background(), "d!1", "a'b/c", list.Next); err != nil {
+		t.Fatal(err)
+	}
+	body = `{"value":[{"id":"item","name":"File","parentReference":{"driveId":"other"}}]}`
+	if _, err = g.searchDrive(context.Background(), "d!1", "a'b/c", ""); !errors.Is(err, errFileRefused) {
+		t.Fatal("accepted conflicting drive", err)
+	}
+	before := calls
+	if _, err = g.searchDrive(context.Background(), "../bad", "x", ""); !errors.Is(err, errFileRefused) || calls != before {
+		t.Fatal("accepted invalid drive", err)
+	}
+}
