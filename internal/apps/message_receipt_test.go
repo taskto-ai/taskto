@@ -63,7 +63,9 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	action.Effects[0].When = &Rule{Field: "body", Op: "eq", Value: "hello"}
 	conditional := action.Effects[0]
 	conditional.When = &Rule{Field: "body", Op: "eq", Value: "later"}
-	action.Effects = append(action.Effects, conditional)
+	withoutTimestamp := action.Effects[0]
+	withoutTimestamp.SentAtField = ""
+	action.Effects = append(action.Effects, conditional, withoutTimestamp)
 	d.Actions["reply"] = action
 	definition, err := json.Marshal(d)
 	if err != nil {
@@ -313,6 +315,13 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	noTimestamp := makeEffect(31)
+	noTimestamp.position = 2
+	noTimestamp.payload = pin(2)
+	if _, err := b.e.s.executeMessage(ctx, noTimestamp, &syntheticMessageSender{}); err != nil {
+		t.Fatal(err)
+	}
+
 	changed := spec
 	changed.SentAtField = ""
 	if _, err := b.e.s.messageSnapshot(ctx, e, changed); !isCode(err, apierr.CodeIntegrationUnavailable) {
@@ -332,6 +341,13 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 	}
 	if err := b.e.s.completeMessage(ctx, effectRow{appID: b.app.ID, recordID: receipt.RecordID, id: 0, payload: e.payload}); !isCode(err, apierr.CodeIntegrationUnavailable) {
 		t.Fatalf("completion without a sent attempt: %v", err)
+	}
+	if err := b.e.s.completeMessage(ctx, noTimestamp); !isCode(err, apierr.CodeIntegrationUnavailable) {
+		t.Fatalf("completion without a timestamp after revocation: %v", err)
+	}
+	var noTimestampCompleted int
+	if err := b.e.db.QueryRow(`SELECT completed FROM integration_sends WHERE effect_id = ?`, noTimestamp.id).Scan(&noTimestampCompleted); err != nil || noTimestampCompleted != 0 {
+		t.Fatalf("completion marker without a timestamp = %d, %v", noTimestampCompleted, err)
 	}
 	var successfulID int64
 	if err := b.e.db.QueryRow(`SELECT effect_id FROM integration_sends WHERE app_id = ? AND state = 'sent' AND effect_id IS NOT NULL ORDER BY id LIMIT 1`, b.app.ID).Scan(&successfulID); err != nil {

@@ -32,11 +32,11 @@ func (s *Service) completeMessage(ctx context.Context, e effectRow) error {
 			_, err := tx.ExecContext(ctx, `UPDATE integration_sends SET completed = 1, completed_field = NULLIF(?, '') WHERE id = ?`, field, id)
 			return err
 		}
-		if pin.Grant.SentAtField == "" {
-			return finish("")
-		}
 		if _, err := s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, false); err != nil {
 			return err
+		}
+		if pin.Grant.SentAtField == "" {
+			return finish("")
 		}
 		var newer int
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM integration_sends WHERE app_id = ? AND record_id = ? AND state = 'sent' AND completed_field = ? AND (ended_at > ? OR (ended_at = ? AND id > ?)))`, e.appID, e.recordID, pin.Grant.SentAtField, ended, ended, id).Scan(&newer); err != nil {
