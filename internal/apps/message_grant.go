@@ -2,9 +2,11 @@ package apps
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
@@ -14,6 +16,59 @@ import (
 
 type messageGrant struct {
 	Slot, ToField, ChannelField, TextField, SentAtField string
+}
+
+// messagePin is captured from the approved live release in the enqueue transaction.
+type messagePin struct {
+	Grant         messageGrant `json:"grant"`
+	ContractHash  string       `json:"contract_hash"`
+	IntegrationID int64        `json:"integration_id"`
+	EffectHash    string       `json:"effect_hash"`
+}
+
+func messageEffectHash(effect Effect) (string, error) {
+	raw, err := json.Marshal(effect)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
+
+// queuedMessagePayload must run in the transaction that inserts the outbox row.
+func queuedMessagePayload(ctx context.Context, tx *sql.Tx, appID int64, actionName, actionKind string, position int) (payload, error) {
+	var p payload
+	var release sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT space_id, live_release FROM apps WHERE id = ? AND archived_at IS NULL`, appID).Scan(&p.SpaceID, &release); err != nil {
+		return p, err
+	}
+	if !release.Valid {
+		return p, ErrNotPublished
+	}
+	rel, err := loadRelease(ctx, tx, appID, release.Int64, true)
+	if err != nil {
+		return p, err
+	}
+	action, ok := rel.Definition.Actions[actionName]
+	if !ok || action.Kind != actionKind || position < 0 || position >= len(action.Effects) {
+		return p, ErrIntegrationUnapproved
+	}
+	effect := action.Effects[position]
+	if effect.Kind != EffectSendMessage {
+		return p, ErrIntegrationUnapproved
+	}
+	b, err := liveBinding(ctx, tx, appID, effect.Integration)
+	if err != nil {
+		return p, err
+	}
+	if b.Kind != KindMessages || b.IntegrationID <= 0 || b.ContractHash == "" {
+		return p, ErrIntegrationUnapproved
+	}
+	hash, err := messageEffectHash(effect)
+	if err != nil {
+		return p, err
+	}
+	p.Message = &messagePin{Grant: messageGrant{Slot: effect.Integration, ToField: effect.ToField, ChannelField: effect.ChannelField, TextField: effect.TextField, SentAtField: effect.SentAtField}, ContractHash: b.ContractHash, IntegrationID: b.IntegrationID, EffectHash: hash}
+	return p, nil
 }
 
 func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec messageGrant) (msgsend.Request, error) {
@@ -46,7 +101,8 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 		if err != nil {
 			return err
 		}
-		if b.Kind != KindMessages {
+		if e.payload.Message == nil || e.payload.Message.ContractHash == "" || e.payload.Message.IntegrationID <= 0 || e.payload.Message.EffectHash == "" ||
+			b.Kind != KindMessages || b.ContractHash != e.payload.Message.ContractHash || b.IntegrationID != e.payload.Message.IntegrationID || e.payload.Message.Grant != spec {
 			return refuse(apierr.CodeIntegrationUnavailable)
 		}
 		ap, err := launchable(ctx, tx, spaceID, e.appID)
@@ -67,6 +123,13 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 			return refuse(apierr.CodeIntegrationUnavailable)
 		}
 		effect := action.Effects[e.position]
+		hash, err := messageEffectHash(effect)
+		if err != nil {
+			return err
+		}
+		if hash != e.payload.Message.EffectHash {
+			return refuse(apierr.CodeIntegrationUnavailable)
+		}
 		if effect.Kind != EffectSendMessage || effect.Integration != spec.Slot || effect.ToField != spec.ToField ||
 			effect.ChannelField != spec.ChannelField || effect.TextField != spec.TextField || effect.SentAtField != spec.SentAtField {
 			return refuse(apierr.CodeIntegrationUnavailable)
