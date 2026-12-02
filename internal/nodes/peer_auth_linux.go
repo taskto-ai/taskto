@@ -3,15 +3,16 @@ package nodes
 import (
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// authenticateNodeMessage consumes one protocol byte bearing Linux credentials.
-// SO_PASSCRED must have been enabled before the peer could send any data. The
-// caller must close the socket on any error and must not use it concurrently.
 func authenticateNodeMessage(fd int, pid int32, uid, gid uint32, deadline time.Time) error {
+	if fd < 0 || fd > math.MaxInt32 {
+		return errors.New("invalid node socket descriptor")
+	}
 	if pid <= 0 || uid == 0 || gid == 0 || uid == ^uint32(0) || gid == ^uint32(0) {
 		return errors.New("invalid expected node identity")
 	}
@@ -49,8 +50,6 @@ func authenticateNodeMessage(fd int, pid int32, uid, gid uint32, deadline time.T
 			return fmt.Errorf("receive node credentials: %w", err)
 		}
 		messages, parseErr := unix.ParseSocketControlMessage(oob[:oobn])
-		// A hostile peer may send descriptors as ancillary data. Close every one
-		// the kernel installed, even when the message is rejected.
 		for _, message := range messages {
 			if message.Header.Level == unix.SOL_SOCKET && message.Header.Type == unix.SCM_RIGHTS {
 				fds, _ := unix.ParseUnixRights(&message)

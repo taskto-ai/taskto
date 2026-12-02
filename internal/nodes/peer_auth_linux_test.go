@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"testing"
@@ -19,7 +20,11 @@ func TestNodePeerAuthentication(t *testing.T) {
 	if os.Getuid() == 0 || os.Getgid() == 0 {
 		t.Skip("fixture requires an unprivileged identity")
 	}
-	for _, mismatch := range []string{"", "pid", "uid", "gid"} {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mismatch := range []string{"match", "pid", "uid", "gid"} {
 		t.Run(mismatch, func(t *testing.T) {
 			fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 			if err != nil {
@@ -31,14 +36,28 @@ func TestNodePeerAuthentication(t *testing.T) {
 			if err := unix.SetsockoptInt(fds[0], unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestNodePeerAuthentication$")
+			cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestNodePeerAuthentication$")
 			cmd.Env = append(os.Environ(), "TASKTO_PEER_FIXTURE=1")
 			cmd.ExtraFiles = []*os.File{peer}
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			defer cmd.Wait()
-			pid, uid, gid := int32(cmd.Process.Pid), uint32(os.Getuid()), uint32(os.Getgid())
+			defer func() {
+				if err := cmd.Wait(); err != nil {
+					t.Errorf("peer fixture: %v", err)
+				}
+			}()
+			nodePID := cmd.Process.Pid
+			if nodePID <= 0 || nodePID >= math.MaxInt32 {
+				t.Errorf("invalid fixture PID %d", nodePID)
+				return
+			}
+			nodeUID, nodeGID := os.Getuid(), os.Getgid()
+			if nodeUID <= 0 || nodeUID >= math.MaxInt32 || nodeGID <= 0 || nodeGID >= math.MaxInt32 {
+				t.Errorf("invalid fixture user or group ID")
+				return
+			}
+			pid, uid, gid := int32(nodePID), uint32(nodeUID), uint32(nodeGID)
 			switch mismatch {
 			case "pid":
 				pid++
@@ -48,7 +67,7 @@ func TestNodePeerAuthentication(t *testing.T) {
 				gid++
 			}
 			err = authenticateNodeMessage(fds[0], pid, uid, gid, time.Now().Add(time.Second))
-			if (err == nil) != (mismatch == "") {
+			if (mismatch == "match" && err != nil) || (mismatch != "match" && (err == nil || err.Error() != "node identity mismatch")) {
 				t.Fatalf("authentication: %v", err)
 			}
 		})
@@ -56,6 +75,9 @@ func TestNodePeerAuthentication(t *testing.T) {
 }
 
 func TestNodePeerAuthenticationFailsClosed(t *testing.T) {
+	if err := authenticateNodeMessage(-1, 1, 1, 1, time.Now().Add(time.Second)); err == nil {
+		t.Fatal("accepted an invalid socket descriptor")
+	}
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +96,7 @@ func TestNodePeerAuthenticationFailsClosed(t *testing.T) {
 	if _, err := unix.Write(fds[1], []byte{2}); err != nil {
 		t.Fatal(err)
 	}
-	if err := authenticateNodeMessage(fds[0], 1, 1, 1, time.Now().Add(time.Second)); err == nil {
-		t.Fatal("accepted invalid message")
+	if err := authenticateNodeMessage(fds[0], 1, 1, 1, time.Now().Add(time.Second)); err == nil || err.Error() != "invalid node authentication message" {
+		t.Fatalf("invalid message: %v", err)
 	}
 }
