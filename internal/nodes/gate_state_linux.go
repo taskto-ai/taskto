@@ -33,7 +33,7 @@ func openGateStateAt(path string, uid, gid uint32) (*os.File, error) {
 			_ = unix.Close(fd)
 			return nil, errGateState
 		}
-		next, e := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		next, e := unix.Openat(fd, part, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		_ = unix.Close(fd)
 		if e != nil {
 			return nil, errGateState

@@ -47,7 +47,7 @@ func TestGateStateFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(base) })
-	if err := os.Chmod(base, 0755); err != nil {
+	if err := os.Chmod(base, 0711); err != nil {
 		t.Fatal(err)
 	}
 	state := filepath.Join(base, "state")
@@ -68,9 +68,20 @@ func TestGateStateFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	binary, err := os.ReadFile(executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childPath := filepath.Join(base, "nodes.test")
+	if err := os.WriteFile(childPath, binary, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(childPath, 0755); err != nil {
+		t.Fatal(err)
+	}
 	run := func(extra string) {
 		t.Helper()
-		cmd := exec.Command(executable, "-test.run=^TestGateStateFixture$") // #nosec G702 -- rerun this test binary with a reduced identity
+		cmd := exec.Command(childPath, "-test.run=^TestGateStateFixture$")
 		cmd.Env = []string{"TASKTO_TEST_GATE_STATE=" + state, extra}
 		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 12345, Gid: 12346}}
 		if out, err := cmd.CombinedOutput(); err != nil {
