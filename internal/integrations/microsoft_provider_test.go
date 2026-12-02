@@ -3,6 +3,7 @@ package integrations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -58,13 +59,22 @@ func TestMicrosoftProviderDownloadSettings(t *testing.T) {
 }
 
 func TestMicrosoftLibrarySettingsAndBrowse(t *testing.T) {
+	many := make([]string, 21)
+	large := make([]string, 11)
+	for i := range many {
+		many[i] = fmt.Sprintf("drive-%d", i)
+	}
+	for i := range large {
+		large[i] = fmt.Sprintf("%0199d", i)
+	}
 	for _, tc := range []struct {
 		value string
 		valid bool
 	}{
 		{"", true}, {"drive!1,drive-2", true}, {".", false}, {"..", false},
 		{"drive/other", false}, {"drive,", false}, {"drive,drive", false},
-		{strings.Repeat("a", 201), false}, {strings.Repeat("a,", 20) + "b", false},
+		{strings.Repeat("a", 201), false}, {strings.Join(many, ","), false},
+		{strings.Join(many[:20], ","), true}, {strings.Join(large, ","), false},
 	} {
 		settings := map[string]string{SettingClientID: "12345678-1234-1234-1234-123456789abc", microsoftDownloadHostsSetting: "download.example.test", microsoftLibrariesSetting: tc.value}
 		if tc.value == "" {
@@ -78,6 +88,9 @@ func TestMicrosoftLibrarySettingsAndBrowse(t *testing.T) {
 			t.Error("unexpected Graph request")
 			return nil, errors.New("unexpected request")
 		})
+		if _, err := (microsoftOAuth{}).List(context.Background(), c, "synthetic", graphContainerID("drive", "unconfigured"), ""); !errors.Is(err, errFileNotFound) {
+			t.Errorf("unconfigured library root: %v", err)
+		}
 		list, err := (microsoftOAuth{}).List(context.Background(), c, "synthetic", "sites", "")
 		if !tc.valid {
 			if !errors.Is(err, errFileRefused) {

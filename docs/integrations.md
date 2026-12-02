@@ -1816,11 +1816,11 @@ reference, amount and currency guards before applying an event.
 The unregistered Graph reader can browse the signed-in person's OneDrive root and
 explicitly configured SharePoint libraries and read item metadata. The optional
 `sharepoint_libraries` setting is a comma-separated list of up to 20 distinct Graph
-drive IDs (at most 200 characters each). The Sites folder lists those IDs; an empty
-setting lists no libraries. It does not discover sites across the tenant. It is not yet a usable Files
-provider: shared-with-me navigation, provider registration, the interface and UI
-integration, and live tenant validation remain to be implemented. No Graph credentials are configured by this
-work. Graph's delegated `Files.Read.All` and `Sites.Read.All` permissions cover files
+drive IDs (at most 200 characters each and 2048 for the list). The Sites folder lists
+those IDs and opens only configured library roots. An empty setting lists no libraries.
+Graph continues to enforce the signed-in person's access on item requests.
+Shared-with-me navigation, provider registration, UI integration, and live tenant
+validation remain to be implemented. Graph's delegated `Files.Read.All` and `Sites.Read.All` permissions cover files
 the signed-in person can access; tenant administrator consent may be required.
 
 The reader uses the documented [drive children](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children?view=graph-rest-1.0),
@@ -1847,8 +1847,8 @@ search one known SharePoint library drive at a time via `/drives/{drive-id}/root
 The drive is supplied by the caller, validated, and used with each result's item ID; a
 conflicting parent drive ID is refused. It does not discover or fan out across libraries,
 and library-scoped search is not wired to the Files interface. Supporting it needs
-a coordinated scope and pagination contract for the shared interface and UI. Results and response size are bounded, and
-paging rebuilds the request using only the skip token. The reader escapes the OData
+a coordinated scope and pagination contract for the shared interface and UI. Results
+and response size are bounded, and paging rebuilds the request using only the skip token. The reader escapes the OData
 search term before encoding it as one path segment. The provider remains unregistered.
 SharePoint-wide search remains unfinished:
 Microsoft Search's documented driveItem examples include results without

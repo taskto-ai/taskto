@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -169,7 +170,7 @@ func (g graphReader) list(ctx context.Context, folder, page string) (FileList, e
 	if folder == "my-files" {
 		path = "/v1.0/me/drive/root/children"
 	} else if d, ok := graphContainerValue(folder, "drive"); ok {
-		if !validGraphID(d, graphPart) {
+		if !slices.Contains(g.client.libraries, d) {
 			return FileList{}, errFileNotFound
 		}
 		drive = d
@@ -372,7 +373,6 @@ func microsoftDownloadHosts(value string) ([]string, bool) {
 	return hosts, true
 }
 
-// microsoftLibraries parses a bounded list of explicit Graph drive IDs.
 func microsoftLibraries(value string) ([]string, bool) {
 	if value == "" {
 		return nil, true
