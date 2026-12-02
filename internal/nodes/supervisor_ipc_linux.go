@@ -12,6 +12,8 @@ type supervisorIPC struct {
 	nodeSocket       *os.File
 	readinessReader  *os.File
 	readinessWriter  *os.File
+	identityReader   *os.File
+	identityWriter   *os.File
 }
 
 func newSupervisorIPC() (*supervisorIPC, error) {
@@ -31,16 +33,25 @@ func newSupervisorIPCWith(socketpair func(int, int, int) ([2]int, error), pipe f
 		ipc.close()
 		return nil, fmt.Errorf("enable node credentials: %w", err)
 	}
+	if err = unix.SetsockoptInt(fds[1], unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
+		ipc.close()
+		return nil, fmt.Errorf("enable gate credentials: %w", err)
+	}
 	ipc.readinessReader, ipc.readinessWriter, err = pipe()
 	if err != nil {
 		ipc.close()
 		return nil, fmt.Errorf("create readiness pipe: %w", err)
 	}
+	ipc.identityReader, ipc.identityWriter, err = pipe()
+	if err != nil {
+		ipc.close()
+		return nil, fmt.Errorf("create gate identity pipe: %w", err)
+	}
 	return ipc, nil
 }
 
 func (ipc *supervisorIPC) close() {
-	for _, file := range []*os.File{ipc.supervisorSocket, ipc.nodeSocket, ipc.readinessReader, ipc.readinessWriter} {
+	for _, file := range []*os.File{ipc.supervisorSocket, ipc.nodeSocket, ipc.readinessReader, ipc.readinessWriter, ipc.identityReader, ipc.identityWriter} {
 		if file != nil {
 			file.Close()
 		}

@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -16,6 +17,9 @@ func GateEntry() error {
 	defer func() { _ = file.Close() }()
 	if err := authenticateNodeMessage(gateSocketFD, metadata.NodePID, metadata.NodeUID, metadata.NodeGID, time.Now().Add(nodeReadinessTimeout)); err != nil {
 		return err
+	}
+	if err := sendAuthByte(gateSocketFD, gateAuthByte); err != nil {
+		return fmt.Errorf("send gate identity: %w", err)
 	}
 	return errors.New("gate runtime is not yet available")
 }

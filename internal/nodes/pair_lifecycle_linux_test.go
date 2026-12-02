@@ -21,7 +21,7 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 			defer cancel()
 			var nodeCmd, gateCmd *exec.Cmd
 			var passed *os.File
-			start := func(ctx context.Context, _, _ uint32, gate func(*os.File, int) error) (nodeChild, error) {
+			start := func(ctx context.Context, _, _ uint32, gate func(*os.File, int) (gateIdentity, error)) (nodeChild, error) {
 				ipc, err := newSupervisorIPC()
 				if err != nil {
 					return nil, err
@@ -36,10 +36,14 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 					return nil, err
 				}
 				passed = ipc.supervisorSocket
-				if err := gate(passed, nodeCmd.Process.Pid); err != nil {
+				identity, err := gate(passed, nodeCmd.Process.Pid)
+				if err != nil {
 					_ = nodeCmd.Process.Kill()
 					_ = nodeCmd.Wait()
 					return nil, err
+				}
+				if want := (gateIdentity{PID: testPID(gateCmd.Process.Pid), UID: 3, GID: 4}); identity != want {
+					t.Fatalf("announced gate identity %+v, want %+v", identity, want)
 				}
 				ipc.supervisorSocket = nil
 				t.Cleanup(func() { _ = passed.Close() })
@@ -68,5 +72,35 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 				t.Fatalf("socket still open: %v", err)
 			}
 		})
+	}
+}
+
+func TestPairLifecycleKillsAGateWhoseIdentityWasNotDelivered(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var gateCmd *exec.Cmd
+	failure := errors.New("identity not delivered")
+	start := func(ctx context.Context, _, _ uint32, gate func(*os.File, int) (gateIdentity, error)) (nodeChild, error) {
+		ipc, err := newSupervisorIPC()
+		if err != nil {
+			return nil, err
+		}
+		defer ipc.close()
+		if _, err := gate(ipc.supervisorSocket, 1234); err != nil {
+			return nil, err
+		}
+		ipc.supervisorSocket = nil
+		return nil, failure
+	}
+	prepare := func(ctx context.Context, _, _, _, _ uint32, _ string, socket *os.File, _ int) (*exec.Cmd, error) {
+		gateCmd = exec.CommandContext(ctx, "/bin/sh", "-c", "exec sleep 30")
+		gateCmd.ExtraFiles = []*os.File{socket}
+		return gateCmd, nil
+	}
+	if err := runNodePairWith(ctx, 1, 2, 3, 4, "/home/person", start, prepare); !errors.Is(err, failure) {
+		t.Fatalf("got %v", err)
+	}
+	if ctx.Err() != nil || gateCmd == nil || gateCmd.ProcessState == nil {
+		t.Fatal("gate was left running")
 	}
 }

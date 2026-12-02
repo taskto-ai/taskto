@@ -20,8 +20,8 @@ func TestSupervisedAuthentication(t *testing.T) {
 	switch os.Getenv("TASKTO_AUTH_FIXTURE") {
 	case "node":
 		err := NodeEntry()
-		if err == nil || err.Error() != "node runtime is not yet available" {
-			t.Fatalf("node: %v", err)
+		if want := os.Getenv("TASKTO_AUTH_NODE_WANT"); err == nil || err.Error() != want {
+			t.Fatalf("node: %v, want %s", err, want)
 		}
 		return
 	case "gate-setup":
@@ -30,7 +30,7 @@ func TestSupervisedAuthentication(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := supervisorMetadata{GateUID: 12345, GateGID: 12346, NodeUID: 12347, NodeGID: 12348, NodeHome: "/home/person"}
-		if os.Getenv("TASKTO_AUTH_MISMATCH") == "1" {
+		if os.Getenv("TASKTO_AUTH_MISMATCH") == "node" {
 			m.NodeUID++
 		}
 		if err := installGateMetadata(gateMetadata{m, pid}); err != nil {
@@ -63,7 +63,7 @@ func TestSupervisedAuthentication(t *testing.T) {
 	case "gate":
 		err := GateEntry()
 		want := "gate runtime is not yet available"
-		if os.Getenv("TASKTO_AUTH_MISMATCH") == "1" {
+		if os.Getenv("TASKTO_AUTH_MISMATCH") == "node" {
 			want = "node identity mismatch"
 		}
 		if err == nil || err.Error() != want {
@@ -81,8 +81,19 @@ func TestSupervisedAuthentication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mismatch := range []string{"0", "1"} {
-		t.Run(mismatch, func(t *testing.T) {
+	const notYet = "node runtime is not yet available"
+	const gateNotYet = "gate runtime is not yet available"
+	for _, tc := range []struct {
+		mismatch, nodeWant, gateWant string
+		edit                         func(*gateIdentity)
+	}{
+		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
+		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch"},
+		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateNotYet, edit: func(id *gateIdentity) { id.PID++ }},
+		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateNotYet, edit: func(id *gateIdentity) { id.UID++ }},
+		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateNotYet, edit: func(id *gateIdentity) { id.GID++ }},
+	} {
+		t.Run(tc.mismatch, func(t *testing.T) {
 			ipc, err := newSupervisorIPC()
 			if err != nil {
 				t.Fatal(err)
@@ -91,13 +102,13 @@ func TestSupervisedAuthentication(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 			node := exec.CommandContext(ctx, binary, "-test.run=^TestSupervisedAuthentication$")
-			node.Env = []string{"TASKTO_AUTH_FIXTURE=node"}
+			node.Env = []string{"TASKTO_AUTH_FIXTURE=node", "TASKTO_AUTH_NODE_WANT=" + tc.nodeWant}
 			actual := os.Getenv("TASKTO_SUPERVISED_ACTUAL_TEST")
 			if actual == "1" {
 				node = exec.CommandContext(ctx, supervisedFixtureBinary, "node", "run")
 				node.Env = []string{"PATH=/usr/bin:/bin"}
 			}
-			node.ExtraFiles = []*os.File{ipc.nodeSocket, ipc.readinessWriter}
+			node.ExtraFiles = []*os.File{ipc.nodeSocket, ipc.readinessWriter, ipc.identityReader}
 			node.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 12347, Gid: 12348, Groups: []uint32{}}}
 			var nodeOutput bytes.Buffer
 			node.Stdout, node.Stderr = &nodeOutput, &nodeOutput
@@ -112,34 +123,50 @@ func TestSupervisedAuthentication(t *testing.T) {
 			}()
 			_ = ipc.nodeSocket.Close()
 			_ = ipc.readinessWriter.Close()
+			_ = ipc.identityReader.Close()
+			ipc.identityReader = nil
 			if err := awaitNodeReady(ipc.readinessReader, time.Now().Add(5*time.Second)); err != nil {
 				t.Fatal(err)
 			}
+			authMismatch := "none"
+			if tc.mismatch == "node" {
+				authMismatch = "node"
+			}
 			gate := exec.CommandContext(ctx, binary, "-test.run=^TestSupervisedAuthentication$")
-			gate.Env = []string{"TASKTO_AUTH_FIXTURE=gate-setup", fmt.Sprintf("TASKTO_AUTH_PID=%d", node.Process.Pid), "TASKTO_AUTH_MISMATCH=" + mismatch, "TASKTO_SUPERVISED_ACTUAL_TEST=" + actual}
+			gate.Env = []string{"TASKTO_AUTH_FIXTURE=gate-setup", fmt.Sprintf("TASKTO_AUTH_PID=%d", node.Process.Pid), "TASKTO_AUTH_MISMATCH=" + authMismatch, "TASKTO_SUPERVISED_ACTUAL_TEST=" + actual}
 			gate.ExtraFiles = []*os.File{ipc.supervisorSocket, ipc.supervisorSocket}
-			out, err := gate.CombinedOutput()
+			var gateOutput bytes.Buffer
+			gate.Stdout, gate.Stderr = &gateOutput, &gateOutput
+			if err := gate.Start(); err != nil {
+				t.Fatal(err)
+			}
+			identity := gateIdentity{PID: testPID(gate.Process.Pid), UID: 12345, GID: 12346}
+			if tc.edit != nil {
+				tc.edit(&identity)
+			}
+			if err := deliverGateIdentity(ipc.identityWriter, identity); err != nil {
+				t.Fatal(err)
+			}
+			ipc.identityWriter = nil
+			gateErr := gate.Wait()
+			out := gateOutput.String()
 			if actual == "1" {
-				want := "gate runtime is not yet available"
-				if mismatch == "1" {
-					want = "node identity mismatch"
+				if gateErr == nil || !strings.Contains(out, tc.gateWant) {
+					t.Fatalf("actual gate: %s %v, want %s", out, gateErr, tc.gateWant)
 				}
-				if err == nil || !strings.Contains(string(out), want) {
-					t.Fatalf("actual gate: %s %v, want %s", out, err, want)
-				}
-			} else if err != nil || !strings.Contains(string(out), "PASS") {
-				t.Fatalf("gate: %s %v", out, err)
+			} else if gateErr != nil || !strings.Contains(out, "PASS") {
+				t.Fatalf("gate: %s %v", out, gateErr)
 			}
 			if err := ipc.supervisorSocket.Close(); err != nil {
 				t.Fatal(err)
 			}
-			err = node.Wait()
+			nodeErr := node.Wait()
 			if actual == "1" {
-				if err == nil || !strings.Contains(nodeOutput.String(), "node runtime is not yet available") {
-					t.Fatalf("actual node: %s %v", nodeOutput.String(), err)
+				if nodeErr == nil || !strings.Contains(nodeOutput.String(), tc.nodeWant) {
+					t.Fatalf("actual node: %s %v, want %s", nodeOutput.String(), nodeErr, tc.nodeWant)
 				}
-			} else if err != nil {
-				t.Fatalf("node: %s %v", nodeOutput.String(), err)
+			} else if nodeErr != nil {
+				t.Fatalf("node: %s %v", nodeOutput.String(), nodeErr)
 			}
 		})
 	}
