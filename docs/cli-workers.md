@@ -89,6 +89,29 @@ turn's process exits when the turn ends, which is that policy with no idle time:
 A resident Claude Code process for busy conversations can come later, behind the same
 interface.
 
+### OpenCode ACP groundwork
+
+OpenCode ships a native `opencode acp` command. The Go transport implements its
+version 1 JSON-RPC stream over stdin and stdout, opens or resumes one session per
+turn, and accepts only session updates for that turn. OpenCode assigns the session
+ID. The transport passes HTTP MCP configuration over stdin, including the
+per-turn authorization header.
+
+Each permission request is bound to the active prompt's session. Approval selects
+the offered one-time option. Denial selects a one-time rejection or cancels the
+request. Before exposing OpenCode as a worker, verify that worker-managed
+configuration makes tool operations request permission, including when project
+configuration tries to override it. The worker must also own child cancellation,
+account storage and login, and the turn's event mapping. A reported session ID
+identifies the conversation and says nothing about whether the prompt finished.
+The worker must close the streams and reap the process on every outcome before
+letting another turn use that session. An exchange error after prompt submission
+can leave the outcome unknown. Resuming on a later turn must never replay that
+prompt automatically. The transport currently has no runtime caller.
+
+See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
+format and supported session methods.
+
 ### Go owns the processes; the sidecar records
 
 The CLI processes are managed by Go (`internal/cliworker`). The sidecar records the turn in
