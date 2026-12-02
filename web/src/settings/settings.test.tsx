@@ -601,6 +601,48 @@ const account = (over: Partial<ProviderAccount>): ProviderAccount => ({
   ...over,
 })
 
+test('creates a personal provider account from the OpenCode Go preset', async () => {
+  const gateway = 'https://opencode.ai/inference/go/openai/v1'
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/providers': { body: { providers: [] } },
+    'GET /api/me/providers': { body: { providers: [] } },
+    'POST /api/me/providers': {
+      status: 201,
+      body: account({
+        id: 9,
+        scope: 'user',
+        provider: 'u1-opencode-go',
+        name: 'opencode-go',
+        display_name: 'OpenCode Go',
+        base_url: gateway,
+        models: [{ id: 'custom-model' }],
+      }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="providers" />)
+
+  const own = await screen.findByRole('region', { name: 'Your own accounts' })
+  fireEvent.click(within(own).getByRole('button', { name: 'Add an account' }))
+  const form = within(screen.getByRole('dialog', { name: 'New account' }))
+  fireEvent.click(form.getByRole('button', { name: 'Use OpenCode Go' }))
+  expect((form.getByLabelText('Base URL') as HTMLInputElement).value).toBe(gateway)
+  expect((form.getByLabelText('Models') as HTMLTextAreaElement).value).toBe('glm-5.3-flash')
+  fireEvent.change(form.getByLabelText('Models'), { target: { value: 'custom-model' } })
+  fireEvent.change(form.getByLabelText('API key'), { target: { value: 'fixture-go-key' } })
+  fireEvent.click(form.getByRole('button', { name: 'Add' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'POST', '/api/me/providers')).toEqual([
+    {
+      name: 'opencode-go',
+      display_name: 'OpenCode Go',
+      base_url: gateway,
+      models: [{ id: 'custom-model' }],
+      api_key: 'fixture-go-key',
+    },
+  ])
+})
+
 test('members read the workspace accounts; everyone adds, edits, tests and removes their own', async () => {
   let mine: ProviderAccount[] = []
   const calls = fakeFetch({
