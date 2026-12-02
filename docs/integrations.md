@@ -1842,3 +1842,18 @@ personal Microsoft accounts.
 References: [driveItem search](https://learn.microsoft.com/en-us/graph/api/driveitem-search?view=graph-rest-1.0),
 [Microsoft Search for files](https://learn.microsoft.com/en-us/graph/search-concept-files), and
 [search query permissions](https://learn.microsoft.com/en-us/graph/api/search-query?view=graph-rest-1.0).
+
+### Inactive Microsoft Graph content reader
+
+The internal Graph reader is not registered as a files provider. Its content method
+requires a nonempty list of exact HTTPS download hostnames supplied by trusted
+integration or operator configuration, for example `download.example.com`. The
+example is illustrative, not a Microsoft host. Wildcards, URL paths, ports and
+suffix matching are not supported. The list must be chosen for the deployment;
+Microsoft documents a preauthenticated redirect but does not publish a closed
+inventory of its download hosts. No registry setting or UI supplies this list yet.
+The same integration egress policy applies to both requests, and should allow only
+public addresses in production. Graph's authorization is sent only to Graph; the
+approved download request has no authorization header and cannot redirect again.
+Responses are bounded by the caller's limit. See Microsoft's [download content
+API](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0).
