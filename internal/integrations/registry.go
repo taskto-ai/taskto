@@ -59,8 +59,8 @@ type Provider interface {
 
 type OAuthProvider interface {
 	Provider
-	AuthURL() string
-	TokenURL() string
+	AuthURL(map[string]string) string
+	TokenURL(map[string]string) string
 }
 
 const MaxClientIDLen = 128
@@ -88,7 +88,7 @@ func declaresSecret(p Provider, name string) bool {
 
 func oauthEndpointsOwned(p OAuthProvider, settings map[string]string) bool {
 	hosts := p.Hosts(settings)
-	for _, raw := range []string{p.AuthURL(), p.TokenURL()} {
+	for _, raw := range []string{p.AuthURL(settings), p.TokenURL(settings)} {
 		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || !slices.Contains(hosts, u.Hostname()) {
 			return false
@@ -101,7 +101,7 @@ func clientChanged(p OAuthProvider, old, now map[string]string, secrets map[stri
 	if _, set := secrets[SecretClientSecret]; set {
 		return true
 	}
-	return old[SettingClientID] != now[SettingClientID] || old[settingHostedDomain] != now[settingHostedDomain] || !slices.Equal(p.Hosts(old), p.Hosts(now))
+	return old[SettingClientID] != now[SettingClientID] || old[settingHostedDomain] != now[settingHostedDomain] || p.AuthURL(old) != p.AuthURL(now) || p.TokenURL(old) != p.TokenURL(now) || !slices.Equal(p.Hosts(old), p.Hosts(now))
 }
 
 func Providers() []Provider { return slices.Clone(registry) }
