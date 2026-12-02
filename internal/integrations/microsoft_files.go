@@ -268,3 +268,40 @@ func (g graphReader) item(ctx context.Context, id string) (FileItem, error) {
 	}
 	return out, nil
 }
+
+func (g graphReader) search(ctx context.Context, query, page string) (FileList, error) {
+	if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 || len(page) > 2048 || !utf8.ValidString(page) {
+		return FileList{}, errFileRefused
+	}
+	term := strings.ReplaceAll(query, "'", "''")
+	path := "/v1.0/me/drive/root/search(q='" + url.PathEscape(term) + "')"
+	values := url.Values{"$top": {"100"}}
+	if page != "" {
+		values.Set("$skiptoken", page)
+	}
+	b, err := g.get(ctx, path, values, 1<<20)
+	if err != nil {
+		return FileList{}, err
+	}
+	var list graphList
+	if json.Unmarshal(b, &list) != nil || len(list.Value) > 100 {
+		return FileList{}, errFileRefused
+	}
+	next, ok := graphPage(list.Next)
+	if !ok {
+		return FileList{}, errFileRefused
+	}
+	out := FileList{Items: make([]FileItem, 0, len(list.Value)), Next: next}
+	seen := make(map[string]bool, len(list.Value))
+	for _, f := range list.Value {
+		item, valid := graphFile(f, "")
+		if !valid {
+			return FileList{}, errFileRefused
+		}
+		if !seen[item.ID] {
+			seen[item.ID] = true
+			out.Items = append(out.Items, item)
+		}
+	}
+	return out, nil
+}
