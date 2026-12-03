@@ -2,6 +2,8 @@ package integrations
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +32,8 @@ type httpBroker struct {
 	startHook func()
 	leakPoll  bool
 	leakAs    func(poll string) string
+	issued    []string
+	consents  []string
 	result    func(poll string) (oauthbrokerclient.Tokens, error)
 }
 
@@ -45,7 +49,8 @@ func (b *httpBroker) Start(context.Context) (oauthbrokerclient.Start, error) {
 		return oauthbrokerclient.Start{}, b.startErr
 	}
 	b.starts++
-	poll := fmt.Sprintf("poll-credential-%d", b.starts)
+	poll := managedPoll(b.starts)
+	b.issued = append(b.issued, poll)
 	consent := "https://accounts.google.com/o/oauth2/v2/auth?n=" + fmt.Sprint(b.starts)
 	if b.leakPoll {
 		consent += "&leak=" + poll
@@ -53,7 +58,30 @@ func (b *httpBroker) Start(context.Context) (oauthbrokerclient.Start, error) {
 	if b.leakAs != nil {
 		consent += "&leak=" + b.leakAs(poll)
 	}
+	b.consents = append(b.consents, consent)
 	return oauthbrokerclient.Start{AuthorizationURL: consent, Poll: poll}, nil
+}
+
+func managedPoll(n int) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("managed-poll-value-%d", n)))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func (b *httpBroker) leaked(text string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, poll := range b.issued {
+		if strings.Contains(text, poll) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *httpBroker) lastConsent() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.consents[len(b.consents)-1]
 }
 
 func (b *httpBroker) Result(_ context.Context, poll string) (oauthbrokerclient.Tokens, error) {
@@ -149,7 +177,7 @@ func TestAMemberConnectsThroughTheBrokerAndKeepsTheTokensPrivate(t *testing.T) {
 		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: time.Now().Add(time.Hour)}, nil
 	}
 	started := m.start(t, m.member)
-	if started.Handoff == "" || strings.Contains(started.Handoff, "poll-credential") || !strings.HasPrefix(started.URL, "https://accounts.google.com/o/oauth2/v2/auth") {
+	if started.Handoff == "" || m.b.leaked(started.Handoff) || !strings.HasPrefix(started.URL, "https://accounts.google.com/o/oauth2/v2/auth") {
 		t.Fatalf("start = %+v", started)
 	}
 	rec := m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil)
@@ -183,20 +211,26 @@ func TestAMemberConnectsThroughTheBrokerAndKeepsTheTokensPrivate(t *testing.T) {
 	}
 	expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusBadRequest, "integration_oauth_state")
 	for name, text := range map[string]string{"a response": m.e.bodies.String(), "the log": m.e.logs.String()} {
-		for _, secret := range []string{"poll-credential", managedAccess, managedRefresh} {
+		for _, secret := range []string{managedAccess, managedRefresh} {
 			if strings.Contains(text, secret) {
 				t.Errorf("%s carries %q", name, secret)
 			}
+		}
+		if m.b.leaked(text) {
+			t.Errorf("%s carries the poll value", name)
 		}
 	}
 	var details string
 	if err := m.e.db.QueryRow(`SELECT details FROM audit_events WHERE action = ?`, audit.IntegrationConnectionCreated).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"poll-credential", managedAccess, managedRefresh, started.Handoff} {
+	for _, secret := range []string{managedAccess, managedRefresh, started.Handoff} {
 		if strings.Contains(details, secret) {
 			t.Errorf("the audit event carries %q", secret)
 		}
+	}
+	if m.b.leaked(details) {
+		t.Error("the audit event carries the poll value")
 	}
 }
 
@@ -442,7 +476,7 @@ func TestAConsentAddressThatCarriesThePollValueIsRefused(t *testing.T) {
 	m.b.leakPoll = true
 	rec := m.member.do(http.MethodPost, m.route, nil)
 	expectCode(t, rec, http.StatusBadGateway, "integration_provider_unreachable")
-	if strings.Contains(rec.Body.String(), "poll-credential") {
+	if m.b.leaked(rec.Body.String()) {
 		t.Fatal("the refusal carries the poll value")
 	}
 }
@@ -455,30 +489,32 @@ func TestAConsentAddressThatCarriesThePollValueEncodedIsRefused(t *testing.T) {
 		}
 		return out.String()
 	}
+	layered := func(layers int) func(string) string {
+		return func(p string) string {
+			p = escape(p[:1]) + p[1:]
+			for range layers - 1 {
+				p = strings.ReplaceAll(p, "%", "%25")
+			}
+			return p
+		}
+	}
 	for name, leak := range map[string]func(string) string{
 		"percent-encoded":        escape,
 		"encoded twice":          func(p string) string { return escape(escape(p)) },
 		"mixed":                  func(p string) string { return p[:5] + escape(p[5:]) },
 		"with a broken sequence": func(p string) string { return "%zz" + escape(p) },
-		"encoded six times": func(p string) string {
-			for range 6 {
-				p = escape(p)
-			}
-			return p
-		},
-		"encoded nine times": func(p string) string {
-			for range 9 {
-				p = escape(p)
-			}
-			return p
-		},
+		"encoded six times":      layered(6),
+		"encoded nine times":     layered(9),
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newManagedHTTP(t, nil)
 			m.b.leakAs = leak
 			rec := m.member.do(http.MethodPost, m.route, nil)
 			expectCode(t, rec, http.StatusBadGateway, "integration_provider_unreachable")
-			if strings.Contains(rec.Body.String(), "poll-credential") {
+			if poll := m.b.issued[0]; len(poll) != base64.RawURLEncoding.EncodedLen(32) || len(m.b.lastConsent()) > 4096 {
+				t.Fatalf("fixture outside the client's limits: poll %d bytes, address %d bytes", len(poll), len(m.b.lastConsent()))
+			}
+			if m.b.leaked(rec.Body.String()) {
 				t.Fatal("the refusal carries the poll value")
 			}
 		})
