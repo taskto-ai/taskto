@@ -224,6 +224,19 @@ test('a refused confirm ends the attempt, says why, and a new attempt starts wit
   )
 })
 
+test('a start the broker cannot make says the provider did not answer, without naming payments', async () => {
+  fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { status: 502, body: { error: 'down', code: 'integration_provider_unreachable' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  expect(await within(row).findByText('The provider didn’t answer. Try again in a few minutes.')).toBeTruthy()
+  expect(within(row).queryByText(/payment/i)).toBeNull()
+})
+
 test('a start that answers after the person signed in as someone else opens nothing', async () => {
   beginSession(1)
   let release!: (value: { body: unknown }) => void

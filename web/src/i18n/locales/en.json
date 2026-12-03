@@ -1597,7 +1597,7 @@
     "integration_folder_missing": "The mailbox folder was not found.",
     "integration_credentials_refused": "The payment provider didn’t accept this integration’s key. An admin needs to enter a valid one, then you can retry.",
     "integration_provider_refused": "The payment provider refused to make the payment link. Check the amount and currency, then retry.",
-    "integration_provider_unreachable": "The payment provider didn’t answer. Try again in a few minutes.",
+    "integration_provider_unreachable": "The provider didn’t answer. Try again in a few minutes.",
     "integration_account_changed": "This payment link was started under another account of the payment provider, since the integration’s key was replaced. An admin needs to check that account first: if the earlier link was paid, nothing should be recreated; if not, it must be made unable to take payment before the action is run again.",
     "integration_changed": "This payment link was made under another payments integration than the one this app uses now. An admin needs to check whether that link was paid, and make it unable to take payment if not, before the action is run again.",
     "integration_link_already_paid": "An earlier try of this payment link was paid, or can no longer take payment (it was paid, expired by a person or reached its limit), so no new link was made. An admin needs to reconcile that payment in the payment provider’s account before the action is run again.",
