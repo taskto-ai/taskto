@@ -252,7 +252,7 @@ func TestAnotherPersonsOrAbsentOrPendingOrRemovedNodeIsNotFoundBeforeAnyCredenti
 		}
 	}
 	for range 12 {
-		if w := f.put(1, pending.NodeID, f.withPassword(1)); w.Code != 404 {
+		if w := f.put(1, pending.NodeID, `{"workspaces":[1],"password":"wrong"}`); w.Code != 404 {
 			t.Fatalf("a pending node: %d", w.Code)
 		}
 	}
