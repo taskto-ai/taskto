@@ -1928,7 +1928,9 @@ sender has. A mailbox with the three settings and its app password reports the `
 channel (`Service.ReplyChannels`, which uses the same completeness test as the send), so a
 release with a `send_message` effect can be published and rolled back to; a mailbox whose
 saved password the server cannot open reports none. The approval screen says what an email
-reply sends and to whom before an admin approves it.
+reply sends and to whom before an admin approves it. The integrations list tells an admin which
+mailboxes can reply (`email_replies`, [API](api.md#integrations)): on for a switched-on mailbox with complete outgoing
+settings and a saved app password, and "Receives only" for one without them.
 
 - **Recipient.** The mail goes only to the address the message arrived from, read from the
   record's receipt (`app_message_receipts.reply_to`, for this app, integration and record, channel
@@ -1970,8 +1972,10 @@ reply sends and to whom before an admin approves it.
   little.
 - **Sent folder.** After a successful send the server tries to add the same message to the
   mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
-  `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise;
-  nothing is done when it has none), byte for byte what was
+  `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise.
+  The server's capabilities are asked for after the sign-in, because some servers announce
+  `SPECIAL-USE` only then, and a server that refuses that command is taken at what it announced
+  before; nothing is done when the mailbox has no folder marked `\Sent`), byte for byte what was
   mailed. The IMAP attempt gets at most half of the time the caller has left. This copy is best effort: when it fails the reply was still sent, the
   outcome stays a success and nothing is sent again.
 - **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and

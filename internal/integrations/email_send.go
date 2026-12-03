@@ -120,19 +120,28 @@ func validReplyText(text string) bool {
 	return utf8.ValidString(text) && strings.TrimSpace(text) != "" && utf8.RuneCountInString(text) <= maxEmailReplyLen
 }
 
+func outgoingComplete(settings map[string]string, passwordSet bool) bool {
+	if settings[settingSMTPHost] == "" || settings[settingFromAddress] == "" || settings["username"] == "" || !passwordSet {
+		return false
+	}
+	_, ok := smtpSecurity[settings[settingSMTPPort]]
+	return ok
+}
+
+var smtpSecurity = map[string]mail.Security{"465": mail.TLS, "587": mail.STARTTLS}
+
 func (s *Service) smtpConfig(creds Credentials) (mail.SMTPConfig, bool) {
-	host, port, from := creds.Settings[settingSMTPHost], creds.Settings[settingSMTPPort], creds.Settings[settingFromAddress]
 	password := creds.Extra["password"]
-	if host == "" || from == "" || password == "" || creds.Settings["username"] == "" {
+	if !outgoingComplete(creds.Settings, password != "") {
 		return mail.SMTPConfig{}, false
 	}
-	security := map[string]mail.Security{"465": mail.TLS, "587": mail.STARTTLS}[port]
+	port := creds.Settings[settingSMTPPort]
 	number, err := strconv.Atoi(port)
-	if security == "" || err != nil {
+	if err != nil {
 		return mail.SMTPConfig{}, false
 	}
-	cfg := mail.SMTPConfig{Host: host, Port: number, Security: security, From: from, Username: creds.Settings["username"],
-		Password: password.Reveal(), Egress: s.egress, Hello: s.helloName()}
+	cfg := mail.SMTPConfig{Host: creds.Settings[settingSMTPHost], Port: number, Security: smtpSecurity[port], From: creds.Settings[settingFromAddress],
+		Username: creds.Settings["username"], Password: password.Reveal(), Egress: s.egress, Hello: s.helloName()}
 	if s.adjustSMTP != nil {
 		s.adjustSMTP(&cfg)
 	}

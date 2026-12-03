@@ -104,6 +104,7 @@ export const shop: Integration = {
   spaces: [12],
   approval_spaces: [],
   other_spaces: 0,
+  email_replies: false,
   created_at: '2026-11-24T10:00:00.000Z',
   updated_at: '2026-11-24T10:00:00.000Z',
   last_event_at: null,
