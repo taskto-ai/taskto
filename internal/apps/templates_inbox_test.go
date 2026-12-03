@@ -17,7 +17,7 @@ import (
 	"taskto.ai/taskto/internal/msgsend"
 )
 
-const inboxContractHash = "519efb4bba0be55fb5a1c08a33efa1056de5e02c3322106e201fc8b22407ab83"
+const inboxContractHash = "4d3ab56f48fedb7bc28a189a0f5a8c5ebc5afba6478383fa35842d8232e4df3b"
 
 func inboxTemplate(t *testing.T) Template {
 	t.Helper()

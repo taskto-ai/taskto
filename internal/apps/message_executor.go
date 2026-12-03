@@ -119,13 +119,28 @@ func (e *messageCompletionError) Unwrap() error { return e.error }
 
 func (s *Service) sendMessage(ctx context.Context, e effectRow) (map[string]any, error) {
 	if e.agent {
-		return nil, refuse(apierr.CodeAppActionNeedsPerson)
-	}
-	if _, err := s.executeMessage(ctx, e, s.platform.Messages); err != nil {
+		accepted, err := s.providerAccepted(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		if !accepted {
+			return nil, refuse(apierr.CodeAppActionNeedsPerson)
+		}
+	} else if _, err := s.executeMessage(ctx, e, s.platform.Messages); err != nil {
 		return nil, err
 	}
 	if err := s.completeMessage(ctx, e); err != nil {
 		return nil, &messageCompletionError{err}
 	}
 	return map[string]any{"space_id": e.payload.SpaceID}, nil
+}
+
+func (s *Service) providerAccepted(ctx context.Context, e effectRow) (bool, error) {
+	if e.payload.Message == nil {
+		return false, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM integration_sends WHERE effect_id = ? AND integration_id = ? AND app_id = ? AND record_id = ? AND state = 'sent'`,
+		e.id, e.payload.Message.IntegrationID, e.appID, e.recordID).Scan(&n)
+	return n > 0, err
 }

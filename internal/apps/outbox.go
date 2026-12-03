@@ -261,7 +261,7 @@ type effectRow struct {
 }
 
 func (e effectRow) sendSettled() bool {
-	return e.kind == EffectSendMessage && (e.sendState == "failed" || e.sendState == "unknown")
+	return e.kind == EffectSendMessage && (e.sendState == "failed" || e.sendState == "unknown" || (e.agent && e.sendState != "sent"))
 }
 
 const effectFrom = `

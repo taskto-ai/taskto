@@ -569,6 +569,7 @@ func sendingDefinition() map[string]any {
 			map[string]any{"name": "channel", "type": "choice", "options": []any{"whatsapp"}, "required": true},
 			map[string]any{"name": "sender", "type": "string", "max_length": 320, "required": true},
 			map[string]any{"name": "reply", "type": "string", "max_length": 200},
+			map[string]any{"name": "note", "type": "string", "max_length": 200},
 		}},
 		"actions": map[string]any{
 			"edit_reply": map[string]any{"kind": "update"},
@@ -590,19 +591,23 @@ func TestRunAppActionRefusesAnActionThatSendsAMessageAndSaysWhy(t *testing.T) {
 	w.publish(app)
 	w.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'data_manager')`, app, w.alice)
 	row := w.insert(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"channel":"whatsapp","sender":"15551230000","reply":"Hi"}', ?) RETURNING id`, app, w.alice)
-	run := func(action string) map[string]any {
-		return map[string]any{"space_id": w.shared, "app_id": app, "expected_release": 1, "action": action, "id": row, "context": map[string]any{"reply": "Hello"}}
+	run := func(action string, context map[string]any) map[string]any {
+		return map[string]any{"space_id": w.shared, "app_id": app, "expected_release": 1, "action": action, "id": row, "context": context}
 	}
 
 	before := w.insert(`SELECT count(*) FROM app_effects`)
-	out := w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", run("send_reply"))
+	out := w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", run("send_reply", map[string]any{"reply": "Hello"}))
 	if out["code"] != "app_action_needs_person" || !strings.Contains(out["error"].(string), "only a person presses it") {
 		t.Fatalf("send_reply = %v", out)
 	}
 	if after := w.insert(`SELECT count(*) FROM app_effects`); after != before {
 		t.Fatalf("a refused send queued %d entries", after-before)
 	}
-	if ok := w.ok(w.aliceConv, "run_app_action", run("edit_reply")); ok["changed"] != true {
+	if ok := w.ok(w.aliceConv, "run_app_action", run("edit_reply", map[string]any{"note": "Called back"})); ok["changed"] != true {
 		t.Fatalf("edit_reply = %v", ok)
+	}
+	out = w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", run("edit_reply", map[string]any{"reply": "Hello"}))
+	if out["code"] != "app_action_needs_person" {
+		t.Fatalf("an agent's edit of the text a send reads = %v", out)
 	}
 }

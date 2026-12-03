@@ -151,7 +151,7 @@
           "option_labels": { "new": "New", "open": "Open", "reply_queued": "Reply queued", "closed": "Closed" }
         },
         { "name": "suggested_reply", "type": "string", "max_length": 4096 },
-        { "name": "reply", "type": "string", "max_length": 4096 },
+        { "name": "reply", "type": "string", "max_length": 4096, "required_when": { "field": "status", "op": "eq", "value": "reply_queued" } },
         { "name": "replied_at", "type": "date" }
       ]
     },
