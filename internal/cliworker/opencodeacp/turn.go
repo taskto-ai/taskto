@@ -292,14 +292,6 @@ func (w *watch) observe(line []byte) error {
 	return w.observeLocked(line)
 }
 
-func parseMessage(line []byte) (message, bool) {
-	var msg message
-	if json.Unmarshal(line, &msg) != nil {
-		return message{}, false
-	}
-	return msg, true
-}
-
 func decodeUpdate(msg message) (session string, call ToolCall, ok bool) {
 	if msg.Method != "session/update" || len(msg.ID) != 0 {
 		return "", ToolCall{}, false
@@ -332,8 +324,8 @@ func decodeRequest(raw json.RawMessage) (permissionRequest, bool) {
 }
 
 func (w *watch) observeLocked(line []byte) error {
-	msg, ok := parseMessage(line)
-	if !ok {
+	var msg message
+	if json.Unmarshal(line, &msg) != nil {
 		return nil
 	}
 	if msg.Method == "session/request_permission" && len(msg.ID) != 0 {
@@ -347,18 +339,12 @@ func (w *watch) observeLocked(line []byte) error {
 	if !isUpdate || tool.ID == "" {
 		return nil
 	}
-	h := held{session: session, id: tool.ID, kind: shortKind(tool.Kind)}
-	if tool.Status == "completed" || tool.Status == "failed" {
-		h.status = tool.Status
-	}
+	h := held{session: session, id: tool.ID, kind: shortKind(tool.Kind), status: tool.Status}
 	if w.session != "" {
 		return w.process(h)
 	}
 	if !sessionID.MatchString(h.session) {
 		return nil
-	}
-	if len(h.id) > maxToolIDLen {
-		return errTooManyTools
 	}
 	if !w.budget.take(h.cost()) {
 		return errTooManyUpdates
@@ -401,7 +387,7 @@ func (w *watch) process(h held) error {
 	if h.kind != "" {
 		c.kind = h.kind
 	}
-	if h.status == "" {
+	if h.status != "completed" && h.status != "failed" {
 		return nil
 	}
 	requests := c.requests
@@ -412,12 +398,10 @@ func (w *watch) process(h held) error {
 	return ErrApprovalBypass
 }
 
-func mutating(r request) bool { return slices.Contains(mutatingKinds, r.kind) }
-
 func approved(kind string, requests []request) bool {
 	required := kind
 	if !slices.Contains(mutatingKinds, required) {
-		i := slices.IndexFunc(requests, mutating)
+		i := slices.IndexFunc(requests, func(r request) bool { return slices.Contains(mutatingKinds, r.kind) })
 		if i < 0 {
 			return true
 		}
