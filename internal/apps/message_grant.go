@@ -75,23 +75,8 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 	if err != nil {
 		return req, err
 	}
-	req.ApprovedChannels, err = s.approvedChannels(ctx, req, channelField)
-	return req, err
-}
-
-func (s *Service) approvedChannels(ctx context.Context, req msgsend.Request, channelField Field) ([]string, error) {
-	if channelField.Type == TypeChoice {
-		return nil, nil
-	}
-	lister, ok := s.platform.Messages.(msgsend.ChannelLister)
-	if !ok {
-		return nil, nil
-	}
-	channels, err := lister.ReplyChannels(ctx, req.WorkspaceID, req.IntegrationID, req.SpaceID)
-	if err != nil || len(channels) == 0 {
-		return nil, err
-	}
-	return channels[:1], nil
+	req.FirstChannelOnly = channelField.Type != TypeChoice
+	return req, nil
 }
 
 func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant, checkCondition bool) (msgsend.Request, Field, error) {

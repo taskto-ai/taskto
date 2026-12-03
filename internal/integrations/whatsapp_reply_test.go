@@ -76,6 +76,13 @@ func newGraphFake(t *testing.T) *graphFake {
 		case "echo":
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 1, "message": r.Header.Get("Authorization")}})
+		case "echoid":
+			bearer := r.Header.Get("Authorization")
+			if recipient, ok := body["recipient"].(map[string]any); ok {
+				_ = json.NewEncoder(w).Encode(map[string]any{"recipient_id": recipient["id"], "message_id": bearer})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"messages": []map[string]string{{"id": bearer}}})
 		case "token":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":190}}`))

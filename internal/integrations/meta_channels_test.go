@@ -199,6 +199,9 @@ func TestAnInstagramReplyRefusedForWantOfItsTokenCanBeRetriedOnceTheTokenIsSet(t
 		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
 	}
 	r.setTokens("", tok("i"))
+	if got := strings.Join(r.channels(), ","); got != "whatsapp,instagram" {
+		t.Fatalf("channels after the token %q", got)
+	}
 	r.replay(e.id)
 	r.settled("done")
 	if call := r.onlyCall(); call.path != "/"+MetaGraphVersion+"/67890/messages" || call.authorization != "Bearer "+tok("i") || r.ledger() != "sent" {
@@ -263,6 +266,41 @@ func TestAProviderAnswerThatEchoesTheBearerIsNotKeptAnywhere(t *testing.T) {
 	}
 	if strings.Contains(r.logs.String(), tok("i")) {
 		t.Fatal("the echoed token reached the log")
+	}
+}
+
+func TestAProviderAnswerThatAcceptsTheMessageButEchoesTheBearerAsItsIdIsNotKeptAnywhere(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		record func(*replyRig) int64
+		token  string
+	}{
+		{"instagram", func(r *replyRig) int64 { return r.instagram("ig.in") }, tok("i")},
+		{"whatsapp", func(r *replyRig) int64 { return r.whatsApp("wamid.in", "15551234567", "") }, tok("a")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReplyRigWithSecrets(t, bothSettings, bothTokens())
+			record := tc.record(r)
+			r.graph.setMode("echoid")
+			expect(t, r.reply(record, "hello"), http.StatusOK)
+			e := r.settled("failed")
+			if e.code != string(apierr.CodeIntegrationOutcomeUnknown) || len(r.graph.requests()) != 1 {
+				t.Fatalf("entry %+v, %d requests", e, len(r.graph.requests()))
+			}
+			var kept int
+			like := "%" + tc.token + "%"
+			if err := r.db.QueryRow(`SELECT (SELECT count(*) FROM app_effects WHERE error_params LIKE ?) + (SELECT count(*) FROM audit_events WHERE details LIKE ?) + (SELECT count(*) FROM integration_sends WHERE provider_message_id LIKE ?)`, like, like, like).Scan(&kept); err != nil || kept != 0 {
+				t.Fatalf("the echoed token was kept: %d %v", kept, err)
+			}
+			if strings.Contains(r.logs.String(), tc.token) {
+				t.Fatal("the echoed token reached the log")
+			}
+			r.replay(e.id)
+			r.settled("failed")
+			if len(r.graph.requests()) != 1 {
+				t.Fatalf("the reply was sent again: %d requests", len(r.graph.requests()))
+			}
+		})
 	}
 }
 
@@ -350,26 +388,48 @@ func TestAnInstagramTokenSetWhileAReplyWaitsDoesNotLetALegacyReleaseSendOnInstag
 	}
 }
 
-func TestAChannelTheApprovalDoesNotListIsRefusedUnsentBeforeAnyRequest(t *testing.T) {
-	creds := combinedCreds()
+func TestAWhatsAppNumberAddedWhileAnInstagramReplyWaitsDoesNotLetALegacyReleaseSendOnInstagram(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"instagram_account_id": "67890"})
+	r.appJSON = textChannelApp
+	r.app, r.approval = r.publish("Legacy")
+	if got := strings.Join(r.channels(), ","); got != "instagram" {
+		t.Fatalf("channels %q", got)
+	}
+	instagram := r.instagram("ig.in")
+	r.beforeSend(func() {
+		r.beforeSend(nil)
+		body := tokenBody(tok("w"), strings.Repeat("a", 50))
+		body["settings"] = withVersion(bothSettings)
+		expect(t, r.owner.do(http.MethodPatch, wsPath(r.ws, fmt.Sprintf("integrations/%d", r.in.ID)), body), http.StatusOK)
+	})
+	expect(t, r.reply(instagram, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationMessageRefused) || len(r.graph.requests()) != 0 || r.ledger() != "" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
+}
+
+func TestAChannelThatIsNotTheFirstTheIntegrationRepliesOnIsRefusedUnsentForATextFieldBeforeAnyRequest(t *testing.T) {
+	withoutWhatsAppToken := combinedCreds()
+	delete(withoutWhatsAppToken.Extra, "access_token")
 	for _, tc := range []struct {
-		name     string
-		req      msgsend.Request
-		approved []string
+		name  string
+		creds Credentials
+		req   msgsend.Request
 	}{
-		{"instagram", instagramRequest(), []string{inbound.ChannelWhatsApp}},
-		{"whatsapp", whatsappRequest(), []string{inbound.ChannelInstagram}},
+		{"instagram after whatsapp", combinedCreds(), instagramRequest()},
+		{"whatsapp that is not sendable", withoutWhatsAppToken, whatsappRequest()},
 	} {
 		transport := &hostTransport{}
-		tc.req.ApprovedChannels = tc.approved
-		_, err := sendMeta(context.Background(), stubbedClient(creds, transport), creds, tc.req)
+		tc.req.FirstChannelOnly = true
+		_, err := sendMeta(context.Background(), stubbedClient(tc.creds, transport), tc.creds, tc.req)
 		var failure *msgsend.Error
 		if !errors.As(err, &failure) || failure.Code != apierr.CodeIntegrationMessageRefused || !failure.Definite || !failure.Unsent || len(transport.calls) != 0 {
 			t.Errorf("%s: %v, %d requests", tc.name, err, len(transport.calls))
 		}
-		tc.req.ApprovedChannels = []string{inbound.ChannelWhatsApp, inbound.ChannelInstagram}
-		if _, err := sendMeta(context.Background(), stubbedClient(creds, transport), creds, tc.req); err != nil || len(transport.calls) != 1 {
-			t.Errorf("%s listed: %v, %d requests", tc.name, err, len(transport.calls))
+		tc.req.FirstChannelOnly = false
+		if _, err := sendMeta(context.Background(), stubbedClient(tc.creds, transport), tc.creds, tc.req); err != nil || len(transport.calls) != 1 {
+			t.Errorf("%s from a choice field: %v, %d requests", tc.name, err, len(transport.calls))
 		}
 	}
 }

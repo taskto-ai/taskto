@@ -539,11 +539,12 @@ entry can be tried again once the token is set.
 
 **Which channels an approval allows.** When an integration reports more than one channel, a reply goes out only on a channel the
 app's contract names. A channel field that is a choice names them in its options (which are part of the approved contract, so
-publishing or rolling back an app whose choice leaves one out is refused with `app_reply_channel`). A channel field that
+publishing or rolling back an app whose choice leaves one out is refused with `app_reply_channel_unavailable`). A channel field that
 accepts any text is how releases approved before this existed are written: it keeps its replies on the first reported channel,
 WhatsApp, and a record of another channel is refused with `integration_message_refused`, nothing sent and the reservation
-released. The channel the approval allows is read when the reply is about to go and travels with it, so a channel the
-integration gains while the reply waits (a token set a moment earlier) is not used by it. To reply on both, an app declares the field as a choice that lists both channels and is approved again; the
+released. The sender applies this to the credentials it reads for that very send, the ones that choose the host and the
+token, so a channel the integration gains while the reply waits (a token set a moment earlier, or a WhatsApp number added
+to an Instagram-only integration) is not used by a release that accepts any text. To reply on both, an app declares the field as a choice that lists both channels and is approved again; the
 approval screen lists the channels the field names.
 
 **Business-scoped contacts.** A WhatsApp contact whose message carried no phone number is known by the
@@ -2224,8 +2225,8 @@ lists code 10 with subcodes `2534022` and `2018278` as "sent outside of allowed 
 Instagram user" and `200`/`2534041` "The account owner has disabled access to instagram direct messages"; the table does
 not say which of these an Instagram Login call returns, so they are accepted as a refusal only in a `4xx` answer with
 that exact code and subcode, as `integration_message_refused`, and code `190` as `integration_credentials_refused`. Any
-other answer, a `5xx` that carries one of these codes, an unreadable body, a `200` without a usable `message_id` and a
-lost connection leave the outcome unknown (`integration_outcome_unknown`, never sent again), exactly as for WhatsApp.
+other answer, a `5xx` that carries one of these codes, an unreadable body, a `200` without a usable `message_id`, a `200` whose `message_id` contains the token used for the call
+(nothing of it is kept) and a lost connection leave the outcome unknown (`integration_outcome_unknown`, never sent again), exactly as for WhatsApp.
 Live acceptance, including which error a closed window returns, is a separate check with a real account.
 
 #### What the adapter was written against (Instagram)

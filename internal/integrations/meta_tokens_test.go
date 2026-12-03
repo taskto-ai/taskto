@@ -182,6 +182,8 @@ func TestTheTokensOfTwoChannelsCannotBeExchangedInOneUpdate(t *testing.T) {
 	r := newTokenRig(t)
 	in := r.connect(bothSettings, map[string]string{"access_token": tok("w"), secretInstagramAccessToken: tok("i")})
 	r.refused(in.ID, tokenBody(tok("i"), tok("w")), http.StatusBadRequest, apierr.CodeIntegrationSecretInvalid)
+	r.refused(in.ID, tokenBody(tok("i"), tok("n")), http.StatusBadRequest, apierr.CodeIntegrationSecretInvalid)
+	r.refused(in.ID, tokenBody(tok("n"), tok("w")), http.StatusBadRequest, apierr.CodeIntegrationSecretInvalid)
 
 	only := r.connect(whatsappOnly, map[string]string{"access_token": tok("w")})
 	body := tokenBody(tok("x"), tok("w"))

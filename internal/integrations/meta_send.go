@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -50,8 +49,16 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 	return sendMeta(ctx, s.Client(meta{}, creds.Settings, s.clientOpts...), creds, req)
 }
 
-func channelApproved(req msgsend.Request) bool {
-	return len(req.ApprovedChannels) == 0 || slices.Contains(req.ApprovedChannels, req.Channel)
+func channelApproved(req msgsend.Request, creds Credentials) bool {
+	if !req.FirstChannelOnly {
+		return true
+	}
+	channels := metaReplyChannels(creds)
+	return len(channels) > 0 && channels[0] == req.Channel
+}
+
+func echoesBearer(providerID string, token Secret) bool {
+	return token != "" && strings.Contains(providerID, token.Reveal())
 }
 
 func metaRefusal(code apierr.Code) error { return &msgsend.Error{Code: code, Definite: true} }
@@ -88,7 +95,7 @@ func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsen
 	if err != nil {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
-	if !channelApproved(req) {
+	if !channelApproved(req, creds) {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationMessageRefused)
 	}
 	client, host := client.forMetaChannel(req.Channel)
@@ -119,7 +126,7 @@ func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsen
 	if json.Unmarshal(raw, &result) != nil {
 		return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
 	}
-	if response.StatusCode == http.StatusOK && result.Error.Code == 0 && len(result.Messages) == 1 && len(result.Messages[0].ID) > 0 && len(result.Messages[0].ID) <= 255 {
+	if response.StatusCode == http.StatusOK && result.Error.Code == 0 && len(result.Messages) == 1 && len(result.Messages[0].ID) > 0 && len(result.Messages[0].ID) <= 255 && !echoesBearer(result.Messages[0].ID, creds.Extra["access_token"]) {
 		return msgsend.Sent{ProviderID: result.Messages[0].ID}, nil
 	}
 	if response.StatusCode >= 400 && response.StatusCode < 500 {

@@ -103,7 +103,7 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 	if !metaInstagramReplies(creds) {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationInstagramReply)
 	}
-	if !channelApproved(req) {
+	if !channelApproved(req, creds) {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationMessageRefused)
 	}
 	client, host := client.forMetaChannel(req.Channel)
@@ -142,7 +142,7 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 	if json.Unmarshal(raw, &result) != nil || repeatsRecipientEcho(raw) {
 		return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
 	}
-	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && echoesRecipient(result.RecipientID, recipient) {
+	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && !echoesBearer(result.MessageID, metaInstagramToken(creds)) && echoesRecipient(result.RecipientID, recipient) {
 		return msgsend.Sent{ProviderID: result.MessageID}, nil
 	}
 	if response.StatusCode >= 400 && response.StatusCode < 500 && result.Error != nil && result.MessageID == "" {

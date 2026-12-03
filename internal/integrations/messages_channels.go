@@ -33,6 +33,10 @@ func (s *Service) ReplyChannels(ctx context.Context, workspaceID, integrationID,
 		}
 		return nil, nil
 	}
+	return metaReplyChannels(creds), nil
+}
+
+func metaReplyChannels(creds Credentials) []string {
 	var channels []string
 	if creds.Provider == "meta" && creds.Extra["access_token"] != "" && creds.Settings["graph_version"] == MetaGraphVersion && metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) {
 		channels = append(channels, inbound.ChannelWhatsApp)
@@ -40,5 +44,5 @@ func (s *Service) ReplyChannels(ctx context.Context, workspaceID, integrationID,
 	if metaInstagramReplies(creds) {
 		channels = append(channels, inbound.ChannelInstagram)
 	}
-	return channels, nil
+	return channels
 }
