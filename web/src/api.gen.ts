@@ -715,6 +715,18 @@ export type Comment = {
   mentions: BoardsMentionedPerson[]
 }
 
+export type ComputerNode = {
+  id: number
+  name: string
+  os: string
+  version: string
+  address: string
+  phrase: string
+  created_at: string
+  confirmed: boolean
+  workspaces: number[]
+}
+
 export type ContinueModels = {
   providers: ProvidersChoice[] | null
 }
@@ -1006,6 +1018,15 @@ export type Member = {
 export type NewDesk = {
   name: string
   layout?: unknown
+}
+
+export type NodeList = {
+  nodes: ComputerNode[]
+}
+
+export type NodePairing = {
+  code: string
+  expires_at: string
 }
 
 export type NoteReply = {

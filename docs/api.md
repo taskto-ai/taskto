@@ -6680,6 +6680,77 @@ with a turn's token (`Authorization: Bearer` or `x-api-key`), and forwards it to
 when its conversation is archived, its owner leaves the workspace, the account is removed, or the
 owner's mode rules shared accounts out.
 
+## Paired computers
+
+A person's own computers, paired with their account ([paired-computers.md](paired-computers.md)).
+**A running server does not serve these routes yet**: the service is built and tested, and the
+server mounts it only when one is given to `server.New`; the binary gives none until the gate, its
+install and the pairing command exist. They answer `404` until then.
+
+The management routes are the signed-in person's own (a session, not an access token, which gets
+`403 token_refused`), are CSRF-guarded like every state change, and act on that person's nodes only:
+another person's node, a removed node and a node that does not exist are all `404 not_found`.
+
+### `POST /api/me/nodes/pairing`
+
+Makes a one-time code: 160 random bits as eight groups of four base32 characters. It lasts 10 minutes,
+works once, and a person has at most three open (a fourth is `404 not_found`). The server keeps only a
+keyed hash of it, so this reply is the one time it is shown.
+
+```json
+{ "code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567", "expires_at": "2026-01-01T00:10:00Z" }
+```
+
+### `GET /api/me/nodes`
+
+The caller's nodes, read in one statement, so a node is never shown half confirmed: `confirmed`
+and `workspaces` always belong to the same state. A pending node that was not confirmed in 10
+minutes is not listed. Never another person's, and never a credential.
+
+```json
+{ "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
+  "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
+  "workspaces": [1, 4] }] }
+```
+
+### `POST /api/me/nodes/{node}/confirm`
+
+`{"workspaces": [1]}` confirms a pending node and grants it exactly those workspaces, each one the
+caller is a member of, all or nothing. `204`. A second confirm, an expired pending node or a
+duplicate id is `404`.
+
+### `PUT /api/me/nodes/{node}/workspaces`
+
+`{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
+present: a missing or `null` `workspaces`, an unknown field and a body that is not an object are
+`400 invalid_json` and change nothing, while `[]` deliberately clears the set. A duplicate id, a
+workspace the caller is not a member of, a pending, removed or foreign node, a disabled account or one
+being deleted are `404`, and then nothing changed. Each workspace that was added or removed records
+`node_workspaces_changed` in the same transaction; setting the same set again records nothing.
+`204`.
+
+### `DELETE /api/me/nodes/{node}`
+
+Rejects a pending node or removes a confirmed one: its credential is refused from then on, and
+its workspaces are dropped. `204`. The node's id is never given again.
+
+### `POST /node/pair`
+
+Outside `/api`, with no session and no cookie. The computer sends the code with its name, OS and
+version (`{"code", "name", "os", "version", "protocol", "arch"}`, at most 4 KiB) and gets, once, its
+node id, a 256-bit credential and a three-word check phrase:
+
+```json
+{ "node_id": 3, "credential": "...", "phrase": "amber river stone" }
+```
+
+The server keeps only keyed hashes of the code and of the credential. The reply is `no-store`. The
+node is **pending** until its owner confirms it in the web app: a pending node's credential is
+refused. A request that carries an `Origin` header (a browser, not a computer) is refused
+before it is counted. Every other request is counted per client address (per `/64` for IPv6), 10
+every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown, used or expired code,
+a disabled or being-deleted owner, a node name that holds the code) is the same `404 not_found`.
+
 ## Agent browser
 
 Each user's own browsers, which the agent uses for them ([agent-browser.md](agent-browser.md)):

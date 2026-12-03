@@ -18,67 +18,33 @@ import (
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
-type nodeView struct {
-	ID         int64   `json:"id"`
-	Name       string  `json:"name"`
-	OS         string  `json:"os"`
-	Version    string  `json:"version"`
-	Address    string  `json:"address"`
-	Phrase     string  `json:"phrase"`
-	CreatedAt  string  `json:"created_at"`
-	Confirmed  bool    `json:"confirmed"`
-	Workspaces []int64 `json:"workspaces"`
-}
-
-func (s *Service) list(ctx context.Context, user int64) ([]nodeView, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT n.id,n.name,n.os,n.version,n.address,n.phrase,n.created_at,n.confirmed_at IS NOT NULL FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.user_id=? AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) AND n.removed_at IS NULL AND (n.confirmed_at IS NOT NULL OR n.expires_at>?) ORDER BY n.id`, user, s.now().UnixMilli())
+func (s *Service) list(ctx context.Context, user int64) ([]Node, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT n.id,n.name,n.os,n.version,n.address,n.phrase,n.created_at,n.confirmed_at IS NOT NULL,(SELECT json_group_array(workspace_id) FROM (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id ORDER BY workspace_id)) FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.user_id=? AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) AND n.removed_at IS NULL AND (n.confirmed_at IS NOT NULL OR n.expires_at>?) ORDER BY n.id`, user, s.now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []nodeView{}
+	out := []Node{}
 	for rows.Next() {
-		var n nodeView
-		if err := rows.Scan(&n.ID, &n.Name, &n.OS, &n.Version, &n.Address, &n.Phrase, &n.CreatedAt, &n.Confirmed); err != nil {
+		var n Node
+		var workspaces string
+		if err := rows.Scan(&n.ID, &n.Name, &n.OS, &n.Version, &n.Address, &n.Phrase, &n.CreatedAt, &n.Confirmed, &workspaces); err != nil {
 			return nil, err
 		}
-		n.Workspaces = []int64{}
+		if err := json.Unmarshal([]byte(workspaces), &n.Workspaces); err != nil {
+			return nil, err
+		}
 		out = append(out, n)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	for i := range out {
-		ws, err := s.db.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? AND user_id=? ORDER BY workspace_id`, out[i].ID, user)
-		if err != nil {
-			return nil, err
-		}
-		for ws.Next() {
-			var id int64
-			if err := ws.Scan(&id); err != nil {
-				ws.Close()
-				return nil, err
-			}
-			out[i].Workspaces = append(out[i].Workspaces, id)
-		}
-		err = ws.Err()
-		ws.Close()
-		if err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	limit := ratelimit.New(10, 10*time.Minute, time.Now)
 	manage := func(f http.HandlerFunc) http.Handler {
 		return auth.CSRF(accounts.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := auth.TokenFrom(r.Context()); ok {
-				apierr.Write(w, http.StatusUnauthorized, apierr.CodeTokenRefused, "session required")
+			if _, ok := auth.BearerToken(r); ok {
+				apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
 				return
 			}
 			f(w, r)
@@ -91,7 +57,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, err)
 			return
 		}
-		nodeJSON(w, http.StatusCreated, map[string]any{"code": p.Code, "expires_at": p.ExpiresAt})
+		nodeJSON(w, http.StatusCreated, p)
 	}))
 	mux.Handle("GET /api/me/nodes", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
@@ -100,7 +66,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, err)
 			return
 		}
-		nodeJSON(w, http.StatusOK, map[string]any{"nodes": nodes})
+		nodeJSON(w, http.StatusOK, NodeList{Nodes: nodes})
 	}))
 	mux.Handle("POST /api/me/nodes/{node}/confirm", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
@@ -132,7 +98,28 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.Handle("PUT /api/me/nodes/{node}/workspaces", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		id, _ := strconv.ParseInt(r.PathValue("node"), 10, 64)
+		var req workspaceSet
+		if !nodeDecode(w, r, &req) {
+			return
+		}
+		if req.Workspaces == nil {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+			return
+		}
+		if err := s.SetWorkspaces(r.Context(), u.ID, id, *req.Workspaces); err != nil {
+			nodeFail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("POST /node/pair", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "" {
+			nodeFail(w, ErrRefused)
+			return
+		}
 		addr := audit.ClientFrom(r.Context())
 		if addr == "" {
 			addr, _, _ = net.SplitHostPort(r.RemoteAddr)
@@ -170,7 +157,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, err)
 			return
 		}
-		nodeJSON(w, http.StatusCreated, map[string]any{"node_id": n.ID, "credential": n.Credential, "phrase": n.Phrase})
+		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, Credential: n.Credential, Phrase: n.Phrase})
 	})
 }
 
