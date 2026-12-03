@@ -70,7 +70,7 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 		return errors.New("-capacity or -lifetime is out of range")
 	}
 	handler := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: settings.trusted})
-	ln, err := net.Listen("tcp", settings.listen)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", settings.listen)
 	if err != nil {
 		return errors.New("can't listen on the -listen address")
 	}
@@ -257,10 +257,14 @@ func serveOAuthBroker(ctx context.Context, ln net.Listener, handler http.Handler
 	defer cancel()
 	if err := srv.Shutdown(drainCtx); err != nil {
 		_ = srv.Close()
-		<-served
+		if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return errors.New("the http server stopped")
+		}
 		return errors.New("requests were still running when the drain period ended and were closed")
 	}
-	<-served
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		return errors.New("the http server stopped")
+	}
 	return nil
 }
 

@@ -353,7 +353,9 @@ func TestBrokerWontStartTwiceOnOneAddress(t *testing.T) {
 		t.Fatal("a second broker took the same address")
 	}
 	cancel()
-	<-done
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func brokerListener(t *testing.T) net.Listener {
@@ -483,7 +485,9 @@ func TestBrokerErrorLogHoldsNoRequestOrPanicText(t *testing.T) {
 	_, _ = io.ReadAll(conn)
 	conn.Close()
 	cancel()
-	<-served
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
 	logged := out.String()
 	if !strings.Contains(logged, "the http server reported an error") {
 		t.Fatalf("the server's error was not reported: %q", logged)

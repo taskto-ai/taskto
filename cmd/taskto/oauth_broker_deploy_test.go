@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"net/netip"
 	"regexp"
@@ -182,7 +183,7 @@ func TestBrokerDocumentNamesEveryFlagAndSetting(t *testing.T) {
 	doc := readRepoFile(t, brokerDocument)
 	var help syncBuffer
 	_, err := parseOAuthBroker([]string{"-h"}, func(string) string { return "" }, &help)
-	if err != flag.ErrHelp {
+	if !errors.Is(err, flag.ErrHelp) {
 		t.Fatal(err)
 	}
 	flags := regexp.MustCompile(`(?m)^\s+-([a-z-]+)`).FindAllStringSubmatch(help.String(), -1)

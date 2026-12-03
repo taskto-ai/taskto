@@ -261,6 +261,10 @@ linters:
         linters: [gosec]
         text: 'G304|G703'
         source: 'raw, err := os\.ReadFile\(path\)'
+      - path: '^cmd/taskto/oauth_broker\.go$'
+        linters: [gosec]
+        text: 'G304|G703'
+        source: 'f, err := os\.OpenFile\(path, os\.O_RDONLY\|syscall\.O_NONBLOCK, 0\)'
       - path: '^internal/lockfile/lockfile\.go$'
         linters: [gosec]
         text: 'G304|G703'
