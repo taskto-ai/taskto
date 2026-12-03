@@ -2,6 +2,7 @@ package opencodeacp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,94 +14,103 @@ import (
 const initialized = `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}`
 const created = `{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_test"}}`
 const prompted = `{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}`
-const permission = `{"jsonrpc":"2.0","id":"approval","method":"session/request_permission","params":{"sessionId":"ses_test","toolCall":{"toolCallId":"tool-1","title":"Run a tool","rawInput":{"command":"pwd"}},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"always","kind":"allow_always"},{"optionId":"deny","kind":"reject_once"}]}}`
 
 func TestRunStreamsAndUsesOncePermissions(t *testing.T) {
-	var out bytes.Buffer
+	w := &scriptedWriter{msgs: make(chan message, 64)}
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
 	var session string
 	var updates []Update
-	var permissions []ToolCall
-	input := []string{
-		initialized,
-		created,
-		strings.Replace(permission, `"approval"`, `"before-prompt"`, 1),
-		`{"jsonrpc":"2.0","id":3,"result":{}}`,
-		permission,
+	done := make(chan outcome, 1)
+	go func() {
+		r, err := Run(t.Context(), pr, w, Turn{
+			Directory: "/work", Model: "opencode-go/test", Prompt: "test prompt", CheckApprovals: true,
+			MCP: []MCPServer{{Type: "http", Name: "taskto", URL: "http://localhost:8081/cli-mcp", Headers: []Header{{Name: "Authorization", Value: "Bearer synthetic"}}}},
+		}, Handler{
+			Session: func(s string) { session = s },
+			Update:  func(u Update) { updates = append(updates, u) },
+			Ask:     yes,
+		})
+		done <- outcome{r, err}
+	}()
+	p := &peer{t: t, stdout: pw, w: w, done: done}
+	read := func(method string, id int) message {
+		t.Helper()
+		m := p.next()
+		if m.Method != method || string(m.ID) != strconv.Itoa(id) {
+			t.Fatalf("request = %+v, want %s %d", m, method, id)
+		}
+		return m
+	}
+	read("initialize", 1)
+	p.feed(initialized)
+	if m := read("session/new", 2); !strings.Contains(string(m.Params), "Bearer synthetic") {
+		t.Fatal("missing TaskTo MCP header")
+	}
+	p.feed(created)
+	read("session/set_config_option", 3)
+	p.feed(perm(`"before-prompt"`, "tool-0", "execute"))
+	wantReply(t, p.next(), `"before-prompt"`, "")
+	p.feed(`{"jsonrpc":"2.0","id":3,"result":{}}`)
+	read("session/prompt", 4)
+	p.feed(
+		update("tool-1", "pending", "execute"),
+		perm(`"approval"`, "tool-1", "execute"),
+	)
+	wantReply(t, p.next(), `"approval"`, "tool-1-allow")
+	p.feed(
 		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_other","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"wrong session"}}}}`,
 		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}`,
-		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"tool_call_update","toolCallId":"tool-1","status":"completed","content":[]}}}`,
+		update("tool-1", "completed", ""),
 		`{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":12,"outputTokens":3}}}`,
+	)
+	o := p.finish()
+	if o.err != nil || o.result.StopReason != "end_turn" || o.result.Usage == nil || o.result.Usage.Input != 12 || o.result.Usage.Output != 3 {
+		t.Fatalf("prompt result = %+v, %v", o.result, o.err)
 	}
-	result, err := Run(strings.NewReader(strings.Join(input, "\n")), &out, Turn{
-		Directory: "/work", Model: "opencode-go/test", Prompt: "test prompt",
-		MCP: []MCPServer{{Type: "http", Name: "taskto", URL: "http://localhost:8081/cli-mcp", Headers: []Header{{Name: "Authorization", Value: "Bearer synthetic"}}}},
-	}, Handler{
-		Session: func(s string) { session = s },
-		Update:  func(u Update) { updates = append(updates, u) },
-		Allow:   func(tool ToolCall) bool { permissions = append(permissions, tool); return true },
-	})
-	if err != nil || result.StopReason != "end_turn" || result.Usage == nil || result.Usage.Input != 12 || result.Usage.Output != 3 {
-		t.Fatalf("prompt result = %+v, %v", result, err)
-	}
-	if session != "ses_test" || len(permissions) != 1 || permissions[0].ID != "tool-1" {
-		t.Fatalf("session = %q, permissions = %+v", session, permissions)
-	}
-	if len(updates) != 2 || updates[0].Kind != "agent_message_chunk" || updates[1].ID != "tool-1" {
-		t.Fatalf("updates = %+v", updates)
-	}
-	d := json.NewDecoder(&out)
-	for i, method := range []string{"initialize", "session/new", "session/set_config_option", "session/prompt"} {
-		var msg message
-		if err := d.Decode(&msg); err != nil || msg.Method != method || string(msg.ID) != strconv.Itoa(i+1) {
-			t.Fatalf("request %d = %+v, %v", i+1, msg, err)
-		}
-		if method == "session/new" {
-			if !strings.Contains(string(msg.Params), "Bearer synthetic") {
-				t.Fatal("missing TaskTo MCP header")
-			}
-		}
-		if method == "session/set_config_option" {
-			var reply message
-			if err := d.Decode(&reply); err != nil || string(reply.ID) != `"before-prompt"` || string(reply.Result) != `{"outcome":{"outcome":"cancelled"}}` {
-				t.Fatalf("pre-prompt permission reply = %s, %v", reply.Result, err)
-			}
-		}
-	}
-	var reply message
-	if err := d.Decode(&reply); err != nil || string(reply.ID) != `"approval"` || string(reply.Result) != `{"outcome":{"optionId":"once","outcome":"selected"}}` {
-		t.Fatalf("permission reply = %s, %v", reply.Result, err)
+	if session != "ses_test" || len(updates) != 3 || updates[1].Kind != "agent_message_chunk" || updates[2].ID != "tool-1" {
+		t.Fatalf("session = %q, updates = %+v", session, updates)
 	}
 }
 
-func TestRunRefusesUnboundOrPersistentPermissions(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		request string
-		want    string
-		calls   int
-	}{
-		{"denied", permission, `"optionId":"deny"`, 1},
-		{"wrong session", strings.ReplaceAll(permission, "ses_test", "ses_other"), `"outcome":"cancelled"`, 0},
-		{"persistent only", strings.Replace(permission, `{"optionId":"once","kind":"allow_once"},`, "", 1), `"optionId":"deny"`, 0},
-		{"duplicate option", strings.Replace(permission, `"optionId":"always"`, `"optionId":"once"`, 1), `"outcome":"cancelled"`, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var out bytes.Buffer
-			calls := 0
-			_, err := Run(strings.NewReader(strings.Join([]string{initialized, created, tc.request, prompted}, "\n")), &out, Turn{}, Handler{
-				Allow: func(ToolCall) bool { calls++; return false },
-			})
-			if err != nil || calls != tc.calls || !strings.Contains(out.String(), tc.want) {
-				t.Fatalf("reply = %s, calls = %d, error = %v", &out, calls, err)
-			}
+func TestNothingBeforeThePromptIsReplayedOrRemembered(t *testing.T) {
+	var handed int
+	asked := 0
+	w := &scriptedWriter{msgs: make(chan message, 64)}
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	done := make(chan outcome, 1)
+	go func() {
+		r, err := Run(t.Context(), pr, w, Turn{CheckApprovals: true, Model: "m"}, Handler{
+			Update: func(Update) { handed++ },
+			Ask:    func(ToolCall) func(context.Context) bool { asked++; return func(context.Context) bool { return true } },
 		})
+		done <- outcome{r, err}
+	}()
+	p := &peer{t: t, stdout: pw, w: w, done: done}
+	p.next()
+	p.feed(initialized)
+	p.next()
+	p.feed(created)
+	if m := p.next(); m.Method != "session/set_config_option" {
+		t.Fatalf("message = %+v", m)
+	}
+	p.feed(update("early", "completed", "execute"), perm("0", "early", "execute"))
+	wantReply(t, p.next(), "0", "")
+	p.feed(`{"jsonrpc":"2.0","id":3,"result":{}}`)
+	if m := p.next(); m.Method != "session/prompt" {
+		t.Fatalf("message = %+v", m)
+	}
+	p.feed(`{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn"}}`)
+	if o := p.finish(); o.err != nil || handed != 0 || asked != 0 {
+		t.Fatalf("error = %v, updates handed on %d, owner asked %d times", o.err, handed, asked)
 	}
 }
 
 func TestRunResumesAndReportsAuthRequired(t *testing.T) {
 	var out bytes.Buffer
 	authError := `{"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"synthetic sensitive upstream detail"}}`
-	_, err := Run(strings.NewReader(strings.Join([]string{initialized, created, authError}, "\n")), &out,
+	_, err := Run(t.Context(), strings.NewReader(strings.Join([]string{initialized, created, authError}, "\n")), &out,
 		Turn{Directory: "/work", Session: "ses_test"}, Handler{})
 	if !errors.Is(err, ErrAuthRequired) || strings.Contains(err.Error(), "sensitive") {
 		t.Fatalf("authentication error = %v", err)
@@ -119,7 +129,7 @@ func TestRunRefusesWrongVersionAndSession(t *testing.T) {
 		{initialized + "\n" + strings.Replace(created, "ses_test", "../bad", 1), "invalid session ID"},
 		{strings.Replace(initialized, `"id":1`, `"id":2`, 1), "unexpected OpenCode ACP response ID"},
 	} {
-		if _, err := Run(strings.NewReader(tc.wire), io.Discard, Turn{}, Handler{}); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := Run(t.Context(), strings.NewReader(tc.wire), io.Discard, Turn{}, Handler{}); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("error = %v, want %q", err, tc.want)
 		}
 	}
@@ -141,7 +151,7 @@ func TestRunEncodesMCPHeadersAndUnsupportedRequestReply(t *testing.T) {
 				{Type: "http", Name: "taskto", URL: "https://tools.example.test", Headers: []Header{{Name: "Authorization", Value: "Bearer synthetic"}}},
 			}
 			in := strings.NewReader(strings.Join([]string{initialized, created, unknown, prompted}, "\n"))
-			if _, err := Run(in, &out, Turn{Session: tc.session, MCP: servers}, Handler{}); err != nil {
+			if _, err := Run(t.Context(), in, &out, Turn{Session: tc.session, MCP: servers}, Handler{}); err != nil {
 				t.Fatal(err)
 			}
 			if servers[0].Headers != nil {

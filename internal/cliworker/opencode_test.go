@@ -222,8 +222,8 @@ case "$req" in
   *'"text":"third"'*) printf '%s\n' third >> fixture.log; printf '%s\n' invalid; exec sleep 30 ;;
   *) exit 4 ;;
 esac
-printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"tool_call","toolCallId":"tool1","title":"Run a tool","rawInput":{"command":"pwd"}}}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_fixture","toolCall":{"toolCallId":"tool1"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"tool_call","toolCallId":"tool1","title":"Run a tool","kind":"execute","rawInput":{"command":"pwd"}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_fixture","toolCall":{"toolCallId":"tool1","kind":"execute"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
 IFS= read -r decision
 case "$decision" in *'"optionId":"once"'*) ;; *) exit 5 ;; esac
 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_fixture","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
@@ -258,7 +258,7 @@ func TestOpenCodeCancelUnblocksWrite(t *testing.T) {
 	done := make(chan Event, 1)
 	go func() {
 		w := &Worker{}
-		done <- w.exchangeOpenCode(ctx, nil, TurnSpec{}, nil, write, bytes.Repeat([]byte{'x'}, 4<<20), nil)
+		done <- w.exchangeOpenCode(ctx, nil, TurnSpec{}, nil, write, bytes.Repeat([]byte{'x'}, 4<<20), nil, func() {})
 	}()
 	var first [1]byte
 	if err := read.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {

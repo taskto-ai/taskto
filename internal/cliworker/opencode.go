@@ -5,20 +5,24 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
-func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event)) Event {
+const openCodeBypassText = "OpenCode used a tool without the owner's recorded approval, so the turn was stopped"
+
+func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event), onBypass func()) Event {
 	stopClosing := context.AfterFunc(ctx, func() { _ = stdin.Close() })
 	defer stopClosing()
 	if _, err := stdin.Write(header); err != nil {
 		return Event{Status: StatusFailed, Text: "OpenCode's worker initialization failed"}
 	}
 	turn := opencodeacp.Turn{
-		Directory: w.cfg.Layout.Home(t.acct.home).Conversation(spec.Conversation),
-		Model:     spec.Model,
-		Prompt:    spec.Prompt,
+		Directory:      w.cfg.Layout.Home(t.acct.home).Conversation(spec.Conversation),
+		Model:          spec.Model,
+		Prompt:         spec.Prompt,
+		CheckApprovals: spec.Permissions != AllowAll,
 	}
 	if spec.Resume {
 		turn.Session = spec.Session
@@ -30,22 +34,25 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		}}
 	}
 	update := openCodeUpdates{emit: emit, tools: make(map[string]Tool)}
-	result, err := opencodeacp.Run(stdout, stdin, turn, opencodeacp.Handler{
+	result, err := opencodeacp.Run(ctx, stdout, stdin, turn, opencodeacp.Handler{
 		Session: func(id string) { emit(Event{Type: EventSession, Session: id}) },
 		Update:  update.handle,
-		Allow: func(tool opencodeacp.ToolCall) bool {
-			if ctx.Err() != nil {
-				return false
-			}
-			if spec.Permissions == AllowAll {
-				return true
-			}
+		Ask: func(tool opencodeacp.ToolCall) func(context.Context) bool {
 			name, input := update.permissionDetails(tool)
-			allowed, _ := w.askContext(ctx, t, name, input)
-			return allowed
+			return func(asks context.Context) bool {
+				if spec.Permissions == AllowAll {
+					return asks.Err() == nil
+				}
+				allowed, _ := w.askContext(asks, t, name, input)
+				return allowed
+			}
 		},
 	})
 	switch {
+	case errors.Is(err, opencodeacp.ErrApprovalBypass):
+		slog.Warn("cliworker: an OpenCode turn was stopped by the approval watch", "turn", spec.ID, "reason", err.Error())
+		onBypass()
+		return Event{Status: StatusFailed, Text: openCodeBypassText}
 	case errors.Is(err, opencodeacp.ErrAuthRequired):
 		emit(Event{Type: EventLoginRequired, Text: err.Error()})
 		return Event{Status: StatusLoginRequired, Text: err.Error()}

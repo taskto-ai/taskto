@@ -559,11 +559,17 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		t.emit(e)
 	})
 	var acpDone Event
+	var bypassed atomic.Bool
 	linesDone := make(chan struct{})
 	go func() {
 		defer close(linesDone)
 		if stdin != nil {
-			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit)
+			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit, func() {
+				bypassed.Store(true)
+				t.revoke()
+				cancelExchange()
+				_ = signalGroup(pgid, sigKill)
+			})
 			_ = stdin.Close()
 			if acpDone.Status == StatusFailed || acpDone.Status == StatusLoginRequired {
 				stopCh <- stopProtocol
@@ -606,6 +612,8 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	if stdin != nil {
 		acpDone.Exit = exitCode(waitErr)
 		switch {
+		case bypassed.Load():
+			acpDone.Status, acpDone.Text = StatusFailed, openCodeBypassText
 		case stopped == stopByTimeout:
 			acpDone.Status, acpDone.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", w.cfg.TurnTimeout)
 		case stopped == stopByUser || ctx.Err() != nil:

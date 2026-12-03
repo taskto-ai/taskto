@@ -17,6 +17,7 @@ type Turn struct {
 	size     int
 	full     bool
 	done     bool
+	revoked  bool
 	changed  chan struct{}
 	ended    chan struct{}
 	sessions map[string]bool
@@ -55,7 +56,13 @@ func (t *Turn) Spec() TurnSpec { return t.spec }
 func (t *Turn) Over() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.done
+	return t.done || t.revoked
+}
+
+func (t *Turn) revoke() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.revoked = true
 }
 
 func (t *Turn) stop() { t.cancel() }
