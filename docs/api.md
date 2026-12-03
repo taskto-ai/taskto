@@ -148,7 +148,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
-| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer) and the account has none. |
+| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
@@ -5534,8 +5534,12 @@ Google Drive integration while `managed_sign_in` is true): a client ID without a
 sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
 that has no client can still be renamed or switched off after the operator removed the broker; sending
 `settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
-`settings: {}` on such an integration is `integration_setting_invalid`). When the stored settings are already
-empty, `settings: {}` is valid but writes nothing: `updated_at` is unchanged and no audit event is recorded.
+`settings: {}` on such an integration is `integration_setting_invalid`). An empty `secrets: {}` names
+no secret, so it replaces none: it is a `200` no-op, with the broker on or off, and changes nothing and
+records no audit event. An empty `settings: {}` replaces the whole value: on a Google Drive integration
+with no client it is refused with `integration_setting_invalid` unless the broker is set, and when the
+stored settings are already empty it is valid but writes nothing (`updated_at` is unchanged and no audit
+event is recorded).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5660,15 +5664,16 @@ something names it (an app's approval): disable it instead.
 
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
-A browser session member may read their own Google Drive connection state for an enabled
-integration allowed in a space they can read. The response is `{"state", "account",
+A browser session member may read their own file connection state (Google Drive or Microsoft Files) for an
+enabled integration allowed in a space they can read. The response is `{"state", "account",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
-broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
-or `""` when there is no connection or Google did not give one. Only a managed Google sign-in saves a
-connection without a label, when Google's answer is missing or not an address; a Microsoft Files
-sign-in and a custom Google one refuse the sign-in when no address comes back, so they never have a
-connection with no label. It is never another member's, and no admin route returns it.
+broker, is configured). `account` is the label of the caller's own connection (the Google account's email, or the Microsoft
+account's mail address or sign-in name), or `""` when there is no connection or the provider did not give one.
+Only a managed Google sign-in saves a connection without a label, when Google's answer is missing or not an
+address; a Microsoft Files sign-in and a custom Google one refuse the sign-in when no address comes back, so
+they never have a connection with no label. It is never another member's, and no admin route returns it.
+The web app names the provider in its text: "Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
@@ -6735,12 +6740,12 @@ carries a `Bearer` access token (a value with the access token prefix), with or 
 with or without an `X-Taskto-Expected-User` header, is `403 token_refused`, and the token is not used).
 This holds for the server's own handler; a front that accepts access tokens before it is not covered.
 The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
-person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
-renaming say so before the body is read or a password is checked; the other routes check inside their
-write, after the body is read.
+person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming,
+renaming and changing the workspaces say so before the body is read or a password is checked; the
+other routes check inside their write, after the body is read.
 
-**Asking again.** Making a code and confirming a computer are the two steps that decide whose computer
-may reach the person's agent, so each asks for the account's **current password again**, and for a
+**Asking again.** Making a code, confirming a computer and **adding a workspace** to a paired computer
+are the steps that decide whose computer may reach the person's agent and where, so each asks for the account's **current password again**, and for a
 **second-step code** (an authenticator code or a recovery code) when the account has two-factor login,
 in the body as `password` and `code`. The check, the use of the code and the change are one transaction:
 a wrong, missing or already used credential, a password changed or a session ended meanwhile, or any
@@ -6751,7 +6756,8 @@ with `Retry-After`). An empty password is `400 current_password_required`, a wro
 `403 wrong_password`, a wrong or missing code `403 wrong_two_factor_code`, a password changed meanwhile
 `409 password_changed`, and an account with no password (single sign-on only) `403 reauth_unavailable`
 before anything else. Signing out everywhere and changing the password do **not** remove paired
-computers: only removing one does.
+computers: only removing one does. Removing a workspace from a computer, or saving the same set again,
+asks for nothing: it only narrows what the computer reaches.
 
 ### `POST /api/me/nodes/pairing`
 
@@ -6786,14 +6792,29 @@ pending node or a duplicate id is `404`.
 
 ### `PUT /api/me/nodes/{node}/workspaces`
 
-`{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
-present: a missing or `null` `workspaces`, an unknown field, a body over 4 KiB and a body that is not
-an object are `400 invalid_json` and change nothing, while `[]` deliberately clears the set. A
-duplicate id, a workspace the caller is not a member of (an id that is zero or negative included) and
-a pending, removed or foreign node are `404`, and then nothing changed. An account that is disabled or
-being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
-`node_workspaces_changed` in the same transaction; setting the same set again records nothing.
-`204`.
+`{"workspaces": [1, 4], "password": "…", "code": "…"}` replaces the set of workspaces a **confirmed** node
+may serve. The list must be present: a missing or `null` `workspaces`, an unknown field, a body over
+16 KiB and a body that is not an object are `400 invalid_json` and change nothing, while `[]`
+deliberately clears the set.
+
+A request that **adds** a workspace the node does not serve yet asks again as
+[above](#paired-computers): `password`, and `code` when the account has two-factor login. The check,
+the use of the code and the whole change (the removals of the same request too) are one transaction, so
+a refusal of any kind changes nothing and records no audit event. A request that only removes
+workspaces, or sets the same set, needs neither field; if it carries them they are ignored, not
+checked and not counted against the limits, and no second-step code is used. Whether a request adds is
+decided on the node's grants as they are inside the write: if they changed since the request was read
+and it now adds without having asked, it is `400 current_password_required` and nothing is written.
+
+A duplicate id is `404` before any password is checked. A workspace the caller is not a member of (an id
+that is zero or negative included) is `404` too, and then nothing changed (for an addition, after the
+password was checked). A removed or foreign node is `404` before the body is read, and a pending one right after it, before any
+password is checked. A request
+that was read as an addition and is, by the time it is written, not one (another tab granted the
+workspace meanwhile) was still asked for its credentials, and a correct second-step code it carried is
+used. An account that is disabled or being deleted has no session, so it gets `401`
+before it reaches this route. Each workspace that was added or removed records
+`node_workspaces_changed` in the same transaction; setting the same set again records nothing. `204`.
 
 ### `PATCH /api/me/nodes/{node}`
 

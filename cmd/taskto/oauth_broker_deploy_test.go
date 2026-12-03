@@ -142,11 +142,14 @@ func TestBrokerComposeIsTheOneBrokerBehindCaddy(t *testing.T) {
 
 func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 	broker := readBrokerCompose(t).Services["broker"]
-	if !strings.HasPrefix(broker.Image, "${TASKTO_IMAGE_PREFIX:-}taskto:") {
-		t.Errorf("image %q can't be pointed at the published images", broker.Image)
+	if !strings.HasPrefix(broker.Image, "${TASKTO_IMAGE_PREFIX:-}taskto-oauth-broker:") {
+		t.Errorf("image %q isn't the broker's published image (and can't be pointed at the published images)", broker.Image)
 	}
-	if !slices.Equal(broker.Command, []string{"oauth-broker"}) {
-		t.Errorf("command %v isn't the arguments of the image's entrypoint", broker.Command)
+	if len(broker.Command) != 0 {
+		t.Errorf("command %v: the broker's image already runs `taskto oauth-broker`", broker.Command)
+	}
+	if build, ok := broker.Build.(map[string]any); !ok || build["target"] != "oauth-broker" {
+		t.Errorf("a local build doesn't make the broker's image: %v", broker.Build)
 	}
 	if !broker.ReadOnly {
 		t.Error("the filesystem isn't read-only")
@@ -162,13 +165,6 @@ func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 	}
 	if len(broker.Ports) != 0 || len(broker.Volumes) != 0 {
 		t.Errorf("the broker publishes ports or mounts volumes: %v %v", broker.Ports, broker.Volumes)
-	}
-	dataTmpfs := false
-	for _, mount := range broker.Tmpfs {
-		dataTmpfs = dataTmpfs || strings.HasPrefix(mount, "/data:size=")
-	}
-	if !dataTmpfs {
-		t.Errorf("no tmpfs on /data: the image's volume would be a writable anonymous volume: %v", broker.Tmpfs)
 	}
 	check := broker.Healthcheck
 	if check == nil || check.Disable || !slices.Equal(check.Test, []string{"CMD", "/app/bin/taskto", "oauth-broker", "-health"}) {
@@ -296,6 +292,69 @@ func TestBrokerDocumentNamesEveryFlagAndSetting(t *testing.T) {
 	for _, claim := range []string{"X-Forwarded-For", "0400", "65532", "one broker", "restart"} {
 		if !strings.Contains(doc, claim) {
 			t.Errorf("%s doesn't say %q", brokerDocument, claim)
+		}
+	}
+}
+
+func dockerfileStage(t *testing.T, name string) string {
+	t.Helper()
+	dockerfile := readRepoFile(t, "Dockerfile")
+	start := regexp.MustCompile(`(?m)^FROM .* AS ` + regexp.QuoteMeta(name) + `$`).FindStringIndex(dockerfile)
+	if start == nil {
+		t.Fatalf("the Dockerfile has no stage %s", name)
+	}
+	rest := dockerfile[start[1]:]
+	if next := regexp.MustCompile(`(?m)^FROM `).FindStringIndex(rest); next != nil {
+		rest = rest[:next[0]]
+	}
+	return dockerfile[start[0]:start[1]] + rest
+}
+
+func TestBrokerImageIsSlimStaticAndDeclaresNoVolume(t *testing.T) {
+	image := dockerfileStage(t, "oauth-broker")
+	if !regexp.MustCompile(`(?m)^FROM gcr\.io/distroless/static-debian13:nonroot@sha256:[0-9a-f]{64} AS oauth-broker$`).MatchString(image) {
+		t.Errorf("the broker's image isn't on the pinned static distroless base:\n%s", image)
+	}
+	for _, want := range []string{"\nUSER 65532:65532\n", "\nENTRYPOINT [\"/app/bin/taskto\", \"oauth-broker\"]\n", "\nCOPY --from=go-broker /out/taskto /app/bin/taskto\n"} {
+		if !strings.Contains(image, want) {
+			t.Errorf("the broker's image doesn't have %q", strings.TrimSpace(want))
+		}
+	}
+	for _, banned := range []string{"VOLUME", "--from=js", "node", "agent", "EXPOSE", "ENV "} {
+		if strings.Contains(image, banned) {
+			t.Errorf("the broker's image has %q", banned)
+		}
+	}
+	build := dockerfileStage(t, "go-broker")
+	if !strings.Contains(build, "-tags nospeechlib") || strings.Contains(build, "--from=js") || strings.Contains(build, "internal/webui/dist") {
+		t.Errorf("the broker's binary isn't built without the web app and the speech loader:\n%s", build)
+	}
+	compose := readBrokerCompose(t).Services["broker"]
+	if compose.Healthcheck == nil || len(compose.Healthcheck.Test) < 2 || compose.Healthcheck.Test[1] != "/app/bin/taskto" {
+		t.Errorf("the health check doesn't run the binary where the image puts it: %+v", compose.Healthcheck)
+	}
+	if !strings.Contains(readRepoFile(t, ".github/scripts/images.sh"), "taskto-oauth-broker:oauth-broker") {
+		t.Error("images.sh doesn't build and publish the broker's image")
+	}
+}
+
+func TestBrokerCountersStayOnAPortCaddyNeverReaches(t *testing.T) {
+	project := readBrokerCompose(t)
+	environment := project.Services["broker"].Environment
+	main := regexp.MustCompile(`^0\.0\.0\.0:(\d+)$`).FindStringSubmatch(environment["TASKTO_OAUTH_BROKER_LISTEN"])
+	metrics := regexp.MustCompile(`^0\.0\.0\.0:(\d+)$`).FindStringSubmatch(environment["TASKTO_OAUTH_BROKER_METRICS_LISTEN"])
+	if main == nil || metrics == nil || main[1] == metrics[1] {
+		t.Fatalf("listen %q, metrics %q", environment["TASKTO_OAUTH_BROKER_LISTEN"], environment["TASKTO_OAUTH_BROKER_METRICS_LISTEN"])
+	}
+	caddy := regexp.MustCompile(`(?m)^\s*#.*$`).ReplaceAllString(readRepoFile(t, brokerCaddy), "")
+	if strings.Contains(caddy, metrics[1]) || len(regexp.MustCompile(`(?m)^\s*reverse_proxy\s`).FindAllString(caddy, -1)) != 1 {
+		t.Error("Caddy can reach the counters' port")
+	}
+	for name, service := range project.Services {
+		for _, port := range service.Ports {
+			if strings.Contains(port, metrics[1]) {
+				t.Errorf("%s publishes the counters' port: %s", name, port)
+			}
 		}
 	}
 }

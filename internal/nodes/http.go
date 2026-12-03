@@ -125,16 +125,46 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	}))
 	mux.Handle("PUT /api/me/nodes/{node}/workspaces", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
-		id, _ := strconv.ParseInt(r.PathValue("node"), 10, 64)
-		var req workspaceSet
-		if !nodeDecode(w, r, &req, 4096) {
+		id := s.ownNode(w, r, u.ID)
+		if id == 0 {
+			return
+		}
+		var req struct {
+			reauthBody
+			workspaceSet
+		}
+		if !nodeDecode(w, r, &req, 16<<10) {
 			return
 		}
 		if req.Workspaces == nil {
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 			return
 		}
-		if err := s.SetWorkspaces(r.Context(), u.ID, id, *req.Workspaces); err != nil {
+		if duplicated(*req.Workspaces) {
+			nodeFail(w, ErrRefused)
+			return
+		}
+		granted, err := s.grantedTo(r.Context(), u.ID, id)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		if adds(granted, *req.Workspaces) {
+			ok, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) error {
+				return s.setWorkspacesIn(ctx, tx, user, id, *req.Workspaces, true)
+			})
+			if err != nil {
+				nodeFail(w, err)
+				return
+			}
+			if ok {
+				w.WriteHeader(http.StatusNoContent)
+			}
+			return
+		}
+		if err := s.write(r.Context(), func(tx *sql.Tx) error {
+			return s.setWorkspacesIn(r.Context(), tx, u.ID, id, *req.Workspaces, false)
+		}); err != nil {
 			nodeFail(w, err)
 			return
 		}
@@ -243,6 +273,9 @@ func nodeFail(w http.ResponseWriter, err error) {
 		return
 	case errors.Is(err, ErrInvalidName):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")
+		return
+	case errors.Is(err, ErrReauthRequired):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "enter your current password")
 		return
 	}
 	if errors.Is(err, ErrRefused) || errors.Is(err, sql.ErrNoRows) {

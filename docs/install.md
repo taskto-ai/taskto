@@ -72,6 +72,7 @@ organisation:
 | `ghcr.io/taskto-ai/taskto` | the server |
 | `ghcr.io/taskto-ai/taskto-cli-worker` | the [CLI worker](#cli-workers) |
 | `ghcr.io/taskto-ai/taskto-backup` | the [backup job](#backups) |
+| `ghcr.io/taskto-ai/taskto-oauth-broker` | the managed sign-in [broker](oauth-broker.md), for whoever offers that sign-in; no instance runs it, and the updater never pulls it |
 
 - Each commit on `main` is tagged with its full SHA, and each release with its version tag
   (`v0.2.0`). Tags are immutable: CI never pushes a tag that exists, so a tag always means

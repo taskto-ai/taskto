@@ -392,11 +392,11 @@ func TestAGivenBackReservationDoesNotReachANewerWindowOfTheTotal(t *testing.T) {
 		}
 		return base
 	})
-	if _, ok, _ := g.admit("203.0.113.1"); !ok {
+	if _, _, _, ok := g.admit("203.0.113.1"); !ok {
 		t.Fatal("the address's first request was refused")
 	}
 	replaceTotal = true
-	if _, ok, _ := g.admit("203.0.113.1"); ok {
+	if _, _, _, ok := g.admit("203.0.113.1"); ok {
 		t.Fatal("an address over its limit was admitted")
 	}
 	if used := g.total.Used(); used != 1 {
