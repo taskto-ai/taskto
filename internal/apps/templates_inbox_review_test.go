@@ -427,7 +427,12 @@ func TestARunNamingAnotherScopeIsOutdatedBeforeItsFieldsAreChecked(t *testing.T)
 		}
 		wide.Actions[name] = a
 	}
-	for name, order := range map[string][]Definition{"the listed release is narrower": {full, wide}, "the live release is narrower": {wide, full}} {
+	other := suggestScopedTo(wide, "suggested_reply", "reply")
+	for name, order := range map[string][]Definition{
+		"the listed release is narrower":     {full, wide},
+		"the live release is narrower":       {wide, full},
+		"same count, different named fields": {other, wide},
+	} {
 		t.Run(name, func(t *testing.T) {
 			x := newInboxWorld(t)
 			x.publishDefinition(order[0])
