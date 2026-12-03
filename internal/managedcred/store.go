@@ -74,7 +74,7 @@ func (s *Store) Set(ctx context.Context, actor int64, credential string) error {
 	if err != nil {
 		return err
 	}
-	return s.change(ctx, actor, audit.ManagedOAuthCredentialSet, func(tx *sql.Tx) (bool, error) {
+	return s.change(ctx, actor, audit.ManagedBrokerAccessSet, func(tx *sql.Tx) (bool, error) {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO managed_oauth_credential (id, broker_origin, sealed, updated_at) VALUES (1, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET broker_origin = excluded.broker_origin, sealed = excluded.sealed, updated_at = excluded.updated_at`,
@@ -84,7 +84,7 @@ func (s *Store) Set(ctx context.Context, actor int64, credential string) error {
 }
 
 func (s *Store) Clear(ctx context.Context, actor int64) error {
-	return s.change(ctx, actor, audit.ManagedOAuthCredentialCleared, func(tx *sql.Tx) (bool, error) {
+	return s.change(ctx, actor, audit.ManagedBrokerAccessCleared, func(tx *sql.Tx) (bool, error) {
 		res, err := tx.ExecContext(ctx, `DELETE FROM managed_oauth_credential WHERE id = 1`)
 		if err != nil {
 			return false, err
@@ -99,7 +99,7 @@ func (s *Store) change(ctx context.Context, actor int64, action string, write fu
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	operator, err := auth.IsOperatorIn(ctx, tx, actor)
 	if err != nil {
 		return err

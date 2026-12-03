@@ -16,7 +16,7 @@ import (
 	"taskto.ai/taskto/internal/serverkey"
 )
 
-const credentialOrigin = "https://broker.example.org"
+const brokerOriginForTests = "https://broker.example.org"
 
 var (
 	credentialSecret      = strings.Repeat("q", 30) + "x1" + strings.Repeat("-", 4)
@@ -39,7 +39,7 @@ func newCredentialStack(t *testing.T) *credentialStack {
 			t.Fatal(err)
 		}
 		cs.key = key
-		cs.store = managedcred.New(sqlDB, key, credentialOrigin)
+		cs.store = managedcred.New(sqlDB, key, brokerOriginForTests)
 		o.ManagedCredential = cs.store
 	})
 	return cs
@@ -144,18 +144,21 @@ func TestTheCredentialIsSealedAndInNoFileOrAuditRow(t *testing.T) {
 	if rows := s.auditActions(); len(rows) != 1 || strings.Contains(rows[0], "acme") {
 		t.Fatalf("audit: %v", rows)
 	}
-	err := filepath.Walk(s.dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
-		}
-		raw, err := os.ReadFile(path)
-		if err == nil && (bytes.Contains(raw, []byte(credentialSecret)) || bytes.Contains(raw, []byte(credentialValue))) {
-			t.Errorf("%s holds the credential in the clear", filepath.Base(path))
-		}
-		return err
-	})
+	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(raw, []byte(credentialSecret)) || bytes.Contains(raw, []byte(credentialValue)) {
+			t.Errorf("%s holds the credential in the clear", entry.Name())
+		}
 	}
 }
 
@@ -272,7 +275,7 @@ func TestABadPutKeepsTheOldCredentialAndEchoesNothing(t *testing.T) {
 	before, auditBefore := s.sealedRow(), s.auditActions()
 	sentinel := "SUBMITTED-" + strings.Repeat("z", 40)
 	var lastCode any
-	post := func(contentType, body string) *http.Response {
+	post := func(contentType, body string) int {
 		rec := s.request(http.MethodPut, credentialPath(s.one), nil, sameOrigin(s.alice.cookie), func(r *http.Request) {
 			r.Body = nopCloser{strings.NewReader(body)}
 			r.ContentLength = int64(len(body))
@@ -284,7 +287,7 @@ func TestABadPutKeepsTheOldCredentialAndEchoesNothing(t *testing.T) {
 		if strings.Contains(rec.Body.String(), sentinel) {
 			t.Errorf("the reply repeats the submitted value: %s", rec.Body)
 		}
-		return rec.Result()
+		return rec.Code
 	}
 	cases := map[string]string{
 		"not json":           `{`,
@@ -300,15 +303,15 @@ func TestABadPutKeepsTheOldCredentialAndEchoesNothing(t *testing.T) {
 		"empty":              `{"credential":""}`,
 	}
 	for name, body := range cases {
-		if res := post("application/json", body); res.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s: %d", name, res.StatusCode)
+		if code := post("application/json", body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", name, code)
 		}
 	}
 	oversize := post("application/json", cases["over the body size"])
-	if oversize.StatusCode != http.StatusBadRequest || lastCode != "invalid_json" {
-		t.Errorf("oversize: %d %v", oversize.StatusCode, lastCode)
+	if oversize != http.StatusBadRequest || lastCode != "invalid_json" {
+		t.Errorf("oversize: %d %v", oversize, lastCode)
 	}
-	if res := post("text/plain", `{"credential":"`+replacementCredential+`"}`); res.StatusCode == http.StatusOK {
+	if code := post("text/plain", `{"credential":"`+replacementCredential+`"}`); code == http.StatusOK {
 		t.Error("a body that isn't JSON by its type was accepted")
 	}
 	if s.sealedRow() != before || fmt.Sprint(s.auditActions()) != fmt.Sprint(auditBefore) {
@@ -366,7 +369,7 @@ func TestACredentialIsOnlyReadForTheBrokerItWasSetFor(t *testing.T) {
 	if _, err := other.Credential(ctx); !errors.Is(err, managedcred.ErrNotSet) {
 		t.Fatalf("a row whose origin was changed under its ciphertext was opened: %v", err)
 	}
-	s.exec(`UPDATE managed_oauth_credential SET broker_origin = ?`, credentialOrigin)
+	s.exec(`UPDATE managed_oauth_credential SET broker_origin = ?`, brokerOriginForTests)
 	if _, err := s.store.Credential(ctx); err != nil {
 		t.Fatalf("restoring the origin: %v", err)
 	}
@@ -379,7 +382,7 @@ func TestACredentialIsOnlyReadForTheBrokerItWasSetFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := managedcred.New(s.db, otherKey, credentialOrigin).Credential(ctx); !errors.Is(err, managedcred.ErrNotSet) {
+	if _, err := managedcred.New(s.db, otherKey, brokerOriginForTests).Credential(ctx); !errors.Is(err, managedcred.ErrNotSet) {
 		t.Fatalf("a replaced server key opened the row: %v", err)
 	}
 }

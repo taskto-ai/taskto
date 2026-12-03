@@ -100,9 +100,9 @@ func TestTheCredentialIsReadAgainForEachCall(t *testing.T) {
 		}
 		return current, nil
 	})
-	c.Start(context.Background())
+	_, _ = c.Start(context.Background())
 	current = "second." + testSecret
-	c.Start(context.Background())
+	_, _ = c.Start(context.Background())
 	present.Store(false)
 	if _, err := c.Start(context.Background()); !errors.Is(err, ErrNoCredential) {
 		t.Fatalf("a removed credential: %v", err)

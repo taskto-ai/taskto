@@ -862,7 +862,9 @@ func TestBrokerWontStartOnABadInstanceTokensFile(t *testing.T) {
 		t.Fatal("not listening")
 	}
 	cancel()
-	<-done
+	if err := <-done; err != nil {
+		t.Fatalf("a broker with a valid long file didn't stop cleanly: %v", err)
+	}
 	good := "alpha " + brokercred.DigestHex("x") + "\n"
 	for name, tc := range map[string]struct {
 		content string

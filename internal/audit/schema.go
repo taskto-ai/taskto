@@ -150,8 +150,8 @@ var schemas = map[string]map[string]kind{
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	AppGalleryRefreshed:   {"sequence": number},
 
-	ManagedOAuthCredentialSet:     {},
-	ManagedOAuthCredentialCleared: {},
+	ManagedBrokerAccessSet:     {},
+	ManagedBrokerAccessCleared: {},
 
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
