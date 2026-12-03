@@ -7,10 +7,13 @@ import (
 	"flag"
 	"net/netip"
 	"regexp"
-	"strconv"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -19,115 +22,157 @@ const (
 	brokerDocument = "docs/oauth-broker.md"
 )
 
-var composeComment = regexp.MustCompile(`(?m)^[ \t]*#.*\n|[ \t]+#.*$`)
-
-func readBrokerCompose(t *testing.T) string {
-	t.Helper()
-	return composeComment.ReplaceAllString(readRepoFile(t, brokerCompose), "")
+type composeProject struct {
+	Name     string                    `yaml:"name"`
+	Services map[string]composeService `yaml:"services"`
+	Networks map[string]composeNetwork `yaml:"networks"`
+	Secrets  map[string]composeSecret  `yaml:"secrets"`
+	Volumes  map[string]any            `yaml:"volumes"`
 }
 
-func composeService(t *testing.T, compose, name string) string {
-	t.Helper()
-	services := compose[strings.Index(compose, "\nservices:\n"):]
-	start := strings.Index(services, "\n  "+name+":\n")
-	if start < 0 {
-		t.Fatalf("no %s service", name)
-	}
-	rest := services[start+1:]
-	if end := regexp.MustCompile(`\n(  [a-z][a-z-]*:\n|[a-z])`).FindStringIndex(rest[len(name)+4:]); end != nil {
-		rest = rest[:len(name)+4+end[0]]
-	}
-	return rest
+type composeService struct {
+	Build           any                       `yaml:"build"`
+	Image           string                    `yaml:"image"`
+	Restart         string                    `yaml:"restart"`
+	StopGracePeriod string                    `yaml:"stop_grace_period"`
+	Command         []string                  `yaml:"command"`
+	Environment     map[string]string         `yaml:"environment"`
+	Secrets         []string                  `yaml:"secrets"`
+	ReadOnly        bool                      `yaml:"read_only"`
+	Tmpfs           []string                  `yaml:"tmpfs"`
+	CapDrop         []string                  `yaml:"cap_drop"`
+	SecurityOpt     []string                  `yaml:"security_opt"`
+	MemLimit        string                    `yaml:"mem_limit"`
+	PidsLimit       int                       `yaml:"pids_limit"`
+	Healthcheck     *composeHealthcheck       `yaml:"healthcheck"`
+	DependsOn       any                       `yaml:"depends_on"`
+	Ports           []string                  `yaml:"ports"`
+	Volumes         []string                  `yaml:"volumes"`
+	Networks        map[string]composeAddress `yaml:"networks"`
 }
 
-func composeServiceNames(compose string) []string {
-	services := compose[strings.Index(compose, "\nservices:\n")+len("\nservices:\n"):]
-	if end := regexp.MustCompile(`\n[a-z]`).FindStringIndex(services); end != nil {
-		services = services[:end[0]]
+type composeHealthcheck struct {
+	Test        []string `yaml:"test"`
+	Disable     bool     `yaml:"disable"`
+	Interval    string   `yaml:"interval"`
+	Timeout     string   `yaml:"timeout"`
+	Retries     int      `yaml:"retries"`
+	StartPeriod string   `yaml:"start_period"`
+}
+
+type composeAddress struct {
+	IPv4 string `yaml:"ipv4_address"`
+}
+
+type composeNetwork struct {
+	IPAM struct {
+		Config []struct {
+			Subnet  string `yaml:"subnet"`
+			IPRange string `yaml:"ip_range"`
+		} `yaml:"config"`
+	} `yaml:"ipam"`
+}
+
+type composeSecret struct {
+	File string `yaml:"file"`
+}
+
+func readBrokerCompose(t *testing.T) composeProject {
+	t.Helper()
+	dec := yaml.NewDecoder(strings.NewReader(readRepoFile(t, brokerCompose)))
+	dec.KnownFields(true)
+	var project composeProject
+	if err := dec.Decode(&project); err != nil {
+		t.Fatalf("%s isn't a project made only of settings this test checks: %v", brokerCompose, err)
 	}
-	var names []string
-	for _, m := range regexp.MustCompile(`(?m)^  ([a-z][a-z-]*):\s*$`).FindAllStringSubmatch(services, -1) {
-		names = append(names, m[1])
-	}
-	return names
+	return project
 }
 
 func TestBrokerComposeIsTheOneBrokerBehindCaddy(t *testing.T) {
-	compose := readBrokerCompose(t)
-	if names := composeServiceNames(compose); strings.Join(names, ",") != "broker,caddy" {
-		t.Fatalf("services: %v", names)
+	project := readBrokerCompose(t)
+	var names []string
+	for name := range project.Services {
+		names = append(names, name)
 	}
-	for _, banned := range []string{"replicas", "scale:", "deploy:", "container_name"} {
-		if strings.Contains(compose, banned) {
-			t.Errorf("the broker's compose has %q: two brokers behind one origin lose each other's handoffs", banned)
-		}
+	sort.Strings(names)
+	if strings.Join(names, ",") != "broker,caddy" {
+		t.Fatalf("services: %v", names)
 	}
 }
 
 func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
-	compose := readBrokerCompose(t)
-	broker := composeService(t, compose, "broker")
-	for _, want := range []string{
-		`command: ["oauth-broker"]`, "read_only: true", "cap_drop: [ALL]", `security_opt: ["no-new-privileges:true"]`,
-		"mem_limit:", "pids_limit:", "- /data:size=", `"-health"`,
-		"image: ${TASKTO_IMAGE_PREFIX:-}taskto:",
-	} {
-		if !strings.Contains(broker, want) {
-			t.Errorf("the broker service doesn't have %q", want)
-		}
+	broker := readBrokerCompose(t).Services["broker"]
+	if !strings.HasPrefix(broker.Image, "${TASKTO_IMAGE_PREFIX:-}taskto:") {
+		t.Errorf("image %q can't be pointed at the published images", broker.Image)
 	}
-	for _, banned := range []string{"entrypoint:", "user:", "privileged", "cap_add", "ports:", "volumes:", "volumes_from", "docker.sock", "network_mode", "pid:", "ipc:", "devices"} {
-		if strings.Contains(broker, banned) {
-			t.Errorf("the broker service has %q", banned)
-		}
+	if strings.Join(broker.Command, " ") != "oauth-broker" {
+		t.Errorf("command %v isn't the arguments of the image's entrypoint", broker.Command)
 	}
-	grace := regexp.MustCompile(`stop_grace_period:\s*(\d+)s`).FindStringSubmatch(broker)
-	if grace == nil {
-		t.Fatal("no stop_grace_period in seconds")
+	if !broker.ReadOnly {
+		t.Error("the filesystem isn't read-only")
 	}
-	seconds, _ := strconv.Atoi(grace[1])
-	if time.Duration(seconds)*time.Second <= brokerDrain {
-		t.Errorf("stop_grace_period %ds doesn't outlast the %v drain", seconds, brokerDrain)
+	if strings.Join(broker.CapDrop, ",") != "ALL" {
+		t.Errorf("cap_drop %v", broker.CapDrop)
+	}
+	if strings.Join(broker.SecurityOpt, ",") != "no-new-privileges:true" {
+		t.Errorf("security_opt %v", broker.SecurityOpt)
+	}
+	if broker.MemLimit == "" || broker.PidsLimit <= 0 {
+		t.Errorf("no memory or process limit: %q %d", broker.MemLimit, broker.PidsLimit)
+	}
+	if len(broker.Ports) != 0 || len(broker.Volumes) != 0 {
+		t.Errorf("the broker publishes ports or mounts volumes: %v %v", broker.Ports, broker.Volumes)
+	}
+	dataTmpfs := false
+	for _, mount := range broker.Tmpfs {
+		dataTmpfs = dataTmpfs || strings.HasPrefix(mount, "/data:size=")
+	}
+	if !dataTmpfs {
+		t.Errorf("no tmpfs on /data: the image's volume would be a writable anonymous volume: %v", broker.Tmpfs)
+	}
+	check := broker.Healthcheck
+	if check == nil || check.Disable || strings.Join(check.Test, " ") != "CMD /app/bin/taskto oauth-broker -health" {
+		t.Errorf("the health check isn't the broker's -health: %+v", check)
+	}
+	grace, err := time.ParseDuration(broker.StopGracePeriod)
+	if err != nil || grace <= brokerDrain {
+		t.Errorf("stop_grace_period %q doesn't outlast the %v drain", broker.StopGracePeriod, brokerDrain)
 	}
 }
 
 func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
-	compose := readBrokerCompose(t)
-	broker, caddy := composeService(t, compose, "broker"), composeService(t, compose, "caddy")
-	if strings.Contains(caddy, "secrets") {
+	project := readBrokerCompose(t)
+	broker, caddy := project.Services["broker"], project.Services["caddy"]
+	if len(caddy.Secrets) != 0 {
 		t.Error("Caddy is given a secret")
 	}
-	if strings.Count(compose, "\n    secrets:\n") != 1 {
-		t.Error("a service other than the broker lists secrets")
+	if len(project.Secrets) != 2 {
+		t.Fatalf("the top-level secrets aren't two: %v", project.Secrets)
 	}
-	top := compose[strings.LastIndex(compose, "\nsecrets:\n"):]
-	top = top[:strings.Index(top, "\nvolumes:")]
-	entries := regexp.MustCompile(`(?m)^  (\w+):\n    file: (\S+)$`).FindAllStringSubmatch(top, -1)
-	if len(entries) != 2 {
-		t.Fatalf("the top-level secrets aren't two file secrets: %q", top)
-	}
-	for _, e := range entries {
-		if !strings.Contains(broker, "      - "+e[1]+"\n") {
-			t.Errorf("secret %s isn't given to the broker", e[1])
+	for name, secret := range project.Secrets {
+		if !slices.Contains(broker.Secrets, name) {
+			t.Errorf("secret %s isn't given to the broker", name)
 		}
-		if strings.Contains(e[2], "..") || !strings.HasPrefix(e[2], "./secrets/") {
-			t.Errorf("secret %s is read from %s", e[1], e[2])
+		if strings.Contains(secret.File, "..") || !strings.HasPrefix(secret.File, "./secrets/") {
+			t.Errorf("secret %s is read from %q", name, secret.File)
 		}
-		if !strings.Contains(broker, "/run/secrets/"+e[1]+"\n") {
-			t.Errorf("the broker isn't told the path of %s", e[1])
+		told := false
+		for variable, value := range broker.Environment {
+			told = told || (strings.HasSuffix(variable, "_FILE") && value == "/run/secrets/"+name)
+		}
+		if !told {
+			t.Errorf("the broker isn't told the path of %s", name)
 		}
 	}
-	for _, line := range strings.Split(broker, "\n") {
-		m := regexp.MustCompile(`^\s+(TASKTO_[A-Z_]+):\s*(.*)$`).FindStringSubmatch(line)
-		if m == nil {
-			continue
+	if len(broker.Secrets) != len(project.Secrets) {
+		t.Errorf("the broker lists secrets %v", broker.Secrets)
+	}
+	for variable, value := range broker.Environment {
+		if regexp.MustCompile(`SECRET|KEY|TOKEN|PASSWORD|CLIENT_ID`).MatchString(variable) && !strings.HasSuffix(variable, "_FILE") {
+			t.Errorf("%s carries a credential in the environment", variable)
 		}
-		name := m[1]
-		if regexp.MustCompile(`SECRET|KEY|TOKEN|PASSWORD|CLIENT_ID`).MatchString(name) && !strings.HasSuffix(name, "_FILE") {
-			t.Errorf("%s carries a credential in the environment", name)
-		}
-		if strings.HasSuffix(name, "_FILE") && !strings.HasPrefix(m[2], "/run/secrets/") {
-			t.Errorf("%s isn't a path under /run/secrets", name)
+		if strings.HasSuffix(variable, "_FILE") && !strings.HasPrefix(value, "/run/secrets/") {
+			t.Errorf("%s isn't a path under /run/secrets", variable)
 		}
 	}
 	if !strings.Contains(readRepoFile(t, ".gitignore"), "deploy/oauth-broker/secrets") {
@@ -136,23 +181,22 @@ func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
 }
 
 func TestBrokerTrustsOnlyCaddysFixedAddress(t *testing.T) {
-	compose := readBrokerCompose(t)
-	trusted := regexp.MustCompile(`TASKTO_OAUTH_BROKER_TRUSTED_PROXIES:\s*(\S+)`).FindStringSubmatch(composeService(t, compose, "broker"))
-	fixed := regexp.MustCompile(`ipv4_address:\s*(\S+)`).FindStringSubmatch(composeService(t, compose, "caddy"))
-	subnet := regexp.MustCompile(`subnet:\s*(\S+)`).FindStringSubmatch(compose)
-	pool := regexp.MustCompile(`ip_range:\s*(\S+)`).FindStringSubmatch(compose)
-	if trusted == nil || fixed == nil || subnet == nil || pool == nil {
+	project := readBrokerCompose(t)
+	trusted := project.Services["broker"].Environment["TASKTO_OAUTH_BROKER_TRUSTED_PROXIES"]
+	fixed := project.Services["caddy"].Networks["default"].IPv4
+	config := project.Networks["default"].IPAM.Config
+	if trusted == "" || fixed == "" || len(config) != 1 || config[0].Subnet == "" || config[0].IPRange == "" {
 		t.Fatal("trusted proxy, Caddy's address, subnet or pool missing")
 	}
-	if trusted[1] != fixed[1] {
-		t.Errorf("the broker trusts %s, Caddy is at %s", trusted[1], fixed[1])
+	if trusted != fixed {
+		t.Errorf("the broker trusts %s, Caddy is at %s", trusted, fixed)
 	}
-	addr := netip.MustParseAddr(fixed[1])
-	if !netip.MustParsePrefix(subnet[1]).Contains(addr) || netip.MustParsePrefix(pool[1]).Contains(addr) {
+	addr := netip.MustParseAddr(fixed)
+	if !netip.MustParsePrefix(config[0].Subnet).Contains(addr) || netip.MustParsePrefix(config[0].IPRange).Contains(addr) {
 		t.Errorf("Caddy's address must be in the subnet and outside the pool other containers draw from")
 	}
-	if strings.Contains(trusted[1], "/") || strings.Contains(trusted[1], ",") {
-		t.Errorf("the trusted proxy isn't one address: %s", trusted[1])
+	if strings.Contains(trusted, "/") || strings.Contains(trusted, ",") {
+		t.Errorf("the trusted proxy isn't one address: %s", trusted)
 	}
 }
 
@@ -179,8 +223,7 @@ func TestBrokerCaddyKeepsRequestsOutOfItsLogsAndOverwritesForwardedHeaders(t *te
 			t.Errorf("the site block turns logging on (%q)", banned)
 		}
 	}
-	compose := readBrokerCompose(t)
-	port := regexp.MustCompile(`TASKTO_OAUTH_BROKER_LISTEN:\s*0\.0\.0\.0:(\d+)`).FindStringSubmatch(compose)
+	port := regexp.MustCompile(`^0\.0\.0\.0:(\d+)$`).FindStringSubmatch(readBrokerCompose(t).Services["broker"].Environment["TASKTO_OAUTH_BROKER_LISTEN"])
 	if port == nil || !strings.Contains(site, "reverse_proxy broker:"+port[1]+"\n") {
 		t.Errorf("Caddy doesn't proxy to the broker's listen port")
 	}

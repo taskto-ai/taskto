@@ -68,16 +68,16 @@ func newGate(perAddress, total int, now func() time.Time) gate {
 	return gate{byAddress: ratelimit.New(perAddress, refreshWindow, now), total: ratelimit.New(total, refreshWindow, now)}
 }
 
-func (g gate) admit(key string) (bool, time.Duration) {
+func (g gate) admit(key string) (time.Time, bool, time.Duration) {
 	held, ok, wait := g.total.Reserve("all")
 	if !ok {
-		return false, wait
+		return time.Time{}, false, wait
 	}
 	if ok, wait := g.byAddress.Take(key); !ok {
 		held.Give()
-		return false, wait
+		return time.Time{}, false, wait
 	}
-	return true, 0
+	return held.At(), true, 0
 }
 
 type upstream struct {
@@ -114,7 +114,6 @@ type Handler struct {
 	callbackGate gate
 	resultGate   gate
 	upstream     *upstream
-	now          func() time.Time
 }
 
 func New(store *oauthhandoff.Store, provider Provider) *Handler {
@@ -139,7 +138,6 @@ func newHandler(store *oauthhandoff.Store, provider Provider, now func() time.Ti
 		callbackGate: newGate(callbackAddressLimit, callbackTotalLimit, now),
 		resultGate:   newGate(resultAddressLimit, resultTotalLimit, now),
 		upstream:     &upstream{byAddress: map[string]int{}},
-		now:          now,
 	}
 	if r, ok := provider.(Refresher); ok {
 		h.refresher = r
@@ -148,12 +146,13 @@ func newHandler(store *oauthhandoff.Store, provider Provider, now func() time.Ti
 	return h
 }
 
-func (h *Handler) admitted(w http.ResponseWriter, g gate, key string) bool {
-	if ok, wait := g.admit(key); !ok {
+func (h *Handler) admitted(w http.ResponseWriter, g gate, key string) (time.Time, bool) {
+	at, ok, wait := g.admit(key)
+	if !ok {
 		tooMany(w, wait)
-		return false
+		return time.Time{}, false
 	}
-	return true
+	return at, true
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -175,8 +174,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
-	admittedAt := h.now()
-	if !h.admitted(w, h.startGate, h.clientKey(r)) {
+	admittedAt, ok := h.admitted(w, h.startGate, h.clientKey(r))
+	if !ok {
 		return
 	}
 	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
@@ -211,7 +210,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
 	key := h.clientKey(r)
-	if !h.admitted(w, h.callbackGate, key) {
+	if _, ok := h.admitted(w, h.callbackGate, key); !ok {
 		return
 	}
 	if len(r.URL.RawQuery) > 8192 {
@@ -254,7 +253,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
-	if !h.admitted(w, h.resultGate, h.clientKey(r)) {
+	if _, ok := h.admitted(w, h.resultGate, h.clientKey(r)); !ok {
 		return
 	}
 	if r.URL.RawQuery != "" {
@@ -289,7 +288,7 @@ func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	key := h.clientKey(r)
-	if !h.admitted(w, h.refreshGate, key) {
+	if _, ok := h.admitted(w, h.refreshGate, key); !ok {
 		return
 	}
 	if r.URL.RawQuery != "" {

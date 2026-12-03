@@ -320,30 +320,34 @@ func TestARestartedBrokerKnowsNoEarlierHandoff(t *testing.T) {
 	}
 }
 
-func TestAStartThatIsInsertedLateStillExpiresFromItsAdmission(t *testing.T) {
+func TestAHandoffLivesItsLifetimeFromTheReservationThatChargedItsStart(t *testing.T) {
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	now := base
-	calls := 0
-	clock := func() time.Time {
-		calls++
-		if calls == 1 {
-			return base
+	for name, tc := range map[string]struct {
+		callbackAt time.Duration
+		want       int
+	}{
+		"alive until a lifetime after the charge": {59 * time.Second, 200},
+		"over a lifetime after the charge":        {time.Minute, 400},
+	} {
+		now, step := base, 10*time.Second
+		clock := func() time.Time {
+			t := now
+			now = now.Add(step)
+			return t
 		}
-		return now
-	}
-	s, err := oauthhandoff.NewWithClock(MinCapacity(time.Minute), time.Minute, clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &fakeProvider{}
-	h := NewWithOptions(s, p, Options{Now: clock})
-	now = base.Add(45 * time.Second)
-	if w := fromAddr(h, "192.0.2.1:1", "POST", "/start", ""); w.Code != 200 {
-		t.Fatalf("start: %d", w.Code)
-	}
-	now = base.Add(time.Minute)
-	if w := request(h, "GET", "/callback?state="+p.state+"&code=code", ""); w.Code != http.StatusBadRequest {
-		t.Fatalf("a handoff admitted at the start of its window outlived its lifetime: %d", w.Code)
+		s, err := oauthhandoff.NewWithClock(MinCapacity(time.Minute), time.Minute, clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &fakeProvider{}
+		h := NewWithOptions(s, p, Options{Now: clock})
+		if w := fromAddr(h, "192.0.2.1:1", "POST", "/start", ""); w.Code != 200 {
+			t.Fatalf("%s: start: %d", name, w.Code)
+		}
+		now, step = base.Add(tc.callbackAt), 0
+		if w := request(h, "GET", "/callback?state="+p.state+"&code=code", ""); w.Code != tc.want {
+			t.Errorf("%s: callback answered %d, want %d", name, w.Code, tc.want)
+		}
 	}
 }
 
@@ -381,11 +385,11 @@ func TestAGivenBackReservationDoesNotReachANewerWindowOfTheTotal(t *testing.T) {
 		}
 		return base
 	})
-	if ok, _ := g.admit("203.0.113.1"); !ok {
+	if _, ok, _ := g.admit("203.0.113.1"); !ok {
 		t.Fatal("the address's first request was refused")
 	}
 	replaceTotal = true
-	if ok, _ := g.admit("203.0.113.1"); ok {
+	if _, ok, _ := g.admit("203.0.113.1"); ok {
 		t.Fatal("an address over its limit was admitted")
 	}
 	if used := g.total.Used(); used != 1 {
