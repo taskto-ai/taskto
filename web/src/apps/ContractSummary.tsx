@@ -103,6 +103,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
           </ul>
         )}
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyLimits')}</p>}
+        {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyInstagram')}</p>}
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyEmail')}</p>}
         <p>{t('apps.integrations.contract.messages.readers')}</p>
         <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
