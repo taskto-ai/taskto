@@ -1136,9 +1136,74 @@ after the server accepted the code leaves a pending node that expires in ten min
 the waiting computer in Settings and make a new code. If the credential was kept and the
 phrase was lost, `sudo taskto node uninstall` clears it before pairing again.
 
-No command starts the supervisor yet, and the node still ends after the compatibility
-exchange, so on `main` nothing can receive a code: `taskto node pair` finds no supervisor.
-`/node/pair` is not mounted by the server either.
+`taskto node supervise` runs the supervisor as root (it refuses any other user and any
+argument) and starts the node and the gate again, with a wait that doubles from one second to
+thirty and starts over after a run of a minute, whenever either ends; a signal ends it and
+kills both. Between two runs no gate is attached, so a request is answered "not running".
+The node still ends after the compatibility exchange, so a running system has the gate for
+only a moment in each run, and `taskto node pair` usually finds none until the node's own
+runtime stays up. `/node/pair` is not mounted by the server either, so nothing can pair a
+computer end to end on `main`.
+
+### Install and uninstall (Linux, systemd)
+
+`sudo taskto node install [--user <login>]` needs root, a terminal on standard input and
+output, a systemd computer, Linux 5.11 or later (the gate's mount namespace) and a Yama
+`ptrace_scope` of 1 or more (the kernel's refusal of a same-user process that attaches to a
+process it did not start, which is what closes the interval before the node makes itself
+non-dumpable); it refuses before changing anything otherwise. The password is `sudo`'s: the
+command checks that it runs as root on a terminal and nothing more. The person is the `--user`
+login, or `SUDO_USER`, never root or `taskto-node`, and must be in `/etc/passwd`. One lock
+(`/run/taskto-node-install.lock`) lets one install or uninstall run at a time. The steps, in
+order, each safe to repeat:
+
+1. stop the service if its unit exists, so that nothing runs while the program, the unit and the
+   records are replaced;
+2. the `taskto-node` account if absent (no home, `/bin/false`, a group of its own); an account of
+   that name that is root or has another shell is refused, and so is a new account while gate
+   state from an earlier installation is still on the computer;
+3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
+   keeps a credential that is already there, so an upgrade does not unpair the computer);
+4. the root-owned copy of the running program at `/usr/local/libexec/taskto/taskto`, written
+   from the open file as a temporary file that is synced and renamed (every directory above it
+   must be root's and not writable by others, or the install stops; a restrictive umask changes
+   no mode);
+5. the unit `/etc/systemd/system/taskto-node.service`, written the same way;
+6. `daemon-reload`, `enable` and `restart`, last, so that an install that stopped at a step
+   leaves no running supervisor and the next run finishes it.
+
+The unit confines nothing: no `ProtectHome`, `ProtectSystem`, private mounts or inaccessible
+paths, because one setting on the supervisor's unit would also hide the person's home from the
+node; the gate alone is confined, by its own bootstrap. Its working directory is `/`.
+
+`sudo taskto node uninstall` takes the same lock and stops and disables the service first, then
+refuses to go on if a supervisor still answers on the control socket (one started by hand, for
+example), then removes the unit, the gate's state directory (which holds the credential), the
+recorded accounts, the copy and the control socket, and the gate account last, so that no
+directory is ever left owned by a number a later account could be given. Each removal syncs
+the directory it changed, also when the entry was already gone, so a retry after a failed sync
+syncs again before the account goes. It follows no link, tolerates what is already gone, and
+can be run again after a failure. It does not remove the computer from the server: do that in
+Settings.
+
+`taskto node supervise` is the service's command and is not for people. A control socket that
+stops serving ends the supervisor with an error, so the service manager starts it again.
+
+**Not done yet:** `taskto node doctor`; a supervisor that launches only from accounts that still
+match the records (a person replaced at the old numbers, the gate account replaced at the same
+name); a test that drives the installed supervisor's real gate and node together (the gate
+cannot see a canary in the person's home while the node's CLI reads it; the node held before
+readiness while another process of its user tries to attach); one image for a whole lifecycle,
+so an upgrade is made while the service is stopped; and the credential's removal after a
+failed directory sync followed by a crash before the removal reached the disk. In that case the
+credential can come back, the gate then answers "already paired" and `uninstall` clears it, and
+if it does not come back a second pairing asks the server for a second pending computer that
+expires in ten minutes.
+
+A credential whose directory sync failed is removed with a checked unlink that is synced in
+turn; when either step fails the gate answers that pairing failed, and a credential that could
+not be removed is found by the next request, which answers "already paired" instead of
+starting over.
 
 ## Must hold before the gate ships
 

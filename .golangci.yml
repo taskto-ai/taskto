@@ -33,6 +33,12 @@ linters:
         linters: [noctx]
       # Each finding below is pinned to its own file and the text of its line, so new code
       # in the same file is still checked, and a changed line has to be looked at again.
+      # The node installer runs systemctl, useradd and userdel by absolute path, found in a fixed
+      # list of system directories, with fixed arguments and an empty environment.
+      - path: '^internal/nodes/install_linux\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
       # Made-up credentials, error codes, a MAC purpose and an environment variable name, not secrets.
       - path: '^cmd/taskto/backup_it_test\.go$'
         linters: [gosec]

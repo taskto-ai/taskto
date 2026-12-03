@@ -2,12 +2,15 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"taskto.ai/taskto/internal/nodes"
 )
@@ -18,6 +21,15 @@ func runNodeGate(args []string) error {
 	if len(args) == 1 && args[0] == "run" {
 		return nodes.NodeEntry()
 	}
+	if len(args) == 1 && args[0] == "supervise" {
+		return runNodeSupervise(nodes.SupervisorEntry)
+	}
+	if len(args) > 0 && args[0] == "install" {
+		return runNodeInstall(args[1:], nodes.Install)
+	}
+	if len(args) == 1 && args[0] == "uninstall" {
+		return nodes.Uninstall()
+	}
 	if len(args) > 0 && args[0] == "pair" {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.Pair)
 	}
@@ -26,6 +38,25 @@ func runNodeGate(args []string) error {
 	}
 	nodes.GateVersion = version
 	return gateEntry()
+}
+
+func runNodeSupervise(entry func(context.Context) error) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := entry(ctx); !errors.Is(err, context.Canceled) || ctx.Err() == nil {
+		return err
+	}
+	return nil
+}
+
+func runNodeInstall(args []string, install func(login string) error) error {
+	flags := flag.NewFlagSet("node install", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	user := flags.String("user", "", "the person's account")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return errors.New("usage: sudo taskto node install [--user <login>]")
+	}
+	return install(*user)
 }
 
 func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {

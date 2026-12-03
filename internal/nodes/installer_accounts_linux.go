@@ -48,6 +48,7 @@ func resolveInstallerAccounts(name, accountsPath string) (supervisorMetadata, er
 type installerAccount struct {
 	uid, gid uint32
 	home     string
+	shell    string
 }
 
 func validInstallerName(s string) bool {
@@ -115,7 +116,7 @@ func readInstallerAccounts(path string) (map[string]installerAccount, error) {
 		if _, exists := accounts[fields[0]]; exists || uids[uint32(uid)] {
 			return nil, errors.New("ambiguous account record")
 		}
-		accounts[fields[0]] = installerAccount{uint32(uid), uint32(gid), fields[5]}
+		accounts[fields[0]] = installerAccount{uint32(uid), uint32(gid), fields[5], fields[6]}
 		uids[uint32(uid)] = true
 	}
 	if err := scanner.Err(); err != nil {
