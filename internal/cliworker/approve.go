@@ -146,6 +146,10 @@ func (w *Worker) serveApproval(conn net.Conn) {
 		deny("unreadable request")
 		return
 	}
+	if req.CLI == openCode {
+		deny("OpenCode asks through its own protocol")
+		return
+	}
 	t := w.waitTurnForHook(home, req.CLI, h.Session)
 	if t == nil {
 		deny("no running turn of this user has this session")

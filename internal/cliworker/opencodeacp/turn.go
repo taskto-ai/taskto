@@ -10,12 +10,26 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 )
 
 const protocolVersion = 1
 const maxMessage = 4 << 20
 
 var ErrAuthRequired = errors.New("OpenCode needs you to sign in")
+var ErrApprovalBypass = errors.New("OpenCode ran a tool that changes something without the owner's approval, so the turn was stopped")
+
+var errTooManyTools = errors.New("OpenCode used more tool calls than the worker can check")
+var errTooManyUpdates = errors.New("OpenCode sent too many messages while an answer was pending")
+
+var mutatingKinds = []string{"execute", "edit", "delete", "move", "fetch"}
+
+const (
+	maxToolIDs   = 4096
+	maxToolIDLen = 256
+	maxQueued    = 16 << 20
+)
+
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 type Turn struct {
@@ -24,6 +38,7 @@ type Turn struct {
 	Model     string
 	Prompt    string
 	MCP       []MCPServer
+	Enforce   bool
 }
 
 type MCPServer struct {
@@ -40,6 +55,7 @@ type Header struct {
 
 type ToolCall struct {
 	ID        string          `json:"toolCallId"`
+	Kind      string          `json:"kind"`
 	Title     string          `json:"title"`
 	Status    string          `json:"status"`
 	RawInput  json.RawMessage `json:"rawInput"`
@@ -79,18 +95,94 @@ type message struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
+type incoming struct {
+	line []byte
+	err  error
+	end  bool
+}
+
+type feed struct {
+	mu     sync.Mutex
+	ready  *sync.Cond
+	items  []incoming
+	queued int
+}
+
+func newFeed(stdout io.Reader) *feed {
+	f := &feed{}
+	f.ready = sync.NewCond(&f.mu)
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 16<<10), maxMessage)
+	go func() {
+		for scanner.Scan() {
+			line := bytes.Clone(scanner.Bytes())
+			if !f.push(incoming{line: line}) {
+				return
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			f.push(incoming{err: err})
+			return
+		}
+		f.push(incoming{end: true})
+	}()
+	return f
+}
+
+func (f *feed) push(in incoming) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queued += len(in.line)
+	if f.queued > maxQueued {
+		f.items = append(f.items, incoming{err: errTooManyUpdates})
+		f.ready.Broadcast()
+		return false
+	}
+	f.items = append(f.items, in)
+	f.ready.Broadcast()
+	return true
+}
+
+func (f *feed) pop() incoming {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for len(f.items) == 0 {
+		f.ready.Wait()
+	}
+	in := f.items[0]
+	f.items = f.items[1:]
+	f.queued -= len(in.line)
+	return in
+}
+
+func (f *feed) waiting() []incoming {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.items)
+}
+
+type decision struct {
+	allowed bool
+	kind    string
+}
+
 type exchange struct {
-	in      *bufio.Scanner
+	in      *feed
 	out     *json.Encoder
 	handler Handler
 	nextID  int
 	session string
+
+	enforce   bool
+	kinds     map[string]string
+	decisions map[string]decision
 }
 
 func Run(stdout io.Reader, stdin io.Writer, turn Turn, handler Handler) (Result, error) {
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 16<<10), maxMessage)
-	x := exchange{in: scanner, out: json.NewEncoder(stdin), handler: handler}
+	x := exchange{
+		in: newFeed(stdout), out: json.NewEncoder(stdin), handler: handler,
+		enforce: turn.Enforce, kinds: map[string]string{}, decisions: map[string]decision{},
+	}
 	var init struct {
 		Version int `json:"protocolVersion"`
 	}
@@ -159,9 +251,19 @@ func (x *exchange) call(method string, params any, result any) error {
 	if err := x.out.Encode(map[string]any{"jsonrpc": "2.0", "id": x.nextID, "method": method, "params": params}); err != nil {
 		return fmt.Errorf("write OpenCode ACP request: %w", err)
 	}
-	for x.in.Scan() {
+	for {
+		in := x.in.pop()
+		if in.err != nil {
+			if errors.Is(in.err, errTooManyUpdates) {
+				return in.err
+			}
+			return fmt.Errorf("read OpenCode ACP message: %w", in.err)
+		}
+		if in.end {
+			return io.ErrUnexpectedEOF
+		}
 		var msg message
-		if err := json.Unmarshal(x.in.Bytes(), &msg); err != nil || msg.Version != "2.0" {
+		if err := json.Unmarshal(in.line, &msg); err != nil || msg.Version != "2.0" {
 			return errors.New("invalid OpenCode ACP message")
 		}
 		if msg.Method != "" {
@@ -187,28 +289,34 @@ func (x *exchange) call(method string, params any, result any) error {
 		}
 		return nil
 	}
-	if err := x.in.Err(); err != nil {
-		return fmt.Errorf("read OpenCode ACP message: %w", err)
-	}
-	return io.ErrUnexpectedEOF
 }
 
 func (x *exchange) handle(msg message, prompting bool) error {
 	if len(msg.ID) == 0 {
-		if prompting && msg.Method == "session/update" && x.handler.Update != nil {
+		if prompting && msg.Method == "session/update" {
 			var params struct {
 				Session string `json:"sessionId"`
 				Update  Update `json:"update"`
 			}
 			if json.Unmarshal(msg.Params, &params) == nil && params.Session == x.session {
-				x.handler.Update(params.Update)
+				if err := x.check(params.Update.ToolCall); err != nil {
+					return err
+				}
+				if x.handler.Update != nil {
+					x.handler.Update(params.Update)
+				}
 			}
 		}
 		return nil
 	}
 	reply := map[string]any{"jsonrpc": "2.0", "id": msg.ID}
 	if msg.Method == "session/request_permission" {
-		reply["result"] = map[string]any{"outcome": x.permission(msg.Params, prompting)}
+		outcome, tool, granted := x.permission(msg.Params, prompting)
+		if granted && x.ranAlready(tool.ID) {
+			return ErrApprovalBypass
+		}
+		x.record(tool.ID, granted)
+		reply["result"] = map[string]any{"outcome": outcome}
 	} else {
 		reply["error"] = map[string]any{"code": -32601, "message": "Method not found"}
 	}
@@ -218,8 +326,73 @@ func (x *exchange) handle(msg message, prompting bool) error {
 	return nil
 }
 
-func (x *exchange) permission(raw json.RawMessage, prompting bool) map[string]string {
-	outcome := map[string]string{"outcome": "cancelled"}
+func (x *exchange) check(call ToolCall) error {
+	if !x.enforce || call.ID == "" {
+		return nil
+	}
+	if len(call.ID) > maxToolIDLen {
+		return errTooManyTools
+	}
+	if _, known := x.kinds[call.ID]; !known && len(x.kinds) >= maxToolIDs {
+		return errTooManyTools
+	}
+	if call.Kind != "" {
+		x.kinds[call.ID] = call.Kind
+	} else if _, known := x.kinds[call.ID]; !known {
+		x.kinds[call.ID] = ""
+	}
+	if call.Status != "completed" && call.Status != "failed" {
+		return nil
+	}
+	kind := x.kinds[call.ID]
+	d := x.decisions[call.ID]
+	delete(x.decisions, call.ID)
+	if call.Status == "failed" || !slices.Contains(mutatingKinds, kind) {
+		return nil
+	}
+	if !d.allowed || (d.kind != "" && d.kind != kind) {
+		return ErrApprovalBypass
+	}
+	return nil
+}
+
+func (x *exchange) record(id string, granted bool) {
+	if !x.enforce || id == "" {
+		return
+	}
+	d, seen := x.decisions[id]
+	x.decisions[id] = decision{allowed: granted && (!seen || d.allowed), kind: x.kinds[id]}
+}
+
+func (x *exchange) ranAlready(id string) bool {
+	if !x.enforce {
+		return false
+	}
+	kind := x.kinds[id]
+	for _, in := range x.in.waiting() {
+		var msg message
+		if json.Unmarshal(in.line, &msg) != nil || msg.Method != "session/update" || len(msg.ID) != 0 {
+			continue
+		}
+		var params struct {
+			Session string `json:"sessionId"`
+			Update  Update `json:"update"`
+		}
+		if json.Unmarshal(msg.Params, &params) != nil || params.Session != x.session || params.Update.ID != id {
+			continue
+		}
+		if params.Update.ToolCall.Kind != "" {
+			kind = params.Update.ToolCall.Kind
+		}
+		if params.Update.Status == "completed" && slices.Contains(mutatingKinds, kind) {
+			return true
+		}
+	}
+	return false
+}
+
+func (x *exchange) permission(raw json.RawMessage, prompting bool) (outcome map[string]string, tool ToolCall, granted bool) {
+	outcome = map[string]string{"outcome": "cancelled"}
 	var request struct {
 		Session string   `json:"sessionId"`
 		Tool    ToolCall `json:"toolCall"`
@@ -229,34 +402,35 @@ func (x *exchange) permission(raw json.RawMessage, prompting bool) map[string]st
 		} `json:"options"`
 	}
 	if !prompting || json.Unmarshal(raw, &request) != nil || request.Session != x.session || request.Tool.ID == "" {
-		return outcome
+		return outcome, ToolCall{}, false
 	}
+	tool = request.Tool
 	allow, reject := "", ""
 	seen := make(map[string]bool, len(request.Options))
 	for _, option := range request.Options {
 		if option.ID == "" || seen[option.ID] {
-			return outcome
+			return outcome, tool, false
 		}
 		seen[option.ID] = true
 		switch option.Kind {
 		case "allow_once":
 			if allow != "" {
-				return outcome
+				return outcome, tool, false
 			}
 			allow = option.ID
 		case "reject_once":
 			if reject != "" {
-				return outcome
+				return outcome, tool, false
 			}
 			reject = option.ID
 		}
 	}
 	choice := reject
-	if allow != "" && x.handler.Allow != nil && x.handler.Allow(request.Tool) {
+	if allow != "" && x.handler.Allow != nil && x.handler.Allow(tool) {
 		choice = allow
 	}
 	if choice != "" {
 		outcome = map[string]string{"outcome": "selected", "optionId": choice}
 	}
-	return outcome
+	return outcome, tool, allow != "" && choice == allow
 }

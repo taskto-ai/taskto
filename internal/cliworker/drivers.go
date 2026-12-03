@@ -64,7 +64,7 @@ type Overrides struct {
 	CodexConfig string
 }
 
-func env(cli CLI, slot Slot, dirs Dirs, path string, o Overrides, proxy *Proxy, tools *Tools) []string {
+func env(cli CLI, slot Slot, dirs Dirs, path string, o Overrides, proxy *Proxy, tools *Tools, permissions Permissions) []string {
 	vars := []string{
 		"PATH=" + path,
 		"HOME=" + dirs.Home,
@@ -92,6 +92,9 @@ func env(cli CLI, slot Slot, dirs Dirs, path string, o Overrides, proxy *Proxy, 
 	vars = append(vars, proxyEnv(cli, proxy)...)
 	if tools != nil && cli != openCode {
 		vars = append(vars, toolsTokenVar+"="+tools.Token)
+	}
+	if cli == openCode {
+		return mergeEnv(mergeEnv(vars, openCodeOverrides(o.Env)), openCodeEnv(permissions))
 	}
 	return mergeEnv(vars, o.Env)
 }

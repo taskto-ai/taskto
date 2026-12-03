@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
@@ -19,6 +20,7 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		Directory: w.cfg.Layout.Home(t.acct.home).Conversation(spec.Conversation),
 		Model:     spec.Model,
 		Prompt:    spec.Prompt,
+		Enforce:   spec.Permissions != AllowAll,
 	}
 	if spec.Resume {
 		turn.Session = spec.Session
@@ -49,6 +51,12 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 	case errors.Is(err, opencodeacp.ErrAuthRequired):
 		emit(Event{Type: EventLoginRequired, Text: err.Error()})
 		return Event{Status: StatusLoginRequired, Text: err.Error()}
+	case errors.Is(err, opencodeacp.ErrApprovalBypass):
+		if t != nil {
+			t.bypassed.Store(true)
+		}
+		slog.Error("cliworker: OpenCode ran a tool without the owner's approval", "turn", spec.ID)
+		return Event{Status: StatusFailed, Text: err.Error()}
 	case err != nil:
 		return Event{Status: StatusFailed, Text: cut(err.Error(), maxEventText)}
 	case result.StopReason == "cancelled":

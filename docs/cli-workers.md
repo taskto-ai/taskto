@@ -117,18 +117,67 @@ approval flow and uses separate XDG roots for each OpenCode account slot.
 The database allows OpenCode as a personal account with a numbered slot.
 It preserves existing CLI sessions and switching queues and keeps the
 workspace-shared account types limited to Claude Code, Codex, and Grok Build.
-OpenCode remains unavailable through the public worker until managed permissions
-and account integration are ready: the worker image and a local install can have the
+OpenCode remains unavailable through the public worker until its turns are switched on: the worker image and a local install can have the
 `opencode` binary for account setup (connect, check and disconnect in Settings), but no
 conversation runs a turn on it ([Installing OpenCode](#installing-opencode)).
 
-With OpenCode 2.4.1, an isolated `debug config --standalone` run loaded both
-a global `permissions` rule asking for every action and a project rule allowing
-every action. Listing the configuration sources does not establish which rule
-wins during a tool call. Before enabling the worker, test actual read, edit,
-shell and MCP calls against a local synthetic model, including project and agent
-overrides, and show that each reaches the owner's approval flow. A failed or
-unverified override must keep activation gated.
+#### How OpenCode's approvals are enforced
+
+OpenCode's own defaults allow every tool for every agent, and a rule of an agent beats the
+top-level rules, from any source: with 2.4.1 and 2.4.3, a project `opencode.json`, a project
+agent chosen as the default, or an agent rule in the person's own global settings runs a shell
+command with no request at all (measured with a local synthetic model; a top-level `ask` in
+the inline settings alone doesn't hold). So the worker doesn't rely on what the CLI's settings
+say. Two layers, both the worker's:
+
+1. **Prevention.** Every OpenCode process the helper starts gets, in an environment the CLI
+   can't change, `OPENCODE_CONFIG_CONTENT` with the rule `ask *` at the top level and for each
+   default agent (`allow *` for a conversation the owner set to `allow_all`), the switches
+   that turn off project settings (`OPENCODE_DISABLE_PROJECT_CONFIG`,
+   `OPENCODE_CONFIG_PROJECT_DISABLE`) and the Claude Code compatibility files
+   (`OPENCODE_DISABLE_CLAUDE_CODE`), and `OPENCODE_DISABLE_AUTOUPDATE`. The set is closed: an
+   operator override of `HOME`, `TMPDIR`, `XDG_*` or any `OPENCODE_*` variable (such as
+   `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or `OPENCODE_TEST_HOME`) is ignored for OpenCode.
+   Before each turn the helper also empties what the CLI user can write and OpenCode reads
+   settings from, the slot's `config/` directory and `$HOME/.opencode`, and refuses to do it
+   (the turn doesn't start) when a directory on the way is a link or can't be cleared. The
+   slot's `data/` (the credential), the conversation's own directory and every other CLI's
+   directories are left alone. The `taskto cli-approve` socket answers nothing for OpenCode,
+   which asks only through its own protocol.
+2. **Detection, independent of the settings.** The ACP exchange records the owner's decision
+   for each tool call, bound to that call and its kind, and keeps reading while a question
+   waits. A tool of kind `execute`, `edit`, `delete`, `move` or `fetch` that reports
+   `completed` with no recorded approval (never asked, denied, an approval sent after the
+   completion, a changed kind, or a call id used a second time) ends the turn: the
+   process group is killed at once, the turn is `failed` ("OpenCode ran a tool that changes
+   something without the owner's approval") whatever a concurrent stop or timeout says, and
+   taskto's tools stop admitting that turn's calls. More than 4096 call ids, or one over 256
+   bytes, also fail the turn, as the exchange can't check them.
+
+What this does not promise:
+
+- Detection can't undo the first such action: OpenCode reports a tool as running before it
+  asks and as completed after it ran. It doesn't see an effect whose tool then reports
+  `failed` or nothing, nor `other` tools such as taskto's MCP tools, which only the first
+  layer covers.
+- A command the owner approves runs with the CLI user's authority. It can write the
+  directories above (a later turn empties them first), the slot's `data/` (OpenCode keeps its
+  sessions and saved approvals there, which taskto doesn't clear; taskto only ever selects
+  the one-time option), and the files another conversation of the same account uses.
+- Settings the machine's administrator installs for OpenCode (its system and managed
+  directories) apply after the worker's, and are the operator's to trust.
+- The measurements are of the shell tool. File, fetch and MCP calls, a resumed session with a
+  saved approval, and Linux are not yet measured; they gate turning turns on.
+- The binary is root-owned only in the container image; in local mode it is whatever is on
+  the `PATH`, and the claims above hold for the versions checked.
+
+`TestRealOpenCodeAsksWhateverTheCLIsOwnSettingsSay` runs the real binary (set
+`TASKTO_OPENCODE_BIN` to its path; it is skipped otherwise, and CI has no OpenCode) against a
+local synthetic model with allow-all agents in an `OPENCODE_CONFIG` file, in the project, in
+the slot and in the home, including a custom default agent, and checks that the request
+arrives and that the action happens only when the owner approves. It passed with 2.4.1 (the
+pin) and 2.4.3. Turns stay off until the next step: the worker still reports OpenCode as
+unavailable and `Start` refuses it.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
 format and supported session methods.
@@ -823,8 +872,8 @@ signed-in user only.
   no durable pending record, so a failure of that kind can lose the event, never the removal.
 - **Not a runnable engine.** `Worker.Available(opencode)` stays false and `Start` refuses
   OpenCode, with an account or without one; its accounts are left out of the switching queue
-  and its hops. Turns stay off until managed approvals are verified independently
-  (see [above](#opencode-acp-groundwork)). The worker looks for the `opencode` binary like the
+  and its hops. Turns stay off until a later step switches them on; their approvals are enforced already
+  (see [above](#how-opencodes-approvals-are-enforced)). The worker looks for the `opencode` binary like the
   others' (`GET /opencode/installed`), and the routes answer `503` without it.
 
 ## Usage limits
@@ -895,9 +944,8 @@ reset time, and the account shows it.
     comes from the origin that serves the binary, so it catches corruption, not a
     compromised release.
 - The CLIs can't update themselves:
-  - every auto-update switch is off (above; for OpenCode, the image sets
-    `OPENCODE_DISABLE_AUTOUPDATE`, which the worker's clean environment doesn't pass on, so
-    the guard that holds is the next one);
+  - every auto-update switch is off (above; the worker sets `OPENCODE_DISABLE_AUTOUPDATE`
+    for OpenCode too);
   - they are installed root-owned, so no CLI user can write over them.
 - **They are updated with the product.** A release bumps the manifest; `deploy/cli-workers.sh
   bump` fills in the new versions and checksums. Since the CLIs' event formats aren't a
@@ -913,9 +961,9 @@ reset time, and the account shows it.
 OpenCode is pinned like the others (2.4.1, `deploy/cli-workers.json`), and what it is for
 today is account setup: a person connects an OpenCode API key, checks it and disconnects
 it in Settings ([account setup](#opencode-accounts)). **No conversation runs an OpenCode
-turn**: the engine stays off until the worker's own approval of every tool call is verified
-independently of project and agent configuration. Installing the binary doesn't change
-that.
+turn**: the engine stays off until it is switched on in a later step. The worker's own
+approval of every tool call is now enforced independently of the CLI's settings
+([above](#how-opencodes-approvals-are-enforced)), but installing the binary doesn't turn turns on.
 
 - **Container mode:** nothing to do. The worker image installs the pinned OpenCode from
   the manifest, like the other CLIs: its sha256 is checked at build, the binary is

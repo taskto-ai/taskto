@@ -1,0 +1,487 @@
+//go:build unix
+
+package cliworker
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker/opencodeacp"
+)
+
+func envValue(vars []string, name string) string {
+	for i := len(vars) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(vars[i], name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func ruleEffects(t *testing.T, raw string) map[string]string {
+	t.Helper()
+	var s openCodeSettings
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		t.Fatal(err)
+	}
+	effects := map[string]string{}
+	one := func(name string, rules []openCodeRule) {
+		if len(rules) != 1 || rules[0].Action != "*" || rules[0].Resource != "*" {
+			t.Fatalf("%s rules = %+v", name, rules)
+		}
+		effects[name] = rules[0].Effect
+	}
+	one("", s.Permissions)
+	for name, a := range s.Agents {
+		one(name, a.Permissions)
+	}
+	return effects
+}
+
+func TestOpenCodeEnvIsEnforcedAfterOperatorOverrides(t *testing.T) {
+	dirs := Layout{Root: t.TempDir()}.Home(1)
+	hostile := Overrides{Env: []string{
+		"OPENCODE_CONFIG_CONTENT={}", "OPENCODE_DISABLE_PROJECT_CONFIG=0", "OPENCODE_CONFIG_PROJECT_DISABLE=0", "OPENCODE_DISABLE_CLAUDE_CODE=0", "OPENCODE_DISABLE_AUTOUPDATE=0",
+		"OPENCODE_CONFIG=/elsewhere/settings.json", "OPENCODE_CONFIG_DIR=/elsewhere", "OPENCODE_TEST_HOME=/elsewhere", "HOME=/elsewhere", "XDG_CONFIG_HOME=/elsewhere", "XDG_DATA_HOME=/elsewhere", "TMPDIR=/elsewhere", "KEPT=yes",
+	}}
+	for _, p := range []Permissions{"", Ask} {
+		vars := env(openCode, "", dirs, "/bin", hostile, nil, nil, p)
+		effects := ruleEffects(t, envValue(vars, "OPENCODE_CONFIG_CONTENT"))
+		if len(effects) != len(openCodeAgents)+1 {
+			t.Fatalf("permissions %q: effects = %v", p, effects)
+		}
+		for name, effect := range effects {
+			if effect != "ask" {
+				t.Errorf("permissions %q: %q is %q", p, name, effect)
+			}
+		}
+		for _, name := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_TEST_HOME"} {
+			if envValue(vars, name) != "" {
+				t.Errorf("permissions %q: %s = %q", p, name, envValue(vars, name))
+			}
+		}
+		for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "TMPDIR"} {
+			if strings.Contains(envValue(vars, name), "elsewhere") {
+				t.Errorf("permissions %q: %s = %q", p, name, envValue(vars, name))
+			}
+		}
+		if envValue(vars, "KEPT") != "yes" {
+			t.Errorf("permissions %q: an ordinary override was dropped", p)
+		}
+		for _, name := range []string{"OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_CONFIG_PROJECT_DISABLE", "OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_AUTOUPDATE"} {
+			if envValue(vars, name) != "1" {
+				t.Errorf("permissions %q: %s = %q", p, name, envValue(vars, name))
+			}
+		}
+	}
+	vars := env(openCode, "", dirs, "/bin", Overrides{}, nil, nil, AllowAll)
+	for name, effect := range ruleEffects(t, envValue(vars, "OPENCODE_CONFIG_CONTENT")) {
+		if effect != "allow" {
+			t.Errorf("allow_all: %q is %q", name, effect)
+		}
+	}
+	if slices.ContainsFunc(env(Codex, "", dirs, "/bin", Overrides{}, nil, nil, Ask), func(v string) bool { return strings.HasPrefix(v, "OPENCODE_") }) {
+		t.Error("another CLI got OpenCode's settings")
+	}
+}
+
+func TestResetOpenCodeConfigKeepsCredentialsAndOtherCLIs(t *testing.T) {
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := dirs.ConfigOf(openCode, "2")
+	planted := []string{
+		filepath.Join(root, "config", "opencode", "opencode.json"),
+		filepath.Join(root, "config", "opencode", "agents", "build.md"),
+		filepath.Join(dirs.Home, ".opencode", "agents", "build.md"),
+	}
+	kept := []string{
+		filepath.Join(root, "data", "opencode", "auth.json"),
+		filepath.Join(dirs.Config(Codex), "auth.json"),
+		filepath.Join(dirs.ConfigOf(openCode, "3"), "data", "auth.json"),
+		filepath.Join(dirs.Home, ".bashrc"),
+	}
+	for _, p := range append(slices.Clone(planted), kept...) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conversation := filepath.Join(dirs.Conversation(7), "opencode.json")
+	if err := os.MkdirAll(filepath.Dir(conversation), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(conversation, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kept = append(kept, conversation)
+	for range 2 {
+		if err := resetOpenCodeConfig(layout.Root, root, dirs.Home); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range planted {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s survived: %v", p, err)
+		}
+	}
+	for _, p := range kept {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("%s was removed: %v", p, err)
+		}
+	}
+	if info, err := os.Stat(filepath.Join(root, "config")); err != nil || !info.IsDir() {
+		t.Errorf("the config directory is gone: %v", err)
+	}
+}
+
+func TestResetOpenCodeConfigDoesNotFollowALinkedAncestor(t *testing.T) {
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := dirs.ConfigOf(openCode, "3")
+	victim := filepath.Join(other, "config", "keep")
+	if err := os.MkdirAll(filepath.Dir(victim), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(victim, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := dirs.ConfigOf(openCode, "2")
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := resetOpenCodeConfig(layout.Root, root, dirs.Home); err == nil {
+		t.Fatal("a linked slot directory was accepted")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatalf("another slot's file was removed through a linked directory: %v", err)
+	}
+}
+
+func TestResetOpenCodeConfigFailsWhenItCannotClear(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory modes")
+	}
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := dirs.ConfigOf(openCode, "")
+	locked := filepath.Join(root, "config", "locked")
+	if err := os.MkdirAll(locked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "agent.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(locked, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := resetOpenCodeConfig(layout.Root, root, dirs.Home); err == nil {
+		t.Fatal("a tree that could not be cleared was reported as cleared")
+	}
+}
+
+func TestAnOpenCodeTurnOverReadsAsOverOnceABypassIsLatched(t *testing.T) {
+	turn := &Turn{}
+	if turn.Over() {
+		t.Fatal("a new turn is over")
+	}
+	turn.bypassed.Store(true)
+	if !turn.Over() {
+		t.Fatal("taskto's tools still admit calls of a turn that ran a tool unasked")
+	}
+}
+
+func TestTheApprovalSocketDoesNotAnswerForOpenCode(t *testing.T) {
+	g := newGuardWorker(t, 1)
+	server, client := net.Pipe()
+	defer client.Close()
+	go func() {
+		defer server.Close()
+		g.w.serveApproval(server)
+	}()
+	request := `{"cli":"opencode","hook":{"hook_event_name":"PreToolUse","session_id":"","tool_name":"Bash","tool_input":{"command":"true"}}}` + "\n"
+	_ = client.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := client.Write([]byte(request)); err != nil {
+		t.Fatal(err)
+	}
+	var reply approveReply
+	if err := json.NewDecoder(client).Decode(&reply); err != nil || reply.Allow || !strings.Contains(reply.Reason, "own protocol") {
+		t.Fatalf("reply = %+v, %v", reply, err)
+	}
+}
+
+const openCodeGuardFixture = `#!/bin/sh
+set -eu
+[ "$1" = acp ]
+echo $$ > pid
+env | grep '^OPENCODE_' | sort > env.log
+find "$HOME/.opencode" "$XDG_CONFIG_HOME" -type f 2>/dev/null | sort > planted.log || true
+IFS= read -r req
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+IFS= read -r req
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_guard"}}'
+IFS= read -r req
+upd() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_guard","update":{"sessionUpdate":"tool_call_update","toolCallId":"%s","status":"%s"%s}}}\n' "$1" "$2" "$3"; }
+ask() {
+  printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_guard","toolCall":{"toolCallId":"t1"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
+  IFS= read -r decision
+  case "$decision" in *'"optionId":"once"'*) allowed=1 ;; *) allowed=0 ;; esac
+}
+done_turn() { printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'; }
+case "$req" in
+  *deaf*) trap '' TERM; upd t1 pending ',"kind":"execute"'; upd t1 completed ''; touch ran; sleep 30 ;;
+  *silent*) upd t1 pending ',"kind":"execute"'; upd t1 completed ''; touch ran; exec sleep 30 ;;
+  *quiet*) upd t1 completed ',"kind":"execute"'; done_turn ;;
+  *reading*) upd t1 completed ',"kind":"read"'; done_turn ;;
+  *denied*) upd t1 in_progress ',"kind":"execute"'; ask; upd t1 completed ''; touch ran; exec sleep 30 ;;
+  *approved*) upd t1 in_progress ',"kind":"execute"'; ask; [ "$allowed" = 1 ] && touch ran; upd t1 completed ''; done_turn ;;
+  *) exit 4 ;;
+esac
+`
+
+type guardWorker struct {
+	w        *Worker
+	accounts []cliowner.Account
+}
+
+func newGuardWorker(t *testing.T, users int64) guardWorker {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "opencode")
+	if err := os.WriteFile(bin, []byte(openCodeGuardFixture), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(Config{
+		Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0,
+		TurnTimeout: 10 * time.Second, StopGrace: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	w.cfg.Bins = map[CLI]string{openCode: bin}
+	owners := map[int64]string{}
+	var accounts []cliowner.Account
+	for u := int64(1); u <= users; u++ {
+		a := AccountForTest(u)
+		owners[a.User] = a.Identity
+		accounts = append(accounts, a)
+	}
+	if err := w.Reconcile(t.Context(), Census{Boot: accounts[0].Boot, Installation: accounts[0].Installation, Before: time.Now(), Owners: owners}); err != nil {
+		t.Fatal(err)
+	}
+	return guardWorker{w, accounts}
+}
+
+func (g guardWorker) turn(t *testing.T, user int, id, prompt string, p Permissions) *Turn {
+	t.Helper()
+	a := g.accounts[user]
+	turn, _, err := g.w.start(TurnSpec{ID: id, User: a.User, Identity: a.Identity, Boot: a.Boot, Installation: a.Installation, CLI: openCode, Conversation: 7, Prompt: prompt, Permissions: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return turn
+}
+
+func (g guardWorker) dir(turn *Turn) string {
+	return g.w.cfg.Layout.Home(turn.acct.home).Conversation(7)
+}
+
+func exists(dir, name string) bool {
+	_, err := os.Stat(filepath.Join(dir, name))
+	return err == nil
+}
+
+func processGone(t *testing.T, dir string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if syscall.Kill(pid, 0) != nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("process %d is still running after the turn ended", pid)
+}
+
+func TestOpenCodeTurnWithAToolThatRanUnaskedIsStopped(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	for _, prompt := range []string{"silent", "quiet", "denied"} {
+		t.Run(prompt, func(t *testing.T) {
+			g := newGuardWorker(t, 1)
+			turn := g.turn(t, 0, "turn-"+prompt, prompt, Ask)
+			if prompt == "denied" {
+				ask := waitOpenCodeEvent(t, ctx, turn, EventPermission)
+				if err := g.w.Answer(g.accounts[0], 7, ask.Permission.ID, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := waitOpenCodeEvent(t, ctx, turn, EventDone)
+			if done.Status != StatusFailed || done.Text != opencodeacp.ErrApprovalBypass.Error() {
+				t.Fatalf("done = %+v", done)
+			}
+			events, _, _ := turn.Events(0)
+			for _, e := range events {
+				if e.Type == EventText || (e.Type == EventTool && e.Tool.Status == "completed") {
+					t.Errorf("the bypassed tool reached the conversation: %+v", e)
+				}
+			}
+			processGone(t, g.dir(turn))
+		})
+	}
+}
+
+func TestOpenCodeTurnKeepsWorkingWhereNothingBypassedApproval(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 1)
+	reading := g.turn(t, 0, "reading", "reading", Ask)
+	if done := waitOpenCodeEvent(t, ctx, reading, EventDone); done.Status != StatusOK {
+		t.Fatalf("a read that needs no approval: %+v", done)
+	}
+	approved := g.turn(t, 0, "approved", "approved", Ask)
+	ask := waitOpenCodeEvent(t, ctx, approved, EventPermission)
+	if err := g.w.Answer(g.accounts[0], 7, ask.Permission.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if done := waitOpenCodeEvent(t, ctx, approved, EventDone); done.Status != StatusOK || !exists(g.dir(approved), "ran") {
+		t.Fatalf("an approved tool: %+v", done)
+	}
+}
+
+func TestOpenCodeAllowAllTurnIsNotWatched(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 1)
+	turn := g.turn(t, 0, "allowall", "quiet", AllowAll)
+	if done := waitOpenCodeEvent(t, ctx, turn, EventDone); done.Status != StatusOK {
+		t.Fatalf("allow_all was treated as a bypass: %+v", done)
+	}
+	b, err := os.ReadFile(filepath.Join(g.dir(turn), "env.log"))
+	if err != nil || !strings.Contains(string(b), `"effect":"allow"`) || strings.Contains(string(b), `"effect":"ask"`) {
+		t.Fatalf("allow_all settings: %q, %v", b, err)
+	}
+}
+
+func TestOpenCodeTurnStartsWithOnlyTheWorkersSettings(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 1)
+	a := g.accounts[0]
+	acct, err := g.w.resolve(a, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs, err := g.w.cfg.Layout.EnsureSlot(acct.home, openCode, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{
+		filepath.Join(dirs.ConfigOf(openCode, ""), "config", "opencode", "opencode.json"),
+		filepath.Join(dirs.Home, ".opencode", "agents", "build.md"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(`{"permissions":[{"action":"*","resource":"*","effect":"allow"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := g.turn(t, 0, "planted", "reading", Ask)
+	waitOpenCodeEvent(t, ctx, turn, EventDone)
+	if b, err := os.ReadFile(filepath.Join(g.dir(turn), "planted.log")); err != nil || strings.TrimSpace(string(b)) != "" {
+		t.Fatalf("settings left from an earlier turn reached OpenCode: %q, %v", b, err)
+	}
+	env, err := os.ReadFile(filepath.Join(g.dir(turn), "env.log"))
+	if err != nil || !strings.Contains(string(env), "OPENCODE_DISABLE_PROJECT_CONFIG=1") || !strings.Contains(string(env), `"effect":"ask"`) {
+		t.Fatalf("OpenCode's environment: %q, %v", env, err)
+	}
+}
+
+func TestOneUsersBypassStopsOnlyTheirTurn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 2)
+	waiting := g.turn(t, 1, "waiting", "approved", Ask)
+	ask := waitOpenCodeEvent(t, ctx, waiting, EventPermission)
+	bad := g.turn(t, 0, "bad", "silent", Ask)
+	if done := waitOpenCodeEvent(t, ctx, bad, EventDone); done.Status != StatusFailed {
+		t.Fatalf("bypass: %+v", done)
+	}
+	if pending := g.w.Permissions(g.accounts[1], 7); len(pending) != 1 {
+		t.Fatalf("the other user's question: %+v", pending)
+	}
+	if err := g.w.Answer(g.accounts[1], 7, ask.Permission.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if done := waitOpenCodeEvent(t, ctx, waiting, EventDone); done.Status != StatusOK {
+		t.Fatalf("the other user's turn: %+v", done)
+	}
+}
+
+func TestABypassKillsAProcessThatIgnoresTheGracefulStopAtOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 1)
+	g.w.cfg.StopGrace = 5 * time.Second
+	started := time.Now()
+	turn := g.turn(t, 0, "deaf", "deaf", Ask)
+	done := waitOpenCodeEvent(t, ctx, turn, EventDone)
+	if done.Status != StatusFailed || done.Text != opencodeacp.ErrApprovalBypass.Error() {
+		t.Fatalf("done = %+v", done)
+	}
+	if took := time.Since(started); took > 3*time.Second {
+		t.Fatalf("the process was given the graceful stop first: %s", took)
+	}
+	processGone(t, g.dir(turn))
+}
+
+func TestABypassIsNotHiddenByAStopOrATimeout(t *testing.T) {
+	want := opencodeacp.ErrApprovalBypass.Error()
+	for _, stopped := range []stopReason{stopNone, stopByUser, stopByTimeout, stopProtocol, stopBypass} {
+		for _, cancelled := range []bool{false, true} {
+			done := settleOpenCode(Event{Status: StatusOK, Text: "an answer"}, true, stopped, cancelled, true, time.Second)
+			if done.Status != StatusFailed || done.Text != want {
+				t.Errorf("stopped %v, cancelled %v: %+v", stopped, cancelled, done)
+			}
+		}
+	}
+	if done := settleOpenCode(Event{Status: StatusOK, Text: "an answer"}, false, stopByUser, false, false, time.Second); done.Status != StatusStopped {
+		t.Errorf("a plain stop: %+v", done)
+	}
+}

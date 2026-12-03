@@ -3,6 +3,7 @@ package cliworker
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 )
 
 const maxLogBytes = 4 << 20
@@ -22,6 +23,8 @@ type Turn struct {
 	sessions map[string]bool
 	unnamed  bool
 	pending  map[string]*pending
+
+	bypassed atomic.Bool
 }
 
 func (t *Turn) startSession(id string) {
@@ -53,6 +56,9 @@ func (t *Turn) running(session string) (running, hasSession, unnamed bool) {
 func (t *Turn) Spec() TurnSpec { return t.spec }
 
 func (t *Turn) Over() bool {
+	if t.bypassed.Load() {
+		return true
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.done
