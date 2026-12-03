@@ -1,7 +1,7 @@
 # Releasing
 
-A release is a GitHub Release named `vMAJOR.MINOR.PATCH` with the three images published for
-its tag. Servers that follow the release channel update themselves to the newest one
+A release is a GitHub Release named `vMAJOR.MINOR.PATCH` with its images published for
+its tag (the three an instance runs, and the managed sign-in broker's). Servers that follow the release channel update themselves to the newest one
 ([Automatic updates](install.md#automatic-updates)), so cutting a release is how a change
 reaches them. This page is for the person who cuts it.
 
@@ -32,7 +32,7 @@ GitHub-hosted runner, the inputs reaching shell commands only as environment var
    only), so a pull request's title is what the release notes say of it (a **manual_upgrade**
    release is published with the notes you gave and the marker, and no generated list);
 5. starts the Images workflow on the tag, which publishes `ghcr.io/<owner>/taskto`,
-   `taskto-cli-worker` and `taskto-backup` with the tag (`.github/workflows/images.yml`),
+   `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker` with the tag (`.github/workflows/images.yml`),
    each labelled with the commit it was built from.
 
 Servers don't take the release before step 5 has finished: a release whose images aren't
