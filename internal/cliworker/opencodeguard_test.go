@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"os"
@@ -761,7 +760,7 @@ func TestAResetDoesNotClearWhileAnotherHoldsTheSlotLock(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(marker), 0o700); err != nil || os.WriteFile(marker, []byte("x"), 0o600) != nil {
 		t.Fatal(err)
 	}
-	held, err := os.OpenFile(filepath.Join(slot, slotLockName), os.O_RDWR|os.O_CREATE, 0o600)
+	held, err := os.Open(slot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -849,75 +848,6 @@ func TestTheHeldSettingsAreCheckedAgainBeforeTheCLIStarts(t *testing.T) {
 				t.Fatal("changed settings were accepted")
 			}
 		})
-	}
-}
-
-func TestTheSlotLockFileIsOnlyUsedWhenItIsAFileOfTheSlot(t *testing.T) {
-	fastSlotLock(t, 3)
-	for name, tc := range map[string]struct {
-		prepare func(lock string) error
-		ok      bool
-	}{
-		"a leftover file":       {func(lock string) error { return os.WriteFile(lock, nil, 0o644) }, true},
-		"a link":                {func(lock string) error { return os.Symlink(t.TempDir(), lock) }, false},
-		"a directory":           {func(lock string) error { return os.Mkdir(lock, 0o700) }, false},
-		"a link to a slot file": {func(lock string) error { return os.Symlink("data", lock) }, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			layout := Layout{Root: t.TempDir()}
-			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
-			if err != nil {
-				t.Fatal(err)
-			}
-			slot := dirs.ConfigOf(openCode, "2")
-			if err := tc.prepare(filepath.Join(slot, slotLockName)); err != nil {
-				t.Fatal(err)
-			}
-			if err := resetOpenCodeConfig(layout.Root, slot, dirs.Home); (err == nil) != tc.ok {
-				t.Fatalf("err = %v", err)
-			}
-		})
-	}
-}
-
-func TestALockFileReplacedAfterItWasLockedIsNotTheSlotsLock(t *testing.T) {
-	fastSlotLock(t, 50)
-	layout := Layout{Root: t.TempDir()}
-	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	slot := dirs.ConfigOf(openCode, "2")
-	lock := filepath.Join(slot, slotLockName)
-	moved := false
-	var named error
-	pauses := resetPauses{
-		afterLock: func() {
-			if moved {
-				return
-			}
-			moved = true
-			if err := os.Rename(lock, lock+".moved"); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(lock, nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		},
-		afterClear: func() {
-			f, err := os.OpenFile(lock, os.O_RDWR, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			named = lockfile.Try(f)
-		},
-	}
-	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, pauses); err != nil {
-		t.Fatal(err)
-	}
-	if !errors.Is(named, lockfile.ErrLocked) {
-		t.Fatalf("the file the slot names was not the one held: %v", named)
 	}
 }
 

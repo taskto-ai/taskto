@@ -67,18 +67,14 @@ func openCodeOverrides(extra []string) []string {
 	return kept
 }
 
-const slotLockName = "reset.lock"
-
 var (
 	slotLockTries = 200
 	slotLockPause = 25 * time.Millisecond
-	errLockMoved  = errors.New("a lock file that changed while it was locked")
 )
 
 type resetPauses struct {
 	afterOpen  func()
 	afterClear func()
-	afterLock  func()
 	contended  func()
 }
 
@@ -133,14 +129,11 @@ func holdOpenCodeSettings(layoutRoot, slotPath, homePath string, pauses resetPau
 		slot.Close()
 		return nil, err
 	}
-	lock, err := lockSlot(slot, pauses)
-	if err != nil {
-		slot.Close()
-		home.Close()
-		return nil, err
+	h := &settingsHold{layoutRoot: layoutRoot, slotPath: slotPath, homePath: homePath, slot: slot, home: home}
+	if h.lock, err = lockSlot(slot, pauses.contended); err == nil {
+		err = h.recreate(pauses)
 	}
-	h := &settingsHold{layoutRoot: layoutRoot, slotPath: slotPath, homePath: homePath, slot: slot, home: home, lock: lock}
-	if err := h.recreate(pauses); err != nil {
+	if err != nil {
 		h.Close()
 		return nil, err
 	}
@@ -163,55 +156,32 @@ func (h *settingsHold) recreate(pauses resetPauses) error {
 	if err := h.slot.Mkdir("config", 0o700); err != nil {
 		return err
 	}
-	info, err := h.slot.Lstat("config")
-	if err != nil {
+	var err error
+	if h.config, err = h.slot.Lstat("config"); err != nil {
 		return err
 	}
-	h.config = info
 	return h.Verify()
 }
 
-func lockSlot(slot *os.Root, pauses resetPauses) (*os.File, error) {
+func lockSlot(slot *os.Root, contended func()) (*os.File, error) {
+	dir, err := slot.Open(".")
+	if err != nil {
+		return nil, err
+	}
 	for range slotLockTries {
-		f, err := tryLockSlot(slot, pauses.afterLock)
-		if err == nil {
-			return f, nil
-		}
-		if !errors.Is(err, lockfile.ErrLocked) && !errors.Is(err, errLockMoved) {
+		if err := lockfile.Try(dir); err == nil {
+			return dir, nil
+		} else if !errors.Is(err, lockfile.ErrLocked) {
+			dir.Close()
 			return nil, err
 		}
-		if pauses.contended != nil {
-			pauses.contended()
+		if contended != nil {
+			contended()
 		}
 		time.Sleep(slotLockPause)
 	}
+	dir.Close()
 	return nil, errors.New("another turn of this account is still preparing OpenCode's settings")
-}
-
-func tryLockSlot(slot *os.Root, afterLock func()) (*os.File, error) {
-	f, err := slot.OpenFile(slotLockName, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := lockfile.Try(f); err != nil {
-		f.Close()
-		return nil, err
-	}
-	if afterLock != nil {
-		afterLock()
-	}
-	held, err := f.Stat()
-	if err == nil {
-		var named os.FileInfo
-		if named, err = slot.Lstat(slotLockName); err == nil && !os.SameFile(held, named) {
-			err = errLockMoved
-		}
-	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
 }
 
 func openUnlinked(layoutRoot, path string) (*os.Root, error) {

@@ -140,9 +140,9 @@ say. Two layers, both the worker's:
    `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or `OPENCODE_TEST_HOME`) is ignored for OpenCode.
    Before each turn the helper also empties what the CLI user can write and OpenCode reads
    settings from, the slot's `config/` directory and `$HOME/.opencode`. It does so holding an
-   exclusive lock on a file of the slot (`reset.lock`, kept in place, never written; a turn
-   that can't get the lock within a few seconds doesn't start), so two turns of one slot
-   never clear and recreate `config/` at once. The helper makes `config/` itself and refuses
+   exclusive lock on the slot's directory itself (a turn that can't get the lock within a few
+   seconds doesn't start), so two turns of one slot never clear and recreate `config/` at
+   once. The helper makes `config/` itself and refuses
    anything already there (a directory, empty or not, or a link another command of the
    account put there meanwhile), and it keeps the lock until it replaces itself with the CLI,
    checking right before that the slot and home are still the directories the paths name and

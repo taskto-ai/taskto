@@ -414,28 +414,19 @@ func (w *watch) process(h held) error {
 	return ErrApprovalBypass
 }
 
+func mutating(r request) bool { return slices.Contains(mutatingKinds, r.kind) }
+
 func approved(kind string, requests []request) bool {
 	required := kind
 	if !slices.Contains(mutatingKinds, required) {
-		required = ""
-		for _, r := range requests {
-			if slices.Contains(mutatingKinds, r.kind) {
-				required = r.kind
-				break
-			}
-		}
-		if required == "" {
+		i := slices.IndexFunc(requests, mutating)
+		if i < 0 {
 			return true
 		}
+		required = requests[i].kind
 	}
-	matched := false
-	for _, r := range requests {
-		if !r.allowed {
-			return false
-		}
-		matched = matched || r.kind == required
-	}
-	return matched
+	return !slices.ContainsFunc(requests, func(r request) bool { return !r.allowed }) &&
+		slices.ContainsFunc(requests, func(r request) bool { return r.kind == required })
 }
 
 func (w *watch) answered(id, requestID string, granted bool) {
