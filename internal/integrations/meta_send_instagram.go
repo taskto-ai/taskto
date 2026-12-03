@@ -103,6 +103,9 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 	if !metaInstagramReplies(creds) {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationInstagramReply)
 	}
+	if !channelApproved(req) {
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationMessageRefused)
+	}
 	client, host := client.forMetaChannel(req.Channel)
 	recipient, ok := instagramRecipient(req.To)
 	if !ok || !utf8.ValidString(req.Text) || len(req.Text) == 0 || len(req.Text) > instagramMaxTextBytes {

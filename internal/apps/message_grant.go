@@ -75,25 +75,23 @@ func (s *Service) messageSnapshot(ctx context.Context, e effectRow, spec message
 	if err != nil {
 		return req, err
 	}
-	return req, s.checkApprovedChannel(ctx, req, channelField)
+	req.ApprovedChannels, err = s.approvedChannels(ctx, req, channelField)
+	return req, err
 }
 
-func (s *Service) checkApprovedChannel(ctx context.Context, req msgsend.Request, channelField Field) error {
+func (s *Service) approvedChannels(ctx context.Context, req msgsend.Request, channelField Field) ([]string, error) {
+	if channelField.Type == TypeChoice {
+		return nil, nil
+	}
 	lister, ok := s.platform.Messages.(msgsend.ChannelLister)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	channels, err := lister.ReplyChannels(ctx, req.WorkspaceID, req.IntegrationID, req.SpaceID)
-	if err != nil {
-		return err
+	if err != nil || len(channels) == 0 {
+		return nil, err
 	}
-	if len(channels) < 2 {
-		return nil
-	}
-	if channelField.Type == TypeChoice || req.Channel == channels[0] {
-		return nil
-	}
-	return refuse(apierr.CodeIntegrationMessageRefused)
+	return channels[:1], nil
 }
 
 func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker, e effectRow, spec messageGrant, checkCondition bool) (msgsend.Request, Field, error) {

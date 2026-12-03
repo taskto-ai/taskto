@@ -542,7 +542,8 @@ app's contract names. A channel field that is a choice names them in its options
 publishing or rolling back an app whose choice leaves one out is refused with `app_reply_channel`). A channel field that
 accepts any text is how releases approved before this existed are written: it keeps its replies on the first reported channel,
 WhatsApp, and a record of another channel is refused with `integration_message_refused`, nothing sent and the reservation
-released. To reply on both, an app declares the field as a choice that lists both channels and is approved again; the
+released. The channel the approval allows is read when the reply is about to go and travels with it, so a channel the
+integration gains while the reply waits (a token set a moment earlier) is not used by it. To reply on both, an app declares the field as a choice that lists both channels and is approved again; the
 approval screen lists the channels the field names.
 
 **Business-scoped contacts.** A WhatsApp contact whose message carried no phone number is known by the
@@ -2205,6 +2206,8 @@ What an integration needs for this, and why it is narrower than for WhatsApp:
   `integration_secret_unreadable`, so replace both in one request. An unreadable Instagram token affects only Instagram: WhatsApp
   replies, the channel list of WhatsApp and signed incoming messages keep working, and the integration's check reports the secret.
   Changing either token is recorded in the audit log as `provider_secret`, as the other secrets are, without any value.
+  Before rolling back to a version that doesn't know `instagram_access_token`, replace it if it can't be opened: such a
+  version refuses an unreadable stored secret for the whole integration, WhatsApp included.
   The WhatsApp account ID and the Instagram account ID can't be changed once set, so a different one is a new integration.
 - Each send uses only its own channel's host and token: WhatsApp sends the `access_token` to `graph.facebook.com`, Instagram sends
   its token to `graph.instagram.com`, and the client of each send refuses the other host. An integration that has both accounts

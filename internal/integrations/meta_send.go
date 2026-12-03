@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -49,6 +50,10 @@ func (s *Service) SendMessage(ctx context.Context, req msgsend.Request) (msgsend
 	return sendMeta(ctx, s.Client(meta{}, creds.Settings, s.clientOpts...), creds, req)
 }
 
+func channelApproved(req msgsend.Request) bool {
+	return len(req.ApprovedChannels) == 0 || slices.Contains(req.ApprovedChannels, req.Channel)
+}
+
 func metaRefusal(code apierr.Code) error { return &msgsend.Error{Code: code, Definite: true} }
 
 func metaUnsent(code apierr.Code) error {
@@ -82,6 +87,9 @@ func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsen
 	body, err := json.Marshal(map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", field: recipient, "type": "text", "text": map[string]string{"body": req.Text}})
 	if err != nil {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
+	}
+	if !channelApproved(req) {
+		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationMessageRefused)
 	}
 	client, host := client.forMetaChannel(req.Channel)
 	endpoint := client.BaseURL(host) + "/" + MetaGraphVersion + "/" + creds.Settings["whatsapp_phone_number_id"] + "/messages"

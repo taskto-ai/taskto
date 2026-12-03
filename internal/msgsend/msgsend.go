@@ -14,6 +14,7 @@ type Sender interface {
 type Request struct {
 	WorkspaceID, IntegrationID, SpaceID, AppID, RecordID, EffectID int64
 	Slot, Channel, To, Text                                        string
+	ApprovedChannels                                               []string
 }
 
 type Sent struct{ ProviderID string }

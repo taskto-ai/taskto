@@ -333,3 +333,43 @@ func TestAnAppThatNamesOnlyWhatsAppCannotBePublishedOnAnIntegrationThatRepliesOn
 	expect(t, r.owner.do(http.MethodPost, wsPath(r.ws, fmt.Sprintf("integration-approvals/%d/approve", approval.ID)), map[string]any{"integration_id": r.in.ID}), http.StatusOK)
 	expectCode(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/publish", app.ID)), map[string]any{"version": app.Version, "acknowledge": []any{}}), http.StatusConflict, string(apierr.CodeAppReplyChannel))
 }
+
+func TestAnInstagramTokenSetWhileAReplyWaitsDoesNotLetALegacyReleaseSendOnInstagram(t *testing.T) {
+	r := newReplyRig(t, bothSettings)
+	r.appJSON = textChannelApp
+	r.app, r.approval = r.publish("Legacy")
+	instagram := r.instagram("ig.in")
+	r.beforeSend(func() {
+		r.beforeSend(nil)
+		r.setTokens("", tok("i"))
+	})
+	expect(t, r.reply(instagram, "hello"), http.StatusOK)
+	e := r.settled("failed")
+	if e.code != string(apierr.CodeIntegrationMessageRefused) || len(r.graph.requests()) != 0 || r.ledger() != "" {
+		t.Fatalf("entry %+v, %d requests, ledger %q", e, len(r.graph.requests()), r.ledger())
+	}
+}
+
+func TestAChannelTheApprovalDoesNotListIsRefusedUnsentBeforeAnyRequest(t *testing.T) {
+	creds := combinedCreds()
+	for _, tc := range []struct {
+		name     string
+		req      msgsend.Request
+		approved []string
+	}{
+		{"instagram", instagramRequest(), []string{inbound.ChannelWhatsApp}},
+		{"whatsapp", whatsappRequest(), []string{inbound.ChannelInstagram}},
+	} {
+		transport := &hostTransport{}
+		tc.req.ApprovedChannels = tc.approved
+		_, err := sendMeta(context.Background(), stubbedClient(creds, transport), creds, tc.req)
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || failure.Code != apierr.CodeIntegrationMessageRefused || !failure.Definite || !failure.Unsent || len(transport.calls) != 0 {
+			t.Errorf("%s: %v, %d requests", tc.name, err, len(transport.calls))
+		}
+		tc.req.ApprovedChannels = []string{inbound.ChannelWhatsApp, inbound.ChannelInstagram}
+		if _, err := sendMeta(context.Background(), stubbedClient(creds, transport), creds, tc.req); err != nil || len(transport.calls) != 1 {
+			t.Errorf("%s listed: %v, %d requests", tc.name, err, len(transport.calls))
+		}
+	}
+}
