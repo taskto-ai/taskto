@@ -702,7 +702,7 @@ address of the broker that issued it, and its refresh token is sent to that brok
 Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`,
 `TASKTO_MANAGED_OAUTH_URL`: the `https` origin of a TaskTo broker, see
 [install](install.md)), a member can connect their own Google Drive by signing in to
-Google, with no OAuth client of the workspace. Without the setting the two routes below do not
+Google, without using the workspace's OAuth client. (An admin still creates the Google Drive integration and allows it in a space; today that creation still asks for a client ID and secret, which a managed connection does not use. Creating it without them is a later step.) Without the setting the two routes below do not
 exist and nothing else changes: members connect only through the workspace's own client. The
 broker's calls go through the integration egress policy (`public` by default) and follow no
 redirect.

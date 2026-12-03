@@ -255,6 +255,8 @@ func TestAnIntegrationThatLimitsTheDomainRefusesManagedSignIn(t *testing.T) {
 	if m.b.starts != 0 {
 		t.Fatal("the broker was contacted for a domain-limited integration")
 	}
+	expect(t, m.owner.do(http.MethodPut, wsPath(m.ws, fmt.Sprintf("integrations/%d/spaces", m.id)), map[string]any{"spaces": []int64{m.e.privateSpace(m.owner, m.ws)}}), http.StatusOK)
+	expectCode(t, m.member.do(http.MethodPost, m.route, nil), http.StatusNotFound, "integration_not_found")
 
 	free := newManagedHTTP(t, nil)
 	started := free.start(t, free.member)

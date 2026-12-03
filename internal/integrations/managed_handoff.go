@@ -56,9 +56,6 @@ func (s *Service) managedRevisionTx(ctx context.Context, tx *sql.Tx, a connectAc
 		if rec.Disabled || rec.Provider != "google_drive" {
 			return errNotFound
 		}
-		if rec.Settings[settingHostedDomain] != "" {
-			return errManagedUnavailable
-		}
 		readable := false
 		for _, id := range rec.Spaces {
 			sp, err := s.spaces.CheckTx(ctx, tx, a.user, id)
@@ -83,6 +80,9 @@ func (s *Service) managedRevisionTx(ctx context.Context, tx *sql.Tx, a connectAc
 		}
 		if err != nil {
 			return err
+		}
+		if rec.Settings[settingHostedDomain] != "" {
+			return errManagedUnavailable
 		}
 		snapshot, err := json.Marshal(struct {
 			PublicID, UpdatedAt, Login string
