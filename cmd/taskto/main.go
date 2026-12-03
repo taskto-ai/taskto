@@ -342,6 +342,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	defer func() {
+		convsCtx, stopConvs := context.WithTimeout(context.Background(), conversationsWait)
+		defer stopConvs()
+		if err := closeConversations(convsCtx, convs); err != nil {
+			stuck.note("the conversations' background work", fmt.Errorf("%w: %w", drain.ErrBusy, err))
+		}
+	}()
 	convs.SetGate(sharingGate)
 	appSvc.SetAgentTurns(appTurns{conversations: convs})
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))

@@ -69,7 +69,7 @@ func (a *attemptEnv) restart() (*Service, *schedule.Service) {
 	if err := svc.EnableSettling(sch); err != nil {
 		a.t.Fatal(err)
 	}
-	a.t.Cleanup(svc.EndStreams)
+	closeWithTest(a.t, svc)
 	return svc, sch
 }
 

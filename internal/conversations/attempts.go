@@ -230,13 +230,13 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 }
 
 func (s *Service) settleInBackground(rt Runtime, a attempt) {
-	go func() {
+	s.goBackground(func() {
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if err := s.settle(ctx, rt, a); err != nil && s.closing.Err() == nil {
 			slog.Warn("conversations: settling a continued reply", "conversation", a.principal.Conversation, "err", err)
 		}
-	}()
+	})
 }
 
 func (s *Service) admittedAs(ctx context.Context, rt Runtime, a attempt) (int64, bool, error) {
