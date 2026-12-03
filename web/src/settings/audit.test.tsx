@@ -117,6 +117,7 @@ test.each([
     render(<SettingsPage me={me} workspace={admin} tab="audit" />)
     await screen.findByRole('table', { name: table })
     expect(within(screen.getByRole('table', { name: table })).getByText(label)).toBeTruthy()
+    expect(within(screen.getByRole('table', { name: table })).getByText('25')).toBeTruthy()
     expect(screen.queryByText('public_form_daily_cap')).toBeNull()
   },
 )
