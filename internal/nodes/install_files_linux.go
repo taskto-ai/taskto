@@ -86,6 +86,22 @@ func openDirectoryNoLinks(path string) (int, error) {
 	return fd, err
 }
 
+func openRootDirectory(path string) (int, error) {
+	fd, err := openDirectoryNoLinks(path)
+	if err != nil {
+		return -1, err
+	}
+	var st unix.Stat_t
+	if err = unix.Fstat(fd, &st); err == nil {
+		err = checkRootDirectory(&st)
+	}
+	if err != nil {
+		_ = unix.Close(fd)
+		return -1, err
+	}
+	return fd, nil
+}
+
 var fsyncFile = unix.Fsync
 
 var syncDirectoryPath = func(path string) error {
@@ -98,18 +114,11 @@ var syncDirectoryPath = func(path string) error {
 }
 
 func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
-	dirFD, err := openDirectoryNoLinks(dir)
+	dirFD, err := openRootDirectory(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, unix.Close(dirFD)) }()
-	var st unix.Stat_t
-	if err = unix.Fstat(dirFD, &st); err != nil {
-		return err
-	}
-	if err = checkRootDirectory(&st); err != nil {
-		return err
-	}
 	var random [8]byte
 	if _, err = rand.Read(random[:]); err != nil {
 		return err

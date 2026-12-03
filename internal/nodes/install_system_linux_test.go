@@ -269,11 +269,11 @@ func TestAnInstallAfterAnUninstallWorksWhenTheComputerLeavesPrivateGroupsBehind(
 			t.Fatal(err)
 		}
 	}
-	if _, present := groupGID(installerGateAccount); present {
+	if groupExistsForTest(installerGateAccount) {
 		t.Fatal("the private group is still there")
 	}
-	if _, present := readGroupMarker(gateGroupMarker); present {
-		t.Fatal("the marker is still there")
+	if made, err := readGateMarker(gateMarker); made || err != nil {
+		t.Fatalf("the marker is still there: %v %v", made, err)
 	}
 }
 
@@ -323,10 +323,8 @@ func TestAReRunOfAnUninstallOnARealHostFinishesAfterAFailedGroupRemoval(t *testi
 	if err := installOn(host, ""); err != nil {
 		t.Fatal(err)
 	}
-	if gid, present := groupGID(installerGateAccount); !present {
-		t.Fatal("the install made no group")
-	} else if marked, ok := readGroupMarker(gateGroupMarker); !ok || marked != gid {
-		t.Fatalf("the marker %d %v does not name the group %d", marked, ok, gid)
+	if made, err := readGateMarker(gateMarker); !groupExistsForTest(installerGateAccount) || !made || err != nil {
+		t.Fatalf("the install made no group or no marker: %v %v", made, err)
 	}
 	run := host.tool
 	failGroupdel := true
@@ -339,17 +337,82 @@ func TestAReRunOfAnUninstallOnARealHostFinishesAfterAFailedGroupRemoval(t *testi
 	if err := uninstallOn(host); err == nil {
 		t.Fatal("a failed group removal was reported as done")
 	}
-	if _, ok := readGroupMarker(gateGroupMarker); !ok {
-		t.Fatal("the marker went before the group")
+	if made, err := readGateMarker(gateMarker); !made || err != nil {
+		t.Fatalf("the marker went before the group: %v %v", made, err)
 	}
 	failGroupdel = false
 	if err := uninstallOn(host); err != nil {
 		t.Fatalf("the re-run: %v", err)
 	}
-	if _, present := groupGID(installerGateAccount); present {
+	if groupExistsForTest(installerGateAccount) {
 		t.Fatal("the re-run left the group")
 	}
 	if err := installOn(host, ""); err != nil {
 		t.Fatalf("an install after the re-run: %v", err)
 	}
+}
+
+func passwdLine(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile("/etc/passwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, installerGateAccount+":") {
+			return line
+		}
+	}
+	return ""
+}
+
+func TestAnInstallOnARealHostWithATaskToNodeAccountOrGroupIsRefusedAndTouchesNothing(t *testing.T) {
+	requireDisposableInstallHost(t)
+	if exec.Command("id", "person").Run() != nil {
+		useradd(t, "-m", "-s", "/bin/sh", "person")
+	}
+	t.Setenv("SUDO_USER", "person")
+	clean := func() {
+		var calls []string
+		_ = uninstallOn(fakeSystemctlHost(&calls))
+		_ = exec.Command("userdel", installerGateAccount).Run()
+		_ = exec.Command("groupdel", installerGateAccount).Run()
+	}
+	clean()
+	for name, setup := range map[string]func(){
+		"a group": func() {
+			if out, err := exec.Command("groupadd", installerGateAccount).CombinedOutput(); err != nil {
+				t.Fatalf("groupadd: %v %s", err, out)
+			}
+		},
+		"an account with a login shell": func() {
+			useradd(t, "-m", "-s", "/bin/sh", installerGateAccount)
+		},
+		"an account whose group is another one": func() {
+			useradd(t, "-N", "-s", "/bin/sh", installerGateAccount)
+		},
+		"a dedicated looking account": func() {
+			useradd(t, "--system", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/bin/false", installerGateAccount)
+		},
+	} {
+		setup()
+		before, groupBefore := passwdLine(t), groupExistsForTest(installerGateAccount)
+		var calls []string
+		if err := installOn(fakeSystemctlHost(&calls), ""); !errors.Is(err, errGateNamesTaken) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if passwdLine(t) != before || groupExistsForTest(installerGateAccount) != groupBefore || len(calls) != 0 {
+			t.Errorf("%s: the install changed an account, a group or a service: %v", name, calls)
+		}
+		for _, path := range []string{GateStatePath, nodeExecutable, filepath.Join(nodeUnitDir, nodeUnitName), supervisorMetadataPath, gateMarker} {
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Errorf("%s: %s exists after a refusal: %v", name, path, err)
+			}
+		}
+		clean()
+	}
+}
+
+func groupExistsForTest(name string) bool {
+	return productionNodeHost().groupExists(name)
 }

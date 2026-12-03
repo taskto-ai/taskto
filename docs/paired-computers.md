@@ -1161,13 +1161,19 @@ order, each safe to repeat:
    unit and the records are replaced, and an install that stops at a later step leaves the
    service disabled; then refuse to go on while a supervisor started by hand still answers on
    the control socket;
-2. the `taskto-node` account if absent (no home, `/bin/false`, a group of its own); an account of
-   that name that is root, has a home other than `/nonexistent` or has a shell that is not a
-   closed list of no-login shells is refused, and so is a new account while gate state from an
-   earlier installation is still on the computer;
-   then the group's number is written to a root-owned file (`/var/lib/taskto/node-gate-group`,
-   a file of root's that nobody else may write, in a directory that is root's), before the gate's
-   state is made, so that uninstall removes only a group the installer made;
+2. the `taskto-node` account, which this install makes and nobody else: before anything is
+   changed (before the service is stopped), the install refuses when an account or a group named
+   `taskto-node` already exists and the install's own marker does not say it made them, and when
+   gate state from an earlier installation is on the computer and there is no account; it never
+   adopts an account or a group that was there before, whatever its shell or home. Then it
+   writes the marker, `/var/lib/taskto/node-gate-made`, and only then makes the account (no home,
+   `/bin/false`, a group of its own), so that an install that stops after the account was made
+   is finished by a re-run, and a failed marker write has made nothing. The marker is a root-owned
+   regular file of mode 0644 with one name and one fixed text, in a directory that is root's and
+   not writable by others; it is opened without following a link and without waiting (a pipe
+   cannot hold the install), checked before it is read, and read to its end, so any other
+   content, a longer file, another owner or mode, a second name or a link is refused, the install
+   or uninstall stops, and nothing is changed;
 3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
    keeps a credential that is already there, so an upgrade does not unpair the computer);
 4. the root-owned copy of the running program (the executable file the install itself runs, not
@@ -1194,13 +1200,16 @@ directory is ever left owned by a number a later account could be given. Each re
 the directory it changed, also when the entry was already gone, so a retry after a failed sync
 syncs again before the account goes. It follows no link, not even in a directory above the
 one it removes, tolerates what is already gone (also a state directory whose parent was never
-made), and can be run again after a failure. After `userdel` it removes the group named
-`taskto-node` only when the file the install wrote names that group's number, which a computer
-that does not create a group per user leaves behind. A group of that name that the installer
-did not make (no file, an unreadable file, or another number) is kept with its members, also on
-a computer where Taskto was never installed. The group step also runs when the account is
-already gone, so a re-run after a failed `groupdel` finishes it, and the file goes last of all,
-only after the group step succeeded or had nothing to do. A state directory that is still there after its
+made), and can be run again after a failure. The account and the group named `taskto-node` are removed only when the marker is there and
+trusted (the same checks as at install, and the removal checks the file's owner, mode and number of
+names again before it unlinks it); without the marker, an account or a group of that name is
+kept with its members, also on a computer where Taskto was never installed. After `userdel` the
+group is removed when it is still there, which a computer that does not create a group per
+user leaves behind. The group step also runs when the account is already gone, so a re-run after
+a failed `groupdel` finishes it, and the marker goes last of all, only after the group step
+succeeded or had nothing to do. One window remains: when the marker's removal fails after the
+group was removed, a group of that name made by someone else before the re-run is removed by it.
+A state directory that is still there after its
 removal is an error, never a success. It does not remove the computer from the server: do that in
 Settings.
 

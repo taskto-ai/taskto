@@ -1,50 +1,59 @@
 package nodes
 
 import (
-	"os/user"
+	"errors"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
-const gateGroupMarker = "/var/lib/taskto/node-gate-group"
+const gateMarker = "/var/lib/taskto/node-gate-made"
 
-func writeGroupMarker(path string, gid uint32) error {
+const gateMarkerContent = "the taskto-node account and group were made by taskto node install\n"
+
+var errUntrustedMarker = errors.New("the file that says the install made the taskto-node account is not a root-owned regular file of mode 0644 with one name and the expected content: look at it, then remove it by hand")
+
+func writeGateMarker(path string) error {
 	dir := filepath.Dir(path)
 	if err := ensureRootDirectory(dir); err != nil {
 		return err
 	}
-	return installRootFile(dir, filepath.Base(path), 0644, strings.NewReader(strconv.FormatUint(uint64(gid), 10)+"\n"))
+	return installRootFile(dir, filepath.Base(path), 0644, strings.NewReader(gateMarkerContent))
 }
 
-func readGroupMarker(path string) (uint32, bool) {
-	dirFD, err := openDirectoryNoLinks(filepath.Dir(path))
-	if err != nil {
-		return 0, false
+func readGateMarker(path string) (bool, error) {
+	dirFD, err := openRootDirectory(filepath.Dir(path))
+	switch {
+	case errors.Is(err, unix.ENOENT):
+		return false, nil
+	case err != nil:
+		return false, err
 	}
-	fd, err := unix.Openat(dirFD, filepath.Base(path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(dirFD, filepath.Base(path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	_ = unix.Close(dirFD)
-	if err != nil {
-		return 0, false
+	switch {
+	case errors.Is(err, unix.ENOENT):
+		return false, nil
+	case err != nil:
+		return false, errUntrustedMarker
 	}
 	defer func() { _ = unix.Close(fd) }()
 	var st unix.Stat_t
-	var buf [16]byte
-	n, err := unix.Read(fd, buf[:])
-	gid, parseErr := strconv.ParseUint(strings.TrimSpace(string(buf[:max(n, 0)])), 10, 32)
-	if unix.Fstat(fd, &st) != nil || st.Uid != 0 || st.Mode&(unix.S_IFMT|0022) != unix.S_IFREG || err != nil || parseErr != nil {
-		return 0, false
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != 0 || st.Mode&07777 != 0644 || st.Nlink != 1 {
+		return false, errUntrustedMarker
 	}
-	return uint32(gid), gid != 0
+	content := make([]byte, len(gateMarkerContent)+1)
+	if n, err := unix.Read(fd, content); err != nil || string(content[:n]) != gateMarkerContent {
+		return false, errUntrustedMarker
+	}
+	return true, nil
 }
 
-func groupGID(name string) (uint32, bool) {
-	group, err := user.LookupGroup(name)
-	if err != nil {
-		return 0, false
+func removeGateMarker(path string) error {
+	if made, err := readGateMarker(path); err != nil || !made {
+		return err
 	}
-	gid, err := strconv.ParseUint(group.Gid, 10, 32)
-	return uint32(gid), err == nil
+	_, err := removeRootFile(filepath.Dir(path), filepath.Base(path))
+	return err
 }

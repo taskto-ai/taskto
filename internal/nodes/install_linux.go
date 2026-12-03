@@ -7,8 +7,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -58,9 +58,9 @@ type nodeHost struct {
 	kernel         func() error
 	lock           func() (func(), error)
 	supervisorRuns func() bool
-	groupGID       func(name string) (uint32, bool)
-	readMark       func() (uint32, bool)
-	writeMark      func(gid uint32) error
+	groupExists    func(name string) bool
+	readMark       func() (bool, error)
+	writeMark      func() error
 }
 
 type nodeStep struct {
@@ -104,41 +104,36 @@ func (h nodeHost) person(login string) (string, error) {
 	return login, nil
 }
 
-var gateShells = []string{"/bin/false", "/usr/bin/false", "/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin"}
+var errGateNamesTaken = errors.New("an account or a group named taskto-node already exists and was not made by this install: nothing was changed")
 
-var errGateAccountNotOurs = errors.New("an account named taskto-node exists but is not a dedicated account with no login shell")
-
-func (a installerAccount) dedicatedGate() bool {
-	return a.uid != 0 && a.gid != 0 && a.home == "/nonexistent" && slices.Contains(gateShells, a.shell)
+func (h nodeHost) checkGateNames() error {
+	made, err := h.readMark()
+	if err != nil {
+		return err
+	}
+	accounts, err := h.accounts()
+	if err != nil {
+		return err
+	}
+	_, account := accounts[installerGateAccount]
+	if !made && (account || h.groupExists(installerGateAccount)) {
+		return errGateNamesTaken
+	}
+	if !account && h.statePresent() {
+		return errors.New("gate state from an earlier installation is on this computer: run sudo taskto node uninstall first")
+	}
+	return nil
 }
 
 func (h nodeHost) ensureGateAccount() error {
 	accounts, err := h.accounts()
-	if err != nil {
+	if _, ok := accounts[installerGateAccount]; ok || err != nil {
 		return err
 	}
-	if gate, ok := accounts[installerGateAccount]; ok {
-		if !gate.dedicatedGate() {
-			return errGateAccountNotOurs
-		}
-		return nil
-	}
-	if h.statePresent() {
-		return errors.New("gate state from an earlier installation is on this computer: run sudo taskto node uninstall first")
+	if err := h.writeMark(); err != nil {
+		return err
 	}
 	return h.tool("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/bin/false", installerGateAccount)
-}
-
-func (h nodeHost) recordGateGroup() error {
-	accounts, err := h.accounts()
-	if err != nil {
-		return err
-	}
-	gate, ok := accounts[installerGateAccount]
-	if gid, present := h.groupGID(installerGateAccount); ok && present && gid == gate.gid {
-		return h.writeMark(gid)
-	}
-	return nil
 }
 
 func (h nodeHost) stopService() error {
@@ -181,10 +176,10 @@ func installOn(h nodeHost, login string) error {
 	}
 	defer unlock()
 	return runNodeSteps([]nodeStep{
+		{"check the gate's names", h.checkGateNames},
 		{"stop the running service", h.stopService},
 		{"make sure no supervisor runs", h.requireNoSupervisor},
 		{"create the gate account", h.ensureGateAccount},
-		{"record the gate's group", h.recordGateGroup},
 		{"record the accounts and prepare the gate's state", func() error { return h.setup(login) }},
 		{"copy the program", h.copySelf},
 		{"write the service", h.writeUnit},
@@ -227,24 +222,19 @@ func uninstallOn(h nodeHost) error {
 }
 
 func (h nodeHost) removeGateAccount() error {
-	accounts, err := h.accounts()
-	if err != nil {
+	made, err := h.readMark()
+	if err != nil || !made {
 		return err
 	}
-	if gate, ok := accounts[installerGateAccount]; ok {
-		if !gate.dedicatedGate() {
-			return errGateAccountNotOurs
-		}
-		if err := h.tool("userdel", installerGateAccount); err != nil {
-			return err
-		}
+	accounts, err := h.accounts()
+	if _, ok := accounts[installerGateAccount]; ok && err == nil {
+		err = h.tool("userdel", installerGateAccount)
 	}
-	if marked, ok := h.readMark(); ok {
-		if gid, present := h.groupGID(installerGateAccount); present && gid == marked {
-			if err := h.tool("groupdel", installerGateAccount); err != nil {
-				return err
-			}
-		}
+	if err == nil && h.groupExists(installerGateAccount) {
+		err = h.tool("groupdel", installerGateAccount)
+	}
+	if err != nil {
+		return err
 	}
 	return h.remove("group marker")
 }
@@ -274,9 +264,9 @@ func productionNodeHost() nodeHost {
 		kernel:         kernelAtLeast5_11,
 		lock:           lockInstall,
 		supervisorRuns: supervisorAnswers,
-		groupGID:       groupGID,
-		readMark:       func() (uint32, bool) { return readGroupMarker(gateGroupMarker) },
-		writeMark:      func(gid uint32) error { return writeGroupMarker(gateGroupMarker, gid) },
+		groupExists:    func(name string) bool { _, err := user.LookupGroup(name); return err == nil },
+		readMark:       func() (bool, error) { return readGateMarker(gateMarker) },
+		writeMark:      func() error { return writeGateMarker(gateMarker) },
 	}
 }
 
@@ -336,8 +326,7 @@ func removeInstalled(what string) error {
 	case "control":
 		return removeTree(pairControlDir)
 	case "group marker":
-		_, err := removeRootFile(filepath.Dir(gateGroupMarker), filepath.Base(gateGroupMarker))
-		return err
+		return removeGateMarker(gateMarker)
 	}
 	return errors.New("unknown removal")
 }
