@@ -1,10 +1,15 @@
 # The size limit on a pull request's production code (CONTRIBUTING.md, "Sending a change").
 #
-# pull_request_target, not pull_request: GitHub runs this workflow, and the job runs the
-# counter, as they are on main, so a pull request can't change the limit or the rules it is
-# judged by. The job never checks out or runs the pull request's code: it fetches the pull
-# request's commits as git objects and reads them with git diff only. No secrets, and the
-# token can only read.
+# The counter and its rules are main's, not the pull request's: the job checks out the commit
+# the pull request is based on, so the code it runs (.github/scripts/prsize, its tests, go.mod)
+# is what main has, and fetches the pull request's commits as git objects to read them with
+# git diff only. It never checks out or runs the pull request's code. No secrets, and the token
+# can only read.
+#
+# This workflow runs on pull_request, so the workflow file itself is the pull request's own
+# version. A pull request that changes this file can change how its own check runs: that
+# change is visible in review and must be checked there. A pull request that changes
+# .github/scripts/prsize cannot: its size is counted by main's counter.
 #
 # The count is GitHub's own view of a pull request: base...head, from their merge base, so
 # what main landed on its own neither adds to it nor hides any of it.
@@ -14,7 +19,7 @@
 name: Pull request size
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled, unlabeled]
   merge_group:
@@ -37,19 +42,25 @@ jobs:
         if: ${{ github.event_name == 'merge_group' }}
         run: echo "The size of each pull request in this group was checked before it was queued."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ github.event_name == 'pull_request_target' }}
+        if: ${{ github.event_name == 'pull_request' }}
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: ${{ github.event_name == 'pull_request_target' }}
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           go-version-file: go.mod
           cache: false
+      - name: The counter is main's
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: test "$(git rev-parse HEAD)" = "${BASE_SHA}"
       - name: The counter's tests
-        if: ${{ github.event_name == 'pull_request_target' }}
+        if: ${{ github.event_name == 'pull_request' }}
         run: go test -count=1 ./.github/scripts/prsize
       - name: Fetch the pull request's commits
-        if: ${{ github.event_name == 'pull_request_target' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -57,7 +68,7 @@ jobs:
           git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"
           git cat-file -e "${HEAD_SHA}^{commit}"
       - name: Count
-        if: ${{ github.event_name == 'pull_request_target' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
