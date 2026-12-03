@@ -2,6 +2,8 @@ package integrations
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"net/mail"
 	"slices"
 	"strings"
@@ -164,4 +166,84 @@ func TestAReceiptWhoseAddressIsNotAnAddressSendsNothing(t *testing.T) {
 	_, err := m.send(m.record("<a@customer.example>", "unknown", inbound.ChannelEmail, "Hi"))
 	wantFailure(t, err, apierr.CodeIntegrationMessageRefused, true)
 	m.untouched()
+}
+
+func (m *smtpBox) listed() Integration {
+	m.e.t.Helper()
+	all := decode[struct {
+		Integrations []Integration `json:"integrations"`
+	}](m.e.t, m.owner.do(http.MethodGet, wsPath(m.ws, "integrations"), nil)).Integrations
+	for _, in := range all {
+		if in.ID == m.in.ID {
+			one := decode[Integration](m.e.t, m.owner.do(http.MethodGet, wsPath(m.ws, fmt.Sprintf("integrations/%d", m.in.ID)), nil))
+			if one.EmailReplies != in.EmailReplies {
+				m.e.t.Fatalf("the list says %v and the integration says %v", in.EmailReplies, one.EmailReplies)
+			}
+			return in
+		}
+	}
+	m.e.t.Fatal("the mailbox is not listed")
+	return Integration{}
+}
+
+func TestTheAdminsListSaysAMailboxCanReplyExactlyWhenItReportsTheEmailChannel(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit settingsEdit
+		want bool
+	}{
+		{"complete on 587", settingsEdit{}, true},
+		{"complete on 465", settingsEdit{set: map[string]string{"smtp_port": "465"}}, true},
+		{"no outgoing host", settingsEdit{remove: []string{"smtp_host"}}, false},
+		{"no outgoing port", settingsEdit{remove: []string{"smtp_port"}}, false},
+		{"no sending address", settingsEdit{remove: []string{"from_address"}}, false},
+		{"no login", settingsEdit{remove: []string{"username"}}, false},
+		{"a port that is neither 465 nor 587", settingsEdit{set: map[string]string{"smtp_port": "25"}}, false},
+		{"none of the three", settingsEdit{remove: []string{"smtp_host", "smtp_port", "from_address"}}, false},
+	} {
+		m := newSMTPBox(t, true, "127.0.0.1")
+		m.edit(tc.edit)
+		listed := m.listed().EmailReplies
+		channel := len(m.channels(m.space)) == 1
+		if listed != tc.want || channel != tc.want {
+			t.Errorf("%s: the list says %v, the reply channel says %v, want %v", tc.name, listed, channel, tc.want)
+		}
+	}
+	m := newSMTPBox(t, false, "127.0.0.1")
+	if m.listed().EmailReplies {
+		t.Error("a mailbox that only receives is listed as able to reply")
+	}
+}
+
+func TestTheAdminsListDoesNotSayASwitchedOffOrNonMailboxIntegrationCanReply(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	expect(t, m.owner.do(http.MethodPatch, wsPath(m.ws, fmt.Sprintf("integrations/%d", m.in.ID)), map[string]any{"disabled": true}), http.StatusOK)
+	if m.listed().EmailReplies {
+		t.Error("a switched off mailbox is listed as able to reply")
+	}
+	complete := map[string]string{"smtp_host": "smtp.example.com", "smtp_port": "587", "from_address": "a@example.com", "username": "a@example.com"}
+	for _, provider := range []string{"stripe", "meta"} {
+		other := record{Integration: Integration{Provider: provider, Settings: complete, Secrets: map[string]string{"password": secretSet}}}
+		if m.e.svc.view(context.Background(), other, nil).EmailReplies {
+			t.Errorf("a %s integration is listed as able to reply by email", provider)
+		}
+	}
+}
+
+func TestTheAdminsListDoesNotSayAMailboxWithoutASavedPasswordCanReply(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	complete := map[string]string{"smtp_host": "smtp.example.com", "smtp_port": "587", "from_address": "a@example.com", "username": "a@example.com"}
+	for state, want := range map[string]bool{secretSet: true, secretNotSet: false} {
+		box := record{Integration: Integration{Provider: emailProvider, Settings: complete, Secrets: map[string]string{"password": state}}}
+		if got := m.e.svc.view(context.Background(), box, nil).EmailReplies; got != want {
+			t.Errorf("a password that is %q: %v", state, got)
+		}
+	}
+}
+
+func TestOutgoingSettingsAreNotCompleteWithoutAPassword(t *testing.T) {
+	full := map[string]string{"smtp_host": "smtp.example.com", "smtp_port": "465", "from_address": "a@example.com", "username": "a@example.com"}
+	if !outgoingComplete(full, true) || outgoingComplete(full, false) {
+		t.Error("the password decides")
+	}
 }

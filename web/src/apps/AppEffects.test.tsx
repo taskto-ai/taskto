@@ -573,7 +573,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
   render(<AppEffects workspace={1} base={base} writable />)
   fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
   const unknown = await screen.findByText(
-    /The provider never said whether this reply was sent \(WhatsApp, or the mail server\)/,
+    /taskto couldn’t confirm whether this reply was sent \(to WhatsApp or to the mail server\)/,
   )
   expect(unknown.textContent).toContain('may not show it even when the customer got it')
   const unavailable = screen.getByText(/This reply couldn’t be finished/)
@@ -606,7 +606,16 @@ const REPLY_LOCALES = {
       /\b(send|sending)\b[^.]*\bagain\b/i,
       /try again/i,
       /\b(run|start|use)\b[^.]*\bagain\b/i,
+      /\breply\b[^.]*\bagain\b/i,
     ],
+    notSent: [
+      /\b(wasn[’']t|was not|isn[’']t|is not|hasn[’']t been|has not been|didn[’']t|did not)\b[^.]*\b(sent|delivered|go out|gone out|arrive|arrived|reach|reached|receive|received|get|got)\b/i,
+      /\bnever\s+(sent|delivered|arrived|reached|received|got)\b/i,
+    ],
+    unconfirmed: /couldn’t confirm/,
+    neverSaid: /never said/i,
+    hedgedLead: /^\s*Most often\b/,
+    appended: ['If the reply isn’t there, the customer didn’t get it.', 'The reply wasn’t sent.', 'Reply again now.'],
   },
   'pt-BR': {
     catalog: ptBR,
@@ -620,9 +629,40 @@ const REPLY_LOCALES = {
       /enviar resposta/i,
       /\benvi(ar|e|ando|á-la|á-lo)\b[^.]*(de novo|novamente)/i,
       /\b(execute|inicie|comece|use|repita)\b[^.]*(de novo|novamente)/i,
+      /\bresponda\b[^.]*(de novo|novamente)/i,
+    ],
+    notSent: [
+      /\bnão\s+(foi\s+(enviad[ao]|entregue|recebid[ao])|foram\s+(enviad|entregu|recebid)\w*|chegou|chegaram|saiu|saíram|recebeu|receberam|a\s+recebeu|a\s+receberam|o\s+recebeu)\b/i,
+      /\bnunca\s+(foi|chegou|recebeu)\b/i,
+    ],
+    unconfirmed: /não conseguiu confirmar/,
+    neverSaid: /nunca disse/i,
+    hedgedLead: /^\s*Na maioria dos casos\b/,
+    appended: [
+      'Se a resposta não estiver lá, o cliente não a recebeu.',
+      'A resposta não foi enviada.',
+      'Responda de novo agora.',
     ],
   },
 } as const
+
+const MAY_HAVE_GONE_KEYS = [
+  'apps.effects.reply.integration_unavailable',
+  'apps.effects.reply.integration_outcome_unknown',
+  'apps.effects.reply.app_effect_space_changed',
+  'errors.app_effect_not_retryable',
+]
+
+function instructsResend(text: string, resend: readonly RegExp[]): boolean {
+  return resend.some((pattern) => pattern.test(text))
+}
+
+function claimsNotSent(text: string, words: { notSent: readonly RegExp[]; hedgedLead: RegExp }): boolean {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !words.hedgedLead.test(sentence))
+    .some((sentence) => words.notSent.some((pattern) => pattern.test(sentence)))
+}
 
 const REPLY_FAILURE_KEYS = [
   'apps.effects.reply.integration_unavailable',
@@ -752,5 +792,48 @@ test.each(Object.entries(REPLY_LOCALES))(
     })
     expect(refused.textContent).toMatch(words.check)
     expect(refused.textContent).toMatch(words.sentFolder)
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'a reply that may have gone out never says it was not sent or that the customer did not get it (%s)',
+  (_locale, words) => {
+    for (const key of MAY_HAVE_GONE_KEYS) {
+      const text = catalogText(words.catalog, key)
+      expect(claimsNotSent(text, words), `${key}: ${text}`).toBe(false)
+    }
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'the checks catch an instruction to reply again and a claim of non-delivery added to any such text (%s)',
+  (_locale, words) => {
+    const [absent, notSent, again] = words.appended
+    for (const key of MAY_HAVE_GONE_KEYS) {
+      const text = catalogText(words.catalog, key)
+      expect(claimsNotSent(`${text} ${absent}`, words), `${key} + ${absent}`).toBe(true)
+      expect(claimsNotSent(`${text} ${notSent}`, words), `${key} + ${notSent}`).toBe(true)
+      expect(instructsResend(`${text} ${again}`, words.resend), `${key} + ${again}`).toBe(true)
+    }
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'the unknown outcome says taskto could not confirm whether the reply was sent (%s)',
+  async (locale, words) => {
+    const text = await replyFailure(locale, 'integration_outcome_unknown', false)
+    expect(text).toMatch(words.unconfirmed)
+    expect(text).not.toMatch(words.neverSaid)
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'only the two texts that report nothing was sent leave out the line to check with the customer (%s)',
+  (_locale, words) => {
+    const without = ['integration_message_refused', 'integration_condition_changed']
+    for (const key of Object.keys((words.catalog as { apps: { effects: { reply: object } } }).apps.effects.reply)) {
+      const text = catalogText(words.catalog, `apps.effects.reply.${key}`)
+      expect(words.check.test(text), key).toBe(!without.includes(key))
+    }
   },
 )

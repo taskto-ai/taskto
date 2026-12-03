@@ -32,6 +32,7 @@ type sentFake struct {
 	failAppend                   bool
 	listsSpecialUseOnRequestOnly bool
 	capabilities                 string
+	capabilitiesAfterLogin       string
 	rejectsExtendedList          bool
 }
 
@@ -65,7 +66,8 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(conn)
-	_, _ = fmt.Fprint(conn, "* OK ready\r\n")
+	_, _ = fmt.Fprint(conn, "* OK [CAPABILITY IMAP4rev1] ready\r\n")
+	loggedIn := false
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
@@ -81,7 +83,14 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 		f.mu.Unlock()
 		switch command {
 		case "CAPABILITY":
-			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", f.capabilities, fields[0])
+			capabilities := f.capabilities
+			if loggedIn && f.capabilitiesAfterLogin != "" {
+				capabilities = f.capabilitiesAfterLogin
+			}
+			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", capabilities, fields[0])
+		case "LOGIN":
+			loggedIn = true
+			_, _ = fmt.Fprintf(conn, "%s OK done\r\n", fields[0])
 		case "LIST":
 			if f.rejectsExtendedList && strings.Contains(strings.ToUpper(line), "RETURN") {
 				_, _ = fmt.Fprintf(conn, "%s BAD extended LIST is not understood\r\n", fields[0])
@@ -262,5 +271,36 @@ func TestASentReplyIsCopiedWhenTheServerMarksSentInOrdinaryListAndRefusesTheExte
 	}
 	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
 		t.Fatalf("appended %d into %q", len(imap.appended), imap.folder)
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheServerAnnouncesSpecialUseOnlyAfterLogin(t *testing.T) {
+	const workers, perWorker = 8, 100
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.capabilitiesAfterLogin = "SPECIAL-USE"
+	client := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: imap.roots, timeout: 2 * time.Second}
+	var group sync.WaitGroup
+	failures := make(chan error, workers*perWorker)
+	for range workers {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			for range perWorker {
+				if err := client.appendSent(context.Background(), imap.host, imap.port, smtpTestLogin, smtpTestPassword, []byte("Subject: x\r\n\r\nbody\r\n")); err != nil {
+					failures <- err
+				}
+			}
+		}()
+	}
+	group.Wait()
+	close(failures)
+	for err := range failures {
+		t.Fatal(err)
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != workers*perWorker {
+		t.Fatalf("the Sent copy was made %d times out of %d when the server announces SPECIAL-USE only after login", len(imap.appended), workers*perWorker)
 	}
 }

@@ -35,14 +35,19 @@ type smtpBox struct {
 
 func newSMTPBox(t *testing.T, smtpSettings bool, policy string) *smtpBox {
 	t.Helper()
+	return newSMTPBoxOnPort(t, smtpSettings, policy, "587")
+}
+
+func newSMTPBoxOnPort(t *testing.T, smtpSettings bool, policy, port string) *smtpBox {
+	t.Helper()
 	p := egress.MustParse(policy)
 	e := newEnvWith(t, Options{PublicURL: hookOrigin, Egress: &p})
 	owner, ws := e.setup()
-	m := &smtpBox{e: e, owner: owner, ws: ws, space: e.privateSpace(owner, ws), smtp: testprovider.NewSMTP(t, false)}
+	m := &smtpBox{e: e, owner: owner, ws: ws, space: e.privateSpace(owner, ws), smtp: testprovider.NewSMTP(t, port == "465")}
 	m.smtp.User, m.smtp.Pass = smtpTestLogin, smtpTestPassword
 	settings := map[string]string{"host": "imap.example.com", "port": "993", "username": smtpTestLogin}
 	if smtpSettings {
-		settings["smtp_host"], settings["smtp_port"], settings["from_address"] = "smtp.example.com", "587", smtpTestLogin
+		settings["smtp_host"], settings["smtp_port"], settings["from_address"] = "smtp.example.com", port, smtpTestLogin
 	}
 	m.in = e.create(owner, ws, map[string]any{"provider": "email_imap", "name": "mail", "settings": settings, "secrets": map[string]string{"password": smtpTestPassword}})
 	for _, q := range []struct {
@@ -615,5 +620,32 @@ func TestEmailReplySubjectIsCutAtTwoHundredBytesAndPutOnTheWireAsCut(t *testing.
 		if strings.HasPrefix(line, "Subject: ") && len(line) != len("Subject: ")+200 {
 			t.Fatalf("the Subject line is %d bytes", len(line))
 		}
+	}
+}
+
+func TestEmailReplyOnPort465IsSentOverImplicitTLSAndOncePerReply(t *testing.T) {
+	m := newSMTPBoxOnPort(t, true, "127.0.0.1", "465")
+	if !m.smtp.Implicit() {
+		t.Fatal("the fake mail server does not speak implicit TLS")
+	}
+	var seen []mail.SMTPConfig
+	adjust := m.e.svc.adjustSMTP
+	m.e.svc.adjustSMTP = func(c *mail.SMTPConfig) {
+		seen = append(seen, *c)
+		adjust(c)
+	}
+	sent, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42"))
+	if err != nil || sent.ProviderID == "" {
+		t.Fatalf("send: %+v %v", sent, err)
+	}
+	if len(seen) != 1 || seen[0].Security != mail.TLS || seen[0].Hello != "taskto.example.test" {
+		t.Fatalf("port 465 configured as %+v", seen)
+	}
+	got := m.smtp.Messages()
+	if len(got) != 1 || !got[0].TLS || got[0].AuthedAs != smtpTestLogin || got[0].To[0] != "ana@customer.example" {
+		t.Fatalf("the server got %+v", got)
+	}
+	if !strings.Contains(got[0].Data, "Subject: Re: Order 42\r\n") || !strings.Contains(got[0].Data, "In-Reply-To: <a@customer.example>\r\n") {
+		t.Errorf("the message lacks its subject or threading:\n%s", got[0].Data)
 	}
 }

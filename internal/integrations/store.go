@@ -57,6 +57,7 @@ type Integration struct {
 	DisabledAt        *string           `json:"disabled_at"`
 	Spaces            []int64           `json:"spaces" apitypes:"nonnull"`
 	OtherSpaces       int               `json:"other_spaces"`
+	EmailReplies      bool              `json:"email_replies"`
 	ApprovalSpaces    []int64           `json:"approval_spaces" apitypes:"nonnull"`
 	CreatedAt         string            `json:"created_at"`
 	UpdatedAt         string            `json:"updated_at"`

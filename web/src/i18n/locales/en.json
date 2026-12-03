@@ -167,7 +167,7 @@
       "reply": {
         "integration_unavailable": "This reply couldn’t be finished: an admin may have revoked the approval, switched the integration off or taken this space away. Most often the reply did not go out, but if the provider had already accepted it, the customer may have it. Ask an admin to restore access. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
         "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or the provider refused it: on WhatsApp, for example, more than 24 hours have passed since the customer’s last message, and WhatsApp then needs an approved template, which taskto doesn’t send; on email, the mail server refused the sender or the recipient.",
-        "integration_outcome_unknown": "The provider never said whether this reply was sent (WhatsApp, or the mail server), so taskto doesn’t send it a second time by itself: the customer could get it twice. On WhatsApp, check the chat. On email, ask the customer: the mailbox’s Sent folder may not show it even when the customer got it. Check with the customer before replying again.",
+        "integration_outcome_unknown": "taskto couldn’t confirm whether this reply was sent (to WhatsApp or to the mail server), so taskto doesn’t send it a second time by itself: the customer could get it twice. On WhatsApp, check the chat. On email, ask the customer: the mailbox’s Sent folder may not show it even when the customer got it. Check with the customer before replying again.",
         "app_effect_space_changed": "The app was moved to another space while this reply was waiting, so it can’t be finished here. It may already have been sent just before the move. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
         "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
         "integration_message_send_unavailable": "The reply wasn’t sent: the mailbox it goes through has no outgoing mail settings, so it can only receive. An admin can add its SMTP server, port and sending address. Check with the customer before replying again.",
@@ -2353,7 +2353,9 @@
       "emailImap": {
         "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) let apps reply from this mailbox, once an admin approves a reply and the app is published; without them it only receives. Changing the outgoing server asks for the app password again.",
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
-        "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
+        "credentialsRefused": "The mail server refused the username or app password. Check them and try again.",
+        "canReply": "Can send replies from {address}: its outgoing settings are complete. An app still needs an admin’s approval to reply through it.",
+        "receiveOnly": "Receives only: add an outgoing server, an SMTP port and a sending address to let apps reply from this mailbox."
       },
       "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required."
     },
