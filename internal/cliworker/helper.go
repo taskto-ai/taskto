@@ -38,6 +38,7 @@ type helperRequest struct {
 	Sandbox      string            `json:"sandbox,omitempty"`
 	Thread       string            `json:"thread,omitempty"`
 	Approve      []string          `json:"approve,omitempty"`
+	Permissions  Permissions       `json:"permissions,omitempty"`
 	AllowRoot    bool              `json:"allow_root,omitempty"`
 	Browser      *browser.ProcSpec `json:"browser,omitempty"`
 }
@@ -118,6 +119,12 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	if req.Tools.check() != nil {
 		return errors.New("invalid tools")
 	}
+	var settings *settingsHold
+	if openCodeTurn {
+		if settings, err = holdOpenCodeSettings(layout.Root, dirs.ConfigOf(openCode, req.Slot), dirs.Home, resetPauses{}); err != nil {
+			return fmt.Errorf("clearing OpenCode's settings: %w", err)
+		}
+	}
 	if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.Approve); err != nil {
 		return fmt.Errorf("writing the CLI's settings: %w", err)
 	}
@@ -162,7 +169,13 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools))
+	start := func() error {
+		return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
+	}
+	if settings == nil {
+		return start()
+	}
+	return settings.Exec(start)
 }
 
 func readLine(f *os.File, limit int) ([]byte, error) {

@@ -1512,17 +1512,19 @@ after it lets go of it:
 |---|---|
 | Requests finish on their own, then are ended | 10 s |
 | The handlers that ignored that are waited for | 5 s |
+| The conversations' background work (usage recording, marking a turn's end) is cancelled and waited for, so none of it writes after the database closes | 5 s |
+| The whiteboards' last snapshots | 10 s |
 | The emails the server accepted | 10 s |
 | The CLI workers' proxy | 10 s |
 | The scheduler's running jobs | 10 s |
 | The agent runtime: SIGTERM, then SIGKILL after 15 s, and its tools calls | 20 s |
 
-The bounded steps add up to 65 s at most, and a quiet server stops in well under a second. The
+The bounded steps add up to 80 s at most, and a quiet server stops in well under a second. The
 server also waits, with no time limit, for the audit cleanup and the attachment sweep to return
 after they are cancelled; both return as soon as they are, but if either one did not, the stop
-would take longer than 65 s. Docker kills a
+would take longer than 80 s. Docker kills a
 container that is still running when its stop grace period ends, and its default is 10 s, so
-`compose.yaml` sets `stop_grace_period: 90s` for the server. Keep it at least that long if you
+`compose.yaml` sets `stop_grace_period: 100s` for the server. Keep it at least that long if you
 override it in `compose.override.yaml`; the update script takes the setting as it is.
 
 If something still runs when its time is up (a handler that doesn't stop), the server logs it,

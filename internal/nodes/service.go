@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -28,9 +29,10 @@ var (
 
 // Service has no routes or background workers. now is replaceable by package tests.
 type Service struct {
-	db  *sql.DB
-	key *serverkey.Key
-	now func() time.Time
+	db    *sql.DB
+	key   *serverkey.Key
+	now   func() time.Time
+	sched *schedule.Service
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service { return &Service{db: db, key: key, now: time.Now} }
@@ -93,6 +95,9 @@ func (s *Service) createIn(ctx context.Context, tx *sql.Tx, user int64) (NodePai
 	if err = audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user}); err != nil {
 		return NodePairing{}, err
 	}
+	if err = s.arm(ctx, tx, user, 0); err != nil {
+		return NodePairing{}, err
+	}
 	return NodePairing{Code: code, ExpiresAt: expiry}, nil
 }
 
@@ -135,8 +140,10 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		if err != nil {
 			return err
 		}
-		id, err = result.LastInsertId()
-		return err
+		if id, err = result.LastInsertId(); err != nil {
+			return err
+		}
+		return s.arm(ctx, tx, user, 0)
 	})
 	if err != nil {
 		return Pending{}, err

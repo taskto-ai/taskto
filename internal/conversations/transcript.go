@@ -90,7 +90,7 @@ func (s *Service) entryCursor(ctx context.Context, rt Runtime, agentID int64) (i
 }
 
 func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64) {
-	go func() {
+	s.goBackground(func() {
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if _, err := rt.Wait(ctx, sub); err != nil {
@@ -102,7 +102,7 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 		if err := s.touch(s.closing, p.Conversation, p.AgentConversation); err != nil && s.closing.Err() == nil {
 			slog.Warn("conversations: marking a conversation updated after a reply", "conversation", p.Conversation, "err", err)
 		}
-	}()
+	})
 }
 
 type usageTotals struct{ input, output, turns int64 }

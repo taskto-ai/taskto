@@ -15,7 +15,10 @@ func GateEntry() error {
 }
 
 func productionGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
-	return runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced)
+	if err := runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced); err != nil {
+		return err
+	}
+	return gatePairIntake()
 }
 
 func gateEntryFrom(start time.Time, verify func() (*os.File, gateMetadata, error), exchange func(int, gateMetadata, time.Time) error) error {

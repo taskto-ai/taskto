@@ -42,6 +42,11 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 					_ = nodeCmd.Wait()
 					return nil, err
 				}
+				for _, f := range gateCmd.ExtraFiles[len(gateCmd.ExtraFiles)-2:] {
+					if _, err := f.Stat(); !errors.Is(err, os.ErrClosed) {
+						t.Fatalf("the supervisor kept its copy of a gate pipe end: %v", err)
+					}
+				}
 				if want := (gateIdentity{PID: testPID(gateCmd.Process.Pid), UID: 3, GID: 4}); identity != want {
 					t.Fatalf("announced gate identity %+v, want %+v", identity, want)
 				}
@@ -61,7 +66,7 @@ func TestPairLifecycleStopsPeer(t *testing.T) {
 				gateCmd.ExtraFiles = []*os.File{socket}
 				return gateCmd, nil
 			}
-			_ = runNodePairWith(ctx, 1, 2, 3, 4, "/home/person", start, prepare)
+			_ = runNodePairWith(ctx, 1, 2, 3, 4, "/home/person", start, prepare, &pairRelay{})
 			if ctx.Err() != nil {
 				t.Fatal("pair did not stop promptly")
 			}
@@ -97,7 +102,7 @@ func TestPairLifecycleKillsAGateWhoseIdentityWasNotDelivered(t *testing.T) {
 		gateCmd.ExtraFiles = []*os.File{socket}
 		return gateCmd, nil
 	}
-	if err := runNodePairWith(ctx, 1, 2, 3, 4, "/home/person", start, prepare); !errors.Is(err, failure) {
+	if err := runNodePairWith(ctx, 1, 2, 3, 4, "/home/person", start, prepare, &pairRelay{}); !errors.Is(err, failure) {
 		t.Fatalf("got %v", err)
 	}
 	if ctx.Err() != nil || gateCmd == nil || gateCmd.ProcessState == nil {

@@ -91,12 +91,14 @@ func TestSupervisedAuthentication(t *testing.T) {
 		mismatch, nodeWant, gateWant string
 		edit                         func(*gateIdentity)
 		traceNode                    bool
+		pair                         func(*testing.T, *pairPipes, *exec.Cmd, <-chan struct{})
 	}{
 		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
-		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch"},
-		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }},
-		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }},
-		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.GID++ }},
+		{mismatch: "pairing", nodeWant: notYet, gateWant: gateNotYet, pair: pairThroughTheRunningGate},
+		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch", pair: noPairingBeforeTheExchange},
+		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }, pair: noPairingBeforeTheExchange},
+		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }, pair: noPairingBeforeTheExchange},
+		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.GID++ }, pair: noPairingBeforeTheExchange},
 		{mismatch: "traced node thread", gateWant: ErrNodeNotProtected.Error(), traceNode: true},
 	} {
 		t.Run(tc.mismatch, func(t *testing.T) {
@@ -121,7 +123,20 @@ func TestSupervisedAuthentication(t *testing.T) {
 			if err := node.Start(); err != nil {
 				t.Fatal(err)
 			}
+			nodeExit := make(chan error, 1)
+			nodeDone := make(chan struct{})
+			if tc.pair != nil {
+				go func() {
+					err := node.Wait()
+					nodeExit <- err
+					close(nodeDone)
+				}()
+			}
 			t.Cleanup(func() {
+				if tc.pair != nil {
+					_ = node.Process.Kill()
+					return
+				}
 				if node.ProcessState == nil {
 					_ = node.Process.Kill()
 					_ = node.Wait()
@@ -143,7 +158,8 @@ func TestSupervisedAuthentication(t *testing.T) {
 			}
 			gate := exec.CommandContext(ctx, binary, "-test.run=^TestSupervisedAuthentication$")
 			gate.Env = []string{"TASKTO_AUTH_FIXTURE=gate-setup", fmt.Sprintf("TASKTO_AUTH_PID=%d", node.Process.Pid), "TASKTO_AUTH_MISMATCH=" + authMismatch, "TASKTO_AUTH_GATE_WANT=" + tc.gateWant, "TASKTO_SUPERVISED_ACTUAL_TEST=" + actual}
-			gate.ExtraFiles = []*os.File{ipc.supervisorSocket, ipc.supervisorSocket}
+			pipes := testPairPipes(t)
+			gate.ExtraFiles = []*os.File{ipc.supervisorSocket, ipc.supervisorSocket, pipes.gateRequest, pipes.gateReply}
 			var gateOutput bytes.Buffer
 			gate.Stdout, gate.Stderr = &gateOutput, &gateOutput
 			if err := gate.Start(); err != nil {
@@ -157,6 +173,11 @@ func TestSupervisedAuthentication(t *testing.T) {
 				t.Fatal(err)
 			}
 			ipc.identityWriter = nil
+			pipes.closeGateEnds()
+			if tc.pair != nil {
+				tc.pair(t, pipes, gate, nodeDone)
+			}
+			_ = pipes.supervisorRequest.Close()
 			gateErr := gate.Wait()
 			out := gateOutput.String()
 			if actual == "1" {
@@ -172,7 +193,12 @@ func TestSupervisedAuthentication(t *testing.T) {
 			if tc.traceNode {
 				return
 			}
-			nodeErr := node.Wait()
+			var nodeErr error
+			if tc.pair != nil {
+				nodeErr = <-nodeExit
+			} else {
+				nodeErr = node.Wait()
+			}
 			if actual == "1" {
 				if nodeErr == nil || !strings.Contains(nodeOutput.String(), tc.nodeWant) {
 					t.Fatalf("actual node: %s %v, want %s", nodeOutput.String(), nodeErr, tc.nodeWant)
@@ -181,5 +207,47 @@ func TestSupervisedAuthentication(t *testing.T) {
 				t.Fatalf("node: %s %v", nodeOutput.String(), nodeErr)
 			}
 		})
+	}
+}
+
+func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd, nodeDone <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-nodeDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the node had not finished its exchange when the first request was sent: the gate must read no request before the compatibility exchange is complete")
+	}
+	relay := &pairRelay{timeout: 15 * time.Second}
+	relay.attach(pipes)
+	body, err := encodePairRequest(testPairRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if status, phrase := relay.submit(body); status != pairFailed || phrase != "" {
+			t.Fatalf("request %d: %d %q: the running gate must read it from descriptor 5 and answer on descriptor 6", i, status, phrase)
+		}
+	}
+	for _, name := range []string{"cmdline", "environ"} {
+		raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", gate.Process.Pid, name))
+		if err != nil || bytes.Contains(raw, []byte(testPairCode())) {
+			t.Fatalf("gate %s: %v", name, err)
+		}
+	}
+}
+
+func noPairingBeforeTheExchange(t *testing.T, pipes *pairPipes, _ *exec.Cmd, _ <-chan struct{}) {
+	t.Helper()
+	relay := &pairRelay{timeout: 15 * time.Second}
+	relay.attach(pipes)
+	body, err := encodePairRequest(testPairRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := relay.submit(body); status != pairFailed {
+		t.Fatalf("status %d", status)
+	}
+	if status, _ := relay.submit(body); status != pairNotRunning {
+		t.Fatalf("a gate whose exchange failed read a request: status %d", status)
 	}
 }
