@@ -89,9 +89,18 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(line.textContent).toContain('only the address and channel the message came from')
   expect(line.textContent).toContain('writes the time it was sent to “sent”')
   expect(line.textContent).toMatch(/Only when /)
-  const limits = screen.getByText(/Replies go only to WhatsApp phone numbers/)
+  const limits = screen.getByText(/Through a WhatsApp integration, replies go only to WhatsApp phone numbers/)
   expect(limits.textContent).toContain('within 24 hours of the customer’s last message')
   expect(limits.textContent).toContain('Instagram')
+  const email = screen.getByText(/Through an email mailbox, a reply is a plain-text email/)
+  expect(email.textContent).toContain('sent from the mailbox’s own address')
+  expect(email.textContent).toContain('only to the address the customer’s email came from')
+  expect(email.textContent).toContain('no copy or blind copy and no attachments')
+  expect(email.textContent).toContain('“Re:” and the customer’s subject')
+  expect(email.textContent).toContain('when their message has a usable ID')
+  expect(email.textContent).toContain('It goes once, when the action runs')
+  expect(email.textContent).toContain('If the mail server never confirms it, it is not sent again by itself')
+  expect(email.textContent).toContain('tries to keep a copy in the mailbox’s Sent folder')
 })
 
 test('a messages contract that sends no reply does not state reply limits', () => {
@@ -100,7 +109,8 @@ test('a messages contract that sends no reply does not state reply limits', () =
       contract={{ ...contract, kind: 'messages', operations: ['receive'], links: [], handlers: [], messages: [] }}
     />,
   )
-  expect(screen.queryByText(/Replies go only to WhatsApp phone numbers/)).toBeNull()
+  expect(screen.queryByText(/replies go only to WhatsApp phone numbers/)).toBeNull()
+  expect(screen.queryByText(/Through an email mailbox/)).toBeNull()
 })
 
 test('two replies with the same action and text field are two lines, with no duplicate key', () => {

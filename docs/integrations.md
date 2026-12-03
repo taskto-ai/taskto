@@ -524,19 +524,27 @@ edit of the record does not change what goes out. The effect has no literal text
 the integration itself wrote. The approval contract records these fields and the action,
 and the admin's approval screen says what is sent, how long it may be, to whom and when.
 
-**What is supported.** WhatsApp replies to a phone number, through an integration of the
+**What is supported.** Two channels. WhatsApp replies to a phone number, through an integration of the
 `meta` provider that has an access token, the WhatsApp phone number ID and the pinned
-Graph version. Instagram replies and WhatsApp contacts known only by a business-scoped
+Graph version. Email replies to the address a message arrived from, through a mailbox
+integration (`email_imap`) with complete outgoing settings ([Email replies](#email-replies-outgoing-mail-of-a-mailbox)).
+An integration reports only its own channel: a mailbox never reports WhatsApp and a Meta
+integration never reports email. Instagram replies and WhatsApp contacts known only by a business-scoped
 user ID are refused, each with its own code (`integration_instagram_reply_unsupported`,
 `integration_business_scoped_reply_unsupported`), before anything leaves the server;
-the entry fails and the send ledger records a definite failure. Email goes through a
-different sender and is not part of this section.
+the entry fails and the send ledger records a definite failure.
 
 **Where it is checked.**
 
 - Publishing, and rolling back to a release, with a `send_message` effect is refused
   (`409 app_reply_channel_unavailable`) unless the slot's approved integration can reply
-  on WhatsApp, on top of the approval itself. An app without the effect never asks.
+  now on a supported channel, on top of the approval itself: for a mailbox that is complete
+  outgoing settings and an app password the server can open, in the app's workspace and
+  space (the same test the send uses, so a mailbox the send would refuse is never accepted);
+  and the effect's `channel_field`, when it is a choice, must hold the channel the
+  integration replies on, because otherwise no record of that channel could arrive. An app
+  without the effect never asks. The answer is a snapshot taken at publish: the send
+  reads the integration again when it runs.
 - The action's transaction pins the space, the approved contract, the bound integration
   and the exact effect into the queued entry. The reply check reads the destination from
   the original inbound receipt, requires the record's address and channel to match it,
@@ -561,8 +569,7 @@ original send later records success, the outbox resumes completion for that same
 **Delivery is at most once.** Meta has no idempotency key. A transport failure, an
 unreadable answer or a response that does not prove an outcome leaves the entry failed with
 `integration_outcome_unknown`, and the ledger keeps it uncertain: neither the worker nor a
-manual retry of the entry sends it again. The person who ran the action checks the chat
-and, if the reply isn't there, changes the reply text a little and runs **Send reply** again,
+manual retry of the entry sends it again. The person who ran the action checks the chat (on email, the customer: the mailbox's Sent folder may not show a reply that was delivered, and the server does not make the Sent copy after an unknown outcome) and, only if sure the reply did not arrive, changes the reply text a little and runs **Send reply** again,
 which is a new action and a new send (the same text again changes nothing, so it queues
 nothing). A failed entry whose send ended, unknown or refused, is not offered a retry, and
 retrying it is refused (`409 app_effect_not_retryable`): it could only repeat the outcome. So a reply can be lost, and after that manual step it can reach the customer twice;
@@ -1869,8 +1876,11 @@ made. The login and app password are the IMAP ones, so changing the IMAP host, t
 admin only typed in.
 
 The sender is `Service.SendMessage` of `internal/integrations`, the same entry the WhatsApp
-sender has, and it does nothing until the apps' `send_message` effect is published and
-enqueued; the email channel is not turned on by this change.
+sender has. A mailbox with the three settings and its app password reports the `email` reply
+channel (`Service.ReplyChannels`, which uses the same completeness test as the send), so a
+release with a `send_message` effect can be published and rolled back to; a mailbox whose
+saved password the server cannot open reports none. The approval screen says what an email
+reply sends and to whom before an admin approves it.
 
 - **Recipient.** The mail goes only to the address the message arrived from, read from the
   record's receipt (`app_message_receipts.reply_to`, for this app, integration and record, channel
@@ -1900,8 +1910,16 @@ enqueued; the email channel is not turned on by this change.
   (`250`), the reply counts as sent: an error of the `QUIT` that follows is ignored. The
   mailbox is checked again once the server has granted the text (its `354` answer), before the first byte of it is written, so one disabled or removed from the
   space while the send waited on the server is not sent through (`integration_unavailable`).
+  The mailbox's outgoing settings and password are read again at the same moment and must be
+  what the send started with: removed or changed since, nothing is sent (`integration_unavailable`).
   The trade-off is the one WhatsApp replies have: a reply can be lost, or sent twice after a
-  person chooses to send again, but never twice silently.
+  person chooses to send again, but never twice silently. As with WhatsApp, a revocation of the
+  app's approval in the moments between the worker's last read and the mail leaving can't be
+  stopped, and a crash after the server's `250` and before the entry is updated leaves the
+  entry unknown and the record unstamped, never resent.
+  A failure before the text goes is definite and settles the send: the entry can't be retried,
+  and after the cause is fixed the person runs **Send reply** again with the text changed a
+  little.
 - **Sent folder.** After a successful send the server tries to add the same message to the
   mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
   `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise;
@@ -1911,6 +1929,13 @@ enqueued; the email channel is not turned on by this change.
 - **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and
   quits, without sending, when the three settings are present. A refused sign-in is
   `integration_credentials_refused`.
+
+The reply goes to the address the parser read from `From`. When the parser had to change that
+address (it drops control and replacement characters and cuts one that is too long), the
+receipt keeps no address (`unknown`) and the reply is refused, so a reply never goes to an
+address the sender did not write. Receipts written before this rule are not rechecked. A
+receipt is tied to its integration by ID: editing a mailbox in place to another account keeps
+its old receipts, and replies to those records leave from the new account.
 
 The receipt keeps the subject of an arriving email (`app_message_receipts.subject`, NULL for
 one that arrived before the column and for other channels). It is text from the sender and is
