@@ -1,0 +1,55 @@
+package apps
+
+import (
+	"slices"
+
+	"taskto.ai/taskto/internal/apierr"
+)
+
+func (d Definition) checkWrites(fields map[string]Field) error {
+	completed := map[string]bool{}
+	for _, a := range d.Actions {
+		for _, e := range a.Effects {
+			if e.Kind == EffectSendMessage && e.SentAtField != "" {
+				completed[e.SentAtField] = true
+			}
+		}
+	}
+	for name, a := range d.Actions {
+		if a.Writes == nil {
+			continue
+		}
+		if a.Kind != ActionInsert && a.Kind != ActionUpdate {
+			return invalidf("actions: %q: only an insert or an update has writes", name)
+		}
+		if len(a.Writes) == 0 {
+			return invalidf("actions: %q: writes names at least one field", name)
+		}
+		seen := map[string]bool{}
+		for _, field := range a.Writes {
+			if _, ok := fields[field]; !ok {
+				return invalidf("actions: %q: writes names %q, which is not a field", name, field)
+			}
+			if seen[field] {
+				return invalidf("actions: %q: writes names %q twice", name, field)
+			}
+			if completed[field] {
+				return invalidf("actions: %q: writes names %q, which only the send that records it writes", name, field)
+			}
+			seen[field] = true
+		}
+	}
+	return nil
+}
+
+func (a Action) mayWrite(context map[string]any) error {
+	if a.Writes == nil {
+		return nil
+	}
+	for field := range context {
+		if field != "id" && !slices.Contains(a.Writes, field) {
+			return invalidAs(apierr.CodeAppActionFieldOutsideScope, apierr.Params{"field": field}, "this action changes only %v, not %s", a.Writes, field)
+		}
+	}
+	return nil
+}

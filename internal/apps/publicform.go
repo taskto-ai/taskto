@@ -2,6 +2,7 @@ package apps
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -74,6 +75,9 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 		}
 	}
 	for name := range fields {
+		if a.Writes != nil && !slices.Contains(a.Writes, name) {
+			return FormSpec{}, fmt.Errorf("form input %q is outside the action's writes", name)
+		}
 		v, ok := context[name].(map[string]any)
 		if !ok || len(v) != 1 || v["path"] != "/"+DraftKey+"/"+name {
 			return FormSpec{}, fmt.Errorf("button context must submit the input fields")

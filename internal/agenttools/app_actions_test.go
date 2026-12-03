@@ -572,7 +572,7 @@ func sendingDefinition() map[string]any {
 			map[string]any{"name": "note", "type": "string", "max_length": 200},
 		}},
 		"actions": map[string]any{
-			"edit_reply": map[string]any{"kind": "update"},
+			"edit_reply": map[string]any{"kind": "update", "writes": []any{"note"}},
 			"send_reply": map[string]any{"kind": "update", "effects": []any{map[string]any{
 				"kind": "send_message", "integration": "inbox", "to_field": "sender", "channel_field": "channel", "text_field": "reply",
 			}}},
@@ -607,7 +607,7 @@ func TestRunAppActionRefusesAnActionThatSendsAMessageAndSaysWhy(t *testing.T) {
 		t.Fatalf("edit_reply = %v", ok)
 	}
 	out = w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", run("edit_reply", map[string]any{"reply": "Hello"}))
-	if out["code"] != "app_action_needs_person" {
-		t.Fatalf("an agent's edit of the text a send reads = %v", out)
+	if out["code"] != "app_action_field_outside_scope" {
+		t.Fatalf("an agent's edit of a field outside the action's writes = %v", out)
 	}
 }

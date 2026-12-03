@@ -1594,6 +1594,7 @@
     "app_agent_timed_out": "O turno do agente excedeu o tempo limite.",
     "app_agent_no_reply": "O turno do agente terminou sem resposta.",
     "app_action_needs_person": "Esta ação envia uma mensagem a alguém de fora, então só uma pessoa pode executá-la. Abra o app e aperte o botão você mesmo.",
+    "app_action_field_outside_scope": "Esta ação não pode alterar {field}.",
     "app_agent_no_consent": "Nada foi enviado a um modelo: você não permitiu os turnos do agente deste app, ou o modelo escolhido não está disponível para você agora. Permita de novo e tente outra vez.",
     "app_agent_daily_limit": "Os turnos do agente são limitados a {per_day} por dia e {at_once} ao mesmo tempo. Este espera a sua vez.",
     "app_agent_unavailable": "O agente não está disponível agora. Isto vai rodar quando ele voltar.",

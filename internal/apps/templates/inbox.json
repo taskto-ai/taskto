@@ -158,12 +158,13 @@
     "actions": {
       "open_message": { "kind": "navigate", "screen": "detail" },
       "back_to_list": { "kind": "navigate", "screen": "list" },
-      "use_suggestion": { "kind": "update" },
-      "save_reply": { "kind": "update" },
-      "suggest_reply": { "kind": "update" },
-      "close_message": { "kind": "update", "then": "list" },
+      "use_suggestion": { "kind": "update", "writes": ["reply", "status"] },
+      "save_reply": { "kind": "update", "writes": ["reply", "status"] },
+      "suggest_reply": { "kind": "update", "writes": ["suggested_reply"] },
+      "close_message": { "kind": "update", "then": "list", "writes": ["status"] },
       "send_reply": {
         "kind": "update",
+        "writes": ["reply", "status"],
         "effects": [
           {
             "kind": "send_message",

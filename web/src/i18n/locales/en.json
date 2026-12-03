@@ -1583,6 +1583,7 @@
     "app_agent_timed_out": "The agent turn timed out.",
     "app_agent_no_reply": "The agent turn ended without a reply.",
     "app_action_needs_person": "This action sends a message to someone outside, so only a person can run it. Open the app and press the button yourself.",
+    "app_action_field_outside_scope": "This action can't change {field}.",
     "app_agent_no_consent": "Nothing was sent to a model: you haven’t allowed this app’s agent turns, or the model you chose isn’t available to you now. Allow them again, then retry.",
     "app_agent_daily_limit": "Agent turns are limited to {per_day} a day and {at_once} at a time. This one waits for its turn.",
     "app_agent_unavailable": "The agent isn’t available right now. This will run when it is back.",

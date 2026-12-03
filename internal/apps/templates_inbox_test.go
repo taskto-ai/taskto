@@ -241,6 +241,11 @@ func TestTheInboxTemplateDeclaresOneMessagesSlotAndPromisesNoEmail(t *testing.T)
 	for _, w := range contract.Writes {
 		writes = append(writes, w.Field)
 	}
+	for _, w := range contract.Writes {
+		if w.Field == "replied_at" && (!slices.Equal(w.From, []string{"message.sent_at"}) || len(w.Values) != 0) {
+			t.Fatalf("replied_at is written by more than the send's completion: %+v", w)
+		}
+	}
 	want := []string{"attachment_count", "body", "channel", "from_address", "from_name", "received_at", "replied_at", "status", "subject", "thread_key"}
 	if !slices.Equal(writes, want) {
 		t.Fatalf("writes = %v, want %v", writes, want)

@@ -371,28 +371,6 @@ func agentMayRun(action string, defs ...Definition) error {
 	return nil
 }
 
-func agentMayNotSetWhatASendUses(ch Change, defs ...Definition) error {
-	for name := range ch.Data {
-		for _, d := range defs {
-			if sendUsesField(d, name) {
-				return invalidAs(apierr.CodeAppActionNeedsPerson, nil, "%s is what a message to someone outside is sent from or proved by: only a person writes it", name)
-			}
-		}
-	}
-	return nil
-}
-
-func sendUsesField(def Definition, name string) bool {
-	for _, a := range def.Actions {
-		for _, e := range a.Effects {
-			if e.Kind == EffectSendMessage && (e.ToField == name || e.ChannelField == name || e.TextField == name || e.SentAtField == name) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func agentMaySet(def Definition, ch Change) error {
 	for name := range ch.Data {
 		f, _ := def.Collection.field(name)

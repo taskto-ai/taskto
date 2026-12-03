@@ -119,12 +119,8 @@ func (e *messageCompletionError) Unwrap() error { return e.error }
 
 func (s *Service) sendMessage(ctx context.Context, e effectRow) (map[string]any, error) {
 	if e.agent {
-		accepted, err := s.providerAccepted(ctx, e)
-		if err != nil {
+		if err := s.recordedMessageOutcome(ctx, e); err != nil {
 			return nil, err
-		}
-		if !accepted {
-			return nil, refuse(apierr.CodeAppActionNeedsPerson)
 		}
 	} else if _, err := s.executeMessage(ctx, e, s.platform.Messages); err != nil {
 		return nil, err
@@ -135,12 +131,26 @@ func (s *Service) sendMessage(ctx context.Context, e effectRow) (map[string]any,
 	return map[string]any{"space_id": e.payload.SpaceID}, nil
 }
 
-func (s *Service) providerAccepted(ctx context.Context, e effectRow) (bool, error) {
+func (s *Service) recordedMessageOutcome(ctx context.Context, e effectRow) error {
 	if e.payload.Message == nil {
-		return false, nil
+		return refuse(apierr.CodeAppActionNeedsPerson)
 	}
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM integration_sends WHERE effect_id = ? AND integration_id = ? AND app_id = ? AND record_id = ? AND state = 'sent'`,
-		e.id, e.payload.Message.IntegrationID, e.appID, e.recordID).Scan(&n)
-	return n > 0, err
+	var state sendledger.SendState
+	err := s.db.QueryRowContext(ctx, `SELECT state FROM integration_sends WHERE effect_id = ? AND integration_id = ? AND app_id = ? AND record_id = ?`,
+		e.id, e.payload.Message.IntegrationID, e.appID, e.recordID).Scan(&state)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return refuse(apierr.CodeAppActionNeedsPerson)
+	case err != nil:
+		return err
+	}
+	switch state {
+	case sendledger.SendSent:
+		return nil
+	case sendledger.SendFailed:
+		return refuse(apierr.CodeIntegrationMessageRefused)
+	case sendledger.SendInFlight, sendledger.SendUnknown:
+		return refuse(apierr.CodeIntegrationOutcomeUnknown)
+	}
+	return refuse(apierr.CodeAppActionNeedsPerson)
 }

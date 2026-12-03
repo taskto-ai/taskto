@@ -210,6 +210,7 @@ export type AppsAction = {
   screen?: string
   then?: string
   effects?: AppsEffect[]
+  writes?: string[]
 }
 
 export type AppsAuthor = {
