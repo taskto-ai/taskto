@@ -42,10 +42,14 @@ type entry struct {
 }
 
 func New(capacity int, lifetime time.Duration) (*Store, error) {
-	if capacity < 1 || capacity > 100000 || lifetime <= 0 || lifetime > maxLifetime {
+	return NewWithClock(capacity, lifetime, time.Now)
+}
+
+func NewWithClock(capacity int, lifetime time.Duration, now func() time.Time) (*Store, error) {
+	if capacity < 1 || capacity > 100000 || lifetime <= 0 || lifetime > maxLifetime || now == nil {
 		return nil, ErrInvalid
 	}
-	return &Store{entries: make(map[[32]byte]*entry), states: make(map[[32]byte][32]byte), claims: make(map[[32]byte][32]byte), capacity: capacity, lifetime: lifetime, now: time.Now}, nil
+	return &Store{entries: make(map[[32]byte]*entry), states: make(map[[32]byte][32]byte), claims: make(map[[32]byte][32]byte), capacity: capacity, lifetime: lifetime, now: now}, nil
 }
 
 func secret() (string, [32]byte, error) {
@@ -68,6 +72,10 @@ func key(s string) ([32]byte, bool) {
 }
 
 func (s *Store) Start(verifier string) (state, poll string, err error) {
+	return s.StartAt(verifier, s.now())
+}
+
+func (s *Store) StartAt(verifier string, admitted time.Time) (state, poll string, err error) {
 	if len(verifier) < 43 || len(verifier) > maxVerifier {
 		return "", "", ErrInvalid
 	}
@@ -100,7 +108,7 @@ func (s *Store) Start(verifier string) (state, poll string, err error) {
 	if _, ok := s.entries[pollKey]; ok {
 		return "", "", ErrInvalid
 	}
-	s.entries[pollKey] = &entry{state: stateKey, verifier: verifier, expires: s.now().Add(s.lifetime)}
+	s.entries[pollKey] = &entry{state: stateKey, verifier: verifier, expires: admitted.Add(s.lifetime)}
 	s.states[stateKey] = pollKey
 	return state, poll, nil
 }
@@ -197,6 +205,12 @@ func (s *Store) remove(pollKey [32]byte, e *entry) {
 	delete(s.states, e.state)
 	delete(s.claims, e.claim)
 	delete(s.entries, pollKey)
+}
+
+func (s *Store) Len() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.entries)
 }
 
 func (s *Store) Cleanup() {

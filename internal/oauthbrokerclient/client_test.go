@@ -41,7 +41,7 @@ func TestHandoff(t *testing.T) {
 		status int
 		body   string
 		want   error
-	}{{202, "", ErrPending}, {400, "secret", ErrExpired}, {200, `{"error":"authorization_failed"}`, ErrAuthorizationFailed}, {500, "secret", ErrUnavailable}, {200, strings.Repeat("x", responseLimit+1), ErrUnavailable}, {200, `{"access_token":"secret","refresh_token":"refresh","token_type":"Bearer","expires_at":"2027-01-01T00:00:00Z","scope":"https://www.googleapis.com/auth/drive"}`, ErrUnavailable}} {
+	}{{202, "", ErrPending}, {429, "too many requests", ErrPending}, {400, "secret", ErrExpired}, {200, `{"error":"authorization_failed"}`, ErrAuthorizationFailed}, {500, "secret", ErrUnavailable}, {200, strings.Repeat("x", responseLimit+1), ErrUnavailable}, {200, `{"access_token":"secret","refresh_token":"refresh","token_type":"Bearer","expires_at":"2027-01-01T00:00:00Z","scope":"https://www.googleapis.com/auth/drive"}`, ErrUnavailable}} {
 		status, body = tc.status, tc.body
 		_, err = c.Result(context.Background(), poll)
 		if !errors.Is(err, tc.want) {

@@ -30,3 +30,6 @@ web/e2e-results/
 
 # Captures of every screen (make screens, docs/design.md)
 web/screens/
+
+# The OAuth broker deployment's secret files (docs/oauth-broker.md)
+/deploy/oauth-broker/secrets/

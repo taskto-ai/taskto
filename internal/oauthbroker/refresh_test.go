@@ -3,6 +3,7 @@ package oauthbroker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,7 +166,7 @@ func TestRefreshIsLimitedPerAddressAndInTotal(t *testing.T) {
 	p = &refreshingProvider{refresh: okRefresh}
 	h = refreshHandler(t, p, clock)
 	for i := 0; i < refreshTotalLimit; i++ {
-		h.total.Take("all")
+		h.refreshGate.total.Take("all")
 	}
 	if w := refreshRequest(h, "198.51.100.9:1", "application/json", `{"refresh_token":"x"}`); w.Code != http.StatusTooManyRequests || p.calls != 0 {
 		t.Fatalf("total limit: %d", w.Code)
@@ -196,7 +197,7 @@ func TestRefreshBoundsConcurrentUpstreamCalls(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			refreshRequest(h, "192.0.2.1:1000", "application/json", `{"refresh_token":"x"}`)
+			refreshRequest(h, fmt.Sprintf("198.51.100.%d:1000", i+1), "application/json", `{"refresh_token":"x"}`)
 		}()
 	}
 	for i := 0; i < refreshConcurrency; i++ {

@@ -692,11 +692,14 @@ address of the broker that issued it, and its refresh token is sent to that brok
   Google refuses is `400` with `{"error":"invalid_grant"}`; every other failure is a bare
   `502`, `503` or `429` with a fixed word, never a word of what Google said.
 - The broker limits the route: 60 requests a minute per client address (an IPv6 address counts
-  as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 exchanges
-  with Google at a time, `503` past that. It sees the address of its immediate peer, so
-  behind a reverse proxy every request has the proxy's address, so all of them share the one
-  60-a-minute bucket of that address (a tighter cap than the 1200 in all), and clients get
-  separate buckets only when the broker sees their individual addresses.
+  as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 calls
+  to Google at a time (4 from one address, shared with the consent callback), `503` past that.
+  The client address is the socket's peer unless the peer is a proxy the operator listed in the
+  broker's `-trusted-proxies` (empty by default), whose `X-Forwarded-For` is then believed; a
+  forwarded header from anyone else is ignored. Behind a proxy that is not listed, every
+  request has the proxy's address and all of them share the one 60-a-minute bucket of that
+  address. Why that is the default, and how the broker is run, is in
+  [the OAuth broker](oauth-broker.md).
 - On the instance the renewal is the custom connection's, one at a time per connection, with
   the same compare-and-swap: the new tokens replace the old only if the connection is still the
   very one that was renewed. The renewed token keeps the `managed` mark and the connection's
@@ -722,7 +725,7 @@ address of the broker that issued it, and its refresh token is sent to that brok
 
 Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`,
 `TASKTO_MANAGED_OAUTH_URL`: the `https` origin of a TaskTo broker, see
-[install](install.md)), a member can connect their own Google Drive by signing in to
+[the OAuth broker](oauth-broker.md)), a member can connect their own Google Drive by signing in to
 Google, without using the workspace's OAuth client. (An admin still creates the Google Drive integration and allows it in a space; today that creation still asks for a client ID and secret, which a managed connection does not use. Creating it without them is a later step.) Without the setting the two routes below do not
 exist and nothing else changes: members connect only through the workspace's own client. The
 broker's calls go through the integration egress policy (`public` by default) and follow no
