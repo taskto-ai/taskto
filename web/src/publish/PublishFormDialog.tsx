@@ -24,11 +24,12 @@ import './publish.css'
 
 type Audience = 'team' | 'public' | 'password'
 
-function scoped<T>(load: () => Promise<T>): Promise<T> {
+async function scoped<T>(load: () => Promise<T>, keepsSuccess = false): Promise<T> {
   const same = sameLogin()
-  return load().finally(() => {
-    if (!same()) throw new Error(translate('errors.session_account_changed'))
-  })
+  const ended = new Error(translate('errors.session_account_changed'))
+  const done = await load().catch((refusal) => Promise.reject(same() ? refusal : ended))
+  if (!same() && !keepsSuccess) throw ended
+  return done
 }
 
 function FormRow({
@@ -67,7 +68,7 @@ function FormRow({
   const run = async (change: () => Promise<unknown>) => {
     if (action.busy) return
     const same = sameLogin()
-    await action.run(() => scoped(change))
+    await action.run(() => scoped(change, true))
     if (same()) onChanged()
   }
   const publish = (e: FormEvent) => {

@@ -244,3 +244,27 @@ test('a refused publish whose answer arrives after another tab renewed the login
   expect(await screen.findByText(/signed in as another account/)).toBeTruthy()
   expect(document.body.textContent).not.toContain('already published')
 })
+
+test('a publish that succeeded is shown as done even if the same account signed in again before the answer', async () => {
+  let release: () => void = () => {}
+  const state = { live: [] as Publication[] }
+  const calls = server(state, {
+    [`POST ${SPACE}/publications`]: () =>
+      new Promise((resolve) => {
+        release = () => {
+          state.live = [pub({ access: 'public' })]
+          resolve({ status: 201, body: { publication: state.live[0], url: LINK } })
+        }
+      }),
+  })
+  rememberLogin(1, 'first', 1000)
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  rememberLogin(1, 'second', 2000)
+  release()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.body.textContent).not.toContain('signed in as another account')
+  expect(document.body.textContent).not.toContain('nothing was done')
+})
