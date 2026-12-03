@@ -188,8 +188,8 @@ an owner's answer and a written reply reach it one at a time:
   own (at most 16 at once), a watched completion with a question open stops the turn at once,
   and when the turn ends (or a stop begins) the questions are withdrawn, no request is answered
   any more and nothing is written afterwards, while the watch keeps reading. A question whose
-  options can't be read, or that arrives once the turn is ending and so can't be answered, is
-  not answered and counts as denied for its call. An `allow_all` turn still reserves
+  options can't be read is cancelled and counts as denied for its call; one that arrives
+  once the turn is ending can't be answered and counts as denied for its call too. An `allow_all` turn still reserves
   request ids and allows at most 16 open questions; it checks no completion.
 - **A stop is terminal and immediate.** The turn is marked over (taskto's tools stop
   admitting it), the process group is killed directly (not through a stop that may be waiting
@@ -209,7 +209,11 @@ What the watch does not promise:
 - A completion the CLI wrote before it read the reply, but that the worker reads after the
   reply's write returned, can't be told from one written after it. Conversely a completion
   read before the worker took the boundary is refused, even from a CLI that finished a tool
-  within the time the write call and that bookkeeping take.
+  within the time the write call and that bookkeeping take. The count is made in the
+  instruction after each read returns, so a read that has returned but is not yet counted when
+  the boundary is taken counts as after it. That only matters to a CLI that wrote the
+  completion before it read the reply: one that waits for the reply can't have a tool
+  complete inside that gap.
 - The loop writes the replies, so a CLI that stops reading its stdin delays detection until
   the stop or the timeout closes it.
 
