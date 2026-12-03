@@ -77,7 +77,8 @@ func TestGateBootstrapKeepsIDsAbove2To31(t *testing.T) {
 	}
 	cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
 	cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HIGH=1", "TASKTO_BOOTSTRAP_HOME="+home, "TASKTO_BOOTSTRAP_FIXTURE="+binary)
-	cmd.ExtraFiles = []*os.File{socket, socket, extra}
+	pipes := testPairPipes(t)
+	cmd.ExtraFiles = []*os.File{socket, socket, pipes.gateRequest, pipes.gateReply, extra}
 	output, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "gate-ran") {
 		t.Fatalf("bootstrap with IDs above 2^31: %s %v", output, err)
@@ -120,7 +121,8 @@ func TestGateBootstrapRefusesASkewedSavedGroupBeforeExec(t *testing.T) {
 	}
 	cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
 	cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_SKEW=1", "TASKTO_BOOTSTRAP_HOME="+home)
-	cmd.ExtraFiles = []*os.File{socket, socket, extra}
+	pipes := testPairPipes(t)
+	cmd.ExtraFiles = []*os.File{socket, socket, pipes.gateRequest, pipes.gateReply, extra}
 	output, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "bootstrap-refused") || strings.Contains(string(output), "exec-reached") {
 		t.Fatalf("bootstrap with a skewed saved group: %s %v", output, err)
@@ -145,13 +147,19 @@ func TestGateBootstrapChild(t *testing.T) {
 		return
 	}
 	err := bootstrapGateWith(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, testPID(os.Getppid()), func() error {
-		fd := uintptr(gateSocketFD + 2)
+		fd := uintptr(gateSocketFD + 4)
 		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
 		if err != nil {
 			return fmt.Errorf("fixture descriptor was not kept open until exec: %w", err)
 		}
 		if flags&unix.FD_CLOEXEC == 0 {
 			return fmt.Errorf("fixture descriptor not marked close-on-exec: flags %d", flags)
+		}
+		for _, fd := range []uintptr{gatePairRequestFD, gatePairReplyFD} {
+			flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
+			if err != nil || flags&unix.FD_CLOEXEC != 0 {
+				return fmt.Errorf("pairing descriptor %d is not kept for the gate (flags %d): %w", fd, flags, err)
+			}
 		}
 		fixture := os.Getenv("TASKTO_BOOTSTRAP_FIXTURE")
 		if actual := os.Getenv("TASKTO_GATE_ACTUAL_BINARY"); actual != "" {
@@ -213,7 +221,8 @@ func TestGateBootstrapFixture(t *testing.T) {
 		if test.badReserve {
 			reserved = peer
 		}
-		cmd.ExtraFiles = []*os.File{socket, reserved, extra}
+		pipes := testPairPipes(t)
+		cmd.ExtraFiles = []*os.File{socket, reserved, pipes.gateRequest, pipes.gateReply, extra}
 		output, err := cmd.CombinedOutput()
 		_ = socket.Close()
 		_ = peer.Close()
@@ -361,5 +370,72 @@ func TestGateMetadataDescriptorGuards(t *testing.T) {
 	}
 	if _, err := readGateMetadata(); err == nil {
 		t.Fatal("accepted unsealed metadata")
+	}
+}
+
+func testPairPipes(t *testing.T) *pairPipes {
+	t.Helper()
+	pipes, err := newPairPipes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pipes.closeAll)
+	return pipes
+}
+
+func TestGateBootstrapRefusesWrongPairingDescriptorsBeforeExec(t *testing.T) {
+	if os.Getenv("TASKTO_BOOTSTRAP_TEST") != "1" || os.Getenv("TASKTO_GATE_ACTUAL_BINARY") != "" {
+		t.Skip("requires a disposable privileged Linux container")
+	}
+	dir, err := os.MkdirTemp("/", "taskto-gate-pairing-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(home, 12347, 12348); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := os.NewFile(uintptr(pair[0]), "gate")
+	peer := os.NewFile(uintptr(pair[1]), "peer")
+	null, err := os.Open("/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = socket.Close(); _ = peer.Close(); _ = null.Close() }()
+	pipes := testPairPipes(t)
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name           string
+		request, reply *os.File
+	}{
+		{"missing", nil, nil},
+		{"only the request", pipes.gateRequest, nil},
+		{"only the reply", nil, pipes.gateReply},
+		{"swapped", pipes.gateReply, pipes.gateRequest},
+		{"the supervisor's write end", pipes.supervisorRequest, pipes.gateReply},
+		{"a socket", socket, socket},
+		{"a device", null, null},
+	} {
+		cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
+		cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HOME="+home, "TASKTO_BOOTSTRAP_FIXTURE="+binary)
+		cmd.ExtraFiles = []*os.File{socket, socket, tc.request, tc.reply}
+		output, err := cmd.CombinedOutput()
+		if err == nil || strings.Contains(string(output), "gate-ran") || !strings.Contains(string(output), "invalid gate pairing descriptors") {
+			t.Errorf("%s: %s %v", tc.name, output, err)
+		}
 	}
 }

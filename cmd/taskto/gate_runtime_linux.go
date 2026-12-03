@@ -1,7 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
 
 	"taskto.ai/taskto/internal/nodes"
 )
@@ -10,8 +16,37 @@ func runNodeGate(args []string) error {
 	if len(args) == 1 && args[0] == "run" {
 		return nodes.NodeEntry()
 	}
+	if len(args) > 0 && args[0] == "pair" {
+		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.Pair)
+	}
 	if len(args) != 1 || args[0] != "gate" {
 		return errors.New("node gate takes no arguments")
 	}
 	return nodes.GateEntry()
+}
+
+func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {
+	flags := flag.NewFlagSet("node pair", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	server := flags.String("server", "", "the server's address")
+	code := flags.String("code", "", "the pairing code")
+	name := flags.String("name", "", "the computer's name")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *server == "" {
+		return errors.New("usage: sudo taskto node pair --server <url> [--code <code>] [--name <name>]; without --code the code is read from standard input")
+	}
+	if *code == "" {
+		_, _ = fmt.Fprint(stdout, "Pairing code: ")
+		line, err := bufio.NewReaderSize(io.LimitReader(stdin, 128), 128).ReadString('\n')
+		if *code = strings.TrimSpace(line); *code == "" || (err != nil && !errors.Is(err, io.EOF)) {
+			return errors.New("no pairing code was given")
+		}
+	}
+	if *name == "" {
+		host, err := hostname()
+		if err != nil {
+			return errors.New("the computer's name is unknown: pass --name")
+		}
+		*name = host
+	}
+	return pair(*server, *code, *name, func(line string) { _, _ = fmt.Fprintln(stdout, line) })
 }

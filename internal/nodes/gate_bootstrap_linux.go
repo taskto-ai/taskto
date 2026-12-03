@@ -36,8 +36,16 @@ func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, execGate func
 	if err != nil || socketType != unix.SOCK_STREAM {
 		return errors.New("invalid gate bootstrap socket")
 	}
+	if err := checkGatePairPipes(); err != nil {
+		return err
+	}
 	if err := unix.CloseRange(gateSocketFD+1, ^uint(0), unix.CLOSE_RANGE_CLOEXEC); err != nil {
 		return fmt.Errorf("mark gate descriptors close-on-exec: %w", err)
+	}
+	for _, fd := range []int{gatePairRequestFD, gatePairReplyFD} {
+		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, 0); err != nil {
+			return fmt.Errorf("keep gate pairing descriptor: %w", err)
+		}
 	}
 	var socket, reserved unix.Stat_t
 	if unix.Fstat(gateSocketFD, &socket) != nil || unix.Fstat(gateMetadataFD, &reserved) != nil ||

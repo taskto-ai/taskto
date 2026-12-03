@@ -228,7 +228,9 @@ Once per computer, before any of this, the person installs the gate
    `serverkey.MAC("node pairing code v1", code)` ([`internal/serverkey`](../internal/serverkey/serverkey.go)),
    and shows the code once, with the command to run. A code lasts 10 minutes, works once, and a
    person has at most three open.
-2. **Redeem it on the computer.** `taskto node pair --server <url> --code <code> [--name <name>]`.
+2. **Redeem it on the computer.** `taskto node pair --server <url> [--code <code>] [--name <name>]`.
+   Without `--code` the command reads the code from standard input, so it is not in the process
+   list that every account can read; the name defaults to the computer's host name.
    The command is run with `sudo`, like the install, and asks the supervisor's root-only socket to
    hand the code to the gate, so the credential never passes through the person's processes, and
    a command of the person's own uid can't point the gate at a server of its own choosing and
@@ -1067,6 +1069,50 @@ metadata as unsigned 32-bit numbers, since a 64-bit system call wrapper returns 
 2^31 as a negative number. Both sides still stop before the protocol: the gate neither opens
 nor reads the credential, makes no network connection and has no pairing, and each exits
 with an error saying the runtime is not yet available.
+
+### How a pairing code reaches the gate
+
+The supervisor owns one root-only control socket, `/run/taskto-node/control.sock`, in a
+directory that must be root's with mode 0700 (a directory that is not is refused, and the
+client refuses it too). One lock file in that directory gives the socket one live owner, so a
+second supervisor never takes a live socket. `sudo taskto node pair` connects, checks that the
+listener is root, sends one frame (a four-byte length of at most 2048 and a JSON body with the
+server, the code and the name) and closes its writing side. The supervisor checks the peer's
+user ID with the kernel, reads exactly that frame and then the end of the stream before it
+forwards anything, and answers one fixed status (paired, refused by the server, already paired,
+busy, not running, failed) and, only when paired, the check phrase. It forwards the frame
+unread to the gate and never reads the credential.
+
+The supervisor creates two anonymous pipes with the socketpair: the gate reads requests on
+descriptor 5 and writes replies on descriptor 6. Only the supervisor holds the other ends. They
+are close-on-exec everywhere except in the gate, they are never given to the node, and the
+supervisor closes its copies of the gate's ends once the gate has started, so the gate's exit
+is seen as the end of the stream. The bootstrap refuses to start the gate unless descriptors 5
+and 6 are anonymous pipes with the right direction, keeps exactly those two across its exec,
+and the gate checks them again and marks them close-on-exec when it claims them. Only after
+the compatibility exchange does the gate read a request. One request is in flight: while it is
+unanswered another is answered busy, and a request whose exchange fails, or ends at its
+30-second deadline, retires both pipes, so a late reply is never read as the next one's.
+
+The gate decodes each request again before it acts on it (a code of eight groups of four base32
+characters, a printable name of at most 200 bytes, and a server that is `https`, or `http` on a
+loopback address, with no user name, query or path) and answers a malformed one as failed
+without reading further requests it cannot frame. **Redeeming the code is the next slice:**
+until it lands the gate answers every request as failed and never opens a connection, reads or
+writes the credential. That slice has the gate refuse, without sending the code, when anything
+is named `credential` in its state directory, post the code through `internal/egress` (public
+addresses and loopback for `https`, loopback alone for `http`, no redirect, no proxy), accept
+only a `201` with a small body that has the node's number, a 43-character credential and a
+phrase of three words of the server's list, hold a lock in its state directory for the whole
+request, and write the credential as a new file of mode 0600 that is synced and renamed into the
+directory without replacing one, and then sync the directory. A reply that is lost after the
+server accepted the code leaves a pending node that expires in ten minutes: make a new code.
+If the credential was kept and the phrase was lost, `sudo taskto node uninstall` clears it
+before pairing again.
+
+No command starts the supervisor yet, and the node still ends after the compatibility
+exchange, so on `main` nothing can receive a code: `taskto node pair` finds no supervisor.
+`/node/pair` is not mounted by the server either.
 
 ## Must hold before the gate ships
 

@@ -91,8 +91,10 @@ func TestSupervisedAuthentication(t *testing.T) {
 		mismatch, nodeWant, gateWant string
 		edit                         func(*gateIdentity)
 		traceNode                    bool
+		pair                         func(*testing.T, *pairPipes, *exec.Cmd)
 	}{
 		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
+		{mismatch: "pairing", nodeWant: notYet, gateWant: gateNotYet, pair: pairThroughTheRunningGate},
 		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch"},
 		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }},
 		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }},
@@ -143,7 +145,8 @@ func TestSupervisedAuthentication(t *testing.T) {
 			}
 			gate := exec.CommandContext(ctx, binary, "-test.run=^TestSupervisedAuthentication$")
 			gate.Env = []string{"TASKTO_AUTH_FIXTURE=gate-setup", fmt.Sprintf("TASKTO_AUTH_PID=%d", node.Process.Pid), "TASKTO_AUTH_MISMATCH=" + authMismatch, "TASKTO_AUTH_GATE_WANT=" + tc.gateWant, "TASKTO_SUPERVISED_ACTUAL_TEST=" + actual}
-			gate.ExtraFiles = []*os.File{ipc.supervisorSocket, ipc.supervisorSocket}
+			pipes := testPairPipes(t)
+			gate.ExtraFiles = []*os.File{ipc.supervisorSocket, ipc.supervisorSocket, pipes.gateRequest, pipes.gateReply}
 			var gateOutput bytes.Buffer
 			gate.Stdout, gate.Stderr = &gateOutput, &gateOutput
 			if err := gate.Start(); err != nil {
@@ -157,6 +160,11 @@ func TestSupervisedAuthentication(t *testing.T) {
 				t.Fatal(err)
 			}
 			ipc.identityWriter = nil
+			pipes.closeGateEnds()
+			if tc.pair != nil {
+				tc.pair(t, pipes, gate)
+			}
+			_ = pipes.supervisorRequest.Close()
 			gateErr := gate.Wait()
 			out := gateOutput.String()
 			if actual == "1" {
@@ -181,5 +189,26 @@ func TestSupervisedAuthentication(t *testing.T) {
 				t.Fatalf("node: %s %v", nodeOutput.String(), nodeErr)
 			}
 		})
+	}
+}
+
+func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd) {
+	t.Helper()
+	relay := &pairRelay{timeout: 15 * time.Second}
+	relay.attach(pipes)
+	body, err := encodePairRequest(testPairRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if status, phrase := relay.submit(body); status != pairFailed || phrase != "" {
+			t.Fatalf("request %d: %d %q: the running gate must read it from descriptor 5 and answer on descriptor 6", i, status, phrase)
+		}
+	}
+	for _, name := range []string{"cmdline", "environ"} {
+		raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", gate.Process.Pid, name))
+		if err != nil || bytes.Contains(raw, []byte(testPairCode())) {
+			t.Fatalf("gate %s: %v", name, err)
+		}
 	}
 }
