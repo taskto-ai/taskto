@@ -73,7 +73,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && mkdir -p /homes /run/taskto-cli /tmp/.X11-unix && chmod 711 /homes /run/taskto-cli && chmod 1777 /tmp/.X11-unix
 COPY --from=cli-fetch /out/bin/ /usr/local/bin/
 COPY --from=go /out/taskto /usr/local/bin/taskto
-# Belt and braces: the worker builds each CLI's environment from nothing and sets these itself.
+# Belt and braces: the worker builds each CLI's environment from nothing and sets these itself,
+# OpenCode's included (internal/cliworker/opencodeguard.go). What stops a CLI updating itself is
+# that the binaries are root-owned.
 ENV DISABLE_AUTOUPDATER=1 GROK_DISABLE_AUTOUPDATER=1 OPENCODE_DISABLE_AUTOUPDATE=1
 VOLUME /homes
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/taskto", "cli-worker"]
