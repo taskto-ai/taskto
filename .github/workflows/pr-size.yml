@@ -7,9 +7,9 @@
 # can only read.
 #
 # This workflow runs on pull_request, so the workflow file itself is the pull request's own
-# version. A pull request that changes this file or .github/scripts/prsize can change how its
-# own check runs: that change is visible in review and must be checked there. The counter
-# that judges the size is still main's, and a changed counter is judged by main's.
+# version. A pull request that changes this file can change how its own check runs: that
+# change is visible in review and must be checked there. A pull request that changes
+# .github/scripts/prsize cannot: its size is counted by main's counter.
 #
 # The count is GitHub's own view of a pull request: base...head, from their merge base, so
 # what main landed on its own neither adds to it nor hides any of it.
