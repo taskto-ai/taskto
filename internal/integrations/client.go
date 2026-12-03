@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/inbound"
 )
 
 var ErrHostNotOwned = errors.New("integrations: the adapter doesn't own this host")
@@ -61,6 +62,23 @@ func NewClient(p Provider, settings map[string]string, policy egress.Policy, opt
 		o(c)
 	}
 	return c
+}
+
+func (c *Client) restrictedTo(host string) *Client {
+	narrowed := *c
+	narrowed.hosts = nil
+	if slices.Contains(c.hosts, host) {
+		narrowed.hosts = []string{host}
+	}
+	return &narrowed
+}
+
+func (c *Client) forMetaChannel(channel string) (*Client, string) {
+	host := metaFacebookHost
+	if channel == inbound.ChannelInstagram {
+		host = instagramHost
+	}
+	return c.restrictedTo(host), host
 }
 
 func (c *Client) BaseURL(host string) string {

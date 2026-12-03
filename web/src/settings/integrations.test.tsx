@@ -669,6 +669,52 @@ test('mailbox setup explains the first poll and reports a remote check', async (
   expect((within(form).getByLabelText('Username') as HTMLInputElement).maxLength).toBe(320)
 })
 
+test('a Meta form has an access token and an optional Instagram access token, each in its own field', async () => {
+  const provider: IntegrationRegistry['providers'][number] = {
+    id: 'meta',
+    kinds: ['messages'],
+    secrets: [
+      { name: 'access_token', required: true },
+      { name: 'webhook_secret', required: true },
+      { name: 'instagram_access_token', required: false },
+    ],
+    settings: [
+      { name: 'whatsapp_phone_number_id', kind: '', required: false, options: [] },
+      { name: 'instagram_account_id', kind: '', required: false, options: [] },
+      { name: 'graph_version', kind: '', required: true, options: ['v27.0'] },
+    ],
+  }
+  const calls = fakeFetch({
+    ...routes([], registry({ providers: [...registry().providers, provider] })),
+    'POST /api/workspaces/1/integrations': { status: 201, body: shop },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.change(within(form).getByLabelText('Provider'), { target: { value: 'meta' } })
+  expect(within(form).getByText(/also give the Instagram access token so replies work on both/)).toBeTruthy()
+  const instagram = within(form).getByLabelText('Instagram access token') as HTMLInputElement
+  expect(instagram.type).toBe('password')
+  expect(instagram.required).toBe(false)
+  expect((within(form).getByLabelText(/^Access token/) as HTMLInputElement).required).toBe(true)
+  fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'inbox' } })
+  fireEvent.change(within(form).getByLabelText('WhatsApp phone number ID'), { target: { value: '12345' } })
+  fireEvent.change(within(form).getByLabelText('Instagram account ID'), { target: { value: '67890' } })
+  fireEvent.change(within(form).getByLabelText('Graph API version'), { target: { value: 'v27.0' } })
+  fireEvent.change(within(form).getByLabelText(/^Access token/), { target: { value: 'w'.repeat(50) } })
+  fireEvent.change(within(form).getByLabelText('App secret'), { target: { value: '0'.repeat(32) } })
+  fireEvent.change(instagram, { target: { value: 'i'.repeat(50) } })
+  fireEvent.click(within(dialogOf(form)).getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(sent(calls, 'POST', '/api/workspaces/1/integrations')).toHaveLength(1))
+  expect(
+    (sent(calls, 'POST', '/api/workspaces/1/integrations')[0] as { secrets: Record<string, string> }).secrets,
+  ).toEqual({
+    access_token: 'w'.repeat(50),
+    webhook_secret: '0'.repeat(32),
+    instagram_access_token: 'i'.repeat(50),
+  })
+})
+
 const googleDrive: IntegrationRegistry['providers'][number] = {
   id: 'google_drive',
   kinds: ['files'],

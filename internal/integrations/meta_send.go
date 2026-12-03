@@ -83,7 +83,8 @@ func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsen
 	if err != nil {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
-	endpoint := client.BaseURL("graph.facebook.com") + "/" + MetaGraphVersion + "/" + creds.Settings["whatsapp_phone_number_id"] + "/messages"
+	client, host := client.forMetaChannel(req.Channel)
+	endpoint := client.BaseURL(host) + "/" + MetaGraphVersion + "/" + creds.Settings["whatsapp_phone_number_id"] + "/messages"
 	httpReq, err := client.NewRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return msgsend.Sent{}, metaUnsent(apierr.CodeIntegrationUnavailable)

@@ -991,9 +991,11 @@
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
           "replyIntro": "Respostas que o app pode enviar:",
-          "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Uma mensagem que veio do Instagram por uma integração que também tem número do WhatsApp não pode ser respondida, e nada é enviado para ela.",
-          "replyInstagram": "Por uma integração Meta só do Instagram (com ID de conta do Instagram e sem número do WhatsApp), a resposta é uma mensagem direta em texto simples de até 1.000 bytes para a conta do Instagram de onde veio a mensagem. O Instagram só a entrega dentro da janela de mensagens, em geral 24 horas depois da última mensagem do cliente.",
+          "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Em uma integração que também tem número do WhatsApp, o WhatsApp é o canal de qualquer app cujo campo de canal aceite texto; para responder também no Instagram, o campo de canal do app precisa ser uma escolha que liste os dois canais, e a integração precisa do próprio token de acesso do Instagram.",
+          "replyInstagram": "Por uma integração Meta com ID de conta do Instagram (um token de acesso do Instagram, ou o próprio token de acesso quando não há número do WhatsApp), a resposta é uma mensagem direta em texto simples de até 1.000 bytes para a conta do Instagram de onde veio a mensagem. O Instagram só a entrega dentro da janela de mensagens, em geral 24 horas depois da última mensagem do cliente.",
           "reply": "Quando a ação {action} ({kind}) é executada, ela envia o texto de {text} (até {max} caracteres) ao endereço em {to}, no canal em {channel}: apenas o endereço e o canal de onde a mensagem veio.",
+          "replyChannelsChoice": "No campo {field}, os canais em que uma resposta pode sair são: {channels}.",
+          "replyChannelsText": "O campo {field} aceita qualquer texto, então em uma integração que tem número do WhatsApp e conta do Instagram a resposta sai só pelo WhatsApp. Para responder nos dois, faça dele uma escolha que liste os dois canais.",
           "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
           "replySent": "{reply} Depois escreve a hora do envio em {sent}."
         }
@@ -1469,7 +1471,7 @@
     "integration_message_no_app": "Chegou uma mensagem, mas nenhum app está conectado para receber mensagens desta integração. Nada foi guardado.",
     "integration_message_refused": "Chegou uma mensagem, mas os apps conectados a esta integração a recusaram. Nada foi guardado.",
     "app_reply_channel_unavailable": "Este app envia respostas, mas a integração \"{slot}\" com que foi aprovado não pode responder agora: ela não é uma integração Meta com token de acesso e com ID de número do WhatsApp ou, sem número do WhatsApp, ID de conta do Instagram, nem uma caixa de e-mail com servidor de saída, porta, endereço de envio e senha de app; está desativada; não é permitida neste espaço; ou o campo de canal do app não comporta o canal em que ela responde. Fale com um administrador.",
-    "integration_instagram_reply_unsupported": "Esta mensagem do Instagram não pode ser respondida: as respostas no Instagram exigem uma integração Meta configurada só para o Instagram, e esta também tem um número do WhatsApp, então nada foi enviado.",
+    "integration_instagram_reply_unsupported": "Esta mensagem do Instagram não pode ser respondida: esta integração não tem um token de acesso do Instagram que funcione (uma integração com número do WhatsApp precisa do próprio), então nada foi enviado. Adicione um em Configurações e tente de novo.",
     "integration_business_scoped_reply_unsupported": "Esta resposta do WhatsApp não pôde ser enviada ao destinatário identificado por ID de usuário do negócio, então nada foi enviado.",
     "integration_message_window_closed": "A resposta não foi enviada: passaram mais de 24 horas desde a última mensagem do cliente no WhatsApp, e o WhatsApp então exige um modelo aprovado, que o taskto não envia. Nada foi enviado.",
     "integration_message_app_full": "Chegou uma mensagem, mas o app já tem o máximo de registros que pode guardar. Nada novo foi guardado. Abra espaço e a próxima mensagem pode ser recebida.",
@@ -2300,7 +2302,11 @@
         "password": "Senha de aplicativo"
       },
       "secretOf": {
-        "meta": { "access_token": "Token de acesso", "webhook_secret": "Chave secreta do aplicativo" },
+        "meta": {
+          "access_token": "Token de acesso",
+          "instagram_access_token": "Token de acesso do Instagram",
+          "webhook_secret": "Chave secreta do aplicativo"
+        },
         "square": {
           "api_key": "Token de acesso",
           "webhook_secret": "Chave de assinatura do webhook"
@@ -2354,6 +2360,7 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "channelsHelp": "Informe pelo menos um ID de conta. Para mudar a conta de recebimento, crie outra integração.",
+        "tokensHelp": "O token de acesso é do WhatsApp, ou do Instagram quando não há número do WhatsApp. Com número do WhatsApp e conta do Instagram, informe também o token de acesso do Instagram para responder nos dois; cada token vai no seu campo e os dois devem ser diferentes.",
         "verifyToken": "Token de verificação do webhook"
       },
       "squareSignsAddress": "O Square assina cada evento sobre exatamente este endereço: se a URL pública do servidor mudar, registre o novo endereço no Square e salve a chave de assinatura de novo.",

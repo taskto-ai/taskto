@@ -102,6 +102,19 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
             })}
           </ul>
         )}
+        {byPlace(contract.messages ?? []).map(({ key, item: m }) => {
+          const channel = (contract.fields ?? []).find((field) => field.name === m.channel_field)
+          return (
+            <p key={`channels-${m.action}-${m.text_field}-${key}`}>
+              {channel?.type === 'choice' && (channel.options ?? []).length > 0
+                ? t('apps.integrations.contract.messages.replyChannelsChoice', {
+                    field: quoted(t, m.channel_field),
+                    channels: f.list((channel.options ?? []).map((option) => quoted(t, option))),
+                  })
+                : t('apps.integrations.contract.messages.replyChannelsText', { field: quoted(t, m.channel_field) })}
+            </p>
+          )
+        })}
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyLimits')}</p>}
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyInstagram')}</p>}
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.replyEmail')}</p>}

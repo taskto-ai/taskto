@@ -33,11 +33,12 @@ func (s *Service) ReplyChannels(ctx context.Context, workspaceID, integrationID,
 		}
 		return nil, nil
 	}
+	var channels []string
 	if creds.Provider == "meta" && creds.Extra["access_token"] != "" && creds.Settings["graph_version"] == MetaGraphVersion && metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) {
-		return []string{inbound.ChannelWhatsApp}, nil
+		channels = append(channels, inbound.ChannelWhatsApp)
 	}
 	if metaInstagramReplies(creds) {
-		return []string{inbound.ChannelInstagram}, nil
+		channels = append(channels, inbound.ChannelInstagram)
 	}
-	return nil, nil
+	return channels, nil
 }

@@ -426,7 +426,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
 | `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
 | `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
-| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that also has a WhatsApp phone number ID, which can't reply on Instagram (an Instagram-only integration can). Nothing was sent. |
+| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that can't reply there: an integration with a WhatsApp phone number ID needs its own `instagram_access_token`, and this one has none that can be opened. Nothing was sent, and the same entry can be tried again once the token is set. |
 | `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and WhatsApp answered 4xx with error 131062 (it does not accept that ID for this message). Nothing was sent. |
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
@@ -5450,11 +5450,17 @@ An integration looks like this:
 - **`secrets`**: **write-only**. Each secret the provider declares (`api_key` and
   `webhook_secret` for a payments provider, `client_secret` for an OAuth client) is `"set"` or
   `"not set"`, never the value. A secret is sent in `secrets` on create or `PATCH`, of the shape
-  the provider's own have and at most 258 characters (a Stripe publishable key `pk_…` is
+  the provider's own have and at most 258 characters (1,024 for a `meta` access token; a Stripe publishable key `pk_…` is
   refused as an API key, with `integration_secret_invalid`); a value that doesn't fit is
   refused without quoting it. A secret is replaced by sending a new one and can't be removed; to stop using
   an account, disable the integration or delete it. A replaced webhook secret keeps verifying
-  events for a day (for the provider's own rotation overlap).
+  events for a day (for the provider's own rotation overlap). The `meta` provider has one more, optional
+  secret, `instagram_access_token`, used only for Instagram replies and only on an integration that has both
+  a WhatsApp phone number ID and an Instagram account ID (anywhere else it is refused with
+  `integration_secret_invalid`, as it is when it equals the access token, or when a request would put
+  the stored token of one channel in the other's field). Each token goes in its own field, and the server can't
+  tell by their shape which is which. If a stored counterpart can't be opened and the request doesn't replace it,
+  the update is refused with `integration_secret_unreadable`: send both tokens to replace them.
 - **`webhook_url`**: the address to register at the provider for its events
   ([`POST /hooks/{public_id}`](#post-hookspublic_id)), `null` when the server has no
   `-public-url`: webhooks are then unavailable, and always `null` for a provider with no
