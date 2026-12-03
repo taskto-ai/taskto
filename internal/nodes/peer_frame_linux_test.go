@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -374,13 +376,75 @@ func TestThreadScanStopsAtItsDeadline(t *testing.T) {
 	}
 }
 
+type scanTrace struct {
+	directoryOpened bool
+	listed          bool
+	statusOpened    []string
+}
+
+func watchScan(t *testing.T, taskDir string, tids ...string) func() scanTrace {
+	t.Helper()
+	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(fd) })
+	paths := map[int]string{}
+	watch := func(label, path string, mask uint32) {
+		wd, err := unix.InotifyAddWatch(fd, path, mask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths[wd] = label
+	}
+	watch(".", taskDir, unix.IN_OPEN|unix.IN_ACCESS)
+	for _, tid := range tids {
+		watch(tid, filepath.Join(taskDir, tid), unix.IN_OPEN)
+	}
+	return func() scanTrace {
+		var trace scanTrace
+		buf := make([]byte, 64<<10)
+		n, err := unix.Read(fd, buf)
+		if errors.Is(err, unix.EAGAIN) {
+			return trace
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for off := 0; off < n; {
+			var header struct {
+				Wd     int32
+				Mask   uint32
+				Cookie uint32
+				Len    uint32
+			}
+			if err := binary.Read(bytes.NewReader(buf[off:n]), binary.NativeEndian, &header); err != nil {
+				t.Fatal(err)
+			}
+			wd, mask, size := int(header.Wd), header.Mask, int(header.Len)
+			name := string(bytes.TrimRight(buf[off+16:off+16+size], "\x00"))
+			off += 16 + size
+			switch {
+			case paths[wd] == "." && name == "" && mask&unix.IN_ACCESS != 0:
+				trace.listed = true
+			case paths[wd] == "." && name == "" && mask&unix.IN_OPEN != 0:
+				trace.directoryOpened = true
+			case name == "status" && mask&unix.IN_OPEN != 0:
+				trace.statusOpened = append(trace.statusOpened, paths[wd])
+			}
+		}
+		return trace
+	}
+}
+
 func TestThreadScanChecksItsDeadlineBeforeAndBetweenItsSteps(t *testing.T) {
 	absent := filepath.Join(t.TempDir(), "absent")
 	if err := checkTaskTracers(absent, time.Now().Add(-time.Millisecond), time.Now); err == nil || !strings.Contains(err.Error(), "passed its deadline") {
 		t.Fatalf("an expired scan opened the thread directory: %v", err)
 	}
 	taskDir := t.TempDir()
-	for _, tid := range []string{"100", "101"} {
+	tids := []string{"100", "101"}
+	for _, tid := range tids {
 		if err := os.Mkdir(filepath.Join(taskDir, tid), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -393,15 +457,18 @@ func TestThreadScanChecksItsDeadlineBeforeAndBetweenItsSteps(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		expiresAfter int
+		listed       bool
+		statusOpened []string
 		want         string
 	}{
-		{"before the directory is opened", 0, "passed its deadline"},
-		{"between the open and the listing", 1, "passed its deadline"},
-		{"before the first thread", 2, "passed its deadline"},
-		{"between two threads", 3, "passed its deadline"},
-		{"never", 4, ""},
+		{"before the directory is opened", 0, false, nil, "passed its deadline"},
+		{"between the open and the listing", 1, false, nil, "passed its deadline"},
+		{"before the first thread", 2, true, nil, "passed its deadline"},
+		{"between two threads", 3, true, []string{"100"}, "passed its deadline"},
+		{"never", 4, true, []string{"100", "101"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			trace := watchScan(t, taskDir, tids...)
 			calls := 0
 			now := func() time.Time {
 				calls++
@@ -415,10 +482,18 @@ func TestThreadScanChecksItsDeadlineBeforeAndBetweenItsSteps(t *testing.T) {
 				if err != nil || calls != 4 {
 					t.Fatalf("got %v after %d clock reads", err, calls)
 				}
-				return
-			}
-			if !errors.Is(err, ErrNodeNotProtected) || !strings.Contains(err.Error(), tc.want) || calls != tc.expiresAfter+1 {
+			} else if !errors.Is(err, ErrNodeNotProtected) || !strings.Contains(err.Error(), tc.want) || calls != tc.expiresAfter+1 {
 				t.Fatalf("got %v after %d clock reads", err, calls)
+			}
+			got := trace()
+			if tc.expiresAfter == 0 && got.directoryOpened {
+				t.Fatal("the expired scan opened the thread directory")
+			}
+			if got.listed != tc.listed {
+				t.Fatalf("the thread directory was listed: %v, want %v", got.listed, tc.listed)
+			}
+			if !slices.Equal(got.statusOpened, tc.statusOpened) {
+				t.Fatalf("status files opened %v, want %v", got.statusOpened, tc.statusOpened)
 			}
 		})
 	}
