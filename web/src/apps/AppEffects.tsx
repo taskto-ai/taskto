@@ -293,7 +293,9 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 function failureText(e: AppEffect, t: ReturnType<typeof useT>): string {
   const code = e.error?.code
   const key = `apps.effects.reply.${code}`
-  if (e.kind === 'send_message' && code && has(key)) return t(key as Key)
+  if (e.kind === 'send_message' && code) {
+    if (has(key)) return t(key as Key)
+  }
   return codeText(code, e.error?.params, code ?? '')
 }
 
