@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -31,6 +32,7 @@ import (
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/mcpserver"
+	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
@@ -63,6 +65,7 @@ type Options struct {
 	Integrations     *integrations.Service
 	Gallery          *gallery.Service
 	Browser          *agentbrowser.Service
+	Nodes            *nodes.Service
 	Notifications    *notifications.Service
 	Routines         *routines.Service
 	Quota            *quota.Service
@@ -208,6 +211,12 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Browser != nil {
 		opts.Browser.Routes(mux, accounts)
+	}
+	if opts.Nodes != nil {
+		if !opts.Nodes.UsesDB(sqlDB) {
+			return nil, errors.New("nodes service uses another database")
+		}
+		opts.Nodes.Routes(mux, accounts)
 	}
 	if opts.Tools != nil {
 		mux.Handle(mcpserver.Path, mcpserver.New(version, accounts, opts.Tools))

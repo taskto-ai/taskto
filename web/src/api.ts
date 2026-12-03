@@ -589,6 +589,19 @@ export type DeskSummary = { id: number; name: string; updated_at: string }
 export type DeskList = { desks: DeskSummary[] }
 export type DeskLayoutWrite = { version: number; layout: unknown }
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
+export type ComputerNode = {
+  id: number
+  name: string
+  os: string
+  version: string
+  address: string
+  phrase: string
+  created_at: string
+  confirmed: boolean
+  workspaces: number[]
+}
+export type NodeList = { nodes: ComputerNode[] }
+export type NodePairing = { code: string; expires_at: string }
 export type NewDesk = { name: string; layout?: unknown }
 export type DeskRename = { version: number; name: string }
 export type DeskOrder = { ids: number[] }
