@@ -206,3 +206,18 @@ test('a limit typed for one workspace is gone when the page is of another, and s
   expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(true)
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
 })
+
+test('the limit cannot be edited while its save is pending, so the reload never replaces a newer edit', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', public_form_daily_cap: 500, publications: [] } },
+    'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  fireEvent.change(input, { target: { value: '25' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  await waitFor(() => expect(input.disabled).toBe(true))
+  release()
+  await waitFor(() => expect(input.disabled).toBe(false))
+})

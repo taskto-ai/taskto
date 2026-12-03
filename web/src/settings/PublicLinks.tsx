@@ -70,6 +70,7 @@ function FormCap({ workspace, saved, reload }: { workspace: number; saved: numbe
           max={PUBLIC_FORM_DAILY_CAP.max}
           step={1}
           value={draft}
+          disabled={action.busy}
           onChange={(e) => setDraft(e.target.value)}
         />
       </Field>
