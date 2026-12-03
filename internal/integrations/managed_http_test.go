@@ -29,6 +29,7 @@ type httpBroker struct {
 	startErr  error
 	startHook func()
 	leakPoll  bool
+	leakAs    func(poll string) string
 	result    func(poll string) (oauthbrokerclient.Tokens, error)
 }
 
@@ -48,6 +49,9 @@ func (b *httpBroker) Start(context.Context) (oauthbrokerclient.Start, error) {
 	consent := "https://accounts.google.com/o/oauth2/v2/auth?n=" + fmt.Sprint(b.starts)
 	if b.leakPoll {
 		consent += "&leak=" + poll
+	}
+	if b.leakAs != nil {
+		consent += "&leak=" + b.leakAs(poll)
 	}
 	return oauthbrokerclient.Start{AuthorizationURL: consent, Poll: poll}, nil
 }
@@ -388,18 +392,49 @@ func TestAStartWhileAnotherIsCallingTheBrokerIsRefusedAndMakesNoSecondRemoteHand
 func TestOnePersonCannotMakeMoreBrokerStartsThanTheLimitAllowsAndAnOutageDoesNotCountAgainstThem(t *testing.T) {
 	m := newManagedHTTP(t, nil)
 	m.b.startErr = oauthbrokerclient.ErrUnavailable
-	for range 3 * managedStartsPerWindow {
+	for range 18 {
 		expectCode(t, m.member.do(http.MethodPost, m.route, nil), http.StatusBadGateway, "integration_provider_unreachable")
 	}
 	m.b.startErr = nil
-	for range managedStartsPerWindow {
+	for range 6 {
 		m.start(t, m.member)
 	}
 	expectCode(t, m.member.do(http.MethodPost, m.route, nil), http.StatusTooManyRequests, "integration_oauth_state")
-	if m.b.starts != managedStartsPerWindow {
+	again := &client{e: m.e}
+	expect(t, again.do(http.MethodPost, "/api/login", map[string]string{"email": "member@example.com", "password": password}), http.StatusOK)
+	expectCode(t, again.do(http.MethodPost, m.route, nil), http.StatusTooManyRequests, "integration_oauth_state")
+	if m.b.starts != 6 {
 		t.Fatalf("broker starts = %d", m.b.starts)
 	}
 	m.start(t, m.other)
+}
+
+func TestARefusedStartLeavesTheLastHandoffUsable(t *testing.T) {
+	m := newManagedHTTP(t, nil)
+	var last ManagedConnectStart
+	for range 6 {
+		last = m.start(t, m.member)
+	}
+	expectCode(t, m.member.do(http.MethodPost, m.route, nil), http.StatusTooManyRequests, "integration_oauth_state")
+	expect(t, m.member.do(http.MethodPost, m.route+"/"+last.Handoff+"/finish", nil), http.StatusOK)
+	if !m.connectionOf(m.member) || m.b.pollCount() != 1 {
+		t.Fatal("the handoff a refused start left behind did not connect")
+	}
+}
+
+func TestAnotherProvidersIntegrationIsNotAManagedSignInTarget(t *testing.T) {
+	m := newManagedHTTP(t, nil)
+	stripe := m.e.create(m.owner, m.ws, stripeBody("pay"))
+	var shared int64
+	if err := m.e.db.QueryRow(`SELECT space_id FROM integration_spaces WHERE integration_id = ?`, m.id).Scan(&shared); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, m.owner.do(http.MethodPut, wsPath(m.ws, fmt.Sprintf("integrations/%d/spaces", stripe.ID)), map[string]any{"spaces": []int64{shared}}), http.StatusOK)
+	route := wsPath(m.ws, fmt.Sprintf("integrations/%d/managed-connect", stripe.ID))
+	expectCode(t, m.member.do(http.MethodPost, route, nil), http.StatusNotFound, "integration_not_found")
+	if m.b.starts != 0 {
+		t.Fatal("the broker was contacted for another provider's integration")
+	}
 }
 
 func TestAConsentAddressThatCarriesThePollValueIsRefused(t *testing.T) {
@@ -409,6 +444,32 @@ func TestAConsentAddressThatCarriesThePollValueIsRefused(t *testing.T) {
 	expectCode(t, rec, http.StatusBadGateway, "integration_provider_unreachable")
 	if strings.Contains(rec.Body.String(), "poll-credential") {
 		t.Fatal("the refusal carries the poll value")
+	}
+}
+
+func TestAConsentAddressThatCarriesThePollValueEncodedIsRefused(t *testing.T) {
+	escape := func(s string) string {
+		var out strings.Builder
+		for i := 0; i < len(s); i++ {
+			fmt.Fprintf(&out, "%%%02X", s[i])
+		}
+		return out.String()
+	}
+	for name, leak := range map[string]func(string) string{
+		"percent-encoded":        escape,
+		"encoded twice":          func(p string) string { return escape(escape(p)) },
+		"mixed":                  func(p string) string { return p[:5] + escape(p[5:]) },
+		"with a broken sequence": func(p string) string { return "%zz" + escape(p) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newManagedHTTP(t, nil)
+			m.b.leakAs = leak
+			rec := m.member.do(http.MethodPost, m.route, nil)
+			expectCode(t, rec, http.StatusBadGateway, "integration_provider_unreachable")
+			if strings.Contains(rec.Body.String(), "poll-credential") {
+				t.Fatal("the refusal carries the poll value")
+			}
+		})
 	}
 }
 
@@ -496,6 +557,57 @@ func TestAManagedTokenIsOnlySentToTheBrokerThatIssuedIt(t *testing.T) {
 	}
 	if tok, err := m.e.managedToken(a); err != nil || tok.AccessToken != "new-access" || m.e.heldBy(a).Broker != testBrokerOrigin {
 		t.Fatalf("renewal by the issuing broker: %v", err)
+	}
+}
+
+func TestAConnectionMadeThroughTheBrokerIsRenewedOnlyByThatBroker(t *testing.T) {
+	m := newManagedHTTP(t, nil)
+	m.b.result = func(string) (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: time.Now().Add(tokenSkew / 2)}, nil
+	}
+	started := m.start(t, m.member)
+	expect(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusOK)
+	a := connectActor{workspace: m.ws, integration: m.id, user: m.member.id}
+
+	foreign := &fakeManagedRefresher{reply: func(int, string) (oauthbrokerclient.Tokens, error) { return renewed(m.e, "a", "b", time.Hour), nil }}
+	m.e.svc.managedRefresher = otherBroker{foreign}
+	if _, err := m.e.managedToken(a); !errors.Is(err, errConnectionExpired) || len(foreign.tokensSent()) != 0 {
+		t.Fatalf("a token made through one broker was sent to another: %v", err)
+	}
+	own := &fakeManagedRefresher{reply: func(int, string) (oauthbrokerclient.Tokens, error) {
+		return renewed(m.e, "new-access", managedRefresh, time.Hour), nil
+	}}
+	m.e.svc.managedRefresher = own
+	if tok, err := m.e.managedToken(a); err != nil || tok.AccessToken != "new-access" || len(own.tokensSent()) != 1 {
+		t.Fatalf("the issuing broker did not renew: %v", err)
+	}
+}
+
+func TestAHandoffWhoseIntegrationChangedBeforeTheBrokerIsPolledNeverReachesTheBroker(t *testing.T) {
+	m := newManagedHTTP(t, nil)
+	started := m.start(t, m.member)
+	var shared int64
+	if err := m.e.db.QueryRow(`SELECT space_id FROM integration_spaces WHERE integration_id = ?`, m.id).Scan(&shared); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, m.owner.do(http.MethodPut, wsPath(m.ws, fmt.Sprintf("integrations/%d/spaces", m.id)), map[string]any{"spaces": []int64{shared, m.e.privateSpace(m.owner, m.ws)}}), http.StatusOK)
+	expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusBadRequest, "integration_oauth_state")
+	if m.b.pollCount() != 0 || m.connectionOf(m.member) || m.connectionAudits() != 0 {
+		t.Fatal("a handoff of a changed integration polled the broker or saved a connection")
+	}
+}
+
+func TestAPollThatRunsPastTheHandoffsLifetimeSavesNothing(t *testing.T) {
+	m := newManagedHTTP(t, nil)
+	started := m.start(t, m.member)
+	m.b.result = func(string) (oauthbrokerclient.Tokens, error) {
+		later := m.e.svc.now().Add(oauthPendingTTL + time.Second)
+		m.e.svc.now = func() time.Time { return later }
+		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: later.Add(time.Hour)}, nil
+	}
+	expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusBadRequest, "integration_oauth_state")
+	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+		t.Fatal("a handoff saved a connection after its lifetime ended")
 	}
 }
 

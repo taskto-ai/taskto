@@ -33,9 +33,22 @@ func TestTheBrokerAddressIsAnHTTPSOriginAndNothingElse(t *testing.T) {
 		"empty frag":  "https://broker.example.org/#",
 		"no host":     "https:///",
 		"opaque":      "https:broker.example.org",
+		"port 65536":  "https://broker.example.org:65536",
+		"port 0":      "https://broker.example.org:0",
+		"empty port":  "https://broker.example.org:",
+		"huge port":   "https://broker.example.org:99999999999",
 	} {
 		if _, err := Load(nil, env(map[string]string{"TASKTO_MANAGED_OAUTH_URL": value}), io.Discard); err == nil {
 			t.Errorf("%s: the server would start", name)
+		}
+	}
+}
+
+func TestTheBrokerAddressTakesAnyTCPPort(t *testing.T) {
+	for _, port := range []string{"1", "443", "8443", "65535"} {
+		cfg, err := Load(nil, env(map[string]string{"TASKTO_MANAGED_OAUTH_URL": "https://broker.example.org:" + port}), io.Discard)
+		if err != nil || cfg.ManagedOAuthURL != "https://broker.example.org:"+port {
+			t.Errorf("port %s: %q, %v", port, cfg.ManagedOAuthURL, err)
 		}
 	}
 }

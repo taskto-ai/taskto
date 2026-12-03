@@ -5638,8 +5638,13 @@ in progress, another start for the same connection returns `429 integration_oaut
 Only when the operator set a managed sign-in broker (`managed_oauth_url`); otherwise the route does not exist
 (`404`). A browser session member of a workspace with an enabled Google Drive integration allowed in a space
 they can read. No body. `200 {"handoff", "url"}`: open `url` (Google's consent address) in the same
-browser, then confirm with the finish route below. A new start replaces the member's earlier handoff for the
-integration; a start while another is in flight, or a seventh in ten minutes, is `429 integration_oauth_state`.
+browser, then confirm with the finish route below. A handoff lives ten minutes. A new start replaces the
+member's earlier handoff for the integration, but only once it is admitted: a start that is refused leaves the
+earlier handoff as it was. A person may make six starts in ten minutes (a fixed window per person, whatever the
+login); a start the broker could not make gives its slot back. `429 integration_oauth_state` for a start while
+another start or confirmation of the same connection is in progress or a seventh start in the window;
+`400 integration_oauth_state` when the server already holds the most open handoffs it keeps (1,024, for all
+members together).
 `403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
 use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
 `502 integration_provider_unreachable` when the broker cannot make the start. Not cached.
@@ -5649,10 +5654,14 @@ use, `409 integration_managed_unavailable` when the integration limits accounts 
 The same conditions. The member's confirmation after consenting. `202 {"state":"pending"}` when Google has not
 finished (the handoff stays; confirm again), `200 {"state":"connected"}` when the connection is saved (an
 `integration_connection_created` audit event is written with it). `400 integration_oauth_state` for a
-handoff that is unknown, expired, already used, replaced or another person's or login's;
-`502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the broker
-cannot be reached or answers badly; `404 integration_not_found` or `409 integration_managed_unavailable` when
-access or the integration changed since the start. Any failure other than `202` ends the handoff. Never carries a token.
+handoff that is unknown, older than ten minutes, already used, replaced, another person's or login's, being
+confirmed by another request at that moment, or whose integration (its settings, allowed spaces or the member's
+login) changed since the start while the member can still use it; `404 integration_not_found` or
+`409 integration_managed_unavailable` when the member lost access or the integration began to limit accounts to a
+domain; `502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the
+broker cannot be reached or answers badly. A request refused because another confirmation is in progress, or
+because the handoff is not the caller's, changes nothing: the handoff stays for the confirmation that is running.
+Any other outcome except `202` ends the handoff, and a new start makes another. Never carries a token.
 
 ### `GET /oauth/callback`
 

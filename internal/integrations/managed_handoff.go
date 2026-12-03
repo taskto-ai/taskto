@@ -107,6 +107,36 @@ func (s *Service) managedRevision(ctx context.Context, a connectActor) (revision
 	return
 }
 
+func carriesPoll(consent, poll string) bool {
+	text := consent
+	for range 5 {
+		if strings.Contains(text, poll) {
+			return true
+		}
+		decoded := unescapeLeniently(text)
+		if decoded == text {
+			return false
+		}
+		text = decoded
+	}
+	return strings.Contains(text, poll)
+}
+
+func unescapeLeniently(s string) string {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if b, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				out.WriteByte(byte(b))
+				i += 2
+				continue
+			}
+		}
+		out.WriteByte(s[i])
+	}
+	return out.String()
+}
+
 func (p *managedHandoffs) start(ctx context.Context, s *Service, b ManagedBroker, a connectActor) (string, string, error) {
 	revision, err := s.managedRevision(ctx, a)
 	if err != nil {
@@ -124,12 +154,18 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b ManagedBroker
 			return "", "", errManagedBusy
 		}
 	}
+	replaced := 0
 	for k, e := range p.entries {
-		if !e.busy && (!now.Before(e.expires) || e.actor.sameConnection(a)) {
+		if e.busy {
+			continue
+		}
+		if !now.Before(e.expires) {
 			delete(p.entries, k)
+		} else if e.actor.sameConnection(a) {
+			replaced++
 		}
 	}
-	if len(p.entries) >= oauthPendingMax {
+	if len(p.entries)-replaced >= oauthPendingMax {
 		p.mu.Unlock()
 		return "", "", errOAuthState
 	}
@@ -138,10 +174,15 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b ManagedBroker
 		p.mu.Unlock()
 		return "", "", errManagedBusy
 	}
+	for k, e := range p.entries {
+		if !e.busy && e.actor.sameConnection(a) {
+			delete(p.entries, k)
+		}
+	}
 	p.entries[id] = managedEntry{actor: a, revision: revision, expires: now.Add(oauthPendingTTL), busy: true}
 	p.mu.Unlock()
 	started, err := b.Start(ctx)
-	if err == nil && strings.Contains(started.AuthorizationURL, started.Poll) {
+	if err == nil && carriesPoll(started.AuthorizationURL, started.Poll) {
 		err = oauthbrokerclient.ErrUnavailable
 	}
 	if err != nil {

@@ -722,7 +722,7 @@ redirect.
   login: no one else, and no other login of the same person, can finish it.
 - A member has one handoff per integration: a new start replaces the earlier one, and a start
   while the earlier is being polled or started is `429 integration_oauth_state`. A member may
-  start six handoffs in ten minutes (a start the broker could not make does not count).
+  start six handoffs in ten minutes (a start the broker could not make does not count). A start that is refused leaves the earlier handoff usable.
 - The instance checks the session, the membership, the space access and the integration again
   before it asks the broker and again in the transaction that saves the connection, together
   with a record of the integration as it was at the start. The connection and its
@@ -734,7 +734,7 @@ redirect.
 - The broker's answers become fixed codes with no provider text: an expired or unknown handoff
   `integration_oauth_state`, a refused authorization `integration_oauth_refused`, a broker that
   cannot be reached or answers badly `integration_provider_unreachable`. A confirmation that
-  fails ends the handoff; the member starts again. A consent address that contains the
+  fails ends the handoff; the member starts again. A request refused because another confirmation is in progress, or because the handoff is not the caller's, changes nothing. A consent address that contains the
   broker's `poll` value is refused.
 - Known limits: the handoff lives in the server's memory, so a restart before the confirmation
   loses it (and the broker's one-time result expires there); the instance saves the account as

@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
 	"io"
+	"net"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/oauthbrokerclient"
@@ -40,5 +45,28 @@ func TestAnUnusableBrokerAddressStopsTheServerFromStarting(t *testing.T) {
 	cfg.ManagedOAuthURL = "http://broker.example.org"
 	if _, err := integrationOptions(cfg); err == nil {
 		t.Fatal("an http broker address was accepted")
+	}
+}
+
+func TestTheServerRefusesToStartWithAnUnusableBrokerAddress(t *testing.T) {
+	cfg := config.Default()
+	cfg.Addr = "127.0.0.1:0"
+	cfg.DataDir = filepath.Join(t.TempDir(), "data")
+	cfg.ManagedOAuthURL = "http://broker.example.org"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	listening := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, func(a net.Addr) { listening <- a }) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "managed sign-in broker") {
+			t.Fatalf("run = %v, want the broker address error", err)
+		}
+	case <-listening:
+		t.Fatal("the server started with an unusable broker address")
+	case <-time.After(20 * time.Second):
+		t.Fatal("run neither failed nor started")
 	}
 }

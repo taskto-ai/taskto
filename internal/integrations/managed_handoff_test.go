@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -226,4 +227,46 @@ func setupManagedDrive(t *testing.T, e *env, owner *client, ws int64) int64 {
 	in := e.create(owner, ws, body)
 	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", in.ID)), map[string]any{"spaces": []int64{e.privateSpace(owner, ws)}}), http.StatusOK)
 	return in.ID
+}
+
+func TestAFullHandoffTableRefusesAStartAndKeepsTheCallersLastHandoff(t *testing.T) {
+	e, a := managedFixture(t)
+	ctx := context.Background()
+	b := &fakeManagedBroker{result: func() (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresAt: e.svc.now().Add(time.Hour)}, nil
+	}}
+	var p managedHandoffs
+	first, _, err := p.start(ctx, e.svc, b, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	for i := 0; len(p.entries) < oauthPendingMax; i++ {
+		p.entries[fmt.Sprintf("other-%d", i)] = managedEntry{actor: connectActor{workspace: a.workspace, integration: a.integration, user: a.user + 1000 + int64(i)}, expires: e.svc.now().Add(time.Hour)}
+	}
+	p.mu.Unlock()
+	if _, _, err := p.start(ctx, e.svc, b, a); err != nil {
+		t.Fatalf("a replacement of the caller's own handoff was refused at the limit: %v", err)
+	}
+	if err := p.complete(ctx, e.svc, b, first, a); !errors.Is(err, errOAuthState) {
+		t.Fatalf("the replaced handoff finished: %v", err)
+	}
+	p.mu.Lock()
+	for k, v := range p.entries {
+		if v.actor.sameConnection(a) {
+			delete(p.entries, k)
+		}
+	}
+	for i := 0; len(p.entries) < oauthPendingMax; i++ {
+		p.entries[fmt.Sprintf("fill-%d", i)] = managedEntry{actor: connectActor{workspace: a.workspace, integration: a.integration, user: a.user + 5000 + int64(i)}, expires: e.svc.now().Add(time.Hour)}
+	}
+	p.mu.Unlock()
+	if _, _, err := p.start(ctx, e.svc, b, a); !errors.Is(err, errOAuthState) {
+		t.Fatalf("a start into a full table: %v", err)
+	}
+	if got, ok, _ := e.svc.managedStarts.Reserve(strconv.FormatInt(a.user, 10)); !ok {
+		t.Fatal("a start refused for a full table used up a slot of the limit")
+	} else {
+		got.Give()
+	}
 }
