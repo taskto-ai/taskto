@@ -921,9 +921,11 @@ that.
   the manifest, like the other CLIs: its sha256 is checked at build, the binary is
   root-owned and not setuid, and the worker's start-up check still refuses an image that
   has a setuid program. The worker finds it on its `PATH`, and the Settings card for
-  OpenCode shows up once the server's worker reports it. Rebuild the worker
-  (`docker compose --profile cli up -d --build`) after updating taskto.ai to get a newer
-  pin.
+  OpenCode shows up once the server's worker reports it. After updating taskto.ai, get a
+  newer pin the way [the upgrade](install.md#upgrade-and-rollback) gets any new image: with a checkout
+  (a build from source), `docker compose --profile cli up -d --build`; with
+  [prebuilt images](install.md#prebuilt-images), `docker compose --profile cli pull` and
+  `docker compose --profile cli up -d --no-build`.
 - **Local mode:** the server finds `opencode` on its own `PATH` when it starts, so install
   it for the OS user that runs the server and restart the server. Use the pinned version,
   the one the account setup was tested with. On Linux, as that user:
@@ -935,8 +937,12 @@ that.
   curl -fsSL -o opencode.tar.gz "$url" &&
   echo "$sum  opencode.tar.gz" | sha256sum -c - &&
   tar -xzf opencode.tar.gz opencode &&
-  install -m 0755 opencode ~/.local/bin/opencode   # a directory on the server's PATH
+  install -d -m 0755 ~/.local/bin &&
+  install -m 0755 opencode ~/.local/bin/opencode
   ```
+
+  `~/.local/bin` must be on the `PATH` the server starts with (a shell profile or, for a
+  service manager, the service's environment), or install into another directory that is.
 
   The manifest pins Linux builds only. On macOS, download the matching
   `opencode-darwin-*.zip` asset of the same release (`v2.4.1` of
