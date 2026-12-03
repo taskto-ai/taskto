@@ -1,8 +1,10 @@
 package nodes
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -407,5 +409,31 @@ func TestGateRefusesABadCompatibilityFrameAndSendsNothing(t *testing.T) {
 				t.Fatalf("the gate replied after refusing: %d bytes, %v", n, err)
 			}
 		})
+	}
+}
+
+func TestSendBytesDeliversWhatDoesNotFitInOneWrite(t *testing.T) {
+	gate, node := newExchangePair(t, true)
+	if err := unix.SetsockoptInt(node, unix.SOL_SOCKET, unix.SO_SNDBUF, 4096); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.SetsockoptTimeval(gate, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &unix.Timeval{Sec: 5}); err != nil {
+		t.Fatal(err)
+	}
+	payload := make([]byte, 1<<20)
+	for i := range payload {
+		payload[i] = byte(i % 251)
+	}
+	sent := make(chan error, 1)
+	go func() { sent <- sendBytes(node, payload, time.Now().Add(10*time.Second)) }()
+	got := make([]byte, len(payload))
+	if _, err := io.ReadFull(&fdReader{gate}, got); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatal("the bytes that arrived are not the bytes that were sent")
 	}
 }

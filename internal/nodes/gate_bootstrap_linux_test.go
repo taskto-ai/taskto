@@ -87,7 +87,7 @@ func TestGateBootstrapChild(t *testing.T) {
 		return
 	}
 	gateUID, gateGID, nodeUID, nodeGID := bootstrapFixtureIDs()
-	err := bootstrapGateWith(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, int32(os.Getppid()), func() error {
+	err := bootstrapGateWith(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, testPID(os.Getppid()), func() error {
 		fd := uintptr(gateSocketFD + 2)
 		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
 		if err != nil {

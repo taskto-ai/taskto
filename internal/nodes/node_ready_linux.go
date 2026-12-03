@@ -33,9 +33,6 @@ func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (in
 }
 
 func checkNodeThreadsUntraced(pid int32) error {
-	if pid <= 0 {
-		return ErrNodeNotProtected
-	}
 	return checkTaskTracers("/proc/" + strconv.Itoa(int(pid)) + "/task")
 }
 
