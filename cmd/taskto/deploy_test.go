@@ -134,6 +134,7 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 			Platforms map[string]struct {
 				URL    string `json:"url"`
 				SHA256 string `json:"sha256"`
+				Member string `json:"member"`
 			} `json:"platforms"`
 		} `json:"clis"`
 	}
@@ -141,7 +142,7 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := regexp.MustCompile(`^[0-9a-f]{64}$`)
-	for _, cli := range []string{"claude", "codex", "grok"} {
+	for _, cli := range []string{"claude", "codex", "grok", "opencode"} {
 		c, ok := manifest.CLIs[cli]
 		if !ok || !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(c.Version) {
 			t.Errorf("%s: no version in the manifest", cli)
@@ -151,6 +152,9 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 			p := c.Platforms[arch]
 			if !strings.HasPrefix(p.URL, "https://") || !strings.Contains(p.URL, c.Version) || !sum.MatchString(p.SHA256) {
 				t.Errorf("%s %s: url %q sha256 %q", cli, arch, p.URL, p.SHA256)
+			}
+			if strings.HasSuffix(p.URL, ".tar.gz") && p.Member == "" {
+				t.Errorf("%s %s: an archive with no member to install", cli, arch)
 			}
 		}
 	}

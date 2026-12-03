@@ -118,7 +118,9 @@ The database allows OpenCode as a personal account with a numbered slot.
 It preserves existing CLI sessions and switching queues and keeps the
 workspace-shared account types limited to Claude Code, Codex, and Grok Build.
 OpenCode remains unavailable through the public worker until managed permissions
-and account integration are ready.
+and account integration are ready: the worker image and a local install can have the
+`opencode` binary for account setup (connect, check and disconnect in Settings), but no
+conversation runs a turn on it ([Installing OpenCode](#installing-opencode)).
 
 With OpenCode 2.4.1, an isolated `debug config --standalone` run loaded both
 a global `permissions` rule asking for every action and a project rule allowing
@@ -888,8 +890,14 @@ reset time, and the account shows it.
     in the registry. We record the sha256 of the platform tarball we install.
   - **Grok Build:** xAI publishes no checksum, so the sha256 is ours, taken when the
     version is bumped. That is trust on first use.
+  - **OpenCode:** GitHub's digest of the release asset, which must equal the release's
+    `SHA256SUMS` entry (`bump` refuses a release where they differ). Like Claude Code's, it
+    comes from the origin that serves the binary, so it catches corruption, not a
+    compromised release.
 - The CLIs can't update themselves:
-  - every auto-update switch is off (above);
+  - every auto-update switch is off (above; for OpenCode, the image sets
+    `OPENCODE_DISABLE_AUTOUPDATE`, which the worker's clean environment doesn't pass on, so
+    the guard that holds is the next one);
   - they are installed root-owned, so no CLI user can write over them.
 - **They are updated with the product.** A release bumps the manifest; `deploy/cli-workers.sh
   bump` fills in the new versions and checksums. Since the CLIs' event formats aren't a
@@ -899,6 +907,46 @@ reset time, and the account shows it.
   workspace settings.
 - In `local` mode the CLIs on the `PATH` are used, whatever their version. The server
   logs a warning when one differs from the manifest.
+
+### Installing OpenCode
+
+OpenCode is pinned like the others (2.4.1, `deploy/cli-workers.json`), and what it is for
+today is account setup: a person connects an OpenCode API key, checks it and disconnects
+it in Settings ([account setup](#opencode-accounts)). **No conversation runs an OpenCode
+turn**: the engine stays off until the worker's own approval of every tool call is verified
+independently of project and agent configuration. Installing the binary doesn't change
+that.
+
+- **Container mode:** nothing to do. The worker image installs the pinned OpenCode from
+  the manifest, like the other CLIs: its sha256 is checked at build, the binary is
+  root-owned and not setuid, and the worker's start-up check still refuses an image that
+  has a setuid program. The worker finds it on its `PATH`, and the Settings card for
+  OpenCode shows up once the server's worker reports it. Rebuild the worker
+  (`docker compose --profile cli up -d --build`) after updating taskto.ai to get a newer
+  pin.
+- **Local mode:** the server finds `opencode` on its own `PATH` when it starts, so install
+  it for the OS user that runs the server and restart the server. Use the pinned version,
+  the one the account setup was tested with. On Linux, as that user:
+
+  ```sh
+  arch=amd64   # or arm64
+  url=$(jq -r --arg a "$arch" '.clis.opencode.platforms[$a].url' deploy/cli-workers.json)
+  sum=$(jq -r --arg a "$arch" '.clis.opencode.platforms[$a].sha256' deploy/cli-workers.json)
+  curl -fsSL -o opencode.tar.gz "$url"
+  echo "$sum  opencode.tar.gz" | sha256sum -c -
+  tar -xzf opencode.tar.gz opencode
+  install -m 0755 opencode ~/.local/bin/opencode   # a directory on the server's PATH
+  ```
+
+  The manifest pins Linux builds only. On macOS, download the matching
+  `opencode-darwin-*.zip` asset of the same release (`v2.4.1` of
+  [anomalyco/opencode](https://github.com/anomalyco/opencode/releases)) and compare its
+  sha256 with the release's `SHA256SUMS` before you unzip it onto the `PATH`. The server
+  reads the `PATH` it was started with, so a service manager needs the directory in the
+  service's environment. Check with `opencode --version`. Without the binary the OpenCode
+  card is absent from Settings and its routes answer `cli_not_installed`.
+- Local mode keeps its one-user rule: each person's OpenCode credentials sit in a
+  directory of their own under `<data>/cli/`, with no OS boundary between users.
 
 ## Testing without real subscriptions
 
