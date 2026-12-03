@@ -77,7 +77,7 @@ func checkCeiling(n int64) error {
 	return nil
 }
 
-func newDraft(req createRequest) (draft, error) {
+func newDraft(req createRequest, managed bool) (draft, error) {
 	p := Lookup(req.Provider)
 	if p == nil {
 		return draft{}, errUnknownProvider
@@ -94,7 +94,9 @@ func newDraft(req createRequest) (draft, error) {
 		settings = map[string]string{}
 	}
 	settings = normalizeSettings(p, settings)
-	if err := checkSettings(p, settings); err != nil {
+	_, secretGiven := req.Secrets[SecretClientSecret]
+	clientless := managedOnlySettings(p, managed, settings, secretGiven)
+	if err := checkSettingsWith(p, settings, clientless); err != nil {
 		return draft{}, err
 	}
 	for name := range req.Secrets {
@@ -105,7 +107,7 @@ func newDraft(req createRequest) (draft, error) {
 	for _, spec := range p.Secrets() {
 		value, given := req.Secrets[spec.Name]
 		switch {
-		case !given && spec.Required:
+		case !given && spec.Required && (!clientless || spec.Name != SecretClientSecret):
 			return draft{}, apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSecretRequired,
 				spec.Name+" is required", apierr.Params{"secret": spec.Name})
 		case given:

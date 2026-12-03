@@ -114,6 +114,7 @@ func Roots() []Root {
 		root[integrations.FileList]("FileList"),
 		root[integrations.ManagedConnectStart]("ManagedConnectStart"),
 		root[integrations.ManagedConnectResult]("ManagedConnectResult"),
+		root[integrations.ConnectionStatus]("IntegrationConnectionStatus"),
 		root[integrations.FileSendRequest]("FileSendRequest"),
 		root[integrations.FileItem]("FileItem"),
 		root[integrations.SpaceIntegration]("SpaceIntegration"),

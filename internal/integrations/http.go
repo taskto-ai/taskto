@@ -234,10 +234,11 @@ type Registry struct {
 	Exponents         map[string]int `json:"exponents" apitypes:"nonnull"`
 	MaxAmountMinor    int64          `json:"max_amount_minor"`
 	WebhooksAvailable bool           `json:"webhooks_available"`
+	ManagedSignIn     bool           `json:"managed_sign_in"`
 }
 
 func (s *Service) handleProviders(w http.ResponseWriter, _ *http.Request) {
-	reg := Registry{Providers: []ProviderInfo{}, Currencies: Currencies(), Exponents: Exponents(), MaxAmountMinor: MaxAmountMinor, WebhooksAvailable: s.publicURL != ""}
+	reg := Registry{Providers: []ProviderInfo{}, Currencies: Currencies(), Exponents: Exponents(), MaxAmountMinor: MaxAmountMinor, WebhooksAvailable: s.publicURL != "", ManagedSignIn: s.managedBroker != nil}
 	for _, p := range Providers() {
 		reg.Providers = append(reg.Providers, ProviderInfo{ID: p.ID(), Kinds: p.Kinds(), Secrets: p.Secrets(), Settings: p.Settings()})
 	}
@@ -303,7 +304,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	d, err := newDraft(req)
+	d, err := newDraft(req, s.managedBroker != nil)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -346,7 +347,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	rec, err := s.store.update(r.Context(), workspaceOf(r), actorOf(r), id, change{
 		displayName: req.DisplayName, settings: req.Settings, secrets: req.Secrets,
-		maxAmount: req.MaxAmountMinor, currencies: req.Currencies, disabled: req.Disabled, publicURL: s.publicURL,
+		maxAmount: req.MaxAmountMinor, currencies: req.Currencies, disabled: req.Disabled, publicURL: s.publicURL, managed: s.managedBroker != nil,
 	})
 	if err != nil {
 		fail(w, r, err)
@@ -451,8 +452,8 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func settingsCheck(p Provider, settings map[string]string) (CheckResult, bool) {
-	err := checkSettings(p, settings)
+func settingsCheck(p Provider, settings map[string]string, clientOptional bool) (CheckResult, bool) {
+	err := checkSettingsWith(p, settings, clientOptional)
 	if err == nil {
 		return CheckResult{}, false
 	}
@@ -464,11 +465,12 @@ func (s *Service) prepareCheck(ctx context.Context, tx *sql.Tx, workspace int64,
 	if p == nil {
 		return CheckResult{Code: apierr.CodeIntegrationProviderUnknown}, nil, nil
 	}
-	if res, bad := settingsCheck(p, rec.Settings); bad {
+	clientless := s.managedOnly(rec)
+	if res, bad := settingsCheck(p, rec.Settings, clientless); bad {
 		return res, nil, nil
 	}
 	for _, spec := range p.Secrets() {
-		if spec.Required && rec.Secrets[spec.Name] != secretSet {
+		if spec.Required && rec.Secrets[spec.Name] != secretSet && (!clientless || spec.Name != SecretClientSecret) {
 			return CheckResult{Code: apierr.CodeIntegrationSecretRequired, Params: apierr.Params{"secret": spec.Name}}, nil, nil
 		}
 	}

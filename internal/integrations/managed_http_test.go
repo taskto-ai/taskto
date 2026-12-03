@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
 
@@ -98,7 +99,39 @@ func (b *httpBroker) pollCount() int {
 	return len(b.polls)
 }
 
+type fakeAbout struct {
+	mu     sync.Mutex
+	email  string
+	status int
+	body   string
+	calls  []string
+	fields []string
+}
+
+func (f *fakeAbout) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, r.Header.Get("Authorization"))
+	f.fields = append(f.fields, r.URL.Path+"?"+r.URL.Query().Get("fields"))
+	if f.status != 0 {
+		w.WriteHeader(f.status)
+		return
+	}
+	if f.body != "" {
+		_, _ = io.WriteString(w, f.body)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]string{"emailAddress": f.email}})
+}
+
+func (f *fakeAbout) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
 type managedHTTP struct {
+	about  *fakeAbout
 	e      *env
 	b      *httpBroker
 	owner  *client
@@ -111,11 +144,23 @@ type managedHTTP struct {
 
 func newManagedHTTP(t *testing.T, settings map[string]string) *managedHTTP {
 	t.Helper()
+	return newManagedHTTPWith(t, settings, false)
+}
+
+func newManagedHTTPWith(t *testing.T, settings map[string]string, clientless bool) *managedHTTP {
+	t.Helper()
 	b := &httpBroker{}
 	b.result = func(string) (oauthbrokerclient.Tokens, error) {
 		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: time.Now().Add(time.Hour)}, nil
 	}
-	e := newEnvWith(t, Options{PublicURL: "https://work.example", ManagedBroker: b, ManagedRefresher: nil})
+	about := &fakeAbout{email: "member.google@example.com"}
+	drive := httptest.NewServer(about)
+	t.Cleanup(drive.Close)
+	policy := egress.MustParse("127.0.0.1")
+	e := newEnvWith(t, Options{
+		PublicURL: "https://work.example", ManagedBroker: b, ManagedRefresher: nil, Egress: &policy,
+		ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(drive.URL, "http://"))},
+	})
 	owner, ws := e.setup()
 	member := e.invite(owner, ws, "member@example.com", "member")
 	other := e.invite(owner, ws, "other@example.com", "member")
@@ -124,7 +169,11 @@ func newManagedHTTP(t *testing.T, settings map[string]string) *managedHTTP {
 	if settings == nil {
 		settings = map[string]string{}
 	}
-	settings[SettingClientID] = googleTestClientID
+	if clientless {
+		delete(body, "secrets")
+	} else {
+		settings[SettingClientID] = googleTestClientID
+	}
 	body["settings"] = settings
 	in := e.create(owner, ws, body)
 	shared := e.sharedSpace(owner, ws, "Team")
@@ -132,7 +181,7 @@ func newManagedHTTP(t *testing.T, settings map[string]string) *managedHTTP {
 		expect(t, owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("spaces/%d/members", shared)), map[string]any{"user_id": c.id, "role": "viewer"}), http.StatusNoContent)
 	}
 	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", in.ID)), map[string]any{"spaces": []int64{shared}}), http.StatusOK)
-	m := &managedHTTP{e: e, b: b, owner: owner, member: member, other: other, ws: ws, id: in.ID}
+	m := &managedHTTP{about: about, e: e, b: b, owner: owner, member: member, other: other, ws: ws, id: in.ID}
 	m.route = wsPath(ws, fmt.Sprintf("integrations/%d/managed-connect", in.ID))
 	return m
 }
@@ -575,7 +624,7 @@ func TestAManagedTokenIsOnlySentToTheBrokerThatIssuedIt(t *testing.T) {
 	state := func() string {
 		rec := m.member.do(http.MethodGet, statePath, nil)
 		expect(t, rec, http.StatusOK)
-		return decode[map[string]string](t, rec)["state"]
+		return decode[ConnectionStatus](t, rec).State
 	}
 	m.e.saveManaged(a, "held-refresh", m.e.svc.now().Add(tokenSkew/2))
 

@@ -62,6 +62,7 @@ type connection struct {
 	state    string
 	sealed   []byte
 	expires  string
+	label    string
 }
 
 func (s *Store) sealTokens(ref sealRef, user, connection int64, t *oauth2.Token, managed bool, broker string) ([]byte, error) {
@@ -133,14 +134,14 @@ func (s *Store) saveConnection(ctx context.Context, tx *sql.Tx, workspace, integ
 func (s *Store) connectionOf(ctx context.Context, q querier, workspace, integration, user int64) (connection, error) {
 	var c connection
 	var provider, settings string
-	err := q.QueryRowContext(ctx, `SELECT c.id, i.id, i.public_id, i.provider, i.settings, c.state, t.sealed, coalesce(t.expires_at, '')
+	err := q.QueryRowContext(ctx, `SELECT c.id, i.id, i.public_id, i.provider, i.settings, c.state, t.sealed, coalesce(t.expires_at, ''), c.label
 		FROM integration_connections c
 		JOIN integration_connection_tokens t ON t.connection_id = c.id
 		JOIN integrations i ON i.id = c.integration_id
 		JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = c.user_id
 		JOIN users u ON u.id = c.user_id
 		WHERE i.id = ? AND i.workspace_id = ? AND c.user_id = ? AND i.disabled_at IS NULL AND u.disabled_at IS NULL`,
-		integration, workspace, user).Scan(&c.id, &c.ref.id, &c.ref.publicID, &provider, &settings, &c.state, &c.sealed, &c.expires)
+		integration, workspace, user).Scan(&c.id, &c.ref.id, &c.ref.publicID, &provider, &settings, &c.state, &c.sealed, &c.expires, &c.label)
 	if errors.Is(err, sql.ErrNoRows) {
 		return connection{}, errConnectionNotFound
 	}

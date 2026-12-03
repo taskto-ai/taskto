@@ -709,7 +709,7 @@ address of the broker that issued it, and its refresh token is sent to that brok
 Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`,
 `TASKTO_MANAGED_OAUTH_URL`: the `https` origin of a TaskTo broker, see
 [install](install.md)), a member can connect their own Google Drive by signing in to
-Google, without using the workspace's OAuth client. (An admin still creates the Google Drive integration and allows it in a space; today that creation still asks for a client ID and secret, which a managed connection does not use. Creating it without them is a later step.) Without the setting the two routes below do not
+Google, without using the workspace's OAuth client. An admin still creates the Google Drive integration and allows it in a space; with the setting on, creating it needs no client ID and secret (leave both empty, and give no domain restriction), and the integration then offers only managed sign-in. An integration with its own client offers only that client in Settings → Connections. Without the setting the two routes below do not
 exist and nothing else changes: members connect only through the workspace's own client. The
 broker's calls go through the integration egress policy (`public` by default) and follow no
 redirect.
@@ -745,8 +745,11 @@ redirect.
   broker's `poll` value is refused.
 - Known limits: the handoff lives in the server's memory, so a restart before the confirmation
   loses it (and the broker's one-time result expires there); the instance saves the account as
-  `managed`, without showing which Google account was authorized, so the member opens the
-  consent address themselves and in their own browser; a custom-client attempt and a managed one
+  `managed`, and the account's email, read from Google Drive with the new access token (one call, at most
+  4 KiB, shown only to that member in Settings → Connections), is saved as the connection's label; when
+  Google does not answer or gives something that is not an address, the connection is saved with no
+  label. The member opens the consent address themselves and in their own browser, and confirms before
+  anything is saved, so the account is shown only afterwards; "Use another Google account" starts again; a custom-client attempt and a managed one
   for the same connection do not see each other, and the later one to finish replaces the
   earlier connection.
 

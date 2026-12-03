@@ -46,6 +46,7 @@ const registry = (over: Partial<IntegrationRegistry> = {}): IntegrationRegistry 
   exponents: { COP: 2, EUR: 2, JPY: 0, USD: 2 },
   max_amount_minor: 1_000_000_000_000,
   webhooks_available: false,
+  managed_sign_in: false,
   ...over,
 })
 
@@ -664,4 +665,76 @@ test('mailbox setup explains the first poll and reports a remote check', async (
   expect((within(form).getByLabelText('Port') as HTMLSelectElement).value).toBe('993')
   expect((within(form).getByLabelText('Folder') as HTMLInputElement).value).toBe('INBOX')
   expect((within(form).getByLabelText('Username') as HTMLInputElement).maxLength).toBe(320)
+})
+
+const googleDrive: IntegrationRegistry['providers'][number] = {
+  id: 'google_drive',
+  kinds: ['files'],
+  secrets: [{ name: 'client_secret', required: true }],
+  settings: [
+    { name: 'client_id', kind: '', options: [], required: true },
+    { name: 'hosted_domain', kind: '', options: [], required: false },
+  ],
+}
+
+const googleRegistry = (managed: boolean) =>
+  registry({ providers: [googleDrive], managed_sign_in: managed, webhooks_available: true })
+
+const openGoogleForm = async (managed: boolean, calls?: Record<string, unknown>) => {
+  const sentCalls = fakeFetch({
+    ...routes([], googleRegistry(managed)),
+    'POST /api/workspaces/1/integrations': { status: 201, body: { ...drive, provider: 'google_drive' } },
+    ...calls,
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'drive' } })
+  return { form, sentCalls }
+}
+
+test('with managed sign-in on, a Google Drive needs no client of its own, and sends none', async () => {
+  const { form, sentCalls } = await openGoogleForm(true)
+  expect(within(form).getByText(/Leave the client ID and secret empty/)).toBeTruthy()
+  const clientId = within(form).getByLabelText('Client ID') as HTMLInputElement
+  const secret = within(form).getByLabelText('Client secret') as HTMLInputElement
+  expect(clientId.required).toBe(false)
+  expect(secret.required).toBe(false)
+  fireEvent.click(within(dialogOf(form)).getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(sent(sentCalls, 'POST', '/api/workspaces/1/integrations')).toHaveLength(1))
+  expect(sent(sentCalls, 'POST', '/api/workspaces/1/integrations')[0]).toEqual({
+    provider: 'google_drive',
+    name: 'drive',
+    display_name: '',
+    settings: {},
+    secrets: {},
+  })
+})
+
+test('with managed sign-in on, typing a client ID or a secret makes the other required', async () => {
+  const { form } = await openGoogleForm(true)
+  const clientId = within(form).getByLabelText('Client ID') as HTMLInputElement
+  const secret = within(form).getByLabelText('Client secret') as HTMLInputElement
+  fireEvent.change(clientId, { target: { value: 'client-id-typed' } })
+  expect(secret.required).toBe(true)
+  fireEvent.change(clientId, { target: { value: '' } })
+  expect(secret.required).toBe(false)
+  fireEvent.change(secret, { target: { value: 'fake-client-secret-for-the-form' } })
+  expect(clientId.required).toBe(true)
+})
+
+test('without managed sign-in, a Google Drive still needs its own client', async () => {
+  const { form } = await openGoogleForm(false)
+  expect(within(form).queryByText(/Leave the client ID and secret empty/)).toBeNull()
+  expect((within(form).getByLabelText('Client ID') as HTMLInputElement).required).toBe(true)
+  expect((within(form).getByLabelText('Client secret') as HTMLInputElement).required).toBe(true)
+})
+
+test('managed sign-in changes nothing for another provider', async () => {
+  fakeFetch(routes([], registry({ managed_sign_in: true })))
+  render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect an account' }))
+  const form = screen.getByRole('form', { name: 'New integration' })
+  expect(within(form).queryByText(/Leave the client ID and secret empty/)).toBeNull()
+  expect(within(form).getByLabelText('Provider')).toBeTruthy()
 })

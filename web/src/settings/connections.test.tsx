@@ -1,15 +1,46 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { fakeFetch } from '../test/fakes'
+import type { IntegrationConnectionStatus } from '../api.gen'
+import { beginSession, resetSession } from '../session'
+import { type Call, fakeFetch } from '../test/fakes'
 import { ConnectionsTab } from './ConnectionsTab'
 
 afterEach(() => {
   cleanup()
+  resetSession()
   vi.unstubAllGlobals()
 })
 
-test('shows only the caller status for each available source', async () => {
+const status = (over: Partial<IntegrationConnectionStatus> = {}): IntegrationConnectionStatus => ({
+  state: 'disconnected',
+  account: '',
+  managed_available: false,
+  custom_available: true,
+  ...over,
+})
+
+const spaces = {
+  'GET /api/workspaces/1/spaces': { body: { spaces: [{ id: 2 }] } },
+  'GET /api/workspaces/1/spaces/2/integrations': {
+    body: { integrations: [{ id: 7, display_name: 'Work Drive', kind: 'files', status: 'active' }] },
+  },
+}
+const statusPath = 'GET /api/workspaces/1/integrations/7/connection'
+const startPath = 'POST /api/workspaces/1/integrations/7/managed-connect'
+const finishPath = (handoff: string) => `POST /api/workspaces/1/integrations/7/managed-connect/${handoff}/finish`
+const consent = 'https://accounts.google.com/o/oauth2/v2/auth?n=1'
+
+const count = (calls: Call[], method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path).length
+
+const rowOf = async () => {
+  const row = (await screen.findByText('Work Drive')).closest('li')
+  if (!row) throw new Error('missing connection row')
+  return row
+}
+
+test('shows only the caller status for each available source, with the account of a connection', async () => {
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ id: 2 }] } },
     'GET /api/workspaces/1/spaces/2/integrations': {
@@ -20,16 +51,17 @@ test('shows only the caller status for each available source', async () => {
         ],
       },
     },
-    'GET /api/workspaces/1/integrations/7/connection': { body: { state: 'connected' } },
-    'GET /api/workspaces/1/integrations/8/connection': { body: { state: 'reconnect' } },
+    [statusPath]: { body: status({ state: 'connected', account: 'me@example.com' }) },
+    'GET /api/workspaces/1/integrations/8/connection': { body: status({ state: 'reconnect' }) },
   })
   render(<ConnectionsTab workspace={1} />)
   const connected = (await screen.findByText('Work Drive')).closest('li')
   const expired = (await screen.findByText('Other Drive')).closest('li')
   if (!connected || !expired) throw new Error('missing connection row')
-  expect(await within(connected).findByText('Connected')).toBeTruthy()
+  expect(await within(connected).findByText('Connected · Google account me@example.com')).toBeTruthy()
   expect(await within(expired).findByRole('button', { name: 'Reconnect Google Drive' })).toBeTruthy()
   expect(within(connected).queryByRole('button')).toBeNull()
+  expect(within(expired).queryByText(/Google account/)).toBeNull()
 })
 
 test('shows loading for source and status requests and lets users connect when status fails', async () => {
@@ -43,7 +75,7 @@ test('shows loading for source and status requests and lets users connect when s
     'GET /api/workspaces/1/spaces/2/integrations': {
       body: { integrations: [{ id: 7, display_name: 'Work Drive', kind: 'files', status: 'active' }] },
     },
-    'GET /api/workspaces/1/integrations/7/connection': () =>
+    [statusPath]: () =>
       new Promise((resolve) => {
         rejectStatus = resolve
       }),
@@ -51,10 +83,224 @@ test('shows loading for source and status requests and lets users connect when s
   render(<ConnectionsTab workspace={1} />)
   expect(screen.getByRole('status').getAttribute('aria-busy')).toBe('true')
   await act(async () => revealSources({ body: { spaces: [{ id: 2 }] } }))
-  const row = (await screen.findByText('Work Drive')).closest('li')
-  if (!row) throw new Error('missing connection row')
+  const row = await rowOf()
   expect(within(row).getByRole('status').textContent).toContain('Loading')
   await act(async () => rejectStatus({ status: 503, body: { error: 'Status unavailable' } }))
   expect(within(row).queryByRole('status')).toBeNull()
   expect(within(row).getByRole('button', { name: 'Connect Google Drive' })).toBeTruthy()
+})
+
+test('offers the way the integration allows and nothing else', async () => {
+  fakeFetch({ ...spaces, [statusPath]: { body: status({ managed_available: true, custom_available: false }) } })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  expect(await within(row).findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(within(row).queryByRole('button', { name: 'Connect Google Drive' })).toBeNull()
+  cleanup()
+  fakeFetch({ ...spaces, [statusPath]: { body: status({ managed_available: false, custom_available: true }) } })
+  render(<ConnectionsTab workspace={1} />)
+  const own = await rowOf()
+  expect(await within(own).findByRole('button', { name: 'Connect Google Drive' })).toBeTruthy()
+  expect(within(own).queryByRole('button', { name: 'Sign in with Google' })).toBeNull()
+  cleanup()
+  fakeFetch({ ...spaces, [statusPath]: { body: status({ managed_available: false, custom_available: false }) } })
+  render(<ConnectionsTab workspace={1} />)
+  const none = await rowOf()
+  expect(await within(none).findByText(/Ask an admin to set up Google sign-in/)).toBeTruthy()
+  expect(within(none).queryByRole('button')).toBeNull()
+})
+
+test('a member signs in, confirms, and then sees the account that was attached', async () => {
+  let connected = false
+  let answers = 0
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: () => ({
+      body: connected
+        ? status({ state: 'connected', account: 'picked@example.com', managed_available: true })
+        : status({ managed_available: true, custom_available: false }),
+    }),
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: () => {
+      answers += 1
+      if (answers === 1) return { status: 202, body: { state: 'pending' } }
+      connected = true
+      return { body: { state: 'connected' } }
+    },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  const start = await within(row).findByRole('button', { name: 'Sign in with Google' })
+  fireEvent.click(start)
+  fireEvent.click(start)
+  const link = (await within(row).findByRole('link', { name: 'Open Google' })) as HTMLAnchorElement
+  expect(link.href).toBe(consent)
+  expect(link.target).toBe('_blank')
+  expect(link.rel).toContain('noopener')
+  expect(link.rel).toContain('noreferrer')
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect')).toBe(1)
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(0)
+  const confirm = within(row).getByRole('button', { name: 'I have signed in' })
+  fireEvent.click(confirm)
+  expect(await within(row).findByText(/hasn't reported back yet/)).toBeTruthy()
+  expect(within(row).getByRole('link', { name: 'Open Google' })).toBeTruthy()
+  fireEvent.click(within(row).getByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText('Connected · Google account picked@example.com')).toBeTruthy()
+  expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull()
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(2)
+})
+
+test('a confirm is sent once however many times it is pressed', async () => {
+  let release!: (value: { body: unknown }) => void
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  const confirm = await within(row).findByRole('button', { name: 'I have signed in' })
+  fireEvent.click(confirm)
+  fireEvent.click(confirm)
+  await waitFor(() =>
+    expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(1),
+  )
+  await act(async () => release({ body: { state: 'connected' } }))
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(1)
+})
+
+test('an address that is not https is never offered', async () => {
+  for (const url of [
+    'http://accounts.google.com/auth',
+    'javascript:alert(1)',
+    'https://user:pass@accounts.google.com/',
+    'not a url',
+  ]) {
+    fakeFetch({
+      ...spaces,
+      [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+      [startPath]: { body: { handoff: 'h1', url } },
+    })
+    render(<ConnectionsTab workspace={1} />)
+    const row = await rowOf()
+    fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+    expect(await within(row).findByText(/wasn't a secure web address/)).toBeTruthy()
+    expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull()
+    cleanup()
+  }
+})
+
+test('a refused confirm ends the attempt, says why, and a new attempt starts without a reload', async () => {
+  let handoff = 0
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: () => {
+      handoff += 1
+      return { body: { handoff: `h${handoff}`, url: consent } }
+    },
+    [finishPath('h1')]: { status: 400, body: { error: 'expired', code: 'integration_oauth_state' } },
+    [finishPath('h2')]: { body: { state: 'connected' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText('This connection attempt expired or is invalid.')).toBeTruthy()
+  expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull()
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  expect(within(row).queryByText('This connection attempt expired or is invalid.')).toBeNull()
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  await waitFor(() =>
+    expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h2/finish')).toBe(1),
+  )
+})
+
+test('a start that answers after the person signed in as someone else opens nothing', async () => {
+  beginSession(1)
+  let release!: (value: { body: unknown }) => void
+  fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  act(() => beginSession(2))
+  await act(async () => release({ body: { handoff: 'h1', url: consent } }))
+  expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull()
+  expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull()
+})
+
+test('a confirm pressed after the person signed in as someone else sends nothing', async () => {
+  beginSession(1)
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: { body: { state: 'connected' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  const confirm = await within(row).findByRole('button', { name: 'I have signed in' })
+  act(() => beginSession(2))
+  fireEvent.click(confirm)
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(0)
+  await waitFor(() => expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull())
+})
+
+test('a confirm that answers after the person signed in as someone else changes nothing', async () => {
+  beginSession(1)
+  let release!: (value: { body: unknown }) => void
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  act(() => beginSession(2))
+  await act(async () => release({ body: { state: 'connected' } }))
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(1)
+})
+
+test('a status that answers after the person signed in as someone else is not shown', async () => {
+  beginSession(1)
+  let release!: (value: { body: unknown }) => void
+  fakeFetch({
+    ...spaces,
+    [statusPath]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  act(() => beginSession(2))
+  await act(async () =>
+    release({ body: status({ state: 'connected', account: 'first@example.com', managed_available: true }) }),
+  )
+  expect(within(row).queryByText(/first@example.com/)).toBeNull()
+  expect(within(row).getByRole('status').textContent).toContain('Loading')
 })

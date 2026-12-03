@@ -247,6 +247,7 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBro
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return oauthbrokerclient.ErrUnavailable
 	}
+	label := s.driveAccountLabel(ctx, tokens.AccessToken)
 	return s.store.write(ctx, func(tx *sql.Tx) error {
 		fresh, err := s.managedRevisionTx(ctx, tx, a)
 		if err != nil {
@@ -260,7 +261,7 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBro
 			return oauthbrokerclient.ErrUnavailable
 		}
 		_, err = s.store.saveConnection(ctx, tx, a.workspace, a.integration, a.user, newConnection{
-			subject: "managed", managed: true, broker: b.Origin(), scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
+			subject: "managed", label: label, managed: true, broker: b.Origin(), scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
 		})
 		if err != nil {
 			return err

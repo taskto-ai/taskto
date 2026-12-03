@@ -444,6 +444,8 @@ function IntegrationForm({
   const [currencies, setCurrencies] = useState<string[]>(integration?.currencies ?? [])
   const provider: IntegrationProvider | undefined = registry.providers.find((p) => p.id === form.provider)
   const takesMoney = !provider || provider.kinds.includes('payments')
+  const managedChoice = registry.managed_sign_in && provider?.id === 'google_drive'
+  const clientTyped = (settings.client_id ?? '').trim() !== '' || (secrets.client_secret ?? '').trim() !== ''
   const action = useAction(
     new Map([
       ['name', t('settings.actions.name')],
@@ -554,8 +556,13 @@ function IntegrationForm({
         {provider?.id === 'microsoft_files' && (
           <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
         )}
+        {managedChoice && <p className="settings-text">{t('settings.integrations.managedHelp')}</p>}
         {provider?.settings.map((spec) => (
-          <Field key={spec.name} label={label(t, 'setting', spec.name)} required={spec.required}>
+          <Field
+            key={spec.name}
+            label={label(t, 'setting', spec.name)}
+            required={managedChoice && spec.name === 'client_id' ? clientTyped : spec.required}
+          >
             {spec.options.length > 0 ? (
               <Select
                 value={settings[spec.name] ?? ''}
@@ -609,7 +616,9 @@ function IntegrationForm({
                     ? t('settings.integrations.secretHintStored')
                     : t('settings.integrations.secretHint')
               }
-              required={spec.required && !stored}
+              required={
+                managedChoice && spec.name === 'client_secret' ? clientTyped && !stored : spec.required && !stored
+              }
             >
               <Input
                 type="password"

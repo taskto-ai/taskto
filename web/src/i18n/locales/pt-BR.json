@@ -2370,7 +2370,8 @@
         "passwordHint": "Use uma senha de aplicativo do seu provedor de email. Ela é criptografada e nunca mostrada novamente.",
         "credentialsRefused": "O servidor de email recusou o nome de usuário ou a senha de aplicativo. Confira os dados e tente novamente."
       },
-      "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário."
+      "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário.",
+      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google."
     },
     "cliAccounts": {
       "title": "Suas contas de CLI",
@@ -3129,7 +3130,17 @@
       "connected": "Conectado",
       "reconnect": "Conexão expirada",
       "disconnected": "Não conectado",
-      "reconnectAction": "Reconectar Google Drive"
+      "reconnectAction": "Reconectar Google Drive",
+      "account": "Conta Google {account}",
+      "managedSignIn": "Entrar com o Google",
+      "managedChange": "Usar outra conta Google",
+      "managedGroup": "Entrar em {name}",
+      "managedSteps": "Abra o Google em uma nova aba, escolha a conta a conectar e permita o acesso somente leitura ao Drive. Depois volte a esta aba e confirme. Apenas a conta que você escolher é conectada, e só para você.",
+      "managedOpen": "Abrir o Google",
+      "managedConfirm": "Já entrei",
+      "managedWaiting": "O Google ainda não respondeu. Termine de entrar na outra aba e confirme de novo.",
+      "badAddress": "O endereço de login não era um endereço web seguro, então não foi aberto. Tente de novo.",
+      "unavailable": "Não é possível fazer esta conexão daqui. Peça a um administrador para configurar o login com o Google."
     }
   },
   "pwa": {

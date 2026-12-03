@@ -2355,7 +2355,8 @@
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
         "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
       },
-      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required."
+      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required.",
+      "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app."
     },
     "cliAccounts": {
       "title": "Your CLI accounts",
@@ -3107,7 +3108,17 @@
       "connected": "Connected",
       "reconnect": "Connection expired",
       "disconnected": "Not connected",
-      "reconnectAction": "Reconnect Google Drive"
+      "reconnectAction": "Reconnect Google Drive",
+      "account": "Google account {account}",
+      "managedSignIn": "Sign in with Google",
+      "managedChange": "Use another Google account",
+      "managedGroup": "Sign in to {name}",
+      "managedSteps": "Open Google in a new tab, pick the account to connect and allow read-only access to Drive. Then come back to this tab and confirm. Only the account you pick is connected, and only for you.",
+      "managedOpen": "Open Google",
+      "managedConfirm": "I have signed in",
+      "managedWaiting": "Google hasn't reported back yet. Finish signing in in the other tab, then confirm again.",
+      "badAddress": "The sign-in address wasn't a secure web address, so it was not opened. Try again.",
+      "unavailable": "This connection can't be made from here. Ask an admin to set up Google sign-in."
     }
   },
   "pwa": {

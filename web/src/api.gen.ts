@@ -929,12 +929,20 @@ export type IntegrationConnectStart = {
   url: string
 }
 
+export type IntegrationConnectionStatus = {
+  state: string
+  account: string
+  managed_available: boolean
+  custom_available: boolean
+}
+
 export type IntegrationRegistry = {
   providers: IntegrationsProviderInfo[]
   currencies: string[]
   exponents: Record<string, number>
   max_amount_minor: number
   webhooks_available: boolean
+  managed_sign_in: boolean
 }
 
 export type IntegrationsProviderInfo = {
