@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,70 @@ var (
 	stripeHookNew  = "whsec_" + strings.Repeat("Rota", 6)
 	squareToken    = "square-token-" + strings.Repeat("fake", 6)
 )
+
+var (
+	migratedOnce sync.Once
+	migratedDir  string
+	migratedErr  error
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if migratedDir != "" {
+		_ = os.RemoveAll(migratedDir)
+	}
+	os.Exit(code)
+}
+
+func migratedTemplate() (string, error) {
+	migratedOnce.Do(func() {
+		ctx := context.Background()
+		dir, err := os.MkdirTemp("", "integrations-migrated-")
+		if err != nil {
+			migratedErr = err
+			return
+		}
+		migratedDir = dir
+		path := filepath.Join(dir, db.FileName)
+		sqlDB, err := db.Open(ctx, path)
+		if err != nil {
+			migratedErr = err
+			return
+		}
+		defer func() { _ = sqlDB.Close() }()
+		if _, err := db.Migrate(ctx, sqlDB); err != nil {
+			migratedErr = err
+			return
+		}
+		_, migratedErr = sqlDB.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+	})
+	return filepath.Join(migratedDir, db.FileName), migratedErr
+}
+
+func openMigrated(t *testing.T, path string) *sql.DB {
+	t.Helper()
+	template, err := migratedTemplate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sqlDB, err := db.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if applied, err := db.Migrate(ctx, sqlDB); err != nil || len(applied) != 0 {
+		t.Fatalf("a copy of the migrated template applied %d migrations again, error %v", len(applied), err)
+	}
+	return sqlDB
+}
 
 type logs struct {
 	mu  sync.Mutex
@@ -77,16 +142,8 @@ func newEnv(t *testing.T, publicURL string) *env {
 
 func newEnvWith(t *testing.T, opts Options) *env {
 	t.Helper()
-	ctx := context.Background()
 	dir := t.TempDir()
-	sqlDB, err := db.Open(ctx, filepath.Join(dir, db.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
-		t.Fatal(err)
-	}
+	sqlDB := openMigrated(t, filepath.Join(dir, db.FileName))
 	key, err := serverkey.Load(dir)
 	if err != nil {
 		t.Fatal(err)
