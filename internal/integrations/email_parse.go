@@ -79,6 +79,9 @@ func emailEnvelope(header mail.Header, uidValidity, uid uint32, now time.Time) i
 	parser := mail.AddressParser{WordDecoder: decoder}
 	if from, e := parser.ParseList(header.Get("From")); e == nil && len(from) > 0 {
 		address = emailText(from[0].Address, inbound.MaxFromAddress, false)
+		if address != from[0].Address {
+			address = ""
+		}
 		name = emailText(from[0].Name, inbound.MaxFromName, false)
 		if address == "" {
 			address = "unknown"

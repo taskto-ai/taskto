@@ -497,6 +497,18 @@ test('a failed reply is told in words about messages, not payments', async () =>
             error: { code: 'integration_credentials_refused' },
             detail: {},
           }),
+          effect(7, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_message_send_unavailable' },
+            detail: {},
+          }),
+          effect(8, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_unreachable' },
+            detail: {},
+          }),
           effect(3, {
             kind: 'create_payment_link',
             status: 'failed',
@@ -505,17 +517,23 @@ test('a failed reply is told in words about messages, not payments', async () =>
           }),
         ],
         active: 0,
-        failed: 4,
+        failed: 6,
       },
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
   fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
-  expect(await screen.findByText(/WhatsApp never said whether this reply was sent/)).toBeTruthy()
+  expect(
+    await screen.findByText(/The provider never said whether this reply was sent \(WhatsApp, or the mail server\)/),
+  ).toBeTruthy()
+  const sendUnavailable = screen.getByText(/the mailbox it goes through has no outgoing mail settings/)
+  expect(sendUnavailable.textContent).toContain('this entry can’t be retried')
+  expect(sendUnavailable.textContent).not.toMatch(/then retry/)
+  expect(screen.getByText(/the mail server could not be reached/).textContent).toContain('this entry can’t be retried')
   expect(screen.getByText(/Replying on Instagram isn’t supported yet/)).toBeTruthy()
   expect(screen.getByText(/payment provider never said whether it made this payment link/)).toBeTruthy()
   expect(screen.getAllByText(/payment provider never said/)).toHaveLength(1)
-  const token = screen.getByText(/WhatsApp didn’t accept this integration’s access token/)
+  const token = screen.getByText(/The integration’s sign-in wasn’t accepted/)
   expect(token.textContent).toContain('started again with Send reply')
   expect(token.textContent).not.toMatch(/then you can retry/)
 })

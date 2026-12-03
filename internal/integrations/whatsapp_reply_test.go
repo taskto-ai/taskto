@@ -108,6 +108,7 @@ type replyRig struct {
 	secret   string
 	approval apps.IntegrationApproval
 	before   atomic.Pointer[func()]
+	appJSON  string
 }
 
 type interposedSender struct {
@@ -193,7 +194,11 @@ func (r *replyRig) request(app apps.App, integration int64) apps.IntegrationAppr
 func (r *replyRig) draft(name string) apps.App {
 	r.t.Helper()
 	var def any
-	if err := json.Unmarshal([]byte(replyApp), &def); err != nil {
+	source := replyApp
+	if r.appJSON != "" {
+		source = r.appJSON
+	}
+	if err := json.Unmarshal([]byte(source), &def); err != nil {
 		r.t.Fatal(err)
 	}
 	rec := r.owner.do(http.MethodPost, r.appsPath(""), map[string]any{"name": name, "definition": def})

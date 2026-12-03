@@ -69,6 +69,13 @@ func (s *Service) sendEmail(ctx context.Context, creds Credentials, receipt emai
 			if err == nil && !usable {
 				err = errNotFound
 			}
+			if err != nil {
+				return err
+			}
+			now, err := s.store.openCredentials(ctx, tx, req.WorkspaceID, req.IntegrationID)
+			if err == nil && !sameSending(creds, now) {
+				err = errNotFound
+			}
 			return err
 		})
 		unavailable = err != nil
@@ -129,6 +136,18 @@ func (s *Service) smtpConfig(creds Credentials) (mail.SMTPConfig, bool) {
 		s.adjustSMTP(&cfg)
 	}
 	return cfg, true
+}
+
+func sameSending(a, b Credentials) bool {
+	if a.Provider != b.Provider || a.Extra["password"] != b.Extra["password"] {
+		return false
+	}
+	for _, name := range []string{"username", settingSMTPHost, settingSMTPPort, settingFromAddress} {
+		if a.Settings[name] != b.Settings[name] {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) helloName() string {
