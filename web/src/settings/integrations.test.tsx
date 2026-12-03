@@ -807,3 +807,16 @@ test('typing a domain restriction makes the client ID and secret required, with 
   expect(clientId.required).toBe(false)
   expect(secret.required).toBe(false)
 })
+
+test('a Google Drive with no client that is given one sends both the client ID and the secret', async () => {
+  const { form, calls } = await openClientlessEdit(true)
+  fireEvent.change(within(form).getByLabelText('Client ID'), { target: { value: 'client-id-typed' } })
+  fireEvent.change(within(form).getByLabelText('Client secret'), {
+    target: { value: 'fake-client-secret-for-the-form' },
+  })
+  fireEvent.click(within(dialogOf(form)).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(sent(calls, 'PATCH', '/api/workspaces/1/integrations/10')).toHaveLength(1))
+  const body = sent(calls, 'PATCH', '/api/workspaces/1/integrations/10')[0] as Record<string, unknown>
+  expect(body.settings).toEqual({ client_id: 'client-id-typed' })
+  expect(body.secrets).toEqual({ client_secret: 'fake-client-secret-for-the-form' })
+})
