@@ -564,9 +564,9 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 					"create a separate integration for a different WhatsApp phone number", apierr.Params{"setting": "whatsapp_phone_number_id"})
 			}
 			if old.Provider == "meta" && old.Settings["whatsapp_phone_number_id"] == "" && c.settings["whatsapp_phone_number_id"] != "" {
-				if _, given := c.secrets["access_token"]; !given {
+				if token, given := c.secrets["access_token"]; !given || s.holdsAccessToken(ctx, tx, workspace, id, token) {
 					return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSecretRequired,
-						"the access token is required when adding a WhatsApp phone number", apierr.Params{"secret": "access_token"})
+						"a new access token is required when adding a WhatsApp phone number", apierr.Params{"secret": "access_token"})
 				}
 			}
 			n.Settings = c.settings
@@ -938,6 +938,11 @@ func (s *Store) hookCredentials(ctx context.Context, workspace, id int64) (creds
 		return err
 	})
 	return creds, revision, err
+}
+
+func (s *Store) holdsAccessToken(ctx context.Context, tx *sql.Tx, workspace, id int64, token string) bool {
+	creds, err := s.openCredentials(ctx, tx, workspace, id)
+	return err == nil && subtle.ConstantTimeCompare([]byte(creds.Extra["access_token"].Reveal()), []byte(token)) == 1
 }
 
 func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id int64) (Credentials, error) {

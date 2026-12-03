@@ -409,7 +409,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_name_taken` | 409 | An integration with this name exists in the workspace. |
 | `integration_display_name_invalid` | 400 | An integration's display name may have up to `max` printable characters. |
 | `integration_provider_unknown` | 400 | The provider isn't one the server knows ([integrations.md](integrations.md#providers)). |
-| `integration_secret_required` | 400 | A secret the provider needs (`secret`) isn't given, or the access token of a Meta integration isn't given in the request that adds its first WhatsApp phone number ID. In a check's answer: it isn't set. |
+| `integration_secret_required` | 400 | A secret the provider needs (`secret`) isn't given, or the access token of a Meta integration isn't given, or is the one already stored, in the request that adds its first WhatsApp phone number ID. In a check's answer: it isn't set. |
 | `integration_secret_invalid` | 400 | The value given for a secret (`secret`) isn't one the provider's credentials look like. It never quotes the value. |
 | `integration_secret_unreadable` | 200 | In a check's answer (`code`): a sealed secret (`secret`) doesn't open, usually because the server key changed since it was saved: set it again. |
 | `integration_webhook_secret_shared` | 200 | In a check's answer (`code`): another integration, in this workspace or another, has the same webhook secret (`secret` says which of this one's), so deliveries signed with it open neither and are refused. It says nothing of which. Set a different one at the provider and here: a secret found shared stays refused for every integration, the other holder's too, even after one of them has changed it. |

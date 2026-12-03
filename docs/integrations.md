@@ -2164,7 +2164,7 @@ What an integration needs for this, and why it is narrower than for WhatsApp:
   `integration_instagram_reply_unsupported` before any request. A WhatsApp number can't be removed from an integration
   and the Instagram account can't be changed, so create a separate integration (with its own Meta app) for Instagram
   replies. Adding a WhatsApp phone number ID to an Instagram-only integration requires a new access token in the same
-  request (`integration_secret_required`), so the Instagram token is not reused as the WhatsApp one.
+  request, different from the stored one (`integration_secret_required`), so the Instagram token is not reused as the WhatsApp one.
 - The host `graph.instagram.com` is allowed for an Instagram-only integration only; an integration with a WhatsApp
   number still reaches `graph.facebook.com` only. A token of the wrong kind (for example a Facebook Page token) is
   refused by Meta (code 190) and the entry fails with `integration_credentials_refused`.

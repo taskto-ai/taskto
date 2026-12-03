@@ -374,6 +374,7 @@ func TestAWhatsAppNumberCannotBeAddedToAnInstagramIntegrationWithoutANewAccessTo
 	path := wsPath(workspace, fmt.Sprintf("integrations/%d", in.ID))
 	settings := map[string]string{"instagram_account_id": "67890", "whatsapp_phone_number_id": "12345", "graph_version": MetaGraphVersion}
 	expectCode(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusBadRequest, string(apierr.CodeIntegrationSecretRequired))
+	expectCode(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("a", 50)}}), http.StatusBadRequest, string(apierr.CodeIntegrationSecretRequired))
 	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("b", 50)}}), http.StatusOK)
 }
 
