@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 type reauthProbe struct {
@@ -276,20 +278,12 @@ func TestReauthenticateSharesEachCodeBudgetWithTheOtherSecondFactorRoutes(t *tes
 	for _, c := range []struct {
 		name     string
 		attempts int
-		limiter  func(*Service) interface {
-			Take(string) (bool, time.Duration)
-		}
-		key string
+		limiter  func(*Service) *ratelimit.Limiter
+		key      string
 	}{
-		{"address", codeIPAttempts, func(s *Service) interface {
-			Take(string) (bool, time.Duration)
-		} { return s.codePerIP }, "192.0.2.1"},
-		{"account and address", codeAccountAndIPAttempts, func(s *Service) interface {
-			Take(string) (bool, time.Duration)
-		} { return s.codePerAccountIP }, "1|192.0.2.1"},
-		{"account", codeAccountAttempts, func(s *Service) interface {
-			Take(string) (bool, time.Duration)
-		} { return s.codePerAccount }, "1"},
+		{"address", codeIPAttempts, func(s *Service) *ratelimit.Limiter { return s.codePerIP }, "192.0.2.1"},
+		{"account and address", codeAccountAndIPAttempts, func(s *Service) *ratelimit.Limiter { return s.codePerAccountIP }, "1|192.0.2.1"},
+		{"account", codeAccountAttempts, func(s *Service) *ratelimit.Limiter { return s.codePerAccount }, "1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p, owner := newReauthProbe(t)
