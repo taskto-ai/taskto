@@ -432,3 +432,27 @@ func TestAnotherPersonCannotChangeANodeWhoseIdentityMatchesTheirs(t *testing.T) 
 		t.Fatalf("a refused request was audited: %v", changes(t, d)[base:])
 	}
 }
+
+func TestNoPairingCodeCanBeStoredInTheNodesMetadata(t *testing.T) {
+	s, _ := setup(t)
+	first, err := s.Create(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.Create(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for field, m := range map[string]Metadata{
+		"name":    {Name: "x " + second.Code},
+		"os":      {Name: "laptop", OS: second.Code},
+		"version": {Name: "laptop", Version: strings.ToLower(second.Code)},
+	} {
+		if _, err = s.Redeem(t.Context(), first.Code, m); !errors.Is(err, ErrRefused) {
+			t.Fatalf("%s: %v", field, err)
+		}
+	}
+	if _, err = s.Redeem(t.Context(), first.Code, Metadata{Name: "laptop", OS: "linux", Version: "1.2.0"}); err != nil {
+		t.Fatalf("the refused attempts spent the code: %v", err)
+	}
+}

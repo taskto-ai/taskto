@@ -300,3 +300,32 @@ func TestAnEmptyOriginHeaderIsStillABrowserRequest(t *testing.T) {
 		t.Fatalf("a refused browser request spent the bucket: %d", w.Code)
 	}
 }
+
+func TestAnObjectPaddedPastTheCapIsRefusedOnEveryRoute(t *testing.T) {
+	f := newFixture(t)
+	n := f.pair(1, "192.0.2.2:1")
+	padded := func(object string) string { return object + strings.Repeat(" ", 4097-len(object)) }
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), padded(`{"workspaces":[1]}`), 1, "192.0.2.1:1"); w.Code != 400 {
+		t.Fatalf("confirm: %d", w.Code)
+	}
+	var confirmedAt sql.NullInt64
+	if err := f.s.db.QueryRow(`SELECT confirmed_at FROM nodes WHERE id=?`, n.NodeID).Scan(&confirmedAt); err != nil || confirmedAt.Valid {
+		t.Fatalf("an oversized body confirmed the node: %v %v", confirmedAt, err)
+	}
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+		t.Fatalf("confirm: %d", w.Code)
+	}
+	if w := f.request("PUT", fmt.Sprintf("/api/me/nodes/%d/workspaces", n.NodeID), padded(`{"workspaces":[]}`), 1, "192.0.2.1:1"); w.Code != 400 {
+		t.Fatalf("put: %d", w.Code)
+	}
+	if got := grants(t, f.s.db, n.NodeID); !slices.Equal(got, []int64{1}) {
+		t.Fatalf("an oversized body changed the grants: %v", got)
+	}
+	code := f.code(1)
+	if w := f.request("POST", "/node/pair", padded(fmt.Sprintf(`{"code":%q,"name":"laptop"}`, code)), 0, "192.0.2.3:1"); w.Code != 400 {
+		t.Fatalf("pair: %d", w.Code)
+	}
+	if w := f.request("POST", "/node/pair", fmt.Sprintf(`{"code":%q,"name":"laptop"}`, code), 0, "192.0.2.3:1"); w.Code != 201 {
+		t.Fatalf("an oversized body spent the code: %d", w.Code)
+	}
+}

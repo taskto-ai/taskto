@@ -6754,7 +6754,7 @@ node is **pending** until its owner confirms it in the web app: a pending node's
 refused. A request that carries an `Origin` header (a browser, not a computer) is refused
 before it is counted, even when the header is empty. Every other request is counted per client address
 (per `/64` for IPv6), 10 every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown,
-used or expired code, a disabled or being-deleted owner, a name, OS or version that holds the code, a
+used or expired code, a disabled or being-deleted owner, a name, OS or version that holds a pairing code (any, in its eight-group shape), a
 name, OS or version past its limit) is the same `404 not_found`.
 
 ## Agent browser

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -93,6 +94,8 @@ func (s *Service) Create(ctx context.Context, user int64) (NodePairing, error) {
 	return NodePairing{Code: code, ExpiresAt: expiry}, nil
 }
 
+var codeShape = regexp.MustCompile(`[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}`)
+
 var words = []string{"amber", "apple", "birch", "blue", "brisk", "cedar", "cloud", "coral", "dawn", "dune", "fern", "field", "flint", "forest", "frost", "gold", "green", "harbor", "hazel", "hill", "lake", "leaf", "maple", "moon", "north", "ocean", "pine", "river", "stone", "sun", "valley", "wind"}
 
 func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending, error) {
@@ -100,7 +103,7 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		return Pending{}, ErrRefused
 	}
 	for _, field := range []string{m.Name, m.OS, m.Version} {
-		if strings.Contains(strings.ToUpper(field), strings.ToUpper(code)) {
+		if codeShape.MatchString(strings.ToUpper(field)) {
 			return Pending{}, ErrRefused
 		}
 	}
