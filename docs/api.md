@@ -6722,11 +6722,10 @@ install and the pairing command exist. Until then they are not found: `404`, and
 `POST /node/pair`, which the web app's catch-all answers.
 
 The management routes are the signed-in person's own (a session, not an access token: a request that
-carries a `Bearer` access token (a value with the access token prefix), with or without a cookie, is
-`403 token_refused` before these routes authenticate it themselves). The check of the
-`X-Taskto-Expected-User` header that runs in front of every `/api` route is unchanged: a request that
-also sends that header is authenticated by it first, so a valid token counts as used there, and a
-different account in the header is `409 session_account_changed`. The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
+carries a `Bearer` access token (a value with the access token prefix), with or without a cookie, and
+with or without an `X-Taskto-Expected-User` header, is `403 token_refused`, and the token is not used).
+This holds for the server's own handler; a front that accepts access tokens before it is not covered.
+The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
 person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
 renaming say so before the body is read or a password is checked; the other routes check inside their
 write, after the body is read.
