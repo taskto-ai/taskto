@@ -224,6 +224,7 @@ function Connection({
     <Row
       title={name}
       detail={detail}
+      actionsBelow={statusError !== null}
       actions={
         <>
           {showManagedStart && (

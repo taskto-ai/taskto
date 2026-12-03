@@ -596,3 +596,24 @@ test('the error for a provider that does not answer names no payment in any lang
     expect(text, file).not.toMatch(/payment|pagamento/i)
   }
 })
+
+test('when the status cannot be read, both actions sit below the title so they wrap on a phone', async () => {
+  let answers = 0
+  fakeFetch({
+    ...spaces,
+    [statusPath]: () => {
+      answers += 1
+      return answers === 1
+        ? { status: 503, body: { error: 'down' } }
+        : { body: status({ state: 'connected', account: 'me@example.com' }) }
+    },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  const retry = await within(row).findByRole('button', { name: 'Check again' })
+  expect(within(row).getByRole('button', { name: 'Connect Google Drive' })).toBeTruthy()
+  expect(row.dataset.actionsBelow).toBe('true')
+  fireEvent.click(retry)
+  await within(row).findByText('Connected · Google account me@example.com')
+  expect(row.dataset.actionsBelow).toBeUndefined()
+})
