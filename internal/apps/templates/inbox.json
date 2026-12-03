@@ -1,0 +1,217 @@
+{
+  "template_version": 1,
+  "id": "inbox",
+  "version": 1,
+  "name": "Inbox",
+  "description": "Every WhatsApp and Instagram message sent to your business as a record with its sender and status. Ask the agent to suggest replies, review one, and send it from here. Replies are sent on WhatsApp only. It needs an admin to connect a messaging account and approve the app.",
+  "recommended_space": "shared",
+  "roles": { "installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"] },
+  "definition": {
+    "screens": [
+      {
+        "name": "list",
+        "root": "list-root",
+        "components": [
+          { "id": "list-root", "component": "Column", "children": ["list-head", "list-waiting", "list-table"] },
+          { "id": "list-title", "component": "Text", "text": "Inbox", "variant": "h2" },
+          { "id": "list-icon", "component": "Icon", "name": { "svgPath": "M4 4h16v12h-4l-4 4-4-4H4zm3 4v2h10V8zm0 4v2h7v-2z" } },
+          { "id": "list-head", "component": "Row", "align": "center", "children": ["list-icon", "list-title"] },
+          { "id": "list-waiting", "component": "Stat", "label": "Messages waiting", "value": { "path": "/waiting" } },
+          {
+            "id": "list-table",
+            "component": "Table",
+            "items": { "path": "/items" },
+            "label": "Messages",
+            "open": "open_message",
+            "sort": "received_at",
+            "dir": "desc",
+            "columns": [
+              { "field": "from_address", "label": "From" },
+              { "field": "channel", "label": "Channel" },
+              { "field": "status", "label": "Status" },
+              { "field": "received_at", "label": "Received" },
+              { "field": "body", "label": "Message" }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "detail",
+        "root": "detail-root",
+        "record": true,
+        "components": [
+          {
+            "id": "detail-root",
+            "component": "Column",
+            "children": [
+              "detail-title",
+              "detail-channel",
+              "detail-status",
+              "detail-received",
+              "detail-body",
+              "detail-suggestion",
+              "detail-use-when",
+              "detail-reply",
+              "detail-reply-actions",
+              "detail-sent",
+              "detail-actions"
+            ]
+          },
+          { "id": "detail-title", "component": "Text", "text": { "path": "/record/from_address" }, "variant": "h2" },
+          { "id": "detail-channel", "component": "Stat", "label": "Channel", "value": { "path": "/record/_labels/channel" } },
+          { "id": "detail-status", "component": "Stat", "label": "Status", "value": { "path": "/record/_labels/status" } },
+          { "id": "detail-received", "component": "Stat", "label": "Received", "value": { "path": "/record/received_at" } },
+          { "id": "detail-body", "component": "Stat", "label": "Message", "value": { "path": "/record/body" } },
+          { "id": "detail-suggestion", "component": "Stat", "label": "Suggested reply (ask the agent for one)", "value": { "path": "/record/suggested_reply" } },
+          { "id": "detail-use-label", "component": "Text", "text": "Use the suggestion" },
+          {
+            "id": "detail-use-when",
+            "component": "Show",
+            "source": "record",
+            "when": { "field": "suggested_reply", "op": "ne", "value": "" },
+            "child": "detail-use"
+          },
+          {
+            "id": "detail-use",
+            "component": "Button",
+            "child": "detail-use-label",
+            "action": {
+              "event": { "name": "use_suggestion", "context": { "id": { "path": "/record/id" }, "reply": { "path": "/record/suggested_reply" }, "status": "open" } }
+            }
+          },
+          { "id": "detail-reply", "component": "TextField", "label": "Reply", "value": { "path": "/record/reply" }, "variant": "longText" },
+          { "id": "detail-reply-actions", "component": "Row", "children": ["detail-save", "detail-send-when"] },
+          { "id": "detail-save-label", "component": "Text", "text": "Save the reply" },
+          {
+            "id": "detail-save",
+            "component": "Button",
+            "child": "detail-save-label",
+            "action": { "event": { "name": "save_reply", "context": { "id": { "path": "/record/id" }, "reply": { "path": "/record/reply" }, "status": "open" } } }
+          },
+          {
+            "id": "detail-send-when",
+            "component": "Show",
+            "source": "record",
+            "when": { "field": "channel", "op": "eq", "value": "whatsapp" },
+            "child": "detail-send"
+          },
+          { "id": "detail-send-label", "component": "Text", "text": "Send the reply on WhatsApp" },
+          {
+            "id": "detail-send",
+            "component": "Button",
+            "variant": "primary",
+            "child": "detail-send-label",
+            "action": {
+              "event": { "name": "send_reply", "context": { "id": { "path": "/record/id" }, "reply": { "path": "/record/reply" }, "status": "reply_queued" } }
+            }
+          },
+          { "id": "detail-sent", "component": "Stat", "label": "Last reply sent", "value": { "path": "/record/replied_at" } },
+          { "id": "detail-actions", "component": "Row", "children": ["detail-back", "detail-close"] },
+          { "id": "detail-back-label", "component": "Text", "text": "Back" },
+          { "id": "detail-back-icon", "component": "Icon", "name": { "svgPath": "M3 12l8-8v5h10v6H11v5z" } },
+          { "id": "detail-back-content", "component": "Row", "align": "center", "children": ["detail-back-icon", "detail-back-label"] },
+          {
+            "id": "detail-back",
+            "component": "Button",
+            "child": "detail-back-content",
+            "action": { "event": { "name": "back_to_list" } }
+          },
+          { "id": "detail-close-label", "component": "Text", "text": "Close" },
+          {
+            "id": "detail-close",
+            "component": "Button",
+            "child": "detail-close-label",
+            "action": { "event": { "name": "close_message", "context": { "id": { "path": "/record/id" }, "status": "closed" } } }
+          }
+        ]
+      }
+    ],
+    "entry": "list",
+    "collection": {
+      "fields": [
+        {
+          "name": "channel",
+          "type": "choice",
+          "required": true,
+          "options": ["whatsapp", "instagram"],
+          "option_labels": { "whatsapp": "WhatsApp", "instagram": "Instagram" }
+        },
+        { "name": "from_address", "type": "string", "required": true, "max_length": 320 },
+        { "name": "from_name", "type": "string", "max_length": 200 },
+        { "name": "subject", "type": "string", "max_length": 998 },
+        { "name": "body", "type": "string", "max_length": 10000 },
+        { "name": "thread_key", "type": "string", "max_length": 255 },
+        { "name": "received_at", "type": "date" },
+        { "name": "attachment_count", "type": "number", "min": 0 },
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["new", "open", "reply_queued", "closed"],
+          "option_labels": { "new": "New", "open": "Open", "reply_queued": "Reply queued", "closed": "Closed" }
+        },
+        { "name": "suggested_reply", "type": "string", "max_length": 4096 },
+        { "name": "reply", "type": "string", "max_length": 4096, "required_when": { "field": "status", "op": "eq", "value": "reply_queued" } },
+        { "name": "replied_at", "type": "date" }
+      ]
+    },
+    "actions": {
+      "open_message": { "kind": "navigate", "screen": "detail" },
+      "back_to_list": { "kind": "navigate", "screen": "list" },
+      "use_suggestion": { "kind": "update", "writes": ["reply", "status"] },
+      "save_reply": { "kind": "update", "writes": ["reply", "status"] },
+      "suggest_reply": { "kind": "update", "writes": ["suggested_reply"] },
+      "close_message": { "kind": "update", "then": "list", "writes": ["status"] },
+      "send_reply": {
+        "kind": "update",
+        "writes": ["reply", "status"],
+        "effects": [
+          {
+            "kind": "send_message",
+            "integration": "messages",
+            "when": { "field": "reply", "op": "ne", "value": "" },
+            "to_field": "from_address",
+            "channel_field": "channel",
+            "text_field": "reply",
+            "sent_at_field": "replied_at"
+          }
+        ]
+      }
+    },
+    "integrations": {
+      "messages": {
+        "kind": "messages",
+        "on": {
+          "message.received": {
+            "set": {
+              "channel": { "from": "channel" },
+              "from_address": { "from": "from_address" },
+              "from_name": { "from": "from_name" },
+              "subject": { "from": "subject" },
+              "body": { "from": "body" },
+              "thread_key": { "from": "thread_key" },
+              "received_at": { "from": "received_at" },
+              "attachment_count": { "from": "attachment_count" },
+              "status": { "value": "new" }
+            }
+          }
+        }
+      }
+    },
+    "summaries": {
+      "waiting": { "kind": "count", "where": { "field": "status", "op": "eq", "value": "new" } }
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "messages",
+          "title": "Inbox",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{ "summary": "waiting", "label": "Messages waiting" }]
+        }
+      ],
+      "pin": { "label": "Inbox" }
+    }
+  }
+}

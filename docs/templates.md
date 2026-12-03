@@ -119,6 +119,34 @@ Such a change reaches new installs, and apps whose definition is updated to the 
 release then asks for a new approval); an app installed before keeps its own definition and its
 approval, and doesn't change by itself.
 
+### Inbox (for a shared space, with a messaging account)
+
+Every WhatsApp and Instagram message sent to your business becomes a record with its channel, sender, text,
+the date it arrived and a status: *New*, *Open*, *Reply queued* or *Closed*. Screens: the list (a table,
+newest first, with the count of *New* messages) and a message's detail, with a reply box. A **Home widget** counts
+the messages waiting.
+
+**Replies.** Ask the agent: "Suggest replies to my new Inbox messages". It reads the messages (`query_app_rows`) and
+runs the app's `suggest_reply` action on each, which only writes the *Suggested reply*. On a message, **Use the
+suggestion** copies it into the reply box, you change it as you like, and **Send the reply on WhatsApp** sends it.
+Nothing is sent unless a person presses that button: the agent's `run_app_action` refuses an action with a
+`send_message` effect (`app_action_needs_person`, [agent-tools.md](agent-tools.md)), and the button is shown for
+WhatsApp messages only. A reply goes to the number the message came from (the server keeps it from the inbound
+message; editing the address on the record changes nothing) and is at most once ([integrations.md](integrations.md#replying-the-send_message-effect)).
+*Reply queued* says that a reply was asked for; **Last reply sent** is filled in only after the provider accepted the
+message (a provider's acceptance, not its delivery). If the send failed it stays empty and the entry shows as failed
+in the app's effects. Pressing send again with the same text and nothing else changed does nothing; sending again
+after the status was changed sends again. What is sent is the reply as it was when the person pressed send: an edit
+afterwards, by anyone, changes the record and not that message.
+
+**What it needs.** Its `messages` slot is bound to one messaging account (Meta's WhatsApp and Instagram,
+[integrations.md](integrations.md#whatsapp-meta-cloud-api)) that an admin connected, allowed for the space and approved
+for this app; until then it can't be published. Installing binds nothing. The installer holds the builder, publisher and
+data manager roles and every other member the data manager role, so everyone in the space reads every message (a message
+has no creator, so a role that sees only its own records would see none). Instagram messages arrive but can't be answered
+from here yet, and email is not offered: both wait for the reply and mail slots. The contract's hash is pinned in
+`internal/apps/templates_inbox_test.go`.
+
 ### My usage (for your private space)
 
 Your storage against your quota, the tokens you used today and over the last 30 days, how close
@@ -223,16 +251,19 @@ shared space). A new user can do all of this with no setup beyond an account:
 5. **Invoicing** needs a payments account, so it is tried by hand with the provider's test mode, as
    [integrations.md](integrations.md#trying-an-integration-by-hand) says; without one you can install
    it, try the preview and see that publishing asks for an admin's approval.
-6. **My usage** in your private space: install it and see that publishing asks for an admin's
+6. **Inbox** needs a messaging account, so it is tried by hand as the WhatsApp guide in
+   [integrations.md](integrations.md#whatsapp-meta-cloud-api) says; without one you can install it, try the preview and
+   see that publishing asks for an admin's approval.
+7. **My usage** in your private space: install it and see that publishing asks for an admin's
    approval of both of the things it reads. Approve both (an admin who may publish does it in one
    step), publish, and check the storage, the token counts, the limit percents and the chart are
    yours. A second member who installs their own copy sees their numbers.
 
-7. **Reminders** in your private space: install and publish it, add a reminder for two minutes
+8. **Reminders** in your private space: install and publish it, add a reminder for two minutes
    from now and check your inbox when it is due. Mark another reminder done before it is due
    and check that it remains on the calendar without sending a notification.
 
-8. **Sales pipeline** in a shared space: publish it, add a deal and move it between stages. Set a closing date before moving it to Won or Lost; check the summaries, chart, table, calendar and Home widget. A second space member can read and move the deal.
+9. **Sales pipeline** in a shared space: publish it, add a deal and move it between stages. Set a closing date before moving it to Won or Lost; check the summaries, chart, table, calendar and Home widget. A second space member can read and move the deal.
 
 What needs a **real device**: the camera (receipt photos, and scanning the equipment tag), the
 position and the signature pad's touch drawing. In a desktop browser the photo comes from a file,

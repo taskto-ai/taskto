@@ -226,7 +226,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_token_rate_limited` | 429 | The caller's access tokens ran their budget of actions in this workspace (60 a minute); `Retry-After` says when to try again (params: `max`, `seconds`). |
 | `app_effects_backlog` | 409 | The app has `max` effects waiting: the action changed nothing. |
 | `app_effect_not_failed` | 409 | Only a failed effect is retried. |
-| `app_effect_not_retryable` | 409 | A `send_message` entry whose send ended (the ledger says failed or unknown) is not retried: a retry could only repeat the outcome. Its `can_retry` is `false`. If its outcome is unknown, the customer may have the reply: the web app's text says so and tells the person to check with the customer before replying again (a mailbox's Sent folder may not show a reply that was delivered); it gives no instruction to retry or to run the action again. |
+| `app_effect_not_retryable` | 409 | A `send_message` entry whose send ended (the ledger says failed or unknown), or that an agent queued and so never reached the sender, is not retried: a retry could only repeat the outcome. Its `can_retry` is `false`. If its outcome is unknown, the customer may have the reply: the web app's text says so and tells the person to check with the customer before replying again (a mailbox's Sent folder may not show a reply that was delivered); it gives no instruction to retry or to run the action again. |
 | `app_integration_unapproved` | 409 | The release has no approved contract for the slot `slot`, or the integration it was approved with is switched off or no longer allowed in the app's space. It also refuses an action run whose `send_message` effect would be queued under such a slot: nothing is queued. |
 | `app_integration_slot_unknown` | 404 | The draft declares no slot `slot`. |
 | `app_integration_contract_changed` | 409 | The draft's contract is no longer the one the request named: read it again. |
@@ -320,6 +320,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_field_not_barcode` | 422 | The value of `field`, a barcode field, isn't the text of a code (no control characters, within `max_length`), or isn't valid for the `format` the field reads. |
 | `app_field_locked` | 422 | `field` holds a captured location or a signature, which no later change may alter or clear unless the field says `editable`. |
 | `app_payment_link_open` | 422 | `field` is the amount or the currency a `create_payment_link` effect of the app reads, and the record's payment link may still be paid: an entry of the effect waits to run, or the link is open, still being made or of unknown outcome. Refused for every write of the record (a person's, an action's, the agent's `run_app_action`, which answers 422 with this code too, and an integration event's handler), and for a publish or a rollback whose release would read that field's money otherwise (another type, other currencies). The change is refused whole; it can be made once the link has expired ([integrations.md](integrations.md#payment-links)). |
+| `app_action_needs_person` | 422 | An agent (the agent's tools, MCP, a CLI turn or an access token) ran an action whose live release, or the release it names, has a `send_message` effect, or a waiting entry of such an action was queued by an agent and has no recorded send: only a person sends a message. The action is refused whole (nothing is written, queued or kept as an operation) and a waiting entry fails with this code before the sender is called; a matching, already saved operation key still answers with its stored receipt. An entry an agent queued whose send the ledger recorded keeps that outcome (`integration_outcome_unknown`, `integration_message_refused`, or completes when the provider had accepted it) and is never sent again. The agent's `run_app_action` answers 400 with it. `list_app_actions` shows such an action as not allowed to the agent. |
+| `app_action_field_outside_scope` | 422 | The action declares `"writes"` and its context names a field outside that list (`field` says which). Refused before anything is written, queued or kept as an operation, for everyone who runs the action (a person, offline sync, an agent's tool, MCP, an access token). The agent's `run_app_action` answers 400 with it. |
 | `app_signature_type` | 400 | The picture uploaded for a signature field isn't a PNG; the upload is removed. |
 | `offline_downloads_disabled` | 403 | An admin turned off downloading this space's apps for offline use. |
 | `session_account_changed` | 409 | The request names (`X-Taskto-Expected-User`) another account than the session's: a queue made by one account is being sent with another's session. Nothing was done. |
@@ -3722,7 +3724,12 @@ saying what is wrong) unless:
   event's context; `update` changes the fields the context gives of the row whose `id` it
   gives (blank text clears a field); `delete` removes the row whose `id` it gives; `navigate`
   opens a screen (`"screen"`). An insert, update or delete may say `"then"`, a screen to open
-  once it has run.
+  once it has run. An insert or an update may say `"writes"`, the fields it may change (each a
+  field of the collection, once, at least one, and never the `sent_at_field` of a `send_message`
+  effect, which only that send's completion writes, and which no integration handler's `set` may name either): its context may name no other field
+  (`app_action_field_outside_scope`), for every actor, and a public form's inputs must be among them.
+  An action without `"writes"` may change any field, as before. A definition promises that a send's
+  timestamp is written only by the send when each of its insert and update actions declares `"writes"`.
 - An insert or an update may have **effects**, at most 5 (see [Effects](#effects-of-actions)).
 - **summaries**, at most 20: `{"kind": "count"}` or `{"kind": "sum", "field": …}` of a
   number field, shown as text; `"where"`, a rule, narrows either to the rows it holds of, and

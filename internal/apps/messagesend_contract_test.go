@@ -10,7 +10,8 @@ import (
 func sendDefinition(t *testing.T) Definition {
 	t.Helper()
 	d := inboxDef(t)
-	d.Actions["reply"] = Action{Kind: ActionUpdate, Effects: []Effect{{Kind: EffectSendMessage, Integration: "inbox", ToField: "sender", ChannelField: "channel", TextField: "body", SentAtField: "sent"}}}
+	d.Collection.Fields = append(d.Collection.Fields, Field{Name: "replied", Type: TypeString, MaxLength: 40})
+	d.Actions["reply"] = Action{Kind: ActionUpdate, Effects: []Effect{{Kind: EffectSendMessage, Integration: "inbox", ToField: "sender", ChannelField: "channel", TextField: "body", SentAtField: "replied"}}}
 	return d
 }
 

@@ -23,6 +23,7 @@ type messagePin struct {
 	ContractHash  string       `json:"contract_hash"`
 	IntegrationID int64        `json:"integration_id"`
 	EffectHash    string       `json:"effect_hash"`
+	Text          *string      `json:"text,omitempty"`
 }
 
 func messageEffectHash(effect Effect) (string, error) {
@@ -165,6 +166,9 @@ func (s *Service) messageSnapshotOn(ctx context.Context, checker *access.Checker
 		to, okTo := data[spec.ToField].(string)
 		channel, okChannel := data[spec.ChannelField].(string)
 		text, okText := data[spec.TextField].(string)
+		if pin.Text != nil {
+			text, okText = *pin.Text, true
+		}
 		if !okTo || !okChannel || !okText || text == "" || utf8.RuneCountInString(text) > field.MaxLength {
 			return refuse(apierr.CodeIntegrationMessageRefused)
 		}

@@ -739,6 +739,10 @@
           "name": "Inspection",
           "description": "Walk a site, record pass or fail with the place and a signature, and have every failure become a card on a board you choose."
         },
+        "inbox": {
+          "name": "Inbox",
+          "description": "Every WhatsApp and Instagram message sent to your business as a record with its sender and status. Ask the agent to suggest replies, review one, and send it from here. Replies are sent on WhatsApp only. It needs an admin to connect a messaging account and approve the app."
+        },
         "invoicing": {
           "name": "Invoicing",
           "description": "Keep your invoices, send one with a payment link, and see it marked paid (or refunded) when the payment arrives. It needs an admin to connect a payments account and approve the app."
@@ -1583,6 +1587,8 @@
     "app_effect_gave_up": "It kept failing for a reason that may pass: retry it.",
     "app_agent_timed_out": "The agent turn timed out.",
     "app_agent_no_reply": "The agent turn ended without a reply.",
+    "app_action_needs_person": "This action sends a message to someone outside, so only a person can run it. Open the app and press the button yourself.",
+    "app_action_field_outside_scope": "This action can't change {field}.",
     "app_agent_no_consent": "Nothing was sent to a model: you haven’t allowed this app’s agent turns, or the model you chose isn’t available to you now. Allow them again, then retry.",
     "app_agent_daily_limit": "Agent turns are limited to {per_day} a day and {at_once} at a time. This one waits for its turn.",
     "app_agent_unavailable": "The agent isn’t available right now. This will run when it is back.",

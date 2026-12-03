@@ -208,6 +208,8 @@ func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID in
 			if p.Message.EffectHash != hash {
 				return 0, unapproved(e.Integration)
 			}
+			text, _ := ap.data[e.TextField].(string)
+			p.Message.Text = &text
 		}
 		if e.Kind == EffectCreatePaymentLink {
 			if err := tx.QueryRowContext(ctx, `SELECT space_id FROM apps WHERE id = ?`, appID).Scan(&p.SpaceID); err != nil {
@@ -261,7 +263,7 @@ type effectRow struct {
 }
 
 func (e effectRow) sendSettled() bool {
-	return e.kind == EffectSendMessage && (e.sendState == "failed" || e.sendState == "unknown")
+	return e.kind == EffectSendMessage && (e.sendState == "failed" || e.sendState == "unknown" || (e.agent && e.sendState != "sent"))
 }
 
 const effectFrom = `

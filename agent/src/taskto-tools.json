@@ -1444,6 +1444,12 @@
                     "type": "string",
                     "description": "insert, update or delete: the screen to open once it has run (not a record screen)"
                   },
+                  "writes": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "description": "insert or update only: the fields this action may change (names from the collection, each once). Its context may name no other field. Leave it out and the action may change any field. A field only a send_message effect's completion writes (sent_at_field) can't be listed"
+                  },
                   "effects": {
                     "type": "array",
                     "maxItems": 5,
@@ -2096,6 +2102,12 @@
                   "then": {
                     "type": "string",
                     "description": "insert, update or delete: the screen to open once it has run (not a record screen)"
+                  },
+                  "writes": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "description": "insert or update only: the fields this action may change (names from the collection, each once). Its context may name no other field. Leave it out and the action may change any field. A field only a send_message effect's completion writes (sent_at_field) can't be listed"
                   },
                   "effects": {
                     "type": "array",

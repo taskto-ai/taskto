@@ -85,7 +85,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 			t.Errorf("%s offers no Home widget", tpl.ID)
 		}
 	}
-	if strings.Join(ids, ",") != "daily-report,equipment-checkout,expense-tracker,inspection,invoicing,reminders,sales-pipeline,server-monitor,team-tasks,usage-dashboard" {
+	if strings.Join(ids, ",") != "daily-report,equipment-checkout,expense-tracker,inbox,inspection,invoicing,reminders,sales-pipeline,server-monitor,team-tasks,usage-dashboard" {
 		t.Fatalf("templates = %v", ids)
 	}
 	infos, _ := TemplateInfos()
@@ -155,7 +155,7 @@ func TestTemplatesAreListedToMembersOnly(t *testing.T) {
 	w := newWorld(t)
 	rec := w.alice.do(http.MethodGet, templatesPath(w.ws), nil)
 	expect(t, rec, http.StatusOK)
-	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 10 {
+	if got := decode[struct{ Templates []TemplateInfo }](t, rec).Templates; len(got) != 11 {
 		t.Fatalf("templates = %+v", got)
 	}
 	expect(t, w.stranger.do(http.MethodGet, templatesPath(w.ws), nil), http.StatusNotFound)
