@@ -204,7 +204,6 @@ func exactlyOne(result sql.Result, err error) error {
 	}
 	return err
 }
-
 func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
 	want := make(map[int64]bool, len(workspaces))
 	for _, ws := range workspaces {
