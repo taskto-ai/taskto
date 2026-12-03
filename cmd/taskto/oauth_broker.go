@@ -75,13 +75,13 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 		return errors.New("-capacity or -lifetime is out of range")
 	}
 	handler := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: settings.trusted})
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", settings.listen)
+	ln, err := listenBroker(ctx, settings.listen)
 	if err != nil {
 		return errors.New("can't listen on the -listen address")
 	}
 	var metricsLn net.Listener
 	if settings.metricsListen != "" {
-		if metricsLn, err = (&net.ListenConfig{}).Listen(ctx, "tcp", settings.metricsListen); err != nil {
+		if metricsLn, err = listenBroker(ctx, settings.metricsListen); err != nil {
 			_ = ln.Close()
 			return errors.New("can't listen on the -metrics-listen address")
 		}
@@ -199,6 +199,10 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 	return s, nil
 }
 
+var listenBroker = func(ctx context.Context, address string) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+}
+
 func brokerEgress() egress.Policy { return egress.MustParse("public") }
 
 func readBrokerSecretFile(path, what string) (string, error) {
@@ -258,13 +262,14 @@ func brokerMetricsMux(metrics http.Handler) http.Handler {
 
 func serveBrokerMetrics(ln net.Listener, metrics http.Handler, logger *slog.Logger) (stop func()) {
 	srv := &http.Server{
-		Handler:           brokerMetricsMux(metrics),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       30 * time.Second,
-		MaxHeaderBytes:    4 << 10,
-		ErrorLog:          log.New(fixedErrorLog{logger}, "", 0),
+		Handler:                      brokerMetricsMux(metrics),
+		DisableGeneralOptionsHandler: true,
+		ReadHeaderTimeout:            5 * time.Second,
+		ReadTimeout:                  10 * time.Second,
+		WriteTimeout:                 10 * time.Second,
+		IdleTimeout:                  30 * time.Second,
+		MaxHeaderBytes:               4 << 10,
+		ErrorLog:                     log.New(fixedErrorLog{logger}, "", 0),
 	}
 	done := make(chan struct{})
 	go func() {

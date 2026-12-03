@@ -277,8 +277,29 @@ func TestMetricsListEveryClosedSeriesAndNothingFromARequest(t *testing.T) {
 		}
 		samples = append(samples, line)
 	}
-	if len(samples) != len(refusalSeries) {
-		t.Fatalf("%d samples, want %d", len(samples), len(refusalSeries))
+	wantSeries := []string{
+		`route="start",reason="limited_address",status="429"`,
+		`route="start",reason="limited_total",status="429"`,
+		`route="start",reason="store_full",status="503"`,
+		`route="start",reason="unavailable",status="503"`,
+		`route="callback",reason="limited_address",status="429"`,
+		`route="callback",reason="limited_total",status="429"`,
+		`route="callback",reason="upstream_busy",status="503"`,
+		`route="callback",reason="unavailable",status="503"`,
+		`route="result",reason="limited_address",status="429"`,
+		`route="result",reason="limited_total",status="429"`,
+		`route="refresh",reason="limited_address",status="429"`,
+		`route="refresh",reason="limited_total",status="429"`,
+		`route="refresh",reason="upstream_busy",status="503"`,
+		`route="refresh",reason="provider_unreachable",status="502"`,
+	}
+	if len(samples) != len(wantSeries) {
+		t.Fatalf("%d samples, want %d:\n%s", len(samples), len(wantSeries), text)
+	}
+	for i, labels := range wantSeries {
+		if !strings.HasPrefix(samples[i], "taskto_oauth_broker_refusals_total{"+labels+"} ") {
+			t.Errorf("sample %d is %q, want the labels %s", i, samples[i], labels)
+		}
 	}
 	for _, want := range []string{
 		`taskto_oauth_broker_refusals_total{route="start",reason="limited_address",status="429"} 1`,

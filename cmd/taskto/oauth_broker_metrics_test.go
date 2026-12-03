@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"net"
@@ -107,9 +108,63 @@ func TestBrokerServesItsCountersOnTheirOwnListenerAndNotOnThePublicOne(t *testin
 			t.Fatalf("GET %s on the metrics listener: %d", path, code)
 		}
 	}
+	if status := rawStatusLine(t, metrics, "OPTIONS * HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"); !strings.HasPrefix(status, "HTTP/1.1 404 ") {
+		t.Fatalf("OPTIONS * on the metrics listener: %q", status)
+	}
 	b.stop(t)
 	if _, err := net.DialTimeout("tcp", metrics, time.Second); err == nil {
 		t.Fatal("the metrics listener still answers after stop")
+	}
+}
+
+func rawStatusLine(t *testing.T, address, request string) string {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return line
+}
+
+type recordingListen struct {
+	addresses []string
+}
+
+func (r *recordingListen) install(t *testing.T) {
+	t.Helper()
+	previous := listenBroker
+	listenBroker = func(ctx context.Context, address string) (net.Listener, error) {
+		r.addresses = append(r.addresses, address)
+		return previous(ctx, address)
+	}
+	t.Cleanup(func() { listenBroker = previous })
+}
+
+func TestBrokerOpensNoSecondListenerUnlessAskedTo(t *testing.T) {
+	var without recordingListen
+	without.install(t)
+	b := startBroker(t)
+	b.stop(t)
+	if len(without.addresses) != 1 {
+		t.Fatalf("listened on %d addresses without -metrics-listen: %v", len(without.addresses), without.addresses)
+	}
+
+	var with recordingListen
+	with.install(t)
+	metrics := freeBrokerAddress(t)
+	b = startBroker(t, "-metrics-listen", metrics)
+	b.stop(t)
+	if len(with.addresses) != 2 || with.addresses[1] != metrics {
+		t.Fatalf("listened on %v with -metrics-listen %s", with.addresses, metrics)
 	}
 }
 

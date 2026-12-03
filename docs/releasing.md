@@ -44,7 +44,7 @@ atomic: two Images runs for one tag that overlap could both push, so don't start
 hand for a tag whose run is still going. A mistake is fixed with the next version, never by
 moving a tag.
 
-The first time, set each of the three packages to public in its settings
+The first time, set each of the four packages (`taskto`, `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker`) to public in its settings
 ([install.md](install.md#prebuilt-images)): a server pulls them without a login.
 
 ## Edit the notes
