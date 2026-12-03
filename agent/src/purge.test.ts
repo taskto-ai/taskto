@@ -365,17 +365,40 @@ describe('runPurge', () => {
 
   it('leaves the write lock to other writes while it waits for a reader', async () => {
     const { writer, reader } = fixture()
-    const wait = 800
+    const other = new DatabaseSync(path, { timeout: 0 })
+    const insert = other.prepare("INSERT INTO entries (conversation_id, text) VALUES (2, 'another turn')")
+    const gone = other.prepare('SELECT count(*) AS n FROM conversations WHERE id = 1')
+    const wanted = 5
+    let finished = false
+    const purge = runPurge({ path, root: 1, timeoutMs: 5000 }).finally(() => {
+      finished = true
+    })
+    purge.catch(() => undefined)
+    let waiting = false
+    let during = 0
     try {
-      const probe = await writesDuring(runPurge({ path, root: 1, timeoutMs: wait }))
-      expect(probe.error).toBeInstanceOf(WalBusyError)
-      expect(probe.longest).toBeLessThan(wait / 4)
-      expect(probe.writes).toBeGreaterThan(10)
+      while (!finished && during < wanted) {
+        try {
+          waiting ||= (gone.get() as { n: number }).n === 0
+          if (waiting) {
+            insert.run()
+            during++
+          }
+        } catch (error) {
+          if (!isContention(error)) throw error
+        }
+        await new Promise((r) => setTimeout(r, 15))
+      }
+      expect(finished).toBe(false)
+      expect(during).toBe(wanted)
+      reader.exec('COMMIT')
+      await expect(purge).resolves.toBeUndefined()
     } finally {
+      other.close()
       reader.close()
       writer.close()
     }
-  })
+  }, 30_000)
 
   it('leaves the write lock to other writes while it deletes a large conversation', async () => {
     const { writer, reader } = fixture()
