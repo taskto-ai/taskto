@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,7 +58,9 @@ type nodeHost struct {
 	kernel         func() error
 	lock           func() (func(), error)
 	supervisorRuns func() bool
-	groupExists    func(name string) bool
+	groupGID       func(name string) (uint32, bool)
+	readMark       func() (uint32, bool)
+	writeMark      func(gid uint32) error
 }
 
 type nodeStep struct {
@@ -128,6 +129,25 @@ func (h nodeHost) ensureGateAccount() error {
 	return h.tool("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/bin/false", installerGateAccount)
 }
 
+func (h nodeHost) recordGateGroup() error {
+	accounts, err := h.accounts()
+	if err != nil {
+		return err
+	}
+	gate, ok := accounts[installerGateAccount]
+	if gid, present := h.groupGID(installerGateAccount); ok && present && gid == gate.gid {
+		return h.writeMark(gid)
+	}
+	return nil
+}
+
+func (h nodeHost) stopService() error {
+	if !h.unitPresent() {
+		return nil
+	}
+	return h.tool("systemctl", "disable", "--now", nodeUnitName)
+}
+
 func (h nodeHost) startService() error {
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", nodeUnitName}, {"restart", nodeUnitName}} {
 		if err := h.tool("systemctl", args...); err != nil {
@@ -136,13 +156,6 @@ func (h nodeHost) startService() error {
 		}
 	}
 	return nil
-}
-
-func (h nodeHost) stopForUpdate() error {
-	if !h.unitPresent() {
-		return nil
-	}
-	return h.tool("systemctl", "disable", "--now", nodeUnitName)
 }
 
 func installOn(h nodeHost, login string) error {
@@ -168,9 +181,10 @@ func installOn(h nodeHost, login string) error {
 	}
 	defer unlock()
 	return runNodeSteps([]nodeStep{
-		{"stop the running service", h.stopForUpdate},
+		{"stop the running service", h.stopService},
 		{"make sure no supervisor runs", h.requireNoSupervisor},
 		{"create the gate account", h.ensureGateAccount},
+		{"record the gate's group", h.recordGateGroup},
 		{"record the accounts and prepare the gate's state", func() error { return h.setup(login) }},
 		{"copy the program", h.copySelf},
 		{"write the service", h.writeUnit},
@@ -212,13 +226,6 @@ func uninstallOn(h nodeHost) error {
 	})
 }
 
-func (h nodeHost) stopService() error {
-	if !h.unitPresent() {
-		return nil
-	}
-	return h.tool("systemctl", "disable", "--now", nodeUnitName)
-}
-
 func (h nodeHost) removeGateAccount() error {
 	accounts, err := h.accounts()
 	if err != nil {
@@ -232,10 +239,14 @@ func (h nodeHost) removeGateAccount() error {
 			return err
 		}
 	}
-	if h.groupExists(installerGateAccount) {
-		return h.tool("groupdel", installerGateAccount)
+	if marked, ok := h.readMark(); ok {
+		if gid, present := h.groupGID(installerGateAccount); present && gid == marked {
+			if err := h.tool("groupdel", installerGateAccount); err != nil {
+				return err
+			}
+		}
 	}
-	return nil
+	return h.remove("group marker")
 }
 
 func Install(login string) error { return installOn(productionNodeHost(), login) }
@@ -263,7 +274,9 @@ func productionNodeHost() nodeHost {
 		kernel:         kernelAtLeast5_11,
 		lock:           lockInstall,
 		supervisorRuns: supervisorAnswers,
-		groupExists:    groupExists,
+		groupGID:       groupGID,
+		readMark:       func() (uint32, bool) { return readGroupMarker(gateGroupMarker) },
+		writeMark:      func(gid uint32) error { return writeGroupMarker(gateGroupMarker, gid) },
 	}
 }
 
@@ -322,6 +335,9 @@ func removeInstalled(what string) error {
 		return nil
 	case "control":
 		return removeTree(pairControlDir)
+	case "group marker":
+		_, err := removeRootFile(filepath.Dir(gateGroupMarker), filepath.Base(gateGroupMarker))
+		return err
 	}
 	return errors.New("unknown removal")
 }
@@ -346,11 +362,7 @@ func runSystemTool(name string, args ...string) error {
 	if err == nil {
 		return nil
 	}
-	text := strings.TrimSpace(string(out))
-	if len(text) > 200 {
-		text = text[:200]
-	}
-	return fmt.Errorf("%s failed: %w: %s", name, err, text)
+	return fmt.Errorf("%s failed: %w: %.200s", name, err, strings.TrimSpace(string(out)))
 }
 
 func exists(path string) bool {
@@ -385,11 +397,6 @@ func lockInstall() (func(), error) {
 		return nil, errors.New("another install or uninstall is running")
 	}
 	return func() { _ = unix.Close(fd) }, nil
-}
-
-func groupExists(name string) bool {
-	_, err := user.LookupGroup(name)
-	return err == nil
 }
 
 func supervisorAnswers() bool {

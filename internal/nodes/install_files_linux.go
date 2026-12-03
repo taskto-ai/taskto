@@ -125,17 +125,18 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 			_ = unix.Unlinkat(dirFD, temp, 0)
 		}
 	}()
+	file := os.NewFile(uintptr(fd), temp)
 	err = unix.Fchown(fd, 0, 0)
 	if err == nil {
 		err = unix.Fchmod(fd, mode)
 	}
 	if err == nil {
-		err = copyToDescriptor(fd, src)
+		_, err = io.Copy(file, src)
 	}
 	if err == nil {
 		err = fsyncFile(fd)
 	}
-	if closeErr := unix.Close(fd); err == nil {
+	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
@@ -146,26 +147,6 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 	}
 	kept = true
 	return fsyncFile(dirFD)
-}
-
-func copyToDescriptor(fd int, src io.Reader) error {
-	buf := make([]byte, 1<<16)
-	for {
-		n, err := src.Read(buf)
-		for written := 0; written < n; {
-			w, werr := unix.Write(fd, buf[written:n])
-			if werr != nil {
-				return werr
-			}
-			written += w
-		}
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
 }
 
 func removeRootFile(dir, name string) (bool, error) {

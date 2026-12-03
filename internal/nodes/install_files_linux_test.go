@@ -466,3 +466,52 @@ func TestTheCopyIsOfTheRunningProgramEvenWhenItsFileWasReplacedMeanwhile(t *test
 		t.Fatalf("the copy was not of the running program: %q", out.String())
 	}
 }
+
+func TestAGroupMarkerIsWrittenByRootAndReadBackAndNothingElseIsTrusted(t *testing.T) {
+	dir := rootFixture(t)
+	path := filepath.Join(dir, "sub", "marker")
+	if _, ok := readGroupMarker(path); ok {
+		t.Fatal("a marker that was never written was read")
+	}
+	if err := writeGroupMarker(path, 912); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if gid, ok := readGroupMarker(path); !ok || gid != 912 || unix.Stat(path, &st) != nil || st.Uid != 0 || st.Mode&07777 != 0644 {
+		t.Fatalf("marker %d %v %o %d", gid, ok, st.Mode, st.Uid)
+	}
+	untrusted := map[string]func() error{
+		"owned by another account":  func() error { return os.Chown(path, 1000, 0) },
+		"writable by its group":     func() error { return os.Chmod(path, 0664) },
+		"writable by others":        func() error { return os.Chmod(path, 0646) },
+		"text that is not a number": func() error { return os.WriteFile(path, []byte("taskto\n"), 0644) },
+		"the number 0":              func() error { return os.WriteFile(path, []byte("0\n"), 0644) },
+		"a number too large":        func() error { return os.WriteFile(path, []byte("99999999999\n"), 0644) },
+		"empty":                     func() error { return os.WriteFile(path, nil, 0644) },
+		"a link": func() error {
+			return errors.Join(os.Remove(path), os.WriteFile(path+".real", []byte("912\n"), 0644), os.Symlink(path+".real", path))
+		},
+		"a directory": func() error { return errors.Join(os.Remove(path), os.Mkdir(path, 0755)) },
+	}
+	for name, change := range untrusted {
+		if err := writeGroupMarker(path, 912); err != nil && !strings.Contains(name, "directory") {
+			t.Fatal(err)
+		}
+		if err := change(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if gid, ok := readGroupMarker(path); ok {
+			t.Errorf("%s: read %d", name, gid)
+		}
+		_ = os.RemoveAll(path)
+	}
+	if err := os.Symlink(filepath.Join(dir, "sub"), filepath.Join(dir, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeGroupMarker(path, 912); err != nil {
+		t.Fatal(err)
+	}
+	if gid, ok := readGroupMarker(filepath.Join(dir, "linked", "marker")); ok {
+		t.Errorf("a marker reached through a link in its directory was read: %d", gid)
+	}
+}

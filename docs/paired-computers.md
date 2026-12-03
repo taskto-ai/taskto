@@ -1165,6 +1165,9 @@ order, each safe to repeat:
    that name that is root, has a home other than `/nonexistent` or has a shell that is not a
    closed list of no-login shells is refused, and so is a new account while gate state from an
    earlier installation is still on the computer;
+   then the group's number is written to a root-owned file (`/var/lib/taskto/node-gate-group`,
+   a file of root's that nobody else may write, in a directory that is root's), before the gate's
+   state is made, so that uninstall removes only a group the installer made;
 3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
    keeps a credential that is already there, so an upgrade does not unpair the computer);
 4. the root-owned copy of the running program (the executable file the install itself runs, not
@@ -1192,9 +1195,12 @@ the directory it changed, also when the entry was already gone, so a retry after
 syncs again before the account goes. It follows no link, not even in a directory above the
 one it removes, tolerates what is already gone (also a state directory whose parent was never
 made), and can be run again after a failure. After `userdel` it removes the group named
-`taskto-node` (the name is the installer's), which a computer that does not create a group per
-user leaves behind; the group step also runs when the account is already gone, so a re-run
-after a failed `groupdel` finishes it. A state directory that is still there after its
+`taskto-node` only when the file the install wrote names that group's number, which a computer
+that does not create a group per user leaves behind. A group of that name that the installer
+did not make (no file, an unreadable file, or another number) is kept with its members, also on
+a computer where Taskto was never installed. The group step also runs when the account is
+already gone, so a re-run after a failed `groupdel` finishes it, and the file goes last of all,
+only after the group step succeeded or had nothing to do. A state directory that is still there after its
 removal is an error, never a success. It does not remove the computer from the server: do that in
 Settings.
 
@@ -1206,8 +1212,11 @@ match the records (a person replaced at the old numbers, the gate account replac
 name); a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before
 readiness while another process of its user tries to attach); one image for a whole lifecycle,
-so an upgrade is made while the service is stopped; and the credential's removal after a
-failed directory sync followed by a crash before the removal reached the disk. In that case the
+so an upgrade is made while the service is stopped.
+
+**Accepted limit (the owner's decision):** the credential's removal after a failed directory
+sync, followed by a crash before the removal reached the disk. Two faults have to meet: the
+directory sync fails, and the computer stops before the removal is written. In that case the
 credential can come back, the gate then answers "already paired" and `uninstall` clears it, and
 if it does not come back a second pairing asks the server for a second pending computer that
 expires in ten minutes.
