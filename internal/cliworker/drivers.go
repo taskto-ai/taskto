@@ -173,7 +173,7 @@ func proxyCodexConfig(p *Proxy) string {
 }
 
 func mergeEnv(base, extra []string) []string {
-	out := make([]string, 0, len(base)+len(extra))
+	var out []string
 	replaced := map[string]bool{}
 	for _, kv := range extra {
 		name, _, _ := strings.Cut(kv, "=")
