@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -27,9 +28,8 @@ var mutatingKinds = []string{"execute", "edit", "delete", "move", "fetch"}
 const (
 	maxToolIDs   = 4096
 	maxToolIDLen = 256
+	maxKindLen   = 32
 	maxQueued    = 16 << 20
-
-	maxEarlyUpdates = 4 * maxToolIDs
 )
 
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -106,18 +106,39 @@ type incoming struct {
 
 const queueEntryCost = 64
 
+type budget struct {
+	mu   sync.Mutex
+	used int
+}
+
+func (b *budget) take(n int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used+n > maxQueued {
+		return false
+	}
+	b.used += n
+	return true
+}
+
+func (b *budget) give(n int) {
+	b.mu.Lock()
+	b.used -= n
+	b.mu.Unlock()
+}
+
 type feed struct {
 	mu      sync.Mutex
 	ready   *sync.Cond
 	items   []incoming
-	queued  int
+	budget  *budget
 	tripped error
 	watch   *watch
 	onTrip  func(error)
 }
 
 func newFeed(stdout io.Reader, w *watch, onTrip func(error)) *feed {
-	f := &feed{watch: w, onTrip: onTrip}
+	f := &feed{watch: w, budget: w.budget, onTrip: onTrip}
 	f.ready = sync.NewCond(&f.mu)
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 16<<10), maxMessage)
@@ -161,18 +182,14 @@ func (f *feed) failure() error {
 }
 
 func (f *feed) push(in incoming) bool {
-	f.mu.Lock()
-	f.queued += len(in.line) + queueEntryCost
-	over := f.queued > maxQueued
-	if !over {
-		f.items = append(f.items, in)
-		f.ready.Broadcast()
-	}
-	f.mu.Unlock()
-	if over {
+	if !f.budget.take(len(in.line) + queueEntryCost) {
 		f.trip(errTooManyUpdates)
 		return false
 	}
+	f.mu.Lock()
+	f.items = append(f.items, in)
+	f.ready.Broadcast()
+	f.mu.Unlock()
 	return true
 }
 
@@ -187,7 +204,7 @@ func (f *feed) pop() incoming {
 	}
 	in := f.items[0]
 	f.items = f.items[1:]
-	f.queued -= len(in.line) + queueEntryCost
+	f.budget.give(len(in.line) + queueEntryCost)
 	return in
 }
 
@@ -196,117 +213,202 @@ type decision struct {
 	kind    string
 }
 
+type held struct {
+	request bool
+	session string
+	id      string
+	kind    string
+	status  string
+}
+
+func (h held) cost() int {
+	return len(h.session) + len(h.id) + len(h.kind) + len(h.status) + queueEntryCost
+}
+
 type watch struct {
 	mu        sync.Mutex
 	enforce   bool
 	session   string
 	kinds     map[string]string
 	decisions map[string]decision
-	early     [][]byte
+	open      map[string]int
+	held      []held
+	heldCost  int
+	budget    *budget
+}
+
+func newWatch(enforce bool) *watch {
+	return &watch{enforce: enforce, kinds: map[string]string{}, decisions: map[string]decision{}, open: map[string]int{}, budget: &budget{}}
+}
+
+func shortKind(kind string) string {
+	if len(kind) > maxKindLen {
+		return strings.Clone(kind[:maxKindLen])
+	}
+	return kind
 }
 
 func (w *watch) bind(session string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.session = session
-	early := w.early
-	w.early = nil
-	for _, line := range early {
-		if err := w.observeLocked(line); err != nil {
+	pending := w.held
+	w.held = nil
+	w.budget.give(w.heldCost)
+	w.heldCost = 0
+	for _, h := range pending {
+		if err := w.process(h); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (w *watch) known(id, kind string) error {
+func (w *watch) learn(id, kind string, fromRequest bool) error {
 	if len(id) > maxToolIDLen {
 		return errTooManyTools
 	}
-	if _, known := w.kinds[id]; !known && len(w.kinds) >= maxToolIDs {
+	current, known := w.kinds[id]
+	if !known && len(w.kinds) >= maxToolIDs {
 		return errTooManyTools
 	}
-	if kind != "" {
+	if !known || (kind != "" && (!fromRequest || current == "")) {
 		w.kinds[id] = kind
-	} else if _, known := w.kinds[id]; !known {
-		w.kinds[id] = ""
 	}
 	return nil
 }
 
 func (w *watch) observe(line []byte) error {
+	if !w.enforce {
+		return nil
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.observeLocked(line)
 }
 
-func decodeUpdate(line []byte) (session string, call ToolCall, ok bool) {
+func parseMessage(line []byte) (message, bool) {
 	var msg message
-	if err := json.Unmarshal(line, &msg); err != nil || msg.Method != "session/update" || len(msg.ID) != 0 {
+	if json.Unmarshal(line, &msg) != nil {
+		return message{}, false
+	}
+	return msg, true
+}
+
+func decodeUpdate(msg message) (session string, call ToolCall, ok bool) {
+	if msg.Method != "session/update" || len(msg.ID) != 0 {
 		return "", ToolCall{}, false
 	}
 	var params struct {
 		Session string `json:"sessionId"`
 		Update  Update `json:"update"`
 	}
-	if err := json.Unmarshal(msg.Params, &params); err != nil {
+	if json.Unmarshal(msg.Params, &params) != nil {
 		return "", ToolCall{}, false
 	}
 	return params.Session, params.Update.ToolCall, true
 }
 
-func (w *watch) observeLocked(line []byte) error {
-	if !w.enforce {
-		return nil
+type permissionRequest struct {
+	Session string   `json:"sessionId"`
+	Tool    ToolCall `json:"toolCall"`
+	Options []struct {
+		ID   string `json:"optionId"`
+		Kind string `json:"kind"`
+	} `json:"options"`
+}
+
+func decodeRequest(raw json.RawMessage) (permissionRequest, bool) {
+	var request permissionRequest
+	if json.Unmarshal(raw, &request) != nil || request.Session == "" || request.Tool.ID == "" {
+		return permissionRequest{}, false
 	}
-	session, call, ok := decodeUpdate(line)
+	return request, true
+}
+
+func (w *watch) observeLocked(line []byte) error {
+	msg, ok := parseMessage(line)
 	if !ok {
 		return nil
 	}
-	if w.session == "" {
-		if len(w.early) >= maxEarlyUpdates {
-			return errTooManyTools
+	var h held
+	if session, call, isUpdate := decodeUpdate(msg); isUpdate {
+		h = held{session: session, id: call.ID, kind: shortKind(call.Kind)}
+		if call.Status == "completed" || call.Status == "failed" {
+			h.status = call.Status
 		}
-		w.early = append(w.early, line)
+	} else if msg.Method == "session/request_permission" && len(msg.ID) != 0 {
+		request, valid := decodeRequest(msg.Params)
+		if !valid {
+			return nil
+		}
+		h = held{request: true, session: request.Session, id: request.Tool.ID, kind: shortKind(request.Tool.Kind)}
+	} else {
 		return nil
 	}
-	if session != w.session || call.ID == "" {
+	if h.id == "" {
 		return nil
 	}
-	if err := w.known(call.ID, call.Kind); err != nil {
+	if w.session != "" {
+		return w.process(h)
+	}
+	if !sessionID.MatchString(h.session) {
+		return nil
+	}
+	if len(h.id) > maxToolIDLen {
+		return errTooManyTools
+	}
+	if !w.budget.take(h.cost()) {
+		return errTooManyUpdates
+	}
+	w.held = append(w.held, h)
+	w.heldCost += h.cost()
+	return nil
+}
+
+func (w *watch) process(h held) error {
+	if h.session != w.session {
+		return nil
+	}
+	if err := w.learn(h.id, h.kind, h.request); err != nil {
 		return err
 	}
-	if call.Status != "completed" && call.Status != "failed" {
+	if h.request {
+		w.open[h.id]++
 		return nil
 	}
-	kind := w.kinds[call.ID]
-	d := w.decisions[call.ID]
-	delete(w.decisions, call.ID)
-	if call.Status == "failed" || !slices.Contains(mutatingKinds, kind) {
+	if h.status != "completed" && h.status != "failed" {
 		return nil
 	}
-	if !d.allowed || d.kind != kind {
+	kind := w.kinds[h.id]
+	d := w.decisions[h.id]
+	delete(w.decisions, h.id)
+	if h.status == "failed" || !slices.Contains(mutatingKinds, kind) {
+		return nil
+	}
+	if w.open[h.id] > 0 || !d.allowed || d.kind != kind {
 		return ErrApprovalBypass
 	}
 	return nil
 }
 
-func (w *watch) answered(call ToolCall, granted bool) error {
+func (w *watch) answered(call ToolCall, granted bool) {
 	if !w.enforce || call.ID == "" {
-		return nil
+		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err := w.known(call.ID, ""); err != nil {
-		return err
+	if w.open[call.ID] > 1 {
+		w.open[call.ID]--
+	} else {
+		delete(w.open, call.ID)
 	}
-	kind := call.Kind
+	kind := shortKind(call.Kind)
 	if kind == "" {
 		kind = w.kinds[call.ID]
 	}
 	d, seen := w.decisions[call.ID]
 	w.decisions[call.ID] = decision{allowed: granted && (!seen || d.allowed), kind: kind}
-	return nil
 }
 
 type exchange struct {
@@ -319,7 +421,7 @@ type exchange struct {
 }
 
 func Run(stdout io.Reader, stdin io.Writer, turn Turn, handler Handler) (Result, error) {
-	w := &watch{enforce: turn.Enforce, kinds: map[string]string{}, decisions: map[string]decision{}}
+	w := newWatch(turn.Enforce)
 	x := exchange{in: newFeed(stdout, w, handler.Tripped), out: json.NewEncoder(stdin), handler: handler, watch: w}
 	var init struct {
 		Version int `json:"protocolVersion"`
@@ -464,13 +566,14 @@ func (x *exchange) handle(msg message, prompting bool) error {
 		return nil
 	}
 	reply := map[string]any{"jsonrpc": "2.0", "id": msg.ID}
-	if msg.Method == "session/request_permission" {
-		outcome, tool, granted := x.permission(msg.Params, prompting)
+	var tool ToolCall
+	var granted bool
+	asked := msg.Method == "session/request_permission"
+	if asked {
+		var outcome map[string]string
+		outcome, tool, granted = x.permission(msg.Params, prompting)
 		if failure := x.in.failure(); failure != nil {
 			return failure
-		}
-		if err := x.watch.answered(tool, granted); err != nil {
-			return err
 		}
 		reply["result"] = map[string]any{"outcome": outcome}
 	} else {
@@ -479,23 +582,22 @@ func (x *exchange) handle(msg message, prompting bool) error {
 	if err := x.out.Encode(reply); err != nil {
 		return x.failed(fmt.Errorf("write OpenCode ACP reply: %w", err))
 	}
+	if asked {
+		x.watch.answered(tool, granted)
+	}
 	return nil
 }
 
 func (x *exchange) permission(raw json.RawMessage, prompting bool) (outcome map[string]string, tool ToolCall, granted bool) {
 	outcome = map[string]string{"outcome": "cancelled"}
-	var request struct {
-		Session string   `json:"sessionId"`
-		Tool    ToolCall `json:"toolCall"`
-		Options []struct {
-			ID   string `json:"optionId"`
-			Kind string `json:"kind"`
-		} `json:"options"`
-	}
-	if !prompting || json.Unmarshal(raw, &request) != nil || request.Session != x.session || request.Tool.ID == "" {
+	request, ok := decodeRequest(raw)
+	if !ok || request.Session != x.session {
 		return outcome, ToolCall{}, false
 	}
 	tool = request.Tool
+	if !prompting {
+		return outcome, tool, false
+	}
 	allow, reject := "", ""
 	seen := make(map[string]bool, len(request.Options))
 	for _, option := range request.Options {

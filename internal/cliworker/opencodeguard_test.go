@@ -641,3 +641,80 @@ func TestResetOpenCodeConfigRefusesALinkedAncestor(t *testing.T) {
 		})
 	}
 }
+
+func TestResetOpenCodeConfigFailsWhenADirectoryIsReplacedAfterTheCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		replace func(dirs Dirs) (path, marker string)
+	}{
+		{"slot", func(dirs Dirs) (string, string) {
+			path := dirs.ConfigOf(openCode, "2")
+			return path, filepath.Join(path, "config", "opencode.json")
+		}},
+		{"home", func(dirs Dirs) (string, string) {
+			return dirs.Home, filepath.Join(dirs.Home, ".opencode", "agents", "build.md")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			layout := Layout{Root: t.TempDir()}
+			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			path, marker := tc.replace(dirs)
+			replaced := func() {
+				if err := os.Rename(path, path+".moved"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Dir(marker), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = resetOpenCodeConfigWith(layout.Root, dirs.ConfigOf(openCode, "2"), dirs.Home, resetPauses{afterOpen: replaced})
+			if err == nil {
+				t.Fatal("the cleanup reported success while the named directory held something it had not cleared")
+			}
+		})
+	}
+}
+
+func TestTwoResetsOfOneSlotBothSucceed(t *testing.T) {
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := dirs.ConfigOf(openCode, "2")
+	var inner error
+	other := func() { inner = resetOpenCodeConfig(layout.Root, slot, dirs.Home) }
+	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{afterClear: other}); err != nil {
+		t.Fatalf("the second of two turns: %v", err)
+	}
+	if inner != nil {
+		t.Fatalf("the first of two turns: %v", inner)
+	}
+	if info, err := os.Stat(filepath.Join(slot, "config")); err != nil || !info.IsDir() {
+		t.Fatalf("the config directory: %v", err)
+	}
+}
+
+func TestResetOpenCodeConfigRefusesAConfigLinkPlantedWhileItRuns(t *testing.T) {
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := dirs.ConfigOf(openCode, "2")
+	elsewhere := t.TempDir()
+	plant := func() {
+		if err := os.Symlink(elsewhere, filepath.Join(slot, "config")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{afterClear: plant}); err == nil {
+		t.Fatal("a link named config was accepted")
+	}
+}

@@ -90,6 +90,8 @@ func TestRunStopsAMutatingToolThatRanWithoutTheOwnersApproval(t *testing.T) {
 		{"approval of a kind the earlier update did not name", true, true, []string{toolUpdate("ses_test", "tool-1", "fetch", "pending"), askKind("tool-1", "execute"), toolUpdate("ses_test", "tool-1", "", "completed")}, true},
 		{"approval that names no kind and none is known", true, true, []string{permission, toolUpdate("ses_test", "tool-1", "execute", "completed")}, true},
 		{"approval of the kind the call completes as", true, true, []string{askKind("tool-1", "execute"), toolUpdate("ses_test", "tool-1", "execute", "completed")}, false},
+		{"denied request names the kind, the completion names none", true, false, []string{askKind("tool-1", "execute"), toolUpdate("ses_test", "tool-1", "", "completed")}, true},
+		{"approved request names the kind, the completion names none", true, true, []string{askKind("tool-1", "execute"), toolUpdate("ses_test", "tool-1", "", "completed")}, false},
 		{"operation changed after approval", true, true, []string{toolUpdate("ses_test", "tool-1", "read", "pending"), permission, toolUpdate("ses_test", "tool-1", "execute", "completed")}, true},
 		{"another session is ignored", true, true, []string{toolUpdate("ses_other", "tool-1", "execute", "completed")}, false},
 		{"not enforced", false, true, []string{toolUpdate("ses_test", "tool-1", "execute", "completed")}, false},
@@ -254,4 +256,166 @@ func TestRunDoesNotLetAnEarlierAllowCoverALaterDeniedCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunStopsAtOnceWhenAnEarlierApprovalMeetsASecondQuestionStillWaiting(t *testing.T) {
+	read, write := io.Pipe()
+	defer read.Close()
+	first := make(chan struct{})
+	secondAsked := make(chan struct{})
+	release := make(chan struct{})
+	tripped := make(chan error, 1)
+	second := strings.Replace(askKind("tool-1", "execute"), `"id":"approval"`, `"id":"second"`, 1)
+	go func() {
+		defer write.Close()
+		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
+		}
+		<-first
+		if _, err := io.WriteString(write, second+"\n"); err != nil {
+			return
+		}
+		<-secondAsked
+		if _, err := io.WriteString(write, toolUpdate("ses_test", "tool-1", "execute", "completed")+"\n"); err != nil {
+			return
+		}
+		<-release
+	}()
+	var out bytes.Buffer
+	var mu sync.Mutex
+	var whileWaiting error
+	calls := 0
+	_, err := Run(read, &safeWriter{mu: &mu, w: &out}, Turn{Enforce: true}, Handler{
+		Allow: func(ToolCall) bool {
+			calls++
+			if calls == 1 {
+				close(first)
+				return true
+			}
+			close(secondAsked)
+			select {
+			case failure := <-tripped:
+				whileWaiting = failure
+			case <-time.After(5 * time.Second):
+				whileWaiting = errors.New("the second question was still waiting and nothing had stopped the turn")
+			}
+			close(release)
+			return true
+		},
+		Tripped: func(err error) { tripped <- err },
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if !errors.Is(whileWaiting, ErrApprovalBypass) || !errors.Is(err, ErrApprovalBypass) {
+		t.Fatalf("while the second question waited: %v, run: %v", whileWaiting, err)
+	}
+	if got := strings.Count(out.String(), `"selected"`); got != 1 {
+		t.Fatalf("%d approvals were sent: %s", got, out.String())
+	}
+}
+
+type heldReply struct {
+	mu       sync.Mutex
+	buf      bytes.Buffer
+	replying chan struct{}
+	release  chan struct{}
+	once     sync.Once
+}
+
+func (h *heldReply) Write(b []byte) (int, error) {
+	if bytes.Contains(b, []byte(`"outcome":`)) {
+		h.once.Do(func() { close(h.replying) })
+		<-h.release
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.buf.Write(b)
+}
+
+func TestRunDoesNotCountAnAnswerAsGivenBeforeItsReplyHasBeenWritten(t *testing.T) {
+	read, write := io.Pipe()
+	defer read.Close()
+	out := &heldReply{replying: make(chan struct{}), release: make(chan struct{})}
+	tripped := make(chan error, 1)
+	observed := make(chan error, 1)
+	go func() {
+		defer write.Close()
+		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
+		}
+		<-out.replying
+		if _, err := io.WriteString(write, toolUpdate("ses_test", "tool-1", "execute", "completed")+"\n"); err != nil {
+			return
+		}
+		select {
+		case failure := <-tripped:
+			observed <- failure
+		case <-time.After(5 * time.Second):
+			observed <- errors.New("the reply was still being written and nothing had stopped the turn")
+		}
+		close(out.release)
+	}()
+	_, err := Run(read, out, Turn{Enforce: true}, Handler{
+		Allow:   func(ToolCall) bool { return true },
+		Tripped: func(err error) { tripped <- err },
+	})
+	if failure := <-observed; !errors.Is(failure, ErrApprovalBypass) {
+		t.Fatalf("while the reply was held: %v", failure)
+	}
+	if !errors.Is(err, ErrApprovalBypass) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func heldTextNotification(size int) []byte {
+	return []byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"` + strings.Repeat("a", size) + `"}}}}`)
+}
+
+func TestUpdatesHeldBeforeTheSessionIsBoundStayWithinTheQueuesBudget(t *testing.T) {
+	t.Run("text notifications keep nothing", func(t *testing.T) {
+		w := newWatch(true)
+		for range 20 {
+			if err := w.observe(heldTextNotification(1 << 20)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if w.budget.used != 0 {
+			t.Fatalf("%d bytes kept for text notifications", w.budget.used)
+		}
+	})
+	t.Run("tool updates stop at the budget and release it at bind", func(t *testing.T) {
+		w := newWatch(true)
+		var err error
+		n := 0
+		for ; err == nil && n < 2*maxQueued/queueEntryCost; n++ {
+			err = w.observe([]byte(toolUpdate("ses_test", "tool-"+strconv.Itoa(n), "read", "pending")))
+		}
+		if !errors.Is(err, errTooManyUpdates) || w.budget.used > maxQueued {
+			t.Fatalf("after %d updates: err = %v, kept = %d", n, err, w.budget.used)
+		}
+		w = newWatch(true)
+		if err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "read", "pending"))); err != nil || w.budget.used == 0 {
+			t.Fatalf("err = %v, kept = %d", err, w.budget.used)
+		}
+		if err := w.bind("ses_test"); err != nil || w.budget.used != 0 {
+			t.Fatalf("after bind: err = %v, kept = %d", err, w.budget.used)
+		}
+	})
+	t.Run("they and the queued lines share one budget", func(t *testing.T) {
+		w := newWatch(true)
+		if err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "read", "pending"))); err != nil {
+			t.Fatal(err)
+		}
+		if !w.budget.take(maxQueued - w.budget.used - 1) {
+			t.Fatal("the budget could not be filled")
+		}
+		f := newFeed(strings.NewReader("{}\n"), w, nil)
+		if in := f.pop(); !errors.Is(in.err, errTooManyUpdates) {
+			t.Fatalf("a line was queued past the shared budget: %+v", in)
+		}
+	})
 }

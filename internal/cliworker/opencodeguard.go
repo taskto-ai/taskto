@@ -65,7 +65,16 @@ func openCodeOverrides(extra []string) []string {
 	return kept
 }
 
+type resetPauses struct {
+	afterOpen  func()
+	afterClear func()
+}
+
 func resetOpenCodeConfig(layoutRoot, slotRoot, home string) error {
+	return resetOpenCodeConfigWith(layoutRoot, slotRoot, home, resetPauses{})
+}
+
+func resetOpenCodeConfigWith(layoutRoot, slotRoot, home string, pauses resetPauses) error {
 	slot, err := openUnlinked(layoutRoot, slotRoot)
 	if err != nil {
 		return err
@@ -76,13 +85,40 @@ func resetOpenCodeConfig(layoutRoot, slotRoot, home string) error {
 		return err
 	}
 	defer homeRoot.Close()
+	if pauses.afterOpen != nil {
+		pauses.afterOpen()
+	}
 	if err := clearBelow(slot, "config"); err != nil {
 		return err
 	}
 	if err := clearBelow(homeRoot, ".opencode"); err != nil {
 		return err
 	}
-	return slot.Mkdir("config", 0o700)
+	if pauses.afterClear != nil {
+		pauses.afterClear()
+	}
+	if err := ensureDirectory(slot, "config"); err != nil {
+		return err
+	}
+	if err := sameDirectory(layoutRoot, slotRoot, slot); err != nil {
+		return err
+	}
+	return sameDirectory(layoutRoot, home, homeRoot)
+}
+
+func ensureDirectory(root *os.Root, name string) error {
+	err := root.Mkdir(name, 0o700)
+	if err == nil || !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("a settings directory that is not a directory")
+	}
+	return nil
 }
 
 func openUnlinked(layoutRoot, path string) (*os.Root, error) {

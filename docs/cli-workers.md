@@ -140,7 +140,9 @@ say. Two layers, both the worker's:
    `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or `OPENCODE_TEST_HOME`) is ignored for OpenCode.
    Before each turn the helper also empties what the CLI user can write and OpenCode reads
    settings from, the slot's `config/` directory and `$HOME/.opencode`, and refuses to do it
-   (the turn doesn't start) when a directory on the way is a link or can't be cleared. The
+   (the turn doesn't start) when a directory on the way is a link, can't be cleared, or is no
+   longer the directory the path names once it has been cleared (another command of the
+   account replaced it meanwhile). Two turns of one slot may clear it at the same time. The
    slot's `data/` (the credential), the conversation's own directory and every other CLI's
    directories are left alone. The `taskto cli-approve` socket answers nothing for OpenCode,
    which asks only through its own protocol.
@@ -148,8 +150,10 @@ say. Two layers, both the worker's:
    goroutine of its own, so it keeps reading while a question waits for the owner, and checks
    each tool update the moment it is read. It records the owner's decision for each tool call,
    bound to that call and to the kind the request named (or, if the request named none, the
-   kind the call's updates gave), and records it before the answer is sent. A tool of kind
-   `execute`, `edit`, `delete`, `move` or `fetch` that reports `completed` with no recorded
+   kind the call's updates gave), and records it only once the answer has been written. Every
+   question about a call counts: a call with a second question still waiting is not approved
+   by the first answer. A tool of kind `execute`, `edit`, `delete`, `move` or `fetch` (the
+   request's kind counts when no update named one) that reports `completed` with no recorded
    approval (never asked, still being asked, denied, a changed kind, an approval that names
    no kind and none is known, or a call id used a second time) ends the turn at once, even
    while the owner is still deciding: the process group is killed immediately (also when a
@@ -160,14 +164,17 @@ say. Two layers, both the worker's:
    but it may already have received its announcement as running. More than 4096 call ids
    (those named by updates and by permission requests together), one over 256 bytes, or a
    stream that queues more than 16 MiB while the exchange waits (each line counts as at least
-   64 bytes) also fail the turn, as the exchange can't check them.
+   64 bytes, and so does each tool update read before the session is known) also fail the
+   turn, as the exchange can't check them.
 
 What this does not promise:
 
 - Detection can't undo the first such action: OpenCode reports a tool as running before it
   asks and as completed after it ran. A completion the CLI had already written when the
   owner's answer was recorded, but that the worker had not yet read, can't be told from one
-  written after it. It doesn't see an effect whose tool then reports
+  written after it. A completion that follows the answer's reply so closely that the worker
+  reads it before it has recorded the answer is taken for one that came without approval (the
+  turn is stopped, never let through). It doesn't see an effect whose tool then reports
   `failed` or nothing, nor `other` tools such as taskto's MCP tools, which only the first
   layer covers.
 - A command the owner approves runs with the CLI user's authority. It can write the
