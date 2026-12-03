@@ -89,9 +89,12 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(line.textContent).toContain('only the address and channel the message came from')
   expect(line.textContent).toContain('writes the time it was sent to “sent”')
   expect(line.textContent).toMatch(/Only when /)
-  const limits = screen.getByText(/Through a WhatsApp integration, replies go only to WhatsApp phone numbers/)
+  const limits = screen.getByText(
+    /Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from/,
+  )
   expect(limits.textContent).toContain('within 24 hours of the customer’s last message')
   expect(limits.textContent).toContain('Instagram')
+  expect(limits.textContent).not.toContain('no phone number')
   const email = screen.getByText(/Through an email mailbox, a reply is a plain-text email/)
   expect(email.textContent).toContain('sent from the mailbox’s own address')
   expect(email.textContent).toContain('only to the address the customer’s email came from')

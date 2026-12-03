@@ -980,7 +980,7 @@
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
           "replyIntro": "Replies the app may send:",
-          "replyLimits": "Through a WhatsApp integration, replies go only to WhatsApp phone numbers, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram, or from a WhatsApp contact with no phone number, can’t be answered, and nothing is sent for it.",
+          "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram can’t be answered, and nothing is sent for it.",
           "reply": "When the action {action} ({kind}) runs, it sends the text of {text} (up to {max} characters) to the address in {to}, on the channel in {channel}: only the address and channel the message came from.",
           "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
