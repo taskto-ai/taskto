@@ -56,7 +56,7 @@ func metaUnsent(code apierr.Code) error {
 
 func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsend.Request) (msgsend.Sent, error) {
 	if req.Channel == inbound.ChannelInstagram {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationInstagramReply)
+		return sendInstagram(ctx, client, creds, req)
 	}
 	if req.Channel == inbound.ChannelWhatsApp && strings.HasPrefix(req.To, "bsuid:") {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationBusinessScopedReply)

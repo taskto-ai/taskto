@@ -76,7 +76,14 @@ func newGraphFake(t *testing.T) *graphFake {
 		case "token":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":190}}`))
+		case "igclosed":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":10,"error_subcode":2534022}}`))
 		default:
+			if recipient, ok := body["recipient"].(map[string]any); ok {
+				_ = json.NewEncoder(w).Encode(map[string]any{"recipient_id": recipient["id"], "message_id": "mid.reply"})
+				return
+			}
 			_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.reply"}]}`))
 		}
 	}))
@@ -449,9 +456,10 @@ func TestAReplyIsNotQueuedWhenTheIntegrationLostTheSpaceAfterPublishing(t *testi
 	}
 }
 
-func TestAReplyAppIsNotPublishedWithAnIntegrationThatHasNoWhatsAppNumber(t *testing.T) {
+func TestAReplyAppIsNotPublishedWithAnIntegrationWhoseChannelItsFieldCannotHold(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	instagramOnly := r.connect("instagram", map[string]string{"instagram_account_id": "67890"}, strings.Repeat("fedcba9876543210", 2))
+	r.appJSON = strings.Replace(replyApp, `"options": ["whatsapp", "instagram"]`, `"options": ["whatsapp"]`, 1)
 	app := r.draft("Instagram inbox")
 	r.request(app, instagramOnly.ID)
 	rec := r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/publish", app.ID)), map[string]any{"version": app.Version, "acknowledge": []any{}})

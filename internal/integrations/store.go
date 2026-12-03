@@ -563,6 +563,12 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
 					"create a separate integration for a different WhatsApp phone number", apierr.Params{"setting": "whatsapp_phone_number_id"})
 			}
+			if old.Provider == "meta" && old.Settings["whatsapp_phone_number_id"] == "" && c.settings["whatsapp_phone_number_id"] != "" {
+				if _, given := c.secrets["access_token"]; !given {
+					return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSecretRequired,
+						"the access token is required when adding a WhatsApp phone number", apierr.Params{"secret": "access_token"})
+				}
+			}
 			n.Settings = c.settings
 			changed["settings"] = !reflect.DeepEqual(old.Settings, c.settings)
 		}

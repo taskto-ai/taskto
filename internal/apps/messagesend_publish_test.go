@@ -162,12 +162,14 @@ func TestAReplyReleaseWhoseChannelFieldCannotHoldTheIntegrationsChannelIsRefused
 	again := b.status(b.alice, b.shared, b.app)
 	next := decode[IntegrationApproval](t, b.request(b.alice, b.shared, b.app, "inbox", again.Slots[0].ContractHash))
 	expect(t, b.approve(b.owner, next.ID, b.stripe), http.StatusOK)
-	lister.channels = []string{inbound.ChannelInstagram}
+	lister.channels = []string{"sms"}
 	refusedAgain := b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app))
 	expect(t, refusedAgain, http.StatusConflict)
 	if got := code(t, refusedAgain); got != string(apierr.CodeAppReplyChannel) {
 		t.Fatalf("a channel replies are not sent on: code %q", got)
 	}
+	lister.channels = []string{inbound.ChannelInstagram}
+	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
 	lister.channels = []string{inbound.ChannelEmail}
 	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
 }

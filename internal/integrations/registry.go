@@ -363,7 +363,12 @@ func (meta) Secrets() []SecretSpec {
 func (meta) Settings() []SettingSpec {
 	return []SettingSpec{{Name: "whatsapp_phone_number_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "instagram_account_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "graph_version", Required: true, Options: []string{MetaGraphVersion}}}
 }
-func (meta) Hosts(map[string]string) []string      { return []string{"graph.facebook.com"} }
+func (meta) Hosts(settings map[string]string) []string {
+	if metaInstagramOnly(settings) {
+		return []string{instagramHost}
+	}
+	return []string{"graph.facebook.com"}
+}
 func (meta) APIVersion() string                    { return MetaGraphVersion }
 func (meta) Mode(map[string]string, string) string { return ModeLive }
 func (meta) CheckSecret(name, value string) error {
