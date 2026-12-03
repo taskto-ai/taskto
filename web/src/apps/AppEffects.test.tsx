@@ -812,6 +812,22 @@ test.each(Object.entries(REPLY_LOCALES))(
 )
 
 test.each(Object.entries(REPLY_LOCALES))(
+  'a reply outside the 24-hour window and one WhatsApp did not accept by its ID say so in their own words (%s)',
+  async (locale, words) => {
+    const refused = await replyFailure(locale, 'integration_message_refused', false)
+    for (const code of ['integration_message_window_closed', 'integration_business_scoped_reply_unsupported']) {
+      const text = await replyFailure(locale, code, false)
+      expect(text, code).not.toBe(refused)
+      expect(text.toLowerCase(), code).toMatch(words.nothingSent)
+      expect(text, code).toMatch(code.includes('window') ? /24/ : /WhatsApp/)
+      for (const instruction of words.resend) expect(text, `${code} matches ${instruction}`).not.toMatch(instruction)
+      expect(text, code).not.toContain(catalogText(words.catalog, 'apps.effects.retry'))
+    }
+    expect(refused).not.toMatch(/24/)
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
   'a reply that may have gone out never says it was not sent or that the customer did not get it (%s)',
   (_locale, words) => {
     for (const key of MAY_HAVE_GONE_KEYS) {

@@ -89,7 +89,9 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(line.textContent).toContain('only the address and channel the message came from')
   expect(line.textContent).toContain('writes the time it was sent to “sent”')
   expect(line.textContent).toMatch(/Only when /)
-  const limits = screen.getByText(/Through a WhatsApp integration, replies go only to WhatsApp phone numbers/)
+  const limits = screen.getByText(
+    /Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from/,
+  )
   expect(limits.textContent).toContain('within 24 hours of the customer’s last message')
   expect(limits.textContent).toContain('Instagram')
   const instagram = screen.getByText(/Through an Instagram-only Meta integration/)
@@ -97,6 +99,7 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(instagram.textContent).toContain('plain-text direct message of up to 1,000 bytes')
   expect(instagram.textContent).toContain('to the Instagram account the message came from')
   expect(instagram.textContent).toContain('usually 24 hours after the customer’s last message')
+  expect(limits.textContent).not.toContain('no phone number')
   const email = screen.getByText(/Through an email mailbox, a reply is a plain-text email/)
   expect(email.textContent).toContain('sent from the mailbox’s own address')
   expect(email.textContent).toContain('only to the address the customer’s email came from')
@@ -114,7 +117,7 @@ test('a messages contract that sends no reply does not state reply limits', () =
       contract={{ ...contract, kind: 'messages', operations: ['receive'], links: [], handlers: [], messages: [] }}
     />,
   )
-  expect(screen.queryByText(/replies go only to WhatsApp phone numbers/)).toBeNull()
+  expect(screen.queryByText(/replies go to the WhatsApp phone number or business-scoped user ID/)).toBeNull()
   expect(screen.queryByText(/Through an email mailbox/)).toBeNull()
 })
 

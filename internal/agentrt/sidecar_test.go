@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -431,32 +432,68 @@ func TestListAndRetireConversations(t *testing.T) {
 	}
 }
 
+type admitRecorder struct {
+	next http.RoundTripper
+	mu   sync.Mutex
+	by   []int64
+}
+
+func (r *admitRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/submit") {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		var in Input
+		if err := json.Unmarshal(body, &in); err != nil {
+			return nil, err
+		}
+		r.mu.Lock()
+		r.by = append(r.by, in.AdmitBy)
+		r.mu.Unlock()
+	}
+	return r.next.RoundTrip(req)
+}
+
+func (r *admitRecorder) admitted() []int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]int64(nil), r.by...)
+}
+
 func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 	s := startSidecar(t)
-	ctx := ctxFor(t)
+	recorder := &admitRecorder{next: s.client.http.Transport}
+	s.client.http.Transport = recorder
+	ctx := func() context.Context { return ctxFor(t) }
 	say := func(conv int64, text string) {
 		t.Helper()
-		sub, err := s.client.Submit(ctx, conv, Input{Content: text})
+		sub, err := s.client.Submit(ctx(), conv, Input{Content: text})
 		if err != nil {
 			t.Fatal(err)
 		}
-		waitCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		waitCtx, cancel := context.WithTimeout(ctx(), 20*time.Second)
 		defer cancel()
 		if _, err := s.client.Wait(waitCtx, sub); err != nil {
 			t.Fatal(err)
 		}
 	}
-	keep, err := s.client.CreateConversation(ctx)
+	keep, err := s.client.CreateConversation(ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
-	doomed, err := s.client.CreateConversation(ctx)
+	doomed, err := s.client.CreateConversation(ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
 	const keptWord, doomedWord = "kept-quince-4419", "doomed-marmalade-7731"
 	say(keep, "remember "+keptWord)
 	say(doomed, "remember "+doomedWord)
+	admitted := recorder.admitted()
+	if len(admitted) != 2 || admitted[0] == 0 || admitted[1] <= admitted[0] {
+		t.Fatalf("each submit must carry its own admission deadline, later than the one before: %v", admitted)
+	}
 	holds := func(word string) bool {
 		t.Helper()
 		for _, name := range []string{"agent.db", "agent.db-wal"} {
@@ -478,17 +515,17 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 	}
 
 	var se *StatusError
-	if err := s.client.PurgeConversation(ctx, doomed); !errors.As(err, &se) || se.Code != 409 {
+	if err := s.client.PurgeConversation(ctx(), doomed); !errors.As(err, &se) || se.Code != 409 {
 		t.Fatalf("purging a conversation that isn't retired: err = %v, want a 409", err)
 	}
-	if _, err := s.client.Messages(ctx, doomed); err != nil {
+	if _, err := s.client.Messages(ctx(), doomed); err != nil {
 		t.Fatalf("the refused purge changed the conversation: %v", err)
 	}
 
-	if err := s.client.RetireConversation(ctx, doomed); err != nil {
+	if err := s.client.RetireConversation(ctx(), doomed); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.client.PurgeConversation(ctx, doomed); err != nil {
+	if err := s.client.PurgeConversation(ctx(), doomed); err != nil {
 		t.Fatalf("purging a retired conversation: %v", err)
 	}
 	if holds(doomedWord) {
@@ -497,24 +534,24 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 	if !holds(keptWord) {
 		t.Error("the purge took the other conversation's records")
 	}
-	if msgs, err := s.client.Messages(ctx, keep); err != nil || !strings.Contains(fmt.Sprint(msgs), keptWord) {
+	if msgs, err := s.client.Messages(ctx(), keep); err != nil || !strings.Contains(fmt.Sprint(msgs), keptWord) {
 		t.Fatalf("the kept conversation: %v, %v", msgs, err)
 	}
 	for _, id := range []int64{doomed, doomed + 1000} {
-		if err := s.client.PurgeConversation(ctx, id); err != nil {
+		if err := s.client.PurgeConversation(ctx(), id); err != nil {
 			t.Fatalf("purging conversation %d again: %v", id, err)
 		}
 	}
 	s.kill()
 	s.start()
-	list, err := s.client.Conversations(ctx)
+	list, err := s.client.Conversations(ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 1 || list[0].ID != keep {
 		t.Fatalf("conversations after a restart = %+v, want only %d", list, keep)
 	}
-	fresh, err := s.client.CreateConversation(ctx)
+	fresh, err := s.client.CreateConversation(ctx())
 	if err != nil || fresh == doomed {
 		t.Fatalf("a new conversation after the purge: %d, %v (it must not reuse %d)", fresh, err, doomed)
 	}
@@ -522,7 +559,7 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 }
 
 func TestPurgeConversationIsNotDoneWhileAReaderHoldsTheLog(t *testing.T) {
-	s := startSidecar(t)
+	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300")
 	ctx := ctxFor(t)
 	doomed, err := s.client.CreateConversation(ctx)
 	if err != nil {
@@ -592,8 +629,52 @@ func TestPurgeConversationIsNotDoneWhileAReaderHoldsTheLog(t *testing.T) {
 	}
 }
 
-func TestPurgeAskedAgainWhileItRunsHasItsOutcome(t *testing.T) {
+func TestPurgeWaitsOutAReaderThatHoldsTheLogLongerThanTheTestLimit(t *testing.T) {
 	s := startSidecar(t)
+	ctx := ctxFor(t)
+	doomed, err := s.client.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.client.RetireConversation(ctx, doomed); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := sql.Open("sqlite", filepath.Join(s.dir, "agent.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	conn, err := reader.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM entries`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	outcomes := make(chan error, 2)
+	for range 2 {
+		go func() { outcomes <- s.client.PurgeConversation(ctx, doomed) }()
+	}
+	waitForOutput(t, s, fmt.Sprintf("conversation %d purge joins the running one", doomed))
+	time.Sleep(time.Second)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := <-outcomes; err != nil {
+			t.Fatalf("a purge that waited for a reader to let go: %v", err)
+		}
+	}
+}
+
+func TestPurgeAskedAgainWhileItRunsHasItsOutcome(t *testing.T) {
+	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300")
 	ctx := ctxFor(t)
 	doomed, err := s.client.CreateConversation(ctx)
 	if err != nil {
