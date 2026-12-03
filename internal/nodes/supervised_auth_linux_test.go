@@ -90,12 +90,14 @@ func TestSupervisedAuthentication(t *testing.T) {
 	for _, tc := range []struct {
 		mismatch, nodeWant, gateWant string
 		edit                         func(*gateIdentity)
+		traceNode                    bool
 	}{
 		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
 		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch"},
 		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }},
 		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }},
 		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.GID++ }},
+		{mismatch: "traced node thread", gateWant: ErrNodeNotProtected.Error(), traceNode: true},
 	} {
 		t.Run(tc.mismatch, func(t *testing.T) {
 			ipc, err := newSupervisorIPC()
@@ -119,18 +121,21 @@ func TestSupervisedAuthentication(t *testing.T) {
 			if err := node.Start(); err != nil {
 				t.Fatal(err)
 			}
-			defer func() {
+			t.Cleanup(func() {
 				if node.ProcessState == nil {
 					_ = node.Process.Kill()
 					_ = node.Wait()
 				}
-			}()
+			})
 			_ = ipc.nodeSocket.Close()
 			_ = ipc.readinessWriter.Close()
 			_ = ipc.identityReader.Close()
 			ipc.identityReader = nil
 			if err := awaitNodeReady(ipc.readinessReader, time.Now().Add(5*time.Second)); err != nil {
 				t.Fatal(err)
+			}
+			if tc.traceNode {
+				traceThread(t, node.Process.Pid, workerThread(t, node.Process.Pid))
 			}
 			authMismatch := "none"
 			if tc.mismatch == "node" {
@@ -163,6 +168,9 @@ func TestSupervisedAuthentication(t *testing.T) {
 			}
 			if err := ipc.supervisorSocket.Close(); err != nil {
 				t.Fatal(err)
+			}
+			if tc.traceNode {
+				return
 			}
 			nodeErr := node.Wait()
 			if actual == "1" {

@@ -3,12 +3,14 @@ package nodes
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -82,11 +84,66 @@ func TestGateBootstrapKeepsIDsAbove2To31(t *testing.T) {
 	}
 }
 
+func TestGateBootstrapRefusesASkewedSavedGroupBeforeExec(t *testing.T) {
+	if os.Getenv("TASKTO_BOOTSTRAP_TEST") != "1" {
+		t.Skip("requires a disposable privileged Linux container")
+	}
+	dir, err := os.MkdirTemp("/", "taskto-gate-skew-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(home, 12347, 12348); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := os.NewFile(uintptr(pair[0]), "gate")
+	peer := os.NewFile(uintptr(pair[1]), "peer")
+	extra, err := os.Open("/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = socket.Close(); _ = peer.Close(); _ = extra.Close() }()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
+	cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_SKEW=1", "TASKTO_BOOTSTRAP_HOME="+home)
+	cmd.ExtraFiles = []*os.File{socket, socket, extra}
+	output, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "bootstrap-refused") || strings.Contains(string(output), "exec-reached") {
+		t.Fatalf("bootstrap with a skewed saved group: %s %v", output, err)
+	}
+}
+
 func TestGateBootstrapChild(t *testing.T) {
 	if os.Getenv("TASKTO_BOOTSTRAP_CHILD") != "1" {
 		return
 	}
 	gateUID, gateGID, nodeUID, nodeGID := bootstrapFixtureIDs()
+	if os.Getenv("TASKTO_BOOTSTRAP_SKEW") == "1" {
+		setGateResgid = func(rgid, egid, sgid int) error { return syscall.Setresgid(rgid, egid, sgid+1) }
+		err := bootstrapGateWith(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, testPID(os.Getppid()), func() error {
+			fmt.Println("exec-reached")
+			return errors.New("exec reached")
+		})
+		if err == nil || err.Error() != "gate identity verification failed" {
+			t.Fatalf("got %v", err)
+		}
+		fmt.Println("bootstrap-refused")
+		return
+	}
 	err := bootstrapGateWith(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, testPID(os.Getppid()), func() error {
 		fd := uintptr(gateSocketFD + 2)
 		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)

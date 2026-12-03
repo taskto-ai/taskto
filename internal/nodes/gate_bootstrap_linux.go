@@ -12,6 +12,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var setGateResgid = syscall.Setresgid
+
 func bootstrapGate(metadata supervisorMetadata, nodePID int32) error {
 	return bootstrapGateWith(metadata, nodePID, func() error {
 		return unix.Exec(nodeExecutable, []string{nodeExecutable, "node", "gate"}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
@@ -66,7 +68,7 @@ func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, execGate func
 	if err := syscall.Setgroups([]int{}); err != nil {
 		return fmt.Errorf("clear gate groups: %w", err)
 	}
-	if err := syscall.Setresgid(int(gateGID), int(gateGID), int(gateGID)); err != nil {
+	if err := setGateResgid(int(gateGID), int(gateGID), int(gateGID)); err != nil {
 		return fmt.Errorf("drop gate group: %w", err)
 	}
 	if err := syscall.Setresuid(int(gateUID), int(gateUID), int(gateUID)); err != nil {

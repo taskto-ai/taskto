@@ -75,19 +75,31 @@ func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
 			metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
 			done := make(chan error, 1)
 			go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second), untracedNode) }()
+			if err := unix.SetsockoptTimeval(node, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &unix.Timeval{Sec: 2}); err != nil {
+				t.Fatal(err)
+			}
+			fail := func(format string, args ...any) {
+				t.Helper()
+				select {
+				case err := <-done:
+					t.Fatalf(format+"; the gate ended with: %v", append(args, err)...)
+				default:
+					t.Fatalf(format, args...)
+				}
+			}
 			if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			var b [1]byte
 			if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
-				t.Fatalf("gate reply: %d bytes, %v, %v", n, b[0], err)
+				fail("gate reply: %d bytes, %v, %v", n, b[0], err)
 			}
 			if err := sendBytes(node, nodeCompatibility, time.Now().Add(5*time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			reply := make([]byte, len(gateCompatibility))
 			if n, err := io.ReadFull(&fdReader{node}, reply); err != nil || n != len(reply) || !bytes.Equal(reply, gateCompatibility) {
-				t.Fatalf("gate compatibility: %q, %v", reply, err)
+				fail("gate compatibility: %q, %v", reply, err)
 			}
 			select {
 			case err := <-done:

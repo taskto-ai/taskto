@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -370,6 +371,56 @@ func TestThreadScanStopsAtItsDeadline(t *testing.T) {
 	}
 	if err := checkNodeThreadsUntraced(self, time.Now().Add(-time.Millisecond)); !errors.Is(err, ErrNodeNotProtected) {
 		t.Fatalf("after the deadline: %v", err)
+	}
+}
+
+func TestThreadScanChecksItsDeadlineBeforeAndBetweenItsSteps(t *testing.T) {
+	absent := filepath.Join(t.TempDir(), "absent")
+	if err := checkTaskTracers(absent, time.Now().Add(-time.Millisecond), time.Now); err == nil || !strings.Contains(err.Error(), "passed its deadline") {
+		t.Fatalf("an expired scan opened the thread directory: %v", err)
+	}
+	taskDir := t.TempDir()
+	for _, tid := range []string{"100", "101"} {
+		if err := os.Mkdir(filepath.Join(taskDir, tid), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(taskDir, tid, "status"), []byte("TracerPid:\t0\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := time.Now()
+	deadline := base.Add(time.Minute)
+	for _, tc := range []struct {
+		name         string
+		expiresAfter int
+		want         string
+	}{
+		{"before the directory is opened", 0, "passed its deadline"},
+		{"between the open and the listing", 1, "passed its deadline"},
+		{"before the first thread", 2, "passed its deadline"},
+		{"between two threads", 3, "passed its deadline"},
+		{"never", 4, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			now := func() time.Time {
+				calls++
+				if calls > tc.expiresAfter {
+					return deadline.Add(time.Second)
+				}
+				return base
+			}
+			err := checkTaskTracers(taskDir, deadline, now)
+			if tc.want == "" {
+				if err != nil || calls != 4 {
+					t.Fatalf("got %v after %d clock reads", err, calls)
+				}
+				return
+			}
+			if !errors.Is(err, ErrNodeNotProtected) || !strings.Contains(err.Error(), tc.want) || calls != tc.expiresAfter+1 {
+				t.Fatalf("got %v after %d clock reads", err, calls)
+			}
+		})
 	}
 }
 
