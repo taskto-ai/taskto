@@ -5644,7 +5644,8 @@ earlier handoff as it was. A person may make six starts in ten minutes (a fixed 
 login); a start the broker could not make gives its slot back. `429 integration_oauth_state` for a start while
 another start or confirmation of the same connection is in progress or a seventh start in the window;
 `400 integration_oauth_state` when the server already holds the most open handoffs it keeps (1,024, for all
-members together).
+members together) and the start would add one; a start that replaces the member's own handoff for the same
+integration is still admitted at that limit, subject to the other checks.
 `403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
 use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
 `502 integration_provider_unreachable` when the broker cannot make the start. Not cached.

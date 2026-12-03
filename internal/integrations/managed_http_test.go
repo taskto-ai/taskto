@@ -460,6 +460,18 @@ func TestAConsentAddressThatCarriesThePollValueEncodedIsRefused(t *testing.T) {
 		"encoded twice":          func(p string) string { return escape(escape(p)) },
 		"mixed":                  func(p string) string { return p[:5] + escape(p[5:]) },
 		"with a broken sequence": func(p string) string { return "%zz" + escape(p) },
+		"encoded six times": func(p string) string {
+			for range 6 {
+				p = escape(p)
+			}
+			return p
+		},
+		"encoded nine times": func(p string) string {
+			for range 9 {
+				p = escape(p)
+			}
+			return p
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newManagedHTTP(t, nil)

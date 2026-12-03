@@ -241,7 +241,7 @@ func TestAFullHandoffTableRefusesAStartAndKeepsTheCallersLastHandoff(t *testing.
 		t.Fatal(err)
 	}
 	p.mu.Lock()
-	for i := 0; len(p.entries) < oauthPendingMax; i++ {
+	for i := 0; len(p.entries) < 1024; i++ {
 		p.entries[fmt.Sprintf("other-%d", i)] = managedEntry{actor: connectActor{workspace: a.workspace, integration: a.integration, user: a.user + 1000 + int64(i)}, expires: e.svc.now().Add(time.Hour)}
 	}
 	p.mu.Unlock()
@@ -257,16 +257,22 @@ func TestAFullHandoffTableRefusesAStartAndKeepsTheCallersLastHandoff(t *testing.
 			delete(p.entries, k)
 		}
 	}
-	for i := 0; len(p.entries) < oauthPendingMax; i++ {
+	for i := 0; len(p.entries) < 1024; i++ {
 		p.entries[fmt.Sprintf("fill-%d", i)] = managedEntry{actor: connectActor{workspace: a.workspace, integration: a.integration, user: a.user + 5000 + int64(i)}, expires: e.svc.now().Add(time.Hour)}
 	}
 	p.mu.Unlock()
 	if _, _, err := p.start(ctx, e.svc, b, a); !errors.Is(err, errOAuthState) {
 		t.Fatalf("a start into a full table: %v", err)
 	}
-	if got, ok, _ := e.svc.managedStarts.Reserve(strconv.FormatInt(a.user, 10)); !ok {
-		t.Fatal("a start refused for a full table used up a slot of the limit")
-	} else {
-		got.Give()
+	free := 0
+	for {
+		_, ok, _ := e.svc.managedStarts.Reserve(strconv.FormatInt(a.user, 10))
+		if !ok {
+			break
+		}
+		free++
+	}
+	if free != 4 {
+		t.Fatalf("slots left after two admitted starts and a refused one = %d, want 4", free)
 	}
 }

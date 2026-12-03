@@ -109,7 +109,7 @@ func (s *Service) managedRevision(ctx context.Context, a connectActor) (revision
 
 func carriesPoll(consent, poll string) bool {
 	text := consent
-	for range 5 {
+	for range 8 {
 		if strings.Contains(text, poll) {
 			return true
 		}
@@ -119,7 +119,7 @@ func carriesPoll(consent, poll string) bool {
 		}
 		text = decoded
 	}
-	return strings.Contains(text, poll)
+	return true
 }
 
 func unescapeLeniently(s string) string {
