@@ -792,6 +792,33 @@ test('a status discarded because the login changed clears what the row showed be
   expect(within(row).getByRole('status').textContent).toContain('Loading')
 })
 
+test('a notice that the sign-in is not reported yet belongs to its attempt and is gone when another is started', async () => {
+  let starts = 0
+  fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: () => {
+      starts += 1
+      return { body: { handoff: `h${starts}`, url: consent } }
+    },
+    [finishPath('h1')]: { status: 202, body: { state: 'pending' } },
+    [finishPath('h2')]: { status: 202, body: { state: 'pending' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText(/hasn't reported back yet/)).toBeTruthy()
+  fireEvent.click(within(row).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  expect(await within(row).findByRole('link', { name: 'Open Google' })).toBeTruthy()
+  expect(starts).toBe(2)
+  expect(within(row).getByRole('button', { name: 'I have signed in' })).toBeTruthy()
+  expect(within(row).queryByText(/hasn't reported back yet/)).toBeNull()
+  fireEvent.click(within(row).getByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText(/hasn't reported back yet/)).toBeTruthy()
+})
+
 const secondFinish = '/api/workspaces/1/integrations/7/managed-connect/h2/finish'
 test('a status discarded because the login changed leaves a confirm of the newer login busy and sends it once', async () => {
   beginSession(1)

@@ -83,7 +83,6 @@ function Connection({
   const mounted = useMounted()
   const base = `${ws(workspace)}/integrations/${id}`
   const latest = useRef(0)
-  const operation = useRef(0)
   const discard = useCallback(() => {
     setStatus(null)
     setStatusError(null)
@@ -131,7 +130,6 @@ function Connection({
   }
 
   const connect = async () => {
-    const mine = ++operation.current
     setBusy(true)
     setConnectError(null)
     const live = guard(mounted)
@@ -143,12 +141,11 @@ function Connection({
       if (live()) setConnectError({ error: e, alive: live })
       else forget()
     } finally {
-      if (mine === operation.current && mounted.current) setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 
   const startManaged = async () => {
-    const mine = ++operation.current
     setBusy(true)
     setConnectError(null)
     setAddressRefused(null)
@@ -164,14 +161,13 @@ function Connection({
       if (live()) setConnectError({ error: e, alive: live })
       else forget()
     } finally {
-      if (mine === operation.current && mounted.current) setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 
   const finishManaged = async () => {
     if (!handoff) return
     if (!handoff.alive()) return forget()
-    const mine = ++operation.current
     setBusy(true)
     setConnectError(null)
     const live = guard(mounted)
@@ -193,7 +189,7 @@ function Connection({
       setConnectError({ error: e, alive: live })
       void read()
     } finally {
-      if (mine === operation.current && mounted.current) setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 
