@@ -25,6 +25,8 @@ var (
 	ErrRefused      = errors.New("nodes: refused")
 	ErrPairingLimit = errors.New("nodes: three pairing codes are open")
 	ErrInvalidName  = errors.New("nodes: invalid name")
+
+	ErrReauthRequired = errors.New("nodes: adding a workspace asks for the password again")
 )
 
 // Service has no routes or background workers. now is replaceable by package tests.
@@ -204,80 +206,132 @@ func exactlyOne(result sql.Result, err error) error {
 	}
 	return err
 }
-func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
+func duplicated(workspaces []int64) bool {
+	seen := make(map[int64]bool, len(workspaces))
+	for _, ws := range workspaces {
+		if seen[ws] {
+			return true
+		}
+		seen[ws] = true
+	}
+	return false
+}
+
+func (s *Service) grantedTo(ctx context.Context, user, id int64) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT nw.workspace_id FROM nodes n JOIN users u ON u.id=n.user_id LEFT JOIN node_workspaces nw ON nw.node_id=n.id AND nw.user_id=n.user_id WHERE n.id=? AND n.user_id=? AND n.identity=u.cli_identity AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL ORDER BY nw.workspace_id`, id, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	found := false
+	var granted []int64
+	for rows.Next() {
+		found = true
+		var ws sql.NullInt64
+		if err = rows.Scan(&ws); err != nil {
+			return nil, err
+		}
+		if ws.Valid {
+			granted = append(granted, ws.Int64)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, sql.ErrNoRows
+	}
+	return granted, nil
+}
+
+func adds(granted, workspaces []int64) bool {
+	for _, ws := range workspaces {
+		if !slices.Contains(granted, ws) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64, mayAdd bool) error {
+	if duplicated(workspaces) {
+		return ErrRefused
+	}
 	want := make(map[int64]bool, len(workspaces))
 	for _, ws := range workspaces {
-		if want[ws] {
-			return ErrRefused
-		}
 		want[ws] = true
 	}
-	return s.write(ctx, func(tx *sql.Tx) error {
-		identity, err := active(ctx, tx, user)
-		if err != nil {
+	identity, err := active(ctx, tx, user)
+	if err != nil {
+		return err
+	}
+	var owned int
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NOT NULL AND removed_at IS NULL`, id, user, identity).Scan(&owned); err != nil {
+		return err
+	}
+	if owned != 1 {
+		return ErrRefused
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? ORDER BY workspace_id`, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	have := map[int64]bool{}
+	for rows.Next() {
+		var ws int64
+		if err = rows.Scan(&ws); err != nil {
 			return err
 		}
-		var owned int
-		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NOT NULL AND removed_at IS NULL`, id, user, identity).Scan(&owned); err != nil {
-			return err
+		have[ws] = true
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	if !mayAdd {
+		for ws := range want {
+			if !have[ws] {
+				return ErrReauthRequired
+			}
 		}
-		if owned != 1 {
-			return ErrRefused
+	}
+	for _, change := range []struct {
+		allowed bool
+		ids     map[int64]bool
+		other   map[int64]bool
+	}{{false, have, want}, {true, want, have}} {
+		ids := make([]int64, 0, len(change.ids))
+		for ws := range change.ids {
+			if !change.other[ws] {
+				ids = append(ids, ws)
+			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? ORDER BY workspace_id`, id)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		have := map[int64]bool{}
-		for rows.Next() {
-			var ws int64
-			if err = rows.Scan(&ws); err != nil {
+		slices.Sort(ids)
+		for _, ws := range ids {
+			query := `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`
+			args := []any{id, ws}
+			if change.allowed {
+				query = `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`
+				args = append(args, user)
+			}
+			result, err := tx.ExecContext(ctx, query, args...)
+			if err != nil {
 				return err
 			}
-			have[ws] = true
-		}
-		if err = rows.Err(); err != nil {
-			return err
-		}
-		if err = rows.Close(); err != nil {
-			return err
-		}
-		for _, change := range []struct {
-			allowed bool
-			ids     map[int64]bool
-			other   map[int64]bool
-		}{{false, have, want}, {true, want, have}} {
-			ids := make([]int64, 0, len(change.ids))
-			for ws := range change.ids {
-				if !change.other[ws] {
-					ids = append(ids, ws)
-				}
+			if n, err := result.RowsAffected(); err != nil {
+				return err
+			} else if n != 1 {
+				return ErrRefused
 			}
-			slices.Sort(ids)
-			for _, ws := range ids {
-				query := `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`
-				args := []any{id, ws}
-				if change.allowed {
-					query = `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`
-					args = append(args, user)
-				}
-				result, err := tx.ExecContext(ctx, query, args...)
-				if err != nil {
-					return err
-				}
-				if n, err := result.RowsAffected(); err != nil {
-					return err
-				} else if n != 1 {
-					return ErrRefused
-				}
-				if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": change.allowed}}); err != nil {
-					return err
-				}
+			if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": change.allowed}}); err != nil {
+				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func (s *Service) Revoke(ctx context.Context, user, id int64) error {

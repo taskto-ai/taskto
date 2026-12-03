@@ -1741,7 +1741,7 @@
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
     "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
     "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
-    "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador exige uma conta com senha.",
+    "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador, ou adicionar um espaço de trabalho a ele, exige uma conta com senha.",
     "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
     "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um."
   },
@@ -3181,6 +3181,7 @@
       "removeQuestion": "Remover {name}?",
       "rejectQuestion": "Recusar {name}?",
       "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código da segunda etapa.",
+      "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código da segunda etapa. Remover um espaço de trabalho não pede senha.",
       "password": "Sua senha",
       "code": "Código da segunda etapa",
       "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou o login em duas etapas.",
