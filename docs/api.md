@@ -5537,9 +5537,9 @@ that has no client can still be renamed or switched off after the operator remov
 `settings: {}` on such an integration is `integration_setting_invalid`). An empty `secrets: {}` names
 no secret, so it replaces none: it is a `200` no-op, with the broker on or off, and changes nothing and
 records no audit event. An empty `settings: {}` replaces the whole value: on a Google Drive integration
-with no client it is refused with `integration_setting_invalid` unless the broker is set, and when the
-stored settings are already empty it is valid but writes nothing (`updated_at` is unchanged and no audit
-event is recorded).
+with no client it is refused with `integration_setting_invalid` unless the broker is set. Once a request
+passes that check, a `settings: {}` sent when the stored settings are already empty writes nothing
+(`updated_at` is unchanged and no audit event is recorded).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
