@@ -31,9 +31,11 @@ type Options struct {
 	Now           func() time.Time
 
 	ManagedRefresher ManagedRefresher
+	ManagedBroker    ManagedBroker
 }
 
 type ManagedRefresher interface {
+	Origin() string
 	Refresh(ctx context.Context, refreshToken string) (oauthbrokerclient.Tokens, error)
 }
 
@@ -56,6 +58,9 @@ type Service struct {
 	beforeCall       func()
 	afterRefresh     func()
 	managedRefresher ManagedRefresher
+	managedBroker    ManagedBroker
+	managedPending   managedHandoffs
+	managedStarts    *ratelimit.Limiter
 	connLocks        connectionLocks
 	oauthPending     pendingConnections
 
@@ -85,7 +90,8 @@ func New(store *Store, opts Options) *Service {
 	} else {
 		store.now = now
 	}
-	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy(), managedRefresher: opts.ManagedRefresher}
+	s := &Service{store: store, publicURL: opts.PublicURL, egress: policy, clientOpts: opts.ClientOptions, now: now, wake: make(chan struct{}, 1), messageWake: make(chan struct{}, 1), decoy: newDecoy(), managedRefresher: opts.ManagedRefresher, managedBroker: opts.ManagedBroker}
+	s.managedStarts = ratelimit.New(managedStartsPerWindow, oauthPendingTTL, now)
 	s.hookIP, s.hookID = newHookLimits(now)
 	s.hookVerifyIP, s.hookVerifyID = newHookLimits(now)
 	s.messages.Store(newMessageSink())
@@ -129,6 +135,14 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Che
 	mux.Handle("POST "+base+"/{integration}/connect", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.startConnection(w, r, a)
 	})))
+	if s.managedBroker != nil {
+		mux.Handle("POST "+base+"/{integration}/managed-connect", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.startManagedConnection(w, r, a)
+		})))
+		mux.Handle("POST "+base+"/{integration}/managed-connect/{handoff}/finish", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.finishManagedConnection(w, r, a)
+		})))
+	}
 	mux.HandleFunc(oauthCallbackPath, func(w http.ResponseWriter, r *http.Request) {
 		s.oauthCallback(w, r, a)
 	})

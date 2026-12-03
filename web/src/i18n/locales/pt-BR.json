@@ -1440,6 +1440,7 @@
     "integration_oauth_needs_public_url": "OAuth exige um URL público HTTPS do servidor.",
     "integration_oauth_state": "Esta tentativa de conexão expirou ou é inválida.",
     "integration_oauth_refused": "O provedor não conectou esta conta.",
+    "integration_managed_unavailable": "Esta integração limita as contas a um domínio, então não pode usar o login gerenciado. Use o cliente OAuth do próprio workspace.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",
     "files_item_not_found": "O arquivo não foi encontrado.",
