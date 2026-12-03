@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AppEffect } from '../api'
 import { setPreferences } from '../i18n'
+import en from '../i18n/locales/en.json'
+import ptBR from '../i18n/locales/pt-BR.json'
 import { fakeFetch } from '../test/fakes'
 import { AppEffects, EffectPreview } from './AppEffects'
 
@@ -186,12 +188,12 @@ test('a refused retry of a reply never sends the person to the Sent folder as pr
   fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
   fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
   const refused = await waitFor(() => {
-    const alert = screen.getAllByRole('alert').find((a) => /can’t be retried/.test(a.textContent ?? ''))
+    const alert = screen.getAllByRole('alert').find((a) => /can’t be continued from here/.test(a.textContent ?? ''))
     if (!alert) throw new Error('no alert')
     return alert
   })
   expect(refused.textContent).toContain('may not show a reply that was delivered')
-  expect(refused.textContent).not.toMatch(/if it isn’t there/)
+  expect(refused.textContent).toContain('Check with the customer before replying again')
 })
 
 test('keeps asking while an effect waits, and stops when none does', async () => {
@@ -574,48 +576,73 @@ test('a failed reply is told in words about messages, not payments', async () =>
     /The provider never said whether this reply was sent \(WhatsApp, or the mail server\)/,
   )
   expect(unknown.textContent).toContain('may not show it even when the customer got it')
-  expect(unknown.textContent).not.toMatch(/If the reply isn’t there/)
-  const unavailable = screen.getByText(/This reply can’t be sent right now/)
-  expect(unavailable.textContent).toContain('this entry can’t be retried')
-  expect(unavailable.textContent).not.toMatch(/then retry/)
+  const unavailable = screen.getByText(/This reply couldn’t be finished/)
+  expect(unavailable.textContent).toContain('the customer may have it')
   const moved = screen.getByText(/moved to another space while this reply was waiting/)
   expect(moved.textContent).not.toMatch(/payment/)
   const sendUnavailable = screen.getByText(/the mailbox it goes through has no outgoing mail settings/)
-  expect(sendUnavailable.textContent).toContain('this entry can’t be retried')
-  expect(sendUnavailable.textContent).not.toMatch(/then retry/)
-  expect(screen.getByText(/the mail server could not be reached/).textContent).toContain('this entry can’t be retried')
+  expect(sendUnavailable.textContent).toContain('Check with the customer before replying again')
+  expect(screen.getByText(/the mail server could not be reached/).textContent).toContain(
+    'Check with the customer before replying again',
+  )
   expect(screen.getByText(/Replying on Instagram isn’t supported yet/)).toBeTruthy()
   expect(screen.getByText(/payment provider never said whether it made this payment link/)).toBeTruthy()
   expect(screen.getAllByText(/payment provider never said/)).toHaveLength(1)
   const token = screen.getByText(/The integration’s sign-in wasn’t accepted/)
-  expect(token.textContent).toContain('started again with Send reply')
-  expect(token.textContent).not.toMatch(/then you can retry/)
+  expect(token.textContent).toContain('Check with the customer before replying again')
 })
 
 const REPLY_LOCALES = {
   en: {
-    sure: /you are sure the customer didn’t get it/,
-    retried: /don’t run Send reply again/,
-    twice: /never sends the same reply twice/,
-    sent: /may already have been sent/,
+    catalog: en,
+    check: /Check with the customer before replying again/,
+    sentFolder: /Sent folder may not show/,
+    mayHaveGone: /may already have been sent|the customer may have it|the customer could get it twice/,
     nothingSent: /nothing was sent/,
-    sentFolder: /Sent folder may not show it/,
-    unknownFolder: /Sent folder may not show it even when the customer got it/,
-    refused: /may not show a reply that was delivered/,
-    absent: /if it isn’t there|If the reply isn’t there/,
+    resend: [
+      /retr(y|ied|ies|ying)/i,
+      /re-?send/i,
+      /send reply/i,
+      /\b(send|sending)\b[^.]*\bagain\b/i,
+      /try again/i,
+      /\b(run|start|use)\b[^.]*\bagain\b/i,
+    ],
   },
   'pt-BR': {
-    sure: /tiver certeza de que o cliente não a recebeu/,
-    retried: /não execute Enviar resposta de novo/,
-    twice: /nunca envia a mesma resposta duas vezes/,
-    sent: /pode já ter sido enviada/,
+    catalog: ptBR,
+    check: /Confirme com o cliente antes de responder de novo/,
+    sentFolder: /pasta Enviados[^.]*pode não mostrar/,
+    mayHaveGone: /pode já ter sido enviada|o cliente pode tê-la recebido|o cliente poderia recebê-la duas vezes/,
     nothingSent: /nada foi enviado/,
-    sentFolder: /pasta Enviados da caixa de e-mail pode não mostrá-la/,
-    unknownFolder: /pasta Enviados pode não mostrar a resposta mesmo que o cliente a tenha recebido/,
-    refused: /pode não mostrar uma resposta que foi entregue/,
-    absent: /se ela não estiver lá|Se a resposta não estiver lá/,
+    resend: [
+      /\btent(ar|e|ada|ado|ando)\b/i,
+      /reenvi/i,
+      /enviar resposta/i,
+      /\benvi(ar|e|ando|á-la|á-lo)\b[^.]*(de novo|novamente)/i,
+      /\b(execute|inicie|comece|use|repita)\b[^.]*(de novo|novamente)/i,
+    ],
   },
 } as const
+
+const REPLY_FAILURE_KEYS = [
+  'apps.effects.reply.integration_unavailable',
+  'apps.effects.reply.integration_message_refused',
+  'apps.effects.reply.integration_outcome_unknown',
+  'apps.effects.reply.app_effect_space_changed',
+  'apps.effects.reply.integration_condition_changed',
+  'apps.effects.reply.integration_message_send_unavailable',
+  'apps.effects.reply.integration_unreachable',
+  'apps.effects.reply.integration_credentials_refused',
+  'errors.app_effect_not_retryable',
+]
+
+function catalogText(catalog: unknown, key: string): string {
+  const found = key
+    .split('.')
+    .reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], catalog)
+  if (typeof found !== 'string') throw new Error(`no text for ${key}`)
+  return found
+}
 
 async function replyFailure(locale: string, code: string, can_retry: boolean): Promise<string> {
   await act(() => setPreferences({ user: locale }))
@@ -631,39 +658,57 @@ async function replyFailure(locale: string, code: string, can_retry: boolean): P
   render(<AppEffects workspace={1} base={base} writable />)
   fireEvent.click(await screen.findByRole('button', { name: /Effects|Efeitos/ }))
   const alert = await screen.findByRole('alert')
-  return alert.textContent ?? ''
+  const text = alert.textContent ?? ''
+  cleanup()
+  return text
 }
 
 test.each(Object.entries(REPLY_LOCALES))(
-  'an unavailable reply that may already have gone out is never sent again from its text (%s)',
-  async (locale, words) => {
-    const text = await replyFailure(locale, 'integration_unavailable', true)
-    expect(text).toMatch(words.retried)
-    expect(text).toMatch(words.twice)
-    expect(text).not.toMatch(words.sure)
+  'no reply failure text tells the person to send again or to use Retry (%s)',
+  (_locale, words) => {
+    const retryLabel = catalogText(words.catalog, 'apps.effects.retry')
+    const keys = [
+      ...REPLY_FAILURE_KEYS,
+      ...Object.keys((words.catalog as { apps: { effects: { reply: object } } }).apps.effects.reply).map(
+        (k) => `apps.effects.reply.${k}`,
+      ),
+    ]
+    expect(new Set(keys).size).toBeGreaterThanOrEqual(REPLY_FAILURE_KEYS.length)
+    for (const key of new Set(keys)) {
+      const text = catalogText(words.catalog, key)
+      expect(text, key).not.toContain(retryLabel)
+      for (const instruction of words.resend) expect(text, `${key} matches ${instruction}`).not.toMatch(instruction)
+    }
   },
 )
 
 test.each(Object.entries(REPLY_LOCALES))(
-  'an unavailable reply that can’t be retried sends again only when the person is sure it was not received (%s)',
+  'a reply failure says what happened and to check with the customer, whoever looks at it (%s)',
   async (locale, words) => {
-    const text = await replyFailure(locale, 'integration_unavailable', false)
-    expect(text).toMatch(words.sure)
-    expect(text).toMatch(words.sentFolder)
-    expect(text).not.toMatch(/Run Send reply again\.|Execute Enviar resposta de novo\./)
+    for (const code of [
+      'integration_unavailable',
+      'integration_outcome_unknown',
+      'app_effect_space_changed',
+      'integration_message_send_unavailable',
+      'integration_unreachable',
+      'integration_credentials_refused',
+    ]) {
+      const texts = []
+      for (const can_retry of [true, false]) texts.push(await replyFailure(locale, code, can_retry))
+      expect(texts[0], code).toBe(texts[1])
+      expect(texts[0], code).toMatch(words.check)
+    }
   },
 )
 
 test.each(Object.entries(REPLY_LOCALES))(
-  'a reply entry whose app moved never claims nothing was sent (%s)',
+  'a reply that may have gone out says so and never claims nothing was sent (%s)',
   async (locale, words) => {
-    for (const can_retry of [true, false]) {
-      const text = await replyFailure(locale, 'app_effect_space_changed', can_retry)
-      expect(text).toMatch(words.sent)
-      expect(text).toMatch(words.sure)
-      expect(text).not.toMatch(words.nothingSent)
-      expect(text).not.toMatch(/payment|pagamento/)
-      cleanup()
+    for (const code of ['integration_unavailable', 'integration_outcome_unknown', 'app_effect_space_changed']) {
+      const text = await replyFailure(locale, code, true)
+      expect(text, code).toMatch(words.mayHaveGone)
+      expect(text, code).not.toMatch(words.nothingSent)
+      expect(text, code).not.toMatch(/payment|pagamento/)
     }
   },
 )
@@ -672,10 +717,8 @@ test.each(Object.entries(REPLY_LOCALES))(
   'an unknown reply outcome and a refused retry never treat the Sent folder as proof (%s)',
   async (locale, words) => {
     const unknown = await replyFailure(locale, 'integration_outcome_unknown', false)
-    expect(unknown).toMatch(words.unknownFolder)
-    expect(unknown).toMatch(words.sure)
-    expect(unknown).not.toMatch(words.absent)
-    cleanup()
+    expect(unknown).toMatch(words.sentFolder)
+    expect(unknown).toMatch(words.check)
     await act(() => setPreferences({ user: locale }))
     fakeFetch({
       [`GET ${base}/effects?limit=50`]: {
@@ -703,11 +746,11 @@ test.each(Object.entries(REPLY_LOCALES))(
     const refused = await waitFor(() => {
       const found = screen
         .getAllByRole('alert')
-        .find((a) => /can’t be retried|não pode ser tentada/.test(a.textContent ?? ''))
+        .find((a) => /can’t be continued from here|não pode ser continuada daqui/.test(a.textContent ?? ''))
       if (!found) throw new Error('no alert')
       return found
     })
-    expect(refused.textContent).toMatch(words.refused)
-    expect(refused.textContent).not.toMatch(words.absent)
+    expect(refused.textContent).toMatch(words.check)
+    expect(refused.textContent).toMatch(words.sentFolder)
   },
 )

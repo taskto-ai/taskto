@@ -294,8 +294,6 @@ function failureText(e: AppEffect, t: ReturnType<typeof useT>): string {
   const code = e.error?.code
   const key = `apps.effects.reply.${code}`
   if (e.kind === 'send_message' && code) {
-    const retryable = `${key}_retryable`
-    if (e.can_retry && has(retryable)) return t(retryable as Key)
     if (has(key)) return t(key as Key)
   }
   return codeText(code, e.error?.params, code ?? '')
