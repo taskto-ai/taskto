@@ -638,7 +638,7 @@ func TestEmailReplyOnPort465IsSentOverImplicitTLSAndOncePerReply(t *testing.T) {
 	if err != nil || sent.ProviderID == "" {
 		t.Fatalf("send: %+v %v", sent, err)
 	}
-	if len(seen) != 1 || seen[0].Security != mail.TLS || seen[0].Hello != "taskto.example.test" {
+	if len(seen) != 1 || seen[0].Security != mail.TLS || seen[0].Port != 465 || seen[0].Hello != "taskto.example.test" {
 		t.Fatalf("port 465 configured as %+v", seen)
 	}
 	got := m.smtp.Messages()

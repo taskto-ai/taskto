@@ -1972,8 +1972,8 @@ settings and a saved app password, and "Receives only" for one without them.
   mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
   `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise.
   The server's capabilities are asked for after the sign-in, because some servers announce
-  `SPECIAL-USE` only then;
-  nothing is done when it has none), byte for byte what was
+  `SPECIAL-USE` only then, and a server that refuses that command is taken at what it announced
+  before; nothing is done when the mailbox has no folder marked `\Sent`), byte for byte what was
   mailed. The IMAP attempt gets at most half of the time the caller has left. This copy is best effort: when it fails the reply was still sent, the
   outcome stays a success and nothing is sent again.
 - **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and

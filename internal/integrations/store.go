@@ -73,6 +73,7 @@ type record struct {
 	Integration
 	publicID      string
 	registeredURL string
+	unreadable    map[string]bool
 }
 
 type Store struct {
@@ -155,7 +156,7 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	for i := range recs {
 		at[recs[i].ID] = &recs[i]
 	}
-	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name FROM integration_secrets s
+	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name, s.sealed FROM integration_secrets s
 		JOIN integrations i ON i.id = s.integration_id
 		WHERE i.workspace_id = ? AND (? = 0 OR i.id = ?) AND s.name <> 'webhook_secret_previous'`, workspace, id, id)
 	if err != nil {
@@ -164,13 +165,20 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	for srows.Next() {
 		var rid int64
 		var name string
-		if err := srows.Scan(&rid, &name); err != nil {
+		var sealed []byte
+		if err := srows.Scan(&rid, &name, &sealed); err != nil {
 			_ = srows.Close()
 			return nil, err
 		}
 		if r := at[rid]; r != nil {
 			if _, declared := r.Secrets[name]; declared {
 				r.Secrets[name] = secretSet
+				if _, err := s.key.Open(sealed, r.sealRef(workspace).ad(name)); err != nil {
+					if r.unreadable == nil {
+						r.unreadable = map[string]bool{}
+					}
+					r.unreadable[name] = true
+				}
 			}
 		}
 	}

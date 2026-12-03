@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http/httptest"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ type sentFake struct {
 	capabilities                 string
 	capabilitiesAfterLogin       string
 	rejectsExtendedList          bool
+	rejectsCapabilityAfterLogin  bool
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -83,6 +85,10 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 		f.mu.Unlock()
 		switch command {
 		case "CAPABILITY":
+			if loggedIn && f.rejectsCapabilityAfterLogin {
+				_, _ = fmt.Fprintf(conn, "%s BAD CAPABILITY is not allowed now\r\n", fields[0])
+				continue
+			}
 			capabilities := f.capabilities
 			if loggedIn && f.capabilitiesAfterLogin != "" {
 				capabilities = f.capabilitiesAfterLogin
@@ -274,8 +280,27 @@ func TestASentReplyIsCopiedWhenTheServerMarksSentInOrdinaryListAndRefusesTheExte
 	}
 }
 
+func TestASentReplyIsCopiedWhenTheServerRefusesTheCapabilityCommandAfterLogin(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.rejectsCapabilityAfterLogin = true
+	imap.wire(m)
+	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
+		t.Fatal(err)
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
+		t.Fatalf("appended %d into %q after the server refused CAPABILITY", len(imap.appended), imap.folder)
+	}
+}
+
 func TestASentReplyIsCopiedWhenTheServerAnnouncesSpecialUseOnlyAfterLogin(t *testing.T) {
-	const workers, perWorker = 8, 100
+	if runtime.GOMAXPROCS(0) < 4 {
+		previous := runtime.GOMAXPROCS(4)
+		t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	}
+	const workers, perWorker = 8, 600
 	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
 	imap.listsSpecialUseOnRequestOnly = true
 	imap.capabilitiesAfterLogin = "SPECIAL-USE"

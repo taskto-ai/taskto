@@ -50,7 +50,7 @@ func (c *imapCheckClient) appendSent(ctx context.Context, host, port, username, 
 	}
 	caps, err := client.Capability().Wait()
 	if err != nil {
-		return err
+		caps = client.Caps()
 	}
 	var listOptions *imap.ListOptions
 	if caps.Has(imap.CapSpecialUse) {

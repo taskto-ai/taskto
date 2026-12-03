@@ -5466,8 +5466,8 @@ An integration looks like this:
   saved app password), by the same test the send and the reply channel use; `false` for a mailbox
   that only receives, one that is switched off, and every other provider. It says the mailbox
   can send, not that an app may: an app still needs an admin's approval and the mailbox must be
-  allowed in its space. It does not open the saved password (a password the server cannot open is
-  found out by the check or by publishing).
+  allowed in its space. It opens the saved password: a mailbox whose password the server cannot
+  open (a restore with another server key, for example) is `false`, as the reply channel reports none for it.
 
 ### `GET /api/workspaces/{workspace}/integration-providers`
 

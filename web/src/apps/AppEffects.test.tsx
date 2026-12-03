@@ -607,15 +607,25 @@ const REPLY_LOCALES = {
       /try again/i,
       /\b(run|start|use)\b[^.]*\bagain\b/i,
       /\breply\b[^.]*\bagain\b/i,
+      /(?:^|[.!?:]\s+)(send|reply|respond)\b[^.]*\b(another|once more|one more|a second|a new)\b/i,
+      /\b(another|a second|a new|one more)\s+(reply|response|message|copy)\b/i,
     ],
     notSent: [
       /\b(wasn[’']t|was not|isn[’']t|is not|hasn[’']t been|has not been|didn[’']t|did not)\b[^.]*\b(sent|delivered|go out|gone out|arrive|arrived|reach|reached|receive|received|get|got)\b/i,
       /\bnever\s+(sent|delivered|arrived|reached|received|got)\b/i,
+      /\bnothing\s+(was|has been|got)\s+(sent|delivered)\b/i,
+      /\bno\s+(reply|response|message|email)\b[^.]*\b(was|were|has been|have been)\s+(sent|delivered)\b/i,
     ],
     unconfirmed: /couldn’t confirm/,
     neverSaid: /never said/i,
-    hedgedLead: /^\s*Most often\b/,
-    appended: ['If the reply isn’t there, the customer didn’t get it.', 'The reply wasn’t sent.', 'Reply again now.'],
+    hedgedLead: /^\s*Most often the reply did not go out,\s*/,
+    appendedNotSent: [
+      'If the reply isn’t there, the customer didn’t get it.',
+      'The reply wasn’t sent.',
+      'Nothing was sent.',
+      'Most often the mailbox is accessible, but the reply was not sent.',
+    ],
+    appendedResend: ['Reply again now.', 'Send another reply now.'],
   },
   'pt-BR': {
     catalog: ptBR,
@@ -630,19 +640,25 @@ const REPLY_LOCALES = {
       /\benvi(ar|e|ando|á-la|á-lo)\b[^.]*(de novo|novamente)/i,
       /\b(execute|inicie|comece|use|repita)\b[^.]*(de novo|novamente)/i,
       /\bresponda\b[^.]*(de novo|novamente)/i,
+      /(?:^|[.!?:]\s+)(envi(ar|e)|respond(er|a))\b[^.]*\b(outra|mais uma|nova|segunda)\b/i,
+      /\b(outra|mais uma|nova|segunda)\s+(resposta|mensagem|cópia)\b/i,
     ],
     notSent: [
       /\bnão\s+(foi\s+(enviad[ao]|entregue|recebid[ao])|foram\s+(enviad|entregu|recebid)\w*|chegou|chegaram|saiu|saíram|recebeu|receberam|a\s+recebeu|a\s+receberam|o\s+recebeu)\b/i,
       /\bnunca\s+(foi|chegou|recebeu)\b/i,
+      /\bnada\s+foi\s+(enviad|entregu)\w*/i,
+      /\bnenhuma?\s+(resposta|mensagem|e-?mail)\b[^.]*\b(foi|foram)\s+(enviad|entregu)\w*/i,
     ],
     unconfirmed: /não conseguiu confirmar/,
     neverSaid: /nunca disse/i,
-    hedgedLead: /^\s*Na maioria dos casos\b/,
-    appended: [
+    hedgedLead: /^\s*Na maioria dos casos a resposta não saiu,\s*/,
+    appendedNotSent: [
       'Se a resposta não estiver lá, o cliente não a recebeu.',
       'A resposta não foi enviada.',
-      'Responda de novo agora.',
+      'Nenhuma resposta foi enviada.',
+      'Na maioria dos casos a caixa de e-mail está acessível, mas a resposta não foi enviada.',
     ],
+    appendedResend: ['Responda de novo agora.', 'Envie outra resposta agora.'],
   },
 } as const
 
@@ -660,7 +676,7 @@ function instructsResend(text: string, resend: readonly RegExp[]): boolean {
 function claimsNotSent(text: string, words: { notSent: readonly RegExp[]; hedgedLead: RegExp }): boolean {
   return text
     .split(/(?<=[.!?])\s+/)
-    .filter((sentence) => !words.hedgedLead.test(sentence))
+    .map((sentence) => sentence.replace(words.hedgedLead, ''))
     .some((sentence) => words.notSent.some((pattern) => pattern.test(sentence)))
 }
 
@@ -808,12 +824,14 @@ test.each(Object.entries(REPLY_LOCALES))(
 test.each(Object.entries(REPLY_LOCALES))(
   'the checks catch an instruction to reply again and a claim of non-delivery added to any such text (%s)',
   (_locale, words) => {
-    const [absent, notSent, again] = words.appended
     for (const key of MAY_HAVE_GONE_KEYS) {
       const text = catalogText(words.catalog, key)
-      expect(claimsNotSent(`${text} ${absent}`, words), `${key} + ${absent}`).toBe(true)
-      expect(claimsNotSent(`${text} ${notSent}`, words), `${key} + ${notSent}`).toBe(true)
-      expect(instructsResend(`${text} ${again}`, words.resend), `${key} + ${again}`).toBe(true)
+      for (const added of words.appendedNotSent) {
+        expect(claimsNotSent(`${text} ${added}`, words), `${key} + ${added}`).toBe(true)
+      }
+      for (const added of words.appendedResend) {
+        expect(instructsResend(`${text} ${added}`, words.resend), `${key} + ${added}`).toBe(true)
+      }
     }
   },
 )

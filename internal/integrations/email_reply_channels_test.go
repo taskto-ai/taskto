@@ -241,6 +241,19 @@ func TestTheAdminsListDoesNotSayAMailboxWithoutASavedPasswordCanReply(t *testing
 	}
 }
 
+func TestTheAdminsListDoesNotSayAMailboxWhoseSavedPasswordCannotBeOpenedCanReply(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	if !m.listed().EmailReplies || len(m.channels(m.space)) != 1 {
+		t.Fatal("the mailbox cannot reply before its password is damaged")
+	}
+	if _, err := m.e.db.Exec(`UPDATE integration_secrets SET sealed = X'0102' WHERE integration_id = ? AND name = 'password'`, m.in.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m.listed().EmailReplies || len(m.channels(m.space)) != 0 {
+		t.Errorf("the list says %v and the reply channel has %v for a password that cannot be opened", m.listed().EmailReplies, m.channels(m.space))
+	}
+}
+
 func TestOutgoingSettingsAreNotCompleteWithoutAPassword(t *testing.T) {
 	full := map[string]string{"smtp_host": "smtp.example.com", "smtp_port": "465", "from_address": "a@example.com", "username": "a@example.com"}
 	if !outgoingComplete(full, true) || outgoingComplete(full, false) {
