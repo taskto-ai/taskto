@@ -173,7 +173,7 @@ func mustDraft(t *testing.T, body map[string]any) draft {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		t.Fatal(err)
 	}
-	d, err := newDraft(req)
+	d, err := newDraft(req, false)
 	if err != nil {
 		t.Fatal(err)
 	}

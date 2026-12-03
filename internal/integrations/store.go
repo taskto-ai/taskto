@@ -518,6 +518,7 @@ type change struct {
 	currencies  []string
 	disabled    *bool
 	publicURL   string
+	managed     bool
 }
 
 func (s *Store) update(ctx context.Context, workspace, user, id int64, c change) (record, error) {
@@ -543,7 +544,9 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 		}
 		if c.settings != nil {
 			c.settings = normalizeSettings(p, c.settings)
-			if err := checkSettings(p, c.settings); err != nil {
+			_, secretGiven := c.secrets[SecretClientSecret]
+			clientless := managedOnlySettings(p, c.managed, c.settings, secretGiven)
+			if err := checkSettingsWith(p, c.settings, clientless); err != nil {
 				return err
 			}
 			if err := checkOAuthEndpoints(p, c.settings); err != nil {
@@ -574,6 +577,10 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 			changed[changedField(name)] = true
+		}
+		_, secretGiven := c.secrets[SecretClientSecret]
+		if err := checkClientPair(p, secretGiven || old.Secrets[SecretClientSecret] == secretSet, n.Settings); err != nil {
+			return err
 		}
 		if !pays(p) && (c.maxAmount != nil || c.currencies != nil) {
 			return errNoLimits

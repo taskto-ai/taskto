@@ -881,6 +881,7 @@ export type IntegrationRegistry = {
   exponents: Record<string, number>
   max_amount_minor: number
   webhooks_available: boolean
+  managed_sign_in: boolean
 }
 
 export type IntegrationCheck = { ok: boolean; remote: boolean; code?: string; params?: Params }

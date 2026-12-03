@@ -208,6 +208,16 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b ManagedBroker
 	return id, started.AuthorizationURL, nil
 }
 
+func finishUsable(now, expires time.Time, tokens oauthbrokerclient.Tokens) error {
+	if !now.Before(expires) {
+		return errOAuthState
+	}
+	if !tokens.ExpiresAt.After(now) || tokens.ExpiresAt.After(now.Add(365*24*time.Hour)) {
+		return oauthbrokerclient.ErrUnavailable
+	}
+	return nil
+}
+
 func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBroker, id string, a connectActor) error {
 	p.mu.Lock()
 	e, ok := p.entries[id]
@@ -247,20 +257,30 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBro
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return oauthbrokerclient.ErrUnavailable
 	}
+	fresh, err = s.managedRevision(ctx, a)
+	if err != nil {
+		return err
+	}
+	if fresh != e.revision {
+		return errOAuthState
+	}
+	if err := finishUsable(s.now(), e.expires, tokens); err != nil {
+		return err
+	}
+	label := s.driveAccountLabel(ctx, tokens.AccessToken)
 	return s.store.write(ctx, func(tx *sql.Tx) error {
 		fresh, err := s.managedRevisionTx(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		now := s.now()
-		if fresh != e.revision || !now.Before(e.expires) {
+		if fresh != e.revision {
 			return errOAuthState
 		}
-		if !tokens.ExpiresAt.After(now) || tokens.ExpiresAt.After(now.Add(365*24*time.Hour)) {
-			return oauthbrokerclient.ErrUnavailable
+		if err := finishUsable(s.now(), e.expires, tokens); err != nil {
+			return err
 		}
 		_, err = s.store.saveConnection(ctx, tx, a.workspace, a.integration, a.user, newConnection{
-			subject: "managed", managed: true, broker: b.Origin(), scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
+			subject: "managed", label: label, managed: true, broker: b.Origin(), scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
 		})
 		if err != nil {
 			return err

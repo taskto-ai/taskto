@@ -5481,7 +5481,9 @@ An integration looks like this:
 
 Admin only. What a form needs to connect one: `{"providers": [{"id", "kinds", "secrets":
 [{"name", "required"}], "settings": [{"name", "options", "required"}]}], "currencies": […],
-"exponents": {"EUR": 2, "JPY": 0, …}, "max_amount_minor": …, "webhooks_available": bool}`.
+"exponents": {"EUR": 2, "JPY": 0, …}, "max_amount_minor": …, "webhooks_available": bool,
+"managed_sign_in": bool}`. `managed_sign_in` is true only when the operator set a managed sign-in broker;
+then a Google Drive integration may be created without a client ID and secret (below).
 `exponents` is the server's number of decimals for each of `currencies`, the unit
 `max_amount_minor` is in; show an amount with it, not with the browser's own table (which
 differs for a few currencies). It is the provider's unit: COP, HUF and IDR have two decimals, and
@@ -5494,8 +5496,11 @@ Admin only. `{"integrations": [integration, …]}`, oldest first.
 ### `POST /api/workspaces/{workspace}/integrations`
 
 Admin only. `provider`, `name`, `secrets` (with the provider's required ones), `settings`
-(the provider's required ones) are required, and so are `max_amount_minor` and `currencies` for a
-payments provider (and refused for any other); `display_name` is optional. Unknown fields are refused. `201` with the integration; `400` for
+(the provider's required ones) are required (a Google Drive integration may leave `secrets` and `settings` out or empty, below), and so are `max_amount_minor` and `currencies` for a
+payments provider (and refused for any other); `display_name` is optional. A Google Drive integration is
+the one case that may have no `client_id` and no `client_secret`: only when `managed_sign_in` is true, with neither
+given and no `hosted_domain`; one without the other, or a domain restriction without them, is
+`integration_secret_required` or `integration_setting_invalid` as before. Unknown fields are refused. `201` with the integration; `400` for
 an invalid field (`integration_provider_unknown`, `integration_name_invalid`,
 `integration_secret_required`, `integration_secret_invalid`, `integration_setting_invalid`,
 `integration_limit_invalid`, `integration_currency_invalid`); `409` if the name is taken, the
@@ -5509,7 +5514,14 @@ Admin only. The integration, or `404`.
 ### `PATCH /api/workspaces/{workspace}/integrations/{integration}`
 
 Admin only. Any of `display_name`, `settings` and `currencies` (each replaces the whole
-value), `secrets` (replaces the ones named), `max_amount_minor` and `disabled`; the rest stay.
+value), `secrets` (replaces the ones named), `max_amount_minor` and `disabled`; the rest stay. For a provider
+with a client secret the result must hold both a client ID and a client secret or neither (neither only for a
+Google Drive integration while `managed_sign_in` is true): a client ID without a secret is
+`integration_secret_required`, a secret without a client ID `integration_setting_invalid`. A request that
+sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
+that has no client can still be renamed or switched off after the operator removed the broker; sending
+`settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
+`settings: {}` on such an integration is `integration_setting_invalid`).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5635,11 +5647,16 @@ something names it (an app's approval): disable it instead.
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
 A browser session member may read their own Google Drive connection state for an enabled
-integration allowed in a space they can read. The response is `{"state":"connected"}`,
-`{"state":"disconnected"}`, or `{"state":"reconnect"}` after a failed renewal, or when a token that has ended
-cannot be renewed (a managed connection when no broker, or another broker, is configured). It contains
-no credentials or other members' information and is not cached. An inaccessible integration is
-`404`; access tokens are refused.
+integration allowed in a space they can read. The response is `{"state", "account",
+"managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
+renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
+broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
+or `""` when there is no connection or Google did not give one (a managed connection saves without it when
+Google's answer is missing or not an address); it is never another member's, and no admin route returns it.
+`managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
+client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
+secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
+refused.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/connect`
 

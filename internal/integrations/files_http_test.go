@@ -106,7 +106,7 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 			t.Cleanup(func() { connect(owner, "owner-token") })
 			rec := owner.do(http.MethodGet, statusPath, nil)
 			expect(t, rec, http.StatusOK)
-			if got := decode[map[string]string](t, rec)["state"]; got != "reconnect" {
+			if got := decode[ConnectionStatus](t, rec).State; got != "reconnect" {
 				t.Fatalf("connection state = %q", got)
 			}
 		})

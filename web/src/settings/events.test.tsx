@@ -31,6 +31,7 @@ const registry: IntegrationRegistry = {
   exponents: { EUR: 2, JPY: 0 },
   max_amount_minor: 100000000,
   webhooks_available: true,
+  managed_sign_in: false,
 }
 const space = (id: number, name: string): Space => ({
   id,

@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
 
@@ -98,7 +99,48 @@ func (b *httpBroker) pollCount() int {
 	return len(b.polls)
 }
 
+type fakeAbout struct {
+	mu     sync.Mutex
+	email  string
+	status int
+	body   string
+	calls  []string
+	fields []string
+	enter  chan struct{}
+	hold   chan struct{}
+}
+
+func (f *fakeAbout) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.calls = append(f.calls, r.Header.Get("Authorization"))
+	f.fields = append(f.fields, r.URL.Path+"?"+r.URL.Query().Get("fields"))
+	enter, hold := f.enter, f.hold
+	f.mu.Unlock()
+	if hold != nil {
+		enter <- struct{}{}
+		<-hold
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.status != 0 {
+		w.WriteHeader(f.status)
+		return
+	}
+	if f.body != "" {
+		_, _ = io.WriteString(w, f.body)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]string{"emailAddress": f.email}})
+}
+
+func (f *fakeAbout) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
 type managedHTTP struct {
+	about  *fakeAbout
 	e      *env
 	b      *httpBroker
 	owner  *client
@@ -111,11 +153,23 @@ type managedHTTP struct {
 
 func newManagedHTTP(t *testing.T, settings map[string]string) *managedHTTP {
 	t.Helper()
+	return newManagedHTTPWith(t, settings, false)
+}
+
+func newManagedHTTPWith(t *testing.T, settings map[string]string, clientless bool) *managedHTTP {
+	t.Helper()
 	b := &httpBroker{}
 	b.result = func(string) (oauthbrokerclient.Tokens, error) {
 		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: time.Now().Add(time.Hour)}, nil
 	}
-	e := newEnvWith(t, Options{PublicURL: "https://work.example", ManagedBroker: b, ManagedRefresher: nil})
+	about := &fakeAbout{email: "member.google@example.com"}
+	drive := httptest.NewServer(about)
+	t.Cleanup(drive.Close)
+	policy := egress.MustParse("127.0.0.1")
+	e := newEnvWith(t, Options{
+		PublicURL: "https://work.example", ManagedBroker: b, ManagedRefresher: nil, Egress: &policy,
+		ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(drive.URL, "http://"))},
+	})
 	owner, ws := e.setup()
 	member := e.invite(owner, ws, "member@example.com", "member")
 	other := e.invite(owner, ws, "other@example.com", "member")
@@ -124,7 +178,11 @@ func newManagedHTTP(t *testing.T, settings map[string]string) *managedHTTP {
 	if settings == nil {
 		settings = map[string]string{}
 	}
-	settings[SettingClientID] = googleTestClientID
+	if clientless {
+		delete(body, "secrets")
+	} else {
+		settings[SettingClientID] = googleTestClientID
+	}
 	body["settings"] = settings
 	in := e.create(owner, ws, body)
 	shared := e.sharedSpace(owner, ws, "Team")
@@ -132,7 +190,7 @@ func newManagedHTTP(t *testing.T, settings map[string]string) *managedHTTP {
 		expect(t, owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("spaces/%d/members", shared)), map[string]any{"user_id": c.id, "role": "viewer"}), http.StatusNoContent)
 	}
 	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", in.ID)), map[string]any{"spaces": []int64{shared}}), http.StatusOK)
-	m := &managedHTTP{e: e, b: b, owner: owner, member: member, other: other, ws: ws, id: in.ID}
+	m := &managedHTTP{about: about, e: e, b: b, owner: owner, member: member, other: other, ws: ws, id: in.ID}
 	m.route = wsPath(ws, fmt.Sprintf("integrations/%d/managed-connect", in.ID))
 	return m
 }
@@ -575,7 +633,7 @@ func TestAManagedTokenIsOnlySentToTheBrokerThatIssuedIt(t *testing.T) {
 	state := func() string {
 		rec := m.member.do(http.MethodGet, statePath, nil)
 		expect(t, rec, http.StatusOK)
-		return decode[map[string]string](t, rec)["state"]
+		return decode[ConnectionStatus](t, rec).State
 	}
 	m.e.saveManaged(a, "held-refresh", m.e.svc.now().Add(tokenSkew/2))
 
@@ -656,6 +714,99 @@ func TestAPollThatRunsPastTheHandoffsLifetimeSavesNothing(t *testing.T) {
 	expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusBadRequest, "integration_oauth_state")
 	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
 		t.Fatal("a handoff saved a connection after its lifetime ended")
+	}
+}
+
+func TestAFinishThatOutlivedItsHandoffOrGotAnExpiredTokenAsksGoogleForNothing(t *testing.T) {
+	cases := map[string]struct {
+		result func(m *managedHTTP) (oauthbrokerclient.Tokens, error)
+		code   int
+		error  string
+	}{
+		"the handoff expired while the broker answered": {
+			result: func(m *managedHTTP) (oauthbrokerclient.Tokens, error) {
+				later := m.e.svc.now().Add(oauthPendingTTL + time.Second)
+				m.e.svc.now = func() time.Time { return later }
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: later.Add(time.Hour)}, nil
+			},
+			code:  http.StatusBadRequest,
+			error: "integration_oauth_state",
+		},
+		"the broker returned a token that had expired": {
+			result: func(m *managedHTTP) (oauthbrokerclient.Tokens, error) {
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: m.e.svc.now().Add(-time.Minute)}, nil
+			},
+			code:  http.StatusBadGateway,
+			error: "integration_provider_unreachable",
+		},
+		"the broker returned a token that expires in more than 365 days": {
+			result: func(m *managedHTTP) (oauthbrokerclient.Tokens, error) {
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: m.e.svc.now().Add(366 * 24 * time.Hour)}, nil
+			},
+			code:  http.StatusBadGateway,
+			error: "integration_provider_unreachable",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := newManagedHTTPWith(t, nil, true)
+			started := m.start(t, m.member)
+			m.b.result = func(string) (oauthbrokerclient.Tokens, error) { return tc.result(m) }
+			expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), tc.code, tc.error)
+			if m.about.callCount() != 0 {
+				t.Fatal("a finish that could not be saved asked Google for the account")
+			}
+			if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+				t.Fatal("a connection or its audit event was written")
+			}
+		})
+	}
+}
+
+func TestAHandoffThatExpiresWhileTheAccountIsLookedUpSavesNothing(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	m.about.enter, m.about.hold = make(chan struct{}), make(chan struct{})
+	started := m.start(t, m.member)
+	done := make(chan int, 1)
+	go func() {
+		done <- m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil).Code
+	}()
+	<-m.about.enter
+	later := m.e.svc.now().Add(oauthPendingTTL + time.Second)
+	m.e.svc.now = func() time.Time { return later }
+	close(m.about.hold)
+	if code := <-done; code != http.StatusBadRequest {
+		t.Fatalf("the finish answered %d", code)
+	}
+	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+		t.Fatal("a handoff saved a connection after its lifetime ended")
+	}
+}
+
+func TestATokenThatExpiresWhileTheAccountIsLookedUpSavesNothing(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	m.b.result = func(string) (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: m.e.svc.now().Add(time.Minute)}, nil
+	}
+	m.about.enter, m.about.hold = make(chan struct{}), make(chan struct{})
+	started := m.start(t, m.member)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil)
+	}()
+	<-m.about.enter
+	later := m.e.svc.now().Add(2 * time.Minute)
+	if !later.Before(m.e.svc.now().Add(oauthPendingTTL)) {
+		t.Fatal("the handoff must still have time left")
+	}
+	m.e.svc.now = func() time.Time { return later }
+	close(m.about.hold)
+	expectCode(t, <-done, http.StatusBadGateway, "integration_provider_unreachable")
+	if m.about.callCount() != 1 {
+		t.Fatalf("Google was asked %d times", m.about.callCount())
+	}
+	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+		t.Fatal("a token that expired during the lookup saved a connection")
 	}
 }
 

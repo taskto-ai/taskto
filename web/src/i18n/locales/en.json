@@ -1604,7 +1604,7 @@
     "integration_folder_missing": "The mailbox folder was not found.",
     "integration_credentials_refused": "The payment provider didn’t accept this integration’s key. An admin needs to enter a valid one, then you can retry.",
     "integration_provider_refused": "The payment provider refused to make the payment link. Check the amount and currency, then retry.",
-    "integration_provider_unreachable": "The payment provider didn’t answer. Try again in a few minutes.",
+    "integration_provider_unreachable": "The provider didn’t answer. Try again in a few minutes.",
     "integration_account_changed": "This payment link was started under another account of the payment provider, since the integration’s key was replaced. An admin needs to check that account first: if the earlier link was paid, nothing should be recreated; if not, it must be made unable to take payment before the action is run again.",
     "integration_changed": "This payment link was made under another payments integration than the one this app uses now. An admin needs to check whether that link was paid, and make it unable to take payment if not, before the action is run again.",
     "integration_link_already_paid": "An earlier try of this payment link was paid, or can no longer take payment (it was paid, expired by a person or reached its limit), so no new link was made. An admin needs to reconcile that payment in the payment provider’s account before the action is run again.",
@@ -2364,7 +2364,8 @@
         "canReply": "Can send replies from {address}: its outgoing settings are complete. An app still needs an admin’s approval to reply through it.",
         "receiveOnly": "Receives only: add an outgoing server, an SMTP port and a sending address to let apps reply from this mailbox."
       },
-      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required."
+      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required.",
+      "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app."
     },
     "cliAccounts": {
       "title": "Your CLI accounts",
@@ -3116,7 +3117,18 @@
       "connected": "Connected",
       "reconnect": "Connection expired",
       "disconnected": "Not connected",
-      "reconnectAction": "Reconnect Google Drive"
+      "reconnectAction": "Reconnect Google Drive",
+      "account": "Google account {account}",
+      "retry": "Check again",
+      "managedSignIn": "Sign in with Google",
+      "managedChange": "Use another Google account",
+      "managedGroup": "Sign in to {name}",
+      "managedSteps": "Open Google in a new tab, pick the account to connect and allow read-only access to Drive. Then come back to this tab and confirm. Only the account you pick is connected, and only for you.",
+      "managedOpen": "Open Google",
+      "managedConfirm": "I have signed in",
+      "managedWaiting": "Google hasn't reported back yet. Finish signing in in the other tab, then confirm again.",
+      "badAddress": "The sign-in address wasn't a secure web address, so it was not opened. Try again.",
+      "unavailable": "This connection can't be made from here. Ask an admin to set up Google sign-in."
     }
   },
   "pwa": {
