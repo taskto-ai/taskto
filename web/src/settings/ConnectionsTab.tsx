@@ -212,7 +212,7 @@ function Connection({
   const stateText = state ? t(`settings.connections.${state}`) : null
   const detail = stateText ? (
     status?.account ? (
-      `${stateText} · ${t('settings.connections.account', { account: status.account })}`
+      `${stateText} · ${t(microsoft ? 'settings.connections.accountMicrosoft' : 'settings.connections.account', { account: status.account })}`
     ) : (
       stateText
     )
@@ -250,7 +250,9 @@ function Connection({
             <Button onClick={connect} loading={busy}>
               {t(
                 state === 'reconnect'
-                  ? 'settings.connections.reconnectAction'
+                  ? microsoft
+                    ? 'settings.connections.reconnectMicrosoft'
+                    : 'settings.connections.reconnectAction'
                   : microsoft
                     ? 'files.microsoft.connect'
                     : 'files.connect',
