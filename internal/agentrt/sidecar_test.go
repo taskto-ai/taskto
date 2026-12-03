@@ -433,24 +433,24 @@ func TestListAndRetireConversations(t *testing.T) {
 
 func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 	s := startSidecar(t)
-	ctx := ctxFor(t)
+	ctx := func() context.Context { return ctxFor(t) }
 	say := func(conv int64, text string) {
 		t.Helper()
-		sub, err := s.client.Submit(ctx, conv, Input{Content: text})
+		sub, err := s.client.Submit(ctx(), conv, Input{Content: text})
 		if err != nil {
 			t.Fatal(err)
 		}
-		waitCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		waitCtx, cancel := context.WithTimeout(ctx(), 20*time.Second)
 		defer cancel()
 		if _, err := s.client.Wait(waitCtx, sub); err != nil {
 			t.Fatal(err)
 		}
 	}
-	keep, err := s.client.CreateConversation(ctx)
+	keep, err := s.client.CreateConversation(ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
-	doomed, err := s.client.CreateConversation(ctx)
+	doomed, err := s.client.CreateConversation(ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,17 +478,17 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 	}
 
 	var se *StatusError
-	if err := s.client.PurgeConversation(ctx, doomed); !errors.As(err, &se) || se.Code != 409 {
+	if err := s.client.PurgeConversation(ctx(), doomed); !errors.As(err, &se) || se.Code != 409 {
 		t.Fatalf("purging a conversation that isn't retired: err = %v, want a 409", err)
 	}
-	if _, err := s.client.Messages(ctx, doomed); err != nil {
+	if _, err := s.client.Messages(ctx(), doomed); err != nil {
 		t.Fatalf("the refused purge changed the conversation: %v", err)
 	}
 
-	if err := s.client.RetireConversation(ctx, doomed); err != nil {
+	if err := s.client.RetireConversation(ctx(), doomed); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.client.PurgeConversation(ctx, doomed); err != nil {
+	if err := s.client.PurgeConversation(ctx(), doomed); err != nil {
 		t.Fatalf("purging a retired conversation: %v", err)
 	}
 	if holds(doomedWord) {
@@ -497,24 +497,24 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 	if !holds(keptWord) {
 		t.Error("the purge took the other conversation's records")
 	}
-	if msgs, err := s.client.Messages(ctx, keep); err != nil || !strings.Contains(fmt.Sprint(msgs), keptWord) {
+	if msgs, err := s.client.Messages(ctx(), keep); err != nil || !strings.Contains(fmt.Sprint(msgs), keptWord) {
 		t.Fatalf("the kept conversation: %v, %v", msgs, err)
 	}
 	for _, id := range []int64{doomed, doomed + 1000} {
-		if err := s.client.PurgeConversation(ctx, id); err != nil {
+		if err := s.client.PurgeConversation(ctx(), id); err != nil {
 			t.Fatalf("purging conversation %d again: %v", id, err)
 		}
 	}
 	s.kill()
 	s.start()
-	list, err := s.client.Conversations(ctx)
+	list, err := s.client.Conversations(ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 1 || list[0].ID != keep {
 		t.Fatalf("conversations after a restart = %+v, want only %d", list, keep)
 	}
-	fresh, err := s.client.CreateConversation(ctx)
+	fresh, err := s.client.CreateConversation(ctx())
 	if err != nil || fresh == doomed {
 		t.Fatalf("a new conversation after the purge: %d, %v (it must not reuse %d)", fresh, err, doomed)
 	}
@@ -522,7 +522,7 @@ func TestPurgeConversationDeletesItsRecordsFromTheDatabase(t *testing.T) {
 }
 
 func TestPurgeConversationIsNotDoneWhileAReaderHoldsTheLog(t *testing.T) {
-	s := startSidecar(t)
+	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300")
 	ctx := ctxFor(t)
 	doomed, err := s.client.CreateConversation(ctx)
 	if err != nil {
@@ -593,7 +593,7 @@ func TestPurgeConversationIsNotDoneWhileAReaderHoldsTheLog(t *testing.T) {
 }
 
 func TestPurgeAskedAgainWhileItRunsHasItsOutcome(t *testing.T) {
-	s := startSidecar(t)
+	s := startSidecar(t, "TASKTO_AGENT_TEST_WAL_BUSY_MS=300")
 	ctx := ctxFor(t)
 	doomed, err := s.client.CreateConversation(ctx)
 	if err != nil {
