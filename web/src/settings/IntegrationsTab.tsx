@@ -258,6 +258,13 @@ function IntegrationRow({
                 .join(' · ')}
             </span>
           )}
+          {i.provider === 'email_imap' && !i.disabled && (
+            <span>
+              {i.email_replies
+                ? t('settings.integrations.emailImap.canReply', { address: i.settings.from_address })
+                : t('settings.integrations.emailImap.receiveOnly')}
+            </span>
+          )}
           {i.verify_token && (
             <span>
               {t('settings.integrations.meta.verifyToken')} <code>{i.verify_token}</code>{' '}

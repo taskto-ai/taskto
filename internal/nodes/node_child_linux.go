@@ -121,6 +121,12 @@ func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time
 	if err := authenticateGateMessage(fd, gate.PID, gate.UID, gate.GID, deadline); err != nil {
 		return err
 	}
+	if err := sendBytes(fd, nodeCompatibility, deadline); err != nil {
+		return fmt.Errorf("send node compatibility: %w", err)
+	}
+	if err := receiveFrame("gate", fd, gateCompatibility, gate.PID, gate.UID, gate.GID, deadline); err != nil {
+		return err
+	}
 	return errors.New("node runtime is not yet available")
 }
 

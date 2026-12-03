@@ -988,20 +988,26 @@ login, what the home connection's node may keep, and the hardenings.
 
 ## Private compatibility prerequisite
 
-The inactive compatibility exchange uses the inherited stream's first bytes: the node sends
-`taskto-node` followed by three zero bytes and version byte 1; the gate checks that exact
-frame and replies with `taskto-gate` and the same version encoding. Both require a deadline,
-refuse any other frame or incomplete exchange, and close the stream on failure. The exchange
-checks protocol compatibility only. After the child checks, the handoff helper converts the
-inherited file to a connection, closes the original descriptor, and returns the connection
-after a successful exchange. A failed exchange closes the connection.
+The compatibility exchange is the first thing on the inherited stream after the two sides
+have authenticated each other (below); it is not the stream's first bytes. The node sends
+the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 01` (three zero bytes,
+then the version byte 1; 15 bytes in all); the gate checks that exact frame and replies with
+the 11 ASCII bytes `taskto-gate` and the same four bytes. The exchange checks protocol
+compatibility only and carries nothing else. Both sides require a deadline, refuse any other
+frame, a short frame, a closed stream or a byte after the frame, and close the stream on
+failure. Every chunk of a frame must arrive with the kernel's credentials of the expected
+peer (PID, UID and GID), exactly one credentials record per message and no descriptors, so
+a frame is never accepted on the strength of an earlier message. The older helper that
+converts the inherited file to a connection and runs the same frames
+(`CompatibleHandoff`) is not used by the runtime, because a connection hides each chunk's
+credentials.
 
 Runtime integration must retain the trusted supervisor's exclusive descriptor inheritance and
 closure contract, verify the child identities, isolation and gate credential boundary, and fail
 closed if the exchange fails. In particular, peer credentials on the socketpair created before
 child launch do not identify its later holders. The supervisor must first receive local node
 readiness, then start the gate; compatibility is a separate post-start check, not a condition
-of that readiness. No runtime invokes this prerequisite yet.
+of that readiness.
 
 After node readiness, the supervisor passes the started node's PID to the root gate
 bootstrap and reserves descriptor 4 with a duplicate of the gate socket. The
@@ -1038,8 +1044,29 @@ process ends, cannot cut the node's check of the gate short; a closure that arri
 gate's deadline is refused, as is a frame whose end arrives after the node's. The node
 refuses a descriptor 5 that is not readable (a path-only descriptor is refused), and when it
 refuses its own identity it closes its descriptors before it returns. A refusal on either
-side ends that process with an error and the supervisor ends the other. Both still stop before the protocol, and the compatibility
-exchange is still not invoked.
+side ends that process with an error and the supervisor ends the other.
+
+The compatibility exchange then runs on the authenticated stream, in this order. Before it
+reads a byte from the node, the gate checks that every thread of the node it was told of
+reports `TracerPid: 0` in `/proc/<pid>/task`, and refuses the node when a status is missing,
+unreadable, repeated or malformed, the process has no threads, or any thread is traced; the
+gate then reads and checks the node's byte and sends its own, as before. The node, once the
+gate's byte has authenticated, sends its compatibility frame; the gate reads it and only then
+sends its own; the node reads that. Before replying, the gate refuses a frame followed by
+another byte, and its wait for the node to close ends only when the node has shut down both
+directions of the connection (by closing its descriptor or by shutting the socket down in both
+directions, which the gate cannot tell apart), so a node that has shut down only its writing
+side is still checking the gate's frame. The node's refusal of bytes after the gate's frame
+covers the bytes already queued when it accepts the frame; it ends at once after that, and the
+gate itself sends nothing after its frame. The gate's deadline starts when the gate starts,
+before it scans the node's threads, so that one deadline covers the scan and the exchange: the
+scan stops at the first thread it would read after the deadline and refuses the node, and the
+node's own deadline is unchanged.
+The gate compares its own real, effective and saved user and group IDs with the installed
+metadata as unsigned 32-bit numbers, since a 64-bit system call wrapper returns an ID above
+2^31 as a negative number. Both sides still stop before the protocol: the gate neither opens
+nor reads the credential, makes no network connection and has no pairing, and each exits
+with an error saying the runtime is not yet available.
 
 ## Must hold before the gate ships
 

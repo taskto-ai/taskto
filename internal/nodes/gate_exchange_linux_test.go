@@ -1,7 +1,9 @@
 package nodes
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +11,26 @@ import (
 
 	"golang.org/x/sys/unix"
 )
+
+func untracedNode(int32, time.Time) error { return nil }
+
+type fdReader struct{ fd int }
+
+func (r *fdReader) Read(p []byte) (int, error) {
+	for {
+		n, err := unix.Read(r.fd, p)
+		if err == unix.EINTR {
+			continue
+		}
+		if n < 0 {
+			n = 0
+		}
+		if n == 0 && err == nil {
+			return 0, io.EOF
+		}
+		return n, err
+	}
+}
 
 func newExchangePair(t *testing.T, passcred bool) (gate, node int) {
 	t.Helper()
@@ -30,32 +52,78 @@ func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
 	if uid == 0 || gid == 0 {
 		t.Skip("fixture requires an unprivileged identity")
 	}
-	gate, node := newExchangePair(t, true)
-	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
-	done := make(chan error, 1)
-	go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second)) }()
-	if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	var b [1]byte
-	if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
-		t.Fatalf("gate reply: %d bytes, %v, %v", n, b[0], err)
-	}
-	select {
-	case err := <-done:
-		t.Fatalf("gate ended before the node had closed its end: %v", err)
-	case <-time.After(300 * time.Millisecond):
-	}
-	if err := unix.Close(node); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("gate did not end after the node closed")
+	for _, tc := range []struct {
+		name string
+		end  func(t *testing.T, node int)
+	}{
+		{"close", func(t *testing.T, node int) {
+			if err := unix.Close(node); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"shutdown of both directions with the descriptor still open", func(t *testing.T, node int) {
+			if err := unix.Shutdown(node, unix.SHUT_RDWR); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := unix.FcntlInt(uintptr(node), unix.F_GETFD, 0); err != nil {
+				t.Fatalf("the node's descriptor is not open: %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, true)
+			metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
+			done := make(chan error, 1)
+			go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second), untracedNode) }()
+			if err := unix.SetsockoptTimeval(node, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &unix.Timeval{Sec: 2}); err != nil {
+				t.Fatal(err)
+			}
+			fail := func(format string, args ...any) {
+				t.Helper()
+				select {
+				case err := <-done:
+					t.Fatalf(format+"; the gate ended with: %v", append(args, err)...)
+				default:
+					t.Fatalf(format, args...)
+				}
+			}
+			if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			var b [1]byte
+			if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
+				fail("gate reply: %d bytes, %v, %v", n, b[0], err)
+			}
+			if err := sendBytes(node, nodeCompatibility, time.Now().Add(5*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			reply := make([]byte, len(gateCompatibility))
+			if n, err := io.ReadFull(&fdReader{node}, reply); err != nil || n != len(reply) || !bytes.Equal(reply, gateCompatibility) {
+				fail("gate compatibility: %q, %v", reply, err)
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("gate ended before the node had closed its end: %v", err)
+			case <-time.After(300 * time.Millisecond):
+			}
+			if err := unix.Shutdown(node, unix.SHUT_WR); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("gate ended on a half-close while the node still checks its reply: %v", err)
+			case <-time.After(300 * time.Millisecond):
+			}
+			tc.end(t, node)
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("gate did not end after the node closed the connection")
+			}
+		})
 	}
 }
 
