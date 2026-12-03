@@ -99,7 +99,7 @@ func TestRedeemRefusesWhatTheServerDoesNotAnswerWithACredential(t *testing.T) {
 			if err == nil || node != (pairedNode{}) {
 				t.Fatalf("accepted: %+v", node)
 			}
-			if errors.Is(err, errPairServerRefused) != tc.refused || (!tc.refused && err != errPairReply) {
+			if errors.Is(err, errPairServerRefused) != tc.refused || (!tc.refused && !errors.Is(err, errPairReply)) {
 				t.Fatalf("not the fixed error: %v", err)
 			}
 			if strings.Contains(err.Error(), testCredential()) || strings.Contains(err.Error(), req.Code) {
