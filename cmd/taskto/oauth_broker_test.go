@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/oauthbroker"
+	"taskto.ai/taskto/internal/oauthhandoff"
 )
 
 const brokerTestOrigin = "https://broker.example.com"
@@ -87,6 +89,15 @@ func TestBrokerSecretFile(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	held := filepath.Join(t.TempDir(), "held")
+	if err := syscall.Mkfifo(held, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := os.OpenFile(held, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(good, link); err != nil {
 		t.Fatal(err)
@@ -95,19 +106,20 @@ func TestBrokerSecretFile(t *testing.T) {
 		t.Fatalf("a link to a good file: %q %v", v, err)
 	}
 	for name, path := range map[string]string{
-		"missing":          filepath.Join(t.TempDir(), "absent"),
-		"directory":        t.TempDir(),
-		"fifo":             fifo,
-		"group readable":   writeBrokerFile(t, "g", "value", 0o440),
-		"world readable":   writeBrokerFile(t, "w", "value", 0o644),
-		"empty":            writeBrokerFile(t, "e", "", 0o400),
-		"only a newline":   writeBrokerFile(t, "n", "\n", 0o400),
-		"too large":        writeBrokerFile(t, "l", strings.Repeat("a", brokerSecretLimit+1), 0o400),
-		"inner whitespace": writeBrokerFile(t, "i", "two words", 0o400),
-		"a control byte":   writeBrokerFile(t, "c", "value\x07", 0o400),
-		"a second line":    writeBrokerFile(t, "s", "value\nmore\n", 0o400),
-		"carriage return":  writeBrokerFile(t, "r", "value\r\n", 0o400),
-		"non ASCII":        writeBrokerFile(t, "u", "välue", 0o400),
+		"missing":                          filepath.Join(t.TempDir(), "absent"),
+		"directory":                        t.TempDir(),
+		"fifo":                             fifo,
+		"a fifo with a writer and no data": held,
+		"group readable":                   writeBrokerFile(t, "g", "value", 0o440),
+		"world readable":                   writeBrokerFile(t, "w", "value", 0o644),
+		"empty":                            writeBrokerFile(t, "e", "", 0o400),
+		"only a newline":                   writeBrokerFile(t, "n", "\n", 0o400),
+		"too large":                        writeBrokerFile(t, "l", strings.Repeat("a", brokerSecretLimit+1), 0o400),
+		"inner whitespace":                 writeBrokerFile(t, "i", "two words", 0o400),
+		"a control byte":                   writeBrokerFile(t, "c", "value\x07", 0o400),
+		"a second line":                    writeBrokerFile(t, "s", "value\nmore\n", 0o400),
+		"carriage return":                  writeBrokerFile(t, "r", "value\r\n", 0o400),
+		"non ASCII":                        writeBrokerFile(t, "u", "välue", 0o400),
 	} {
 		done := make(chan error, 1)
 		go func() {
@@ -633,5 +645,57 @@ func TestTheDefaultsHoldTheStartAllowanceOfOneLifetime(t *testing.T) {
 	}
 	if oauthbroker.MinCapacity(s.lifetime) > s.capacity {
 		t.Fatalf("the defaults hold fewer handoffs (%d) than the start allowance over a lifetime (%d)", s.capacity, oauthbroker.MinCapacity(s.lifetime))
+	}
+}
+
+func TestAFlagReplacesAMalformedEnvironmentValue(t *testing.T) {
+	f := newBrokerFiles(t)
+	bad := brokerEnv(map[string]string{"TASKTO_OAUTH_BROKER_CAPACITY": "many", "TASKTO_OAUTH_BROKER_LIFETIME": "long"})
+	s, err := parseOAuthBroker(f.args("-capacity", "5000", "-lifetime", "5m"), bad, io.Discard)
+	if err != nil || s.capacity != 5000 || s.lifetime != 5*time.Minute {
+		t.Fatalf("flags did not replace the environment: %+v %v", s, err)
+	}
+	if _, err := parseOAuthBroker(f.args("-lifetime", "5m"), bad, io.Discard); err == nil {
+		t.Fatal("a malformed capacity in the environment was accepted with no flag for it")
+	}
+	if _, err := parseOAuthBroker(f.args("-capacity", "5000"), bad, io.Discard); err == nil {
+		t.Fatal("a malformed lifetime in the environment was accepted with no flag for it")
+	}
+	if _, err := parseOAuthBroker([]string{"-health"}, bad, io.Discard); err != nil {
+		t.Fatalf("-health stopped on settings it doesn't use: %v", err)
+	}
+}
+
+func TestAMappedTrustedPrefixIsTreatedAsIPv4(t *testing.T) {
+	f := newBrokerFiles(t)
+	s, err := parseOAuthBroker(f.args("-trusted-proxies", "::ffff:10.0.0.0/120,::ffff:172.29.90.10"), brokerEnv(nil), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24"), netip.MustParsePrefix("172.29.90.10/32")}
+	if len(s.trusted) != 2 || s.trusted[0] != want[0] || s.trusted[1] != want[1] {
+		t.Fatalf("trusted: %v", s.trusted)
+	}
+	store, err := oauthhandoff.New(5000, 10*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	google, err := oauthbroker.NewGoogle(brokerTestOrigin, "id", "secret", brokerEgress())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: s.trusted})
+	for i := 0; i < 40; i++ {
+		r := httptest.NewRequest("POST", "/start", nil)
+		r.RemoteAddr = "172.29.90.10:1"
+		r.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i+1))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("client %d behind a listed mapped proxy shared the proxy's bucket: %d", i, w.Code)
+		}
+	}
+	if _, err := parseOAuthBroker(f.args("-trusted-proxies", "::ffff:10.0.0.0/104"), brokerEnv(nil), io.Discard); err == nil {
+		t.Fatal("a mapped /8 was accepted as narrow")
 	}
 }

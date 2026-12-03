@@ -61,8 +61,8 @@ no redirect).
 ### The secret files
 
 Each file holds one value and an optional final newline. The broker refuses a file that is
-missing, can't be read (a directory, or a pipe that has no content ready: it is opened
-without waiting), is readable by its group or others, is empty, is over 4 KiB, or holds
+missing, is not a regular file (a directory, a pipe or a device: a pipe with a writer and
+nothing written would otherwise block the start), is readable by its group or others, is empty, is over 4 KiB, or holds
 anything but printable ASCII; it checks the file it opened, not its path, and reads at most
 4 KiB. Make them owner-only, owned by the user the container
 runs as (65532):
@@ -149,11 +149,14 @@ certificate it obtains itself. It runs the published `taskto` image of a release
    verification of that scope, and any security assessment it asks for, must be done before
    the sign-in is offered to people outside the project's test users.
 3. The two secret files, as above.
-4. Start it, from `deploy/oauth-broker/`:
+4. Put the three non-secret settings in a `.env` file in `deploy/oauth-broker/`, where Compose
+   reads them for this command and for every later one (`ps`, a rotation, an upgrade), and
+   start it from that directory:
 
    ```sh
-   TASKTO_BROKER_DOMAIN=broker.example.com TASKTO_VERSION=<release> \
-     TASKTO_IMAGE_PREFIX=ghcr.io/taskto-ai/ docker compose up -d
+   printf '%s\n' TASKTO_BROKER_DOMAIN=broker.example.com TASKTO_VERSION=<release> \
+     TASKTO_IMAGE_PREFIX=ghcr.io/taskto-ai/ > .env
+   docker compose up -d
    ```
 
 5. Check it: `curl -s https://<domain>/healthz` says `ok`; `docker compose ps` shows the

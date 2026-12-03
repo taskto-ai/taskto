@@ -92,20 +92,6 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 		lifetime:   defaultBrokerLifetime,
 	}
 	proxies := getenv("TASKTO_OAUTH_BROKER_TRUSTED_PROXIES")
-	if v := getenv("TASKTO_OAUTH_BROKER_CAPACITY"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return s, errors.New("TASKTO_OAUTH_BROKER_CAPACITY isn't a number")
-		}
-		s.capacity = n
-	}
-	if v := getenv("TASKTO_OAUTH_BROKER_LIFETIME"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			return s, errors.New("TASKTO_OAUTH_BROKER_LIFETIME isn't a duration such as 10m")
-		}
-		s.lifetime = d
-	}
 	fs := flag.NewFlagSet("taskto oauth-broker", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {
@@ -141,11 +127,31 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 	if s.origin == "" || s.idFile == "" || s.secretFile == "" {
 		return s, errors.New("-origin, -google-client-id-file and -google-client-secret-file are required")
 	}
+	flagged := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { flagged[f.Name] = true })
+	if v := getenv("TASKTO_OAUTH_BROKER_CAPACITY"); v != "" && !flagged["capacity"] {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return s, errors.New("TASKTO_OAUTH_BROKER_CAPACITY isn't a number")
+		}
+		s.capacity = n
+	}
+	if v := getenv("TASKTO_OAUTH_BROKER_LIFETIME"); v != "" && !flagged["lifetime"] {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return s, errors.New("TASKTO_OAUTH_BROKER_LIFETIME isn't a duration such as 10m")
+		}
+		s.lifetime = d
+	}
 	prefixes, err := config.ParseTrustedProxies(proxies)
 	if err != nil {
 		return s, errors.New("-trusted-proxies isn't a list of addresses or CIDR prefixes")
 	}
-	for _, p := range prefixes {
+	for i, p := range prefixes {
+		if p.Addr().Is4In6() && p.Bits() >= 96 {
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+			prefixes[i] = p
+		}
 		if (p.Addr().Is4() && p.Bits() < 24) || (!p.Addr().Is4() && p.Bits() < 64) {
 			return s, errors.New("-trusted-proxies is too broad: list the reverse proxy's address only")
 		}
@@ -173,8 +179,8 @@ func readBrokerSecretFile(path, what string) (string, error) {
 	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil {
-		return "", fmt.Errorf("%s can't be read", what)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s isn't a regular file", what)
 	}
 	if info.Mode().Perm()&0o077 != 0 {
 		return "", fmt.Errorf("%s is readable by its group or others: make it owner-only (mode 0400)", what)

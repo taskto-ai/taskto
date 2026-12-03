@@ -4,8 +4,9 @@
 #
 #   mkdir secrets && install -m 0400 -o 65532 -g 65532 /dev/stdin secrets/google_client_id
 #   (the same for secrets/google_client_secret; paste, then Ctrl-D)
-#   TASKTO_BROKER_DOMAIN=broker.example.com TASKTO_VERSION=<release> \
-#     TASKTO_IMAGE_PREFIX=ghcr.io/taskto-ai/ docker compose up -d
+#   printf '%s\n' TASKTO_BROKER_DOMAIN=broker.example.com TASKTO_VERSION=<release> \
+#     TASKTO_IMAGE_PREFIX=ghcr.io/taskto-ai/ > .env     (Compose reads it for every command)
+#   docker compose up -d
 #
 # Exactly one broker per origin: its handoffs live in memory, so a second copy behind the same
 # domain would receive a callback for a handoff it never saw. `docker compose up` replaces the
