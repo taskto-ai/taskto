@@ -43,22 +43,25 @@ func (s *Service) list(ctx context.Context, user int64) ([]Node, error) {
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	limit := ratelimit.New(10, 10*time.Minute, time.Now)
 	manage := func(f http.HandlerFunc) http.Handler {
-		return auth.CSRF(accounts.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := auth.BearerToken(r); ok {
-				apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
-				return
-			}
-			f(w, r)
-		})))
+		return auth.CSRF(refuseBearer(accounts.RequireUser(f)))
 	}
 	mux.Handle("POST /api/me/nodes/pairing", manage(func(w http.ResponseWriter, r *http.Request) {
-		u, _ := auth.UserFrom(r.Context())
-		p, err := s.Create(r.Context(), u.ID)
+		var req reauthBody
+		if !nodeDecode(w, r, &req, reauthLimit) {
+			return
+		}
+		var p NodePairing
+		ok, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
+			p, err = s.createIn(ctx, tx, user)
+			return err
+		})
 		if err != nil {
 			nodeFail(w, err)
 			return
 		}
-		nodeJSON(w, http.StatusCreated, p)
+		if ok {
+			nodeJSON(w, http.StatusCreated, p)
+		}
 	}))
 	mux.Handle("GET /api/me/nodes", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
@@ -71,20 +74,41 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	}))
 	mux.Handle("POST /api/me/nodes/{node}/confirm", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
-		id, _ := strconv.ParseInt(r.PathValue("node"), 10, 64)
-		var exists int
-		err := s.db.QueryRowContext(r.Context(), `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND removed_at IS NULL`, id, u.ID).Scan(&exists)
+		id := s.ownNode(w, r, u.ID)
+		if id == 0 {
+			return
+		}
+		var req struct {
+			reauthBody
+			Workspaces []int64 `json:"workspaces"`
+		}
+		if !nodeDecode(w, r, &req, reauthLimit) {
+			return
+		}
+		ok, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) error {
+			return s.confirmIn(ctx, tx, user, id, req.Workspaces)
+		})
 		if err != nil {
 			nodeFail(w, err)
 			return
 		}
-		var req struct {
-			Workspaces []int64 `json:"workspaces"`
+		if ok {
+			w.WriteHeader(http.StatusNoContent)
 		}
-		if !nodeDecode(w, r, &req) {
+	}))
+	mux.Handle("PATCH /api/me/nodes/{node}", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		id := s.ownNode(w, r, u.ID)
+		if id == 0 {
 			return
 		}
-		if err := s.Confirm(r.Context(), u.ID, id, req.Workspaces); err != nil {
+		var req struct {
+			Name string `json:"name"`
+		}
+		if !nodeDecode(w, r, &req, 4096) {
+			return
+		}
+		if err := s.Rename(r.Context(), u.ID, id, req.Name); err != nil {
 			nodeFail(w, err)
 			return
 		}
@@ -103,7 +127,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		u, _ := auth.UserFrom(r.Context())
 		id, _ := strconv.ParseInt(r.PathValue("node"), 10, 64)
 		var req workspaceSet
-		if !nodeDecode(w, r, &req) {
+		if !nodeDecode(w, r, &req, 4096) {
 			return
 		}
 		if req.Workspaces == nil {
@@ -150,7 +174,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			Protocol int    `json:"protocol"`
 			Arch     string `json:"arch"`
 		}
-		if !nodeDecode(w, r, &req) {
+		if !nodeDecode(w, r, &req, 4096) {
 			return
 		}
 		n, err := s.Redeem(r.Context(), req.Code, Metadata{Name: req.Name, OS: req.OS, Version: req.Version, Address: addr})
@@ -162,8 +186,36 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	})
 }
 
-func nodeDecode(w http.ResponseWriter, r *http.Request, v any) bool {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+const reauthLimit = 16 << 10
+
+type reauthBody struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+func refuseBearer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := auth.BearerToken(r); ok {
+			apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Service) ownNode(w http.ResponseWriter, r *http.Request, user int64) int64 {
+	id, _ := strconv.ParseInt(r.PathValue("node"), 10, 64)
+	var exists int
+	err := s.db.QueryRowContext(r.Context(), `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND removed_at IS NULL`, id, user).Scan(&exists)
+	if err != nil {
+		nodeFail(w, err)
+		return 0
+	}
+	return id
+}
+
+func nodeDecode(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if trimmed := bytes.TrimSpace(body); err != nil || len(trimmed) == 0 || trimmed[0] != '{' {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return false
@@ -187,6 +239,14 @@ func nodeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func nodeFail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrPairingLimit):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodePairingLimit, "three pairing codes are already open")
+		return
+	case errors.Is(err, ErrInvalidName):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")
+		return
+	}
 	if errors.Is(err, ErrRefused) || errors.Is(err, sql.ErrNoRows) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "not found")
 		return

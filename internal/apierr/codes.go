@@ -70,6 +70,9 @@ const (
 	CodeTwoFactorNotOn          Code = "two_factor_not_on"
 	CodeTwoFactorNotStarted     Code = "two_factor_not_started"
 	CodeTwoFactorNoPassword     Code = "two_factor_no_password"
+	CodeReauthUnavailable       Code = "reauth_unavailable"
+	CodeNodeNameInvalid         Code = "node_name_invalid"
+	CodeNodePairingLimit        Code = "node_pairing_limit"
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 

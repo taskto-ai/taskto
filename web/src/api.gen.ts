@@ -1010,6 +1010,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  computers: boolean
   session: string
 }
 

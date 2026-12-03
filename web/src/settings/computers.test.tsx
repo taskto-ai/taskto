@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ComputerNode, Me, Workspace } from '../api'
+import { beginSession, endSession } from '../session'
+import { type Call, fakeFetch } from '../test/fakes'
+import { answer } from '../test/ui'
+import { SettingsPage } from './SettingsPage'
+
+const home: Workspace = { id: 1, name: 'Home', role: 'member' }
+const team: Workspace = { id: 2, name: 'Team', role: 'member' }
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [home, team],
+  can_create_workspace: false,
+  is_operator: false,
+  computers: true,
+}
+
+const node = (over: Partial<ComputerNode>): ComputerNode => ({
+  id: 7,
+  name: 'Studio laptop',
+  os: 'linux',
+  version: '1.2.3',
+  address: '192.0.2.9',
+  phrase: 'amber moon pine',
+  created_at: '2026-12-03T10:00:00.000Z',
+  confirmed: false,
+  workspaces: [],
+  ...over,
+})
+
+const CODE = 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567'
+const made = { code: CODE, expires_at: new Date(Date.now() + 600_000).toISOString() }
+
+const sent = (calls: Call[], method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path).map((c) => c.body ?? null)
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+  localStorage.clear()
+  sessionStorage.clear()
+})
+afterEach(() => {
+  cleanup()
+  endSession()
+  vi.unstubAllGlobals()
+})
+
+const open = () => render(<SettingsPage me={me} workspace={home} tab="computers" />)
+
+async function ask(password: string, code = '') {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pair a computer' })[0] as HTMLElement)
+  fireEvent.change(await screen.findByLabelText('Your password'), { target: { value: password } })
+  if (code) fireEvent.change(screen.getByLabelText('Second-step code'), { target: { value: code } })
+}
+
+test('a server that does not serve the routes shows no Computers tab, and a link to it opens another and calls nothing', async () => {
+  const calls = fakeFetch({})
+  render(<SettingsPage me={{ ...me, computers: false }} workspace={home} tab="computers" />)
+  expect(screen.queryByRole('link', { name: 'Computers' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Computers' })).toBeNull()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(calls.filter((c) => c.path.startsWith('/api/me/nodes'))).toEqual([])
+})
+
+test('the list tells waiting from paired, names the workspaces served and refreshes on request', async () => {
+  let listed = [node({}), node({ id: 8, name: 'Home server', confirmed: true, workspaces: [2] })]
+  const calls = fakeFetch({ 'GET /api/me/nodes': () => ({ body: { nodes: listed } }) })
+  open()
+  await screen.findByText('Studio laptop')
+  expect(screen.getByText('Waiting for you')).toBeTruthy()
+  expect(screen.getByText('Paired')).toBeTruthy()
+  expect(screen.getByText(/Serves Team/)).toBeTruthy()
+  expect(screen.getByText(/Check phrase: amber moon pine/)).toBeTruthy()
+  listed = []
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await screen.findByText('No computers yet')
+  expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2)
+})
+
+test('pairing asks for the password and the code, clears them, shows the code and the commands once, and forgets them on close', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': (call) =>
+      (call.body as { password: string }).password === 'right-pass'
+        ? { status: 201, body: made }
+        : { status: 403, body: { error: 'wrong', code: 'wrong_password' } },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('wrong-pass', '123456')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  expect((await screen.findAllByRole('alert')).map((a) => a.textContent).join()).toContain('current password is wrong')
+  expect((screen.getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+  expect((screen.getByLabelText('Second-step code') as HTMLInputElement).value).toBe('')
+
+  fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+  expect(sent(calls, 'POST', '/api/me/nodes/pairing')).toEqual([
+    { password: 'wrong-pass', code: '123456' },
+    { password: 'right-pass', code: '' },
+  ])
+  const commands = screen.getByText(/sudo taskto node install/).textContent ?? ''
+  expect(commands).toContain(`sudo taskto node pair --server ${window.location.origin} --code ${CODE}`)
+  expect(JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])).not.toContain(CODE)
+  expect(window.location.href).not.toContain(CODE)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(screen.queryByText(CODE)).toBeNull())
+  expect(screen.queryByText(/sudo taskto node pair/)).toBeNull()
+})
+
+test('a second press while the code is being made sends one request', async () => {
+  let release: () => void = () => {}
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': () =>
+      new Promise((done) => {
+        release = () => done({ status: 201, body: made })
+      }),
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  const form = screen.getByLabelText('Your password').closest('form') as HTMLFormElement
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  await act(async () => release())
+  await screen.findByText(CODE)
+  expect(sent(calls, 'POST', '/api/me/nodes/pairing')).toHaveLength(1)
+})
+
+test('a code made after the session ended is not shown: it may be the next person’s screen', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': () =>
+      new Promise((done) => {
+        release = () => done({ status: 201, body: made })
+      }),
+  })
+  beginSession(1)
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  endSession()
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText(CODE)).toBeNull()
+})
+
+test('a code made after leaving the tab is not shown', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': () =>
+      new Promise((done) => {
+        release = () => done({ status: 201, body: made })
+      }),
+  })
+  const { unmount } = open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  unmount()
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText(CODE)).toBeNull()
+})
+
+test('a full quota is said in words and the form can be tried again', async () => {
+  let full = true
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': () =>
+      full ? { status: 409, body: { error: 'x', code: 'node_pairing_limit' } } : { status: 201, body: made },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  expect((await screen.findAllByRole('alert')).map((a) => a.textContent).join()).toContain('Three pairing codes')
+  full = false
+  fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+})
+
+test('reviewing a waiting computer shows its phrase, starts with no workspace chosen and confirms with the password', async () => {
+  let listed = [node({})]
+  const calls = fakeFetch({
+    'GET /api/me/nodes': () => ({ body: { nodes: listed } }),
+    'POST /api/me/nodes/7/confirm': () => {
+      listed = [node({ confirmed: true, workspaces: [2] })]
+      return { status: 204 }
+    },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('amber moon pine')).toBeTruthy()
+  for (const box of within(dialog).getAllByRole('checkbox')) expect((box as HTMLInputElement).checked).toBe(false)
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.change(within(dialog).getByLabelText('Second-step code'), { target: { value: ' abcd-efgh ' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  await screen.findByText(/Serves Team/)
+  expect(sent(calls, 'POST', '/api/me/nodes/7/confirm')).toEqual([
+    { password: 'right-pass', code: 'abcd-efgh', workspaces: [2] },
+  ])
+})
+
+test('a refused confirmation keeps the dialog, empties the secrets and can be tried again', async () => {
+  let ok = false
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({})] } },
+    'POST /api/me/nodes/7/confirm': () =>
+      ok ? { status: 204 } : { status: 403, body: { error: 'x', code: 'wrong_two_factor_code' } },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0))
+  expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+  ok = true
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'POST', '/api/me/nodes/7/confirm')).toHaveLength(2)
+})
+
+test('renaming, choosing workspaces and removing send what was chosen, and removing asks first', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } },
+    'PATCH /api/me/nodes/7': { status: 204 },
+    'PUT /api/me/nodes/7/workspaces': { status: 204 },
+    'DELETE /api/me/nodes/7': { status: 204 },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Rename Studio laptop' }))
+  const rename = await screen.findByRole('dialog')
+  fireEvent.change(within(rename).getByLabelText(/Name/), { target: { value: 'Desk' } })
+  fireEvent.click(within(rename).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PATCH', '/api/me/nodes/7')).toEqual([{ name: 'Desk' }])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Workspaces Studio laptop' }))
+  const picker = await screen.findByRole('dialog')
+  expect((within(picker).getByRole('checkbox', { name: 'Home' }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(within(picker).getByRole('checkbox', { name: 'Home' }))
+  fireEvent.click(within(picker).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(picker).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', '/api/me/nodes/7/workspaces')).toEqual([{ workspaces: [2] }])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Studio laptop' }))
+  expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(0)
+  await answer('Remove')
+  await waitFor(() => expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(1))
+})
+
+test('a code that expires is taken off the screen and the person is told', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': {
+      status: 201,
+      body: { code: CODE, expires_at: new Date(Date.now() + 60).toISOString() },
+    },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await waitFor(() => expect(screen.queryByText(CODE)).toBeNull())
+  await screen.findByText(/The code expired before it was used/)
+})
+
+test('another account signing in leaves nothing of the first person’s open form or code', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': { status: 201, body: made },
+  })
+  const view = open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+  view.rerender(<SettingsPage me={{ ...me, user: { ...me.user, id: 2 } }} workspace={home} tab="computers" />)
+  await screen.findByText('No computers yet')
+  expect(screen.queryByText(CODE)).toBeNull()
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+})

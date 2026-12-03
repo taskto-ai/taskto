@@ -36,6 +36,7 @@ type Options struct {
 	WorkspaceCreation    string
 	Key                  *serverkey.Key
 	Mail                 *mail.Service
+	Computers            bool
 }
 
 const (

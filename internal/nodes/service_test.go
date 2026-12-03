@@ -13,9 +13,13 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/serverkey"
 )
+
+const testPassword = "correct horse battery"
+const pairBody = `{"password":"` + testPassword + `"}`
 
 func setup(t *testing.T) (*Service, *sql.DB) {
 	t.Helper()
@@ -29,7 +33,11 @@ func setup(t *testing.T) (*Service, *sql.DB) {
 	if _, err = db.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`INSERT INTO users(id,email,name,password_hash) VALUES(1,'a@example.com','a','x'),(2,'b@example.com','b','x')`, `INSERT INTO workspaces(id,name) VALUES(1,'a'),(2,'b'),(3,'c')`, `INSERT INTO memberships(workspace_id,user_id,role) VALUES(1,1,'member'),(2,2,'member'),(3,1,'member')`} {
+	hash, err := auth.New(d, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}}).HashSecret(ctx, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`INSERT INTO users(id,email,name,password_hash) VALUES(1,'a@example.com','a','` + hash + `'),(2,'b@example.com','b','` + hash + `')`, `INSERT INTO workspaces(id,name) VALUES(1,'a'),(2,'b'),(3,'c')`, `INSERT INTO memberships(workspace_id,user_id,role) VALUES(1,1,'member'),(2,2,'member'),(3,1,'member')`} {
 		if _, err = d.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +154,7 @@ func TestExpiryLimitAndRace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err = s.Create(ctx, 1); !errors.Is(err, ErrRefused) {
+	if _, err = s.Create(ctx, 1); !errors.Is(err, ErrPairingLimit) {
 		t.Fatal("limit", err)
 	}
 	var wg sync.WaitGroup

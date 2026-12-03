@@ -137,7 +137,8 @@ describe('screens', () => {
     const source = readFileSync(new URL('../src/settings/SettingsPage.tsx', import.meta.url), 'utf8')
     const tabs = [...source.matchAll(/\{ tab: '([a-z-]+)', label:/g)].map((m) => m[1])
     expect(tabs.length).toBeGreaterThan(0)
-    expect(SETTINGS_TABS).toEqual(tabs)
+    const notServedByTheBinary = ['computers']
+    expect(SETTINGS_TABS).toEqual(tabs.filter((tab) => !notServedByTheBinary.includes(tab)))
   })
 
   it('lists, for each screen, exactly the sizes and themes it is captured at', () => {

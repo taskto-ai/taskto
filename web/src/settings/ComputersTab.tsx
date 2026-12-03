@@ -1,0 +1,427 @@
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { api, type ComputerNode, type NodeList, type NodePairing, type Workspace } from '../api'
+import { useFormat, useT } from '../i18n'
+import { useLoad } from '../load'
+import { Badge } from '../ui/Badge'
+import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
+import { useConfirm } from '../ui/ConfirmDialog'
+import { Dialog } from '../ui/Dialog'
+import { EmptyState } from '../ui/EmptyState'
+import { Field } from '../ui/Field'
+import { Input } from '../ui/Input'
+import { Notice } from '../ui/Notice'
+import { Panel } from '../ui/Panel'
+import { Row, Rows } from '../ui/Rows'
+import { Alert, CopyButton, Loading, SettingsTab, useAction } from './parts'
+import './Computers.css'
+
+type Open =
+  | { kind: 'pair' }
+  | { kind: 'review'; node: ComputerNode }
+  | { kind: 'rename'; node: ComputerNode }
+  | { kind: 'workspaces'; node: ComputerNode }
+
+function useSubmit() {
+  const action = useAction()
+  const inflight = useRef(false)
+  const submit = async (change: () => Promise<unknown>): Promise<boolean> => {
+    if (inflight.current) return false
+    inflight.current = true
+    try {
+      return await action.run(change)
+    } finally {
+      inflight.current = false
+    }
+  }
+  return { busy: action.busy, error: action.error, submit }
+}
+
+function useReauth() {
+  const t = useT()
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const take = () => {
+    const taken = { password, code: code.trim() }
+    setPassword('')
+    setCode('')
+    return taken
+  }
+  const fields = (
+    <>
+      <Field label={t('settings.computers.password')} required>
+        <Input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+        />
+      </Field>
+      <Field label={t('settings.computers.code')} hint={t('settings.computers.codeHint')}>
+        <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" spellCheck={false} />
+      </Field>
+    </>
+  )
+  return { ready: password !== '', fields, take }
+}
+
+export function ComputersTab({ workspaces }: { workspaces: Workspace[] }) {
+  const t = useT()
+  const f = useFormat()
+  const nodes = useLoad(() => api<NodeList>('/api/me/nodes').then((r) => r.nodes), [])
+  const [open, setOpen] = useState<Open | null>(null)
+  const action = useAction()
+  const [confirmDialog, confirm] = useConfirm()
+  const names = new Map(workspaces.map((w) => [w.id, w.name]))
+
+  const close = () => {
+    setOpen(null)
+    nodes.reload()
+  }
+  const remove = async (node: ComputerNode) => {
+    const yes = await confirm({
+      title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
+        name: node.name,
+      }),
+      confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
+      tone: 'danger',
+    })
+    if (yes && (await action.run(() => api(`/api/me/nodes/${node.id}`, { method: 'DELETE' })))) nodes.reload()
+  }
+
+  const pairButton = (
+    <Button variant="primary" icon="plus" onClick={() => setOpen({ kind: 'pair' })}>
+      {t('settings.computers.pair')}
+    </Button>
+  )
+  return (
+    <SettingsTab
+      title={t('settings.tabs.computers')}
+      help={t('settings.help.computers')}
+      actions={
+        <>
+          <Button onClick={nodes.reload} loading={nodes.loading === true}>
+            {t('settings.computers.refresh')}
+          </Button>
+          {pairButton}
+        </>
+      }
+    >
+      <Notice tone="warning" title={t('settings.computers.consentTitle')}>
+        {t('settings.computers.consent')}
+      </Notice>
+      <Alert error={nodes.error ?? action.error} />
+      {!nodes.data && !nodes.error && <Loading />}
+      {nodes.data?.length === 0 && (
+        <EmptyState title={t('settings.computers.none')} actions={pairButton}>
+          {t('settings.computers.noneHelp')}
+        </EmptyState>
+      )}
+      {nodes.data && nodes.data.length > 0 && (
+        <Panel>
+          <Rows label={t('settings.computers.yours')}>
+            {nodes.data.map((node) => {
+              const served = node.workspaces.map((id) => names.get(id)).filter((n): n is string => n !== undefined)
+              return (
+                <Row
+                  key={node.id}
+                  actionsBelow
+                  title={<span className="computers-name">{node.name}</span>}
+                  detail={
+                    <span className="computers-detail">
+                      {[
+                        [node.os, node.version, node.address].filter(Boolean).join(' · '),
+                        f.dateTime(node.created_at),
+                        node.confirmed
+                          ? served.length > 0
+                            ? t('settings.computers.serves', { list: f.list(served) })
+                            : t('settings.computers.servesNone')
+                          : `${t('settings.computers.phrase')} ${node.phrase}`,
+                      ].join(' · ')}
+                    </span>
+                  }
+                  status={
+                    node.confirmed ? (
+                      <Badge tone="success" dot>
+                        {t('settings.computers.paired')}
+                      </Badge>
+                    ) : (
+                      <Badge tone="warning">{t('settings.computers.waiting')}</Badge>
+                    )
+                  }
+                  actions={
+                    <>
+                      {node.confirmed ? (
+                        <Act node={node} word="workspaces" onClick={() => setOpen({ kind: 'workspaces', node })} />
+                      ) : (
+                        <Act node={node} word="review" primary onClick={() => setOpen({ kind: 'review', node })} />
+                      )}
+                      <Act node={node} word="rename" onClick={() => setOpen({ kind: 'rename', node })} />
+                      <Act
+                        node={node}
+                        word={node.confirmed ? 'remove' : 'reject'}
+                        disabled={action.busy}
+                        onClick={() => remove(node)}
+                      />
+                    </>
+                  }
+                />
+              )
+            })}
+          </Rows>
+        </Panel>
+      )}
+      {open?.kind === 'pair' && <PairDialog onClose={close} />}
+      {open?.kind === 'review' && <ReviewDialog node={open.node} all={workspaces} onClose={close} />}
+      {open?.kind === 'rename' && <RenameDialog node={open.node} onClose={close} />}
+      {open?.kind === 'workspaces' && <WorkspacesDialog node={open.node} all={workspaces} onClose={close} />}
+      {confirmDialog}
+    </SettingsTab>
+  )
+}
+
+function Act({
+  node,
+  word,
+  primary = false,
+  disabled = false,
+  onClick,
+}: {
+  node: ComputerNode
+  word: 'workspaces' | 'review' | 'rename' | 'remove' | 'reject'
+  primary?: boolean
+  disabled?: boolean
+  onClick: () => void
+}) {
+  const t = useT()
+  const text = t(`settings.computers.${word}`)
+  return (
+    <Button
+      size="sm"
+      variant={primary ? 'primary' : 'ghost'}
+      aria-label={t('common.labelFor', { label: text, name: node.name })}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {text}
+    </Button>
+  )
+}
+
+function FormDialog({
+  title,
+  submitLabel,
+  ready,
+  busy,
+  error,
+  onSubmit,
+  onClose,
+  children,
+}: {
+  title: string
+  submitLabel: string
+  ready: boolean
+  busy: boolean
+  error: string | null
+  onSubmit: () => void
+  onClose: () => void
+  children: ReactNode
+}) {
+  const t = useT()
+  const formId = useId()
+  const close = () => {
+    if (!busy) onClose()
+  }
+  return (
+    <Dialog
+      open
+      onClose={close}
+      title={title}
+      actions={
+        <>
+          <Button onClick={close} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form={formId} variant="primary" loading={busy} disabled={!ready}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="settings-form"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault()
+          onSubmit()
+        }}
+      >
+        {children}
+        <Alert error={error} />
+      </form>
+    </Dialog>
+  )
+}
+
+function PairDialog({ onClose }: { onClose: () => void }) {
+  const t = useT()
+  const f = useFormat()
+  const reauth = useReauth()
+  const action = useSubmit()
+  const [made, setMade] = useState<NodePairing | null>(null)
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    if (!made) return
+    const timer = setTimeout(
+      () => {
+        setMade(null)
+        setExpired(true)
+      },
+      Math.max(new Date(made.expires_at).getTime() - Date.now(), 0),
+    )
+    return () => clearTimeout(timer)
+  }, [made])
+
+  if (made) {
+    const pair = `sudo taskto node pair --server ${window.location.origin} --code ${made.code}`
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={t('settings.computers.codeTitle')}
+        actions={<Button onClick={onClose}>{t('settings.computers.done')}</Button>}
+      >
+        <div className="settings-form">
+          <p className="settings-text">{t('settings.computers.codeHelp', { time: f.time(made.expires_at) })}</p>
+          <div className="computers-code" role="status">
+            <code>{made.code}</code>
+            <CopyButton text={made.code} name={t('settings.computers.codeName')} />
+          </div>
+          <p className="settings-muted">{t('settings.computers.commands')}</p>
+          <pre className="computers-commands">
+            <code>{`sudo taskto node install\n${pair}`}</code>
+          </pre>
+          <CopyButton text={pair} name={t('settings.computers.commandName')} />
+          <p className="settings-muted">{t('settings.computers.codeNext')}</p>
+        </div>
+      </Dialog>
+    )
+  }
+  return (
+    <FormDialog
+      title={t('settings.computers.pair')}
+      submitLabel={t('settings.computers.makeCode')}
+      ready={reauth.ready}
+      busy={action.busy}
+      error={action.error}
+      onClose={onClose}
+      onSubmit={async () => {
+        const body = reauth.take()
+        let got: NodePairing | undefined
+        const ok = await action.submit(async () => {
+          got = await api<NodePairing>('/api/me/nodes/pairing', { method: 'POST', body })
+        })
+        if (ok && got) {
+          setExpired(false)
+          setMade(got)
+        }
+      }}
+    >
+      {expired && <Notice tone="warning">{t('settings.computers.expired')}</Notice>}
+      <p className="settings-text">{t('settings.computers.askAgain')}</p>
+      {reauth.fields}
+    </FormDialog>
+  )
+}
+
+function Picker({ all, value, onChange }: { all: Workspace[]; value: number[]; onChange: (next: number[]) => void }) {
+  const t = useT()
+  return (
+    <fieldset className="computers-picker">
+      <legend className="settings-muted">{t('settings.computers.workspacesGroup')}</legend>
+      {all.map((w) => (
+        <Checkbox
+          key={w.id}
+          label={w.name}
+          checked={value.includes(w.id)}
+          onChange={(e) => onChange(e.target.checked ? [...value, w.id] : value.filter((id) => id !== w.id))}
+        />
+      ))}
+    </fieldset>
+  )
+}
+
+function ReviewDialog({ node, all, onClose }: { node: ComputerNode; all: Workspace[]; onClose: () => void }) {
+  const t = useT()
+  const reauth = useReauth()
+  const action = useSubmit()
+  const [chosen, setChosen] = useState<number[]>([])
+  return (
+    <FormDialog
+      title={t('settings.computers.reviewTitle', { name: node.name })}
+      submitLabel={t('settings.computers.confirm')}
+      ready={reauth.ready}
+      busy={action.busy}
+      error={action.error}
+      onClose={onClose}
+      onSubmit={async () => {
+        const body = { ...reauth.take(), workspaces: chosen }
+        if (await action.submit(() => api(`/api/me/nodes/${node.id}/confirm`, { method: 'POST', body }))) onClose()
+      }}
+    >
+      <p className="settings-text">
+        {t.rich('settings.computers.compare', { phrase: <strong key="p">{node.phrase}</strong> })}
+      </p>
+      <p className="settings-muted">{[node.os, node.version, node.address].filter(Boolean).join(' · ')}</p>
+      <Picker all={all} value={chosen} onChange={setChosen} />
+      <p className="settings-muted">{t('settings.computers.noneChosen')}</p>
+      {reauth.fields}
+    </FormDialog>
+  )
+}
+
+function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Workspace[]; onClose: () => void }) {
+  const t = useT()
+  const action = useSubmit()
+  const [chosen, setChosen] = useState(node.workspaces)
+  return (
+    <FormDialog
+      title={t('settings.computers.workspacesTitle', { name: node.name })}
+      submitLabel={t('settings.computers.save')}
+      ready
+      busy={action.busy}
+      error={action.error}
+      onClose={onClose}
+      onSubmit={async () => {
+        const body = { workspaces: chosen }
+        if (await action.submit(() => api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }))) onClose()
+      }}
+    >
+      <Picker all={all} value={chosen} onChange={setChosen} />
+    </FormDialog>
+  )
+}
+
+function RenameDialog({ node, onClose }: { node: ComputerNode; onClose: () => void }) {
+  const t = useT()
+  const action = useSubmit()
+  const [name, setName] = useState(node.name)
+  return (
+    <FormDialog
+      title={t('settings.computers.renameTitle', { name: node.name })}
+      submitLabel={t('settings.computers.save')}
+      ready={name.trim() !== ''}
+      busy={action.busy}
+      error={action.error}
+      onClose={onClose}
+      onSubmit={async () => {
+        const body = { name }
+        if (await action.submit(() => api(`/api/me/nodes/${node.id}`, { method: 'PATCH', body }))) onClose()
+      }}
+    >
+      <Field label={t('settings.computers.name')} required>
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" />
+      </Field>
+    </FormDialog>
+  )
+}
