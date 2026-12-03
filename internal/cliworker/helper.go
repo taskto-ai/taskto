@@ -121,11 +121,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	}
 	var settings *settingsHold
 	if openCodeTurn {
-		held, err := holdOpenCodeSettings(layout.Root, dirs.ConfigOf(openCode, req.Slot), dirs.Home, resetPauses{})
-		if err != nil {
+		if settings, err = holdOpenCodeSettings(layout.Root, dirs.ConfigOf(openCode, req.Slot), dirs.Home, resetPauses{}); err != nil {
 			return fmt.Errorf("clearing OpenCode's settings: %w", err)
 		}
-		settings = held
 	}
 	if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.Approve); err != nil {
 		return fmt.Errorf("writing the CLI's settings: %w", err)

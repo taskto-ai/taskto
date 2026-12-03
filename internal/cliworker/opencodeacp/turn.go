@@ -325,9 +325,13 @@ func decodeRequest(raw json.RawMessage) (permissionRequest, bool) {
 
 func (w *watch) observeLocked(line []byte) error {
 	var msg message
-	if json.Unmarshal(line, &msg) != nil {
-		return nil
+	if json.Unmarshal(line, &msg) == nil {
+		return w.observeMessage(msg)
 	}
+	return nil
+}
+
+func (w *watch) observeMessage(msg message) error {
 	if msg.Method == "session/request_permission" && len(msg.ID) != 0 {
 		asked, valid := decodeRequest(msg.Params)
 		if !valid {
