@@ -1053,10 +1053,15 @@ unreadable, repeated or malformed, the process has no threads, or any thread is 
 gate then reads and checks the node's byte and sends its own, as before. The node, once the
 gate's byte has authenticated, sends its compatibility frame; the gate reads it and only then
 sends its own; the node reads that. Before replying, the gate refuses a frame followed by
-another byte, and its wait for the node to close ends only when the node has closed the whole
-connection, so a node that has shut down only its writing side is still checking the gate's
-frame. The gate's deadline starts when the gate starts, before it scans the node's threads, so
-that one deadline covers the scan and the exchange; the node's own deadline is unchanged.
+another byte, and its wait for the node to close ends only when the node has shut down both
+directions of the connection (by closing its descriptor or by shutting the socket down in both
+directions, which the gate cannot tell apart), so a node that has shut down only its writing
+side is still checking the gate's frame. The node's refusal of bytes after the gate's frame
+covers the bytes already queued when it accepts the frame; it ends at once after that, and the
+gate itself sends nothing after its frame. The gate's deadline starts when the gate starts,
+before it scans the node's threads, so that one deadline covers the scan and the exchange: the
+scan stops at the first thread it would read after the deadline and refuses the node, and the
+node's own deadline is unchanged.
 The gate compares its own real, effective and saved user and group IDs with the installed
 metadata as unsigned 32-bit numbers, since a 64-bit system call wrapper returns an ID above
 2^31 as a negative number. Both sides still stop before the protocol: the gate neither opens

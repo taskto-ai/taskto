@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -29,14 +30,14 @@ func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (in
 	if err != nil || dumpable != 0 {
 		return fmt.Errorf("%w: dumpability check", ErrNodeNotProtected)
 	}
-	return checkTaskTracers(taskDir)
+	return checkTaskTracers(taskDir, time.Time{})
 }
 
-func checkNodeThreadsUntraced(pid int32) error {
-	return checkTaskTracers("/proc/" + strconv.Itoa(int(pid)) + "/task")
+func checkNodeThreadsUntraced(pid int32, deadline time.Time) error {
+	return checkTaskTracers("/proc/"+strconv.Itoa(int(pid))+"/task", deadline)
 }
 
-func checkTaskTracers(taskDir string) error {
+func checkTaskTracers(taskDir string, deadline time.Time) error {
 	root, err := os.OpenRoot(taskDir)
 	if err != nil {
 		return fmt.Errorf("%w: open node threads: %w", ErrNodeNotProtected, err)
@@ -50,6 +51,9 @@ func checkTaskTracers(taskDir string) error {
 		return ErrNodeNotProtected
 	}
 	for _, task := range tasks {
+		if !deadline.IsZero() && !time.Now().Before(deadline) {
+			return fmt.Errorf("%w: thread scan passed its deadline", ErrNodeNotProtected)
+		}
 		if !task.IsDir() {
 			return ErrNodeNotProtected
 		}

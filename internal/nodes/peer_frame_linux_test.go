@@ -292,20 +292,20 @@ func traceThread(t *testing.T, pid, tid int) {
 }
 
 func TestNodeThreadsUntraced(t *testing.T) {
-	if err := checkNodeThreadsUntraced(testPID(os.Getpid())); err != nil {
+	if err := checkNodeThreadsUntraced(testPID(os.Getpid()), time.Time{}); err != nil {
 		t.Fatalf("own process: %v", err)
 	}
 	for _, pid := range []int32{0, -1, 1<<31 - 1} {
-		if err := checkNodeThreadsUntraced(pid); !errors.Is(err, ErrNodeNotProtected) {
+		if err := checkNodeThreadsUntraced(pid, time.Time{}); !errors.Is(err, ErrNodeNotProtected) {
 			t.Errorf("pid %d: %v", pid, err)
 		}
 	}
 	child := startSleepingChild(t)
-	if err := checkNodeThreadsUntraced(testPID(child.Process.Pid)); err != nil {
+	if err := checkNodeThreadsUntraced(testPID(child.Process.Pid), time.Time{}); err != nil {
 		t.Fatalf("untraced child: %v", err)
 	}
 	traceThread(t, child.Process.Pid, workerThread(t, child.Process.Pid))
-	if err := checkNodeThreadsUntraced(testPID(child.Process.Pid)); !errors.Is(err, ErrNodeNotProtected) {
+	if err := checkNodeThreadsUntraced(testPID(child.Process.Pid), time.Time{}); !errors.Is(err, ErrNodeNotProtected) {
 		t.Fatalf("traced worker thread: %v", err)
 	}
 }
@@ -352,7 +352,7 @@ func TestTheGateScanSharesItsDeadline(t *testing.T) {
 	gate, node := newExchangePair(t, true)
 	mustSend(t, node, []byte{nodeAuthByte})
 	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
-	slow := func(int32) error { time.Sleep(200 * time.Millisecond); return nil }
+	slow := func(int32, time.Time) error { time.Sleep(200 * time.Millisecond); return nil }
 	err := runGateExchange(gate, metadata, time.Now().Add(100*time.Millisecond), slow)
 	if err == nil || err.Error() != "node authentication timed out" {
 		t.Fatalf("got %v", err)
@@ -360,6 +360,49 @@ func TestTheGateScanSharesItsDeadline(t *testing.T) {
 	var b [1]byte
 	if n, _, err := unix.Recvfrom(gate, b[:], unix.MSG_PEEK|unix.MSG_DONTWAIT); err != nil || n != 1 {
 		t.Fatalf("the node's byte was taken after the deadline: %d, %v", n, err)
+	}
+}
+
+func TestThreadScanStopsAtItsDeadline(t *testing.T) {
+	self := testPID(os.Getpid())
+	if err := checkNodeThreadsUntraced(self, time.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("before the deadline: %v", err)
+	}
+	if err := checkNodeThreadsUntraced(self, time.Now().Add(-time.Millisecond)); !errors.Is(err, ErrNodeNotProtected) {
+		t.Fatalf("after the deadline: %v", err)
+	}
+}
+
+func TestGateGivesTheScanItsDeadline(t *testing.T) {
+	_, uid, gid := frameIdentity(t)
+	gate, node := newExchangePair(t, true)
+	mustSend(t, node, []byte{nodeAuthByte})
+	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
+	deadline := time.Now().Add(time.Minute)
+	var got time.Time
+	stop := errors.New("scan stopped")
+	err := runGateExchange(gate, metadata, deadline, func(_ int32, d time.Time) error { got = d; return stop })
+	if !errors.Is(err, stop) || !got.Equal(deadline) {
+		t.Fatalf("got %v, scan deadline %v, want %v", err, got, deadline)
+	}
+}
+
+func TestTheProductionGateExchangeScansTheNode(t *testing.T) {
+	_, uid, gid := frameIdentity(t)
+	traced := startSleepingChild(t)
+	traceThread(t, traced.Process.Pid, workerThread(t, traced.Process.Pid))
+	gate, node := newExchangePair(t, true)
+	mustSend(t, node, []byte{nodeAuthByte})
+	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(traced.Process.Pid)}
+	if err := productionGateExchange(gate, metadata, time.Now().Add(2*time.Second)); !errors.Is(err, ErrNodeNotProtected) {
+		t.Fatalf("got %v", err)
+	}
+	var b [1]byte
+	if n, _, err := unix.Recvfrom(gate, b[:], unix.MSG_PEEK|unix.MSG_DONTWAIT); err != nil || n != 1 {
+		t.Fatalf("the node's byte: %d bytes left, %v", n, err)
+	}
+	if n, _, err := unix.Recvfrom(node, b[:], unix.MSG_DONTWAIT); !errors.Is(err, unix.EAGAIN) {
+		t.Fatalf("the gate sent %d bytes", n)
 	}
 }
 

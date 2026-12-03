@@ -11,9 +11,11 @@ import (
 )
 
 func GateEntry() error {
-	return gateEntryFrom(time.Now(), verifiedGateSocket, func(fd int, metadata gateMetadata, deadline time.Time) error {
-		return runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced)
-	})
+	return gateEntryFrom(time.Now(), verifiedGateSocket, productionGateExchange)
+}
+
+func productionGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
+	return runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced)
 }
 
 func gateEntryFrom(start time.Time, verify func() (*os.File, gateMetadata, error), exchange func(int, gateMetadata, time.Time) error) error {
@@ -29,8 +31,8 @@ func gateEntryFrom(start time.Time, verify func() (*os.File, gateMetadata, error
 	return errors.New("gate runtime is not yet available")
 }
 
-func runGateExchange(fd int, metadata gateMetadata, deadline time.Time, untraced func(int32) error) error {
-	if err := untraced(metadata.NodePID); err != nil {
+func runGateExchange(fd int, metadata gateMetadata, deadline time.Time, untraced func(int32, time.Time) error) error {
+	if err := untraced(metadata.NodePID, deadline); err != nil {
 		return err
 	}
 	if err := authenticateNodeMessage(fd, metadata.NodePID, metadata.NodeUID, metadata.NodeGID, deadline); err != nil {
