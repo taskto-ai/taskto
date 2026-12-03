@@ -72,7 +72,9 @@ func newNoticeSetup(t *testing.T) noticeSetup {
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
 		o.Auth.Key = key
 		o.Auth.PublicURL = publicOrigin
-		o.PublishClock = func() time.Time { return time.Unix(0, clock.Load()).In(time.FixedZone("far east", 9*3600)) }
+		o.PublishClock = func() time.Time {
+			return time.Unix(0, clock.Load()).In(time.FixedZone("half an hour off", 5*3600+1800))
+		}
 		if o.Notifications, err = notifications.New(context.Background(), sqlDB, access.New(sqlDB, nil), notifications.Options{Key: key}); err != nil {
 			t.Fatal(err)
 		}
@@ -134,6 +136,8 @@ func TestAFormNoticeIsOncePerLinkPerRealUTCHourAndNotAgainAfterTheInboxWasPruned
 	submit(x.p, 1)
 	submit(other, 2)
 	x.at("2026-06-15T15:30:00Z")
+	submit(x.p, 2)
+	x.at("2026-06-15T14:59:59Z")
 	submit(x.p, 2)
 }
 

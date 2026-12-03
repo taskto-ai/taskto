@@ -26,6 +26,8 @@ const (
 	formClientHits = 10
 	formClientSpan = 10 * time.Minute
 	rowTime        = "2006-01-02T15:04:05.000Z"
+	hourKey        = "2006010215"
+	noticeMemory   = 48 * time.Hour
 )
 
 var (
@@ -163,7 +165,7 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 }
 
 func (s *Service) noticeOncePerHour(ctx context.Context, tx *sql.Tx, v publicationVisitor, appID int64, at time.Time) error {
-	hour := at.Format("2006010215")
+	hour := at.Format(hourKey)
 	res, err := tx.ExecContext(ctx, `INSERT INTO publication_form_notices (publication_id, hour) VALUES (?, ?) ON CONFLICT DO NOTHING`, v.id, hour)
 	if err != nil {
 		return err
@@ -171,7 +173,7 @@ func (s *Service) noticeOncePerHour(ctx context.Context, tx *sql.Tx, v publicati
 	if made, err := res.RowsAffected(); err != nil || made == 0 {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM publication_form_notices WHERE publication_id = ? AND hour < ?`, v.id, hour); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM publication_form_notices WHERE publication_id = ? AND hour < ?`, v.id, at.Add(-noticeMemory).Format(hourKey)); err != nil {
 		return err
 	}
 	return notifications.Add(ctx, tx, notifications.Notice{

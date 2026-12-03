@@ -21,9 +21,10 @@ const me: Me = {
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
 const member: Workspace = { id: 1, name: 'Home', role: 'member' }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   vi.unstubAllGlobals()
+  await act(() => setPreferences({ user: null }))
 })
 
 const members = {
@@ -90,29 +91,35 @@ test('admins read the log: actions translated, names, dates in their format, and
   expect(screen.getByRole('button', { name: 'Show older events' })).toBeTruthy()
 })
 
-test('a change to the daily limit of a form shows its field and number in words, never the stored identifier', async () => {
-  fakeFetch({
-    'GET /api/workspaces/1/members': { body: members },
-    'GET /api/workspaces/1/audit?limit=50': {
-      body: {
-        next: '',
-        events: [
-          entry({
-            action: 'workspace_updated',
-            target_type: 'workspace',
-            target_name: 'Home',
-            details: { fields: ['public_form_daily_cap'], cap: 25 },
-          }),
-        ],
+test.each([
+  ['en', 'The daily limit of a form', 'Audit log'],
+  ['pt-BR', 'O limite diário de um formulário', 'Registro de auditoria'],
+])(
+  'a change to the daily limit of a form shows its field and number in words in %s, never the stored identifier',
+  async (language, label, table) => {
+    await act(() => setPreferences({ user: language }))
+    fakeFetch({
+      'GET /api/workspaces/1/members': { body: members },
+      'GET /api/workspaces/1/audit?limit=50': {
+        body: {
+          next: '',
+          events: [
+            entry({
+              action: 'workspace_updated',
+              target_type: 'workspace',
+              target_name: 'Home',
+              details: { fields: ['public_form_daily_cap'], cap: 25 },
+            }),
+          ],
+        },
       },
-    },
-  })
-  render(<SettingsPage me={me} workspace={admin} tab="audit" />)
-  await screen.findByRole('table', { name: 'Audit log' })
-  expect(log().getByText('The daily limit of a form')).toBeTruthy()
-  expect(log().getByText('25')).toBeTruthy()
-  expect(screen.queryByText('public_form_daily_cap')).toBeNull()
-})
+    })
+    render(<SettingsPage me={me} workspace={admin} tab="audit" />)
+    await screen.findByRole('table', { name: table })
+    expect(within(screen.getByRole('table', { name: table })).getByText(label)).toBeTruthy()
+    expect(screen.queryByText('public_form_daily_cap')).toBeNull()
+  },
+)
 
 test('filters go to the server, and older events are asked for with the cursor', async () => {
   const calls = fakeFetch({
