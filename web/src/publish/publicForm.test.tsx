@@ -252,12 +252,9 @@ test('the form cannot be edited while an answer is pending, so a refusal gives b
   expect(screen.getByLabelText('Your name').closest('[inert]')).toBeNull()
 })
 
-test('the trap gives focus back at once, so no keyboard or screen reader user lands on it', async () => {
+test('the trap is inert, so no keyboard, pointer or screen reader user can land on it', async () => {
   fakeFetch({ [`GET ${PATH}`]: form() })
   const { container } = render(<PublicPageScreen token="token-one" />)
-  const visible = await screen.findByLabelText('Your name')
-  visible.focus()
-  const trap = container.querySelector('.pub-trap input') as HTMLInputElement
-  act(() => trap.focus())
-  expect(document.activeElement).not.toBe(trap)
+  await screen.findByLabelText('Your name')
+  expect((container.querySelector('.pub-trap input') as HTMLInputElement).closest('[inert]')).not.toBeNull()
 })

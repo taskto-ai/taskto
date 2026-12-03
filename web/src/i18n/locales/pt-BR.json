@@ -3540,7 +3540,7 @@
         "button_context": "o botão deve enviar exatamente os campos da tela",
         "required_field": "um campo obrigatório do app não está na tela",
         "binding": "ela lê dados além do que o visitante digita",
-        "unreachable": "um campo ou o botão não é alcançável a partir do topo da tela",
+        "unreachable": "uma parte dela não é alcançável a partir do topo da tela",
         "no_input": "ela não tem nenhum campo",
         "input_in_button": "um campo está dentro do botão, o que enviaria o formulário ao editá-lo",
         "input_outside_writes": "um campo não é um dos que o botão pode gravar",

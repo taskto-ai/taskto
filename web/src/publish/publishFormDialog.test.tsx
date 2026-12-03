@@ -223,3 +223,24 @@ test('a withdrawal confirmed after another tab renewed the login sends nothing',
   await new Promise((r) => setTimeout(r, 30))
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
 })
+
+test('a refused publish whose answer arrives after another tab renewed the login shows nothing of that login', async () => {
+  let release: () => void = () => {}
+  const calls = server(
+    { live: [] },
+    {
+      [`POST ${SPACE}/publications`]: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: 409, body: { error: 'x', code: 'publication_exists' } })
+        }),
+    },
+  )
+  rememberLogin(1, 'first', 1000)
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  rememberLogin(1, 'second', 2000)
+  release()
+  expect(await screen.findByText(/signed in as another account/)).toBeTruthy()
+  expect(document.body.textContent).not.toContain('already published')
+})

@@ -3514,7 +3514,7 @@
         "button_context": "the button must send exactly the fields on the screen",
         "required_field": "a required field of the app isn’t on the screen",
         "binding": "it reads data other than what the visitor types",
-        "unreachable": "an input or the button isn’t reachable from the top of the screen",
+        "unreachable": "a part of it isn’t reachable from the top of the screen",
         "no_input": "it has no input",
         "input_in_button": "an input is inside the button, which would send the form when it is edited",
         "input_outside_writes": "an input isn’t one the button is allowed to write",

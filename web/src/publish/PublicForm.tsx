@@ -162,8 +162,8 @@ export function PublicForm({
       <div inert={pending}>
         <LazyAppView key={round} surfaceId={SURFACE} label={title} transport={transport} frame="bare" />
       </div>
-      <div className="pub-trap" aria-hidden="true">
-        <Input ref={trap} name="q_contact" tabIndex={-1} autoComplete="off" onFocus={(e) => e.currentTarget.blur()} />
+      <div className="pub-trap" aria-hidden="true" inert>
+        <Input ref={trap} name="q_contact" tabIndex={-1} autoComplete="off" />
       </div>
     </>
   )
