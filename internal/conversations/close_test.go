@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,6 +43,46 @@ func TestCloseWaitsForATurnsBackgroundWork(t *testing.T) {
 	defer stop()
 	if err := e.svc.Close(long); err != nil {
 		t.Fatalf("Close after the work ended: %v", err)
+	}
+}
+
+func TestCloseWaitsForAContinuedRepliesSettling(t *testing.T) {
+	a := newAttemptEnv(t)
+	a.rt.lostAnswer = true
+	a.replyLands()
+	reading, release := make(chan struct{}, 1), make(chan struct{})
+	var once sync.Once
+	releaseOnce := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(releaseOnce)
+	a.rt.mu.Lock()
+	a.rt.onEntries = func() {
+		select {
+		case reading <- struct{}{}:
+		default:
+		}
+		<-release
+	}
+	a.rt.mu.Unlock()
+	if rec := a.continueOnBackup(); rec.code != http.StatusAccepted {
+		t.Fatalf("the continue answered %d %s, want 202", rec.code, rec.body)
+	}
+	select {
+	case <-reading:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the continued reply's usage was never read")
+	}
+
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := a.svc.Close(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close returned %v while the continued reply was still settling, want %v", err, context.DeadlineExceeded)
+	}
+
+	releaseOnce()
+	long, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	if err := a.svc.Close(long); err != nil {
+		t.Fatalf("Close after the settling ended: %v", err)
 	}
 }
 

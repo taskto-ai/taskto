@@ -343,7 +343,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer func() {
 		convsCtx, stopConvs := context.WithTimeout(context.Background(), conversationsWait)
 		defer stopConvs()
-		if err := convs.Close(convsCtx); err != nil {
+		if err := closeConversations(convsCtx, convs); err != nil {
 			stuck.note("the conversations' background work", fmt.Errorf("%w: %w", drain.ErrBusy, err))
 		}
 	}()
