@@ -72,6 +72,8 @@ type Service struct {
 	endStreams context.CancelFunc
 
 	mu         sync.Mutex
+	background sync.WaitGroup
+	spawnMu    sync.Mutex
 	streams    map[int64]int
 	modelHolds map[int64]*modelHold
 	guards     map[int64]*guard
@@ -162,6 +164,34 @@ func (s *Service) lock(ctx context.Context, id int64) (func(), bool) {
 }
 
 func (s *Service) EndStreams() { s.endStreams() }
+
+func (s *Service) Close(ctx context.Context) error {
+	s.endStreams()
+	done := make(chan struct{})
+	go func() {
+		s.background.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Service) goBackground(run func()) {
+	s.spawnMu.Lock()
+	defer s.spawnMu.Unlock()
+	if s.closing.Err() != nil {
+		return
+	}
+	s.background.Add(1)
+	go func() {
+		defer s.background.Done()
+		run()
+	}()
+}
 
 const (
 	RoleOwner       = "owner"

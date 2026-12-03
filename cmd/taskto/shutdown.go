@@ -15,12 +15,13 @@ const (
 	defaultShutdownGrace = 10 * time.Second
 	defaultHandlerWait   = 5 * time.Second
 	emailWait            = 10 * time.Second
+	conversationsWait    = 5 * time.Second
 	whiteboardWait       = 10 * time.Second
 	proxyGrace           = 5 * time.Second
 	schedulerWait        = 10 * time.Second
 	sidecarStopWait      = 20 * time.Second
 
-	shutdownBudget = defaultShutdownGrace + defaultHandlerWait + emailWait + whiteboardWait +
+	shutdownBudget = defaultShutdownGrace + defaultHandlerWait + emailWait + conversationsWait + whiteboardWait +
 		proxyGrace + defaultHandlerWait + schedulerWait + sidecarStopWait
 )
 

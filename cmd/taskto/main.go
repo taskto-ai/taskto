@@ -514,6 +514,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	stuck.note("the server's requests", err)
+	convsCtx, stopConvs := context.WithTimeout(context.Background(), conversationsWait)
+	if err := convs.Close(convsCtx); err != nil {
+		stuck.note("the conversations' background work", fmt.Errorf("%w: %w", drain.ErrBusy, err))
+	}
+	stopConvs()
 	if whiteboards != nil {
 		saveCtx, stopSave := context.WithTimeout(context.Background(), whiteboardWait)
 		whiteboards.Close(saveCtx)

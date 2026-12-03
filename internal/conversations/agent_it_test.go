@@ -159,7 +159,7 @@ func (f *failedConversation) restart() *schedule.Service {
 	if err := svc.EnableSettling(sch); err != nil {
 		f.e.t.Fatal(err)
 	}
-	f.e.t.Cleanup(svc.EndStreams)
+	closeWithTest(f.e.t, svc)
 	return sch
 }
 
