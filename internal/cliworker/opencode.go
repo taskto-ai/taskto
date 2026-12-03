@@ -10,7 +10,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
-func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event)) Event {
+func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event), onBypass func()) Event {
 	stopClosing := context.AfterFunc(ctx, func() { _ = stdin.Close() })
 	defer stopClosing()
 	if _, err := stdin.Write(header); err != nil {
@@ -32,9 +32,22 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		}}
 	}
 	update := openCodeUpdates{emit: emit, tools: make(map[string]Tool)}
+	latch := func() {
+		if t != nil {
+			t.bypassed.Store(true)
+		}
+		if onBypass != nil {
+			onBypass()
+		}
+	}
 	result, err := opencodeacp.Run(stdout, stdin, turn, opencodeacp.Handler{
 		Session: func(id string) { emit(Event{Type: EventSession, Session: id}) },
 		Update:  update.handle,
+		Tripped: func(err error) {
+			if errors.Is(err, opencodeacp.ErrApprovalBypass) {
+				latch()
+			}
+		},
 		Allow: func(tool opencodeacp.ToolCall) bool {
 			if ctx.Err() != nil {
 				return false

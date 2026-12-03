@@ -258,7 +258,7 @@ func TestOpenCodeCancelUnblocksWrite(t *testing.T) {
 	done := make(chan Event, 1)
 	go func() {
 		w := &Worker{}
-		done <- w.exchangeOpenCode(ctx, nil, TurnSpec{}, nil, write, bytes.Repeat([]byte{'x'}, 4<<20), nil)
+		done <- w.exchangeOpenCode(ctx, nil, TurnSpec{}, nil, write, bytes.Repeat([]byte{'x'}, 4<<20), nil, nil)
 	}()
 	var first [1]byte
 	if err := read.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {

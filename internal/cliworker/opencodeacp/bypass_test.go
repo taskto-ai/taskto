@@ -66,6 +66,10 @@ func askFor(id string) string {
 	return strings.Replace(permission, "tool-1", id, 1)
 }
 
+func askKind(id, kind string) string {
+	return strings.Replace(askFor(id), `"title"`, `"kind":"`+kind+`","title"`, 1)
+}
+
 func TestRunStopsAMutatingToolThatRanWithoutTheOwnersApproval(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -82,7 +86,10 @@ func TestRunStopsAMutatingToolThatRanWithoutTheOwnersApproval(t *testing.T) {
 		{"denied and failed", true, false, []string{permission, toolUpdate("ses_test", "tool-1", "edit", "failed")}, false},
 		{"kind from an earlier update", true, true, []string{toolUpdate("ses_test", "tool-1", "fetch", "pending"), toolUpdate("ses_test", "tool-1", "", "completed")}, true},
 		{"approval of another call", true, true, []string{askFor("tool-2"), toolUpdate("ses_test", "tool-1", "delete", "completed")}, true},
-		{"approval is used once", true, true, []string{permission, toolUpdate("ses_test", "tool-1", "move", "completed"), toolUpdate("ses_test", "tool-1", "move", "completed")}, true},
+		{"approval is used once", true, true, []string{toolUpdate("ses_test", "tool-1", "move", "pending"), permission, toolUpdate("ses_test", "tool-1", "move", "completed"), toolUpdate("ses_test", "tool-1", "move", "completed")}, true},
+		{"approval of a kind the earlier update did not name", true, true, []string{toolUpdate("ses_test", "tool-1", "fetch", "pending"), askKind("tool-1", "execute"), toolUpdate("ses_test", "tool-1", "", "completed")}, true},
+		{"approval that names no kind and none is known", true, true, []string{permission, toolUpdate("ses_test", "tool-1", "execute", "completed")}, true},
+		{"approval of the kind the call completes as", true, true, []string{askKind("tool-1", "execute"), toolUpdate("ses_test", "tool-1", "execute", "completed")}, false},
 		{"operation changed after approval", true, true, []string{toolUpdate("ses_test", "tool-1", "read", "pending"), permission, toolUpdate("ses_test", "tool-1", "execute", "completed")}, true},
 		{"another session is ignored", true, true, []string{toolUpdate("ses_other", "tool-1", "execute", "completed")}, false},
 		{"not enforced", false, true, []string{toolUpdate("ses_test", "tool-1", "execute", "completed")}, false},
@@ -110,36 +117,94 @@ func TestRunDoesNotPassABypassedUpdateOn(t *testing.T) {
 	}
 }
 
-func TestRunRefusesAnApprovalThatCameAfterTheToolHadCompleted(t *testing.T) {
+type waitingRun struct {
+	err          error
+	whileWaiting error
+	out          string
+}
+
+func runWhileAQuestionWaits(t *testing.T, after []string) waitingRun {
+	t.Helper()
 	read, write := io.Pipe()
 	defer read.Close()
 	asked := make(chan struct{})
 	release := make(chan struct{})
+	tripped := make(chan error, 1)
 	go func() {
 		defer write.Close()
-		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), permission} {
+		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
 			if _, err := io.WriteString(write, line+"\n"); err != nil {
 				return
 			}
 		}
 		<-asked
-		if _, err := io.WriteString(write, toolUpdate("ses_test", "tool-1", "execute", "completed")+"\n"); err != nil {
-			return
+		for _, line := range after {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
 		}
-		time.Sleep(200 * time.Millisecond)
-		close(release)
+		select {
+		case <-release:
+		case <-time.After(10 * time.Second):
+		}
 	}()
 	var out bytes.Buffer
-	_, err := Run(read, &out, Turn{Enforce: true}, Handler{Allow: func(ToolCall) bool {
-		close(asked)
-		<-release
-		return true
-	}})
-	if !errors.Is(err, ErrApprovalBypass) {
-		t.Fatalf("err = %v", err)
+	var mu sync.Mutex
+	var allowErr error
+	_, err := Run(read, &safeWriter{mu: &mu, w: &out}, Turn{Enforce: true}, Handler{
+		Allow: func(ToolCall) bool {
+			close(asked)
+			select {
+			case failure := <-tripped:
+				allowErr = failure
+			case <-time.After(5 * time.Second):
+				allowErr = errors.New("the question was still waiting and nothing had stopped the turn")
+			}
+			close(release)
+			return true
+		},
+		Tripped: func(err error) { tripped <- err },
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	return waitingRun{err: err, whileWaiting: allowErr, out: out.String()}
+}
+
+type safeWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (s *safeWriter) Write(b []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(b)
+}
+
+func TestRunStopsAtOnceWhenAToolCompletesWhileTheOwnerIsStillBeingAsked(t *testing.T) {
+	for name, after := range map[string][]string{
+		"the call being asked about": {toolUpdate("ses_test", "tool-1", "execute", "completed")},
+		"another call":               {toolUpdate("ses_test", "tool-2", "edit", "completed")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := runWhileAQuestionWaits(t, after)
+			if !errors.Is(run.whileWaiting, ErrApprovalBypass) {
+				t.Fatalf("while the question waited: %v", run.whileWaiting)
+			}
+			if !errors.Is(run.err, ErrApprovalBypass) {
+				t.Fatalf("err = %v", run.err)
+			}
+			if strings.Contains(run.out, `"selected"`) {
+				t.Fatalf("an approval was sent after the tool had completed: %s", run.out)
+			}
+		})
 	}
-	if strings.Contains(out.String(), `"selected"`) {
-		t.Fatalf("the late approval was sent: %s", out.String())
+}
+
+func TestRunStopsWhenTheStreamFloodsWhileTheOwnerIsStillBeingAsked(t *testing.T) {
+	run := runWhileAQuestionWaits(t, []string{strings.Repeat("\n", maxQueued/queueEntryCost+10)})
+	if !errors.Is(run.whileWaiting, errTooManyUpdates) || !errors.Is(run.err, errTooManyUpdates) {
+		t.Fatalf("while the question waited: %v, run: %v", run.whileWaiting, run.err)
 	}
 }
 
@@ -159,14 +224,34 @@ func TestRunFailsClosedWhenItCannotTrackEveryToolCall(t *testing.T) {
 	}
 }
 
+func TestRunFailsClosedWhenAPermissionRequestsNamesACallItCannotTrack(t *testing.T) {
+	long := strings.Repeat("x", maxToolIDLen+1)
+	lines := []string{initialized, created, askFor(long), prompted}
+	if _, err := Run(strings.NewReader(strings.Join(lines, "\n")), io.Discard, Turn{Enforce: true}, Handler{}); !errors.Is(err, errTooManyTools) {
+		t.Fatalf("long id: %v", err)
+	}
+	lines = []string{initialized, created}
+	for i := range maxToolIDs + 1 {
+		lines = append(lines, askFor("ask-"+strconv.Itoa(i)))
+	}
+	lines = append(lines, prompted)
+	if _, err := Run(strings.NewReader(strings.Join(lines, "\n")), io.Discard, Turn{Enforce: true}, Handler{}); !errors.Is(err, errTooManyTools) {
+		t.Fatalf("too many ids: %v", err)
+	}
+}
+
 func TestRunDoesNotLetAnEarlierAllowCoverALaterDeniedCheck(t *testing.T) {
-	answersGiven := 0
-	lines := []string{initialized, created, permission, strings.Replace(permission, `"id":"approval"`, `"id":"second"`, 1), toolUpdate("ses_test", "tool-1", "execute", "completed"), prompted}
-	_, err := runScripted(t, lines, Turn{Enforce: true}, Handler{Allow: func(ToolCall) bool {
-		answersGiven++
-		return answersGiven == 2
-	}})
-	if !errors.Is(err, ErrApprovalBypass) {
-		t.Fatalf("err = %v", err)
+	for name, verdicts := range map[string][2]bool{"denied first": {false, true}, "denied second": {true, false}} {
+		t.Run(name, func(t *testing.T) {
+			answersGiven := 0
+			lines := []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), permission, strings.Replace(permission, `"id":"approval"`, `"id":"second"`, 1), toolUpdate("ses_test", "tool-1", "execute", "completed"), prompted}
+			_, err := runScripted(t, lines, Turn{Enforce: true}, Handler{Allow: func(ToolCall) bool {
+				answersGiven++
+				return verdicts[answersGiven-1]
+			}})
+			if !errors.Is(err, ErrApprovalBypass) {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }

@@ -514,6 +514,9 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	defer cancelExchange()
 	var stopped stopReason
 	stopCh := make(chan stopReason, 1)
+	bypassCh := make(chan struct{})
+	var bypassOnce sync.Once
+	markBypass := func() { bypassOnce.Do(func() { close(bypassCh) }) }
 	exited := make(chan struct{})
 	stopperDone := make(chan struct{})
 	go func() {
@@ -529,6 +532,8 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		case <-timeout.C:
 			why = stopByTimeout
 		case why = <-stopCh:
+		case <-bypassCh:
+			why = stopBypass
 		}
 		select {
 		case <-exited:
@@ -547,6 +552,8 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		select {
 		case <-exited:
 		case <-grace.C:
+			_ = signalGroup(pgid, sigKill)
+		case <-bypassCh:
 			_ = signalGroup(pgid, sigKill)
 		}
 	}()
@@ -567,13 +574,16 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	go func() {
 		defer close(linesDone)
 		if stdin != nil {
-			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit)
+			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit, markBypass)
 			_ = stdin.Close()
 			switch {
 			case t.bypassed.Load():
-				stopCh <- stopBypass
+				markBypass()
 			case acpDone.Status == StatusFailed || acpDone.Status == StatusLoginRequired:
-				stopCh <- stopProtocol
+				select {
+				case stopCh <- stopProtocol:
+				default:
+				}
 			}
 			return
 		}

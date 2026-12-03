@@ -66,19 +66,53 @@ func openCodeOverrides(extra []string) []string {
 }
 
 func resetOpenCodeConfig(layoutRoot, slotRoot, home string) error {
-	if err := noLinks(layoutRoot, slotRoot); err != nil {
+	slot, err := openUnlinked(layoutRoot, slotRoot)
+	if err != nil {
 		return err
 	}
-	if err := noLinks(layoutRoot, home); err != nil {
+	defer slot.Close()
+	homeRoot, err := openUnlinked(layoutRoot, home)
+	if err != nil {
 		return err
 	}
-	if err := clearBelow(slotRoot, "config"); err != nil {
+	defer homeRoot.Close()
+	if err := clearBelow(slot, "config"); err != nil {
 		return err
 	}
-	if err := clearBelow(home, ".opencode"); err != nil {
+	if err := clearBelow(homeRoot, ".opencode"); err != nil {
 		return err
 	}
-	return os.MkdirAll(filepath.Join(slotRoot, "config"), 0o700)
+	return slot.Mkdir("config", 0o700)
+}
+
+func openUnlinked(layoutRoot, path string) (*os.Root, error) {
+	opened, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := sameDirectory(layoutRoot, path, opened); err != nil {
+		opened.Close()
+		return nil, err
+	}
+	return opened, nil
+}
+
+func sameDirectory(layoutRoot, path string, opened *os.Root) error {
+	if err := noLinks(layoutRoot, path); err != nil {
+		return err
+	}
+	held, err := opened.Stat(".")
+	if err != nil {
+		return err
+	}
+	named, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(held, named) {
+		return errors.New("a directory that changed while it was opened")
+	}
+	return nil
 }
 
 func noLinks(root, path string) error {
@@ -90,9 +124,6 @@ func noLinks(root, path string) error {
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
 		if err != nil {
 			return err
 		}
@@ -103,12 +134,7 @@ func noLinks(root, path string) error {
 	return nil
 }
 
-func clearBelow(base, name string) error {
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
+func clearBelow(root *os.Root, name string) error {
 	if err := root.RemoveAll(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

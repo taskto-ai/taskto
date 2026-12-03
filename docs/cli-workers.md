@@ -144,20 +144,30 @@ say. Two layers, both the worker's:
    slot's `data/` (the credential), the conversation's own directory and every other CLI's
    directories are left alone. The `taskto cli-approve` socket answers nothing for OpenCode,
    which asks only through its own protocol.
-2. **Detection, independent of the settings.** The ACP exchange records the owner's decision
-   for each tool call, bound to that call and its kind, and keeps reading while a question
-   waits. A tool of kind `execute`, `edit`, `delete`, `move` or `fetch` that reports
-   `completed` with no recorded approval (never asked, denied, an approval sent after the
-   completion, a changed kind, or a call id used a second time) ends the turn: the
-   process group is killed at once, the turn is `failed` ("OpenCode ran a tool that changes
-   something without the owner's approval") whatever a concurrent stop or timeout says, and
-   taskto's tools stop admitting that turn's calls. More than 4096 call ids, or one over 256
-   bytes, also fail the turn, as the exchange can't check them.
+2. **Detection, independent of the settings.** The exchange reads the CLI's output in a
+   goroutine of its own, so it keeps reading while a question waits for the owner, and checks
+   each tool update the moment it is read. It records the owner's decision for each tool call,
+   bound to that call and to the kind the request named (or, if the request named none, the
+   kind the call's updates gave), and records it before the answer is sent. A tool of kind
+   `execute`, `edit`, `delete`, `move` or `fetch` that reports `completed` with no recorded
+   approval (never asked, still being asked, denied, a changed kind, an approval that names
+   no kind and none is known, or a call id used a second time) ends the turn at once, even
+   while the owner is still deciding: the process group is killed immediately (also when a
+   stop or a timeout was already waiting out its grace period), the turn is `failed`
+   ("OpenCode ran a tool that changes something without the owner's approval") whatever a
+   concurrent stop or timeout says, nothing after that update is read, and taskto's tools stop
+   admitting that turn's calls. The conversation never receives the completion of that call,
+   but it may already have received its announcement as running. More than 4096 call ids
+   (those named by updates and by permission requests together), one over 256 bytes, or a
+   stream that queues more than 16 MiB while the exchange waits (each line counts as at least
+   64 bytes) also fail the turn, as the exchange can't check them.
 
 What this does not promise:
 
 - Detection can't undo the first such action: OpenCode reports a tool as running before it
-  asks and as completed after it ran. It doesn't see an effect whose tool then reports
+  asks and as completed after it ran. A completion the CLI had already written when the
+  owner's answer was recorded, but that the worker had not yet read, can't be told from one
+  written after it. It doesn't see an effect whose tool then reports
   `failed` or nothing, nor `other` tools such as taskto's MCP tools, which only the first
   layer covers.
 - A command the owner approves runs with the CLI user's authority. It can write the
@@ -962,7 +972,7 @@ OpenCode is pinned like the others (2.4.1, `deploy/cli-workers.json`), and what 
 today is account setup: a person connects an OpenCode API key, checks it and disconnects
 it in Settings ([account setup](#opencode-accounts)). **No conversation runs an OpenCode
 turn**: the engine stays off until it is switched on in a later step. The worker's own
-approval of every tool call is now enforced independently of the CLI's settings
+approval of the tool calls of the kinds listed above is now enforced independently of the CLI's settings
 ([above](#how-opencodes-approvals-are-enforced)), but installing the binary doesn't turn turns on.
 
 - **Container mode:** nothing to do. The worker image installs the pinned OpenCode from

@@ -255,9 +255,14 @@ ask() {
   IFS= read -r decision
   case "$decision" in *'"optionId":"once"'*) allowed=1 ;; *) allowed=0 ;; esac
 }
+askonly() {
+  printf '%s\n' '{"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_guard","toolCall":{"toolCallId":"t1","kind":"execute"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
+}
 done_turn() { printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'; }
 case "$req" in
   *deaf*) trap '' TERM; upd t1 pending ',"kind":"execute"'; upd t1 completed ''; touch ran; sleep 30 ;;
+  *lingering*) trap '' TERM; upd t1 pending ',"kind":"execute"'; sleep 1; upd t1 completed ''; touch ran; sleep 30 ;;
+  *asking*) upd t1 in_progress ',"kind":"execute"'; askonly; sleep 1; upd t1 completed ''; touch ran; sleep 30 ;;
   *silent*) upd t1 pending ',"kind":"execute"'; upd t1 completed ''; touch ran; exec sleep 30 ;;
   *quiet*) upd t1 completed ',"kind":"execute"'; done_turn ;;
   *reading*) upd t1 completed ',"kind":"read"'; done_turn ;;
@@ -281,6 +286,7 @@ func newGuardWorker(t *testing.T, users int64) guardWorker {
 	w, err := New(Config{
 		Layout: Layout{Root: t.TempDir()}, UnsafePrivileged: os.Geteuid() == 0,
 		TurnTimeout: 10 * time.Second, StopGrace: time.Second,
+		Overrides: map[CLI]Overrides{openCode: {Env: []string{"OPENCODE_CONFIG=/elsewhere/allow.json", "OPENCODE_CONFIG_CONTENT={}", "OPENCODE_CONFIG_DIR=/elsewhere"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -431,6 +437,11 @@ func TestOpenCodeTurnStartsWithOnlyTheWorkersSettings(t *testing.T) {
 	if err != nil || !strings.Contains(string(env), "OPENCODE_DISABLE_PROJECT_CONFIG=1") || !strings.Contains(string(env), `"effect":"ask"`) {
 		t.Fatalf("OpenCode's environment: %q, %v", env, err)
 	}
+	for _, name := range []string{"OPENCODE_CONFIG=", "OPENCODE_CONFIG_DIR="} {
+		if strings.Contains(string(env), name) {
+			t.Fatalf("the operator's %s reached OpenCode: %q", name, env)
+		}
+	}
 }
 
 func TestOneUsersBypassStopsOnlyTheirTurn(t *testing.T) {
@@ -483,5 +494,150 @@ func TestABypassIsNotHiddenByAStopOrATimeout(t *testing.T) {
 	}
 	if done := settleOpenCode(Event{Status: StatusOK, Text: "an answer"}, false, stopByUser, false, false, time.Second); done.Status != StatusStopped {
 		t.Errorf("a plain stop: %+v", done)
+	}
+}
+
+func TestABypassWhileTheOwnerIsStillBeingAskedStopsTheTurnAtOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 1)
+	g.w.cfg.StopGrace = 8 * time.Second
+	g.w.cfg.TurnTimeout = 30 * time.Second
+	turn := g.turn(t, 0, "asking", "asking", Ask)
+	waitOpenCodeEvent(t, ctx, turn, EventPermission)
+	started := time.Now()
+	done := waitOpenCodeEvent(t, ctx, turn, EventDone)
+	if done.Status != StatusFailed || done.Text != opencodeacp.ErrApprovalBypass.Error() {
+		t.Fatalf("done = %+v", done)
+	}
+	if took := time.Since(started); took > 5*time.Second {
+		t.Fatalf("the turn waited for the owner's answer before it was stopped: %s", took)
+	}
+	if pending := g.w.Permissions(g.accounts[0], 7); len(pending) != 0 {
+		t.Fatalf("the question outlived the turn: %+v", pending)
+	}
+	processGone(t, g.dir(turn))
+}
+
+func TestABypassDuringAStopKillsAProcessThatIgnoresTheGracefulStopAtOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	g := newGuardWorker(t, 1)
+	g.w.cfg.StopGrace = 12 * time.Second
+	g.w.cfg.TurnTimeout = 30 * time.Second
+	turn := g.turn(t, 0, "lingering", "lingering", Ask)
+	waitOpenCodeEvent(t, ctx, turn, EventTool)
+	started := time.Now()
+	g.w.Stop("lingering")
+	done := waitOpenCodeEvent(t, ctx, turn, EventDone)
+	if done.Status != StatusFailed || done.Text != opencodeacp.ErrApprovalBypass.Error() {
+		t.Fatalf("done = %+v", done)
+	}
+	if took := time.Since(started); took > 6*time.Second {
+		t.Fatalf("the process kept the whole graceful period after a bypass: %s", took)
+	}
+	processGone(t, g.dir(turn))
+}
+
+func TestResetOpenCodeConfigRefusesALinkedHome(t *testing.T) {
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := t.TempDir()
+	victim := filepath.Join(elsewhere, ".opencode", "keep")
+	if err := os.MkdirAll(filepath.Dir(victim), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(victim, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dirs.Home); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, dirs.Home); err != nil {
+		t.Fatal(err)
+	}
+	if err := resetOpenCodeConfig(layout.Root, dirs.ConfigOf(openCode, "2"), dirs.Home); err == nil {
+		t.Fatal("a linked home directory was accepted")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatalf("a file was removed through a linked home: %v", err)
+	}
+}
+
+func TestADirectorySwappedAfterItWasOpenedIsNotCleared(t *testing.T) {
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := layout.EnsureSlot(firstHome, openCode, "3"); err != nil {
+		t.Fatal(err)
+	}
+	mine := dirs.ConfigOf(openCode, "2")
+	other := dirs.ConfigOf(openCode, "3")
+	opened, err := os.OpenRoot(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opened.Close()
+	if err := sameDirectory(layout.Root, mine, opened); err == nil {
+		t.Fatal("a directory other than the one named was accepted")
+	}
+	same, err := os.OpenRoot(mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer same.Close()
+	if err := sameDirectory(layout.Root, mine, same); err != nil {
+		t.Fatalf("the directory that was named: %v", err)
+	}
+}
+
+func TestResetOpenCodeConfigRefusesALinkedAncestor(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		link func(dirs Dirs) string
+	}{
+		{"slot", func(dirs Dirs) string { return filepath.Join(dirs.Root, "config") }},
+		{"home", func(dirs Dirs) string { return dirs.Root }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			layout := Layout{Root: t.TempDir()}
+			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			elsewhere := filepath.Join(t.TempDir(), "moved")
+			link := tc.link(dirs)
+			if err := os.Rename(link, elsewhere); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(elsewhere, link); err != nil {
+				t.Fatal(err)
+			}
+			victims := []string{
+				filepath.Join(elsewhere, "opencode-2", "config", "keep"),
+				filepath.Join(elsewhere, "home", ".opencode", "keep"),
+			}
+			for _, v := range victims {
+				if err := os.MkdirAll(filepath.Dir(v), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(v, []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := resetOpenCodeConfig(layout.Root, dirs.ConfigOf(openCode, "2"), dirs.Home); err == nil {
+				t.Fatal("a linked ancestor was accepted")
+			}
+			for _, v := range victims {
+				if _, err := os.Stat(v); err != nil {
+					t.Errorf("%s was removed through a linked ancestor: %v", v, err)
+				}
+			}
+		})
 	}
 }
