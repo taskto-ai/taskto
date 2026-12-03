@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AppEffect } from '../api'
+import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { AppEffects, EffectPreview } from './AppEffects'
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  await setPreferences({ user: 'en', workspace: null })
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -576,7 +578,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
   const unavailable = screen.getByText(/This reply can’t be sent right now/)
   expect(unavailable.textContent).toContain('this entry can’t be retried')
   expect(unavailable.textContent).not.toMatch(/then retry/)
-  const moved = screen.getByText(/moved to another space after this reply was queued/)
+  const moved = screen.getByText(/moved to another space while this reply was waiting/)
   expect(moved.textContent).not.toMatch(/payment/)
   const sendUnavailable = screen.getByText(/the mailbox it goes through has no outgoing mail settings/)
   expect(sendUnavailable.textContent).toContain('this entry can’t be retried')
@@ -589,3 +591,123 @@ test('a failed reply is told in words about messages, not payments', async () =>
   expect(token.textContent).toContain('started again with Send reply')
   expect(token.textContent).not.toMatch(/then you can retry/)
 })
+
+const REPLY_LOCALES = {
+  en: {
+    sure: /you are sure the customer didn’t get it/,
+    retried: /don’t run Send reply again/,
+    twice: /never sends the same reply twice/,
+    sent: /may already have been sent/,
+    nothingSent: /nothing was sent/,
+    sentFolder: /Sent folder may not show it/,
+    unknownFolder: /Sent folder may not show it even when the customer got it/,
+    refused: /may not show a reply that was delivered/,
+    absent: /if it isn’t there|If the reply isn’t there/,
+  },
+  'pt-BR': {
+    sure: /tiver certeza de que o cliente não a recebeu/,
+    retried: /não execute Enviar resposta de novo/,
+    twice: /nunca envia a mesma resposta duas vezes/,
+    sent: /pode já ter sido enviada/,
+    nothingSent: /nada foi enviado/,
+    sentFolder: /pasta Enviados da caixa de e-mail pode não mostrá-la/,
+    unknownFolder: /pasta Enviados pode não mostrar a resposta mesmo que o cliente a tenha recebido/,
+    refused: /pode não mostrar uma resposta que foi entregue/,
+    absent: /se ela não estiver lá|Se a resposta não estiver lá/,
+  },
+} as const
+
+async function replyFailure(locale: string, code: string, can_retry: boolean): Promise<string> {
+  await act(() => setPreferences({ user: locale }))
+  fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [effect(5, { kind: 'send_message', status: 'failed', error: { code }, can_retry, detail: {} })],
+        active: 0,
+        failed: 1,
+      },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: /Effects|Efeitos/ }))
+  const alert = await screen.findByRole('alert')
+  return alert.textContent ?? ''
+}
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'an unavailable reply that may already have gone out is never sent again from its text (%s)',
+  async (locale, words) => {
+    const text = await replyFailure(locale, 'integration_unavailable', true)
+    expect(text).toMatch(words.retried)
+    expect(text).toMatch(words.twice)
+    expect(text).not.toMatch(words.sure)
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'an unavailable reply that can’t be retried sends again only when the person is sure it was not received (%s)',
+  async (locale, words) => {
+    const text = await replyFailure(locale, 'integration_unavailable', false)
+    expect(text).toMatch(words.sure)
+    expect(text).toMatch(words.sentFolder)
+    expect(text).not.toMatch(/Run Send reply again\.|Execute Enviar resposta de novo\./)
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'a reply entry whose app moved never claims nothing was sent (%s)',
+  async (locale, words) => {
+    for (const can_retry of [true, false]) {
+      const text = await replyFailure(locale, 'app_effect_space_changed', can_retry)
+      expect(text).toMatch(words.sent)
+      expect(text).toMatch(words.sure)
+      expect(text).not.toMatch(words.nothingSent)
+      expect(text).not.toMatch(/payment|pagamento/)
+      cleanup()
+    }
+  },
+)
+
+test.each(Object.entries(REPLY_LOCALES))(
+  'an unknown reply outcome and a refused retry never treat the Sent folder as proof (%s)',
+  async (locale, words) => {
+    const unknown = await replyFailure(locale, 'integration_outcome_unknown', false)
+    expect(unknown).toMatch(words.unknownFolder)
+    expect(unknown).toMatch(words.sure)
+    expect(unknown).not.toMatch(words.absent)
+    cleanup()
+    await act(() => setPreferences({ user: locale }))
+    fakeFetch({
+      [`GET ${base}/effects?limit=50`]: {
+        body: {
+          effects: [
+            effect(2, {
+              kind: 'send_message',
+              status: 'failed',
+              error: { code: 'integration_outcome_unknown' },
+              can_retry: true,
+            }),
+          ],
+          active: 0,
+          failed: 1,
+        },
+      },
+      [`POST ${base}/effects/2/retry`]: {
+        status: 409,
+        body: { error: 'not retryable', code: 'app_effect_not_retryable' },
+      },
+    })
+    render(<AppEffects workspace={1} base={base} writable />)
+    fireEvent.click(await screen.findByRole('button', { name: /Effects|Efeitos/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Retry|Tentar de novo/ }))
+    const refused = await waitFor(() => {
+      const found = screen
+        .getAllByRole('alert')
+        .find((a) => /can’t be retried|não pode ser tentada/.test(a.textContent ?? ''))
+      if (!found) throw new Error('no alert')
+      return found
+    })
+    expect(refused.textContent).toMatch(words.refused)
+    expect(refused.textContent).not.toMatch(words.absent)
+  },
+)
