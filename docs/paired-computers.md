@@ -263,8 +263,10 @@ Once per computer, before any of this, the person installs the gate
    more. A refusal never waits for it: `Redeem` and `Confirm` read the expiry themselves, so a
    row the sweep has not reached is already useless. A person who leaves the workspace that
    owns the job loses it (the scheduler drops a person's jobs with their membership); their
-   rows stay inert until their next code or the next start, when `Reconcile` queues a sweep for
-   anyone who has rows and no live job. **The tunnel is refused while a node is pending**: a code
+   rows stay inert until their next code or a call of `Reconcile`, which queues a sweep for
+   anyone who has rows, no live job and a workspace. The sweep needs the service attached to the
+   scheduler (`Attach`, before the worker starts); until `cmd/taskto` does that, nothing is queued
+   and no start recovers a sweep. **The tunnel is refused while a node is pending**: a code
    that leaked (a screen, a shell history) lets a stranger redeem it, but not receive a single
    conversation until the person, who sees the stranger's computer and the unfamiliar phrase,
    confirms. The person whose own `pair` fails with "already used" learns the same thing.
