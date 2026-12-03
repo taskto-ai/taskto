@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ComputerNode, Me, Workspace } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { answer } from '../test/ui'
@@ -295,4 +296,62 @@ test('another account signing in leaves nothing of the first person’s open for
   await screen.findByText('No computers yet')
   expect(screen.queryByText(CODE)).toBeNull()
   expect(screen.queryByLabelText('Your password')).toBeNull()
+})
+
+test('a code made after the same account signed in again elsewhere is not shown', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': () =>
+      new Promise((done) => {
+        release = () => done({ status: 201, body: made })
+      }),
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText(CODE)).toBeNull()
+})
+
+test('a removal confirmed after the same account signed in again elsewhere is not sent', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true })] } },
+    'DELETE /api/me/nodes/7': { status: 204 },
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Studio laptop' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await answer('Remove')
+  await new Promise((r) => setTimeout(r, 20))
+  expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(0)
+})
+
+test('the list is asked for as the account that owns the panel', async () => {
+  const calls = fakeFetch({ 'GET /api/me/nodes': { body: { nodes: [] } } })
+  open()
+  await screen.findByText('No computers yet')
+  expect(calls.find((c) => c.method === 'GET' && c.path === '/api/me/nodes')?.headers['x-taskto-expected-user']).toBe(
+    '1',
+  )
+})
+
+test('a refused confirmation puts the error where the person is looking', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': { status: 403, body: { error: 'wrong', code: 'wrong_password' } },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('wrong-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findAllByRole('alert')
+  await waitFor(() => expect(document.activeElement?.classList.contains('settings-form-error')).toBe(true))
 })

@@ -167,3 +167,56 @@ func TestAForeignOrAbsentNodeIsNotFoundBeforeAnyCredentialIsAsked(t *testing.T) 
 		t.Fatal("a foreign confirmation confirmed")
 	}
 }
+
+func TestRenameRefusesInvalidUTF8SentAsRawBytes(t *testing.T) {
+	f := newFixture(t)
+	n := f.pair(1, "192.0.2.2:1")
+	path := fmt.Sprintf("/api/me/nodes/%d", n.NodeID)
+	for _, name := range []string{"a\xffb", "\xc3", "a�b"} {
+		w := f.request("PATCH", path, `{"name":"`+name+`"}`, 1, "192.0.2.1:1")
+		var got string
+		if err := f.s.db.QueryRow(`SELECT name FROM nodes WHERE id=?`, n.NodeID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 400 || !strings.Contains(w.Body.String(), "node_name_invalid") || got != "laptop" {
+			t.Errorf("%q: %d %s, name %q", name, w.Code, w.Body, got)
+		}
+	}
+}
+
+func TestRenamingAForeignOrAbsentNodeIsNotFoundBeforeTheBodyIsRead(t *testing.T) {
+	f := newFixture(t)
+	n := f.pair(1, "192.0.2.2:1")
+	for _, id := range []int64{n.NodeID, n.NodeID + 100} {
+		path := fmt.Sprintf("/api/me/nodes/%d", id)
+		for _, body := range []string{`{"name":""}`, `{"name":"ok"}`, `[`} {
+			if w := f.request("PATCH", path, body, 2, "192.0.2.1:1"); w.Code != 404 {
+				t.Fatalf("%s %s: %d", path, body, w.Code)
+			}
+		}
+	}
+}
+
+func TestRenameWritesOnlyTheOwnersNodeThatWasNamed(t *testing.T) {
+	f := newFixture(t)
+	first := f.pair(1, "192.0.2.2:1")
+	second := f.pair(1, "192.0.2.3:1")
+	name := func(id int64) string {
+		var s string
+		if err := f.s.db.QueryRow(`SELECT name FROM nodes WHERE id=?`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	mustExec(t, f.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, first.NodeID)
+	if err := f.s.Rename(t.Context(), 2, first.NodeID, "taken"); !errors.Is(err, ErrRefused) || name(first.NodeID) != "laptop" {
+		t.Fatalf("a person who isn't the owner renamed it: %v, %q", err, name(first.NodeID))
+	}
+	mustExec(t, f.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=1) WHERE id=?`, first.NodeID)
+	if err := f.s.Rename(t.Context(), 1, first.NodeID, "desk"); err != nil {
+		t.Fatal(err)
+	}
+	if name(first.NodeID) != "desk" || name(second.NodeID) != "laptop" {
+		t.Fatalf("names: %q and %q", name(first.NodeID), name(second.NodeID))
+	}
+}

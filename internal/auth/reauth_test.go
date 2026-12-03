@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 type reauthProbe struct {
@@ -225,4 +226,48 @@ func TestReauthenticateKeepsWrongCodesUntilTheWindowEnds(t *testing.T) {
 	}
 	p.e.advance(attemptWindow)
 	expect(t, p.call(owner, ownerPassword, p.e.codeNow(two.secret)), http.StatusNoContent)
+}
+
+func TestReauthenticateReadsTheSecondFactorAfterWaitingForTheWriteTransaction(t *testing.T) {
+	p, owner := newReauthProbe(t)
+	expect(t, owner.do(http.MethodPost, "/api/me/two-factor/enrol", map[string]string{"password": ownerPassword}), http.StatusOK)
+	p.e.svc.hook = func(point string) {
+		if point != "own-password-verified" {
+			return
+		}
+		p.e.svc.hook = nil
+		tx, err := p.e.db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			if _, err := tx.Exec(`UPDATE user_totp SET enabled_at = '2026-01-01T00:00:00Z'`); err != nil {
+				t.Error(err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	t.Cleanup(func() { p.e.svc.hook = nil })
+	rec := p.call(owner, ownerPassword, "")
+	expect(t, rec, http.StatusForbidden)
+	if got := errCode(t, rec); got != "wrong_two_factor_code" || p.ran != 0 || p.rows() != 0 {
+		t.Fatalf("code = %s, ran %d, rows %d", got, p.ran, p.rows())
+	}
+}
+
+func TestReauthenticateWrongCodesAlsoLimitTheOtherSecondFactorRoutes(t *testing.T) {
+	p, owner := newReauthProbe(t)
+	two := p.e.turnOn(owner, ownerPassword)
+	for range codeAccountAndIPAttempts {
+		expect(t, p.call(owner, ownerPassword, wrongCode), http.StatusForbidden)
+	}
+	rec := owner.do(http.MethodPost, "/api/me/two-factor/recovery-codes", map[string]string{"password": ownerPassword, "code": p.e.codeNow(two.secret)})
+	expect(t, rec, http.StatusTooManyRequests)
+	if got := errCode(t, rec); got != "too_many_two_factor_codes" {
+		t.Fatalf("code = %s", got)
+	}
 }
