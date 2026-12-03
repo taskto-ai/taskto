@@ -15,6 +15,23 @@ type recordingHost struct {
 
 	lockBusy, supervisor bool
 	groups               map[string]uint32
+	lines                []string
+}
+
+func (r *recordingHost) everyDisableStopsToo(t *testing.T) {
+	t.Helper()
+	seen := 0
+	for _, line := range r.lines {
+		if strings.HasPrefix(line, "systemctl disable") {
+			seen++
+			if line != "systemctl disable --now "+nodeUnitName {
+				t.Errorf("%q disables without stopping", line)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("the service was never disabled")
+	}
 }
 
 func newRecordingHost() *recordingHost {
@@ -39,6 +56,7 @@ func newRecordingHost() *recordingHost {
 		systemd:  func() bool { return true },
 		accounts: func() (map[string]installerAccount, error) { return r.accounts, nil },
 		tool: func(name string, args ...string) error {
+			r.lines = append(r.lines, name+" "+strings.Join(args, " "))
 			label := name
 			if name == "systemctl" {
 				label = name + " " + args[0]
@@ -60,9 +78,9 @@ func newRecordingHost() *recordingHost {
 			return func() { r.calls = append(r.calls, "unlock") }, nil
 		},
 		supervisorRuns: func() bool { return r.supervisor },
-		groupGID: func(name string) (uint32, bool) {
-			gid, ok := r.groups[name]
-			return gid, ok
+		groupExists: func(name string) bool {
+			_, ok := r.groups[name]
+			return ok
 		},
 	}
 	return r
@@ -194,6 +212,7 @@ func TestAnInstallThatFailsAfterItsServiceWasEnabledLeavesTheServiceDisabled(t *
 	if want := []string{"systemctl daemon-reload", "systemctl enable", "systemctl restart", "systemctl disable", "unlock"}; !slices.Equal(r.calls[len(r.calls)-len(want):], want) {
 		t.Fatalf("calls %v", r.calls)
 	}
+	r.everyDisableStopsToo(t)
 }
 
 func TestAFailedUpgradeLeavesAnEnabledServiceDisabledUntilARerunFinishes(t *testing.T) {
@@ -207,6 +226,7 @@ func TestAFailedUpgradeLeavesAnEnabledServiceDisabledUntilARerunFinishes(t *test
 	if want := []string{"lock", "systemctl disable", "setup person", "copy", "unlock"}; !slices.Equal(r.calls, want) {
 		t.Fatalf("calls %v", r.calls)
 	}
+	r.everyDisableStopsToo(t)
 }
 
 func TestAnInstallRefusesWhileASupervisorStartedByHandStillRuns(t *testing.T) {
@@ -290,6 +310,7 @@ func TestUninstallRemovesTheServiceFirstAndTheAccountLast(t *testing.T) {
 	if !slices.Equal(r.calls, fullUninstall) {
 		t.Fatalf("calls %v", r.calls)
 	}
+	r.everyDisableStopsToo(t)
 }
 
 func TestAFailedUninstallStepStopsBeforeTheNextOneAndNeverRemovesTheAccountEarly(t *testing.T) {
@@ -344,32 +365,51 @@ func TestUninstallOfAnUninstalledComputerChangesNothingItCannotChange(t *testing
 	}
 }
 
-func TestUninstallRemovesThePrivateGroupOfTheAccountItMadeAndOnlyThat(t *testing.T) {
-	for name, c := range map[string]struct {
-		groups map[string]uint32
-		want   []string
-	}{
-		"left behind":         {map[string]uint32{installerGateAccount: 900}, []string{"userdel", "groupdel"}},
-		"removed by userdel":  {nil, []string{"userdel"}},
-		"another group's gid": {map[string]uint32{installerGateAccount: 901}, []string{"userdel"}},
-	} {
-		r := newRecordingHost()
-		r.accounts[installerGateAccount] = dedicatedGate()
-		for k, v := range c.groups {
-			r.groups[k] = v
-		}
-		if err := uninstallOn(r.host); err != nil {
-			t.Fatal(err)
-		}
+func TestUninstallRemovesThePrivateGroupAndAReRunFinishesAfterAFailedGroupRemoval(t *testing.T) {
+	groupCalls := func(r *recordingHost) []string {
 		var got []string
 		for _, call := range r.calls {
 			if call == "userdel" || call == "groupdel" {
 				got = append(got, call)
 			}
 		}
-		if !slices.Equal(got, c.want) {
+		return got
+	}
+	for name, c := range map[string]struct {
+		account bool
+		group   bool
+		want    []string
+	}{
+		"left behind by userdel": {true, true, []string{"userdel", "groupdel"}},
+		"removed by userdel":     {true, false, []string{"userdel"}},
+		"only the group is left": {false, true, []string{"groupdel"}},
+		"nothing of it is left":  {false, false, nil},
+	} {
+		r := newRecordingHost()
+		if c.account {
+			r.accounts[installerGateAccount] = dedicatedGate()
+		}
+		if c.group {
+			r.groups[installerGateAccount] = 900
+		}
+		if err := uninstallOn(r.host); err != nil {
+			t.Fatal(err)
+		}
+		if got := groupCalls(r); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v", name, r.calls)
 		}
+	}
+	r := newRecordingHost()
+	r.accounts[installerGateAccount] = dedicatedGate()
+	r.groups[installerGateAccount] = 900
+	r.failAt = "groupdel"
+	if err := uninstallOn(r.host); err == nil {
+		t.Fatal("a failed group removal was reported as done")
+	}
+	delete(r.accounts, installerGateAccount)
+	r.calls, r.failAt = nil, ""
+	if err := uninstallOn(r.host); err != nil || !slices.Contains(r.calls, "groupdel") {
+		t.Fatalf("a re-run left the group: %v %v", err, r.calls)
 	}
 }
 

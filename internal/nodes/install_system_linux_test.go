@@ -268,7 +268,7 @@ func TestAnInstallAfterAnUninstallWorksWhenTheComputerLeavesPrivateGroupsBehind(
 			t.Fatal(err)
 		}
 	}
-	if _, ok := host.groupGID(installerGateAccount); ok {
+	if host.groupExists(installerGateAccount) {
 		t.Fatal("the private group is still there")
 	}
 }

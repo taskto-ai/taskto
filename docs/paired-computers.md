@@ -1191,9 +1191,11 @@ directory is ever left owned by a number a later account could be given. Each re
 the directory it changed, also when the entry was already gone, so a retry after a failed sync
 syncs again before the account goes. It follows no link, not even in a directory above the
 one it removes, tolerates what is already gone (also a state directory whose parent was never
-made), and can be run again after a failure. After `userdel` it removes the account's group
-when that group is still there with the account's number, which a computer that does not
-create a group per user leaves behind. It does not remove the computer from the server: do that in
+made), and can be run again after a failure. After `userdel` it removes the group named
+`taskto-node` (the name is the installer's), which a computer that does not create a group per
+user leaves behind; the group step also runs when the account is already gone, so a re-run
+after a failed `groupdel` finishes it. A state directory that is still there after its
+removal is an error, never a success. It does not remove the computer from the server: do that in
 Settings.
 
 `taskto node supervise` is the service's command and is not for people. A control socket that

@@ -258,31 +258,56 @@ func TestTheKernelMustBeLinux511OrLater(t *testing.T) {
 	}
 }
 
-func TestRemovalsNeverFollowALinkInAnAncestorDirectory(t *testing.T) {
+func TestRemovalsAndPlacementNeverFollowALinkInAnyAncestorDirectory(t *testing.T) {
 	base := rootFixture(t)
 	real := filepath.Join(base, "real")
-	if err := os.MkdirAll(filepath.Join(real, "state"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(real, "inner", "state"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(real, "state", "credential"), []byte("x"), 0600); err != nil {
+	if err := os.Chmod(filepath.Join(real, "inner"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(real, "file"), []byte("x"), 0600); err != nil {
-		t.Fatal(err)
+	for _, path := range []string{filepath.Join(real, "inner", "state", "credential"), filepath.Join(real, "inner", "file")} {
+		if err := os.WriteFile(path, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.Symlink(real, filepath.Join(base, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeTree(filepath.Join(base, "link", "state")); err == nil {
-		t.Error("a state directory was removed through a link in its parent")
+	through := filepath.Join(base, "link", "inner")
+	if err := removeTree(filepath.Join(through, "state")); err == nil {
+		t.Error("a state directory was removed through a link above its parent")
 	}
-	if _, err := removeRootFile(filepath.Join(base, "link"), "file"); err == nil {
-		t.Error("a file was removed through a link")
+	if _, err := removeRootFile(through, "file"); err == nil {
+		t.Error("a file was removed through a link above its directory")
 	}
-	for _, path := range []string{filepath.Join(real, "state", "credential"), filepath.Join(real, "file")} {
+	if err := installRootFile(through, "placed", 0755, strings.NewReader("x")); err == nil {
+		t.Error("a file was placed through a link above its directory")
+	}
+	if err := syncDirectoryPath(through); err == nil {
+		t.Error("a directory was synced through a link above it")
+	}
+	for _, path := range []string{filepath.Join(real, "inner", "state", "credential"), filepath.Join(real, "inner", "file")} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("%s was removed: %v", path, err)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(real, "inner", "placed")); err == nil {
+		t.Error("a file was placed through the link")
+	}
+}
+
+func TestAStateDirectoryThatIsStillThereAfterItsRemovalIsAnErrorNotADone(t *testing.T) {
+	base := rootFixture(t)
+	state := filepath.Join(base, "state")
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	removeAll = func(string) error { return nil }
+	defer func() { removeAll = os.RemoveAll }()
+	if err := removeTree(state); err == nil {
+		t.Fatal("a state directory that is still there was reported removed")
 	}
 }
 

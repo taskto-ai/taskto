@@ -184,6 +184,8 @@ func removeRootFile(dir, name string) (bool, error) {
 	return err == nil, syncDirectoryPath(dir)
 }
 
+var removeAll = os.RemoveAll
+
 func removeTree(path string) error {
 	parent := filepath.Dir(path)
 	parentFD, err := openDirectoryNoLinks(parent)
@@ -199,8 +201,11 @@ func removeTree(path string) error {
 	case err == nil && st.Mode&unix.S_IFMT != unix.S_IFDIR:
 		return errUntrustedInstallPath
 	case err == nil:
-		if err = os.RemoveAll(fmt.Sprintf("/proc/self/fd/%d/%s", parentFD, filepath.Base(path))); err != nil {
+		if err = removeAll(fmt.Sprintf("/proc/self/fd/%d/%s", parentFD, filepath.Base(path))); err != nil {
 			return err
+		}
+		if unix.Fstatat(parentFD, filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW) == nil {
+			return errors.New("the directory is still there after its removal")
 		}
 	case !errors.Is(err, unix.ENOENT):
 		return err

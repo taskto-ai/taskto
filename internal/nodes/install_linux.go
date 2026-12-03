@@ -10,7 +10,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -60,7 +59,7 @@ type nodeHost struct {
 	kernel         func() error
 	lock           func() (func(), error)
 	supervisorRuns func() bool
-	groupGID       func(name string) (uint32, bool)
+	groupExists    func(name string) bool
 }
 
 type nodeStep struct {
@@ -225,17 +224,15 @@ func (h nodeHost) removeGateAccount() error {
 	if err != nil {
 		return err
 	}
-	gate, ok := accounts[installerGateAccount]
-	if !ok {
-		return nil
+	if gate, ok := accounts[installerGateAccount]; ok {
+		if !gate.dedicatedGate() {
+			return errGateAccountNotOurs
+		}
+		if err := h.tool("userdel", installerGateAccount); err != nil {
+			return err
+		}
 	}
-	if !gate.dedicatedGate() {
-		return errGateAccountNotOurs
-	}
-	if err := h.tool("userdel", installerGateAccount); err != nil {
-		return err
-	}
-	if gid, present := h.groupGID(installerGateAccount); present && gid == gate.gid {
+	if h.groupExists(installerGateAccount) {
 		return h.tool("groupdel", installerGateAccount)
 	}
 	return nil
@@ -266,7 +263,7 @@ func productionNodeHost() nodeHost {
 		kernel:         kernelAtLeast5_11,
 		lock:           lockInstall,
 		supervisorRuns: supervisorAnswers,
-		groupGID:       groupGID,
+		groupExists:    groupExists,
 	}
 }
 
@@ -390,13 +387,9 @@ func lockInstall() (func(), error) {
 	return func() { _ = unix.Close(fd) }, nil
 }
 
-func groupGID(name string) (uint32, bool) {
-	group, err := user.LookupGroup(name)
-	if err != nil {
-		return 0, false
-	}
-	gid, err := strconv.ParseUint(group.Gid, 10, 32)
-	return uint32(gid), err == nil
+func groupExists(name string) bool {
+	_, err := user.LookupGroup(name)
+	return err == nil
 }
 
 func supervisorAnswers() bool {
