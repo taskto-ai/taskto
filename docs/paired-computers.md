@@ -223,7 +223,10 @@ Once per computer, before any of this, the person installs the gate
 ([above](#the-credentials-boundary-the-gate)).
 
 1. **Make a code.** In Settings → Computers the person starts a pairing
-   (`POST /api/me/nodes/pairing`, a session, CSRF-guarded like every state change). The server
+   (`POST /api/me/nodes/pairing`, a session, CSRF-guarded like every state change). It asks for the
+   person's **current password again**, and the second-step code where the account has one: a stolen
+   web session alone can't make a code, and an account with no password can't pair a computer
+   ([api.md](api.md#paired-computers)). The server
    makes 160 random bits shown as eight groups of four base32 characters, stores only
    `serverkey.MAC("node pairing code v1", code)` ([`internal/serverkey`](../internal/serverkey/serverkey.go)),
    and shows the code once, with the command to run. A code lasts 10 minutes, works once, and a
@@ -252,17 +255,21 @@ Once per computer, before any of this, the person installs the gate
    check phrase. The reply to the person's side never holds the credential. A lost reply leaves
    nothing usable: the pending row expires and the person makes a new code.
 5. **The person confirms.** The computer shows up in Settings as waiting, with its name, OS,
-   version, the address it paired from and the same check phrase. The person confirms it and
-   chooses the workspaces it may serve (none by default), or rejects it. A pending node that is not
+   version, the address it paired from and the same check phrase. The person compares the phrase with the one the computer printed, and confirms it, again with
+   their password and second-step code, choosing the workspaces it may serve (none by default), or rejects
+   it. Settings → Computers shows only when the server serves these routes, lists the computers (waiting
+   or paired, the workspaces each serves), renames, removes and changes the workspaces, and says in plain
+   words what pairing trusts the server's operator with. Signing out everywhere and changing the password
+   do not end paired computers; removing one does, by hand. A pending node that is not
    confirmed in 10 minutes is deleted, and so is a code that expired, used or not. The deleting is
    a sweep on the general scheduler ([architecture.md](architecture.md#scheduled-work)): one
    reserved server job of kind `node.pairing-sweep` for each person who has such rows (reserved,
    so a full pool of the server's other jobs neither leaves it unqueued nor lets it take the
    last slot of that pool), queued in the
-   transaction that makes a code (`Create`) or a pending node (`Redeem`), due when the last of
+   transaction that makes a code or a pending node (`Redeem`), due when the last of
    that person's rows expires. It deletes only that person's rows that have expired, never a
    confirmed node, and queues itself again if a row is left, so running it twice does nothing
-   more. A refusal never waits for it: `Redeem` and `Confirm` read the expiry themselves, so a
+   more. A refusal never waits for it: `Redeem` and the confirmation read the expiry themselves, so a
    row the sweep has not reached is already useless. A person who leaves the workspace that
    owns the job loses it (the scheduler drops a person's jobs with their membership); their
    rows stay inert until their next code or a call of `Reconcile`, which queues a sweep for

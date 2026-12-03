@@ -33,7 +33,7 @@ func newFixture(t *testing.T) *fixture {
 		mustExec(t, d, `INSERT INTO sessions(token_hash,user_id,expires_at,public_id) VALUES(?,?,?,?)`, hex.EncodeToString(sum[:]), i, "2099-01-01T00:00:00Z", fmt.Sprintf("id%d", i))
 	}
 	extraWorkspaces(t, d)
-	accounts := auth.New(d, auth.Options{})
+	accounts := auth.New(d, authOptions(s))
 	mux := http.NewServeMux()
 	s.Routes(mux, accounts)
 	h := accounts.ClientAddr(mux)
@@ -60,7 +60,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) code(user int) string {
 	f.t.Helper()
-	w := f.request("POST", "/api/me/nodes/pairing", "", user, "192.0.2.1:1")
+	w := f.request("POST", "/api/me/nodes/pairing", pairBody, user, "192.0.2.1:1")
 	if w.Code != 201 || w.Header().Get("Cache-Control") != "no-store" {
 		f.t.Fatalf("pairing: %d %v", w.Code, w.Header())
 	}
@@ -92,7 +92,7 @@ func TestPutWorkspacesNeedsAnExplicitList(t *testing.T) {
 	if w := f.request("PUT", path, `{"workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 404 {
 		t.Fatalf("pending: %d", w.Code)
 	}
-	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[1,3]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[1,3]}`, 1, "192.0.2.1:1"); w.Code != 204 {
 		t.Fatalf("confirm: %d", w.Code)
 	}
 	for _, body := range []string{`{}`, `null`, `{"workspaces":null}`, `{"workspaces":[1],"extra":1}`, `{"workspaces":"1"}`, `[]`} {
@@ -125,7 +125,7 @@ func TestPutWorkspacesNeedsAnExplicitList(t *testing.T) {
 func TestLeavingAWorkspaceDropsItFromTheNode(t *testing.T) {
 	f := newFixture(t)
 	n := f.pair(1, "192.0.2.2:1")
-	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[1,3]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[1,3]}`, 1, "192.0.2.1:1"); w.Code != 204 {
 		t.Fatal(w.Code)
 	}
 	mustExec(t, f.s.db, `DELETE FROM memberships WHERE workspace_id=3 AND user_id=1`)
@@ -137,13 +137,13 @@ func TestLeavingAWorkspaceDropsItFromTheNode(t *testing.T) {
 func TestEveryManagementMethodIsCSRFGuardedAndSessionOnly(t *testing.T) {
 	f := newFixture(t)
 	n := f.pair(1, "192.0.2.2:1")
-	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 204 {
 		t.Fatal(w.Code)
 	}
 	node := fmt.Sprintf("/api/me/nodes/%d", n.NodeID)
 	for _, c := range []struct{ method, path, body string }{
-		{"POST", "/api/me/nodes/pairing", ""},
-		{"POST", node + "/confirm", `{"workspaces":[1]}`},
+		{"POST", "/api/me/nodes/pairing", pairBody},
+		{"POST", node + "/confirm", `{"password":"` + testPassword + `","workspaces":[1]}`},
 		{"PUT", node + "/workspaces", `{"workspaces":[]}`},
 		{"DELETE", node, ""},
 	} {
@@ -179,7 +179,7 @@ func TestAListIsOneStateOfEachNodeAndNeverAnotherPersons(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[1,3]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+		if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[1,3]}`, 1, "192.0.2.1:1"); w.Code != 204 {
 			t.Error(w.Code)
 		}
 	}()
@@ -211,7 +211,7 @@ func TestAnExpiredPendingNodeIsNotListedBeforeAnySweep(t *testing.T) {
 	if strings.Contains(w.Body.String(), "laptop") {
 		t.Fatalf("an expired pending node is listed: %s", w.Body)
 	}
-	if w = f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[]}`, 1, "192.0.2.1:1"); w.Code != 404 {
+	if w = f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[]}`, 1, "192.0.2.1:1"); w.Code != 404 {
 		t.Fatalf("confirm after expiry: %d", w.Code)
 	}
 }
@@ -304,15 +304,16 @@ func TestAnEmptyOriginHeaderIsStillABrowserRequest(t *testing.T) {
 func TestAnObjectPaddedPastTheCapIsRefusedOnEveryRoute(t *testing.T) {
 	f := newFixture(t)
 	n := f.pair(1, "192.0.2.2:1")
-	padded := func(object string) string { return object + strings.Repeat(" ", 4097-len(object)) }
-	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), padded(`{"workspaces":[1]}`), 1, "192.0.2.1:1"); w.Code != 400 {
+	const reauthLimit = 16 << 10
+	padded := func(object string) string { return object + strings.Repeat(" ", reauthLimit+1-len(object)) }
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), padded(`{"password":"`+testPassword+`","workspaces":[1]}`), 1, "192.0.2.1:1"); w.Code != 400 {
 		t.Fatalf("confirm: %d", w.Code)
 	}
 	var confirmedAt sql.NullInt64
 	if err := f.s.db.QueryRow(`SELECT confirmed_at FROM nodes WHERE id=?`, n.NodeID).Scan(&confirmedAt); err != nil || confirmedAt.Valid {
 		t.Fatalf("an oversized body confirmed the node: %v %v", confirmedAt, err)
 	}
-	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 204 {
 		t.Fatalf("confirm: %d", w.Code)
 	}
 	if w := f.request("PUT", fmt.Sprintf("/api/me/nodes/%d/workspaces", n.NodeID), padded(`{"workspaces":[]}`), 1, "192.0.2.1:1"); w.Code != 400 {

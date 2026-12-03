@@ -148,6 +148,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
+| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer) and the account has none. |
+| `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
+| `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
@@ -848,6 +851,7 @@ both the login and the account, and takes either answer as a sign-out done.
   "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
   "can_create_workspace": true,
   "is_operator": true,
+  "computers": false,
   "session": "4f1c…"
 }
 ```
@@ -861,7 +865,10 @@ Workspaces are listed oldest first. Requires a login. `can_create_workspace` is 
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
-status, outgoing email).
+status, outgoing email). `computers` is whether this server serves the
+[paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
+`false` on a server that does not, and is in every reply that carries this object (setup, login, the
+second login step, password recovery, profile changes).
 
 #### Operators
 
@@ -6714,15 +6721,35 @@ server mounts it only when one is given to `server.New`; the binary gives none u
 install and the pairing command exist. Until then they are not found: `404`, and `405` for
 `POST /node/pair`, which the web app's catch-all answers.
 
-The management routes are the signed-in person's own (a session, not an access token, which gets
-`403 token_refused`), are CSRF-guarded like every state change, and act on that person's nodes only:
-another person's node, a removed node and a node that does not exist are all `404 not_found`.
+The management routes are the signed-in person's own (a session, not an access token: a request that
+carries a `Bearer` access token (a value with the access token prefix), with or without a cookie, and
+with or without an `X-Taskto-Expected-User` header, is `403 token_refused`, and the token is not used).
+This holds for the server's own handler; a front that accepts access tokens before it is not covered.
+The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
+person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
+renaming say so before the body is read or a password is checked; the other routes check inside their
+write, after the body is read.
+
+**Asking again.** Making a code and confirming a computer are the two steps that decide whose computer
+may reach the person's agent, so each asks for the account's **current password again**, and for a
+**second-step code** (an authenticator code or a recovery code) when the account has two-factor login,
+in the body as `password` and `code`. The check, the use of the code and the change are one transaction:
+a wrong, missing or already used credential, a password changed or a session ended meanwhile, or any
+later refusal (a full quota, a refused workspace) changes nothing and records no audit event, and does
+not use up the second-step code. The password is limited like login and the other re-asks (the same
+limits: `429 too_many_passwords`), the code like the two-factor routes (`429 too_many_two_factor_codes`,
+with `Retry-After`). An empty password is `400 current_password_required`, a wrong one
+`403 wrong_password`, a wrong or missing code `403 wrong_two_factor_code`, a password changed meanwhile
+`409 password_changed`, and an account with no password (single sign-on only) `403 reauth_unavailable`
+before anything else. Signing out everywhere and changing the password do **not** remove paired
+computers: only removing one does.
 
 ### `POST /api/me/nodes/pairing`
 
-Makes a one-time code: 160 random bits as eight groups of four base32 characters. It lasts 10 minutes,
-works once, and a person has at most three open (a fourth is `404 not_found`). The server keeps only a
-keyed hash of it, so this reply is the one time it is shown.
+`{"password": "…", "code": "…"}` (`code` only with two-factor login on; at most 16 KiB). Makes a
+one-time code: 160 random bits as eight groups of four base32 characters. It lasts 10 minutes,
+works once, and a person has at most three open (a fourth is `409 node_pairing_limit`). The server keeps
+only a keyed hash of it, so this reply is the one time it is shown, and it is `no-store`.
 
 ```json
 { "code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567", "expires_at": "2026-01-01T00:10:00Z" }
@@ -6742,8 +6769,9 @@ minutes is not listed. Never another person's, and never a credential.
 
 ### `POST /api/me/nodes/{node}/confirm`
 
-`{"workspaces": [1]}` confirms a pending node and grants it exactly those workspaces, each one the
-caller is a member of, all or nothing. The body is a JSON object of at most 4 KiB: anything else,
+`{"password": "…", "code": "…", "workspaces": [1]}` confirms a pending node and grants it exactly those
+workspaces (none is allowed), each one the caller is a member of, all or nothing, after asking again
+as [above](#paired-computers). The body is a JSON object of at most 16 KiB: anything else,
 `null` included, is `400 invalid_json` and confirms nothing. `204`. A second confirm, an expired
 pending node or a duplicate id is `404`.
 
@@ -6757,6 +6785,14 @@ a pending, removed or foreign node are `404`, and then nothing changed. An accou
 being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
 `node_workspaces_changed` in the same transaction; setting the same set again records nothing.
 `204`.
+
+### `PATCH /api/me/nodes/{node}`
+
+`{"name": "desk"}` renames a pending (not expired) or confirmed node, one that is not removed. The name is
+trimmed, 1 to 200 bytes, valid text with no control character, no U+FFFD replacement character (what
+JSON decoding makes of bytes that are not valid UTF-8) and no pairing code in it in any case; else
+`400 node_name_invalid`. Only the name changes, and nothing is audited, since a name changes no
+access. `204`. A body over 4 KiB is `400 invalid_json`.
 
 ### `DELETE /api/me/nodes/{node}`
 

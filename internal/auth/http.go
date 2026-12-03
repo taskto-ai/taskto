@@ -63,6 +63,7 @@ type Me struct {
 	Workspaces         []Membership `json:"workspaces" apitypes:"nonnull"`
 	CanCreateWorkspace bool         `json:"can_create_workspace"`
 	IsOperator         bool         `json:"is_operator"`
+	Computers          bool         `json:"computers"`
 	Session            string       `json:"session"`
 }
 
@@ -127,6 +128,7 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 		Workspaces:         ws,
 		CanCreateWorkspace: can,
 		IsOperator:         operator,
+		Computers:          s.opts.Computers,
 		Session:            session,
 	}, nil
 }

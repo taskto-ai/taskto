@@ -1729,7 +1729,10 @@
     "deletion_pending": "This account is waiting to be deleted: a server operator can cancel that.",
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
     "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
-    "publication_login_required": "Sign in as a workspace member to read this page."
+    "publication_login_required": "Sign in as a workspace member to read this page.",
+    "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer needs an account with a password.",
+    "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
+    "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one."
   },
   "payment": {
     "done": {
@@ -1769,7 +1772,8 @@
       "integrationApprovals": "Integration approvals",
       "integrationEvents": "Integration events",
       "voice": "Voice",
-      "connections": "Connections"
+      "connections": "Connections",
+      "computers": "Computers"
     },
     "general": {
       "language": "Default language",
@@ -2893,7 +2897,8 @@
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
-      "integrations": "Accounts at payment providers that apps may use."
+      "integrations": "Accounts at payment providers that apps may use.",
+      "computers": "Pair your own computer so the agent can work there with your files and your CLI logins."
     },
     "skills": {
       "title": "Skills",
@@ -3130,6 +3135,49 @@
       "managedWaiting": "Google hasn't reported back yet. Finish signing in in the other tab, then confirm again.",
       "badAddress": "The sign-in address wasn't a secure web address, so it was not opened. Try again.",
       "unavailable": "This connection can't be made from here. Ask an admin to set up Google sign-in."
+    },
+    "computers": {
+      "consentTitle": "What pairing a computer means",
+      "consent": "A paired computer accepts work from this server: your agent's CLI turns and its browser run there, with your files and your logins. Whoever controls this server, or a stolen sign-in of yours, can start that work and answer its permission questions, which is running commands on that computer, within what the program on it accepts. Pair only a computer you own, only on a server you trust. Removing a computer stops new work, but does not recall what was already sent to it.",
+      "pair": "Pair a computer",
+      "refresh": "Refresh",
+      "yours": "Your computers",
+      "none": "No computers yet",
+      "noneHelp": "Pairing takes a minute: you make a one-time code here, then run two commands on the computer.",
+      "paired": "Paired",
+      "waiting": "Waiting for you",
+      "phrase": "Check phrase:",
+      "serves": "Serves {list}",
+      "servesNone": "Serves no workspace",
+      "review": "Review",
+      "reject": "Reject",
+      "remove": "Remove",
+      "rename": "Rename",
+      "workspaces": "Workspaces",
+      "removeQuestion": "Remove {name}?",
+      "rejectQuestion": "Reject {name}?",
+      "askAgain": "To make a code, enter your password again, and your second-step code if you use one.",
+      "password": "Your password",
+      "code": "Second-step code",
+      "codeHint": "A code from your authenticator app or a recovery code. Leave it empty if you have not turned two-factor login on.",
+      "makeCode": "Make a code",
+      "expired": "The code expired before it was used. Make a new one.",
+      "codeTitle": "Your pairing code",
+      "codeHelp": "This code works once and expires at {time}. It is shown only now.",
+      "codeName": "the pairing code",
+      "commandName": "the pairing command",
+      "commands": "On the computer, in a terminal, run these two commands:",
+      "codeNext": "When the computer has paired, close this and press Refresh. It then waits for your review here.",
+      "done": "Done",
+      "reviewTitle": "Review {name}",
+      "compare": "Check that the computer shows this phrase: {phrase}. If it does not, reject it.",
+      "noneChosen": "Choose the workspaces this computer may serve. With none chosen it serves nothing yet.",
+      "workspacesGroup": "Workspaces this computer may serve",
+      "workspacesTitle": "Workspaces of {name}",
+      "confirm": "Confirm",
+      "save": "Save",
+      "renameTitle": "Rename {name}",
+      "name": "Name"
     }
   },
   "pwa": {

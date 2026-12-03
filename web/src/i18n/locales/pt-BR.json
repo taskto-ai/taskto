@@ -1740,7 +1740,10 @@
     "deletion_pending": "Esta conta aguarda exclusão: um operador do servidor pode cancelar.",
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
     "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
-    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página."
+    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
+    "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador exige uma conta com senha.",
+    "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
+    "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um."
   },
   "payment": {
     "done": {
@@ -1780,7 +1783,8 @@
       "integrationApprovals": "Aprovações de integrações",
       "integrationEvents": "Eventos das integrações",
       "voice": "Voz",
-      "connections": "Conexões"
+      "connections": "Conexões",
+      "computers": "Computadores"
     },
     "general": {
       "language": "Idioma padrão",
@@ -2914,7 +2918,8 @@
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
-      "integrations": "Contas em provedores de pagamento que os apps podem usar."
+      "integrations": "Contas em provedores de pagamento que os apps podem usar.",
+      "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI."
     },
     "skills": {
       "title": "Habilidades",
@@ -3152,6 +3157,49 @@
       "managedWaiting": "O Google ainda não respondeu. Termine de entrar na outra aba e confirme de novo.",
       "badAddress": "O endereço de login não era um endereço web seguro, então não foi aberto. Tente de novo.",
       "unavailable": "Não é possível fazer esta conexão daqui. Peça a um administrador para configurar o login com o Google."
+    },
+    "computers": {
+      "consentTitle": "O que significa parear um computador",
+      "consent": "Um computador pareado aceita trabalho deste servidor: os turnos de CLI do seu agente e o navegador dele rodam lá, com os seus arquivos e os seus logins. Quem controla este servidor, ou um login seu roubado, pode iniciar esse trabalho e responder às perguntas de permissão, o que equivale a executar comandos nesse computador, dentro do que o programa instalado nele aceita. Pareie apenas um computador seu e apenas em um servidor em que você confia. Remover um computador interrompe novos trabalhos, mas não recolhe o que já foi enviado a ele.",
+      "pair": "Parear um computador",
+      "refresh": "Atualizar",
+      "yours": "Seus computadores",
+      "none": "Nenhum computador ainda",
+      "noneHelp": "Parear leva um minuto: você gera um código de uso único aqui e roda dois comandos no computador.",
+      "paired": "Pareado",
+      "waiting": "Aguardando você",
+      "phrase": "Frase de conferência:",
+      "serves": "Atende {list}",
+      "servesNone": "Não atende nenhum espaço de trabalho",
+      "review": "Revisar",
+      "reject": "Recusar",
+      "remove": "Remover",
+      "rename": "Renomear",
+      "workspaces": "Espaços de trabalho",
+      "removeQuestion": "Remover {name}?",
+      "rejectQuestion": "Recusar {name}?",
+      "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código da segunda etapa.",
+      "password": "Sua senha",
+      "code": "Código da segunda etapa",
+      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou o login em duas etapas.",
+      "makeCode": "Gerar código",
+      "expired": "O código expirou antes de ser usado. Gere um novo.",
+      "codeTitle": "Seu código de pareamento",
+      "codeHelp": "Este código funciona uma vez e expira às {time}. Ele só aparece agora.",
+      "codeName": "o código de pareamento",
+      "commandName": "o comando de pareamento",
+      "commands": "No computador, em um terminal, rode estes dois comandos:",
+      "codeNext": "Quando o computador estiver pareado, feche isto e toque em Atualizar. Ele então aguarda a sua revisão aqui.",
+      "done": "Concluir",
+      "reviewTitle": "Revisar {name}",
+      "compare": "Confira se o computador mostra esta frase: {phrase}. Se não mostrar, recuse.",
+      "noneChosen": "Escolha os espaços de trabalho que este computador pode atender. Sem nenhum escolhido, ele não atende nada ainda.",
+      "workspacesGroup": "Espaços de trabalho que este computador pode atender",
+      "workspacesTitle": "Espaços de trabalho de {name}",
+      "confirm": "Confirmar",
+      "save": "Salvar",
+      "renameTitle": "Renomear {name}",
+      "name": "Nome"
     }
   },
   "pwa": {

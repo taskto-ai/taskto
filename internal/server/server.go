@@ -86,6 +86,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("GET /healthz", healthz(version, sqlDB, opts.AgentState))
 	mux.Handle("GET /healthz/backup", backupHealth(opts.BackupDataDir))
 	opts.Auth.Mail = opts.Mail
+	opts.Auth.Computers = opts.Nodes != nil
 	accounts := auth.New(sqlDB, opts.Auth)
 	if opts.AccountsReady != nil {
 		opts.AccountsReady(accounts)

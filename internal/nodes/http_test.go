@@ -25,7 +25,7 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	accounts := auth.New(d, auth.Options{})
+	accounts := auth.New(d, authOptions(s))
 	mux := http.NewServeMux()
 	s.Routes(mux, accounts)
 	h := accounts.ClientAddr(mux)
@@ -49,10 +49,10 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	if w := request("POST", "/api/me/nodes/pairing", "", 0, "192.0.2.1"); w.Code != 401 {
+	if w := request("POST", "/api/me/nodes/pairing", pairBody, 0, "192.0.2.1"); w.Code != 401 {
 		t.Fatalf("session: %d", w.Code)
 	}
-	w := request("POST", "/api/me/nodes/pairing", "", 1, "192.0.2.1")
+	w := request("POST", "/api/me/nodes/pairing", pairBody, 1, "192.0.2.1")
 	if w.Code != 201 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -78,7 +78,7 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 	if w = request("GET", "/api/me/nodes", "", 2, "192.0.2.1"); w.Code != 200 || strings.Contains(w.Body.String(), "laptop") {
 		t.Fatalf("foreign list: %d %s", w.Code, w.Body)
 	}
-	if w = request("POST", path+"/confirm", `{"workspaces":[]}`, 2, "192.0.2.1"); w.Code != 404 {
+	if w = request("POST", path+"/confirm", `{"password":"`+testPassword+`","workspaces":[]}`, 2, "192.0.2.1"); w.Code != 404 {
 		t.Fatalf("foreign confirm: %d", w.Code)
 	}
 	if w = request("DELETE", path, "", 2, "192.0.2.1"); w.Code != 404 {
@@ -87,10 +87,10 @@ func TestHTTPPairingAndIsolation(t *testing.T) {
 	if w = request("GET", "/api/me/nodes", "", 1, "192.0.2.1"); w.Code != 200 || strings.Contains(w.Body.String(), n.Credential) || !strings.Contains(w.Body.String(), n.Phrase) {
 		t.Fatalf("owner list: %d %s", w.Code, w.Body)
 	}
-	if w = request("POST", path+"/confirm", `{"workspaces":[2]}`, 1, "192.0.2.1"); w.Code != 404 {
+	if w = request("POST", path+"/confirm", `{"password":"`+testPassword+`","workspaces":[2]}`, 1, "192.0.2.1"); w.Code != 404 {
 		t.Fatalf("foreign workspace: %d", w.Code)
 	}
-	if w = request("POST", path+"/confirm", `{"workspaces":[1]}`, 1, "192.0.2.1"); w.Code != 204 {
+	if w = request("POST", path+"/confirm", `{"password":"`+testPassword+`","workspaces":[1]}`, 1, "192.0.2.1"); w.Code != 204 {
 		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
 	if node, owner, err := s.Authenticate(t.Context(), n.Credential); err != nil || node != n.ID || owner != 1 {
