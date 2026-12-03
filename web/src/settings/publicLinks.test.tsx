@@ -187,3 +187,22 @@ test('a daily limit answered after the session ended reads nothing', async () =>
   expect(reads(calls)).toBe(1)
   unmount()
 })
+
+test('a limit typed for one workspace is gone when the page is of another, and saves only for the one shown', async () => {
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', public_form_daily_cap: 500, publications: [] } },
+    'GET /api/workspaces/2/publications': {
+      body: { public_links: 'on', public_form_daily_cap: 500, publications: [] },
+    },
+    'PATCH /api/workspaces/2': { body: {} },
+  })
+  const view = render(<PublicLinksPanel workspace={1} />)
+  const first = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  fireEvent.change(first, { target: { value: '25' } })
+  view.rerender(<PublicLinksPanel workspace={2} />)
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/workspaces/2/publications')).toBe(true))
+  const second = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  await waitFor(() => expect(second.value).toBe('500'))
+  expect((screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+})

@@ -3,10 +3,13 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -63,20 +66,33 @@ const (
 	MaxPublicFormDailyCap = 10000
 )
 
+func parseDailyCap(raw json.RawMessage) (value int, set, ok bool) {
+	text := strings.TrimSpace(string(raw))
+	if text == "" || text == "null" {
+		return 0, false, true
+	}
+	value, err := strconv.Atoi(text)
+	if err != nil || value < MinPublicFormDailyCap || value > MaxPublicFormDailyCap {
+		return 0, true, false
+	}
+	return value, true, true
+}
+
 var errNotAdmin = errors.New("auth: the caller is no longer an admin of the workspace")
 
 func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
 	var req struct {
-		Locale             *string `json:"locale"`
-		PublicLinks        *string `json:"public_links"`
-		PublicFormDailyCap *int    `json:"public_form_daily_cap"`
+		Locale             *string         `json:"locale"`
+		PublicLinks        *string         `json:"public_links"`
+		PublicFormDailyCap json.RawMessage `json:"public_form_daily_cap"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if c := req.PublicFormDailyCap; c != nil && (*c < MinPublicFormDailyCap || *c > MaxPublicFormDailyCap) {
+	dailyCap, capSet, capOK := parseDailyCap(req.PublicFormDailyCap)
+	if !capOK {
 		writeError(w, http.StatusBadRequest, apierr.CodePublicFormCapInvalid, "the daily limit of a public form is a whole number in range",
 			apierr.Params{"min": MinPublicFormDailyCap, "max": MaxPublicFormDailyCap})
 		return
@@ -89,7 +105,11 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
 		return
 	}
-	if req.Locale != nil || req.PublicLinks != nil || req.PublicFormDailyCap != nil {
+	var capArg any
+	if capSet {
+		capArg = dailyCap
+	}
+	if req.Locale != nil || req.PublicLinks != nil || capSet {
 		err := s.write(r.Context(), func(tx *sql.Tx) error {
 			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
 				return err
@@ -100,7 +120,7 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 				return errNotAdmin
 			}
 			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
-				req.Locale, req.PublicLinks, req.PublicFormDailyCap, m.WorkspaceID); err != nil {
+				req.Locale, req.PublicLinks, capArg, m.WorkspaceID); err != nil {
 				return err
 			}
 			details := audit.Details{"fields": []string{}}
@@ -111,9 +131,9 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 				details["fields"] = append(details["fields"].([]string), "public_links")
 				details["enabled"] = *req.PublicLinks == "on"
 			}
-			if req.PublicFormDailyCap != nil {
+			if capSet {
 				details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
-				details["cap"] = *req.PublicFormDailyCap
+				details["cap"] = dailyCap
 			}
 			return audit.Record(r.Context(), tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.WorkspaceUpdated,
 				TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: details})

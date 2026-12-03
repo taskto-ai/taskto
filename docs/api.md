@@ -951,7 +951,7 @@ when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request
 
 `{"public_form_daily_cap": 500}` sets how many submissions one public form link takes in 24 hours
 (a whole number from 1 to 10000, 500 by default); anything else is `400 public_form_cap_invalid`
-(`min`, `max`; a fraction or text is `400 invalid_json`) and changes nothing. The fields may be
+(`min`, `max`; a fraction, text or a number out of range alike; `null` leaves it as it is) and changes nothing, whatever else the request holds. The fields may be
 sent together. The change is a `workspace_updated` audit event with `public_form_daily_cap` among
 its `fields` and the number as `cap`.
 

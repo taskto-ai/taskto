@@ -2769,6 +2769,7 @@
         "api_key_set": "Chave definida",
         "archived": "Arquivado",
         "base_host": "Servidor",
+        "cap": "Limite diário de um formulário",
         "cascade": "Consequência de outra alteração",
         "channel": "Canal",
         "cli": "CLI",

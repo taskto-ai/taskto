@@ -2748,6 +2748,7 @@
         "api_key_set": "Key set",
         "archived": "Archived",
         "base_host": "Server",
+        "cap": "Daily limit of a form",
         "cascade": "Followed from another change",
         "channel": "Channel",
         "cli": "CLI",

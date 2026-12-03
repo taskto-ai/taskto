@@ -226,10 +226,16 @@ func TestTheDailyCapOfFormsIsAWorkspaceSettingOnlyAnAdminChanges(t *testing.T) {
 			t.Errorf("%s = %d %v", name, code, body)
 		}
 	}
-	for name, value := range map[string]any{"a fraction": 1.5, "text": "many"} {
-		if code, _ := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"public_form_daily_cap": value}); code != http.StatusBadRequest {
-			t.Errorf("%s = %d, want 400", name, code)
+	for name, value := range map[string]any{"a fraction": 1.5, "text": "many", "a huge number": 1e30, "a list": []int{3}} {
+		if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"public_form_daily_cap": value}); code != http.StatusBadRequest || body["code"] != "public_form_cap_invalid" {
+			t.Errorf("%s = %d %v, want 400 public_form_cap_invalid", name, code, body)
 		}
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"locale": "pt-BR", "public_form_daily_cap": "many"}); code != http.StatusBadRequest || body["code"] != "public_form_cap_invalid" {
+		t.Errorf("a valid locale with a bad cap = %d %v", code, body)
+	}
+	if s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND locale = 'pt-BR'`, s.one) != 0 {
+		t.Error("a refused request still changed the locale")
 	}
 	if cap(t) != 2 || s.auditCount("workspace_updated") != events+1 {
 		t.Errorf("after refusals: cap %d, %d audit events, want 2 and %d", cap(t), s.auditCount("workspace_updated"), events+1)
@@ -268,4 +274,88 @@ func TestAnotherWorkspacesCapDoesNotLimitALink(t *testing.T) {
 	if s.scalar(`SELECT public_form_daily_cap FROM workspaces WHERE id = ?`, s.two) != 1 {
 		t.Error("a change to one workspace's cap reached another")
 	}
+}
+
+func TestAPublisherWhoLosesTheSpaceEndsTheLinkWithoutARecordOrANotice(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	s.exec(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, x.space, s.bob.id)
+	s.refusedWith(s.submit(x.p.token, formAnswers("N", "m")), http.StatusNotFound, "publication_not_found")
+	if s.rows(x.app) != 0 || s.formNotices() != 0 {
+		t.Errorf("%d records and %d notices, want none", s.rows(x.app), s.formNotices())
+	}
+}
+
+func TestADocumentLinkWhoseSubjectLooksLikeAFormTakesNoSubmission(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	doc := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	s.exec(`UPDATE publications SET subject = ? WHERE id = ?`, fmt.Sprintf("%d:form", x.app.id), doc.id)
+	s.refusedWith(s.submit(doc.token, formAnswers("N", "m")), http.StatusNotFound, "publication_not_found")
+	if s.rows(x.app) != 0 || s.formNotices() != 0 {
+		t.Errorf("%d records and %d notices, want none", s.rows(x.app), s.formNotices())
+	}
+}
+
+func TestAPushForAFormNoticeIsQueuedOnceAndRollsTheRecordBackWhenItCannotBe(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	s.exec(`INSERT INTO push_subscriptions (user_id, session_id, endpoint, p256dh, auth_sealed) VALUES (?, (SELECT id FROM sessions WHERE user_id = ? LIMIT 1), 'https://push.example/one', x'01', x'02')`, s.bob.id, s.bob.id)
+	s.exec(`CREATE TRIGGER no_push BEFORE INSERT ON push_deliveries BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("submit = %d %s", rec.Code, rec.Body)
+	}
+	if s.rows(x.app) != 0 || s.formNotices() != 0 {
+		t.Fatalf("%d records and %d notices kept after a failed push row", s.rows(x.app), s.formNotices())
+	}
+	s.exec(`DROP TRIGGER no_push`)
+	for i := 0; i < 3; i++ {
+		if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+			t.Fatalf("submit %d = %d", i, rec.Code)
+		}
+	}
+	if n := s.scalar(`SELECT count(*) FROM push_deliveries`); n != 1 || s.formNotices() != 1 {
+		t.Errorf("%d push rows and %d notices for 3 submissions, want 1 and 1", n, s.formNotices())
+	}
+}
+
+func TestTheDailyCapCountsEachLinkAloneAndHoldsUnderContention(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	other := s.createApp(s.bob.cookie, s.one, s.team, "Other", formDefinition("form", goodContext()), true)
+	second := s.mustPublishForm(s.bob.cookie, s.one, s.team, other, nil)
+	s.exec(`UPDATE workspaces SET public_form_daily_cap = 2 WHERE id = ?`, s.one)
+	for i := 0; i < 2; i++ {
+		if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+			t.Fatalf("first link %d = %d", i, rec.Code)
+		}
+	}
+	s.refusedWith(s.submit(x.p.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
+	for i := 0; i < 2; i++ {
+		if rec := s.submit(second.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+			t.Fatalf("second link %d = %d: another link's records were counted", i, rec.Code)
+		}
+	}
+
+	s.exec(`UPDATE workspaces SET public_form_daily_cap = 1 WHERE id = ?`, s.one)
+	s.exec(`DELETE FROM app_rows WHERE app_id = ?`, other.id)
+	codes := make(chan int, 2)
+	for i := 0; i < 2; i++ {
+		go func() { codes <- s.submit(second.token, formAnswers("N", "m")).Code }()
+	}
+	got := []int{<-codes, <-codes}
+	if s.rows(other) != 1 || got[0]+got[1] != http.StatusCreated+http.StatusTooManyRequests {
+		t.Errorf("two submissions for the last slot: %v, %d records, want one 201, one 429 and one record", got, s.rows(other))
+	}
+
+	s.exec(`UPDATE workspaces SET public_form_daily_cap = 5 WHERE id = ?`, s.one)
+	s.exec(`DELETE FROM app_rows WHERE app_id = ?`, other.id)
+	for i := 0; i < 3; i++ {
+		if rec := s.submit(second.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+			t.Fatalf("under 5: %d", rec.Code)
+		}
+	}
+	s.exec(`UPDATE workspaces SET public_form_daily_cap = 2 WHERE id = ?`, s.one)
+	s.refusedWith(s.submit(second.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
 }

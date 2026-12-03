@@ -137,6 +137,7 @@ export const AUDIT_DETAILS = [
   'slot',
   'archived',
   'base_host',
+  'cap',
   'cascade',
   'channel',
   'cleanups_pending',
