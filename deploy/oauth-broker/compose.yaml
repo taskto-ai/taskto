@@ -19,16 +19,18 @@ services:
   broker:
     build:
       context: ../..
+      target: oauth-broker
       args:
         VERSION: ${TASKTO_VERSION:?set TASKTO_VERSION to the release being deployed}
-    image: ${TASKTO_IMAGE_PREFIX:-}taskto:${TASKTO_VERSION:?set TASKTO_VERSION to the release being deployed}
+    image: ${TASKTO_IMAGE_PREFIX:-}taskto-oauth-broker:${TASKTO_VERSION:?set TASKTO_VERSION to the release being deployed}
     restart: unless-stopped
     # The broker finishes the requests it has for up to 20 s after it is told to stop.
     stop_grace_period: 40s
-    # The image's entrypoint is the taskto binary: these are its arguments.
-    command: ["oauth-broker"]
     environment:
       TASKTO_OAUTH_BROKER_LISTEN: 0.0.0.0:8090
+      # The counters of refused requests (docs/oauth-broker.md#logs-and-monitoring), on a port
+      # of their own that Caddy never forwards to and that is published nowhere.
+      TASKTO_OAUTH_BROKER_METRICS_LISTEN: 0.0.0.0:9190
       TASKTO_OAUTH_BROKER_ORIGIN: https://${TASKTO_BROKER_DOMAIN:?set TASKTO_BROKER_DOMAIN to the broker's domain}
       # Paths of the secret files below, never their values.
       TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE: /run/secrets/google_client_id
@@ -43,11 +45,6 @@ services:
       - instance_tokens
     # No port is published: only Caddy, on this network, reaches the broker.
     read_only: true
-    tmpfs:
-      - /tmp
-      # The image declares a /data volume for the server; the broker keeps nothing, so a
-      # tiny memory-backed directory stands there and no writable volume is made.
-      - /data:size=64k,mode=0500,uid=65532,gid=65532
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     # Its memory is the handoffs it holds (4000 of at most 32 KiB, in memory).

@@ -5530,7 +5530,11 @@ Google Drive integration while `managed_sign_in` is true): a client ID without a
 sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
 that has no client can still be renamed or switched off after the operator removed the broker; sending
 `settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
-`settings: {}` on such an integration is `integration_setting_invalid`).
+`settings: {}` on such an integration is `integration_setting_invalid`). An empty `secrets: {}` names
+no secret, so it replaces none: it is a `200` no-op, with the broker on or off, and changes nothing and
+records no audit event; an empty `settings: {}` is not a no-op, since `settings` replaces the whole value,
+and on a Google Drive integration with no client it is refused with `integration_setting_invalid` unless
+the broker is set.
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5655,13 +5659,15 @@ something names it (an app's approval): disable it instead.
 
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
-A browser session member may read their own Google Drive connection state for an enabled
-integration allowed in a space they can read. The response is `{"state", "account",
+A browser session member may read their own file connection state (Google Drive or Microsoft Files) for an
+enabled integration allowed in a space they can read. The response is `{"state", "account",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
-broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
-or `""` when there is no connection or Google did not give one (a managed connection saves without it when
-Google's answer is missing or not an address); it is never another member's, and no admin route returns it.
+broker, is configured). `account` is the label of the caller's own connection (the Google account's email, or the Microsoft
+account's mail address or sign-in name), or `""` when there is no connection or the provider did not give one
+(a managed Google connection saves without it when Google's answer is missing or not an address); it is
+never another member's, and no admin route returns it. The web app names the provider in its text:
+"Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are

@@ -67,6 +67,30 @@ test('shows only the caller status for each available source, with the account o
   expect(within(expired).queryByText(/Google account/)).toBeNull()
 })
 
+test('labels the attached account and the reconnect button of a Microsoft connection as Microsoft, never Google', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ id: 2 }] } },
+    'GET /api/workspaces/1/spaces/2/integrations': {
+      body: {
+        integrations: [
+          { id: 7, display_name: 'Work Drive', kind: 'files', provider: 'microsoft_files', status: 'active' },
+          { id: 8, display_name: 'Other Drive', kind: 'files', provider: 'microsoft_files', status: 'active' },
+        ],
+      },
+    },
+    [statusPath]: { body: status({ state: 'connected', account: 'me@example.com' }) },
+    'GET /api/workspaces/1/integrations/8/connection': { body: status({ state: 'reconnect' }) },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const connected = (await screen.findByText('Work Drive')).closest('li')
+  const expired = (await screen.findByText('Other Drive')).closest('li')
+  if (!connected || !expired) throw new Error('missing connection row')
+  expect(await within(connected).findByText('Connected · Microsoft account me@example.com')).toBeTruthy()
+  expect(within(connected).queryByText(/Google/)).toBeNull()
+  expect(await within(expired).findByRole('button', { name: 'Reconnect Microsoft Files' })).toBeTruthy()
+  expect(within(expired).queryByText(/Google/)).toBeNull()
+})
+
 test('shows loading for source and status requests and lets users connect when status fails', async () => {
   let revealSources!: (value: { body: unknown }) => void
   let rejectStatus!: (value: { status: number; body: unknown }) => void

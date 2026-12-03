@@ -10,7 +10,9 @@ broker's address; without that nothing changes on the instance.
 
 It is `taskto oauth-broker`, a subcommand of the one binary, and it is not part of an
 instance's install: the instance's `compose.yaml` and its updater never start, update or
-check it.
+check it. It has an image of its own, `taskto-oauth-broker` (about a fifth the size of the
+server's: the binary alone, on a static base with no shell, no Node.js, no agent runtime and no
+web app), published with each release beside the server's.
 
 ## What it sees and keeps
 
@@ -45,6 +47,7 @@ taskto oauth-broker \
 | `-google-client-secret-file` | `TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE` | A file holding the OAuth client secret. Required. |
 | `-instance-tokens-file` | `TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE` | A file listing the instances that may use the broker, and the hash of each one's secret ([instance credentials](#instance-credentials)). Required: without it the broker does not start. |
 | `-listen` | `TASKTO_OAUTH_BROKER_LISTEN` | The address to listen on, plain HTTP, behind the reverse proxy. Default `127.0.0.1:8090`. |
+| `-metrics-listen` | `TASKTO_OAUTH_BROKER_METRICS_LISTEN` | An address to serve the [counters of refused requests](#logs-and-monitoring) on, as `GET /metrics`, on a listener of its own. Off by default; never the `-listen` address. It has no login: bind it where only your monitor can reach it. |
 | `-trusted-proxies` | `TASKTO_OAUTH_BROKER_TRUSTED_PROXIES` | The reverse proxy's address, whose `X-Forwarded-For` is believed. None by default. Nothing broader than a /24 (IPv4) or /64 (IPv6) is accepted. |
 | `-capacity` | `TASKTO_OAUTH_BROKER_CAPACITY` | How many handoffs it holds. Default 4000, at most 20000, and at least what the start allowance fills in one lifetime (below). |
 | `-lifetime` | `TASKTO_OAUTH_BROKER_LIFETIME` | How long a handoff lives. Default `10m`, at most `15m`. |
@@ -126,8 +129,8 @@ hand. The broker knows an instance by an id and the SHA-256 of its secret; the i
   compares the hash of the presented secret with the listed one in constant time (an id that
   isn't listed is compared with a fixed one), and happens before every limit, so a request
   with no valid credential never uses any allowance, and the limits below are unchanged.
-  Unknown paths and methods are still `404`. A refused credential is not counted in the
-  metrics yet and is not logged: nothing of a request is.
+  Unknown paths and methods are still `404`. A refused credential is counted in the metrics (`reason="unauthorized"`, by route only, never
+  by instance) and is not logged: nothing of a request is.
 - **Upgrading** a broker that ran without credentials: it no longer starts without the file,
   so every instance that uses it needs a credential first. Issue them, put the file in place
   (`secrets/instance_tokens`, owner-only), add the file's secret to the Compose project (it
@@ -204,8 +207,10 @@ host's firewall, a CDN) to absorb, not the broker.
 ## Deploying
 
 `deploy/oauth-broker/` is a Compose project of its own: the broker, and Caddy for HTTPS with a
-certificate it obtains itself. It runs the published `taskto` image of a release, as
-`taskto oauth-broker`, so nothing new is built or published.
+certificate it obtains itself. It runs the published `taskto-oauth-broker` image of a release
+(its entrypoint is `taskto oauth-broker`, so Compose gives it no command), or builds the same
+image from a checkout of that release (`docker build --target oauth-broker .`). The first time
+a release is published, its package on ghcr.io is private until someone sets it to public.
 
 1. A machine with Docker Compose, ports 80 and 443 open, and the domain's DNS pointing at it.
 2. The Google side (once, by the owner of the Google Cloud project): an OAuth client of type
@@ -242,8 +247,9 @@ token and tries again.
 
 The container has no published port (only Caddy, on the project's network, reaches it), a
 read-only filesystem, no capabilities, `no-new-privileges`, no volume, and limits on memory
-and processes. The image declares a `/data` volume for the server; a small in-memory
-directory stands there so no writable volume is made.
+and processes. The image declares no volume and holds no shell, so there is nothing writable
+to mount and nothing to log in to; to look inside it, run a second container on the project's
+network.
 
 ## Logs and monitoring
 
@@ -252,8 +258,32 @@ directory stands there so no writable volume is made.
   a callback would hold the whole address, with its one-time code and its state (checked
   against the pinned Caddy: with the exclusion, a request to a broker that is down leaves no
   line holding its query; without it, one line holds it).
-- Because nothing about requests is logged, the number of `429` and `503` answers is not
-  visible in the logs. Watch from outside: probe `https://<domain>/healthz` from a service
+- Because nothing about requests is logged, the answers that mean trouble are counted instead (a `401` for a refused credential, a `429`, `502` or `503`).
+  With `-metrics-listen` set (the reference Compose file does: port 9190, on the project's
+  network, published nowhere, and never one Caddy forwards to), `GET /metrics` on that address
+  gives `taskto_oauth_broker_refusals_total{route,reason,status}` in the Prometheus text format:
+  how many requests the broker refused since it started, by route (`start`, `callback`,
+  `result`, `refresh`) and by reason.
+
+  | Reason | Status | What it means |
+  |---|---|---|
+  | `unauthorized` | 401 | `/start`, `/result` or `/refresh` came with no credential the broker lists: an instance whose credential was revoked or mistyped, or anyone else; a steady count from the same machine is worth a look at the edge |
+  | `limited_address` | 429 | one address went over its limit; a few are normal, a steady count is one client misbehaving or, behind a proxy not listed in `-trusted-proxies`, every client sharing one bucket |
+  | `limited_total` | 429 | the whole route's allowance was used up; the broker is busy or being used up by many addresses |
+  | `upstream_busy` | 503 | too many calls to Google at once; Google is slow, or one address is sending many |
+  | `store_full` | 503 | `/start` found the handoff store full: more people signing in than `-capacity` holds |
+  | `unavailable` | 503 | a start or a callback could not be finished (the provider gave no usable address, or the handoff ended while Google was asked) |
+  | `provider_unreachable` | 502 | `/refresh` got no usable answer from Google |
+
+  Every series is listed, at 0 until it happens, and the counters hold no address, token or
+  other request data: the labels are these closed lists, nothing else. They are in memory and
+  start again at 0 with the process (`rate()` and `increase()` treat that as a reset). Anyone
+  who can reach the port can read them, which tells them how busy the broker is and nothing
+  more, so keep it off the public network. To scrape it from the same machine, run the
+  monitor on the project's network: `docker run --rm --network taskto-oauth-broker_default
+  <image with wget or curl> <command> http://broker:9190/metrics`. Alert on a steady rise of
+  `store_full` (raise `-capacity` within its limits) and of `provider_unreachable`.
+- A broker that is down shows nowhere in its counters. Watch from outside: probe `https://<domain>/healthz` from a service
   that is not on this machine and alert when it does not say `ok`, alert when the container
   restarts (`docker compose ps`, or the host's own monitor), and watch the certificate's
   expiry. A broker that answers `/healthz` but never gives a result is found by the owner's
@@ -282,9 +312,5 @@ directory stands there so no writable volume is made.
 - Google's verification of `drive.readonly`, the consent screen's privacy policy, and a real
   account's sign-in test through a deployed broker: the owner's, before anyone outside the
   project can use it.
-- Limits per instance id (the credential makes them possible; today's limits are kept), the
-  count of refused credentials in the metrics, and reading the instances' file again without a
-  restart.
-- A slimmer image: the broker runs in the server's image, which also holds the web app and
-  the agent runtime it never starts.
-- Metrics of the limits' answers (above).
+- Limits per instance id (the credential makes them possible; today's limits are kept), and
+  reading the instances' file again without a restart.

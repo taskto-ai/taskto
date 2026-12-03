@@ -78,11 +78,10 @@ func (i *Instances) authorize(r *http.Request) bool {
 	return found && equal
 }
 
-func (h *Handler) authorized(next http.HandlerFunc) http.HandlerFunc {
+func (h *Handler) authorized(rt route, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !h.instances.authorize(r) {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			h.refuse(w, rt, unauthorized, 0)
 			return
 		}
 		next(w, r)

@@ -260,3 +260,25 @@ func TestTheInstancesCredentialIsNeverSentToGoogle(t *testing.T) {
 		}
 	}
 }
+
+func TestARefusedCredentialIsCountedOnceUnderItsRouteAndNothingElseIs(t *testing.T) {
+	instances, alpha, _ := twoInstances(t)
+	for _, rt := range protectedRoutes {
+		h, _, _ := credentialHandler(t, instances)
+		for n := 0; n < 3; n++ {
+			if w := call(h, rt, "192.0.2.1:1", "Bearer gamma."+strings.Repeat("c", 36)); w.Code != 401 {
+				t.Fatal(w.Code)
+			}
+		}
+		if w := call(h, rt, "192.0.2.1:1", "Bearer "+alpha); w.Code == 401 {
+			t.Fatal("a listed instance was refused")
+		}
+		var named route
+		for r := route(0); r < routeCount; r++ {
+			if routeNames[r] == rt.name {
+				named = r
+			}
+		}
+		onlyCounted(t, h, named, unauthorized, 3)
+	}
+}

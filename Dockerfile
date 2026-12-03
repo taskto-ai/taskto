@@ -94,6 +94,28 @@ ENV TASKTO_DATA_DIR=/data \
 USER 65532:65532
 VOLUME /data
 
+# The OAuth broker's image (docs/oauth-broker.md), a fourth image: `docker build --target
+# oauth-broker`. The broker is a subcommand of the one binary and needs none of the rest of the
+# server's image: no Node.js, no agent runtime, no web app. This builds the binary without the
+# web app (the Go build works without it) and without the speech loader, which needs glibc, and
+# runs it on a static base with no shell, no libc and no package manager, as the nonroot user.
+# It declares no volume: the broker keeps nothing on disk.
+FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS go-broker
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ cmd/
+COPY internal/ internal/
+ARG TARGETOS TARGETARCH
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -tags nospeechlib -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/taskto ./cmd/taskto
+
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS oauth-broker
+COPY --from=go-broker /out/taskto /app/bin/taskto
+USER 65532:65532
+ENTRYPOINT ["/app/bin/taskto", "oauth-broker"]
+
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:6abfcb367ebc291572c774c1592a986be2ab26a2486f73093401327495a5962a
 COPY --from=go /out/taskto /app/bin/taskto
 COPY --from=js /out/agent/ /app/agent/

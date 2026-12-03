@@ -69,16 +69,16 @@ func newGate(perAddress, total int, now func() time.Time) gate {
 	return gate{byAddress: ratelimit.New(perAddress, refreshWindow, now), total: ratelimit.New(total, refreshWindow, now)}
 }
 
-func (g gate) admit(key string) (time.Time, bool, time.Duration) {
+func (g gate) admit(key string) (time.Time, reason, time.Duration, bool) {
 	held, ok, wait := g.total.Reserve("all")
 	if !ok {
-		return time.Time{}, false, wait
+		return time.Time{}, limitedTotal, wait, false
 	}
 	if ok, wait := g.byAddress.Take(key); !ok {
 		held.Give()
-		return time.Time{}, false, wait
+		return time.Time{}, limitedAddress, wait, false
 	}
-	return held.At(), true, 0
+	return held.At(), 0, 0, true
 }
 
 type upstream struct {
@@ -116,6 +116,7 @@ type Handler struct {
 	resultGate   gate
 	upstream     *upstream
 	instances    *Instances
+	metrics      Metrics
 }
 
 func New(store *oauthhandoff.Store, provider Provider) *Handler {
@@ -149,13 +150,31 @@ func newHandler(store *oauthhandoff.Store, provider Provider, now func() time.Ti
 	return h
 }
 
-func (h *Handler) admitted(w http.ResponseWriter, g gate, key string) (time.Time, bool) {
-	at, ok, wait := g.admit(key)
+func (h *Handler) Metrics() http.Handler { return &h.metrics }
+
+func (h *Handler) admitted(w http.ResponseWriter, g gate, rt route, key string) (time.Time, bool) {
+	at, why, wait, ok := g.admit(key)
 	if !ok {
-		tooMany(w, wait)
+		h.refuse(w, rt, why, wait)
 		return time.Time{}, false
 	}
 	return at, true
+}
+
+func (h *Handler) refuse(w http.ResponseWriter, rt route, why reason, wait time.Duration) {
+	h.metrics.count(rt, why)
+	switch why {
+	case limitedAddress, limitedTotal:
+		tooMany(w, wait)
+	case unauthorized:
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		http.Error(w, "unauthorized", reasonStatus[why])
+	case upstreamBusy:
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "unavailable", reasonStatus[why])
+	default:
+		http.Error(w, "unavailable", reasonStatus[why])
+	}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -164,20 +183,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	switch {
 	case r.URL.Path == "/start" && r.Method == http.MethodPost:
-		h.authorized(h.start)(w, r)
+		h.authorized(routeStart, h.start)(w, r)
 	case r.URL.Path == "/callback" && r.Method == http.MethodGet:
 		h.callback(w, r)
 	case r.URL.Path == "/result" && r.Method == http.MethodPost:
-		h.authorized(h.result)(w, r)
+		h.authorized(routeResult, h.result)(w, r)
 	case r.URL.Path == "/refresh" && r.Method == http.MethodPost && h.refresher != nil:
-		h.authorized(h.refresh)(w, r)
+		h.authorized(routeRefresh, h.refresh)(w, r)
 	default:
 		http.NotFound(w, r)
 	}
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
-	admittedAt, ok := h.admitted(w, h.startGate, h.clientKey(r))
+	admittedAt, ok := h.admitted(w, h.startGate, routeStart, h.clientKey(r))
 	if !ok {
 		return
 	}
@@ -187,21 +206,25 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		h.refuse(w, routeStart, unavailable, 0)
 		return
 	}
 	verifier := base64.RawURLEncoding.EncodeToString(raw[:])
 	sum := sha256.Sum256([]byte(verifier))
 	state, poll, err := h.store.StartAt(verifier, admittedAt)
 	if err != nil {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		why := unavailable
+		if errors.Is(err, oauthhandoff.ErrFull) {
+			why = storeFull
+		}
+		h.refuse(w, routeStart, why, 0)
 		return
 	}
 	authURL := h.provider.AuthorizationURL(state, base64.RawURLEncoding.EncodeToString(sum[:]))
 	u, err := url.Parse(authURL)
 	if err != nil || len(authURL) > 4096 || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		h.store.Discard(poll)
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		h.refuse(w, routeStart, unavailable, 0)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -213,7 +236,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
 	key := h.clientKey(r)
-	if _, ok := h.admitted(w, h.callbackGate, key); !ok {
+	if _, ok := h.admitted(w, h.callbackGate, routeCallback, key); !ok {
 		return
 	}
 	if len(r.URL.RawQuery) > 8192 {
@@ -227,8 +250,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	release, ok := h.upstream.acquire(key)
 	if !ok {
-		w.Header().Set("Retry-After", "1")
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		h.refuse(w, routeCallback, upstreamBusy, 0)
 		return
 	}
 	defer release()
@@ -248,7 +270,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.store.Complete(claim, result); err != nil {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		h.refuse(w, routeCallback, unavailable, 0)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -256,7 +278,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.admitted(w, h.resultGate, h.clientKey(r)); !ok {
+	if _, ok := h.admitted(w, h.resultGate, routeResult, h.clientKey(r)); !ok {
 		return
 	}
 	if r.URL.RawQuery != "" {
@@ -291,7 +313,7 @@ func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	key := h.clientKey(r)
-	if _, ok := h.admitted(w, h.refreshGate, key); !ok {
+	if _, ok := h.admitted(w, h.refreshGate, routeRefresh, key); !ok {
 		return
 	}
 	if r.URL.RawQuery != "" {
@@ -318,8 +340,7 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	release, ok := h.upstream.acquire(key)
 	if !ok {
-		w.Header().Set("Retry-After", "1")
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		h.refuse(w, routeRefresh, upstreamBusy, 0)
 		return
 	}
 	defer release()
@@ -332,7 +353,7 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 			Error string `json:"error"`
 		}{"invalid_grant"})
 	case err != nil || len(data) == 0 || len(data) > refreshResultLimit || !json.Valid(data):
-		http.Error(w, "unavailable", http.StatusBadGateway)
+		h.refuse(w, routeRefresh, providerUnreachable, 0)
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(data)

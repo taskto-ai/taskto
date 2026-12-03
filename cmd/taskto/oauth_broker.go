@@ -23,7 +23,7 @@ import (
 	"taskto.ai/taskto/internal/oauthhandoff"
 )
 
-const oauthBrokerUsage = "usage: taskto oauth-broker -origin https://broker.example.com -google-client-id-file file -google-client-secret-file file -instance-tokens-file file [-listen addr] [-trusted-proxies list] [-capacity n] [-lifetime duration] | -health"
+const oauthBrokerUsage = "usage: taskto oauth-broker -origin https://broker.example.com -google-client-id-file file -google-client-secret-file file -instance-tokens-file file [-listen addr] [-metrics-listen addr] [-trusted-proxies list] [-capacity n] [-lifetime duration] | -health"
 
 const (
 	defaultBrokerListen   = "127.0.0.1:8090"
@@ -44,11 +44,11 @@ var (
 )
 
 type oauthBrokerSettings struct {
-	listen, origin, idFile, secretFile, instancesFile string
-	trusted                                           []netip.Prefix
-	capacity                                          int
-	lifetime                                          time.Duration
-	health                                            bool
+	listen, metricsListen, origin, idFile, secretFile, instancesFile string
+	trusted                                                          []netip.Prefix
+	capacity                                                         int
+	lifetime                                                         time.Duration
+	health                                                           bool
 }
 
 func runOAuthBroker(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, listening func(net.Addr)) error {
@@ -80,15 +80,26 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 		return err
 	}
 	handler := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: settings.trusted, Instances: instances})
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", settings.listen)
+	ln, err := listenBroker(ctx, settings.listen)
 	if err != nil {
 		return errors.New("can't listen on the -listen address")
+	}
+	var metricsLn net.Listener
+	if settings.metricsListen != "" {
+		if metricsLn, err = listenBroker(ctx, settings.metricsListen); err != nil {
+			_ = ln.Close()
+			return errors.New("can't listen on the -metrics-listen address")
+		}
 	}
 	if listening != nil {
 		listening(ln.Addr())
 	}
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	log.Info("oauth broker started", "listen", ln.Addr().String(), "trusted_proxies", len(settings.trusted), "instances", instances.Len(), "capacity", settings.capacity, "lifetime", settings.lifetime.String())
+	if metricsLn != nil {
+		stopMetrics := serveBrokerMetrics(metricsLn, handler.Metrics(), log)
+		defer stopMetrics()
+	}
 	return serveBroker(ctx, ln, brokerMux(handler), store.Cleanup, brokerSweepEvery, brokerDrain, log)
 }
 
@@ -108,6 +119,7 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 		fs.SetOutput(io.Discard)
 	}
 	fs.StringVar(&s.listen, "listen", s.listen, "the address to listen on, plain HTTP behind the reverse proxy (env TASKTO_OAUTH_BROKER_LISTEN)")
+	fs.StringVar(&s.metricsListen, "metrics-listen", "", "an address to serve GET /metrics on, a listener of its own that is not behind the reverse proxy; off by default (env TASKTO_OAUTH_BROKER_METRICS_LISTEN)")
 	fs.StringVar(&s.origin, "origin", "", "the broker's own https origin, which the Google callback is built on (env TASKTO_OAUTH_BROKER_ORIGIN)")
 	fs.StringVar(&s.idFile, "google-client-id-file", "", "a file holding the Google OAuth client ID (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE)")
 	fs.StringVar(&s.secretFile, "google-client-secret-file", "", "a file holding the Google OAuth client secret, readable by its owner only (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE)")
@@ -139,6 +151,15 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 	}
 	if s.health {
 		return s, nil
+	}
+	fromEnv("metrics-listen", "TASKTO_OAUTH_BROKER_METRICS_LISTEN", &s.metricsListen)
+	if s.metricsListen != "" {
+		if _, _, err := net.SplitHostPort(s.metricsListen); err != nil {
+			return s, errors.New("-metrics-listen isn't a host:port address")
+		}
+		if s.metricsListen == s.listen {
+			return s, errors.New("-metrics-listen must not be the -listen address: the counters are not for the reverse proxy")
+		}
 	}
 	fromEnv("origin", "TASKTO_OAUTH_BROKER_ORIGIN", &s.origin)
 	fromEnv("google-client-id-file", "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE", &s.idFile)
@@ -183,6 +204,10 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 		return s, fmt.Errorf("-lifetime must be up to 15m, and -capacity from %d (the start allowance over one lifetime) to %d", oauthbroker.MinCapacity(s.lifetime), maxBrokerCapacity)
 	}
 	return s, nil
+}
+
+var listenBroker = func(ctx context.Context, address string) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(ctx, "tcp", address)
 }
 
 func brokerEgress() egress.Policy { return egress.MustParse("public") }
@@ -248,6 +273,44 @@ func brokerMux(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func brokerMetricsMux(metrics http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path != "/metrics":
+			http.NotFound(w, r)
+		case r.Method != http.MethodGet:
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		default:
+			metrics.ServeHTTP(w, r)
+		}
+	})
+}
+
+func serveBrokerMetrics(ln net.Listener, metrics http.Handler, logger *slog.Logger) (stop func()) {
+	srv := &http.Server{
+		Handler:                      brokerMetricsMux(metrics),
+		DisableGeneralOptionsHandler: true,
+		ReadHeaderTimeout:            5 * time.Second,
+		ReadTimeout:                  10 * time.Second,
+		WriteTimeout:                 10 * time.Second,
+		IdleTimeout:                  30 * time.Second,
+		MaxHeaderBytes:               4 << 10,
+		ErrorLog:                     log.New(fixedErrorLog{logger}, "", 0),
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			logger.Warn("the metrics server stopped")
+		}
+	}()
+	return func() {
+		_ = srv.Close()
+		<-done
+	}
 }
 
 type fixedErrorLog struct{ log *slog.Logger }
