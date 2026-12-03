@@ -147,8 +147,8 @@ say. What it enforces now is **prevention**, and only that:
   command of the account put there meanwhile). It holds the lock until it replaces itself
   with the CLI (the descriptors close on that exec), checking right before that the slot and
   home are still the directories the paths name and that `config/` is still the empty
-  directory it made. A link on the way, a directory it can't clear or one that changed means
-  the turn doesn't start. The slot's `data/` (the credential), the conversation's own
+  directory it made, and that `$HOME/.opencode` is still absent. A link on the way, a
+  directory it can't clear or one that changed means the turn doesn't start. The slot's `data/` (the credential), the conversation's own
   directory and every other CLI's directories are left alone.
 
 What this does not promise:
@@ -162,6 +162,16 @@ What this does not promise:
   the slot's `data/` (OpenCode keeps its sessions and saved approvals there, which taskto
   doesn't clear; taskto only ever selects the one-time option), and the files another
   conversation of the same account uses.
+- **A command of the same account can change the folder the helper is making.** Between the
+  helper making the staging folder and opening it, a command that account already runs can
+  rename it and put another empty folder at its name, and between the helper's check that
+  nothing is at `config` and its rename of the staging folder onto that name, it can create an
+  empty `config`. The helper then publishes an empty folder it did not make. This is a known
+  limit of the check by name and handle, accepted for this step: what the CLI is started with
+  is still checked right before it starts, and that check still requires `config/` to be an
+  empty directory (and `$HOME/.opencode` to be absent), so the folder it ends up with is
+  empty. A command that is already running as the account can write the same folders after
+  the CLI starts anyway (the note above).
 - Settings the machine's administrator installs for OpenCode (its system and managed
   directories) apply after the worker's, and are the operator's to trust.
 - The measurements are of the shell tool. File, fetch and MCP calls, a resumed session with a

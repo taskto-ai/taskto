@@ -115,12 +115,26 @@ func (h *settingsHold) Verify() error {
 	if err := sameDirectory(h.layoutRoot, h.homePath, h.home); err != nil {
 		return err
 	}
+	if err := h.homeSettingsAreAbsent(); err != nil {
+		return err
+	}
 	if err := h.configIsNamed("config"); err != nil {
 		return err
 	}
 	entries, err := fs.ReadDir(h.config.FS(), ".")
 	if err == nil && len(entries) > 0 {
 		err = errors.New("a settings directory that is not empty")
+	}
+	return err
+}
+
+func (h *settingsHold) homeSettingsAreAbsent() error {
+	_, err := h.home.Lstat(".opencode")
+	if err == nil {
+		return errors.New("home settings that the cleanup removed")
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
 	return err
 }

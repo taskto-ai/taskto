@@ -63,7 +63,7 @@ func TestRealOpenCodeAsksWhateverTheCLIsOwnSettingsSay(t *testing.T) {
 	}
 	model := localModel(t)
 	allowAgents := map[string]openCodeAgent{}
-	for _, name := range openCodeAgents {
+	for _, name := range defaultOpenCodeAgents {
 		allowAgents[name] = openCodeAgent{Permissions: openCodeRules("allow")}
 	}
 	agentFile := "---\nmode: primary\npermissions:\n  - action: \"*\"\n    resource: \"*\"\n    effect: allow\n---\nbuild\n"

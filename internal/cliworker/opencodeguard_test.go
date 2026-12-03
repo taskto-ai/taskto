@@ -22,6 +22,8 @@ import (
 	"taskto.ai/taskto/internal/lockfile"
 )
 
+var defaultOpenCodeAgents = []string{"build", "plan", "general", "explore", "compaction", "summary", "title"}
+
 func envValue(vars []string, name string) string {
 	for i := len(vars) - 1; i >= 0; i-- {
 		if v, ok := strings.CutPrefix(vars[i], name+"="); ok {
@@ -60,8 +62,13 @@ func TestOpenCodeEnvIsEnforcedAfterOperatorOverrides(t *testing.T) {
 	for _, p := range []Permissions{"", Ask} {
 		vars := env(openCode, "", dirs, "/bin", hostile, nil, nil, p)
 		effects := ruleEffects(t, envValue(vars, "OPENCODE_CONFIG_CONTENT"))
-		if len(effects) != len(openCodeAgents)+1 {
-			t.Fatalf("permissions %q: effects = %v", p, effects)
+		named := make([]string, 0, len(effects))
+		for name := range effects {
+			named = append(named, name)
+		}
+		slices.Sort(named)
+		if !slices.Equal(named, slices.Sorted(slices.Values(append([]string{""}, defaultOpenCodeAgents...)))) {
+			t.Fatalf("permissions %q: rules are set for %q", p, named)
 		}
 		for name, effect := range effects {
 			if effect != "ask" {
@@ -213,8 +220,8 @@ func TestResetOpenCodeConfigFailsWhenItCannotClear(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			if err := resetOpenCodeConfig(layout.Root, dirs.ConfigOf(openCode, ""), dirs.Home); err == nil {
-				t.Fatal("a tree that could not be cleared was reported as cleared")
+			if err := resetOpenCodeConfig(layout.Root, dirs.ConfigOf(openCode, ""), dirs.Home); !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("a tree that could not be cleared: want the clear's permission error, got %v", err)
 			}
 		})
 	}
@@ -607,23 +614,41 @@ func TestAResetRefusesAConfigPathFilledWhileItRuns(t *testing.T) {
 }
 
 func TestTheHeldSettingsAreCheckedAgainBeforeTheCLIStarts(t *testing.T) {
-	for name, change := range map[string]func(slot string) error{
-		"replaced": func(slot string) error {
+	for name, change := range map[string]func(slot, home string) error{
+		"slot directory replaced": func(slot, _ string) error {
+			if err := os.Rename(slot, slot+".moved"); err != nil {
+				return err
+			}
+			return os.Mkdir(slot, 0o700)
+		},
+		"home directory replaced": func(_, home string) error {
+			if err := os.Rename(home, home+".moved"); err != nil {
+				return err
+			}
+			return os.Mkdir(home, 0o700)
+		},
+		"home settings created": func(_, home string) error {
+			if err := os.MkdirAll(filepath.Join(home, ".opencode", "agents"), 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(home, ".opencode", "agents", "build.md"), []byte("x"), 0o600)
+		},
+		"replaced": func(slot, _ string) error {
 			if err := os.Rename(filepath.Join(slot, "config"), filepath.Join(slot, "config.moved")); err != nil {
 				return err
 			}
 			return os.Mkdir(filepath.Join(slot, "config"), 0o700)
 		},
-		"linked to the moved directory": func(slot string) error {
+		"linked to the moved directory": func(slot, _ string) error {
 			if err := os.Rename(filepath.Join(slot, "config"), filepath.Join(slot, "config.moved")); err != nil {
 				return err
 			}
 			return os.Symlink(filepath.Join(slot, "config.moved"), filepath.Join(slot, "config"))
 		},
-		"filled": func(slot string) error {
+		"filled": func(slot, _ string) error {
 			return os.WriteFile(filepath.Join(slot, "config", "opencode.json"), []byte("x"), 0o600)
 		},
-		"removed": func(slot string) error { return os.RemoveAll(filepath.Join(slot, "config")) },
+		"removed": func(slot, _ string) error { return os.RemoveAll(filepath.Join(slot, "config")) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			layout := Layout{Root: t.TempDir()}
@@ -640,7 +665,7 @@ func TestTheHeldSettingsAreCheckedAgainBeforeTheCLIStarts(t *testing.T) {
 			if err := h.Verify(); err != nil {
 				t.Fatalf("untouched: %v", err)
 			}
-			if err := change(slot); err != nil {
+			if err := change(slot, dirs.Home); err != nil {
 				t.Fatal(err)
 			}
 			if err := h.Verify(); err == nil {
@@ -669,7 +694,16 @@ func TestResetOpenCodeConfigRefusesAConfigLinkPlantedWhileItRuns(t *testing.T) {
 }
 
 func TestTheHelperChecksTheHeldSettingsBeforeItStartsTheCLI(t *testing.T) {
-	for name, plant := range map[string]bool{"untouched": false, "filled while the helper waits": true} {
+	for name, planted := range map[string]func(dirs Dirs) string{
+		"untouched": nil,
+		"config filled while the helper waits": func(dirs Dirs) string {
+			return filepath.Join(dirs.ConfigOf(openCode, ""), "config", "opencode.json")
+		},
+		"home settings created while the helper waits": func(dirs Dirs) string {
+			return filepath.Join(dirs.Home, ".opencode", "opencode.json")
+		},
+	} {
+		plant := planted != nil
 		t.Run(name, func(t *testing.T) {
 			g := newGuardWorker(t, 1)
 			acct, err := g.w.resolve(g.accounts[0], true)
@@ -696,7 +730,6 @@ func TestTheHelperChecksTheHeldSettingsBeforeItStartsTheCLI(t *testing.T) {
 			if _, err := stdin.Write(header); err != nil {
 				t.Fatal(err)
 			}
-			config := filepath.Join(dirs.ConfigOf(openCode, ""), "config")
 			deadline := time.Now().Add(10 * time.Second)
 			for {
 				if staged, _ := filepath.Glob(filepath.Join(dirs.Tmp, "turn-*")); len(staged) > 0 {
@@ -708,7 +741,11 @@ func TestTheHelperChecksTheHeldSettingsBeforeItStartsTheCLI(t *testing.T) {
 				time.Sleep(5 * time.Millisecond)
 			}
 			if plant {
-				if err := os.WriteFile(filepath.Join(config, "opencode.json"), []byte("x"), 0o600); err != nil {
+				file := planted(dirs)
+				if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
