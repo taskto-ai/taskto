@@ -163,10 +163,16 @@ func (s *Service) lock(ctx context.Context, id int64) (func(), bool) {
 	}, true
 }
 
-func (s *Service) EndStreams() { s.endStreams() }
+func (s *Service) EndStreams() { s.cancel() }
+
+func (s *Service) cancel() {
+	s.spawnMu.Lock()
+	defer s.spawnMu.Unlock()
+	s.endStreams()
+}
 
 func (s *Service) Close(ctx context.Context) error {
-	s.endStreams()
+	s.cancel()
 	done := make(chan struct{})
 	go func() {
 		s.background.Wait()

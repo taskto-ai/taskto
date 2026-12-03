@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,7 +14,7 @@ func TestCloseWaitsForATurnsBackgroundWork(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
-	reading, release := make(chan struct{}), make(chan struct{})
+	reading, release := make(chan struct{}, 1), make(chan struct{})
 	e.rt.mu.Lock()
 	e.rt.onEntries = func() {
 		select {
@@ -60,5 +61,43 @@ func TestNoBackgroundWorkStartsAfterClose(t *testing.T) {
 	case <-ran:
 		t.Fatal("background work started after Close")
 	default:
+	}
+}
+
+func TestBackgroundWorkNeverStartsAfterCloseReturns(t *testing.T) {
+	for i := 0; i < 300; i++ {
+		svc := New(nil, nil)
+		var returned, late atomic.Bool
+		stop := make(chan struct{})
+		spawned := make(chan struct{})
+		go func() {
+			defer close(spawned)
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				svc.goBackground(func() {
+					if returned.Load() {
+						late.Store(true)
+					}
+				})
+			}
+		}()
+		time.Sleep(time.Duration(i%5) * 100 * time.Microsecond)
+		if err := svc.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		returned.Store(true)
+		time.Sleep(200 * time.Microsecond)
+		close(stop)
+		<-spawned
+		if late.Load() {
+			t.Fatalf("round %d: background work started after Close returned", i)
+		}
+		if err := svc.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
