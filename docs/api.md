@@ -5534,7 +5534,8 @@ Google Drive integration while `managed_sign_in` is true): a client ID without a
 sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
 that has no client can still be renamed or switched off after the operator removed the broker; sending
 `settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
-`settings: {}` on such an integration is `integration_setting_invalid`).
+`settings: {}` on such an integration is `integration_setting_invalid`). When the stored settings are already
+empty, `settings: {}` is valid but writes nothing: `updated_at` is unchanged and no audit event is recorded.
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5664,8 +5665,10 @@ integration allowed in a space they can read. The response is `{"state", "accoun
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
 broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
-or `""` when there is no connection or Google did not give one (a managed connection saves without it when
-Google's answer is missing or not an address); it is never another member's, and no admin route returns it.
+or `""` when there is no connection or Google did not give one. Only a managed Google sign-in saves a
+connection without a label, when Google's answer is missing or not an address; a Microsoft Files
+sign-in and a custom Google one refuse the sign-in when no address comes back, so they never have a
+connection with no label. It is never another member's, and no admin route returns it.
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
