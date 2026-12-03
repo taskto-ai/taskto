@@ -5480,7 +5480,7 @@ Admin only. `{"integrations": [integration, …]}`, oldest first.
 ### `POST /api/workspaces/{workspace}/integrations`
 
 Admin only. `provider`, `name`, `secrets` (with the provider's required ones), `settings`
-(the provider's required ones) are required, and so are `max_amount_minor` and `currencies` for a
+(the provider's required ones) are required (a Google Drive integration may leave `secrets` and `settings` out or empty, below), and so are `max_amount_minor` and `currencies` for a
 payments provider (and refused for any other); `display_name` is optional. A Google Drive integration is
 the one case that may have no `client_id` and no `client_secret`: only when `managed_sign_in` is true, with neither
 given and no `hosted_domain`; one without the other, or a domain restriction without them, is
@@ -5501,7 +5501,11 @@ Admin only. Any of `display_name`, `settings` and `currencies` (each replaces th
 value), `secrets` (replaces the ones named), `max_amount_minor` and `disabled`; the rest stay. For a provider
 with a client secret the result must hold both a client ID and a client secret or neither (neither only for a
 Google Drive integration while `managed_sign_in` is true): a client ID without a secret is
-`integration_secret_required`, a secret without a client ID `integration_setting_invalid`.
+`integration_secret_required`, a secret without a client ID `integration_setting_invalid`. A request that
+sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
+that has no client can still be renamed or switched off after the operator removed the broker; sending
+`settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
+`settings: {}` on such an integration is `integration_setting_invalid`).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409

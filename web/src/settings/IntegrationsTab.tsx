@@ -445,7 +445,12 @@ function IntegrationForm({
   const provider: IntegrationProvider | undefined = registry.providers.find((p) => p.id === form.provider)
   const takesMoney = !provider || provider.kinds.includes('payments')
   const managedChoice = registry.managed_sign_in && provider?.id === 'google_drive'
-  const clientTyped = (settings.client_id ?? '').trim() !== '' || (secrets.client_secret ?? '').trim() !== ''
+  const noClientHeld =
+    integration !== undefined && !integration.settings.client_id && integration.secrets.client_secret !== 'set'
+  const optionalClient = provider?.id === 'google_drive' && (registry.managed_sign_in || noClientHeld)
+  const clientTyped =
+    ['client_id', 'hosted_domain'].some((k) => (settings[k] ?? '').trim() !== '') ||
+    (secrets.client_secret ?? '').trim() !== ''
   const action = useAction(
     new Map([
       ['name', t('settings.actions.name')],
@@ -478,9 +483,9 @@ function IntegrationForm({
         .filter(([, v]) => v !== ''),
     )
     const wanted = Object.fromEntries(provider.settings.map((s) => [s.name, (settings[s.name] ?? '').trim()]))
-    const body: Record<string, unknown> = {
-      display_name: form.display_name.trim(),
-      settings: Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== '')),
+    const body: Record<string, unknown> = { display_name: form.display_name.trim() }
+    if (!(integration && noClientHeld && !clientTyped && optionalClient)) {
+      body.settings = Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== ''))
     }
     if (takesMoney) {
       body.max_amount_minor = ceiling
@@ -561,7 +566,7 @@ function IntegrationForm({
           <Field
             key={spec.name}
             label={label(t, 'setting', spec.name)}
-            required={managedChoice && spec.name === 'client_id' ? clientTyped : spec.required}
+            required={optionalClient && spec.name === 'client_id' ? clientTyped : spec.required}
           >
             {spec.options.length > 0 ? (
               <Select
@@ -617,7 +622,7 @@ function IntegrationForm({
                     : t('settings.integrations.secretHint')
               }
               required={
-                managedChoice && spec.name === 'client_secret' ? clientTyped && !stored : spec.required && !stored
+                optionalClient && spec.name === 'client_secret' ? clientTyped && !stored : spec.required && !stored
               }
             >
               <Input

@@ -133,6 +133,15 @@ func TestAnIntegrationHoldingPartOfAClientNeverOffersManagedSignIn(t *testing.T)
 	if _, err := m.e.db.Exec(`DELETE FROM integration_secrets WHERE integration_id = ?`, m.id); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := m.e.db.Exec(`UPDATE integrations SET settings = ? WHERE id = ?`, fmt.Sprintf(`{%q:%q}`, SettingClientID, googleTestClientID), m.id); err != nil {
+		t.Fatal(err)
+	}
+	if s := m.status(t, m.member); s.ManagedAvailable || s.CustomAvailable {
+		t.Fatalf("a client ID with no client secret = %+v", s)
+	}
+	if _, err := m.e.db.Exec(`UPDATE integrations SET settings = '{}' WHERE id = ?`, m.id); err != nil {
+		t.Fatal(err)
+	}
 	if s := m.status(t, m.member); !s.ManagedAvailable {
 		t.Fatalf("an integration with no client = %+v", s)
 	}
@@ -230,6 +239,8 @@ func TestAnAccountGoogleDoesNotGiveIsLeftEmptyAndTheConnectionStillSaves(t *test
 		{"no user", 0, `{"user":{}}`, ""},
 		{"a control character", 0, `{"user":{"emailAddress":"a\u0007b@example.com"}}`, ""},
 		{"a space", 0, `{"user":{"emailAddress":"a b@example.com"}}`, ""},
+		{"a no-break space the address parser accepts", 0, `{"user":{"emailAddress":"a\u00a0b@example.com"}}`, ""},
+		{"a control character the address parser accepts", 0, `{"user":{"emailAddress":"a\u009fb@example.com"}}`, ""},
 		{"not an address", 0, `{"user":{"emailAddress":"not-an-email"}}`, ""},
 		{"a name with an address", 0, `{"user":{"emailAddress":"Someone <a@example.com>"}}`, ""},
 		{"too long", 0, "", long},
@@ -283,8 +294,8 @@ func TestAnIntegrationWithNoClientCanBeRenamedButNotMadeHalfAClientAfterTheBroke
 	expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{SettingClientID: googleTestClientID}, "secrets": map[string]string{SecretClientSecret: oauthClientSecret}}), http.StatusOK)
 }
 
-func TestAFinishWhoseAccountLookupIsHeldSavesNothingIfTheMemberOrTheIntegrationChanged(t *testing.T) {
-	for name, change := range map[string]func(m *managedHTTP){
+func managedChanges(t *testing.T) map[string]func(m *managedHTTP) {
+	return map[string]func(m *managedHTTP){
 		"the login ended": func(m *managedHTTP) {
 			if _, err := m.e.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, m.member.id); err != nil {
 				t.Fatal(err)
@@ -296,7 +307,11 @@ func TestAFinishWhoseAccountLookupIsHeldSavesNothingIfTheMemberOrTheIntegrationC
 		"the integration was switched off": func(m *managedHTTP) {
 			expect(t, m.owner.do(http.MethodPatch, wsPath(m.ws, fmt.Sprintf("integrations/%d", m.id)), map[string]any{"disabled": true}), http.StatusOK)
 		},
-	} {
+	}
+}
+
+func TestAFinishWhoseAccountLookupIsHeldSavesNothingIfTheMemberOrTheIntegrationChanged(t *testing.T) {
+	for name, change := range managedChanges(t) {
 		t.Run(name, func(t *testing.T) {
 			m := newManagedHTTPWith(t, nil, true)
 			m.about.enter, m.about.hold = make(chan struct{}), make(chan struct{})
@@ -315,5 +330,89 @@ func TestAFinishWhoseAccountLookupIsHeldSavesNothingIfTheMemberOrTheIntegrationC
 				t.Fatal("a connection or its audit event was written")
 			}
 		})
+	}
+}
+
+func TestAFinishWhoseBrokerReplyIsHeldAcrossAChangeAsksGoogleForNothing(t *testing.T) {
+	for name, change := range managedChanges(t) {
+		t.Run(name, func(t *testing.T) {
+			m := newManagedHTTPWith(t, nil, true)
+			enter, hold := make(chan struct{}), make(chan struct{})
+			m.b.result = func(string) (oauthbrokerclient.Tokens, error) {
+				enter <- struct{}{}
+				<-hold
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: time.Now().Add(time.Hour)}, nil
+			}
+			started := m.start(t, m.member)
+			done := make(chan int, 1)
+			go func() {
+				done <- m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil).Code
+			}()
+			<-enter
+			time.Sleep(5 * time.Millisecond)
+			change(m)
+			close(hold)
+			if code := <-done; code == http.StatusOK {
+				t.Fatal("the finish reported a connection")
+			}
+			if m.about.callCount() != 0 {
+				t.Fatal("a finish that was out of date asked Google for the account")
+			}
+			if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+				t.Fatal("a connection or its audit event was written")
+			}
+		})
+	}
+}
+
+type deadlineRecorder struct {
+	next      http.RoundTripper
+	deadlines chan time.Time
+}
+
+func (d deadlineRecorder) RoundTrip(r *http.Request) (*http.Response, error) {
+	deadline, ok := r.Context().Deadline()
+	if !ok {
+		deadline = time.Time{}
+	}
+	d.deadlines <- deadline
+	return d.next.RoundTrip(r)
+}
+
+func TestTheAccountLookupHasADeadlineOfItsOwn(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	deadlines := make(chan time.Time, 4)
+	m.e.svc.clientOpts = append(m.e.svc.clientOpts, func(c *Client) {
+		c.http.Transport = deadlineRecorder{next: c.http.Transport, deadlines: deadlines}
+	})
+	before := time.Now()
+	m.connect(t, m.member)
+	deadline := <-deadlines
+	if deadline.IsZero() || deadline.After(before.Add(accountTimeout+time.Second)) {
+		t.Fatalf("the account lookup's deadline = %v, started at %v", deadline, before)
+	}
+}
+
+func TestOnlyAGoogleDriveWithNoClientOffersManagedSignIn(t *testing.T) {
+	s := &Service{managedBroker: &httpBroker{}}
+	secret := map[string]string{SecretClientSecret: secretSet}
+	cases := []struct {
+		name string
+		rec  record
+		want bool
+	}{
+		{"a drive with no client", record{Provider: "google_drive"}, true},
+		{"another provider with no client", record{Provider: "microsoft_files"}, false},
+		{"a client ID and no secret", record{Provider: "google_drive", Settings: map[string]string{SettingClientID: googleTestClientID}}, false},
+		{"a secret and no client ID", record{Provider: "google_drive", Secrets: secret}, false},
+		{"a domain and no client", record{Provider: "google_drive", Settings: map[string]string{settingHostedDomain: "example.com"}}, false},
+	}
+	for _, tc := range cases {
+		if got := s.managedOnly(tc.rec); got != tc.want {
+			t.Errorf("%s: managedOnly = %v", tc.name, got)
+		}
+	}
+	if (&Service{}).managedOnly(record{Provider: "google_drive"}) {
+		t.Error("managedOnly without a broker")
 	}
 }

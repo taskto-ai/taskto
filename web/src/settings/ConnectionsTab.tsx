@@ -81,13 +81,24 @@ function Connection({
   const mounted = useMounted()
   const base = `${ws(workspace)}/integrations/${id}`
   const latest = useRef(0)
+  const reset = useCallback(() => {
+    setStatus(null)
+    setStatusError(null)
+    setConnectError(null)
+    setAddressRefused(false)
+    setHandoff(null)
+    setWaiting(false)
+    setBusy(false)
+  }, [])
   const read = useCallback(
     async (signal?: AbortSignal) => {
       const mine = ++latest.current
       const live = guard(mounted)
       const user = sessionUser()
       const replace = () => {
-        if (mounted.current) void read()
+        if (!mounted.current) return
+        reset()
+        void read()
       }
       try {
         const result = await api<IntegrationConnectionStatus>(`${base}/connection`, {
@@ -104,7 +115,7 @@ function Connection({
         setStatusError(e)
       }
     },
-    [base, mounted],
+    [base, mounted, reset],
   )
   useEffect(() => {
     const controller = new AbortController()
@@ -114,13 +125,7 @@ function Connection({
 
   const forget = () => {
     if (!mounted.current) return
-    setStatus(null)
-    setStatusError(null)
-    setConnectError(null)
-    setAddressRefused(false)
-    setHandoff(null)
-    setWaiting(false)
-    setBusy(false)
+    reset()
     void read()
   }
 
@@ -256,7 +261,17 @@ function Connection({
         <fieldset className="connections-handoff" aria-label={t('settings.connections.managedGroup', { name })}>
           <p className="settings-text">{t('settings.connections.managedSteps')}</p>
           <div className="connections-handoff-actions">
-            <ButtonLink href={handoff.url} target="_blank" rel="noopener noreferrer" variant="secondary">
+            <ButtonLink
+              href={handoff.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="secondary"
+              onClick={(e) => {
+                if (handoff.alive()) return
+                e.preventDefault()
+                forget()
+              }}
+            >
               {t('settings.connections.managedOpen')}
             </ButtonLink>
             <Button variant="primary" onClick={finishManaged} loading={busy}>

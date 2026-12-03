@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { IntegrationConnectionStatus } from '../api.gen'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
-import { ConnectionsTab } from './ConnectionsTab'
+import { ConnectionsTab, consentAddress } from './ConnectionsTab'
 
 afterEach(() => {
   cleanup()
@@ -436,4 +438,161 @@ test('a first status answer discarded because the login changed is read again fo
   await act(async () => held[1]({ body: status({ state: 'connected', account: 'second@example.com' }) }))
   expect(await within(row).findByText(/second@example.com/)).toBeTruthy()
   expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+})
+
+const heldStatuses = () => {
+  const held: Array<(value: { status?: number; body: unknown }) => void> = []
+  const route = () =>
+    new Promise<{ status?: number; body: unknown }>((resolve) => {
+      held.push(resolve)
+    })
+  return { held, route }
+}
+
+test('a status failure that answers after another login of the same person began shows no error and is read again', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const { held, route } = heldStatuses()
+  fakeFetch({ ...spaces, [statusPath]: route })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
+  expect(within(row).queryByText(/down/)).toBeNull()
+  await act(async () => held[1]({ body: status({ state: 'connected', account: 'second@example.com' }) }))
+  expect(await within(row).findByText(/second@example.com/)).toBeTruthy()
+})
+
+test('a start refused after another login of the same person began shows no error and frees the row', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  let release!: (value: { status: number; body: unknown }) => void
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await act(async () => release({ status: 400, body: { error: 'expired', code: 'integration_oauth_state' } }))
+  expect(within(row).queryByText('This connection attempt expired or is invalid.')).toBeNull()
+  expect(await within(row).findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+})
+
+test('a confirm refused after another login of the same person began shows no error and frees the row', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  let release!: (value: { status: number; body: unknown }) => void
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await act(async () => release({ status: 400, body: { error: 'expired', code: 'integration_oauth_state' } }))
+  expect(within(row).queryByText('This connection attempt expired or is invalid.')).toBeNull()
+  expect(await within(row).findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+})
+
+test('an older status failure never replaces a newer answer', async () => {
+  const { held, route } = heldStatuses()
+  fakeFetch({ ...spaces, [statusPath]: route })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(held).toHaveLength(3))
+  await act(async () => held[2]({ body: status({ state: 'connected', account: 'new@example.com' }) }))
+  await act(async () => held[1]({ status: 503, body: { error: 'older failure' } }))
+  expect(within(row).getByText(/new@example.com/)).toBeTruthy()
+  expect(within(row).queryByText(/older failure/)).toBeNull()
+  expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
+})
+
+test('the Open Google link does nothing once another login of the same person began', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  const link = await within(row).findByRole('link', { name: 'Open Google' })
+  expect(fireEvent.click(link)).toBe(true)
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  expect(fireEvent.click(link)).toBe(false)
+  await waitFor(() => expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull())
+  expect(await within(row).findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+})
+
+test('a status discarded because the login changed clears what the row showed before it is read again', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const { held, route } = heldStatuses()
+  fakeFetch({
+    ...spaces,
+    [statusPath]: route,
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: { body: { state: 'connected' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  await act(async () =>
+    held[0]({ body: status({ state: 'connected', account: 'old@example.com', managed_available: true }) }),
+  )
+  fireEvent.click(await within(row).findByRole('button', { name: 'Use another Google account' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  expect(within(row).getByText(/old@example.com/)).toBeTruthy()
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await act(async () =>
+    held[1]({ body: status({ state: 'connected', account: 'late@example.com', managed_available: true }) }),
+  )
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).queryByText(/old@example.com/)).toBeNull()
+  expect(within(row).queryByText(/late@example.com/)).toBeNull()
+  expect(within(row).getByRole('status').textContent).toContain('Loading')
+})
+
+test('a consent address with a user name or a password alone is refused, and a plain https one is kept', () => {
+  expect(consentAddress('https://user@accounts.google.com/auth')).toBeNull()
+  expect(consentAddress('https://:secret@accounts.google.com/auth')).toBeNull()
+  expect(consentAddress('http://accounts.google.com/auth')).toBeNull()
+  expect(consentAddress(consent)).toBe(consent)
+})
+
+test('the error for a provider that does not answer names no payment in any language', () => {
+  for (const file of ['en.json', 'pt-BR.json']) {
+    const messages = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', 'locales', file), 'utf8'))
+    const text: string = messages.errors.integration_provider_unreachable
+    expect(text, file).not.toMatch(/payment|pagamento/i)
+  }
 })

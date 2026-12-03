@@ -247,6 +247,13 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBro
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return oauthbrokerclient.ErrUnavailable
 	}
+	fresh, err = s.managedRevision(ctx, a)
+	if err != nil {
+		return err
+	}
+	if fresh != e.revision {
+		return errOAuthState
+	}
 	label := s.driveAccountLabel(ctx, tokens.AccessToken)
 	return s.store.write(ctx, func(tx *sql.Tx) error {
 		fresh, err := s.managedRevisionTx(ctx, tx, a)
