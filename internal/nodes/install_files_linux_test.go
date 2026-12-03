@@ -1,9 +1,15 @@
 package nodes
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -249,5 +255,189 @@ func TestTheKernelMustBeLinux511OrLater(t *testing.T) {
 		if err := checkKernelRelease(release); (err == nil) != ok {
 			t.Errorf("%q: %v", release, err)
 		}
+	}
+}
+
+func TestRemovalsNeverFollowALinkInAnAncestorDirectory(t *testing.T) {
+	base := rootFixture(t)
+	real := filepath.Join(base, "real")
+	if err := os.MkdirAll(filepath.Join(real, "state"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "state", "credential"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "file"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(base, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeTree(filepath.Join(base, "link", "state")); err == nil {
+		t.Error("a state directory was removed through a link in its parent")
+	}
+	if _, err := removeRootFile(filepath.Join(base, "link"), "file"); err == nil {
+		t.Error("a file was removed through a link")
+	}
+	for _, path := range []string{filepath.Join(real, "state", "credential"), filepath.Join(real, "file")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s was removed: %v", path, err)
+		}
+	}
+}
+
+func TestRemoveTreeOfAStateWhoseParentWasNeverMadeIsDone(t *testing.T) {
+	base := rootFixture(t)
+	if err := removeTree(filepath.Join(base, "never", "state")); err != nil {
+		t.Fatalf("a state directory with no parent: %v", err)
+	}
+}
+
+func recordFsyncs(t *testing.T, dir string, failing func(call int) error) *[]string {
+	t.Helper()
+	var seen []string
+	fsyncFile = func(fd int) error {
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			t.Fatal(err)
+		}
+		kind := "file"
+		if st.Mode&unix.S_IFMT == unix.S_IFDIR {
+			kind = "directory"
+		}
+		seen = append(seen, kind+" with "+strconv.Itoa(len(entries(t, dir)))+" entries")
+		if names := entries(t, dir); len(names) == 1 && names[0] == "program" {
+			seen[len(seen)-1] += " after the rename"
+		}
+		return failing(len(seen))
+	}
+	t.Cleanup(func() { fsyncFile = unix.Fsync })
+	return &seen
+}
+
+func TestARootFileIsSyncedBeforeItsRenameAndTheDirectoryAfterIt(t *testing.T) {
+	dir := rootFixture(t)
+	seen := recordFsyncs(t, dir, func(int) error { return nil })
+	if err := installRootFile(dir, "program", 0755, strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"file with 1 entries", "directory with 1 entries after the rename"}; !slices.Equal(*seen, want) {
+		t.Fatalf("syncs %v", *seen)
+	}
+}
+
+func TestAFailedSyncOfARootFileOrItsDirectoryIsReportedAndLeavesNoTemporaryFile(t *testing.T) {
+	for call, name := range []string{"the file", "the directory"} {
+		dir := rootFixture(t)
+		if err := installRootFile(dir, "program", 0755, strings.NewReader("old")); err != nil {
+			t.Fatal(err)
+		}
+		recordFsyncs(t, dir, func(n int) error {
+			if n == call+1 {
+				return unix.EIO
+			}
+			return nil
+		})
+		err := installRootFile(dir, "program", 0755, strings.NewReader("new"))
+		if !errors.Is(err, unix.EIO) {
+			t.Errorf("a failed sync of %s: %v", name, err)
+		}
+		if call == 0 {
+			if data, _ := os.ReadFile(filepath.Join(dir, "program")); string(data) != "old" || len(entries(t, dir)) != 1 {
+				t.Errorf("after a failed sync of the file: %q %v", data, entries(t, dir))
+			}
+		}
+		fsyncFile = unix.Fsync
+	}
+}
+
+func TestADirectoryIsMadeWithItsModeAtOnceSoAnInterruptedInstallLeavesNoClosedDirectory(t *testing.T) {
+	base := rootFixture(t)
+	old := unix.Umask(0077)
+	defer unix.Umask(old)
+	path := filepath.Join(base, "made")
+	if err := makeRootDirectory(path); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(path, &st); err != nil || st.Mode&07777 != 0755 {
+		t.Fatalf("mode %o %v", st.Mode, err)
+	}
+	if unix.Umask(0077) != 0077 {
+		t.Fatal("the umask was left changed")
+	}
+}
+
+func TestARetryAfterAFailedSyncOfAParentSyncsThatParentAgain(t *testing.T) {
+	base := rootFixture(t)
+	target := filepath.Join(base, "a")
+	restore := syncDirectoryPath
+	defer func() { syncDirectoryPath = restore }()
+	syncDirectoryPath = func(string) error { return unix.EIO }
+	if err := ensureRootDirectory(target); !errors.Is(err, unix.EIO) {
+		t.Fatalf("first run: %v", err)
+	}
+	var synced []string
+	syncDirectoryPath = func(path string) error {
+		synced = append(synced, path)
+		return restore(path)
+	}
+	if err := ensureRootDirectory(target); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(synced, base) {
+		t.Fatalf("the parent %s was not synced on the retry: %v", base, synced)
+	}
+}
+
+func TestTheCopyIsOfTheRunningProgramEvenWhenItsFileWasReplacedMeanwhile(t *testing.T) {
+	if os.Getenv("TASKTO_RUNNING_PROGRAM_HELPER") == "1" {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		file, err := openRunningProgram()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		os.Stdout.WriteString("HASH=" + hex.EncodeToString(sum[:]) + "\n")
+		return
+	}
+	self, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	program := filepath.Join(dir, "program")
+	if err := os.WriteFile(program, self, 0755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(program, "-test.run=^TestTheCopyIsOfTheRunningProgramEvenWhenItsFileWasReplacedMeanwhile$")
+	cmd.Env = []string{"TASKTO_RUNNING_PROGRAM_HELPER=1"}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	cmd.Stdout = &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	replacement := filepath.Join(dir, "replacement")
+	if err := os.WriteFile(replacement, []byte("a newer program"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, program); err != nil {
+		t.Fatal(err)
+	}
+	_ = stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("helper: %v %s", err, out.String())
+	}
+	sum := sha256.Sum256(self)
+	if want := "HASH=" + hex.EncodeToString(sum[:]) + "\n"; !strings.Contains(out.String(), want) {
+		t.Fatalf("the copy was not of the running program: %q", out.String())
 	}
 }

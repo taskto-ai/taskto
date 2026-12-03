@@ -38,18 +38,14 @@ func ensureRootDirectory(path string) error {
 	}
 	current := ""
 	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		parent := current + "/"
 		current += "/" + part
 		var st unix.Stat_t
 		err := unix.Lstat(current, &st)
 		if errors.Is(err, unix.ENOENT) {
-			if err = unix.Mkdir(current, 0755); err != nil {
+			if err = makeRootDirectory(current); err != nil {
 				return err
 			}
 			if err = unix.Chmod(current, 0755); err != nil {
-				return err
-			}
-			if err = syncDirectoryPath(parent); err != nil {
 				return err
 			}
 			err = unix.Lstat(current, &st)
@@ -60,12 +56,40 @@ func ensureRootDirectory(path string) error {
 		if err := checkRootDirectory(&st); err != nil {
 			return err
 		}
+		if err := syncDirectoryPath(filepath.Dir(current)); err != nil {
+			return err
+		}
 	}
 	return syncDirectoryPath(path)
 }
 
+func makeRootDirectory(path string) error {
+	old := unix.Umask(0)
+	defer unix.Umask(old)
+	return unix.Mkdir(path, 0755)
+}
+
+func openDirectoryNoLinks(path string) (int, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return -1, errUntrustedInstallPath
+	}
+	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	for _, part := range strings.Split(strings.Trim(path, "/"), "/") {
+		if err != nil || part == "" {
+			break
+		}
+		var next int
+		next, err = unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		_ = unix.Close(fd)
+		fd = next
+	}
+	return fd, err
+}
+
+var fsyncFile = unix.Fsync
+
 var syncDirectoryPath = func(path string) error {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := openDirectoryNoLinks(path)
 	if err != nil {
 		return err
 	}
@@ -74,7 +98,7 @@ var syncDirectoryPath = func(path string) error {
 }
 
 func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
-	dirFD, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	dirFD, err := openDirectoryNoLinks(dir)
 	if err != nil {
 		return err
 	}
@@ -109,7 +133,7 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 		err = copyToDescriptor(fd, src)
 	}
 	if err == nil {
-		err = unix.Fsync(fd)
+		err = fsyncFile(fd)
 	}
 	if closeErr := unix.Close(fd); err == nil {
 		err = closeErr
@@ -121,7 +145,7 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 		return fmt.Errorf("install %s: %w", name, err)
 	}
 	kept = true
-	return unix.Fsync(dirFD)
+	return fsyncFile(dirFD)
 }
 
 func copyToDescriptor(fd int, src io.Reader) error {
@@ -145,7 +169,7 @@ func copyToDescriptor(fd int, src io.Reader) error {
 }
 
 func removeRootFile(dir, name string) (bool, error) {
-	dirFD, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	dirFD, err := openDirectoryNoLinks(dir)
 	if errors.Is(err, unix.ENOENT) {
 		return false, nil
 	}
@@ -161,17 +185,25 @@ func removeRootFile(dir, name string) (bool, error) {
 }
 
 func removeTree(path string) error {
+	parent := filepath.Dir(path)
+	parentFD, err := openDirectoryNoLinks(parent)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(parentFD) }()
 	var st unix.Stat_t
-	if err := unix.Lstat(path, &st); errors.Is(err, unix.ENOENT) {
-		return syncDirectoryPath(filepath.Dir(path))
-	} else if err != nil {
-		return err
-	}
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+	switch err = unix.Fstatat(parentFD, filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW); {
+	case err == nil && st.Mode&unix.S_IFMT != unix.S_IFDIR:
 		return errUntrustedInstallPath
-	}
-	if err := os.RemoveAll(path); err != nil {
+	case err == nil:
+		if err = os.RemoveAll(fmt.Sprintf("/proc/self/fd/%d/%s", parentFD, filepath.Base(path))); err != nil {
+			return err
+		}
+	case !errors.Is(err, unix.ENOENT):
 		return err
 	}
-	return syncDirectoryPath(filepath.Dir(path))
+	return syncDirectoryPath(parent)
 }

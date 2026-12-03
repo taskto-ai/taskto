@@ -1157,20 +1157,27 @@ login, or `SUDO_USER`, never root or `taskto-node`, and must be in `/etc/passwd`
 (`/run/taskto-node-install.lock`) lets one install or uninstall run at a time. The steps, in
 order, each safe to repeat:
 
-1. stop the service if its unit exists, so that nothing runs while the program, the unit and the
-   records are replaced;
+1. stop and disable the service if its unit exists, so that nothing runs while the program, the
+   unit and the records are replaced, and an install that stops at a later step leaves the
+   service disabled; then refuse to go on while a supervisor started by hand still answers on
+   the control socket;
 2. the `taskto-node` account if absent (no home, `/bin/false`, a group of its own); an account of
-   that name that is root or has another shell is refused, and so is a new account while gate
-   state from an earlier installation is still on the computer;
+   that name that is root, has a home other than `/nonexistent` or has a shell that is not a
+   closed list of no-login shells is refused, and so is a new account while gate state from an
+   earlier installation is still on the computer;
 3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
    keeps a credential that is already there, so an upgrade does not unpair the computer);
-4. the root-owned copy of the running program at `/usr/local/libexec/taskto/taskto`, written
+4. the root-owned copy of the running program (the executable file the install itself runs, not
+   whatever now has its name) at `/usr/local/libexec/taskto/taskto`, written
    from the open file as a temporary file that is synced and renamed (every directory above it
    must be root's and not writable by others, or the install stops; a restrictive umask changes
-   no mode);
+   no mode, and a directory is made with its mode at once, so an interrupted install leaves no
+   closed directory; every directory above is synced again on each run, so a retry after a
+   failed sync makes the entry durable);
 5. the unit `/etc/systemd/system/taskto-node.service`, written the same way;
 6. `daemon-reload`, `enable` and `restart`, last, so that an install that stopped at a step
-   leaves no running supervisor and the next run finishes it.
+   leaves no running or enabled supervisor and the next run finishes it; a failure of one of
+   these three disables and stops the service again.
 
 The unit confines nothing: no `ProtectHome`, `ProtectSystem`, private mounts or inaccessible
 paths, because one setting on the supervisor's unit would also hide the person's home from the
@@ -1182,8 +1189,11 @@ example), then removes the unit, the gate's state directory (which holds the cre
 recorded accounts, the copy and the control socket, and the gate account last, so that no
 directory is ever left owned by a number a later account could be given. Each removal syncs
 the directory it changed, also when the entry was already gone, so a retry after a failed sync
-syncs again before the account goes. It follows no link, tolerates what is already gone, and
-can be run again after a failure. It does not remove the computer from the server: do that in
+syncs again before the account goes. It follows no link, not even in a directory above the
+one it removes, tolerates what is already gone (also a state directory whose parent was never
+made), and can be run again after a failure. After `userdel` it removes the account's group
+when that group is still there with the account's number, which a computer that does not
+create a group per user leaves behind. It does not remove the computer from the server: do that in
 Settings.
 
 `taskto node supervise` is the service's command and is not for people. A control socket that

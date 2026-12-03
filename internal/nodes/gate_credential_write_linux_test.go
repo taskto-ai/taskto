@@ -255,8 +255,8 @@ func TestACredentialAlreadyGoneWhenItIsRemovedAfterAFailedSyncIsNotAFailureOfThe
 	unlinkCredential = func(int) error { return unix.ENOENT }
 	defer restoreCredentialSeams()
 	err := (gateCredentials{state}).write(testCredential())
-	if !errors.Is(err, unix.EIO) || strings.Count(err.Error(), unix.EIO.Error()) != 1 {
-		t.Fatalf("write: %v", err)
+	if !errors.Is(err, unix.EIO) || errors.Is(err, unix.ENOENT) || strings.Count(err.Error(), unix.EIO.Error()) != 1 || calls != 2 {
+		t.Fatalf("write: %v after %d syncs", err, calls)
 	}
 }
 

@@ -165,8 +165,9 @@ func TestAnInstallRefusedByThePolicyChangesNothingOnARealHost(t *testing.T) {
 
 func TestAProcessOfTheSameUserCannotAttachToAStartingNodeUnderThePolicy(t *testing.T) {
 	requireDisposableInstallHost(t)
-	if err := CheckHandoffPolicy(); err != nil {
-		t.Skipf("this kernel does not enforce the policy: %v", err)
+	scope, err := os.ReadFile("/proc/sys/kernel/yama/ptrace_scope")
+	if err != nil || strings.TrimSpace(string(scope)) != "1" {
+		t.Skipf("the positive control needs Yama ptrace_scope 1, which this kernel does not have (%v)", err)
 	}
 	const uid = 4343
 	target := exec.Command("/bin/sleep", "30")
@@ -236,5 +237,38 @@ func TestAttachChild(t *testing.T) {
 		t.Fatal("attached")
 	} else if err != unix.EPERM {
 		t.Fatalf("attach failed with %v, not a refusal by policy", err)
+	}
+}
+
+func TestAnInstallAfterAnUninstallWorksWhenTheComputerLeavesPrivateGroupsBehind(t *testing.T) {
+	requireDisposableInstallHost(t)
+	login, err := os.ReadFile("/etc/login.defs")
+	if err != nil {
+		t.Skipf("no /etc/login.defs: %v", err)
+	}
+	if err := os.WriteFile("/etc/login.defs", append(login, []byte("\nUSERGROUPS_ENAB no\n")...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.WriteFile("/etc/login.defs", login, 0644) })
+	if exec.Command("id", "person").Run() != nil {
+		if out, err := exec.Command("useradd", "-m", "-s", "/bin/sh", "person").CombinedOutput(); err != nil {
+			t.Fatalf("useradd: %v %s", err, out)
+		}
+	}
+	t.Setenv("SUDO_USER", "person")
+	var calls []string
+	host := fakeSystemctlHost(&calls)
+	for _, step := range []func() error{
+		func() error { return installOn(host, "") },
+		func() error { return uninstallOn(host) },
+		func() error { return installOn(host, "") },
+		func() error { return uninstallOn(host) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := host.groupGID(installerGateAccount); ok {
+		t.Fatal("the private group is still there")
 	}
 }

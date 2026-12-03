@@ -7,8 +7,10 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +60,7 @@ type nodeHost struct {
 	kernel         func() error
 	lock           func() (func(), error)
 	supervisorRuns func() bool
+	groupGID       func(name string) (uint32, bool)
 }
 
 type nodeStep struct {
@@ -106,7 +109,7 @@ var gateShells = []string{"/bin/false", "/usr/bin/false", "/usr/sbin/nologin", "
 var errGateAccountNotOurs = errors.New("an account named taskto-node exists but is not a dedicated account with no login shell")
 
 func (a installerAccount) dedicatedGate() bool {
-	return a.uid != 0 && a.gid != 0 && slices.Contains(gateShells, a.shell)
+	return a.uid != 0 && a.gid != 0 && a.home == "/nonexistent" && slices.Contains(gateShells, a.shell)
 }
 
 func (h nodeHost) ensureGateAccount() error {
@@ -129,6 +132,7 @@ func (h nodeHost) ensureGateAccount() error {
 func (h nodeHost) startService() error {
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", nodeUnitName}, {"restart", nodeUnitName}} {
 		if err := h.tool("systemctl", args...); err != nil {
+			_ = h.tool("systemctl", "disable", "--now", nodeUnitName)
 			return err
 		}
 	}
@@ -139,7 +143,7 @@ func (h nodeHost) stopForUpdate() error {
 	if !h.unitPresent() {
 		return nil
 	}
-	return h.tool("systemctl", "stop", nodeUnitName)
+	return h.tool("systemctl", "disable", "--now", nodeUnitName)
 }
 
 func installOn(h nodeHost, login string) error {
@@ -166,6 +170,7 @@ func installOn(h nodeHost, login string) error {
 	defer unlock()
 	return runNodeSteps([]nodeStep{
 		{"stop the running service", h.stopForUpdate},
+		{"make sure no supervisor runs", h.requireNoSupervisor},
 		{"create the gate account", h.ensureGateAccount},
 		{"record the accounts and prepare the gate's state", func() error { return h.setup(login) }},
 		{"copy the program", h.copySelf},
@@ -227,7 +232,13 @@ func (h nodeHost) removeGateAccount() error {
 	if !gate.dedicatedGate() {
 		return errGateAccountNotOurs
 	}
-	return h.tool("userdel", installerGateAccount)
+	if err := h.tool("userdel", installerGateAccount); err != nil {
+		return err
+	}
+	if gid, present := h.groupGID(installerGateAccount); present && gid == gate.gid {
+		return h.tool("groupdel", installerGateAccount)
+	}
+	return nil
 }
 
 func Install(login string) error { return installOn(productionNodeHost(), login) }
@@ -255,6 +266,7 @@ func productionNodeHost() nodeHost {
 		kernel:         kernelAtLeast5_11,
 		lock:           lockInstall,
 		supervisorRuns: supervisorAnswers,
+		groupGID:       groupGID,
 	}
 }
 
@@ -263,12 +275,12 @@ func isTerminal(fd int) bool {
 	return err == nil
 }
 
+func openRunningProgram() (*os.File, error) {
+	return os.Open("/proc/self/exe")
+}
+
 func copyProgram() error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	src, err := os.Open(filepath.Clean(self))
+	src, err := openRunningProgram()
 	if err != nil {
 		return err
 	}
@@ -376,6 +388,15 @@ func lockInstall() (func(), error) {
 		return nil, errors.New("another install or uninstall is running")
 	}
 	return func() { _ = unix.Close(fd) }, nil
+}
+
+func groupGID(name string) (uint32, bool) {
+	group, err := user.LookupGroup(name)
+	if err != nil {
+		return 0, false
+	}
+	gid, err := strconv.ParseUint(group.Gid, 10, 32)
+	return uint32(gid), err == nil
 }
 
 func supervisorAnswers() bool {
