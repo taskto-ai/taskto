@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorText, forAccount, ws } from '../api'
 import type {
   IntegrationConnectionStatus,
@@ -23,6 +23,7 @@ function guard(alive: { readonly current: boolean }): () => boolean {
 }
 
 type Handoff = { id: string; url: string; alive: () => boolean }
+type Failure = { error: unknown; alive: () => boolean }
 
 export function consentAddress(value: string): string | null {
   try {
@@ -73,8 +74,8 @@ function Connection({
   const t = useT()
   const [status, setStatus] = useState<IntegrationConnectionStatus | null>(null)
   const [statusError, setStatusError] = useState<unknown>(null)
-  const [connectError, setConnectError] = useState<unknown>(null)
-  const [addressRefused, setAddressRefused] = useState(false)
+  const [connectError, setConnectError] = useState<Failure | null>(null)
+  const [addressRefused, setAddressRefused] = useState<(() => boolean) | null>(null)
   const [busy, setBusy] = useState(false)
   const [handoff, setHandoff] = useState<Handoff | null>(null)
   const [waiting, setWaiting] = useState(false)
@@ -85,10 +86,17 @@ function Connection({
     setStatus(null)
     setStatusError(null)
     setConnectError(null)
-    setAddressRefused(false)
+    setAddressRefused(null)
     setHandoff(null)
     setWaiting(false)
     setBusy(false)
+  }, [])
+  const discard = useCallback(() => {
+    setStatus(null)
+    setStatusError(null)
+    setConnectError((c) => (c?.alive() ? c : null))
+    setAddressRefused((a) => (a?.() ? a : null))
+    setHandoff((h) => (h?.alive() ? h : null))
   }, [])
   const read = useCallback(
     async (signal?: AbortSignal) => {
@@ -97,7 +105,7 @@ function Connection({
       const user = sessionUser()
       const replace = () => {
         if (!mounted.current) return
-        reset()
+        discard()
         void read()
       }
       try {
@@ -115,7 +123,7 @@ function Connection({
         setStatusError(e)
       }
     },
-    [base, mounted, reset],
+    [base, mounted, discard],
   )
   useEffect(() => {
     const controller = new AbortController()
@@ -138,7 +146,7 @@ function Connection({
       if (live()) window.location.assign(result.url)
       else forget()
     } catch (e) {
-      if (live()) setConnectError(e)
+      if (live()) setConnectError({ error: e, alive: live })
       else forget()
     } finally {
       if (live()) setBusy(false)
@@ -148,7 +156,7 @@ function Connection({
   const startManaged = async () => {
     setBusy(true)
     setConnectError(null)
-    setAddressRefused(false)
+    setAddressRefused(null)
     setWaiting(false)
     setHandoff(null)
     const live = guard(mounted)
@@ -156,10 +164,10 @@ function Connection({
       const result = await api<ManagedConnectStart>(`${base}/managed-connect`, { method: 'POST' })
       if (!live()) return forget()
       const url = consentAddress(result.url)
-      if (url === null) setAddressRefused(true)
+      if (url === null) setAddressRefused(() => live)
       else setHandoff({ id: result.handoff, url, alive: live })
     } catch (e) {
-      if (live()) setConnectError(e)
+      if (live()) setConnectError({ error: e, alive: live })
       else forget()
     } finally {
       if (live()) setBusy(false)
@@ -189,11 +197,17 @@ function Connection({
       if (!live()) return forget()
       setHandoff(null)
       setWaiting(false)
-      setConnectError(e)
+      setConnectError({ error: e, alive: live })
       void read()
     } finally {
       if (live()) setBusy(false)
     }
+  }
+
+  const refuseStaleLink = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!handoff || handoff.alive()) return
+    e.preventDefault()
+    forget()
   }
 
   const cancelManaged = () => {
@@ -202,6 +216,7 @@ function Connection({
     setConnectError(null)
   }
 
+  const failure = connectError !== null ? connectError.error : statusError
   const state =
     status?.state === 'connected' || status?.state === 'reconnect' ? status.state : status ? 'disconnected' : null
   const managed = status?.managed_available === true
@@ -267,11 +282,8 @@ function Connection({
               target="_blank"
               rel="noopener noreferrer"
               variant="secondary"
-              onClick={(e) => {
-                if (handoff.alive()) return
-                e.preventDefault()
-                forget()
-              }}
+              onClick={refuseStaleLink}
+              onAuxClick={refuseStaleLink}
             >
               {t('settings.connections.managedOpen')}
             </ButtonLink>
@@ -285,10 +297,8 @@ function Connection({
           {waiting && <Notice tone="info">{t('settings.connections.managedWaiting')}</Notice>}
         </fieldset>
       )}
-      {addressRefused && <Notice tone="danger">{t('settings.connections.badAddress')}</Notice>}
-      {(connectError ?? statusError) !== null && (
-        <Notice tone="danger">{errorText(connectError ?? statusError)}</Notice>
-      )}
+      {addressRefused !== null && <Notice tone="danger">{t('settings.connections.badAddress')}</Notice>}
+      {failure !== null && <Notice tone="danger">{errorText(failure)}</Notice>}
     </Row>
   )
 }

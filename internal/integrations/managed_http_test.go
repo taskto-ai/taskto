@@ -717,6 +717,65 @@ func TestAPollThatRunsPastTheHandoffsLifetimeSavesNothing(t *testing.T) {
 	}
 }
 
+func TestAFinishThatOutlivedItsHandoffOrGotAnExpiredTokenAsksGoogleForNothing(t *testing.T) {
+	cases := map[string]struct {
+		result func(m *managedHTTP) (oauthbrokerclient.Tokens, error)
+		code   int
+		error  string
+	}{
+		"the handoff expired while the broker answered": {
+			result: func(m *managedHTTP) (oauthbrokerclient.Tokens, error) {
+				later := m.e.svc.now().Add(oauthPendingTTL + time.Second)
+				m.e.svc.now = func() time.Time { return later }
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: later.Add(time.Hour)}, nil
+			},
+			code:  http.StatusBadRequest,
+			error: "integration_oauth_state",
+		},
+		"the broker returned a token that had expired": {
+			result: func(m *managedHTTP) (oauthbrokerclient.Tokens, error) {
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: m.e.svc.now().Add(-time.Minute)}, nil
+			},
+			code:  http.StatusBadGateway,
+			error: "integration_provider_unreachable",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := newManagedHTTPWith(t, nil, true)
+			started := m.start(t, m.member)
+			m.b.result = func(string) (oauthbrokerclient.Tokens, error) { return tc.result(m) }
+			expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), tc.code, tc.error)
+			if m.about.callCount() != 0 {
+				t.Fatal("a finish that could not be saved asked Google for the account")
+			}
+			if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+				t.Fatal("a connection or its audit event was written")
+			}
+		})
+	}
+}
+
+func TestAHandoffThatExpiresWhileTheAccountIsLookedUpSavesNothing(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	m.about.enter, m.about.hold = make(chan struct{}), make(chan struct{})
+	started := m.start(t, m.member)
+	done := make(chan int, 1)
+	go func() {
+		done <- m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil).Code
+	}()
+	<-m.about.enter
+	later := m.e.svc.now().Add(oauthPendingTTL + time.Second)
+	m.e.svc.now = func() time.Time { return later }
+	close(m.about.hold)
+	if code := <-done; code != http.StatusBadRequest {
+		t.Fatalf("the finish answered %d", code)
+	}
+	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+		t.Fatal("a handoff saved a connection after its lifetime ended")
+	}
+}
+
 func TestAHandoffWhoseIntegrationChangedWhileTheBrokerWasPolledSavesNothing(t *testing.T) {
 	m := newManagedHTTP(t, nil)
 	started := m.start(t, m.member)

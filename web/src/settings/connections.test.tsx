@@ -552,6 +552,154 @@ test('the Open Google link does nothing once another login of the same person be
   expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
 })
 
+test('a middle click on the Open Google link does nothing once another login of the same person began', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  const link = await within(row).findByRole('link', { name: 'Open Google' })
+  const middle = () => fireEvent(link, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
+  expect(middle()).toBe(true)
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  expect(middle()).toBe(false)
+  await waitFor(() => expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull())
+})
+
+test('a status discarded because the login changed leaves the attempt of the newer login alone', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const { held, route } = heldStatuses()
+  let starts = 0
+  fakeFetch({
+    ...spaces,
+    [statusPath]: route,
+    [startPath]: () => {
+      starts += 1
+      return { body: { handoff: `h${starts}`, url: consent } }
+    },
+    [finishPath('h1')]: { body: { state: 'connected' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  await act(async () =>
+    held[0]({ body: status({ state: 'connected', account: 'old@example.com', managed_available: true }) }),
+  )
+  fireEvent.click(await within(row).findByRole('button', { name: 'Use another Google account' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  fireEvent.click(await within(row).findByRole('button', { name: 'Use another Google account' }))
+  await waitFor(() => expect(starts).toBe(2))
+  expect(await within(row).findByRole('link', { name: 'Open Google' })).toBeTruthy()
+  await act(async () =>
+    held[1]({ body: status({ state: 'connected', account: 'late@example.com', managed_available: true }) }),
+  )
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).queryByText(/old@example.com/)).toBeNull()
+  expect(within(row).queryByText(/late@example.com/)).toBeNull()
+  expect(within(row).getByRole('link', { name: 'Open Google' })).toBeTruthy()
+  expect(within(row).getByRole('button', { name: 'I have signed in' })).toBeTruthy()
+})
+
+const heldReadAfterAConfirm = async (secondStart: (n: number) => { status?: number; body: unknown }) => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const { held, route } = heldStatuses()
+  let starts = 0
+  fakeFetch({
+    ...spaces,
+    [statusPath]: route,
+    [startPath]: () => {
+      starts += 1
+      return starts === 1 ? { body: { handoff: 'h1', url: consent } } : secondStart(starts)
+    },
+    [finishPath('h1')]: { body: { state: 'connected' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  await act(async () =>
+    held[0]({ body: status({ state: 'connected', account: 'a@example.com', managed_available: true }) }),
+  )
+  fireEvent.click(await within(row).findByRole('button', { name: 'Use another Google account' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  const another = () => within(row).findByRole('button', { name: 'Use another Google account' })
+  const release = () =>
+    act(async () =>
+      held[1]({ body: status({ state: 'connected', account: 'b@example.com', managed_available: true }) }),
+    )
+  return { row, another, release, held }
+}
+
+const refusedStart = () => ({ status: 400, body: { error: 'expired', code: 'integration_oauth_state' } })
+const badAddress = /The sign-in address wasn't a secure web address/
+const expired = 'This connection attempt expired or is invalid.'
+
+test('a status discarded because the login changed clears the open attempt of the older login', async () => {
+  const { row, another, release, held } = await heldReadAfterAConfirm((n) => ({
+    body: { handoff: `h${n}`, url: consent },
+  }))
+  fireEvent.click(await another())
+  expect(await within(row).findByRole('link', { name: 'Open Google' })).toBeTruthy()
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await release()
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull()
+  expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull()
+})
+
+test('a status discarded because the login changed clears the error of the older login', async () => {
+  const { row, another, release, held } = await heldReadAfterAConfirm(refusedStart)
+  fireEvent.click(await another())
+  expect(await within(row).findByText(expired)).toBeTruthy()
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await release()
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).queryByText(expired)).toBeNull()
+})
+
+test('a status discarded because the login changed keeps the error of the newer login', async () => {
+  const { row, another, release, held } = await heldReadAfterAConfirm(refusedStart)
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  fireEvent.click(await another())
+  expect(await within(row).findByText(expired)).toBeTruthy()
+  await release()
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).getByText(expired)).toBeTruthy()
+})
+
+test('a status discarded because the login changed clears the bad address notice of the older login', async () => {
+  const { row, another, release, held } = await heldReadAfterAConfirm(() => ({
+    body: { handoff: 'h2', url: 'http://accounts.example/auth' },
+  }))
+  fireEvent.click(await another())
+  expect(await within(row).findByText(badAddress)).toBeTruthy()
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await release()
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).queryByText(badAddress)).toBeNull()
+})
+
+test('a status discarded because the login changed keeps the bad address notice of the newer login', async () => {
+  const { row, another, release, held } = await heldReadAfterAConfirm(() => ({
+    body: { handoff: 'h2', url: 'http://accounts.example/auth' },
+  }))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  fireEvent.click(await another())
+  expect(await within(row).findByText(badAddress)).toBeTruthy()
+  await release()
+  await waitFor(() => expect(held).toHaveLength(3))
+  expect(within(row).getByText(badAddress)).toBeTruthy()
+})
+
 test('a status discarded because the login changed clears what the row showed before it is read again', async () => {
   beginSession(1)
   rememberLogin(1, 'login-a')
