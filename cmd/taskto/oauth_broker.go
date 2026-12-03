@@ -44,10 +44,10 @@ var (
 
 type oauthBrokerSettings struct {
 	listen, metricsListen, origin, idFile, secretFile string
-	trusted                            []netip.Prefix
-	capacity                           int
-	lifetime                           time.Duration
-	health                             bool
+	trusted                                           []netip.Prefix
+	capacity                                          int
+	lifetime                                          time.Duration
+	health                                            bool
 }
 
 func runOAuthBroker(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, listening func(net.Addr)) error {

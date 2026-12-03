@@ -2,6 +2,7 @@ package oauthbroker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -212,15 +213,21 @@ func TestAnswersThatAreNotRefusalsAreNotCounted(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"poll"`) {
 		t.Fatal(w.Code)
 	}
+	var started struct{ Poll string }
+	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || started.Poll == "" {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		method, path, body string
 		want               int
 	}{
+		{"POST", "/result", `{"poll":"` + started.Poll + `"}`, http.StatusAccepted},
 		{"POST", "/result", `{"poll":"` + strings.Repeat("a", 43) + `"}`, http.StatusBadRequest},
 		{"POST", "/result", `{`, http.StatusBadRequest},
 		{"GET", "/callback?state=x", "", http.StatusBadRequest},
 		{"GET", "/callback", "", http.StatusBadRequest},
 		{"GET", "/nothing", "", http.StatusNotFound},
+		{"POST", "/start?x=1", "", http.StatusBadRequest},
 	} {
 		if got := fromAddr(h, "192.0.2.1:1", tc.method, tc.path, tc.body); got.Code != tc.want {
 			t.Fatalf("%s %s: %d, want %d", tc.method, tc.path, got.Code, tc.want)
@@ -228,6 +235,9 @@ func TestAnswersThatAreNotRefusalsAreNotCounted(t *testing.T) {
 	}
 	if got := refreshFrom(h, "192.0.2.1:1"); got.Code != http.StatusBadRequest {
 		t.Fatalf("a refresh token the provider refuses: %d", got.Code)
+	}
+	if got := refreshRequest(h, "192.0.2.1:1", "text/plain", `{"refresh_token":"x"}`); got.Code != http.StatusBadRequest {
+		t.Fatalf("a refresh sent as the wrong type: %d", got.Code)
 	}
 	onlyCounted(t, h, routeStart, limitedAddress, 0)
 }
