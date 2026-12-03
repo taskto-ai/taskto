@@ -238,11 +238,12 @@ func TestPairControlHasOneLiveOwnerAndAReleasedSocketCanBeTakenAgain(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	go servePairControl(t.Context(), first, owner, func([]byte) (pairStatus, string) { return pairRefused, "" })
 	if _, err := listenPairControl(dir, owner); err == nil {
 		t.Fatal("a second supervisor took over a live socket")
 	}
-	if _, _, err := sendPairRequestAt(dir, owner, []byte("x")); err == nil {
-		t.Log("the live socket still answers its owner")
+	if status, _, err := sendPairRequestAt(dir, owner, []byte("x")); err != nil || status != pairRefused {
+		t.Fatalf("the live socket stopped answering its owner: %v %v", status, err)
 	}
 	_ = first.Close()
 	second, err := listenPairControl(dir, owner)

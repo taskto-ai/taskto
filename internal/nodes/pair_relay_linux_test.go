@@ -17,7 +17,7 @@ type fakeGate struct {
 
 func startFakeGate(t *testing.T, pipes *pairPipes, status pairStatus, phrase string) *fakeGate {
 	t.Helper()
-	g := &fakeGate{requests: make(chan []byte, 8), release: make(chan struct{})}
+	g := &fakeGate{requests: make(chan []byte, 64), release: make(chan struct{})}
 	go func() {
 		for {
 			body, err := readPairFrame(pipes.gateRequest)
