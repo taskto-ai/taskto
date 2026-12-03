@@ -37,6 +37,7 @@ type sentFake struct {
 	rejectsExtendedList          bool
 	rejectsCapabilityAfterLogin  bool
 	answersCapabilityInPairs     bool
+	loginCapabilities            string
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -112,6 +113,10 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", capabilities, fields[0])
 		case "LOGIN":
 			loggedIn = true
+			if f.loginCapabilities != "" {
+				_, _ = fmt.Fprintf(conn, "%s OK [CAPABILITY %s] done\r\n", fields[0], f.loginCapabilities)
+				continue
+			}
 			_, _ = fmt.Fprintf(conn, "%s OK done\r\n", fields[0])
 		case "LIST":
 			if f.rejectsExtendedList && strings.Contains(strings.ToUpper(line), "RETURN") {
@@ -300,6 +305,8 @@ func TestASentReplyIsCopiedWhenTheServerRefusesTheCapabilityCommandAfterLogin(t 
 	m := newSMTPBox(t, true, "127.0.0.1")
 	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
 	imap.rejectsCapabilityAfterLogin = true
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.loginCapabilities = "IMAP4rev1 SPECIAL-USE"
 	imap.wire(m)
 	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
 		t.Fatal(err)
@@ -327,6 +334,23 @@ func TestASentReplyIsCopiedWhenBothCapabilityAnswersArriveBeforeEitherCommandEnd
 	defer imap.mu.Unlock()
 	if len(imap.appended) != attempts {
 		t.Fatalf("the Sent copy was made %d times out of %d when both CAPABILITY answers arrive together", len(imap.appended), attempts)
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheSignInAnswerCarriesTheCapabilitiesFromBeforeSignIn(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.loginCapabilities = "IMAP4rev1"
+	imap.capabilitiesAfterLogin = "SPECIAL-USE"
+	imap.wire(m)
+	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
+		t.Fatal(err)
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
+		t.Fatalf("appended %d into %q when the sign-in answer carries the old capabilities", len(imap.appended), imap.folder)
 	}
 }
 
