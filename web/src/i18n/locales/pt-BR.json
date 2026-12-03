@@ -743,6 +743,10 @@
           "name": "Inspeção",
           "description": "Percorra um local, registre aprovado ou reprovado com o lugar e uma assinatura, e transforme cada reprovação em um cartão em um quadro que você escolher."
         },
+        "inbox": {
+          "name": "Caixa de entrada",
+          "description": "Cada mensagem de WhatsApp e Instagram enviada ao seu negócio como um registro com remetente e status. Peça ao agente para sugerir respostas, revise uma e envie por aqui. As respostas são enviadas apenas pelo WhatsApp. Um administrador precisa conectar uma conta de mensagens e aprovar o app."
+        },
         "invoicing": {
           "name": "Faturamento",
           "description": "Guarde suas faturas, envie uma com um link de pagamento e veja-a marcada como paga (ou reembolsada) quando o pagamento chegar. Um administrador precisa conectar uma conta de pagamentos e aprovar o app."
@@ -1589,6 +1593,7 @@
     "app_effect_gave_up": "Continuou falhando por um motivo que pode passar: tente de novo.",
     "app_agent_timed_out": "O turno do agente excedeu o tempo limite.",
     "app_agent_no_reply": "O turno do agente terminou sem resposta.",
+    "app_action_needs_person": "Esta ação envia uma mensagem a alguém de fora, então só uma pessoa pode executá-la. Abra o app e aperte o botão você mesmo.",
     "app_agent_no_consent": "Nada foi enviado a um modelo: você não permitiu os turnos do agente deste app, ou o modelo escolhido não está disponível para você agora. Permita de novo e tente outra vez.",
     "app_agent_daily_limit": "Os turnos do agente são limitados a {per_day} por dia e {at_once} ao mesmo tempo. Este espera a sua vez.",
     "app_agent_unavailable": "O agente não está disponível agora. Isto vai rodar quando ele voltar.",

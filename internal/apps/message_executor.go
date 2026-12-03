@@ -118,6 +118,9 @@ type messageCompletionError struct{ error }
 func (e *messageCompletionError) Unwrap() error { return e.error }
 
 func (s *Service) sendMessage(ctx context.Context, e effectRow) (map[string]any, error) {
+	if e.agent {
+		return nil, refuse(apierr.CodeAppActionNeedsPerson)
+	}
 	if _, err := s.executeMessage(ctx, e, s.platform.Messages); err != nil {
 		return nil, err
 	}

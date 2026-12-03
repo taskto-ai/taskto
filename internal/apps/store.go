@@ -958,6 +958,9 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 		if err := agentMaySet(def, ch); err != nil {
 			return out, err
 		}
+		if err := agentMayRun(action.Name, def, live); err != nil {
+			return out, err
+		}
 	}
 	out.def, out.live, out.change = def, live, ch
 	effects := live.Actions[action.Name].Effects

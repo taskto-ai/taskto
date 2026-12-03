@@ -156,6 +156,7 @@ const (
 	CodeAppEffectSpaceChanged Code = "app_effect_space_changed"
 	CodeAppAgentModelCLI      Code = "app_agent_model_cli"
 	CodeAppAgentNoConsent     Code = "app_agent_no_consent"
+	CodeAppActionNeedsPerson  Code = "app_action_needs_person"
 	CodeAppAgentDailyLimit    Code = "app_agent_daily_limit"
 	CodeAppAgentUnavailable   Code = "app_agent_unavailable"
 	CodeAppAgentTimedOut      Code = "app_agent_timed_out"
