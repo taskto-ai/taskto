@@ -60,7 +60,7 @@ func (s *credentialStack) state() string {
 
 func (s *credentialStack) auditActions() []string {
 	s.t.Helper()
-	rows, err := s.db.Query(`SELECT action || ':' || coalesce(workspace_id, 0) || ':' || details FROM audit_events WHERE action LIKE 'managed_oauth_credential_%' ORDER BY id`)
+	rows, err := s.db.Query(`SELECT action || ':' || coalesce(workspace_id, 0) || ':' || details || ':' || coalesce(actor_id, 0) || ':' || target_type || ':' || coalesce(target_id, 0) FROM audit_events WHERE action LIKE 'managed_oauth_credential_%' ORDER BY id`)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -123,13 +123,13 @@ func TestTheOperatorSetsReadsAndRemovesTheCredentialAndItIsNeverReturned(t *test
 	if code, _ = s.browser(s.alice.cookie, http.MethodDelete, credentialPath(s.one), nil); code != http.StatusOK {
 		t.Fatalf("a second delete: %d", code)
 	}
-	want := []string{"managed_oauth_credential_set:%d:{}", "managed_oauth_credential_set:%d:{}", "managed_oauth_credential_cleared:%d:{}"}
+	want := []string{"managed_oauth_credential_set:%d:{}:%d:workspace:%d", "managed_oauth_credential_set:%d:{}:%d:workspace:%d", "managed_oauth_credential_cleared:%d:{}:%d:workspace:%d"}
 	got2 := s.auditActions()
 	if len(got2) != len(want) {
 		t.Fatalf("audit rows %v", got2)
 	}
 	for i := range want {
-		if got2[i] != fmt.Sprintf(want[i], s.one) {
+		if got2[i] != fmt.Sprintf(want[i], s.one, s.alice.id, s.one) {
 			t.Fatalf("audit row %d: %q", i, got2[i])
 		}
 	}
@@ -241,7 +241,7 @@ func TestTheAuditEventGoesToTheSetupWorkspaceWhicheverWorkspaceTheURLNames(t *te
 		t.Fatal(code)
 	}
 	for _, row := range s.auditActions() {
-		if !strings.Contains(row, fmt.Sprintf(":%d:{}", s.one)) {
+		if !strings.Contains(row, fmt.Sprintf(":%d:{}:%d:workspace:%d", s.one, s.alice.id, s.one)) {
 			t.Fatalf("an event isn't in the setup workspace with empty details: %q", row)
 		}
 	}

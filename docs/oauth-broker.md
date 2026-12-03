@@ -106,15 +106,22 @@ hand. The broker knows an instance by an id and the SHA-256 of its secret; the i
   ```sh
   id=acme-prod
   secret=$(openssl rand -hex 32)
-  printf '%s %s\n' "$id" "$(printf %s "$secret" | sha256sum | cut -d' ' -f1)" >> secrets/instance_tokens
+  { sudo cat secrets/instance_tokens; printf '%s %s\n' "$id" "$(printf %s "$secret" | sha256sum | cut -d' ' -f1)"; } |
+    sudo install -m 0400 -o 65532 -g 65532 /dev/stdin secrets/instance_tokens.new
+  sudo mv secrets/instance_tokens.new secrets/instance_tokens
   printf 'give this to the instance'"'"'s operator: %s.%s\n' "$id" "$secret"
   docker compose up -d --force-recreate broker
   ```
 
+  The file belongs to the broker's user and is mode 0400, so a plain `>>` by anyone else fails;
+  the new file is made whole, owner-only and owned by 65532, and renamed over the old one, so
+  the broker never sees a half-written list.
+
   The operator of that instance sets it in the instance's settings (`PUT
   /api/workspaces/{workspace}/managed-oauth/credential`, [the API](api.md#managed-sign-in-credential));
   the instance keeps it sealed and never shows it again. The broker keeps only the hash.
-- **Revoking** one: remove its line and recreate the broker. A restart costs the handoffs of the
+- **Revoking** one: write the file again without its line (`sudo grep -v '^acme-prod ' secrets/instance_tokens`
+  into a new owner-only file, as above) and recreate the broker. A restart costs the handoffs of the
   last few minutes, as any restart does. The file is not re-read while the broker runs.
   Replace the file by writing a new owner-only file beside it and renaming it over the old
   one, then recreate the container: a recreated broker with the new file refuses the removed
