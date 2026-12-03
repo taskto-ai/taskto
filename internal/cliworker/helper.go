@@ -119,10 +119,13 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	if req.Tools.check() != nil {
 		return errors.New("invalid tools")
 	}
+	var settings *settingsHold
 	if openCodeTurn {
-		if err := resetOpenCodeConfig(layout.Root, dirs.ConfigOf(openCode, req.Slot), dirs.Home); err != nil {
+		held, err := holdOpenCodeSettings(layout.Root, dirs.ConfigOf(openCode, req.Slot), dirs.Home, resetPauses{})
+		if err != nil {
 			return fmt.Errorf("clearing OpenCode's settings: %w", err)
 		}
+		settings = held
 	}
 	if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.Approve); err != nil {
 		return fmt.Errorf("writing the CLI's settings: %w", err)
@@ -167,6 +170,11 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	bin, err := exec.LookPath(req.Bin)
 	if err != nil {
 		return err
+	}
+	if settings != nil {
+		if err := settings.Verify(); err != nil {
+			return fmt.Errorf("checking OpenCode's settings: %w", err)
+		}
 	}
 	return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
 }

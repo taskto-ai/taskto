@@ -20,44 +20,74 @@ func toolUpdate(session, id, kind, status string) string {
 }
 
 type answers struct {
-	mu    sync.Mutex
-	count int
+	mu      sync.Mutex
+	replies int
+	pings   int
+	prompt  chan struct{}
+	once    sync.Once
 }
+
+func newAnswers() *answers { return &answers{prompt: make(chan struct{})} }
 
 func (a *answers) Write(b []byte) (int, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.count += strings.Count(string(b), `"outcome":`)
+	if strings.Contains(string(b), "session/prompt") {
+		a.once.Do(func() { close(a.prompt) })
+	}
+	a.replies += strings.Count(string(b), `"outcome":`)
+	a.pings += strings.Count(string(b), `-32601`)
 	return len(b), nil
 }
 
-func (a *answers) seen() int {
+func (a *answers) counts() (int, int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.count
+	return a.replies, a.pings
 }
+
+func (a *answers) waitFor(done func(replies, pings int) bool) {
+	for range 500 {
+		if done(a.counts()) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+const ping = `{"jsonrpc":"2.0","id":"ping","method":"x/ping"}`
 
 func runScripted(t *testing.T, lines []string, turn Turn, handler Handler) (Result, error) {
 	t.Helper()
 	read, write := io.Pipe()
 	defer read.Close()
-	out := &answers{}
+	out := newAnswers()
 	go func() {
 		defer write.Close()
+		for _, line := range []string{initialized, created} {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
+		}
+		select {
+		case <-out.prompt:
+		case <-time.After(5 * time.Second):
+			return
+		}
 		for _, line := range lines {
-			before := out.seen()
+			replies, pings := out.counts()
 			if _, err := io.WriteString(write, line+"\n"); err != nil {
 				return
 			}
 			if strings.Contains(line, "session/request_permission") {
-				for range 500 {
-					if out.seen() > before {
-						break
-					}
-					time.Sleep(10 * time.Millisecond)
+				out.waitFor(func(r, _ int) bool { return r > replies })
+				if _, err := io.WriteString(write, ping+"\n"); err != nil {
+					return
 				}
+				out.waitFor(func(_, p int) bool { return p > pings })
 			}
 		}
+		_, _ = io.WriteString(write, prompted+"\n")
 	}()
 	return Run(read, out, turn, handler)
 }
@@ -84,6 +114,7 @@ func TestRunStopsAMutatingToolThatRanWithoutTheOwnersApproval(t *testing.T) {
 		{"approved", true, true, []string{toolUpdate("ses_test", "tool-1", "execute", "in_progress"), permission, toolUpdate("ses_test", "tool-1", "", "completed")}, false},
 		{"denied but ran", true, false, []string{permission, toolUpdate("ses_test", "tool-1", "edit", "completed")}, true},
 		{"denied and failed", true, false, []string{permission, toolUpdate("ses_test", "tool-1", "edit", "failed")}, false},
+		{"denied read is not a checked call", true, false, []string{toolUpdate("ses_test", "tool-1", "read", "pending"), permission, toolUpdate("ses_test", "tool-1", "read", "completed")}, false},
 		{"kind from an earlier update", true, true, []string{toolUpdate("ses_test", "tool-1", "fetch", "pending"), toolUpdate("ses_test", "tool-1", "", "completed")}, true},
 		{"approval of another call", true, true, []string{askFor("tool-2"), toolUpdate("ses_test", "tool-1", "delete", "completed")}, true},
 		{"approval is used once", true, true, []string{toolUpdate("ses_test", "tool-1", "move", "pending"), permission, toolUpdate("ses_test", "tool-1", "move", "completed"), toolUpdate("ses_test", "tool-1", "move", "completed")}, true},
@@ -97,9 +128,7 @@ func TestRunStopsAMutatingToolThatRanWithoutTheOwnersApproval(t *testing.T) {
 		{"not enforced", false, true, []string{toolUpdate("ses_test", "tool-1", "execute", "completed")}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			lines := append([]string{initialized, created}, tc.lines...)
-			lines = append(lines, prompted)
-			_, err := runScripted(t, lines, Turn{Enforce: tc.enforce}, Handler{
+			_, err := runScripted(t, tc.lines, Turn{Enforce: tc.enforce}, Handler{
 				Allow: func(ToolCall) bool { return tc.allow },
 			})
 			if got := errors.Is(err, ErrApprovalBypass); got != tc.bypass || (!tc.bypass && err != nil) {
@@ -119,6 +148,16 @@ func TestRunDoesNotPassABypassedUpdateOn(t *testing.T) {
 	}
 }
 
+func TestRunFailsTheTurnWhenAPermissionIsAskedBeforeTheSessionIsBound(t *testing.T) {
+	var out bytes.Buffer
+	_, err := Run(strings.NewReader(strings.Join([]string{initialized, created, permission, prompted}, "\n")), &out, Turn{Enforce: true}, Handler{
+		Allow: func(ToolCall) bool { return true },
+	})
+	if !errors.Is(err, errUntrackedRequest) || strings.Contains(out.String(), `"selected"`) {
+		t.Fatalf("err = %v, out = %s", err, out.String())
+	}
+}
+
 type waitingRun struct {
 	err          error
 	whileWaiting error
@@ -132,9 +171,19 @@ func runWhileAQuestionWaits(t *testing.T, after []string) waitingRun {
 	asked := make(chan struct{})
 	release := make(chan struct{})
 	tripped := make(chan error, 1)
+	var out bytes.Buffer
+	var mu sync.Mutex
+	tap := newAnswers()
+	sink := &tapWriter{tap: tap, w: &safeWriter{mu: &mu, w: &out}}
 	go func() {
 		defer write.Close()
-		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
+		for _, line := range []string{initialized, created} {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
+		}
+		<-tap.prompt
+		for _, line := range []string{toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
 			if _, err := io.WriteString(write, line+"\n"); err != nil {
 				return
 			}
@@ -150,10 +199,8 @@ func runWhileAQuestionWaits(t *testing.T, after []string) waitingRun {
 		case <-time.After(10 * time.Second):
 		}
 	}()
-	var out bytes.Buffer
-	var mu sync.Mutex
 	var allowErr error
-	_, err := Run(read, &safeWriter{mu: &mu, w: &out}, Turn{Enforce: true}, Handler{
+	_, err := Run(read, sink, Turn{Enforce: true}, Handler{
 		Allow: func(ToolCall) bool {
 			close(asked)
 			select {
@@ -170,6 +217,18 @@ func runWhileAQuestionWaits(t *testing.T, after []string) waitingRun {
 	mu.Lock()
 	defer mu.Unlock()
 	return waitingRun{err: err, whileWaiting: allowErr, out: out.String()}
+}
+
+type tapWriter struct {
+	tap *answers
+	w   io.Writer
+}
+
+func (s *tapWriter) Write(b []byte) (int, error) {
+	if _, err := s.tap.Write(b); err != nil {
+		return 0, err
+	}
+	return s.w.Write(b)
 }
 
 type safeWriter struct {
@@ -226,19 +285,149 @@ func TestRunFailsClosedWhenItCannotTrackEveryToolCall(t *testing.T) {
 	}
 }
 
-func TestRunFailsClosedWhenAPermissionRequestsNamesACallItCannotTrack(t *testing.T) {
+func requestLine(call string, rpc int, kind string) string {
+	tool := `"toolCallId":"` + call + `"`
+	if kind != "" {
+		tool += `,"kind":"` + kind + `"`
+	}
+	return `{"jsonrpc":"2.0","id":` + strconv.Itoa(rpc) + `,"method":"session/request_permission","params":{"sessionId":"ses_test","toolCall":{` + tool + `},"options":[]}}`
+}
+
+func boundWatch(t *testing.T) *watch {
+	t.Helper()
+	w := newWatch(true)
+	if err := w.bind("ses_test"); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func observeAll(t *testing.T, w *watch, lines ...string) {
+	t.Helper()
+	for _, line := range lines {
+		if err := w.observe([]byte(line)); err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
+	}
+}
+
+func TestAWatchFailsClosedWhenItCannotTrackARequest(t *testing.T) {
 	long := strings.Repeat("x", maxToolIDLen+1)
-	lines := []string{initialized, created, askFor(long), prompted}
-	if _, err := Run(strings.NewReader(strings.Join(lines, "\n")), io.Discard, Turn{Enforce: true}, Handler{}); !errors.Is(err, errTooManyTools) {
-		t.Fatalf("long id: %v", err)
+	for name, tc := range map[string]struct {
+		lines []string
+		err   error
+	}{
+		"a call id that is too long":    {[]string{requestLine(long, 1, "")}, errTooManyTools},
+		"a request id used twice":       {[]string{requestLine("tool-1", 1, ""), requestLine("tool-1", 1, "")}, errUntrackedRequest},
+		"a request id that is too long": {[]string{`{"jsonrpc":"2.0","id":"` + strings.Repeat("r", maxRequestIDLen) + `","method":"session/request_permission","params":{"sessionId":"ses_test","toolCall":{"toolCallId":"tool-1"}}}`}, errUntrackedRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := boundWatch(t)
+			var err error
+			for _, line := range tc.lines {
+				err = w.observe([]byte(line))
+			}
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
-	lines = []string{initialized, created}
-	for i := range maxToolIDs + 1 {
-		lines = append(lines, askFor("ask-"+strconv.Itoa(i)))
+	t.Run("too many calls", func(t *testing.T) {
+		w := boundWatch(t)
+		var err error
+		for i := 0; err == nil && i <= maxToolIDs; i++ {
+			err = w.observe([]byte(requestLine("ask-"+strconv.Itoa(i), 1, "")))
+		}
+		if !errors.Is(err, errTooManyTools) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("too many requests for one call", func(t *testing.T) {
+		w := boundWatch(t)
+		var err error
+		for i := 0; err == nil && i <= maxRequestsPerCall; i++ {
+			err = w.observe([]byte(requestLine("tool-1", i, "")))
+		}
+		if !errors.Is(err, errUntrackedRequest) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+func TestAReplyBeingWrittenDoesNotRebindAnApprovalToALaterKind(t *testing.T) {
+	w := boundWatch(t)
+	observeAll(t, w, toolUpdate("ses_test", "tool-1", "read", "pending"), requestLine("tool-1", 7, ""))
+	observeAll(t, w, toolUpdate("ses_test", "tool-1", "execute", "in_progress"))
+	w.answered("tool-1", "7", true)
+	if err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "execute", "completed"))); !errors.Is(err, ErrApprovalBypass) {
+		t.Fatalf("err = %v", err)
 	}
-	lines = append(lines, prompted)
-	if _, err := Run(strings.NewReader(strings.Join(lines, "\n")), io.Discard, Turn{Enforce: true}, Handler{}); !errors.Is(err, errTooManyTools) {
-		t.Fatalf("too many ids: %v", err)
+}
+
+func TestASecondRequestNamingAMutatingKindIsNotHiddenByAnAllowedFirstRequest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer func(w *watch)
+		bypass bool
+	}{
+		"the second is denied":   {func(w *watch) { w.answered("tool-1", "2", false) }, true},
+		"the second is open":     {func(*watch) {}, true},
+		"the second is approved": {func(w *watch) { w.answered("tool-1", "2", true) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := boundWatch(t)
+			observeAll(t, w, requestLine("tool-1", 1, "read"))
+			w.answered("tool-1", "1", true)
+			observeAll(t, w, requestLine("tool-1", 2, "execute"))
+			tc.answer(w)
+			err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "", "completed")))
+			if got := errors.Is(err, ErrApprovalBypass); got != tc.bypass || (!tc.bypass && err != nil) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestTheKindOfARequestClassifiesACallNoUpdateNamed(t *testing.T) {
+	for name, granted := range map[string]bool{"approved": true, "denied": false} {
+		t.Run(name, func(t *testing.T) {
+			w := boundWatch(t)
+			observeAll(t, w, requestLine("tool-1", 1, "execute"))
+			w.answered("tool-1", "1", granted)
+			err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "", "completed")))
+			if got := errors.Is(err, ErrApprovalBypass); got == granted || (granted && err != nil) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestAnApprovalCountsOnlyForTheKindTheCallCompletesAs(t *testing.T) {
+	w := boundWatch(t)
+	observeAll(t, w, requestLine("tool-1", 1, "execute"))
+	w.answered("tool-1", "1", true)
+	if err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "edit", "completed"))); !errors.Is(err, ErrApprovalBypass) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAnAnswerReachesTheRequestItAnswers(t *testing.T) {
+	run := func(t *testing.T, lateAnswerFirst bool) error {
+		w := boundWatch(t)
+		observeAll(t, w, toolUpdate("ses_test", "tool-1", "execute", "pending"), requestLine("tool-1", 7, ""), toolUpdate("ses_test", "tool-1", "", "failed"), requestLine("tool-1", 8, ""))
+		if lateAnswerFirst {
+			w.answered("tool-1", "7", true)
+		}
+		return w.observe([]byte(toolUpdate("ses_test", "tool-1", "", "completed")))
+	}
+	if err := run(t, true); !errors.Is(err, ErrApprovalBypass) {
+		t.Fatalf("a late answer to a retired request approved the new one: %v", err)
+	}
+	w := boundWatch(t)
+	observeAll(t, w, toolUpdate("ses_test", "tool-1", "execute", "pending"), requestLine("tool-1", 7, ""), toolUpdate("ses_test", "tool-1", "", "failed"), requestLine("tool-1", 8, ""))
+	w.answered("tool-1", "7", true)
+	w.answered("tool-1", "8", true)
+	if err := w.observe([]byte(toolUpdate("ses_test", "tool-1", "", "completed"))); err != nil {
+		t.Fatalf("the new request's own answer was not counted: %v", err)
 	}
 }
 
@@ -246,7 +435,7 @@ func TestRunDoesNotLetAnEarlierAllowCoverALaterDeniedCheck(t *testing.T) {
 	for name, verdicts := range map[string][2]bool{"denied first": {false, true}, "denied second": {true, false}} {
 		t.Run(name, func(t *testing.T) {
 			answersGiven := 0
-			lines := []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), permission, strings.Replace(permission, `"id":"approval"`, `"id":"second"`, 1), toolUpdate("ses_test", "tool-1", "execute", "completed"), prompted}
+			lines := []string{toolUpdate("ses_test", "tool-1", "execute", "pending"), permission, strings.Replace(permission, `"id":"approval"`, `"id":"second"`, 1), toolUpdate("ses_test", "tool-1", "execute", "completed")}
 			_, err := runScripted(t, lines, Turn{Enforce: true}, Handler{Allow: func(ToolCall) bool {
 				answersGiven++
 				return verdicts[answersGiven-1]
@@ -261,6 +450,7 @@ func TestRunDoesNotLetAnEarlierAllowCoverALaterDeniedCheck(t *testing.T) {
 func TestRunStopsAtOnceWhenAnEarlierApprovalMeetsASecondQuestionStillWaiting(t *testing.T) {
 	read, write := io.Pipe()
 	defer read.Close()
+	tap := newAnswers()
 	first := make(chan struct{})
 	secondAsked := make(chan struct{})
 	release := make(chan struct{})
@@ -268,7 +458,13 @@ func TestRunStopsAtOnceWhenAnEarlierApprovalMeetsASecondQuestionStillWaiting(t *
 	second := strings.Replace(askKind("tool-1", "execute"), `"id":"approval"`, `"id":"second"`, 1)
 	go func() {
 		defer write.Close()
-		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
+		for _, line := range []string{initialized, created} {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
+		}
+		<-tap.prompt
+		for _, line := range []string{toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
 			if _, err := io.WriteString(write, line+"\n"); err != nil {
 				return
 			}
@@ -287,7 +483,7 @@ func TestRunStopsAtOnceWhenAnEarlierApprovalMeetsASecondQuestionStillWaiting(t *
 	var mu sync.Mutex
 	var whileWaiting error
 	calls := 0
-	_, err := Run(read, &safeWriter{mu: &mu, w: &out}, Turn{Enforce: true}, Handler{
+	_, err := Run(read, &tapWriter{tap: tap, w: &safeWriter{mu: &mu, w: &out}}, Turn{Enforce: true}, Handler{
 		Allow: func(ToolCall) bool {
 			calls++
 			if calls == 1 {
@@ -337,17 +533,25 @@ func (h *heldReply) Write(b []byte) (int, error) {
 func TestRunDoesNotCountAnAnswerAsGivenBeforeItsReplyHasBeenWritten(t *testing.T) {
 	read, write := io.Pipe()
 	defer read.Close()
-	out := &heldReply{replying: make(chan struct{}), release: make(chan struct{})}
+	held := &heldReply{replying: make(chan struct{}), release: make(chan struct{})}
+	tap := newAnswers()
+	out := &tapWriter{tap: tap, w: held}
 	tripped := make(chan error, 1)
 	observed := make(chan error, 1)
 	go func() {
 		defer write.Close()
-		for _, line := range []string{initialized, created, toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
+		for _, line := range []string{initialized, created} {
 			if _, err := io.WriteString(write, line+"\n"); err != nil {
 				return
 			}
 		}
-		<-out.replying
+		<-tap.prompt
+		for _, line := range []string{toolUpdate("ses_test", "tool-1", "execute", "pending"), askKind("tool-1", "execute")} {
+			if _, err := io.WriteString(write, line+"\n"); err != nil {
+				return
+			}
+		}
+		<-held.replying
 		if _, err := io.WriteString(write, toolUpdate("ses_test", "tool-1", "execute", "completed")+"\n"); err != nil {
 			return
 		}
@@ -357,7 +561,7 @@ func TestRunDoesNotCountAnAnswerAsGivenBeforeItsReplyHasBeenWritten(t *testing.T
 		case <-time.After(5 * time.Second):
 			observed <- errors.New("the reply was still being written and nothing had stopped the turn")
 		}
-		close(out.release)
+		close(held.release)
 	}()
 	_, err := Run(read, out, Turn{Enforce: true}, Handler{
 		Allow:   func(ToolCall) bool { return true },
@@ -418,4 +622,27 @@ func TestUpdatesHeldBeforeTheSessionIsBoundStayWithinTheQueuesBudget(t *testing.
 			t.Fatalf("a line was queued past the shared budget: %+v", in)
 		}
 	})
+}
+
+func TestKindsAreCutToTheLimitWhereverTheyAreKept(t *testing.T) {
+	long := strings.Repeat("k", 1<<20)
+	w := newWatch(true)
+	observeAll(t, w, toolUpdate("ses_test", "tool-1", long, "pending"))
+	if got := len(w.held[0].kind); got != maxKindLen {
+		t.Fatalf("a held update kept %d bytes of its kind", got)
+	}
+	if err := w.bind("ses_test"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(w.calls["tool-1"].kind); got != maxKindLen {
+		t.Fatalf("a call kept %d bytes of its kind", got)
+	}
+	observeAll(t, w, toolUpdate("ses_test", "tool-2", long, "pending"))
+	if got := len(w.calls["tool-2"].kind); got != maxKindLen {
+		t.Fatalf("a bound update's call kept %d bytes of its kind", got)
+	}
+	observeAll(t, w, requestLine("tool-3", 1, long))
+	if got := len(w.calls["tool-3"].requests[0].kind); got != maxKindLen {
+		t.Fatalf("a request kept %d bytes of its kind", got)
+	}
 }

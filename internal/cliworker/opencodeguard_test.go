@@ -3,20 +3,25 @@
 package cliworker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
+	"taskto.ai/taskto/internal/lockfile"
 )
 
 func envValue(vars []string, name string) string {
@@ -681,23 +686,238 @@ func TestResetOpenCodeConfigFailsWhenADirectoryIsReplacedAfterTheCheck(t *testin
 	}
 }
 
-func TestTwoResetsOfOneSlotBothSucceed(t *testing.T) {
+func resetOpenCodeConfig(layoutRoot, slot, home string) error {
+	return resetOpenCodeConfigWith(layoutRoot, slot, home, resetPauses{})
+}
+
+func resetOpenCodeConfigWith(layoutRoot, slot, home string, pauses resetPauses) error {
+	h, err := holdOpenCodeSettings(layoutRoot, slot, home, pauses)
+	if h != nil {
+		h.Close()
+	}
+	return err
+}
+
+func fastSlotLock(t *testing.T, tries int) {
+	t.Helper()
+	oldTries, oldPause := slotLockTries, slotLockPause
+	slotLockTries, slotLockPause = tries, time.Millisecond
+	t.Cleanup(func() { slotLockTries, slotLockPause = oldTries, oldPause })
+}
+
+func TestOverlappingResetsOfOneSlotWaitForEachOther(t *testing.T) {
+	for _, n := range []int{2, 3} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			fastSlotLock(t, 5000)
+			layout := Layout{Root: t.TempDir()}
+			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			slot := dirs.ConfigOf(openCode, "2")
+			paused, release := make(chan struct{}), make(chan struct{})
+			results := make(chan error, n)
+			go func() {
+				results <- resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{afterClear: func() { close(paused); <-release }})
+			}()
+			<-paused
+			waiting := make(chan struct{}, n-1)
+			for range n - 1 {
+				var once sync.Once
+				go func() {
+					results <- resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{contended: func() { once.Do(func() { waiting <- struct{}{} }) }})
+				}()
+			}
+			for range n - 1 {
+				select {
+				case <-waiting:
+				case <-time.After(3 * time.Second):
+					close(release)
+					t.Fatal("a second reset did not wait for the first")
+				}
+			}
+			close(release)
+			for range n {
+				if err := <-results; err != nil {
+					t.Fatalf("a reset failed: %v", err)
+				}
+			}
+			if info, err := os.Stat(filepath.Join(slot, "config")); err != nil || !info.IsDir() {
+				t.Fatalf("the config directory: %v", err)
+			}
+		})
+	}
+}
+
+func TestAResetDoesNotClearWhileAnotherHoldsTheSlotLock(t *testing.T) {
+	fastSlotLock(t, 3)
 	layout := Layout{Root: t.TempDir()}
 	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	slot := dirs.ConfigOf(openCode, "2")
-	var inner error
-	other := func() { inner = resetOpenCodeConfig(layout.Root, slot, dirs.Home) }
-	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{afterClear: other}); err != nil {
-		t.Fatalf("the second of two turns: %v", err)
+	marker := filepath.Join(slot, "config", "opencode.json")
+	if err := os.MkdirAll(filepath.Dir(marker), 0o700); err != nil || os.WriteFile(marker, []byte("x"), 0o600) != nil {
+		t.Fatal(err)
 	}
-	if inner != nil {
-		t.Fatalf("the first of two turns: %v", inner)
+	held, err := os.OpenFile(filepath.Join(slot, slotLockName), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if info, err := os.Stat(filepath.Join(slot, "config")); err != nil || !info.IsDir() {
-		t.Fatalf("the config directory: %v", err)
+	defer held.Close()
+	if err := lockfile.Try(held); err != nil {
+		t.Fatal(err)
+	}
+	if err := resetOpenCodeConfig(layout.Root, slot, dirs.Home); err == nil {
+		t.Fatal("a reset ran while the slot's lock was held")
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("settings were cleared without the lock: %v", err)
+	}
+	released := resetPauses{contended: func() { held.Close() }}
+	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, released); err != nil {
+		t.Fatalf("a reset after the lock was released: %v", err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the settings survived the reset")
+	}
+}
+
+func TestAResetRefusesAConfigPathFilledWhileItRuns(t *testing.T) {
+	for name, plant := range map[string]func(config string) error{
+		"a populated directory": func(config string) error {
+			if err := os.Mkdir(config, 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(config, "opencode.json"), []byte("x"), 0o600)
+		},
+		"an empty directory": func(config string) error { return os.Mkdir(config, 0o700) },
+		"a link":             func(config string) error { return os.Symlink(t.TempDir(), config) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			layout := Layout{Root: t.TempDir()}
+			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			slot := dirs.ConfigOf(openCode, "2")
+			planted := func() {
+				if err := plant(filepath.Join(slot, "config")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{afterClear: planted}); err == nil {
+				t.Fatal("a config path the reset did not create was accepted")
+			}
+		})
+	}
+}
+
+func TestTheHeldSettingsAreCheckedAgainBeforeTheCLIStarts(t *testing.T) {
+	for name, change := range map[string]func(slot string) error{
+		"replaced": func(slot string) error {
+			if err := os.Rename(filepath.Join(slot, "config"), filepath.Join(slot, "config.moved")); err != nil {
+				return err
+			}
+			return os.Mkdir(filepath.Join(slot, "config"), 0o700)
+		},
+		"filled": func(slot string) error {
+			return os.WriteFile(filepath.Join(slot, "config", "opencode.json"), []byte("x"), 0o600)
+		},
+		"removed": func(slot string) error { return os.RemoveAll(filepath.Join(slot, "config")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			layout := Layout{Root: t.TempDir()}
+			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			slot := dirs.ConfigOf(openCode, "2")
+			h, err := holdOpenCodeSettings(layout.Root, slot, dirs.Home, resetPauses{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer h.Close()
+			if err := h.Verify(); err != nil {
+				t.Fatalf("untouched: %v", err)
+			}
+			if err := change(slot); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.Verify(); err == nil {
+				t.Fatal("changed settings were accepted")
+			}
+		})
+	}
+}
+
+func TestTheSlotLockFileIsOnlyUsedWhenItIsAFileOfTheSlot(t *testing.T) {
+	fastSlotLock(t, 3)
+	for name, tc := range map[string]struct {
+		prepare func(lock string) error
+		ok      bool
+	}{
+		"a leftover file":       {func(lock string) error { return os.WriteFile(lock, nil, 0o644) }, true},
+		"a link":                {func(lock string) error { return os.Symlink(t.TempDir(), lock) }, false},
+		"a directory":           {func(lock string) error { return os.Mkdir(lock, 0o700) }, false},
+		"a link to a slot file": {func(lock string) error { return os.Symlink("data", lock) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			layout := Layout{Root: t.TempDir()}
+			dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			slot := dirs.ConfigOf(openCode, "2")
+			if err := tc.prepare(filepath.Join(slot, slotLockName)); err != nil {
+				t.Fatal(err)
+			}
+			if err := resetOpenCodeConfig(layout.Root, slot, dirs.Home); (err == nil) != tc.ok {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestALockFileReplacedAfterItWasLockedIsNotTheSlotsLock(t *testing.T) {
+	fastSlotLock(t, 50)
+	layout := Layout{Root: t.TempDir()}
+	dirs, err := layout.EnsureSlot(firstHome, openCode, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := dirs.ConfigOf(openCode, "2")
+	lock := filepath.Join(slot, slotLockName)
+	moved := false
+	var named error
+	pauses := resetPauses{
+		afterLock: func() {
+			if moved {
+				return
+			}
+			moved = true
+			if err := os.Rename(lock, lock+".moved"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(lock, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		afterClear: func() {
+			f, err := os.OpenFile(lock, os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			named = lockfile.Try(f)
+		},
+	}
+	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, pauses); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(named, lockfile.ErrLocked) {
+		t.Fatalf("the file the slot names was not the one held: %v", named)
 	}
 }
 
@@ -716,5 +936,59 @@ func TestResetOpenCodeConfigRefusesAConfigLinkPlantedWhileItRuns(t *testing.T) {
 	}
 	if err := resetOpenCodeConfigWith(layout.Root, slot, dirs.Home, resetPauses{afterClear: plant}); err == nil {
 		t.Fatal("a link named config was accepted")
+	}
+}
+
+func TestTheHelperChecksTheHeldSettingsBeforeItStartsTheCLI(t *testing.T) {
+	for name, plant := range map[string]bool{"untouched": false, "filled while the helper waits": true} {
+		t.Run(name, func(t *testing.T) {
+			g := newGuardWorker(t, 1)
+			acct, err := g.w.resolve(g.accounts[0], true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dirs, err := g.w.cfg.Layout.EnsureSlot(acct.home, openCode, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd, header, err := g.w.helperCommand(acct, helperRequest{Op: "exec", CLI: openCode, Bin: g.w.cfg.Bins[openCode], Args: []string{"acp"}, Conversation: 7, PromptFile: true, Permissions: Ask})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := stdin.Write(header); err != nil {
+				t.Fatal(err)
+			}
+			config := filepath.Join(dirs.ConfigOf(openCode, ""), "config")
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				if info, err := os.Stat(config); err == nil && info.IsDir() {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the helper never prepared the settings")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if plant {
+				if err := os.WriteFile(filepath.Join(config, "opencode.json"), []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, _ = io.WriteString(stdin, "prompt")
+			stdin.Close()
+			_ = cmd.Wait()
+			if got := strings.Contains(stderr.String(), "checking OpenCode's settings"); got != plant {
+				t.Fatalf("refused = %v, stderr = %q", got, stderr.String())
+			}
+		})
 	}
 }

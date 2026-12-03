@@ -139,44 +139,59 @@ say. Two layers, both the worker's:
    operator override of `HOME`, `TMPDIR`, `XDG_*` or any `OPENCODE_*` variable (such as
    `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or `OPENCODE_TEST_HOME`) is ignored for OpenCode.
    Before each turn the helper also empties what the CLI user can write and OpenCode reads
-   settings from, the slot's `config/` directory and `$HOME/.opencode`, and refuses to do it
-   (the turn doesn't start) when a directory on the way is a link, can't be cleared, or is no
-   longer the directory the path names once it has been cleared (another command of the
-   account replaced it meanwhile). Two turns of one slot may clear it at the same time. The
+   settings from, the slot's `config/` directory and `$HOME/.opencode`. It does so holding an
+   exclusive lock on a file of the slot (`reset.lock`, kept in place, never written; a turn
+   that can't get the lock within a few seconds doesn't start), so two turns of one slot
+   never clear and recreate `config/` at once. The helper makes `config/` itself and refuses
+   anything already there (a directory, empty or not, or a link another command of the
+   account put there meanwhile), and it keeps the lock until it replaces itself with the CLI,
+   checking right before that the slot and home are still the directories the paths name and
+   that `config/` is still the empty directory it made. A link on the way, a directory it
+   can't clear or one that changed means the turn doesn't start. The
    slot's `data/` (the credential), the conversation's own directory and every other CLI's
    directories are left alone. The `taskto cli-approve` socket answers nothing for OpenCode,
    which asks only through its own protocol.
 2. **Detection, independent of the settings.** The exchange reads the CLI's output in a
    goroutine of its own, so it keeps reading while a question waits for the owner, and checks
-   each tool update the moment it is read. It records the owner's decision for each tool call,
-   bound to that call and to the kind the request named (or, if the request named none, the
-   kind the call's updates gave), and records it only once the answer has been written. Every
-   question about a call counts: a call with a second question still waiting is not approved
-   by the first answer. A tool of kind `execute`, `edit`, `delete`, `move` or `fetch` (the
-   request's kind counts when no update named one) that reports `completed` with no recorded
-   approval (never asked, still being asked, denied, a changed kind, an approval that names
-   no kind and none is known, or a call id used a second time) ends the turn at once, even
+   each tool update the moment it is read. For each tool call the watch keeps the kind its
+   updates last named and one record for each permission request of the call. A request's
+   kind is fixed when the request is read: the kind the request names, or, if it names none,
+   the kind the call's updates had given by then. A later update never changes it. The
+   record turns into "allowed" only once the answer has been written, and is matched to the
+   request it answers by its call and its request id. A tool call is checked when its kind
+   (from the completing update, else the call's updates) or the kind of any of its requests
+   is `execute`, `edit`, `delete`, `move` or `fetch`. A checked call that reports `completed`
+   passes only if it has at least one request, every request of the call was allowed (a
+   second question that is still waiting or was denied counts against it), and one of them
+   was asked for the kind the call completes as. Anything else (never asked, still being
+   asked, denied, asked for another kind, a request that names no kind and none is known, or
+   a call id used a second time) ends the turn at once, even
    while the owner is still deciding: the process group is killed immediately (also when a
    stop or a timeout was already waiting out its grace period), the turn is `failed`
    ("OpenCode ran a tool that changes something without the owner's approval") whatever a
    concurrent stop or timeout says, nothing after that update is read, and taskto's tools stop
    admitting that turn's calls. The conversation never receives the completion of that call,
-   but it may already have received its announcement as running. More than 4096 call ids
-   (those named by updates and by permission requests together), one over 256 bytes, or a
-   stream that queues more than 16 MiB while the exchange waits (each line counts as at least
-   64 bytes, and so does each tool update read before the session is known) also fail the
-   turn, as the exchange can't check them.
+   but it may already have received its announcement as running. A permission request that
+   arrives before the session is known, a request id used twice for one call or longer than
+   64 bytes, more than 8 requests for one call, more than 4096 call ids (those named by
+   updates and by permission requests together), one over 256 bytes, or a stream that queues
+   more than 16 MiB while the exchange waits (each line counts as at least 64 bytes, and so
+   does each tool update read before the session is known) also fail the turn, as the
+   exchange can't check them. A kind is kept to its first 32 bytes.
 
 What this does not promise:
 
 - Detection can't undo the first such action: OpenCode reports a tool as running before it
   asks and as completed after it ran. A completion the CLI had already written when the
-  owner's answer was recorded, but that the worker had not yet read, can't be told from one
-  written after it. A completion that follows the answer's reply so closely that the worker
-  reads it before it has recorded the answer is taken for one that came without approval (the
-  turn is stopped, never let through). It doesn't see an effect whose tool then reports
-  `failed` or nothing, nor `other` tools such as taskto's MCP tools, which only the first
-  layer covers.
+  owner's answer was recorded, but that the watch had not yet checked, can't be told from one
+  written after it: the watch's check is the boundary. A completion the watch checks before
+  the answer is recorded is taken for one that came without approval (the turn is stopped,
+  never let through). A reply the watch's stop overtakes after the worker last looked for it
+  can reach the CLI, which is killed at once. A call whose requests asked for different kinds
+  passes when all were allowed and one was asked for the kind it completes as. A call that is
+  not a checked kind (for example `read`) isn't stopped when its request was denied. It
+  doesn't see an effect whose tool then reports `failed` or nothing, nor `other` tools such
+  as taskto's MCP tools, which only the first layer covers.
 - A command the owner approves runs with the CLI user's authority. It can write the
   directories above (a later turn empties them first), the slot's `data/` (OpenCode keeps its
   sessions and saved approvals there, which taskto doesn't clear; taskto only ever selects

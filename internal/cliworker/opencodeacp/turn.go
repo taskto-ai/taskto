@@ -22,14 +22,17 @@ var ErrApprovalBypass = errors.New("OpenCode ran a tool that changes something w
 
 var errTooManyTools = errors.New("OpenCode used more tool calls than the worker can check")
 var errTooManyUpdates = errors.New("OpenCode sent too many messages while an answer was pending")
+var errUntrackedRequest = errors.New("OpenCode asked for a permission the worker cannot track")
 
 var mutatingKinds = []string{"execute", "edit", "delete", "move", "fetch"}
 
 const (
-	maxToolIDs   = 4096
-	maxToolIDLen = 256
-	maxKindLen   = 32
-	maxQueued    = 16 << 20
+	maxToolIDs         = 4096
+	maxToolIDLen       = 256
+	maxKindLen         = 32
+	maxRequestsPerCall = 8
+	maxRequestIDLen    = 64
+	maxQueued          = 16 << 20
 )
 
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -208,13 +211,7 @@ func (f *feed) pop() incoming {
 	return in
 }
 
-type decision struct {
-	allowed bool
-	kind    string
-}
-
 type held struct {
-	request bool
 	session string
 	id      string
 	kind    string
@@ -225,20 +222,29 @@ func (h held) cost() int {
 	return len(h.session) + len(h.id) + len(h.kind) + len(h.status) + queueEntryCost
 }
 
+type request struct {
+	id      string
+	kind    string
+	allowed bool
+}
+
+type call struct {
+	kind     string
+	requests []request
+}
+
 type watch struct {
-	mu        sync.Mutex
-	enforce   bool
-	session   string
-	kinds     map[string]string
-	decisions map[string]decision
-	open      map[string]int
-	held      []held
-	heldCost  int
-	budget    *budget
+	mu       sync.Mutex
+	enforce  bool
+	session  string
+	calls    map[string]*call
+	held     []held
+	heldCost int
+	budget   *budget
 }
 
 func newWatch(enforce bool) *watch {
-	return &watch{enforce: enforce, kinds: map[string]string{}, decisions: map[string]decision{}, open: map[string]int{}, budget: &budget{}}
+	return &watch{enforce: enforce, calls: map[string]*call{}, budget: &budget{}}
 }
 
 func shortKind(kind string) string {
@@ -264,18 +270,19 @@ func (w *watch) bind(session string) error {
 	return nil
 }
 
-func (w *watch) learn(id, kind string, fromRequest bool) error {
+func (w *watch) call(id string) (*call, error) {
 	if len(id) > maxToolIDLen {
-		return errTooManyTools
+		return nil, errTooManyTools
 	}
-	current, known := w.kinds[id]
-	if !known && len(w.kinds) >= maxToolIDs {
-		return errTooManyTools
+	c, known := w.calls[id]
+	if !known {
+		if len(w.calls) >= maxToolIDs {
+			return nil, errTooManyTools
+		}
+		c = &call{}
+		w.calls[id] = c
 	}
-	if !known || (kind != "" && (!fromRequest || current == "")) {
-		w.kinds[id] = kind
-	}
-	return nil
+	return c, nil
 }
 
 func (w *watch) observe(line []byte) error {
@@ -331,23 +338,20 @@ func (w *watch) observeLocked(line []byte) error {
 	if !ok {
 		return nil
 	}
-	var h held
-	if session, call, isUpdate := decodeUpdate(msg); isUpdate {
-		h = held{session: session, id: call.ID, kind: shortKind(call.Kind)}
-		if call.Status == "completed" || call.Status == "failed" {
-			h.status = call.Status
-		}
-	} else if msg.Method == "session/request_permission" && len(msg.ID) != 0 {
-		request, valid := decodeRequest(msg.Params)
+	if msg.Method == "session/request_permission" && len(msg.ID) != 0 {
+		asked, valid := decodeRequest(msg.Params)
 		if !valid {
 			return nil
 		}
-		h = held{request: true, session: request.Session, id: request.Tool.ID, kind: shortKind(request.Tool.Kind)}
-	} else {
+		return w.request(asked, string(msg.ID))
+	}
+	session, tool, isUpdate := decodeUpdate(msg)
+	if !isUpdate || tool.ID == "" {
 		return nil
 	}
-	if h.id == "" {
-		return nil
+	h := held{session: session, id: tool.ID, kind: shortKind(tool.Kind)}
+	if tool.Status == "completed" || tool.Status == "failed" {
+		h.status = tool.Status
 	}
 	if w.session != "" {
 		return w.process(h)
@@ -366,49 +370,90 @@ func (w *watch) observeLocked(line []byte) error {
 	return nil
 }
 
+func (w *watch) request(asked permissionRequest, id string) error {
+	if w.session == "" {
+		return errUntrackedRequest
+	}
+	if asked.Session != w.session {
+		return nil
+	}
+	c, err := w.call(asked.Tool.ID)
+	if err != nil {
+		return err
+	}
+	if len(id) > maxRequestIDLen || len(c.requests) >= maxRequestsPerCall || slices.ContainsFunc(c.requests, func(r request) bool { return r.id == id }) {
+		return errUntrackedRequest
+	}
+	kind := shortKind(asked.Tool.Kind)
+	if kind == "" {
+		kind = c.kind
+	}
+	c.requests = append(c.requests, request{id: id, kind: kind})
+	return nil
+}
+
 func (w *watch) process(h held) error {
 	if h.session != w.session {
 		return nil
 	}
-	if err := w.learn(h.id, h.kind, h.request); err != nil {
+	c, err := w.call(h.id)
+	if err != nil {
 		return err
 	}
-	if h.request {
-		w.open[h.id]++
+	if h.kind != "" {
+		c.kind = h.kind
+	}
+	if h.status == "" {
 		return nil
 	}
-	if h.status != "completed" && h.status != "failed" {
+	requests := c.requests
+	c.requests = nil
+	if h.status == "failed" || approved(c.kind, requests) {
 		return nil
 	}
-	kind := w.kinds[h.id]
-	d := w.decisions[h.id]
-	delete(w.decisions, h.id)
-	if h.status == "failed" || !slices.Contains(mutatingKinds, kind) {
-		return nil
-	}
-	if w.open[h.id] > 0 || !d.allowed || d.kind != kind {
-		return ErrApprovalBypass
-	}
-	return nil
+	return ErrApprovalBypass
 }
 
-func (w *watch) answered(call ToolCall, granted bool) {
-	if !w.enforce || call.ID == "" {
+func approved(kind string, requests []request) bool {
+	required := kind
+	if !slices.Contains(mutatingKinds, required) {
+		required = ""
+		for _, r := range requests {
+			if slices.Contains(mutatingKinds, r.kind) {
+				required = r.kind
+				break
+			}
+		}
+		if required == "" {
+			return true
+		}
+	}
+	matched := false
+	for _, r := range requests {
+		if !r.allowed {
+			return false
+		}
+		matched = matched || r.kind == required
+	}
+	return matched
+}
+
+func (w *watch) answered(id, requestID string, granted bool) {
+	if !w.enforce || id == "" {
 		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.open[call.ID] > 1 {
-		w.open[call.ID]--
-	} else {
-		delete(w.open, call.ID)
+	c := w.calls[id]
+	if c == nil {
+		return
 	}
-	kind := shortKind(call.Kind)
-	if kind == "" {
-		kind = w.kinds[call.ID]
+	for i := range c.requests {
+		if c.requests[i].id == requestID {
+			c.requests[i].allowed = granted
+			return
+		}
 	}
-	d, seen := w.decisions[call.ID]
-	w.decisions[call.ID] = decision{allowed: granted && (!seen || d.allowed), kind: kind}
 }
 
 type exchange struct {
@@ -583,7 +628,7 @@ func (x *exchange) handle(msg message, prompting bool) error {
 		return x.failed(fmt.Errorf("write OpenCode ACP reply: %w", err))
 	}
 	if asked {
-		x.watch.answered(tool, granted)
+		x.watch.answered(tool.ID, string(msg.ID), granted)
 	}
 	return nil
 }

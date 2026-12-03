@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
+	"taskto.ai/taskto/internal/lockfile"
 )
 
 var openCodeAgents = []string{"build", "plan", "general", "explore", "compaction", "summary", "title"}
@@ -65,60 +67,151 @@ func openCodeOverrides(extra []string) []string {
 	return kept
 }
 
+const slotLockName = "reset.lock"
+
+var (
+	slotLockTries = 200
+	slotLockPause = 25 * time.Millisecond
+	errLockMoved  = errors.New("a lock file that changed while it was locked")
+)
+
 type resetPauses struct {
 	afterOpen  func()
 	afterClear func()
+	afterLock  func()
+	contended  func()
 }
 
-func resetOpenCodeConfig(layoutRoot, slotRoot, home string) error {
-	return resetOpenCodeConfigWith(layoutRoot, slotRoot, home, resetPauses{})
+type settingsHold struct {
+	layoutRoot string
+	slotPath   string
+	homePath   string
+	slot       *os.Root
+	home       *os.Root
+	lock       *os.File
+	config     os.FileInfo
 }
 
-func resetOpenCodeConfigWith(layoutRoot, slotRoot, home string, pauses resetPauses) error {
-	slot, err := openUnlinked(layoutRoot, slotRoot)
+func (h *settingsHold) Close() {
+	h.lock.Close()
+	h.slot.Close()
+	h.home.Close()
+}
+
+func (h *settingsHold) Verify() error {
+	if err := sameDirectory(h.layoutRoot, h.slotPath, h.slot); err != nil {
+		return err
+	}
+	if err := sameDirectory(h.layoutRoot, h.homePath, h.home); err != nil {
+		return err
+	}
+	named, err := h.slot.Lstat("config")
 	if err != nil {
 		return err
 	}
-	defer slot.Close()
-	homeRoot, err := openUnlinked(layoutRoot, home)
+	if !os.SameFile(named, h.config) {
+		return errors.New("a settings directory that the cleanup did not make")
+	}
+	dir, err := h.slot.Open("config")
 	if err != nil {
 		return err
 	}
-	defer homeRoot.Close()
+	defer dir.Close()
+	if names, err := dir.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) || len(names) > 0 {
+		return errors.New("a settings directory that is not empty")
+	}
+	return nil
+}
+
+func holdOpenCodeSettings(layoutRoot, slotPath, homePath string, pauses resetPauses) (*settingsHold, error) {
+	slot, err := openUnlinked(layoutRoot, slotPath)
+	if err != nil {
+		return nil, err
+	}
+	home, err := openUnlinked(layoutRoot, homePath)
+	if err != nil {
+		slot.Close()
+		return nil, err
+	}
+	lock, err := lockSlot(slot, pauses)
+	if err != nil {
+		slot.Close()
+		home.Close()
+		return nil, err
+	}
+	h := &settingsHold{layoutRoot: layoutRoot, slotPath: slotPath, homePath: homePath, slot: slot, home: home, lock: lock}
+	if err := h.recreate(pauses); err != nil {
+		h.Close()
+		return nil, err
+	}
+	return h, nil
+}
+
+func (h *settingsHold) recreate(pauses resetPauses) error {
 	if pauses.afterOpen != nil {
 		pauses.afterOpen()
 	}
-	if err := clearBelow(slot, "config"); err != nil {
+	if err := clearBelow(h.slot, "config"); err != nil {
 		return err
 	}
-	if err := clearBelow(homeRoot, ".opencode"); err != nil {
+	if err := clearBelow(h.home, ".opencode"); err != nil {
 		return err
 	}
 	if pauses.afterClear != nil {
 		pauses.afterClear()
 	}
-	if err := ensureDirectory(slot, "config"); err != nil {
+	if err := h.slot.Mkdir("config", 0o700); err != nil {
 		return err
 	}
-	if err := sameDirectory(layoutRoot, slotRoot, slot); err != nil {
-		return err
-	}
-	return sameDirectory(layoutRoot, home, homeRoot)
-}
-
-func ensureDirectory(root *os.Root, name string) error {
-	err := root.Mkdir(name, 0o700)
-	if err == nil || !errors.Is(err, os.ErrExist) {
-		return err
-	}
-	info, err := root.Lstat(name)
+	info, err := h.slot.Lstat("config")
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() {
-		return errors.New("a settings directory that is not a directory")
+	h.config = info
+	return h.Verify()
+}
+
+func lockSlot(slot *os.Root, pauses resetPauses) (*os.File, error) {
+	for range slotLockTries {
+		f, err := tryLockSlot(slot, pauses.afterLock)
+		if err == nil {
+			return f, nil
+		}
+		if !errors.Is(err, lockfile.ErrLocked) && !errors.Is(err, errLockMoved) {
+			return nil, err
+		}
+		if pauses.contended != nil {
+			pauses.contended()
+		}
+		time.Sleep(slotLockPause)
 	}
-	return nil
+	return nil, errors.New("another turn of this account is still preparing OpenCode's settings")
+}
+
+func tryLockSlot(slot *os.Root, afterLock func()) (*os.File, error) {
+	f, err := slot.OpenFile(slotLockName, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockfile.Try(f); err != nil {
+		f.Close()
+		return nil, err
+	}
+	if afterLock != nil {
+		afterLock()
+	}
+	held, err := f.Stat()
+	if err == nil {
+		var named os.FileInfo
+		if named, err = slot.Lstat(slotLockName); err == nil && !os.SameFile(held, named) {
+			err = errLockMoved
+		}
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 func openUnlinked(layoutRoot, path string) (*os.Root, error) {
