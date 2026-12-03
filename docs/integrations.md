@@ -524,15 +524,19 @@ edit of the record does not change what goes out. The effect has no literal text
 the integration itself wrote. The approval contract records these fields and the action,
 and the admin's approval screen says what is sent, how long it may be, to whom and when.
 
-**What is supported.** Two channels. WhatsApp replies to a phone number, through an integration of the
+**What is supported.** Three channels. WhatsApp replies to a phone number, through an integration of the
 `meta` provider that has an access token, the WhatsApp phone number ID and the pinned
-Graph version. Email replies to the address a message arrived from, through a mailbox
+Graph version. Instagram replies to the account a direct message came from, through an
+integration of the `meta` provider that has an access token, the Instagram account ID, the
+pinned Graph version and **no** WhatsApp phone number ID ([Instagram replies](#instagram-replies)).
+Email replies to the address a message arrived from, through a mailbox
 integration (`email_imap`) with complete outgoing settings ([Email replies](#email-replies-outgoing-mail-of-a-mailbox)).
-An integration reports only its own channel: a mailbox never reports WhatsApp and a Meta
-integration never reports email. Instagram replies and WhatsApp contacts known only by a business-scoped
-user ID are refused, each with its own code (`integration_instagram_reply_unsupported`,
-`integration_business_scoped_reply_unsupported`), before anything leaves the server;
-the entry fails and the send ledger records a definite failure.
+An integration reports only its own channel: a mailbox never reports WhatsApp, a Meta
+integration never reports email, and a Meta integration with a WhatsApp phone number ID reports
+WhatsApp only, never Instagram. An Instagram record on such an integration, and WhatsApp contacts
+known only by a business-scoped user ID, are refused, each with its own code
+(`integration_instagram_reply_unsupported`, `integration_business_scoped_reply_unsupported`),
+before anything leaves the server; the entry fails and the send ledger records a definite failure.
 
 **Where it is checked.**
 
@@ -2127,7 +2131,7 @@ Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://d
 
 Connect a Meta integration with the Instagram professional account ID, access token and app secret; at least one of the WhatsApp phone number ID and Instagram account ID is required. For Instagram Login, configure the Instagram product and grant `instagram_business_basic` and `instagram_business_manage_messages`. Subscribe to the `messages` webhook field using the callback address and verify token shown in taskto, and subscribe the professional account as described by Meta. With Facebook Login, the professional account must be linked to a Facebook Page and the applicable permission is `instagram_manage_messages`. Meta App Review and the appropriate access level are required for accounts beyond the app's own testers. Allow the space and approve and publish its app's messages slot as above.
 
-The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names are not kept and Instagram replies are not supported. You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
+The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names are not kept. Replies to Instagram are described under [Instagram replies](#instagram-replies). You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
 
 If an approved app excludes Instagram from its channel choices, it refuses the
 record and notifies workspace admins. Include Instagram in the app's channel
@@ -2140,6 +2144,44 @@ them. Earlier versions can acknowledge a signed Instagram callback without
 storing its messages and reject Instagram settings on edits. Resume the
 subscription after upgrading and confirm a test DM creates a record.
 
+#### Instagram replies
+
+A reply to a direct message is sent through Meta's Instagram API with Instagram Login: `POST
+https://graph.instagram.com/v27.0/<instagram_account_id>/messages` with `Authorization: Bearer <access token>` and the
+body `{"recipient":{"id":"<Instagram-scoped ID>"},"message":{"text":"..."}}`. The account ID in the path is the
+integration's own `instagram_account_id` (the account that received the message), never a value from the record. The
+recipient is the address the receipt of the record holds (`ig:<id>`), checked as for WhatsApp. The text must be valid
+UTF-8 and at most 1000 bytes (the contract's `max_length` counts characters, so a longer text that fits in it is
+refused, with nothing sent). The answer must be `200` with a `message_id` (and the same `recipient_id`, when it gives one)
+to count as sent.
+
+What an integration needs for this, and why it is narrower than for WhatsApp:
+
+- The `access_token` of the integration must be an **Instagram User access token** with
+  `instagram_business_manage_messages`, for a person who may send from the professional account. The WhatsApp
+  System User token is a different token, so an integration that also has a WhatsApp phone number ID cannot reply on
+  Instagram: it replies on WhatsApp only, and an Instagram record on it is refused with
+  `integration_instagram_reply_unsupported` before any request. A WhatsApp number can't be removed from an integration
+  and the Instagram account can't be changed, so create a separate integration (with its own Meta app) for Instagram
+  replies. Adding a WhatsApp phone number ID to an Instagram-only integration requires a new access token in the same
+  request (`integration_secret_required`), so the Instagram token is not reused as the WhatsApp one.
+- The host `graph.instagram.com` is allowed for an Instagram-only integration only; an integration with a WhatsApp
+  number still reaches `graph.facebook.com` only. A token of the wrong kind (for example a Facebook Page token) is
+  refused by Meta (code 190) and the entry fails with `integration_credentials_refused`.
+- Facebook Login (a Page access token on `graph.facebook.com`) is not supported.
+
+Meta delivers a reply only after the customer has written to the account, inside the standard messaging window ("for
+most user actions, it lasts 24 hours"; 7 days from the first message after a Click-to-Direct ad, and a separate 7-day
+Human Agent window for tagged replies, which taskto doesn't use). taskto does not count the window: Meta refuses a
+reply outside it. Meta's [Messenger Platform error table](https://developers.facebook.com/docs/messenger-platform/error-codes)
+lists code 10 with subcodes `2534022` and `2018278` as "sent outside of allowed window", `100`/`2534014` "No matching
+Instagram user" and `200`/`2534041` "The account owner has disabled access to instagram direct messages"; the table does
+not say which of these an Instagram Login call returns, so they are accepted as a refusal only in a `4xx` answer with
+that exact code and subcode, as `integration_message_refused`, and code `190` as `integration_credentials_refused`. Any
+other answer, a `5xx` that carries one of these codes, an unreadable body, a `200` without a usable `message_id` and a
+lost connection leave the outcome unknown (`integration_outcome_unknown`, never sent again), exactly as for WhatsApp.
+Live acceptance, including which error a closed window returns, is a separate check with a real account.
+
 #### What the adapter was written against (Instagram)
 
-Graph API `v27.0`; Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) and [webhooks documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/webhooks/), checked 2026-12-02. Live acceptance requires a configured professional account, subscription and a real test DM; synthetic tests cannot verify Meta setup.
+Graph API `v27.0`; Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) and [webhooks documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/webhooks/), checked 2026-12-02. Replies: Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) (endpoint, host, token and body, checked 2026-12-03), the [Messenger Platform for Instagram, send a message](https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message) (the Facebook Login variant, not used) and the [error table](https://developers.facebook.com/docs/messenger-platform/error-codes), checked 2026-12-03. Live acceptance requires a configured professional account, subscription and a real test DM and reply; synthetic tests cannot verify Meta setup.
