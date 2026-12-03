@@ -341,10 +341,17 @@ func TestAHandoffLivesItsLifetimeFromTheReservationThatChargedItsStart(t *testin
 		}
 		p := &fakeProvider{}
 		h := NewWithOptions(s, p, Options{Now: clock})
+		h.startGate.total = ratelimit.New(1, refreshWindow, clock)
 		if w := fromAddr(h, "192.0.2.1:1", "POST", "/start", ""); w.Code != 200 {
 			t.Fatalf("%s: start: %d", name, w.Code)
 		}
-		now, step = base.Add(tc.callbackAt), 0
+		now, step = base, 0
+		admitted, wait := h.startGate.total.Take("all")
+		if admitted {
+			t.Fatalf("%s: the one-request total admitted a second start", name)
+		}
+		charged := base.Add(wait - refreshWindow)
+		now = charged.Add(tc.callbackAt)
 		if w := request(h, "GET", "/callback?state="+p.state+"&code=code", ""); w.Code != tc.want {
 			t.Errorf("%s: callback answered %d, want %d", name, w.Code, tc.want)
 		}

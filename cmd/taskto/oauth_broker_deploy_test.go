@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"io"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -77,9 +78,48 @@ type composeSecret struct {
 	File string `yaml:"file"`
 }
 
+func syntaxComposeIgnoresOrChanges(n *yaml.Node) string {
+	switch {
+	case n.Anchor != "":
+		return "an anchor"
+	case n.Kind == yaml.AliasNode:
+		return "an alias"
+	case n.Style&yaml.TaggedStyle != 0:
+		return "the tag " + n.Tag
+	case n.Kind == yaml.ScalarNode && n.Tag == "!!merge":
+		return "a merge key"
+	}
+	for _, child := range n.Content {
+		if found := syntaxComposeIgnoresOrChanges(child); found != "" {
+			return found
+		}
+	}
+	return ""
+}
+
 func readBrokerCompose(t *testing.T) composeProject {
 	t.Helper()
-	dec := yaml.NewDecoder(strings.NewReader(readRepoFile(t, brokerCompose)))
+	text := readRepoFile(t, brokerCompose)
+	nodes := yaml.NewDecoder(strings.NewReader(text))
+	documents := 0
+	for {
+		var root yaml.Node
+		err := nodes.Decode(&root)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("%s isn't YAML: %v", brokerCompose, err)
+		}
+		documents++
+		if found := syntaxComposeIgnoresOrChanges(&root); found != "" {
+			t.Fatalf("%s uses %s, which this test doesn't interpret as Compose does", brokerCompose, found)
+		}
+	}
+	if documents != 1 {
+		t.Fatalf("%s has %d YAML documents; this test reads one", brokerCompose, documents)
+	}
+	dec := yaml.NewDecoder(strings.NewReader(text))
 	dec.KnownFields(true)
 	var project composeProject
 	if err := dec.Decode(&project); err != nil {
@@ -105,7 +145,7 @@ func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 	if !strings.HasPrefix(broker.Image, "${TASKTO_IMAGE_PREFIX:-}taskto:") {
 		t.Errorf("image %q can't be pointed at the published images", broker.Image)
 	}
-	if strings.Join(broker.Command, " ") != "oauth-broker" {
+	if !slices.Equal(broker.Command, []string{"oauth-broker"}) {
 		t.Errorf("command %v isn't the arguments of the image's entrypoint", broker.Command)
 	}
 	if !broker.ReadOnly {
@@ -117,7 +157,7 @@ func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 	if strings.Join(broker.SecurityOpt, ",") != "no-new-privileges:true" {
 		t.Errorf("security_opt %v", broker.SecurityOpt)
 	}
-	if broker.MemLimit == "" || broker.PidsLimit <= 0 {
+	if !regexp.MustCompile(`^[1-9][0-9]*[bkmg]?$`).MatchString(broker.MemLimit) || broker.PidsLimit <= 0 {
 		t.Errorf("no memory or process limit: %q %d", broker.MemLimit, broker.PidsLimit)
 	}
 	if len(broker.Ports) != 0 || len(broker.Volumes) != 0 {
@@ -131,13 +171,18 @@ func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 		t.Errorf("no tmpfs on /data: the image's volume would be a writable anonymous volume: %v", broker.Tmpfs)
 	}
 	check := broker.Healthcheck
-	if check == nil || check.Disable || strings.Join(check.Test, " ") != "CMD /app/bin/taskto oauth-broker -health" {
+	if check == nil || check.Disable || !slices.Equal(check.Test, []string{"CMD", "/app/bin/taskto", "oauth-broker", "-health"}) {
 		t.Errorf("the health check isn't the broker's -health: %+v", check)
 	}
 	grace, err := time.ParseDuration(broker.StopGracePeriod)
 	if err != nil || grace <= brokerDrain {
 		t.Errorf("stop_grace_period %q doesn't outlast the %v drain", broker.StopGracePeriod, brokerDrain)
 	}
+}
+
+var secretFileVariables = map[string]string{
+	"google_client_id":     "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE",
+	"google_client_secret": "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE",
 }
 
 func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
@@ -156,12 +201,9 @@ func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
 		if strings.Contains(secret.File, "..") || !strings.HasPrefix(secret.File, "./secrets/") {
 			t.Errorf("secret %s is read from %q", name, secret.File)
 		}
-		told := false
-		for variable, value := range broker.Environment {
-			told = told || (strings.HasSuffix(variable, "_FILE") && value == "/run/secrets/"+name)
-		}
-		if !told {
-			t.Errorf("the broker isn't told the path of %s", name)
+		variable, known := secretFileVariables[name]
+		if !known || broker.Environment[variable] != "/run/secrets/"+name {
+			t.Errorf("the broker isn't told the path of %s in %s", name, variable)
 		}
 	}
 	if len(broker.Secrets) != len(project.Secrets) {
