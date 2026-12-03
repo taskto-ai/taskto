@@ -47,6 +47,35 @@ func guardCommand(t *testing.T, steps []string) string {
 	return ""
 }
 
+func stepCondition(step string) (string, bool) {
+	for _, line := range strings.Split(step, "\n") {
+		if condition, ok := strings.CutPrefix(line, "        if: "); ok {
+			return strings.TrimSpace(condition), true
+		}
+	}
+	return "", false
+}
+
+func TestWorkflowStepsTheRuleDependsOnRunOnPullRequest(t *testing.T) {
+	steps := workflowSteps(t)
+	const runsOnPullRequest = "${{ github.event_name == 'pull_request' }}"
+
+	for _, needle := range []string{
+		"uses: actions/checkout@",
+		"name: The counter is main's",
+		"go test -count=1 ./.github/scripts/prsize",
+		"go run ./.github/scripts/prsize",
+	} {
+		i := stepIndex(steps, needle)
+		if i < 0 {
+			t.Fatalf("no step contains %q", needle)
+		}
+		if condition, ok := stepCondition(steps[i]); ok && condition != runsOnPullRequest {
+			t.Fatalf("the step with %q has the condition %q, which can skip it on a pull request", needle, condition)
+		}
+	}
+}
+
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
