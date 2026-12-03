@@ -91,7 +91,7 @@ func TestSupervisedAuthentication(t *testing.T) {
 		mismatch, nodeWant, gateWant string
 		edit                         func(*gateIdentity)
 		traceNode                    bool
-		pair                         func(*testing.T, *pairPipes, *exec.Cmd)
+		pair                         func(*testing.T, *pairPipes, *exec.Cmd, <-chan struct{})
 	}{
 		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
 		{mismatch: "pairing", nodeWant: notYet, gateWant: gateNotYet, pair: pairThroughTheRunningGate},
@@ -123,7 +123,20 @@ func TestSupervisedAuthentication(t *testing.T) {
 			if err := node.Start(); err != nil {
 				t.Fatal(err)
 			}
+			nodeExit := make(chan error, 1)
+			nodeDone := make(chan struct{})
+			if tc.pair != nil {
+				go func() {
+					err := node.Wait()
+					nodeExit <- err
+					close(nodeDone)
+				}()
+			}
 			t.Cleanup(func() {
+				if tc.pair != nil {
+					_ = node.Process.Kill()
+					return
+				}
 				if node.ProcessState == nil {
 					_ = node.Process.Kill()
 					_ = node.Wait()
@@ -162,7 +175,7 @@ func TestSupervisedAuthentication(t *testing.T) {
 			ipc.identityWriter = nil
 			pipes.closeGateEnds()
 			if tc.pair != nil {
-				tc.pair(t, pipes, gate)
+				tc.pair(t, pipes, gate, nodeDone)
 			}
 			_ = pipes.supervisorRequest.Close()
 			gateErr := gate.Wait()
@@ -180,7 +193,12 @@ func TestSupervisedAuthentication(t *testing.T) {
 			if tc.traceNode {
 				return
 			}
-			nodeErr := node.Wait()
+			var nodeErr error
+			if tc.pair != nil {
+				nodeErr = <-nodeExit
+			} else {
+				nodeErr = node.Wait()
+			}
 			if actual == "1" {
 				if nodeErr == nil || !strings.Contains(nodeOutput.String(), tc.nodeWant) {
 					t.Fatalf("actual node: %s %v, want %s", nodeOutput.String(), nodeErr, tc.nodeWant)
@@ -192,8 +210,13 @@ func TestSupervisedAuthentication(t *testing.T) {
 	}
 }
 
-func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd) {
+func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd, nodeDone <-chan struct{}) {
 	t.Helper()
+	select {
+	case <-nodeDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the node had not finished its exchange when the first request was sent: the gate must read no request before the compatibility exchange is complete")
+	}
 	relay := &pairRelay{timeout: 15 * time.Second}
 	relay.attach(pipes)
 	body, err := encodePairRequest(testPairRequest())
@@ -213,7 +236,7 @@ func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd) {
 	}
 }
 
-func noPairingBeforeTheExchange(t *testing.T, pipes *pairPipes, _ *exec.Cmd) {
+func noPairingBeforeTheExchange(t *testing.T, pipes *pairPipes, _ *exec.Cmd, _ <-chan struct{}) {
 	t.Helper()
 	relay := &pairRelay{timeout: 15 * time.Second}
 	relay.attach(pipes)
