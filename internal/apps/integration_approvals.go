@@ -272,7 +272,7 @@ func (s *Service) checkReplyChannel(ctx context.Context, def Definition, slot st
 	return nil
 }
 
-var replyChannels = []string{inbound.ChannelWhatsApp, inbound.ChannelEmail}
+var replyChannels = []string{inbound.ChannelWhatsApp, inbound.ChannelInstagram, inbound.ChannelEmail}
 
 type Binding struct {
 	IntegrationID int64

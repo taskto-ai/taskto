@@ -162,12 +162,30 @@ func TestAReplyReleaseWhoseChannelFieldCannotHoldTheIntegrationsChannelIsRefused
 	again := b.status(b.alice, b.shared, b.app)
 	next := decode[IntegrationApproval](t, b.request(b.alice, b.shared, b.app, "inbox", again.Slots[0].ContractHash))
 	expect(t, b.approve(b.owner, next.ID, b.stripe), http.StatusOK)
-	lister.channels = []string{inbound.ChannelInstagram}
+	lister.channels = []string{"sms"}
 	refusedAgain := b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app))
 	expect(t, refusedAgain, http.StatusConflict)
 	if got := code(t, refusedAgain); got != string(apierr.CodeAppReplyChannel) {
 		t.Fatalf("a channel replies are not sent on: code %q", got)
 	}
 	lister.channels = []string{inbound.ChannelEmail}
+	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
+	more := b.fresh(b.alice, b.shared, b.app)
+	for i, f := range def.Collection.Fields {
+		if f.Name == "channel" {
+			def.Collection.Fields[i].MaxLength = 20
+		}
+	}
+	expect(t, b.alice.do(http.MethodPatch, appPath(b.shared, more.ID, ""), map[string]any{"version": more.Version, "definition": def}), http.StatusOK)
+	changed := b.status(b.alice, b.shared, b.app)
+	last := decode[IntegrationApproval](t, b.request(b.alice, b.shared, b.app, "inbox", changed.Slots[0].ContractHash))
+	expect(t, b.approve(b.owner, last.ID, b.stripe), http.StatusOK)
+	lister.channels = []string{"sms"}
+	other := b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app))
+	expect(t, other, http.StatusConflict)
+	if got := code(t, other); got != string(apierr.CodeAppReplyChannel) {
+		t.Fatalf("a channel replies are not sent on: code %q", got)
+	}
+	lister.channels = []string{inbound.ChannelInstagram}
 	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
 }

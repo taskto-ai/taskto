@@ -73,7 +73,7 @@ func metaRecipient(req msgsend.Request) (field, value string, businessScoped, ok
 
 func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsend.Request) (msgsend.Sent, error) {
 	if req.Channel == inbound.ChannelInstagram {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationInstagramReply)
+		return sendInstagram(ctx, client, creds, req)
 	}
 	field, recipient, businessScoped, ok := metaRecipient(req)
 	if !ok || !metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) || !utf8.ValidString(req.Text) || len(req.Text) == 0 || utf8.RuneCountInString(req.Text) > 4096 {

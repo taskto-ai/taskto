@@ -573,7 +573,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
   render(<AppEffects workspace={1} base={base} writable />)
   fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
   const unknown = await screen.findByText(
-    /taskto couldn’t confirm whether this reply was sent \(to WhatsApp or to the mail server\)/,
+    /taskto couldn’t confirm whether this reply was sent \(to WhatsApp, to Instagram or to the mail server\)/,
   )
   expect(unknown.textContent).toContain('may not show it even when the customer got it')
   const unavailable = screen.getByText(/This reply couldn’t be finished/)
@@ -585,7 +585,7 @@ test('a failed reply is told in words about messages, not payments', async () =>
   expect(screen.getByText(/the mail server could not be reached/).textContent).toContain(
     'Check with the customer before replying again',
   )
-  expect(screen.getByText(/Replying on Instagram isn’t supported yet/)).toBeTruthy()
+  expect(screen.getByText(/This Instagram message can’t be answered/)).toBeTruthy()
   expect(screen.getByText(/payment provider never said whether it made this payment link/)).toBeTruthy()
   expect(screen.getAllByText(/payment provider never said/)).toHaveLength(1)
   const token = screen.getByText(/The integration’s sign-in wasn’t accepted/)
