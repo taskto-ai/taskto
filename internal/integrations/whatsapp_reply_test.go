@@ -80,7 +80,7 @@ func newGraphFake(t *testing.T) *graphFake {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":131062}}`))
 		default:
-			_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.reply"}]}`))
+			_, _ = w.Write([]byte(`{"messaging_product":"whatsapp","contacts":[{"input":"` + providerEchoMarker + `"}],"messages":[{"id":"wamid.reply"}]}`))
 		}
 	}))
 	t.Cleanup(g.srv.Close)
@@ -239,6 +239,17 @@ func (r *replyRig) whatsApp(id, from, fromUser string) int64 {
 	return r.latestRecord()
 }
 
+func hasRecipient(body map[string]any) bool {
+	_, ok := body["recipient"]
+	return ok
+}
+
+func (r *replyRig) whatsAppWithParent(id, fromUser, parent string) int64 {
+	r.t.Helper()
+	r.deliver(fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"12345"},"messages":[{"id":%q,"from_user_id":%q,"from_parent_user_id":%q,"timestamp":"%d","type":"text","text":{"body":"hello"}}]}}]}]}`, id, fromUser, parent, time.Now().Unix()))
+	return r.latestRecord()
+}
+
 func (r *replyRig) instagram(id string) int64 {
 	r.t.Helper()
 	r.deliver(fmt.Sprintf(`{"object":"instagram","entry":[{"id":"67890","messaging":[{"sender":{"id":"55555"},"timestamp":%d,"message":{"mid":%q,"text":"hello"}}]}]}`, time.Now().UnixMilli(), id))
@@ -322,7 +333,7 @@ func TestAWhatsAppReplyIsSentOnceToTheNumberItCameFromAndStampsTheRecord(t *test
 	}
 	c := calls[0]
 	text, _ := c.body["text"].(map[string]any)
-	if c.path != "/"+MetaGraphVersion+"/12345/messages" || c.authorization != "Bearer "+strings.Repeat("a", 50) || c.body["to"] != "15551234567" ||
+	if c.path != "/"+MetaGraphVersion+"/12345/messages" || c.authorization != "Bearer "+strings.Repeat("a", 50) || c.body["to"] != "15551234567" || hasRecipient(c.body) ||
 		c.body["messaging_product"] != "whatsapp" || c.body["type"] != "text" || text["body"] != "thanks, on our way" {
 		t.Fatalf("request: %+v", c)
 	}
@@ -696,6 +707,8 @@ func TestAReplyThatTheAdapterRefusedBeforeAnyRequestCanBeRetried(t *testing.T) {
 
 const businessScopedID = "US.13491208655302741918"
 
+const providerEchoMarker = "provider-echo-marker-7731"
+
 func TestAReplyToABusinessScopedContactIsSentOnceToItsIDAndStampsTheRecord(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	record := r.whatsApp("wamid.bsuid", "", businessScopedID)
@@ -719,14 +732,14 @@ func TestAReplyToABusinessScopedContactIsSentOnceToItsIDAndStampsTheRecord(t *te
 	if r.ledger() != "sent" {
 		t.Fatalf("ledger %q", r.ledger())
 	}
-	for _, secret := range []string{"thanks, on our way", businessScopedID, strings.Repeat("a", 50)} {
+	for _, secret := range []string{"thanks, on our way", businessScopedID, strings.Repeat("a", 50), providerEchoMarker} {
 		if strings.Contains(r.logs.String(), secret) {
 			t.Fatalf("%q reached the log", secret)
 		}
-	}
-	var audited int
-	if err := r.db.QueryRow(`SELECT count(*) FROM audit_events WHERE details LIKE ?`, "%"+businessScopedID+"%").Scan(&audited); err != nil || audited != 0 {
-		t.Fatalf("the contact's ID reached the audit log: %d %v", audited, err)
+		var audited int
+		if err := r.db.QueryRow(`SELECT count(*) FROM audit_events WHERE details LIKE ?`, "%"+secret+"%").Scan(&audited); err != nil || audited != 0 {
+			t.Fatalf("%q reached the audit log: %d %v", secret, audited, err)
+		}
 	}
 	r.replay(r.entry().id)
 	r.settled("done")
@@ -808,23 +821,33 @@ func TestAReplyToABusinessScopedContactReachesNothingThroughAnotherWorkspaceOrAn
 
 func TestABusinessScopedContactWithTheLongestDocumentedIDIsReceivedAndRepliedTo(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
-	for _, id := range []string{"US." + strings.Repeat("a", 128), "US.ENT." + strings.Repeat("B", 128)} {
-		record := r.whatsApp("wamid."+id[:6], "", id)
+	user := "US." + strings.Repeat("a", 128)
+	parent := "US.ENT." + strings.Repeat("B", 128)
+	for name, deliver := range map[string]func(string) int64{
+		"the ID alone":                   func(id string) int64 { return r.whatsApp(id, "", user) },
+		"the ID with its parent's field": func(id string) int64 { return r.whatsAppWithParent(id, user, parent) },
+	} {
+		record := deliver("wamid." + strings.ReplaceAll(name, " ", "")[:8])
 		var sender string
-		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sender') FROM app_rows WHERE id = ?`, record).Scan(&sender); err != nil || sender != "bsuid:"+id {
-			t.Fatalf("received sender %q: %v", sender, err)
+		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sender') FROM app_rows WHERE id = ?`, record).Scan(&sender); err != nil || sender != "bsuid:"+user {
+			t.Fatalf("%s: received sender %q: %v", name, sender, err)
 		}
 		before := len(r.graph.requests())
 		expect(t, r.reply(record, "hello"), http.StatusOK)
 		r.settled("done")
 		calls := r.graph.requests()
-		if len(calls) != before+1 || calls[before].body["recipient"] != id {
-			t.Fatalf("%d requests, last %+v", len(calls), calls[len(calls)-1])
+		if len(calls) != before+1 || calls[before].body["recipient"] != user || hasTo(calls[before].body) {
+			t.Fatalf("%s: %d requests, last %+v", name, len(calls), calls[len(calls)-1])
 		}
 		if _, err := r.db.Exec(`DELETE FROM app_effects`); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+func hasTo(body map[string]any) bool {
+	_, ok := body["to"]
+	return ok
 }
 
 func TestTheWhatsAppNumberOfAnIntegrationThatHoldsABusinessScopedReceiptCannotBeChanged(t *testing.T) {

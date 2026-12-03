@@ -112,7 +112,7 @@ test('a messages contract that sends no reply does not state reply limits', () =
       contract={{ ...contract, kind: 'messages', operations: ['receive'], links: [], handlers: [], messages: [] }}
     />,
   )
-  expect(screen.queryByText(/replies go only to WhatsApp phone numbers/)).toBeNull()
+  expect(screen.queryByText(/replies go to the WhatsApp phone number or business-scoped user ID/)).toBeNull()
   expect(screen.queryByText(/Through an email mailbox/)).toBeNull()
 })
 

@@ -27,7 +27,7 @@ func TestMetaSendSynthetic(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		if body["to"] != "15551234567" || body["messaging_product"] != "whatsapp" || body["type"] != "text" || body["recipient_type"] != "individual" || body["text"].(map[string]any)["body"] != "hello" {
+		if body["to"] != "15551234567" || hasRecipient(body) || body["messaging_product"] != "whatsapp" || body["type"] != "text" || body["recipient_type"] != "individual" || body["text"].(map[string]any)["body"] != "hello" {
 			t.Errorf("wrong body: %#v", body)
 		}
 		w.WriteHeader(status)
