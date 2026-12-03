@@ -210,6 +210,7 @@ export type AppsAction = {
   screen?: string
   then?: string
   effects?: AppsEffect[]
+  writes?: string[]
 }
 
 export type AppsAuthor = {
@@ -716,6 +717,18 @@ export type Comment = {
   mentions: BoardsMentionedPerson[]
 }
 
+export type ComputerNode = {
+  id: number
+  name: string
+  os: string
+  version: string
+  address: string
+  phrase: string
+  created_at: string
+  confirmed: boolean
+  workspaces: number[]
+}
+
 export type ContinueModels = {
   providers: ProvidersChoice[] | null
 }
@@ -914,6 +927,7 @@ export type Integration = {
   disabled_at: string | null
   spaces: number[]
   other_spaces: number
+  email_replies: boolean
   approval_spaces: number[]
   created_at: string
   updated_at: string
@@ -931,12 +945,20 @@ export type IntegrationConnectStart = {
   url: string
 }
 
+export type IntegrationConnectionStatus = {
+  state: string
+  account: string
+  managed_available: boolean
+  custom_available: boolean
+}
+
 export type IntegrationRegistry = {
   providers: IntegrationsProviderInfo[]
   currencies: string[]
   exponents: Record<string, number>
   max_amount_minor: number
   webhooks_available: boolean
+  managed_sign_in: boolean
 }
 
 export type IntegrationsProviderInfo = {
@@ -976,11 +998,21 @@ export type InviteCreated = {
   email_sent?: boolean
 }
 
+export type ManagedConnectResult = {
+  state: string
+}
+
+export type ManagedConnectStart = {
+  handoff: string
+  url: string
+}
+
 export type Me = {
   user: AuthMeUser
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  computers: boolean
   session: string
 }
 
@@ -998,6 +1030,15 @@ export type Member = {
 export type NewDesk = {
   name: string
   layout?: unknown
+}
+
+export type NodeList = {
+  nodes: ComputerNode[]
+}
+
+export type NodePairing = {
+  code: string
+  expires_at: string
 }
 
 export type NoteReply = {

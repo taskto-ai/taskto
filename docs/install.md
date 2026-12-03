@@ -463,6 +463,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `smtp_password_file` | `-smtp-password-file`, `TASKTO_SMTP_PASSWORD_FILE` | The absolute path of a file holding the password, which goes with `smtp_username`. |
 | `smtp_egress` | `-smtp-egress`, `TASKTO_SMTP_EGRESS` | Where the connection may go: `any` (the default), `public`, or a comma-separated list of `public`, hosts, addresses and CIDR prefixes, as for [provider accounts](#where-provider-accounts-may-connect). Every connection is checked after name resolution. An internal relay on a private address needs it listed here, or `any`. |
 | `integration_egress` | `-integration-egress`, `TASKTO_INTEGRATION_EGRESS` | Where calls to [integrations](integrations.md)' providers may go: `public` (the default, and what an empty value means: every connection's address is checked after name resolution, so loopback, private, link-local and metadata addresses are refused), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Don't list a provider's name: a listed name is trusted wherever it resolves, which switches the address check off, and each adapter already pins its own hosts. A restricted policy ignores the environment's proxy, so a server that reaches the internet only through a mandatory proxy needs `any`. |
+| `managed_oauth_url` | `-managed-oauth-url`, `TASKTO_MANAGED_OAUTH_URL` | The `https` origin of a TaskTo managed Google sign-in broker, with no credentials, path, query or fragment, and a TCP port from 1 to 65535 if it names one. Empty, the default, means off: members connect Google Drive only through the workspace's own OAuth client, and no managed route exists. When set, members can connect through the broker ([integrations](integrations.md#managed-google-sign-in)), and the broker is called through the integration egress policy. A value that is not an `https` origin, or whose port is out of range, stops the server at startup. |
 | `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
 | `app_gallery_key` | `-app-gallery-key`, `TASKTO_APP_GALLERY_KEY` | The base64 Ed25519 public key (32 bytes) the catalog is signed with; two, comma-separated, while the gallery changes its key. A catalog signed by no listed key is refused and the one already stored stays. Needs `app_gallery_url`. |
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
@@ -694,6 +695,9 @@ with each user's own subscription ([cli-workers.md](cli-workers.md)). It is off 
   command it runs, can read other users' CLI logins and the server's data, `server.key`
   included. So it works only while the server has a single user (a personal install), and
   is refused once a second user joins.
+  - For OpenCode accounts (below), install `opencode` for the server's OS user and put it on the
+    server's `PATH` before the server starts: the version pinned in `deploy/cli-workers.json`,
+    checked against its sha256, as [cli-workers.md](cli-workers.md#installing-opencode) shows.
 - `-cli-workers local-unsafe` drops that check, for development only.
 - `-cli-workers container` is the mode for teams. The CLIs run in a worker container of
   their own, each taskto user's as a Unix user of their own (uid 100000 + the user's ID),
@@ -709,9 +713,11 @@ docker compose --profile cli up -d --build
 ```
 
 - The `cli-worker` service is built from the same Dockerfile (`--target cli-worker`). It
-  installs the Claude Code, Codex and Grok Build versions pinned in
+  installs the Claude Code, Codex, Grok Build and OpenCode versions pinned in
   `deploy/cli-workers.json`, each checked against its sha256. They never update
-  themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`).
+  themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`). OpenCode is there
+  for people to connect an OpenCode API key in Settings; conversations can't run on it yet
+  ([cli-workers.md](cli-workers.md#installing-opencode)).
 - It runs as root with only `SETUID`, `SETGID`, `CHOWN` and `KILL` (to make the users and
   run their CLIs as them) and `no-new-privileges`. Its memory and CPUs are capped by
   `TASKTO_CLI_WORKER_MEMORY` (default `4g`) and `TASKTO_CLI_WORKER_CPUS` (default `2`).
@@ -1506,17 +1512,19 @@ after it lets go of it:
 |---|---|
 | Requests finish on their own, then are ended | 10 s |
 | The handlers that ignored that are waited for | 5 s |
+| The conversations' background work (usage recording, marking a turn's end) is cancelled and waited for, so none of it writes after the database closes | 5 s |
+| The whiteboards' last snapshots | 10 s |
 | The emails the server accepted | 10 s |
 | The CLI workers' proxy | 10 s |
 | The scheduler's running jobs | 10 s |
 | The agent runtime: SIGTERM, then SIGKILL after 15 s, and its tools calls | 20 s |
 
-The bounded steps add up to 65 s at most, and a quiet server stops in well under a second. The
+The bounded steps add up to 80 s at most, and a quiet server stops in well under a second. The
 server also waits, with no time limit, for the audit cleanup and the attachment sweep to return
 after they are cancelled; both return as soon as they are, but if either one did not, the stop
-would take longer than 65 s. Docker kills a
+would take longer than 80 s. Docker kills a
 container that is still running when its stop grace period ends, and its default is 10 s, so
-`compose.yaml` sets `stop_grace_period: 90s` for the server. Keep it at least that long if you
+`compose.yaml` sets `stop_grace_period: 100s` for the server. Keep it at least that long if you
 override it in `compose.override.yaml`; the update script takes the setting as it is.
 
 If something still runs when its time is up (a handler that doesn't stop), the server logs it,

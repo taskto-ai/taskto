@@ -11,23 +11,44 @@ import (
 )
 
 func GateEntry() error {
-	file, metadata, err := verifiedGateSocket()
+	return gateEntryFrom(time.Now(), verifiedGateSocket, productionGateExchange)
+}
+
+func productionGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
+	if err := runGateExchange(fd, metadata, deadline, checkNodeThreadsUntraced); err != nil {
+		return err
+	}
+	return gatePairIntake(metadata)
+}
+
+func gateEntryFrom(start time.Time, verify func() (*os.File, gateMetadata, error), exchange func(int, gateMetadata, time.Time) error) error {
+	deadline := start.Add(gateExchangeTimeout)
+	file, metadata, err := verify()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	if err := runGateExchange(gateSocketFD, metadata, time.Now().Add(gateExchangeTimeout)); err != nil {
+	if err := exchange(int(file.Fd()), metadata, deadline); err != nil {
 		return err
 	}
 	return errors.New("gate runtime is not yet available")
 }
 
-func runGateExchange(fd int, metadata gateMetadata, deadline time.Time) error {
+func runGateExchange(fd int, metadata gateMetadata, deadline time.Time, untraced func(int32, time.Time) error) error {
+	if err := untraced(metadata.NodePID, deadline); err != nil {
+		return err
+	}
 	if err := authenticateNodeMessage(fd, metadata.NodePID, metadata.NodeUID, metadata.NodeGID, deadline); err != nil {
 		return err
 	}
 	if err := sendAuthByte(fd, gateAuthByte, deadline); err != nil {
 		return fmt.Errorf("send gate identity: %w", err)
+	}
+	if err := receiveFrame("node", fd, nodeCompatibility, metadata.NodePID, metadata.NodeUID, metadata.NodeGID, deadline); err != nil {
+		return err
+	}
+	if err := sendBytes(fd, gateCompatibility, deadline); err != nil {
+		return fmt.Errorf("send gate compatibility: %w", err)
 	}
 	return awaitNodeClose(fd, deadline)
 }
@@ -36,6 +57,7 @@ func awaitNodeClose(fd int, deadline time.Time) error {
 	if fd < 0 || fd > math.MaxInt32 {
 		return errors.New("invalid gate socket descriptor")
 	}
+	halfClosed := false
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
@@ -45,7 +67,11 @@ func awaitNodeClose(fd int, deadline time.Time) error {
 		if ms > 1000 {
 			ms = 1000
 		}
-		poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		events := int16(unix.POLLIN)
+		if halfClosed {
+			events = 0
+		}
+		poll := []unix.PollFd{{Fd: int32(fd), Events: events}}
 		n, err := unix.Poll(poll, int(ms))
 		if err == unix.EINTR {
 			continue
@@ -56,22 +82,34 @@ func awaitNodeClose(fd int, deadline time.Time) error {
 		if n == 0 {
 			continue
 		}
-		var b [1]byte
-		count, _, err := unix.Recvfrom(fd, b[:], unix.MSG_DONTWAIT)
-		if err == unix.EINTR || err == unix.EAGAIN {
-			continue
-		}
-		if err == unix.ECONNRESET || (err == nil && count == 0) {
-			if !time.Now().Before(deadline) {
-				return errors.New("node did not finish the exchange")
+		if !halfClosed && poll[0].Revents&(unix.POLLIN|unix.POLLERR) != 0 {
+			var b [1]byte
+			count, _, err := unix.Recvfrom(fd, b[:], unix.MSG_DONTWAIT)
+			if err == unix.EINTR || err == unix.EAGAIN {
+				continue
 			}
-			return nil
+			if err == unix.ECONNRESET {
+				return nodeClosedBefore(deadline)
+			}
+			if err != nil {
+				return fmt.Errorf("receive from node: %w", err)
+			}
+			if count > 0 {
+				return errors.New("unexpected data from the node")
+			}
+			halfClosed = true
 		}
-		if err != nil {
-			return fmt.Errorf("receive from node: %w", err)
+		if poll[0].Revents&unix.POLLHUP != 0 {
+			return nodeClosedBefore(deadline)
 		}
-		return errors.New("unexpected data from the node")
 	}
+}
+
+func nodeClosedBefore(deadline time.Time) error {
+	if !time.Now().Before(deadline) {
+		return errors.New("node did not finish the exchange")
+	}
+	return nil
 }
 
 func verifiedGateSocket() (*os.File, gateMetadata, error) {
@@ -89,7 +127,7 @@ func verifiedGateSocket() (*os.File, gateMetadata, error) {
 	ruid, euid, suid := unix.Getresuid()
 	rgid, egid, sgid := unix.Getresgid()
 	groups, err := unix.Getgroups()
-	if err != nil || ruid != int(metadata.GateUID) || euid != int(metadata.GateUID) || suid != int(metadata.GateUID) || rgid != int(metadata.GateGID) || egid != int(metadata.GateGID) || sgid != int(metadata.GateGID) || len(groups) != 0 {
+	if err != nil || !gateIDsMatch(ruid, euid, suid, rgid, egid, sgid, metadata.GateUID, metadata.GateGID) || len(groups) != 0 {
 		return nil, gateMetadata{}, errors.New("gate identity verification failed")
 	}
 	nnp, err := unix.PrctlRetInt(unix.PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0)

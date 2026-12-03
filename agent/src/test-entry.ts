@@ -6,7 +6,6 @@ const noArguments = { type: 'object', properties: {}, additionalProperties: fals
 
 testHooks.spikeTools = true
 testHooks.scriptFailures = true
-testHooks.walBusyMs = 300
 testHooks.extraToolSpecs = [
   {
     name: 'fixture_flagged',
@@ -17,6 +16,9 @@ testHooks.extraToolSpecs = [
   },
   { name: 'browser_unflagged', description: 'A fixture', read_only: true, input_schema: noArguments },
 ]
+
+const walBusyMs = Number(process.env.TASKTO_AGENT_TEST_WAL_BUSY_MS ?? 0)
+if (walBusyMs > 0) testHooks.walBusyMs = walBusyMs
 
 const modelPauseMs = Number(process.env.TASKTO_AGENT_TEST_MODEL_PAUSE_MS ?? 0)
 if (modelPauseMs > 0) {

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,132 @@ var (
 	stripeHookNew  = "whsec_" + strings.Repeat("Rota", 6)
 	squareToken    = "square-token-" + strings.Repeat("fake", 6)
 )
+
+var (
+	migratedOnce sync.Once
+	migratedDir  string
+	migratedErr  error
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if migratedDir != "" {
+		_ = os.RemoveAll(migratedDir)
+	}
+	os.Exit(code)
+}
+
+func migratedTemplate() (string, error) {
+	migratedOnce.Do(func() {
+		ctx := context.Background()
+		dir, err := os.MkdirTemp("", "integrations-migrated-")
+		if err != nil {
+			migratedErr = err
+			return
+		}
+		migratedDir = dir
+		path := filepath.Join(dir, db.FileName)
+		sqlDB, err := db.Open(ctx, path)
+		if err != nil {
+			migratedErr = err
+			return
+		}
+		defer func() { _ = sqlDB.Close() }()
+		if _, err := db.Migrate(ctx, sqlDB); err != nil {
+			migratedErr = err
+			return
+		}
+		_, migratedErr = sqlDB.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+	})
+	return filepath.Join(migratedDir, db.FileName), migratedErr
+}
+
+func copyDatabase(ctx context.Context, template, path string) (*sql.DB, error) {
+	raw, err := os.ReadFile(template)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		return nil, err
+	}
+	sqlDB, err := db.Open(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	applied, err := db.Migrate(ctx, sqlDB)
+	if err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
+	if len(applied) != 0 {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("a copy of the migrated template applied %d migrations again", len(applied))
+	}
+	return sqlDB, nil
+}
+
+func openMigrated(t *testing.T, path string) *sql.DB {
+	t.Helper()
+	template, err := migratedTemplate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := copyDatabase(context.Background(), template, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return sqlDB
+}
+
+func TestACopyOfATemplateThatWasNeverMigratedIsRefused(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	unmigrated := filepath.Join(dir, "unmigrated.db")
+	raw, err := db.Open(ctx, unmigrated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if sqlDB, err := copyDatabase(ctx, unmigrated, filepath.Join(dir, "copy.db")); err == nil {
+		_ = sqlDB.Close()
+		t.Fatal("a copy of a database with migrations still to apply was accepted")
+	}
+}
+
+func TestACopyOfTheMigratedTemplateStartsFullyMigratedAndAlone(t *testing.T) {
+	ctx := context.Background()
+	template, err := migratedTemplate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	first, err := copyDatabase(ctx, template, filepath.Join(dir, "first.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Close() }()
+	if _, err := first.ExecContext(ctx, `CREATE TABLE only_in_the_first_copy (id INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	second, err := copyDatabase(ctx, template, filepath.Join(dir, "second.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close() }()
+	var found int
+	if err := second.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'only_in_the_first_copy'`).Scan(&found); err != nil {
+		t.Fatal(err)
+	}
+	if found != 0 {
+		t.Fatal("a later copy of the template saw a table made in an earlier copy")
+	}
+}
 
 type logs struct {
 	mu  sync.Mutex
@@ -77,16 +204,8 @@ func newEnv(t *testing.T, publicURL string) *env {
 
 func newEnvWith(t *testing.T, opts Options) *env {
 	t.Helper()
-	ctx := context.Background()
 	dir := t.TempDir()
-	sqlDB, err := db.Open(ctx, filepath.Join(dir, db.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if _, err := db.Migrate(ctx, sqlDB); err != nil {
-		t.Fatal(err)
-	}
+	sqlDB := openMigrated(t, filepath.Join(dir, db.FileName))
 	key, err := serverkey.Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +292,7 @@ func mustDraft(t *testing.T, body map[string]any) draft {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		t.Fatal(err)
 	}
-	d, err := newDraft(req)
+	d, err := newDraft(req, false)
 	if err != nil {
 		t.Fatal(err)
 	}

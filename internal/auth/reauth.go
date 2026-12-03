@@ -1,0 +1,88 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+
+	"taskto.ai/taskto/internal/apierr"
+)
+
+type codesRefused struct{ wait time.Duration }
+
+func (codesRefused) Error() string { return "too many wrong codes" }
+
+func (s *Service) Reauthenticate(w http.ResponseWriter, r *http.Request, password, code string, act func(ctx context.Context, tx *sql.Tx, userID int64) error) (bool, error) {
+	if _, bearer := BearerToken(r); bearer {
+		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
+		return false, nil
+	}
+	u, _ := UserFrom(r.Context())
+	if !s.needKey(w, r) {
+		return false, nil
+	}
+	_, hash, err := s.userByEmail(r.Context(), u.Email)
+	if err != nil {
+		serverError(w, r, err)
+		return false, nil
+	}
+	if hash == "" {
+		writeError(w, http.StatusForbidden, apierr.CodeReauthUnavailable, "this account has no password to ask for again")
+		return false, nil
+	}
+	verified, ok := s.checkOwnPassword(w, r, u, password)
+	if !ok {
+		return false, nil
+	}
+	token := s.sessionToken(r)
+	limits := append([]limitKey{{s.codePerIP, s.clientIP(r)}}, s.accountLimits(s.clientIP(r), u.ID)...)
+	reserved := false
+	var actErr error
+	err = s.write(r.Context(), func(tx *sql.Tx) error {
+		ctx := r.Context()
+		if err := s.passwordUnchanged(ctx, tx, u.ID, verified); err != nil {
+			return err
+		}
+		if _, err := s.callerSession(ctx, tx, u.ID, token); err != nil {
+			return err
+		}
+		on, err := s.twoFactorOn(ctx, tx, u.ID)
+		if err != nil {
+			return err
+		}
+		if on {
+			ok, wait := takeAll(limits)
+			if !ok {
+				return codesRefused{wait}
+			}
+			reserved = true
+			if err := s.useCode(ctx, tx, u.ID, code, false); err != nil {
+				return err
+			}
+		}
+		if err := act(ctx, tx, u.ID); err != nil {
+			actErr = err
+			return err
+		}
+		return nil
+	})
+	if reserved && !errors.Is(err, errWrongCode) {
+		giveAll(limits)
+	}
+	var refused codesRefused
+	switch {
+	case err == nil:
+		return true, nil
+	case actErr != nil:
+		return false, actErr
+	case errors.As(err, &refused):
+		tooManyCodes(w, refused.wait)
+	case errors.Is(err, errSessionGone):
+		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
+	default:
+		failTwoFactor(w, r, err)
+	}
+	return false, nil
+}

@@ -48,7 +48,8 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # The CLI worker (docs/cli-workers.md), a second image: `docker build --target cli-worker`.
 # Compose builds it for the cli profile. It runs the official Claude Code, Codex and Grok Build
 # CLIs, pinned with their sha256 in deploy/cli-workers.json, each user's as a Unix user of
-# their own. Native binaries: no Node.js here.
+# their own. Native binaries: no Node.js here. OpenCode is installed from the same pins for
+# its account setup only; no conversation runs a turn on it yet.
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS cli-fetch
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq \
  && rm -rf /var/lib/apt/lists/*
@@ -72,8 +73,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && mkdir -p /homes /run/taskto-cli /tmp/.X11-unix && chmod 711 /homes /run/taskto-cli && chmod 1777 /tmp/.X11-unix
 COPY --from=cli-fetch /out/bin/ /usr/local/bin/
 COPY --from=go /out/taskto /usr/local/bin/taskto
-# Belt and braces: the worker builds each CLI's environment from nothing and sets these itself.
-ENV DISABLE_AUTOUPDATER=1 GROK_DISABLE_AUTOUPDATER=1
+# Belt and braces: the worker builds each CLI's environment from nothing and sets these itself,
+# OpenCode's included (internal/cliworker/opencodeguard.go). What stops a CLI updating itself is
+# that the binaries are root-owned.
+ENV DISABLE_AUTOUPDATER=1 GROK_DISABLE_AUTOUPDATER=1 OPENCODE_DISABLE_AUTOUPDATE=1
 VOLUME /homes
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/taskto", "cli-worker"]
 

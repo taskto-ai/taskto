@@ -52,6 +52,8 @@ func Lock(path string) (*os.File, error) {
 	return nil, fmt.Errorf("lock %s: the file keeps being replaced", path)
 }
 
+func Try(f *os.File) error { return lock(f) }
+
 var errReplaced = errors.New("lock file replaced")
 
 var afterOpen func()

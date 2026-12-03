@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"unicode/utf8"
 
+	"golang.org/x/oauth2"
+
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -238,17 +240,23 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 		return
 	}
 	workspace, user := workspaceOf(r), actorOf(r)
-	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, 0, nil); err != nil {
+	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0, nil)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	state := "disconnected"
+	status := ConnectionStatus{
+		State:            "disconnected",
+		ManagedAvailable: s.managedOnly(rec),
+		CustomAvailable:  rec.Settings[SettingClientID] != "" && rec.Secrets[SecretClientSecret] == secretSet,
+	}
 	c, err := s.store.connectionOf(r.Context(), s.store.db, workspace, id, user)
 	if err == nil {
-		state = "connected"
+		status.State = "connected"
+		status.Account = c.label
 		token, err := s.store.storedOAuthToken(c, user)
-		if err != nil || (!token.Expiry.IsZero() && !token.Expiry.After(s.now().Add(tokenSkew)) && token.RefreshToken == "") {
-			state = "reconnect"
+		if err != nil || !s.renewable(c, user, token) {
+			status.State = "reconnect"
 		}
 	} else if !errors.Is(err, errConnectionNotFound) {
 		fail(w, r, err)
@@ -258,5 +266,26 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"state": state})
+	writeJSON(w, http.StatusOK, status)
+}
+
+type ConnectionStatus struct {
+	State            string `json:"state"`
+	Account          string `json:"account"`
+	ManagedAvailable bool   `json:"managed_available"`
+	CustomAvailable  bool   `json:"custom_available"`
+}
+
+func (s *Service) renewable(c connection, user int64, token *oauth2.Token) bool {
+	if token.Expiry.IsZero() || token.Expiry.After(s.now().Add(tokenSkew)) {
+		return true
+	}
+	held, err := s.store.openTokens(c, user)
+	if err != nil {
+		return false
+	}
+	if held.Managed {
+		return s.managedRenewable(held)
+	}
+	return token.RefreshToken != ""
 }

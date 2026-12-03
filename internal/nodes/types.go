@@ -1,0 +1,34 @@
+package nodes
+
+import "time"
+
+type NodePairing struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type Node struct {
+	ID         int64   `json:"id"`
+	Name       string  `json:"name"`
+	OS         string  `json:"os"`
+	Version    string  `json:"version"`
+	Address    string  `json:"address"`
+	Phrase     string  `json:"phrase"`
+	CreatedAt  string  `json:"created_at"`
+	Confirmed  bool    `json:"confirmed"`
+	Workspaces []int64 `json:"workspaces" apitypes:"nonnull"`
+}
+
+type NodeList struct {
+	Nodes []Node `json:"nodes" apitypes:"nonnull"`
+}
+
+type PairedNode struct {
+	NodeID     int64  `json:"node_id"`
+	Credential string `json:"credential"`
+	Phrase     string `json:"phrase"`
+}
+
+type workspaceSet struct {
+	Workspaces *[]int64 `json:"workspaces"`
+}

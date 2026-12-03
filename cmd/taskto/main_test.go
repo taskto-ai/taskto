@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/live"
@@ -327,6 +328,76 @@ func TestRunDrainsWhenTheListenerFails(t *testing.T) {
 	}
 	if p, _ := queryErr.Load().(*error); p == nil || *p != nil {
 		t.Fatalf("the request's query during shutdown failed: %v", p)
+	}
+}
+
+func failTheListen(t *testing.T) error {
+	t.Helper()
+	oldListen := listen
+	t.Cleanup(func() { listen = oldListen })
+	bindErr := errors.New("the address is taken")
+	listen = func(context.Context, string) (net.Listener, error) { return nil, bindErr }
+	return bindErr
+}
+
+func TestRunClosesTheConversationsWhenTheListenFails(t *testing.T) {
+	oldClose := closeConversations
+	t.Cleanup(func() { closeConversations = oldClose })
+	bindErr := failTheListen(t)
+	var closed atomic.Int32
+	var bounded atomic.Bool
+	closeConversations = func(ctx context.Context, convs *conversations.Service) error {
+		closed.Add(1)
+		_, hasLimit := ctx.Deadline()
+		bounded.Store(hasLimit && convs != nil)
+		return nil
+	}
+
+	cfg := config.Default()
+	cfg.Addr = "127.0.0.1:0"
+	cfg.DataDir = filepath.Join(t.TempDir(), "data")
+	if err := run(context.Background(), cfg, nil); !errors.Is(err, bindErr) {
+		t.Fatalf("run = %v, want the listen error", err)
+	}
+	if closed.Load() != 1 {
+		t.Fatalf("the conversations were closed %d times on the way out of a failed listen, want once", closed.Load())
+	}
+	if !bounded.Load() {
+		t.Fatal("the conversations' close was not given the service and a time limit")
+	}
+}
+
+func TestRunKeepsTheDataLockWhenTheConversationsDoNotStop(t *testing.T) {
+	oldWait, oldClose := conversationsWait, closeConversations
+	t.Cleanup(func() { conversationsWait, closeConversations = oldWait, oldClose })
+	conversationsWait = 50 * time.Millisecond
+	closeConversations = func(ctx context.Context, _ *conversations.Service) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	bindErr := failTheListen(t)
+	t.Cleanup(func() {
+		heldLocksMu.Lock()
+		defer heldLocksMu.Unlock()
+		for _, f := range heldLocks {
+			_ = f.Close()
+		}
+		heldLocks = nil
+	})
+
+	dir := filepath.Join(t.TempDir(), "data")
+	cfg := config.Default()
+	cfg.Addr = "127.0.0.1:0"
+	cfg.DataDir = dir
+	err := run(context.Background(), cfg, nil)
+	if !errors.Is(err, drain.ErrBusy) || !errors.Is(err, bindErr) {
+		t.Fatalf("run = %v, want the listen error and the conversations' work still running", err)
+	}
+	if f, lockErr := lockfile.DataDir(dir); lockErr == nil {
+		_ = f.Close()
+		t.Fatal("run returned with the conversations' work still running and released the data directory's lock")
+	} else if !errors.Is(lockErr, lockfile.ErrLocked) {
+		t.Fatalf("taking the lock: %v, want ErrLocked", lockErr)
 	}
 }
 

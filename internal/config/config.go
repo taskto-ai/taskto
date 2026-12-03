@@ -80,6 +80,8 @@ type Config struct {
 	AppGalleryKey    string
 	AppGalleryEgress string
 
+	ManagedOAuthURL string
+
 	AuditRetentionDays int
 
 	AppDeletedRetentionDays int
@@ -284,6 +286,12 @@ var settings = []setting{
 		usage: "where calls to integrations' providers may go: public, any, or a comma-separated list of public, hosts and CIDR prefixes (default public)",
 		get:   func(c Config) string { return c.IntegrationEgress },
 		set:   setIntegrationEgress(func(c *Config) *string { return &c.IntegrationEgress }),
+	},
+	{
+		flag: "managed-oauth-url", env: "TASKTO_MANAGED_OAUTH_URL", key: "managed_oauth_url",
+		usage: "the https address of a managed Google sign-in broker (empty means off: members connect Google Drive only through the workspace's own OAuth client)",
+		get:   func(c Config) string { return c.ManagedOAuthURL },
+		set:   setManagedOAuthURL,
 	},
 	{
 		flag: "app-gallery-url", env: "TASKTO_APP_GALLERY_URL", key: "app_gallery_url",

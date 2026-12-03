@@ -1,7 +1,7 @@
 # Internal OAuth broker handoff
 
-This package is not mounted by the TaskTo server. A future broker process must configure
-one trusted provider and mount the handler on its own fixed HTTPS origin. The provider
+This package is not mounted by the TaskTo server. The broker process, `taskto oauth-broker`,
+configures one trusted provider and mounts the handler on its own fixed HTTPS origin. The provider
 must use its fixed callback at `/callback`, bound its upstream response, and avoid logging
 codes, verifiers and tokens. It is responsible for returning a bounded JSON result.
 
@@ -29,11 +29,18 @@ credential: the broker keeps no instance key and stores nothing of the request. 
 with the provider's token JSON (the one reply that carries tokens, to the instance that sent
 the refresh token), 400 `{"error":"invalid_grant"}` for a refused grant, a plain 400
 `invalid request` for a malformed body, content type or query, 404 when the provider cannot
-refresh, and a bare 502 for anything else, never with provider text. It allows 60 requests a minute per client
-address (an IPv6 /64 counts as one) and 1200 in all, 429 with `Retry-After` past that, and 16
-exchanges at a time, 503 past that. Behind a reverse proxy it sees the proxy's address, so every
-proxied client shares that address's 60 a minute (tighter than the 1200 in all), and clients
-have separate buckets only when the broker sees their individual addresses. It must never log a request
-or a reply.
+refresh, and a bare 502 for anything else, never with provider text.
 
-Production routing, abuse controls, deployment, and operational policy are still pending.
+Every route is limited per client address and in all (`/start` 30 and 300 a minute,
+`/callback` 60 and 600, `/result` 240 and 6000, `/refresh` 60 and 1200; an IPv6 /64 counts as
+one address), `429` with `Retry-After` past that, the total taken first and given back when
+the address is refused. Calls to the provider (an exchange and a refresh) share 16 places, 4 per
+address, `503` past that; a callback takes its place before it uses up its state. The client
+address is the socket's peer, or, for a peer in `Options.TrustedProxies`, the first address
+from the right of `X-Forwarded-For` that is not itself trusted; a malformed or all-trusted
+chain is the peer, and a header from an untrusted peer is ignored. `MinCapacity` is the
+number of handoffs a store needs so the start allowance cannot fill it over one lifetime.
+It must never log a request or a reply.
+
+The process is `taskto oauth-broker` (`cmd/taskto/oauth_broker.go`); how to run and deploy it
+is in [docs/oauth-broker.md](../../docs/oauth-broker.md).

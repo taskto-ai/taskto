@@ -37,6 +37,7 @@ type sealedToken struct {
 	Refresh string `json:"refresh,omitempty"`
 	Type    string `json:"type,omitempty"`
 	Managed bool   `json:"managed,omitempty"`
+	Broker  string `json:"broker,omitempty"`
 }
 
 func (r sealRef) connectionAD(user, connection int64) []byte {
@@ -46,6 +47,7 @@ func (r sealRef) connectionAD(user, connection int64) []byte {
 
 type newConnection struct {
 	managed bool
+	broker  string
 	subject string
 	label   string
 	scopes  []string
@@ -60,10 +62,11 @@ type connection struct {
 	state    string
 	sealed   []byte
 	expires  string
+	label    string
 }
 
-func (s *Store) sealTokens(ref sealRef, user, connection int64, t *oauth2.Token, managed bool) ([]byte, error) {
-	raw, err := json.Marshal(sealedToken{Access: t.AccessToken, Refresh: t.RefreshToken, Type: t.TokenType, Managed: managed})
+func (s *Store) sealTokens(ref sealRef, user, connection int64, t *oauth2.Token, managed bool, broker string) ([]byte, error) {
+	raw, err := json.Marshal(sealedToken{Access: t.AccessToken, Refresh: t.RefreshToken, Type: t.TokenType, Managed: managed, Broker: broker})
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +121,7 @@ func (s *Store) saveConnection(ctx context.Context, tx *sql.Tx, workspace, integ
 		RETURNING id`, integration, user, c.subject, c.label, string(scopes), now, now).Scan(&id); err != nil {
 		return 0, err
 	}
-	sealed, err := s.sealTokens(rec.sealRef(workspace), user, id, c.token, c.managed)
+	sealed, err := s.sealTokens(rec.sealRef(workspace), user, id, c.token, c.managed, c.broker)
 	if err != nil {
 		return 0, err
 	}
@@ -131,14 +134,14 @@ func (s *Store) saveConnection(ctx context.Context, tx *sql.Tx, workspace, integ
 func (s *Store) connectionOf(ctx context.Context, q querier, workspace, integration, user int64) (connection, error) {
 	var c connection
 	var provider, settings string
-	err := q.QueryRowContext(ctx, `SELECT c.id, i.id, i.public_id, i.provider, i.settings, c.state, t.sealed, coalesce(t.expires_at, '')
+	err := q.QueryRowContext(ctx, `SELECT c.id, i.id, i.public_id, i.provider, i.settings, c.state, t.sealed, coalesce(t.expires_at, ''), c.label
 		FROM integration_connections c
 		JOIN integration_connection_tokens t ON t.connection_id = c.id
 		JOIN integrations i ON i.id = c.integration_id
 		JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = c.user_id
 		JOIN users u ON u.id = c.user_id
 		WHERE i.id = ? AND i.workspace_id = ? AND c.user_id = ? AND i.disabled_at IS NULL AND u.disabled_at IS NULL`,
-		integration, workspace, user).Scan(&c.id, &c.ref.id, &c.ref.publicID, &provider, &settings, &c.state, &c.sealed, &c.expires)
+		integration, workspace, user).Scan(&c.id, &c.ref.id, &c.ref.publicID, &provider, &settings, &c.state, &c.sealed, &c.expires, &c.label)
 	if errors.Is(err, sql.ErrNoRows) {
 		return connection{}, errConnectionNotFound
 	}
@@ -168,8 +171,8 @@ func (s *Store) openTokens(c connection, user int64) (sealedToken, error) {
 	return t, nil
 }
 
-func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token, managed bool) ([]byte, error) {
-	sealed, err := s.sealTokens(c.ref, user, c.id, t, managed)
+func (s *Store) replaceTokens(ctx context.Context, c connection, user int64, replaced []byte, t *oauth2.Token, managed bool, broker string) ([]byte, error) {
+	sealed, err := s.sealTokens(c.ref, user, c.id, t, managed, broker)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +302,7 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 		return nil, nil, err
 	}
 	if held.Managed {
-		if s.managedRefresher == nil || held.Refresh == "" {
+		if !s.managedRenewable(held) {
 			return nil, nil, errConnectionExpired
 		}
 		return s.refreshManaged(ctx, c, src.user, held)
@@ -325,6 +328,10 @@ func (s *Store) storedOAuthToken(c connection, user int64) (*oauth2.Token, error
 		}
 	}
 	return tok, nil
+}
+
+func (s *Service) managedRenewable(held sealedToken) bool {
+	return s.managedRefresher != nil && held.Refresh != "" && held.Broker != "" && held.Broker == s.managedRefresher.Origin()
 }
 
 func (s *Service) refreshFailed(ctx context.Context, c connection, user int64, requireUsable bool) error {
@@ -371,7 +378,7 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 	if s.afterRefresh != nil {
 		s.afterRefresh()
 	}
-	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh, false)
+	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh, false, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -403,7 +410,7 @@ func (s *Service) refreshManaged(ctx context.Context, c connection, user int64, 
 	if s.afterRefresh != nil {
 		s.afterRefresh()
 	}
-	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh, true)
+	sealed, err := s.store.replaceTokens(context.WithoutCancel(ctx), c, user, c.sealed, fresh, true, held.Broker)
 	if err != nil {
 		return nil, nil, err
 	}

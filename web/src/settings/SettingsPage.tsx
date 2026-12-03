@@ -6,6 +6,7 @@ import { AboutTab } from './AboutTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
 import { CliAccountsTab } from './CliAccountsTab'
+import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
 import { DataTab } from './DataTab'
 import { DictationTab } from './DictationTab'
@@ -45,6 +46,7 @@ type Tab =
   | 'sessions'
   | 'data'
   | 'tokens'
+  | 'computers'
   | 'storage'
   | 'about'
 
@@ -71,6 +73,7 @@ const TABS: { tab: Tab; label: Key; admin: boolean; group: Group }[] = [
   { tab: 'sessions', label: 'settings.tabs.sessions', admin: false, group: 'you' },
   { tab: 'data', label: 'settings.tabs.data', admin: false, group: 'you' },
   { tab: 'tokens', label: 'settings.tabs.tokens', admin: false, group: 'you' },
+  { tab: 'computers', label: 'settings.tabs.computers', admin: false, group: 'you' },
   { tab: 'about', label: 'settings.tabs.about', admin: false, group: 'server' },
 ]
 
@@ -84,7 +87,7 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
   const t = useT()
   const go = useNavigate()
   const admin = workspace.role === 'admin'
-  const tabs = TABS.filter((x) => admin || !x.admin)
+  const tabs = TABS.filter((x) => (admin || !x.admin) && (x.tab !== 'computers' || me.computers === true))
   const current = tabs.find((x) => x.tab === tab) ?? tabs[0]
   const href = (tab: Tab) => routePath({ workspace: workspace.id, section: 'settings', item: tab })
   return (
@@ -187,6 +190,8 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
       return <DataTab workspace={workspace.id} user={me.user.id} admin={workspace.role === 'admin'} />
     case 'tokens':
       return <TokensTab workspace={workspace.id} />
+    case 'computers':
+      return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
     case 'about':
       return <AboutTab workspace={workspace.id} operator={workspace.role === 'admin' && me.is_operator === true} />
   }

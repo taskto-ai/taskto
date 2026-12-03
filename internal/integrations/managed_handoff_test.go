@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +18,8 @@ type fakeManagedBroker struct {
 	calls  atomic.Int32
 	result func() (oauthbrokerclient.Tokens, error)
 }
+
+func (b *fakeManagedBroker) Origin() string { return testBrokerOrigin }
 
 func (b *fakeManagedBroker) Start(context.Context) (oauthbrokerclient.Start, error) {
 	return oauthbrokerclient.Start{AuthorizationURL: "https://accounts.google.com/consent", Poll: "private-poll"}, nil
@@ -30,7 +35,7 @@ func managedFixture(t *testing.T) (*env, connectActor) {
 	t.Helper()
 	e := newEnv(t, "https://work.example")
 	owner, ws := e.setup()
-	id, _ := setupDriveOAuth(t, e, owner, ws)
+	id := setupManagedDrive(t, e, owner, ws)
 	var session int64
 	if err := e.db.QueryRow(`SELECT id FROM sessions WHERE user_id = ?`, owner.id).Scan(&session); err != nil {
 		t.Fatal(err)
@@ -211,5 +216,63 @@ func TestManagedHandoffRejectsExpiredResult(t *testing.T) {
 	}
 	if _, err := e.store.connectionOf(ctx, e.db, a.workspace, a.integration, a.user); !errors.Is(err, errConnectionNotFound) {
 		t.Fatal("expired result was stored")
+	}
+}
+
+func setupManagedDrive(t *testing.T, e *env, owner *client, ws int64) int64 {
+	t.Helper()
+	body := oauthBody("drive")
+	body["provider"] = "google_drive"
+	body["settings"] = map[string]string{SettingClientID: googleTestClientID}
+	in := e.create(owner, ws, body)
+	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", in.ID)), map[string]any{"spaces": []int64{e.privateSpace(owner, ws)}}), http.StatusOK)
+	return in.ID
+}
+
+func TestAFullHandoffTableRefusesAStartAndKeepsTheCallersLastHandoff(t *testing.T) {
+	e, a := managedFixture(t)
+	ctx := context.Background()
+	b := &fakeManagedBroker{result: func() (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: "access", RefreshToken: "refresh", ExpiresAt: e.svc.now().Add(time.Hour)}, nil
+	}}
+	var p managedHandoffs
+	first, _, err := p.start(ctx, e.svc, b, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	for i := 0; len(p.entries) < 1024; i++ {
+		p.entries[fmt.Sprintf("other-%d", i)] = managedEntry{actor: connectActor{workspace: a.workspace, integration: a.integration, user: a.user + 1000 + int64(i)}, expires: e.svc.now().Add(time.Hour)}
+	}
+	p.mu.Unlock()
+	if _, _, err := p.start(ctx, e.svc, b, a); err != nil {
+		t.Fatalf("a replacement of the caller's own handoff was refused at the limit: %v", err)
+	}
+	if err := p.complete(ctx, e.svc, b, first, a); !errors.Is(err, errOAuthState) {
+		t.Fatalf("the replaced handoff finished: %v", err)
+	}
+	p.mu.Lock()
+	for k, v := range p.entries {
+		if v.actor.sameConnection(a) {
+			delete(p.entries, k)
+		}
+	}
+	for i := 0; len(p.entries) < 1024; i++ {
+		p.entries[fmt.Sprintf("fill-%d", i)] = managedEntry{actor: connectActor{workspace: a.workspace, integration: a.integration, user: a.user + 5000 + int64(i)}, expires: e.svc.now().Add(time.Hour)}
+	}
+	p.mu.Unlock()
+	if _, _, err := p.start(ctx, e.svc, b, a); !errors.Is(err, errOAuthState) {
+		t.Fatalf("a start into a full table: %v", err)
+	}
+	free := 0
+	for {
+		_, ok, _ := e.svc.managedStarts.Reserve(strconv.FormatInt(a.user, 10))
+		if !ok {
+			break
+		}
+		free++
+	}
+	if free != 4 {
+		t.Fatalf("slots left after two admitted starts and a refused one = %d, want 4", free)
 	}
 }

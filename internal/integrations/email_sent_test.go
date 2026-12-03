@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http/httptest"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,7 +33,11 @@ type sentFake struct {
 	failAppend                   bool
 	listsSpecialUseOnRequestOnly bool
 	capabilities                 string
+	capabilitiesAfterLogin       string
 	rejectsExtendedList          bool
+	rejectsCapabilityAfterLogin  bool
+	answersCapabilityInPairs     bool
+	loginCapabilities            string
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -65,7 +70,9 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(conn)
-	_, _ = fmt.Fprint(conn, "* OK ready\r\n")
+	_, _ = fmt.Fprint(conn, "* OK [CAPABILITY IMAP4rev1] ready\r\n")
+	loggedIn := false
+	var held []string
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
@@ -81,7 +88,36 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 		f.mu.Unlock()
 		switch command {
 		case "CAPABILITY":
-			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", f.capabilities, fields[0])
+			if loggedIn && f.rejectsCapabilityAfterLogin {
+				_, _ = fmt.Fprintf(conn, "%s BAD CAPABILITY is not allowed now\r\n", fields[0])
+				continue
+			}
+			capabilities := f.capabilities
+			if loggedIn && f.capabilitiesAfterLogin != "" {
+				capabilities = f.capabilitiesAfterLogin
+			}
+			if loggedIn && f.answersCapabilityInPairs {
+				held = append(held, fields[0])
+				if len(held) < 2 {
+					continue
+				}
+				for range held {
+					_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n", capabilities)
+				}
+				for _, tag := range held {
+					_, _ = fmt.Fprintf(conn, "%s OK done\r\n", tag)
+				}
+				held = nil
+				continue
+			}
+			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", capabilities, fields[0])
+		case "LOGIN":
+			loggedIn = true
+			if f.loginCapabilities != "" {
+				_, _ = fmt.Fprintf(conn, "%s OK [CAPABILITY %s] done\r\n", fields[0], f.loginCapabilities)
+				continue
+			}
+			_, _ = fmt.Fprintf(conn, "%s OK done\r\n", fields[0])
 		case "LIST":
 			if f.rejectsExtendedList && strings.Contains(strings.ToUpper(line), "RETURN") {
 				_, _ = fmt.Fprintf(conn, "%s BAD extended LIST is not understood\r\n", fields[0])
@@ -262,5 +298,93 @@ func TestASentReplyIsCopiedWhenTheServerMarksSentInOrdinaryListAndRefusesTheExte
 	}
 	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
 		t.Fatalf("appended %d into %q", len(imap.appended), imap.folder)
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheServerRefusesTheCapabilityCommandAfterLogin(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.rejectsCapabilityAfterLogin = true
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.loginCapabilities = "IMAP4rev1 SPECIAL-USE"
+	imap.wire(m)
+	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
+		t.Fatal(err)
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
+		t.Fatalf("appended %d into %q after the server refused CAPABILITY", len(imap.appended), imap.folder)
+	}
+}
+
+func TestASentReplyIsCopiedWhenBothCapabilityAnswersArriveBeforeEitherCommandEnds(t *testing.T) {
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.capabilitiesAfterLogin = "SPECIAL-USE"
+	imap.answersCapabilityInPairs = true
+	client := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: imap.roots, timeout: 2 * time.Second}
+	const attempts = 20
+	for range attempts {
+		if err := client.appendSent(context.Background(), imap.host, imap.port, smtpTestLogin, smtpTestPassword, []byte("Subject: x\r\n\r\nbody\r\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != attempts {
+		t.Fatalf("the Sent copy was made %d times out of %d when both CAPABILITY answers arrive together", len(imap.appended), attempts)
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheSignInAnswerCarriesTheCapabilitiesFromBeforeSignIn(t *testing.T) {
+	m := newSMTPBox(t, true, "127.0.0.1")
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.loginCapabilities = "IMAP4rev1"
+	imap.capabilitiesAfterLogin = "SPECIAL-USE"
+	imap.wire(m)
+	if _, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Order 42")); err != nil {
+		t.Fatal(err)
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
+		t.Fatalf("appended %d into %q when the sign-in answer carries the old capabilities", len(imap.appended), imap.folder)
+	}
+}
+
+func TestASentReplyIsCopiedWhenTheServerAnnouncesSpecialUseOnlyAfterLogin(t *testing.T) {
+	if runtime.GOMAXPROCS(0) < 4 {
+		previous := runtime.GOMAXPROCS(4)
+		t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	}
+	const workers, perWorker = 8, 600
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.capabilitiesAfterLogin = "SPECIAL-USE"
+	client := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: imap.roots, timeout: 2 * time.Second}
+	var group sync.WaitGroup
+	failures := make(chan error, workers*perWorker)
+	for range workers {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			for range perWorker {
+				if err := client.appendSent(context.Background(), imap.host, imap.port, smtpTestLogin, smtpTestPassword, []byte("Subject: x\r\n\r\nbody\r\n")); err != nil {
+					failures <- err
+				}
+			}
+		}()
+	}
+	group.Wait()
+	close(failures)
+	for err := range failures {
+		t.Fatal(err)
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != workers*perWorker {
+		t.Fatalf("the Sent copy was made %d times out of %d when the server announces SPECIAL-USE only after login", len(imap.appended), workers*perWorker)
 	}
 }

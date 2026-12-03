@@ -1,0 +1,96 @@
+# The managed Google sign-in broker (docs/oauth-broker.md): one `taskto oauth-broker` behind
+# Caddy, on a machine of its own. It is not part of an instance's install: the instance's
+# compose.yaml and its updater never see it.
+#
+#   mkdir secrets && install -m 0400 -o 65532 -g 65532 /dev/stdin secrets/google_client_id
+#   (the same for secrets/google_client_secret; paste, then Ctrl-D)
+#   printf '%s\n' TASKTO_BROKER_DOMAIN=broker.example.com TASKTO_VERSION=<release> \
+#     TASKTO_IMAGE_PREFIX=ghcr.io/taskto-ai/ > .env     (Compose reads it for every command)
+#   docker compose up -d
+#
+# Exactly one broker per origin: its handoffs live in memory, so a second copy behind the same
+# domain would receive a callback for a handoff it never saw. `docker compose up` replaces the
+# container (stop, then start); never run two at once.
+name: taskto-oauth-broker
+
+services:
+  broker:
+    build:
+      context: ../..
+      args:
+        VERSION: ${TASKTO_VERSION:?set TASKTO_VERSION to the release being deployed}
+    image: ${TASKTO_IMAGE_PREFIX:-}taskto:${TASKTO_VERSION:?set TASKTO_VERSION to the release being deployed}
+    restart: unless-stopped
+    # The broker finishes the requests it has for up to 20 s after it is told to stop.
+    stop_grace_period: 40s
+    # The image's entrypoint is the taskto binary: these are its arguments.
+    command: ["oauth-broker"]
+    environment:
+      TASKTO_OAUTH_BROKER_LISTEN: 0.0.0.0:8090
+      TASKTO_OAUTH_BROKER_ORIGIN: https://${TASKTO_BROKER_DOMAIN:?set TASKTO_BROKER_DOMAIN to the broker's domain}
+      # Paths of the two secret files below, never their values.
+      TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE: /run/secrets/google_client_id
+      TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+      # Caddy's address on this project's network (below): the only proxy whose
+      # X-Forwarded-For the broker believes, for its per-address limits.
+      TASKTO_OAUTH_BROKER_TRUSTED_PROXIES: 172.29.90.10
+    secrets:
+      - google_client_id
+      - google_client_secret
+    # No port is published: only Caddy, on this network, reaches the broker.
+    read_only: true
+    tmpfs:
+      - /tmp
+      # The image declares a /data volume for the server; the broker keeps nothing, so a
+      # tiny memory-backed directory stands there and no writable volume is made.
+      - /data:size=64k,mode=0500,uid=65532,gid=65532
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Its memory is the handoffs it holds (4000 of at most 32 KiB, in memory).
+    mem_limit: 512m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "/app/bin/taskto", "oauth-broker", "-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      broker:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TASKTO_BROKER_DOMAIN: ${TASKTO_BROKER_DOMAIN:?set TASKTO_BROKER_DOMAIN to the broker's domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        ipv4_address: 172.29.90.10
+
+# A fixed subnet, so Caddy has a known address the broker can trust. Other containers get
+# addresses from ip_range, which leaves Caddy's out.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.90.0/24
+          ip_range: 172.29.90.128/25
+
+secrets:
+  google_client_id:
+    file: ./secrets/google_client_id
+  google_client_secret:
+    file: ./secrets/google_client_secret
+
+volumes:
+  caddy-data:
+  caddy-config:

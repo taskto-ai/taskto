@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -69,6 +70,13 @@ func (s *Service) sendEmail(ctx context.Context, creds Credentials, receipt emai
 			if err == nil && !usable {
 				err = errNotFound
 			}
+			if err != nil {
+				return err
+			}
+			now, err := s.store.openCredentials(ctx, tx, req.WorkspaceID, req.IntegrationID)
+			if err == nil && !sameSending(creds, now) {
+				err = errNotFound
+			}
 			return err
 		})
 		unavailable = err != nil
@@ -112,23 +120,36 @@ func validReplyText(text string) bool {
 	return utf8.ValidString(text) && strings.TrimSpace(text) != "" && utf8.RuneCountInString(text) <= maxEmailReplyLen
 }
 
+func outgoingComplete(settings map[string]string, passwordSet bool) bool {
+	if settings[settingSMTPHost] == "" || settings[settingFromAddress] == "" || settings["username"] == "" || !passwordSet {
+		return false
+	}
+	_, ok := smtpSecurity[settings[settingSMTPPort]]
+	return ok
+}
+
+var smtpSecurity = map[string]mail.Security{"465": mail.TLS, "587": mail.STARTTLS}
+
 func (s *Service) smtpConfig(creds Credentials) (mail.SMTPConfig, bool) {
-	host, port, from := creds.Settings[settingSMTPHost], creds.Settings[settingSMTPPort], creds.Settings[settingFromAddress]
 	password := creds.Extra["password"]
-	if host == "" || from == "" || password == "" || creds.Settings["username"] == "" {
+	if !outgoingComplete(creds.Settings, password != "") {
 		return mail.SMTPConfig{}, false
 	}
-	security := map[string]mail.Security{"465": mail.TLS, "587": mail.STARTTLS}[port]
+	port := creds.Settings[settingSMTPPort]
 	number, err := strconv.Atoi(port)
-	if security == "" || err != nil {
+	if err != nil {
 		return mail.SMTPConfig{}, false
 	}
-	cfg := mail.SMTPConfig{Host: host, Port: number, Security: security, From: from, Username: creds.Settings["username"],
-		Password: password.Reveal(), Egress: s.egress, Hello: s.helloName()}
+	cfg := mail.SMTPConfig{Host: creds.Settings[settingSMTPHost], Port: number, Security: smtpSecurity[port], From: creds.Settings[settingFromAddress],
+		Username: creds.Settings["username"], Password: password.Reveal(), Egress: s.egress, Hello: s.helloName()}
 	if s.adjustSMTP != nil {
 		s.adjustSMTP(&cfg)
 	}
 	return cfg, true
+}
+
+func sameSending(a, b Credentials) bool {
+	return a.Provider == b.Provider && maps.Equal(a.Settings, b.Settings) && maps.Equal(a.Extra, b.Extra)
 }
 
 func (s *Service) helloName() string {

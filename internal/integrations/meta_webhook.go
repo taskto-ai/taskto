@@ -17,7 +17,7 @@ import (
 )
 
 var metaDigits = regexp.MustCompile(`^[0-9]+$`)
-var metaUserID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
+var metaUserID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,160}$`)
 
 func (meta) VerifySubscription(q url.Values, token Secret) (string, bool) {
 	mode, mt := q["hub.mode"]

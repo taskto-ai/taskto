@@ -35,7 +35,7 @@ func (plainSender) SendMessage(context.Context, msgsend.Request) (msgsend.Sent, 
 	return msgsend.Sent{}, errors.New("not used")
 }
 
-func TestAReplyEffectNeedsAnIntegrationThatCanReplyOnWhatsAppToPublishOrRollBack(t *testing.T) {
+func TestAReplyEffectNeedsAnIntegrationThatCanReplyOnASupportedChannelToPublishOrRollBack(t *testing.T) {
 	b := newBox(t, func(i *inv) access.Space { return i.shared })
 	one := b.fresh(b.alice, b.shared, b.app).Live.Number
 	app := b.fresh(b.alice, b.shared, b.app)
@@ -67,8 +67,10 @@ func TestAReplyEffectNeedsAnIntegrationThatCanReplyOnWhatsAppToPublishOrRollBack
 	lister := &channelSender{}
 	use(lister)
 	refused(b.tryPublish(b.alice, b.shared, draft()), "no channel")
-	lister.channels = []string{inbound.ChannelEmail}
-	refused(b.tryPublish(b.alice, b.shared, draft()), "email only")
+	lister.channels = []string{inbound.ChannelInstagram}
+	refused(b.tryPublish(b.alice, b.shared, draft()), "a channel replies are not sent on")
+	lister.channels = []string{inbound.ChannelWhatsApp, inbound.ChannelInstagram}
+	refused(b.tryPublish(b.alice, b.shared, draft()), "a list with a channel replies are not sent on")
 	lister.channels, lister.err = []string{inbound.ChannelWhatsApp}, errors.New("database")
 	if rec := b.tryPublish(b.alice, b.shared, draft()); rec.Code == http.StatusOK {
 		t.Fatalf("a failed lookup published: %s", rec.Body.String())
@@ -91,6 +93,9 @@ func TestAReplyEffectNeedsAnIntegrationThatCanReplyOnWhatsAppToPublishOrRollBack
 	}
 	lister.channels = []string{inbound.ChannelWhatsApp}
 	expect(t, b.tryRollback(b.alice, b.shared, draft(), two), http.StatusOK)
+	expect(t, b.tryRollback(b.alice, b.shared, draft(), one), http.StatusOK)
+	lister.channels = []string{inbound.ChannelEmail}
+	expect(t, b.tryRollback(b.alice, b.shared, draft(), two), http.StatusOK)
 
 	before := lister.asked
 	app = draft()
@@ -112,4 +117,75 @@ func TestThePlatformTakesBothDirectionsFromTheIntegrationService(t *testing.T) {
 type integrationStub struct {
 	paylink.Opener
 	plainSender
+}
+
+func TestAReplyReleaseWhoseChannelFieldCannotHoldTheIntegrationsChannelIsRefused(t *testing.T) {
+	b := newBox(t, func(i *inv) access.Space { return i.shared })
+	one := b.fresh(b.alice, b.shared, b.app).Live.Number
+	app := b.fresh(b.alice, b.shared, b.app)
+	def := sendDefinition(t)
+	for i, f := range def.Collection.Fields {
+		if f.Name == "channel" {
+			def.Collection.Fields[i].Options = []string{inbound.ChannelWhatsApp, inbound.ChannelInstagram}
+		}
+	}
+	expect(t, b.alice.do(http.MethodPatch, appPath(b.shared, app.ID, ""), map[string]any{"version": app.Version, "definition": def}), http.StatusOK)
+	status := b.status(b.alice, b.shared, b.app)
+	approval := decode[IntegrationApproval](t, b.request(b.alice, b.shared, b.app, "inbox", status.Slots[0].ContractHash))
+	expect(t, b.approve(b.owner, approval.ID, b.stripe), http.StatusOK)
+	lister := &channelSender{channels: []string{inbound.ChannelEmail}}
+	p := b.e.s.platform
+	p.Messages = lister
+	b.e.s.WithPlatform(p)
+	rec := b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app))
+	expect(t, rec, http.StatusConflict)
+	if got := code(t, rec); got != string(apierr.CodeAppReplyChannel) {
+		t.Fatalf("code %q", got)
+	}
+	lister.channels = []string{inbound.ChannelWhatsApp}
+	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
+	two := b.fresh(b.alice, b.shared, b.app).Live.Number
+	expect(t, b.tryRollback(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app), one), http.StatusOK)
+	lister.channels = []string{inbound.ChannelEmail}
+	rolled := b.tryRollback(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app), two)
+	expect(t, rolled, http.StatusConflict)
+	if got := code(t, rolled); got != string(apierr.CodeAppReplyChannel) {
+		t.Fatalf("rollback code %q", got)
+	}
+	text := b.fresh(b.alice, b.shared, b.app)
+	for i, f := range def.Collection.Fields {
+		if f.Name == "channel" {
+			def.Collection.Fields[i] = Field{Name: "channel", Type: TypeString, MaxLength: 16, Required: true}
+		}
+	}
+	expect(t, b.alice.do(http.MethodPatch, appPath(b.shared, text.ID, ""), map[string]any{"version": text.Version, "definition": def}), http.StatusOK)
+	again := b.status(b.alice, b.shared, b.app)
+	next := decode[IntegrationApproval](t, b.request(b.alice, b.shared, b.app, "inbox", again.Slots[0].ContractHash))
+	expect(t, b.approve(b.owner, next.ID, b.stripe), http.StatusOK)
+	lister.channels = []string{"sms"}
+	refusedAgain := b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app))
+	expect(t, refusedAgain, http.StatusConflict)
+	if got := code(t, refusedAgain); got != string(apierr.CodeAppReplyChannel) {
+		t.Fatalf("a channel replies are not sent on: code %q", got)
+	}
+	lister.channels = []string{inbound.ChannelEmail}
+	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
+	more := b.fresh(b.alice, b.shared, b.app)
+	for i, f := range def.Collection.Fields {
+		if f.Name == "channel" {
+			def.Collection.Fields[i].MaxLength = 20
+		}
+	}
+	expect(t, b.alice.do(http.MethodPatch, appPath(b.shared, more.ID, ""), map[string]any{"version": more.Version, "definition": def}), http.StatusOK)
+	changed := b.status(b.alice, b.shared, b.app)
+	last := decode[IntegrationApproval](t, b.request(b.alice, b.shared, b.app, "inbox", changed.Slots[0].ContractHash))
+	expect(t, b.approve(b.owner, last.ID, b.stripe), http.StatusOK)
+	lister.channels = []string{"sms"}
+	other := b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app))
+	expect(t, other, http.StatusConflict)
+	if got := code(t, other); got != string(apierr.CodeAppReplyChannel) {
+		t.Fatalf("a channel replies are not sent on: code %q", got)
+	}
+	lister.channels = []string{inbound.ChannelInstagram}
+	expect(t, b.tryPublish(b.alice, b.shared, b.fresh(b.alice, b.shared, b.app)), http.StatusOK)
 }

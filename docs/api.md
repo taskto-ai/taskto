@@ -148,6 +148,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
+| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer) and the account has none. |
+| `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
+| `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
@@ -226,11 +229,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_token_rate_limited` | 429 | The caller's access tokens ran their budget of actions in this workspace (60 a minute); `Retry-After` says when to try again (params: `max`, `seconds`). |
 | `app_effects_backlog` | 409 | The app has `max` effects waiting: the action changed nothing. |
 | `app_effect_not_failed` | 409 | Only a failed effect is retried. |
-| `app_effect_not_retryable` | 409 | A `send_message` entry whose send ended (the ledger says failed or unknown) is not retried: a retry could only repeat the outcome. Its `can_retry` is `false`. If its outcome is unknown, check the chat first; if the reply isn't there, run the action again with a changed reply text. |
+| `app_effect_not_retryable` | 409 | A `send_message` entry whose send ended (the ledger says failed or unknown), or that an agent queued and so never reached the sender, is not retried: a retry could only repeat the outcome. Its `can_retry` is `false`. If its outcome is unknown, the customer may have the reply: the web app's text says so and tells the person to check with the customer before replying again (a mailbox's Sent folder may not show a reply that was delivered); it gives no instruction to retry or to run the action again. |
 | `app_integration_unapproved` | 409 | The release has no approved contract for the slot `slot`, or the integration it was approved with is switched off or no longer allowed in the app's space. It also refuses an action run whose `send_message` effect would be queued under such a slot: nothing is queued. |
 | `app_integration_slot_unknown` | 404 | The draft declares no slot `slot`. |
 | `app_integration_contract_changed` | 409 | The draft's contract is no longer the one the request named: read it again. |
-| `app_reply_channel_unavailable` | 409 | Publishing or rolling back a release with a `send_message` effect is refused: the integration its messages slot was approved with can't reply on WhatsApp: it isn't a Meta integration with an access token, the WhatsApp phone number ID and the pinned Graph version (params: `slot`). An approval whose integration is switched off or not allowed in the app's space is `app_integration_unapproved` instead. |
+| `app_reply_channel_unavailable` | 409 | Publishing or rolling back a release with a `send_message` effect is refused: the integration its messages slot was approved with can't reply right now: it isn't a Meta integration with an access token, the pinned Graph version and either the WhatsApp phone number ID or, without one, the Instagram account ID, or a mailbox (`email_imap`) with `smtp_host`, `smtp_port` (465 or 587), `from_address` and an app password that opens, or the effect's `channel_field` is a choice that lacks the channel the integration replies on (params: `slot`). An approval whose integration is switched off or not allowed in the app's space is `app_integration_unapproved` instead. |
 | `app_integration_not_pending` | 409 | The request was already decided. |
 | `app_integration_not_approved` | 409 | Only an approval can be revoked. |
 | `app_integration_approval_not_found` | 404 | No such request in the workspace. |
@@ -240,23 +243,23 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_data_source_unapproved` | 409 | The release has no approved contract for the data source `slot`. |
 | `app_data_source_slot_unknown` | 404 | The draft declares no data source `slot`. |
 | `app_data_source_contract_changed` | 409 | The draft's data source contract is no longer the one the request named: read it again. |
-| `integration_unavailable` | — | A failed `create_payment_link` entry: the live release's approved contract no longer covers it, the integration is switched off or not allowed in the app's space, or its key can't be read. The same code ends a `send_message` entry whose approved contract, integration or space no longer allows the reply, or that has no sender registered; nothing was sent, except when it is raised while a reply the provider accepted is completed (the ledger says `sent`: the provider returned a message id). |
+| `integration_unavailable` | — | A failed `create_payment_link` entry: the live release's approved contract no longer covers it, the integration is switched off or not allowed in the app's space, or its key can't be read. The same code ends a `send_message` entry whose approved contract, integration or space no longer allows the reply, or that has no sender registered; nothing was sent, except when it is raised while a reply the provider accepted is completed (the ledger says `sent`: the provider returned a message id): such an entry can be retried (`can_retry`), and the retry only finishes it and never sends the reply twice. The web app's text for this code is the same whether or not the entry can be retried and whoever looks at it (it does not choose by `can_retry`): it says what happened, that the customer may have the reply if the provider had already accepted it, and to check with the customer before replying again, with no instruction to retry or to send again. An email reply also ends with it, with nothing sent and the ledger `failed` (the entry can't be retried), when the mailbox's settings (its IMAP, outgoing or sending address settings) or its app password changed between the start of the send and the mail server's go-ahead for the text. |
 | `integration_message_send_unavailable` | — | A failed `send_message` entry whose mailbox integration has no outgoing mail settings (`smtp_host`, `smtp_port` and `from_address` are all or none), so it only receives; nothing is sent. |
 | `integration_amount_refused` | — | A failed `create_payment_link` entry: the amount is zero or less, not a number, or has more decimals than the currency. |
 | `integration_amount_above_max` | — | A failed `create_payment_link` entry: the amount is above the admin's ceiling (params: `max`, `currency`). |
 | `integration_currency_refused` | — | A failed `create_payment_link` entry: the currency isn't one the integration allows (params: `currency`). |
-| `integration_unreachable` | — | The IMAP server could not be reached or verified. |
+| `integration_unreachable` | — | The IMAP server could not be reached or verified. A `send_message` entry on email ends with it when the outgoing mail server could not be reached or its TLS failed before the text was sent; nothing was sent. |
 | `integration_folder_missing` | — | The IMAP folder does not exist. |
-| `integration_credentials_refused` | — | A failed `create_payment_link` entry: the provider didn't accept the integration's key. A `send_message` entry ends with it when WhatsApp did not accept the integration's access token (code 190); nothing was sent. |
+| `integration_credentials_refused` | — | A failed `create_payment_link` entry: the provider didn't accept the integration's key. A `send_message` entry ends with it when WhatsApp or Instagram did not accept the integration's access token (code 190) or, on email, when the outgoing mail server refused the mailbox's login and app password; nothing was sent. |
 | `integration_provider_refused` | — | A failed `create_payment_link` entry: the provider refused the request, for good. |
 | `integration_provider_unreachable` | — | A `create_payment_link` entry the provider didn't answer: tried again, then failed. |
 | `integration_account_changed` | — | A failed `create_payment_link` entry whose unfinished payment link was asked in another provider account, or in the other mode (test or live: one Stripe account has both, with one id) than the integration's key belongs to now (including a key saved after the call's credentials were read and before it was written ahead): nothing is looked up or made in the new account or mode. The old link is neither cancelled nor known to be unpaid: an admin first reconciles the original payment in the original account (if it was paid, nothing is recreated; if not, the old link is made unable to take payment), and only then runs the action again, which is a new entry with a new reference. |
 | `integration_changed` | — | A failed `create_payment_link` entry whose reference was made under another integration than the slot is bound to now, whether or not it has its link: nothing is asked of the provider and the link is never written to the record. The link made is neither cancelled nor known to be unpaid: an admin first reconciles it as above, and only then runs the action again. |
-| `integration_outcome_unknown` | — | A failed `create_payment_link` entry whose call's outcome at the provider never became known: the provider may or may not have made the link, nothing under another key is made (a second link could be paid twice), and for 6 hours the entry looked for the call's object by its own token and asked again under the same key without learning it. An admin checks the provider's account and has the entry retried (if the link is there) or confirms that no link exists ([below](#confirm-that-no-payment-link-exists)). A `send_message` entry ends with it when the request left and no answer proved the outcome: the message may or may not have reached the customer, it is never sent again by the entry or its retry, and the person checks the channel before running the action again. |
+| `integration_outcome_unknown` | — | A failed `create_payment_link` entry whose call's outcome at the provider never became known: the provider may or may not have made the link, nothing under another key is made (a second link could be paid twice), and for 6 hours the entry looked for the call's object by its own token and asked again under the same key without learning it. An admin checks the provider's account and has the entry retried (if the link is there) or confirms that no link exists ([below](#confirm-that-no-payment-link-exists)). A `send_message` entry ends with it when the request left and no answer proved the outcome: the message may or may not have reached the customer, it is never sent again by the entry or its retry. The web app's text says taskto couldn't confirm whether the reply was sent, and, for an email reply, that the mailbox's Sent folder may not show it even when the customer has it; it ends with the line to check with the customer before replying again, as the texts for `integration_unavailable`, `app_effect_space_changed`, `integration_message_send_unavailable`, `integration_unreachable`, `integration_credentials_refused` and `app_effect_not_retryable` do. The texts for `integration_message_refused` and `integration_condition_changed` report that nothing was sent and carry no such line. No text gives an instruction to retry or to send again, and none says a reply that may have gone out was not sent. |
 | `integration_link_lookup_pending` | — | A waiting `create_payment_link` entry (not a failure): a call may have run at the provider and nothing said what it made, so only the call's object is looked for and the call asked again under the same key, for at most 6 hours, and nothing under another key is made meanwhile. Failed reads and calls in that time don't end it early or use up the entry's tries. |
 | `integration_condition_changed` | — | A failed `create_payment_link` entry: the record was changed so that it no longer meets the `when` condition of the action's link, before the link was asked for. Nothing was created and nobody needs to approve anything; make the change again when the record qualifies. A `send_message` entry ends with it when the record no longer meets the effect's `when` before the first attempt; nothing was sent. |
 | `integration_condition_changed_link_kept` | — | A failed `create_payment_link` entry: the record was changed while the provider was making the link, so that it no longer meets the `when` condition of the action's link. The link exists at the provider and stays with the entry (a payment on it is still recorded, and the admins are told when the app's rule leaves the record unchanged), but it isn't written to the record. Retry the entry (or run the action again) once the record meets the condition again to write that same link: no second link is made for the record while this one may still be paid. |
-| `app_effect_space_changed` | — | A failed `create_payment_link` entry: the app moved to another space after the payment was queued (a move clears the app's approvals, so what was queued was never approved there). Start the payment again. |
+| `app_effect_space_changed` | — | A failed `create_payment_link` entry: the app moved to another space after the payment was queued (a move clears the app's approvals, so what was queued was never approved there). Start the payment again. A failed `send_message` entry ends with it too when the app moved after the reply was queued: either before the send (nothing was sent) or after the provider accepted the reply and before the entry was completed (the ledger says `sent`), so the web app never says nothing was sent: its text says the reply may already have gone out and tells the person to check with the customer before replying again, with no instruction to retry or to send again. The entry can never finish in the new space (retrying it fails the same way) and a new Send reply there needs the integration approved again. |
 | `integration_nothing_to_confirm` | 409 | The payment link entry isn't one whose unknown outcome ended in `integration_outcome_unknown` (or it was confirmed already). |
 | `integration_mode_change_refused` | 409 | A change of an integration's key or settings refused because it would switch the integration to the other mode (test or live) while `count` payment links made in its current mode may still be paid. Wait until they are paid or expire (or, for one whose outcome is unknown, confirm that none exists), then change the key. A new key of the same mode is always accepted. |
 | `integration_link_attempt_changed` | 409 | An admin's confirmation that no payment link exists, refused because it names another attempt than the one that waits now, or another call went out under that attempt since the list showed it (the entry was retried): what the admin checked at the provider may not be all there is. They read the list again and check the provider again. |
@@ -320,6 +323,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_field_not_barcode` | 422 | The value of `field`, a barcode field, isn't the text of a code (no control characters, within `max_length`), or isn't valid for the `format` the field reads. |
 | `app_field_locked` | 422 | `field` holds a captured location or a signature, which no later change may alter or clear unless the field says `editable`. |
 | `app_payment_link_open` | 422 | `field` is the amount or the currency a `create_payment_link` effect of the app reads, and the record's payment link may still be paid: an entry of the effect waits to run, or the link is open, still being made or of unknown outcome. Refused for every write of the record (a person's, an action's, the agent's `run_app_action`, which answers 422 with this code too, and an integration event's handler), and for a publish or a rollback whose release would read that field's money otherwise (another type, other currencies). The change is refused whole; it can be made once the link has expired ([integrations.md](integrations.md#payment-links)). |
+| `app_action_needs_person` | 422 | An agent (the agent's tools, MCP, a CLI turn or an access token) ran an action whose live release, or the release it names, has a `send_message` effect, or a waiting entry of such an action was queued by an agent and has no recorded send: only a person sends a message. The action is refused whole (nothing is written, queued or kept as an operation) and a waiting entry fails with this code before the sender is called; a matching, already saved operation key still answers with its stored receipt. An entry an agent queued whose send the ledger recorded keeps that outcome (`integration_outcome_unknown`, `integration_message_refused`, or completes when the provider had accepted it) and is never sent again. The agent's `run_app_action` answers 400 with it. `list_app_actions` shows such an action as not allowed to the agent. |
+| `app_action_field_outside_scope` | 422 | The action declares `"writes"` and its context names a field outside that list (`field` says which). Refused before anything is written, queued or kept as an operation, for everyone who runs the action (a person, offline sync, an agent's tool, MCP, an access token). The agent's `run_app_action` answers 400 with it. |
 | `app_signature_type` | 400 | The picture uploaded for a signature field isn't a PNG; the upload is removed. |
 | `offline_downloads_disabled` | 403 | An admin turned off downloading this space's apps for offline use. |
 | `session_account_changed` | 409 | The request names (`X-Taskto-Expected-User`) another account than the session's: a queue made by one account is being sent with another's session. Nothing was done. |
@@ -397,6 +402,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_needs_public_url` | 409 | Connecting requires a configured HTTPS public URL. |
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
+| `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -406,7 +412,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_name_taken` | 409 | An integration with this name exists in the workspace. |
 | `integration_display_name_invalid` | 400 | An integration's display name may have up to `max` printable characters. |
 | `integration_provider_unknown` | 400 | The provider isn't one the server knows ([integrations.md](integrations.md#providers)). |
-| `integration_secret_required` | 400 | A secret the provider needs (`secret`) isn't given. In a check's answer: it isn't set. |
+| `integration_secret_required` | 400 | A secret the provider needs (`secret`) isn't given, or the access token of a Meta integration isn't given, or is the one already stored, in the request that adds its first WhatsApp phone number ID. In a check's answer: it isn't set. |
 | `integration_secret_invalid` | 400 | The value given for a secret (`secret`) isn't one the provider's credentials look like. It never quotes the value. |
 | `integration_secret_unreadable` | 200 | In a check's answer (`code`): a sealed secret (`secret`) doesn't open, usually because the server key changed since it was saved: set it again. |
 | `integration_webhook_secret_shared` | 200 | In a check's answer (`code`): another integration, in this workspace or another, has the same webhook secret (`secret` says which of this one's), so deliveries signed with it open neither and are refused. It says nothing of which. Set a different one at the provider and here: a secret found shared stays refused for every integration, the other holder's too, even after one of them has changed it. |
@@ -418,10 +424,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_in_use` | 409 | Something still names the integration (an approval of an app): disable it instead. |
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
-| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or WhatsApp refused the message for good, for example outside its 24-hour service window (code 131047). Nothing reached the customer. |
+| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
 | `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
-| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram, and replies there aren't supported yet. Nothing was sent. |
-| `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and replies to those aren't supported yet. Nothing was sent. |
+| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that also has a WhatsApp phone number ID, which can't reply on Instagram (an Instagram-only integration can). Nothing was sent. |
+| `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and WhatsApp answered 4xx with error 131062 (it does not accept that ID for this message). Nothing was sent. |
+| `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -845,6 +852,7 @@ both the login and the account, and takes either answer as a sign-out done.
   "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
   "can_create_workspace": true,
   "is_operator": true,
+  "computers": false,
   "session": "4f1c…"
 }
 ```
@@ -858,7 +866,10 @@ Workspaces are listed oldest first. Requires a login. `can_create_workspace` is 
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
-status, outgoing email).
+status, outgoing email). `computers` is whether this server serves the
+[paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
+`false` on a server that does not, and is in every reply that carries this object (setup, login, the
+second login step, password recovery, profile changes).
 
 #### Operators
 
@@ -1972,7 +1983,7 @@ Submits an `app_form` link's form: `{"revision": 3, "values": {"<field>": …}, 
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/public-forms`
 
-Session only. Anyone who may view the app (anyone else, and an app that isn't in the space, is the same `404 not_found`). `{"screens": ["form"], "problems": {"other": "no_input"}}`: the screens of the app's **live** release that `apps.PublicForm` accepts, and for each other screen that doesn't show a record a code from a closed list (`screen_missing`, `shows_record`, `bad_component`, `bad_input`, `component_not_allowed`, `button_count`, `button_action`, `button_context`, `required_field`, `binding`, `unreachable`, `no_input`), which the web app translates. An app with no live release, or an offline one, answers empty lists. Access, the space's generation and the release are read in one snapshot. It says nothing about components, fields, records or roles.
+Session only. Anyone who may view the app (anyone else, and an app that isn't in the space, is the same `404 not_found`). `{"screens": ["form"], "problems": {"other": "no_input"}}`: the screens of the app's **live** release that `apps.PublicForm` accepts, and for each other screen that doesn't show a record a code from a closed list (`screen_missing`, `shows_record`, `bad_component`, `bad_input`, `component_not_allowed`, `button_count`, `button_action`, `button_context`, `required_field`, `binding`, `unreachable`, `no_input`, `input_outside_writes`), which the web app translates. An app with no live release, or an offline one, answers empty lists. Access, the space's generation and the release are read in one snapshot. It says nothing about components, fields, records or roles.
 
 ## Audit log
 
@@ -3726,7 +3737,12 @@ saying what is wrong) unless:
   event's context; `update` changes the fields the context gives of the row whose `id` it
   gives (blank text clears a field); `delete` removes the row whose `id` it gives; `navigate`
   opens a screen (`"screen"`). An insert, update or delete may say `"then"`, a screen to open
-  once it has run.
+  once it has run. An insert or an update may say `"writes"`, the fields it may change (each a
+  field of the collection, once, at least one, and never the `sent_at_field` of a `send_message`
+  effect, which only that send's completion writes, and which no integration handler's `set` may name either): its context may name no other field
+  (`app_action_field_outside_scope`), for every actor, and a public form's inputs must be among them.
+  An action without `"writes"` may change any field, as before. A definition promises that a send's
+  timestamp is written only by the send when each of its insert and update actions declares `"writes"`.
 - An insert or an update may have **effects**, at most 5 (see [Effects](#effects-of-actions)).
 - **summaries**, at most 20: `{"kind": "count"}` or `{"kind": "sum", "field": …}` of a
   number field, shown as text; `"where"`, a rule, narrows either to the rows it holds of, and
@@ -5413,6 +5429,7 @@ An integration looks like this:
   "spaces": [12],
   "approval_spaces": [],
   "other_spaces": 0,
+  "email_replies": false,
   "created_at": "…",
   "updated_at": "…",
   "last_event_at": null
@@ -5464,12 +5481,21 @@ An integration looks like this:
 - **`approval_spaces`**: the ones of `spaces` that an app's approval allowed (`allow_space`)
   rather than an admin: they go with the approval, when it is revoked or its app moves or is
   deleted, unless an admin keeps them (`keep`, below).
+- **`email_replies`**: `true` for a mailbox (`email_imap`) that is switched on and whose outgoing
+  settings are complete (`smtp_host`, `smtp_port` 465 or 587, `from_address`, the login and a
+  saved app password), by the same test the send and the reply channel use; `false` for a mailbox
+  that only receives, one that is switched off, and every other provider. It says the mailbox
+  can send, not that an app may: an app still needs an admin's approval and the mailbox must be
+  allowed in its space. It opens the saved password: a mailbox whose password the server cannot
+  open (a restore with another server key, for example) is `false`, as the reply channel reports none for it.
 
 ### `GET /api/workspaces/{workspace}/integration-providers`
 
 Admin only. What a form needs to connect one: `{"providers": [{"id", "kinds", "secrets":
 [{"name", "required"}], "settings": [{"name", "options", "required"}]}], "currencies": […],
-"exponents": {"EUR": 2, "JPY": 0, …}, "max_amount_minor": …, "webhooks_available": bool}`.
+"exponents": {"EUR": 2, "JPY": 0, …}, "max_amount_minor": …, "webhooks_available": bool,
+"managed_sign_in": bool}`. `managed_sign_in` is true only when the operator set a managed sign-in broker;
+then a Google Drive integration may be created without a client ID and secret (below).
 `exponents` is the server's number of decimals for each of `currencies`, the unit
 `max_amount_minor` is in; show an amount with it, not with the browser's own table (which
 differs for a few currencies). It is the provider's unit: COP, HUF and IDR have two decimals, and
@@ -5482,8 +5508,11 @@ Admin only. `{"integrations": [integration, …]}`, oldest first.
 ### `POST /api/workspaces/{workspace}/integrations`
 
 Admin only. `provider`, `name`, `secrets` (with the provider's required ones), `settings`
-(the provider's required ones) are required, and so are `max_amount_minor` and `currencies` for a
-payments provider (and refused for any other); `display_name` is optional. Unknown fields are refused. `201` with the integration; `400` for
+(the provider's required ones) are required (a Google Drive integration may leave `secrets` and `settings` out or empty, below), and so are `max_amount_minor` and `currencies` for a
+payments provider (and refused for any other); `display_name` is optional. A Google Drive integration is
+the one case that may have no `client_id` and no `client_secret`: only when `managed_sign_in` is true, with neither
+given and no `hosted_domain`; one without the other, or a domain restriction without them, is
+`integration_secret_required` or `integration_setting_invalid` as before. Unknown fields are refused. `201` with the integration; `400` for
 an invalid field (`integration_provider_unknown`, `integration_name_invalid`,
 `integration_secret_required`, `integration_secret_invalid`, `integration_setting_invalid`,
 `integration_limit_invalid`, `integration_currency_invalid`); `409` if the name is taken, the
@@ -5497,7 +5526,14 @@ Admin only. The integration, or `404`.
 ### `PATCH /api/workspaces/{workspace}/integrations/{integration}`
 
 Admin only. Any of `display_name`, `settings` and `currencies` (each replaces the whole
-value), `secrets` (replaces the ones named), `max_amount_minor` and `disabled`; the rest stay.
+value), `secrets` (replaces the ones named), `max_amount_minor` and `disabled`; the rest stay. For a provider
+with a client secret the result must hold both a client ID and a client secret or neither (neither only for a
+Google Drive integration while `managed_sign_in` is true): a client ID without a secret is
+`integration_secret_required`, a secret without a client ID `integration_setting_invalid`. A request that
+sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
+that has no client can still be renamed or switched off after the operator removed the broker; sending
+`settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
+`settings: {}` on such an integration is `integration_setting_invalid`).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5623,10 +5659,16 @@ something names it (an app's approval): disable it instead.
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
 A browser session member may read their own Google Drive connection state for an enabled
-integration allowed in a space they can read. The response is `{"state":"connected"}`,
-`{"state":"disconnected"}`, or `{"state":"reconnect"}` after a failed renewal. It contains
-no credentials or other members' information and is not cached. An inaccessible integration is
-`404`; access tokens are refused.
+integration allowed in a space they can read. The response is `{"state", "account",
+"managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
+renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
+broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
+or `""` when there is no connection or Google did not give one (a managed connection saves without it when
+Google's answer is missing or not an address); it is never another member's, and no admin route returns it.
+`managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
+client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
+secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
+refused.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/connect`
 
@@ -5635,6 +5677,37 @@ enabled OAuth integration. Responds with `200 {"url":"…"}` and a short-lived c
 Open the returned URL in the same browser to authorize the connection. A new attempt
 replaces any unconfirmed attempt for that member and integration. While an exchange is
 in progress, another start for the same connection returns `429 integration_oauth_state`.
+
+### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect`
+
+Only when the operator set a managed sign-in broker (`managed_oauth_url`); otherwise the route does not exist
+(`404`). A browser session member of a workspace with an enabled Google Drive integration allowed in a space
+they can read. No body. `200 {"handoff", "url"}`: open `url` (Google's consent address) in the same
+browser, then confirm with the finish route below. A handoff lives ten minutes. A new start replaces the
+member's earlier handoff for the integration, but only once it is admitted: a start that is refused leaves the
+earlier handoff as it was. A person may make six starts in ten minutes (a fixed window per person, whatever the
+login); a start the broker could not make gives its slot back. `429 integration_oauth_state` for a start while
+another start or confirmation of the same connection is in progress or a seventh start in the window;
+`400 integration_oauth_state` when the server already holds the most open handoffs it keeps (1,024, for all
+members together) and the start would add one; a start that replaces the member's own handoff for the same
+integration is still admitted at that limit, subject to the other checks.
+`403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
+use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
+`502 integration_provider_unreachable` when the broker cannot make the start. Not cached.
+
+### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect/{handoff}/finish`
+
+The same conditions. The member's confirmation after consenting. `202 {"state":"pending"}` when Google has not
+finished (the handoff stays; confirm again), `200 {"state":"connected"}` when the connection is saved (an
+`integration_connection_created` audit event is written with it). `400 integration_oauth_state` for a
+handoff that is unknown, older than ten minutes, already used, replaced, another person's or login's, being
+confirmed by another request at that moment, or whose integration (its settings, allowed spaces or the member's
+login) changed since the start while the member can still use it; `404 integration_not_found` or
+`409 integration_managed_unavailable` when the member lost access or the integration began to limit accounts to a
+domain; `502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the
+broker cannot be reached or answers badly. A request refused because another confirmation is in progress, or
+because the handoff is not the caller's, changes nothing: the handoff stays for the confirmation that is running.
+Any other outcome except `202` ends the handoff, and a new start makes another. Never carries a token.
 
 ### `GET /oauth/callback`
 
@@ -6644,6 +6717,112 @@ with a turn's token (`Authorization: Bearer` or `x-api-key`), and forwards it to
 `base_url` with the key. A token works for its turn alone, until the turn ends. It stops at once
 when its conversation is archived, its owner leaves the workspace, the account is removed, or the
 owner's mode rules shared accounts out.
+
+## Paired computers
+
+A person's own computers, paired with their account ([paired-computers.md](paired-computers.md)).
+**A running server does not serve these routes yet**: the service is built and tested, and the
+server mounts it only when one is given to `server.New`; the binary gives none until the gate, its
+install and the pairing command exist. Until then they are not found: `404`, and `405` for
+`POST /node/pair`, which the web app's catch-all answers.
+
+The management routes are the signed-in person's own (a session, not an access token: a request that
+carries a `Bearer` access token (a value with the access token prefix), with or without a cookie, and
+with or without an `X-Taskto-Expected-User` header, is `403 token_refused`, and the token is not used).
+This holds for the server's own handler; a front that accepts access tokens before it is not covered.
+The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
+person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
+renaming say so before the body is read or a password is checked; the other routes check inside their
+write, after the body is read.
+
+**Asking again.** Making a code and confirming a computer are the two steps that decide whose computer
+may reach the person's agent, so each asks for the account's **current password again**, and for a
+**second-step code** (an authenticator code or a recovery code) when the account has two-factor login,
+in the body as `password` and `code`. The check, the use of the code and the change are one transaction:
+a wrong, missing or already used credential, a password changed or a session ended meanwhile, or any
+later refusal (a full quota, a refused workspace) changes nothing and records no audit event, and does
+not use up the second-step code. The password is limited like login and the other re-asks (the same
+limits: `429 too_many_passwords`), the code like the two-factor routes (`429 too_many_two_factor_codes`,
+with `Retry-After`). An empty password is `400 current_password_required`, a wrong one
+`403 wrong_password`, a wrong or missing code `403 wrong_two_factor_code`, a password changed meanwhile
+`409 password_changed`, and an account with no password (single sign-on only) `403 reauth_unavailable`
+before anything else. Signing out everywhere and changing the password do **not** remove paired
+computers: only removing one does.
+
+### `POST /api/me/nodes/pairing`
+
+`{"password": "…", "code": "…"}` (`code` only with two-factor login on; at most 16 KiB). Makes a
+one-time code: 160 random bits as eight groups of four base32 characters. It lasts 10 minutes,
+works once, and a person has at most three open (a fourth is `409 node_pairing_limit`). The server keeps
+only a keyed hash of it, so this reply is the one time it is shown, and it is `no-store`.
+
+```json
+{ "code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567", "expires_at": "2026-01-01T00:10:00Z" }
+```
+
+### `GET /api/me/nodes`
+
+The caller's nodes, read in one statement, so a node is never shown half confirmed: `confirmed`
+and `workspaces` always belong to the same state. A pending node that was not confirmed in 10
+minutes is not listed. Never another person's, and never a credential.
+
+```json
+{ "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
+  "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
+  "workspaces": [1, 4] }] }
+```
+
+### `POST /api/me/nodes/{node}/confirm`
+
+`{"password": "…", "code": "…", "workspaces": [1]}` confirms a pending node and grants it exactly those
+workspaces (none is allowed), each one the caller is a member of, all or nothing, after asking again
+as [above](#paired-computers). The body is a JSON object of at most 16 KiB: anything else,
+`null` included, is `400 invalid_json` and confirms nothing. `204`. A second confirm, an expired
+pending node or a duplicate id is `404`.
+
+### `PUT /api/me/nodes/{node}/workspaces`
+
+`{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
+present: a missing or `null` `workspaces`, an unknown field, a body over 4 KiB and a body that is not
+an object are `400 invalid_json` and change nothing, while `[]` deliberately clears the set. A
+duplicate id, a workspace the caller is not a member of (an id that is zero or negative included) and
+a pending, removed or foreign node are `404`, and then nothing changed. An account that is disabled or
+being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
+`node_workspaces_changed` in the same transaction; setting the same set again records nothing.
+`204`.
+
+### `PATCH /api/me/nodes/{node}`
+
+`{"name": "desk"}` renames a pending (not expired) or confirmed node, one that is not removed. The name is
+trimmed, 1 to 200 bytes, valid text with no control character, no U+FFFD replacement character (what
+JSON decoding makes of bytes that are not valid UTF-8) and no pairing code in it in any case; else
+`400 node_name_invalid`. Only the name changes, and nothing is audited, since a name changes no
+access. `204`. A body over 4 KiB is `400 invalid_json`.
+
+### `DELETE /api/me/nodes/{node}`
+
+Rejects a pending node or removes a confirmed one: its credential is refused from then on, and
+its workspaces are dropped. `204`. The node's id is never given again.
+
+### `POST /node/pair`
+
+Outside `/api`, with no session and no cookie. The computer sends the code with its name, OS and
+version (`{"code", "name", "os", "version", "protocol", "arch"}`, a JSON object of at most 4 KiB: anything
+else is `400 invalid_json`; the name is 1 to 200 bytes, the OS and the version at most 100 bytes each)
+and gets, once, its
+node id, a 256-bit credential and a three-word check phrase:
+
+```json
+{ "node_id": 3, "credential": "...", "phrase": "amber river stone" }
+```
+
+The server keeps only keyed hashes of the code and of the credential. The reply is `no-store`. The
+node is **pending** until its owner confirms it in the web app: a pending node's credential is
+refused. A request that carries an `Origin` header (a browser, not a computer) is refused
+before it is counted, even when the header is empty. Every other request is counted per client address
+(per `/64` for IPv6), 10 every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown,
+used or expired code, a disabled or being-deleted owner, a name, OS or version that holds a pairing code (any, in its eight-group shape), a
+name, OS or version past its limit) is the same `404 not_found`.
 
 ## Agent browser
 

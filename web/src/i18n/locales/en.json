@@ -165,11 +165,14 @@
     },
     "effects": {
       "reply": {
-        "integration_unavailable": "This reply can’t be sent right now: an admin may have revoked the approval, switched the integration off or taken this space away. Ask an admin, then retry.",
-        "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or WhatsApp refused it, for example because more than 24 hours have passed since the customer’s last message: WhatsApp then needs an approved template, which taskto doesn’t send.",
-        "integration_outcome_unknown": "WhatsApp never said whether this reply was sent, so it won’t be sent again by itself: the customer could get it twice. Check the chat. If the reply isn’t there, change its text a little and run Send reply again: the same text again does nothing.",
+        "integration_unavailable": "This reply couldn’t be finished: an admin may have revoked the approval, switched the integration off or taken this space away. Most often the reply did not go out, but if the provider had already accepted it, the customer may have it. Ask an admin to restore access. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
+        "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or the provider refused it (on Instagram, the messaging window has closed, the account can’t be messaged, or the text is longer than 1,000 bytes; on email, the mail server refused the sender or the recipient).",
+        "integration_outcome_unknown": "taskto couldn’t confirm whether this reply was sent (to WhatsApp, to Instagram or to the mail server), so taskto doesn’t send it a second time by itself: the customer could get it twice. On WhatsApp or Instagram, check the chat. On email, ask the customer: the mailbox’s Sent folder may not show it even when the customer got it. Check with the customer before replying again.",
+        "app_effect_space_changed": "The app was moved to another space while this reply was waiting, so it can’t be finished here. It may already have been sent just before the move. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
         "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
-        "integration_credentials_refused": "WhatsApp didn’t accept this integration’s access token, so nothing was sent. An admin needs to enter a valid one, and then the reply has to be started again with Send reply, with its text changed a little: this entry can’t be retried."
+        "integration_message_send_unavailable": "The reply wasn’t sent: the mailbox it goes through has no outgoing mail settings, so it can only receive. An admin can add its SMTP server, port and sending address. Check with the customer before replying again.",
+        "integration_unreachable": "The reply wasn’t sent: the mail server could not be reached. Check with the customer before replying again.",
+        "integration_credentials_refused": "The integration’s sign-in wasn’t accepted (the access token for WhatsApp or Instagram, or the mailbox’s login and app password), so nothing was sent. An admin needs to enter a valid one. Check with the customer before replying again."
       },
       "working": "Working…",
       "conversation": "Open conversation",
@@ -736,6 +739,10 @@
           "name": "Inspection",
           "description": "Walk a site, record pass or fail with the place and a signature, and have every failure become a card on a board you choose."
         },
+        "inbox": {
+          "name": "Inbox",
+          "description": "Every WhatsApp and Instagram message sent to your business as a record with its sender and status. Ask the agent to suggest replies, review one, and send it from here. Replies are sent on WhatsApp only. It needs an admin to connect a messaging account and approve the app."
+        },
         "invoicing": {
           "name": "Invoicing",
           "description": "Keep your invoices, send one with a payment link, and see it marked paid (or refunded) when the payment arrives. It needs an admin to connect a payments account and approve the app."
@@ -973,8 +980,10 @@
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
           "replyIntro": "Replies the app may send:",
-          "replyLimits": "Replies go only to WhatsApp phone numbers, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram, or from a WhatsApp contact with no phone number, can’t be answered, and nothing is sent for it.",
+          "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. A message that came from Instagram through an integration that also has a WhatsApp number can’t be answered, and nothing is sent for it.",
+          "replyInstagram": "Through an Instagram-only Meta integration (an Instagram account ID and no WhatsApp number), a reply is a plain-text direct message of up to 1,000 bytes to the Instagram account the message came from. Instagram delivers it only inside its messaging window, usually 24 hours after the customer’s last message.",
           "reply": "When the action {action} ({kind}) runs, it sends the text of {text} (up to {max} characters) to the address in {to}, on the channel in {channel}: only the address and channel the message came from.",
+          "replyEmail": "Through an email mailbox, a reply is a plain-text email sent from the mailbox’s own address, only to the address the customer’s email came from, with no copy or blind copy and no attachments. Its subject is “Re:” and the customer’s subject, and it is threaded under their message when their message has a usable ID. It goes once, when the action runs. If the mail server never confirms it, it is not sent again by itself. The server then tries to keep a copy in the mailbox’s Sent folder; when that fails the reply was still sent.",
           "replySent": "{reply} It then writes the time it was sent to {sent}."
         }
       }
@@ -1426,6 +1435,7 @@
     "integration_oauth_needs_public_url": "OAuth requires an HTTPS public server URL.",
     "integration_oauth_state": "This connection attempt expired or is invalid.",
     "integration_oauth_refused": "The provider did not connect this account.",
+    "integration_managed_unavailable": "This integration limits accounts to one domain, so it can't use the managed sign-in. Use the workspace's own OAuth client.",
     "integration_connection_not_found": "This connection doesn't exist.",
     "files_not_connected": "Connect your Google Drive account first.",
     "files_item_not_found": "The file was not found.",
@@ -1448,9 +1458,10 @@
     "integration_event_gave_up": "The event couldn't be applied after several tries.",
     "integration_message_no_app": "A message arrived, but no app is connected to receive messages from this integration. Nothing was kept.",
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
-    "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply on WhatsApp right now: it isn’t a Meta integration with a WhatsApp phone number ID and an access token, it is switched off, or it isn’t allowed in this space. Ask an admin.",
-    "integration_instagram_reply_unsupported": "Replying on Instagram isn’t supported yet, so nothing was sent.",
-    "integration_business_scoped_reply_unsupported": "This WhatsApp contact is identified by a business-scoped user ID, not a phone number, and replying to those isn’t supported yet, so nothing was sent.",
+    "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply right now: it isn’t a Meta integration with an access token and either a WhatsApp phone number ID or, with no WhatsApp number, an Instagram account ID, or a mailbox with an outgoing server, port, sending address and app password; it is switched off; it isn’t allowed in this space; or the app’s channel field can’t hold the channel it replies on. Ask an admin.",
+    "integration_instagram_reply_unsupported": "This Instagram message can’t be answered: replies on Instagram need a Meta integration set up for Instagram only, and this one also has a WhatsApp number, so nothing was sent.",
+    "integration_business_scoped_reply_unsupported": "This WhatsApp reply couldn’t be sent to its business-scoped recipient, so nothing was sent.",
+    "integration_message_window_closed": "The reply wasn’t sent: more than 24 hours have passed since the customer’s last WhatsApp message, and WhatsApp then needs an approved template, which taskto doesn’t send. Nothing was sent.",
     "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
     "webhook_rate_limited": "Too many requests: try again later.",
     "webhook_too_large": "The request is too large.",
@@ -1564,7 +1575,7 @@
     "app_operation_reused": "That operation was already used for a different request.",
     "app_effects_backlog": "This app has {max} effects waiting: try again once they are done.",
     "app_effect_not_failed": "Only a failed effect can be retried.",
-    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. If WhatsApp never said whether it was sent, check the chat first; if it isn’t there, change the text a little and run Send reply again.",
+    "app_effect_not_retryable": "This reply’s send already ended, so it can’t be continued from here. If the provider never said whether it was sent, the customer may have it. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
     "app_effect_app_access": "The person who acted no longer has the access to this app that the action needs.",
     "app_effect_target_access": "The person who acted can no longer write to the board or space this effect targets.",
     "app_effect_target_gone": "The board or card this effect targets is no longer there.",
@@ -1579,6 +1590,8 @@
     "app_effect_gave_up": "It kept failing for a reason that may pass: retry it.",
     "app_agent_timed_out": "The agent turn timed out.",
     "app_agent_no_reply": "The agent turn ended without a reply.",
+    "app_action_needs_person": "This action sends a message to someone outside, so only a person can run it. Open the app and press the button yourself.",
+    "app_action_field_outside_scope": "This action can't change {field}.",
     "app_agent_no_consent": "Nothing was sent to a model: you haven’t allowed this app’s agent turns, or the model you chose isn’t available to you now. Allow them again, then retry.",
     "app_agent_daily_limit": "Agent turns are limited to {per_day} a day and {at_once} at a time. This one waits for its turn.",
     "app_agent_unavailable": "The agent isn’t available right now. This will run when it is back.",
@@ -1593,7 +1606,7 @@
     "integration_folder_missing": "The mailbox folder was not found.",
     "integration_credentials_refused": "The payment provider didn’t accept this integration’s key. An admin needs to enter a valid one, then you can retry.",
     "integration_provider_refused": "The payment provider refused to make the payment link. Check the amount and currency, then retry.",
-    "integration_provider_unreachable": "The payment provider didn’t answer. Try again in a few minutes.",
+    "integration_provider_unreachable": "The provider didn’t answer. Try again in a few minutes.",
     "integration_account_changed": "This payment link was started under another account of the payment provider, since the integration’s key was replaced. An admin needs to check that account first: if the earlier link was paid, nothing should be recreated; if not, it must be made unable to take payment before the action is run again.",
     "integration_changed": "This payment link was made under another payments integration than the one this app uses now. An admin needs to check whether that link was paid, and make it unable to take payment if not, before the action is run again.",
     "integration_link_already_paid": "An earlier try of this payment link was paid, or can no longer take payment (it was paid, expired by a person or reached its limit), so no new link was made. An admin needs to reconcile that payment in the payment provider’s account before the action is run again.",
@@ -1717,7 +1730,10 @@
     "deletion_pending": "This account is waiting to be deleted: a server operator can cancel that.",
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
     "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
-    "publication_login_required": "Sign in as a workspace member to read this page."
+    "publication_login_required": "Sign in as a workspace member to read this page.",
+    "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer needs an account with a password.",
+    "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
+    "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one."
   },
   "payment": {
     "done": {
@@ -1757,7 +1773,8 @@
       "integrationApprovals": "Integration approvals",
       "integrationEvents": "Integration events",
       "voice": "Voice",
-      "connections": "Connections"
+      "connections": "Connections",
+      "computers": "Computers"
     },
     "general": {
       "language": "Default language",
@@ -2347,11 +2364,14 @@
       "modeConnected": "Connected",
       "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
       "emailImap": {
-        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) prepare this mailbox for replies; for now it only receives, and replying from it is not available yet.",
+        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) let apps reply from this mailbox, once an admin approves a reply and the app is published; without them it only receives. Changing the outgoing server asks for the app password again.",
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
-        "credentialsRefused": "The mail server refused the username or app password. Check them and try again."
+        "credentialsRefused": "The mail server refused the username or app password. Check them and try again.",
+        "canReply": "Can send replies from {address}: its outgoing settings are complete. An app still needs an admin’s approval to reply through it.",
+        "receiveOnly": "Receives only: add an outgoing server, an SMTP port and a sending address to let apps reply from this mailbox."
       },
-      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required."
+      "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required.",
+      "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app."
     },
     "cliAccounts": {
       "title": "Your CLI accounts",
@@ -2878,7 +2898,8 @@
       "skills": "Instructions you teach the agent, for yourself, a space or the whole workspace.",
       "providers": "The model endpoints conversations can use.",
       "search": "How search finds documents, and which spaces consent to semantic search.",
-      "integrations": "Accounts at payment providers that apps may use."
+      "integrations": "Accounts at payment providers that apps may use.",
+      "computers": "Pair your own computer so the agent can work there with your files and your CLI logins."
     },
     "skills": {
       "title": "Skills",
@@ -3103,7 +3124,61 @@
       "connected": "Connected",
       "reconnect": "Connection expired",
       "disconnected": "Not connected",
-      "reconnectAction": "Reconnect Google Drive"
+      "reconnectAction": "Reconnect Google Drive",
+      "account": "Google account {account}",
+      "retry": "Check again",
+      "managedSignIn": "Sign in with Google",
+      "managedChange": "Use another Google account",
+      "managedGroup": "Sign in to {name}",
+      "managedSteps": "Open Google in a new tab, pick the account to connect and allow read-only access to Drive. Then come back to this tab and confirm. Only the account you pick is connected, and only for you.",
+      "managedOpen": "Open Google",
+      "managedConfirm": "I have signed in",
+      "managedWaiting": "Google hasn't reported back yet. Finish signing in in the other tab, then confirm again.",
+      "badAddress": "The sign-in address wasn't a secure web address, so it was not opened. Try again.",
+      "unavailable": "This connection can't be made from here. Ask an admin to set up Google sign-in."
+    },
+    "computers": {
+      "consentTitle": "What pairing a computer means",
+      "consent": "A paired computer accepts work from this server: your agent's CLI turns and its browser run there, with your files and your logins. Whoever controls this server, or a stolen sign-in of yours, can start that work and answer its permission questions, which is running commands on that computer, within what the program on it accepts. Pair only a computer you own, only on a server you trust. Removing a computer stops new work, but does not recall what was already sent to it.",
+      "pair": "Pair a computer",
+      "refresh": "Refresh",
+      "yours": "Your computers",
+      "none": "No computers yet",
+      "noneHelp": "Pairing takes a minute: you make a one-time code here, then run two commands on the computer.",
+      "paired": "Paired",
+      "waiting": "Waiting for you",
+      "phrase": "Check phrase:",
+      "serves": "Serves {list}",
+      "servesNone": "Serves no workspace",
+      "review": "Review",
+      "reject": "Reject",
+      "remove": "Remove",
+      "rename": "Rename",
+      "workspaces": "Workspaces",
+      "removeQuestion": "Remove {name}?",
+      "rejectQuestion": "Reject {name}?",
+      "askAgain": "To make a code, enter your password again, and your second-step code if you use one.",
+      "password": "Your password",
+      "code": "Second-step code",
+      "codeHint": "A code from your authenticator app or a recovery code. Leave it empty if you have not turned two-factor login on.",
+      "makeCode": "Make a code",
+      "expired": "The code expired before it was used. Make a new one.",
+      "codeTitle": "Your pairing code",
+      "codeHelp": "This code works once and expires at {time}. It is shown only now.",
+      "codeName": "the pairing code",
+      "commandName": "the pairing command",
+      "commands": "On the computer, in a terminal, run these two commands:",
+      "codeNext": "When the computer has paired, close this and press Refresh. It then waits for your review here.",
+      "done": "Done",
+      "reviewTitle": "Review {name}",
+      "compare": "Check that the computer shows this phrase: {phrase}. If it does not, reject it.",
+      "noneChosen": "Choose the workspaces this computer may serve. With none chosen it serves nothing yet.",
+      "workspacesGroup": "Workspaces this computer may serve",
+      "workspacesTitle": "Workspaces of {name}",
+      "confirm": "Confirm",
+      "save": "Save",
+      "renameTitle": "Rename {name}",
+      "name": "Name"
     }
   },
   "pwa": {
@@ -3441,6 +3516,7 @@
         "binding": "it reads data other than what the visitor types",
         "unreachable": "an input or the button isn’t reachable from the top of the screen",
         "no_input": "it has no input",
+        "input_outside_writes": "an input isn’t one the button is allowed to write",
         "unknown": "it doesn’t meet the rules for a public form"
       }
     },

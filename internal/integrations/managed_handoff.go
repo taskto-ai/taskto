@@ -6,16 +6,29 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
 
-type managedBroker interface {
+const managedStartsPerWindow = 6
+
+var (
+	errManagedUnavailable = apierr.New(http.StatusConflict, apierr.CodeIntegrationManagedUnavailable, "this integration restricts accounts to a domain, which managed sign-in cannot check")
+	errManagedBusy        = apierr.New(http.StatusTooManyRequests, apierr.CodeIntegrationOAuthState, "a connection attempt is already in progress; try again")
+)
+
+type ManagedBroker interface {
+	Origin() string
 	Start(context.Context) (oauthbrokerclient.Start, error)
 	Result(context.Context, string) (oauthbrokerclient.Tokens, error)
 }
@@ -68,6 +81,9 @@ func (s *Service) managedRevisionTx(ctx context.Context, tx *sql.Tx, a connectAc
 		if err != nil {
 			return err
 		}
+		if rec.Settings[settingHostedDomain] != "" {
+			return errManagedUnavailable
+		}
 		snapshot, err := json.Marshal(struct {
 			PublicID, UpdatedAt, Login string
 			Settings                   map[string]string
@@ -91,7 +107,37 @@ func (s *Service) managedRevision(ctx context.Context, a connectActor) (revision
 	return
 }
 
-func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker, a connectActor) (string, string, error) {
+func carriesPoll(consent, poll string) bool {
+	text := consent
+	for range 8 {
+		if strings.Contains(text, poll) {
+			return true
+		}
+		decoded := unescapeLeniently(text)
+		if decoded == text {
+			return false
+		}
+		text = decoded
+	}
+	return true
+}
+
+func unescapeLeniently(s string) string {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if b, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				out.WriteByte(byte(b))
+				i += 2
+				continue
+			}
+		}
+		out.WriteByte(s[i])
+	}
+	return out.String()
+}
+
+func (p *managedHandoffs) start(ctx context.Context, s *Service, b ManagedBroker, a connectActor) (string, string, error) {
 	revision, err := s.managedRevision(ctx, a)
 	if err != nil {
 		return "", "", err
@@ -102,18 +148,46 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker
 	if p.entries == nil {
 		p.entries = make(map[string]managedEntry)
 	}
-	for k, e := range p.entries {
-		if !e.busy && !now.Before(e.expires) {
-			delete(p.entries, k)
+	for _, e := range p.entries {
+		if e.busy && e.actor.sameConnection(a) {
+			p.mu.Unlock()
+			return "", "", errManagedBusy
 		}
 	}
-	if len(p.entries) >= oauthPendingMax {
+	replaced := 0
+	for k, e := range p.entries {
+		if e.busy {
+			continue
+		}
+		if !now.Before(e.expires) {
+			delete(p.entries, k)
+		} else if e.actor.sameConnection(a) {
+			replaced++
+		}
+	}
+	if len(p.entries)-replaced >= oauthPendingMax {
 		p.mu.Unlock()
 		return "", "", errOAuthState
+	}
+	reservation, allowed, _ := s.managedStarts.Reserve(strconv.FormatInt(a.user, 10))
+	if !allowed {
+		p.mu.Unlock()
+		return "", "", errManagedBusy
+	}
+	for k, e := range p.entries {
+		if !e.busy && e.actor.sameConnection(a) {
+			delete(p.entries, k)
+		}
 	}
 	p.entries[id] = managedEntry{actor: a, revision: revision, expires: now.Add(oauthPendingTTL), busy: true}
 	p.mu.Unlock()
 	started, err := b.Start(ctx)
+	if err == nil && carriesPoll(started.AuthorizationURL, started.Poll) {
+		err = oauthbrokerclient.ErrUnavailable
+	}
+	if err != nil {
+		reservation.Give()
+	}
 	if err == nil {
 		var fresh [sha256.Size]byte
 		fresh, err = s.managedRevision(ctx, a)
@@ -134,7 +208,17 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b managedBroker
 	return id, started.AuthorizationURL, nil
 }
 
-func (p *managedHandoffs) complete(ctx context.Context, s *Service, b managedBroker, id string, a connectActor) error {
+func finishUsable(now, expires time.Time, tokens oauthbrokerclient.Tokens) error {
+	if !now.Before(expires) {
+		return errOAuthState
+	}
+	if !tokens.ExpiresAt.After(now) || tokens.ExpiresAt.After(now.Add(365*24*time.Hour)) {
+		return oauthbrokerclient.ErrUnavailable
+	}
+	return nil
+}
+
+func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBroker, id string, a connectActor) error {
 	p.mu.Lock()
 	e, ok := p.entries[id]
 	if !ok || e.actor != a || e.busy || !s.now().Before(e.expires) {
@@ -173,21 +257,37 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b managedBro
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return oauthbrokerclient.ErrUnavailable
 	}
+	fresh, err = s.managedRevision(ctx, a)
+	if err != nil {
+		return err
+	}
+	if fresh != e.revision {
+		return errOAuthState
+	}
+	if err := finishUsable(s.now(), e.expires, tokens); err != nil {
+		return err
+	}
+	label := s.driveAccountLabel(ctx, tokens.AccessToken)
 	return s.store.write(ctx, func(tx *sql.Tx) error {
 		fresh, err := s.managedRevisionTx(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		now := s.now()
-		if fresh != e.revision || !now.Before(e.expires) {
+		if fresh != e.revision {
 			return errOAuthState
 		}
-		if !tokens.ExpiresAt.After(now) || tokens.ExpiresAt.After(now.Add(365*24*time.Hour)) {
-			return oauthbrokerclient.ErrUnavailable
+		if err := finishUsable(s.now(), e.expires, tokens); err != nil {
+			return err
 		}
 		_, err = s.store.saveConnection(ctx, tx, a.workspace, a.integration, a.user, newConnection{
-			subject: "managed", managed: true, scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
+			subject: "managed", label: label, managed: true, broker: b.Origin(), scopes: []string{driveScope}, token: &oauth2.Token{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, TokenType: tokens.TokenType, Expiry: tokens.ExpiresAt},
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Event{
+			Workspace: a.workspace, Actor: a.user, Action: audit.IntegrationConnectionCreated, TargetType: audit.TargetIntegration, Target: a.integration,
+			Details: audit.Details{"provider": "google_drive", "integration_id": a.integration},
+		})
 	})
 }

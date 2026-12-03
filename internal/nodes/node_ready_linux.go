@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -28,11 +30,25 @@ func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (in
 	if err != nil || dumpable != 0 {
 		return fmt.Errorf("%w: dumpability check", ErrNodeNotProtected)
 	}
+	return checkTaskTracers(taskDir, time.Time{}, time.Now)
+}
+
+func checkNodeThreadsUntraced(pid int32, deadline time.Time) error {
+	return checkTaskTracers("/proc/"+strconv.Itoa(int(pid))+"/task", deadline, time.Now)
+}
+
+func checkTaskTracers(taskDir string, deadline time.Time, now func() time.Time) error {
+	if err := checkScanDeadline(deadline, now); err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(taskDir)
 	if err != nil {
 		return fmt.Errorf("%w: open node threads: %w", ErrNodeNotProtected, err)
 	}
 	defer root.Close()
+	if err := checkScanDeadline(deadline, now); err != nil {
+		return err
+	}
 	tasks, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return fmt.Errorf("%w: list node threads: %w", ErrNodeNotProtected, err)
@@ -41,6 +57,9 @@ func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (in
 		return ErrNodeNotProtected
 	}
 	for _, task := range tasks {
+		if err := checkScanDeadline(deadline, now); err != nil {
+			return err
+		}
 		if !task.IsDir() {
 			return ErrNodeNotProtected
 		}
@@ -51,6 +70,13 @@ func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (in
 		if err := checkTracerStatus(string(status)); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func checkScanDeadline(deadline time.Time, now func() time.Time) error {
+	if !deadline.IsZero() && !now().Before(deadline) {
+		return fmt.Errorf("%w: thread scan passed its deadline", ErrNodeNotProtected)
 	}
 	return nil
 }

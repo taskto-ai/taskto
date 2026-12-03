@@ -517,24 +517,46 @@ cannot read an app in someone else's private space.
 A draft may declare a `send_message` effect for a messages slot. Its `to_field` and
 `channel_field` must be populated by that slot from `from_address` and `channel`, and
 its `text_field` must be a string with a `max_length` of at most 4096. The optional
-`sent_at_field` names a date or timestamp string field, and `when` is an ordinary
-condition. The effect has no literal text, URL or address: the recipient is the address
+`sent_at_field` names a date or timestamp string field (no handler of the slot may set it: only the
+send's completion writes it), and `when` is an ordinary
+condition. The text sent is the one in `text_field` when the action ran, kept in the queued entry, so a later
+edit of the record does not change what goes out. The effect has no literal text, URL or address: the recipient is the address
 the integration itself wrote. The approval contract records these fields and the action,
 and the admin's approval screen says what is sent, how long it may be, to whom and when.
 
-**What is supported.** WhatsApp replies to a phone number, through an integration of the
+**What is supported.** Three channels. WhatsApp replies to a phone number or to a business-scoped user ID, through an integration of the
 `meta` provider that has an access token, the WhatsApp phone number ID and the pinned
-Graph version. Instagram replies and WhatsApp contacts known only by a business-scoped
-user ID are refused, each with its own code (`integration_instagram_reply_unsupported`,
-`integration_business_scoped_reply_unsupported`), before anything leaves the server;
-the entry fails and the send ledger records a definite failure. Email goes through a
-different sender and is not part of this section.
+Graph version. Instagram replies to the account a direct message came from, through an
+integration of the `meta` provider that has an access token, the Instagram account ID, the
+pinned Graph version and **no** WhatsApp phone number ID ([Instagram replies](#instagram-replies)).
+Email replies to the address a message arrived from, through a mailbox
+integration (`email_imap`) with complete outgoing settings ([Email replies](#email-replies-outgoing-mail-of-a-mailbox)).
+An integration reports only its own channel: a mailbox never reports WhatsApp and a Meta
+integration never reports email, and a Meta integration with a WhatsApp phone number ID reports WhatsApp only, never
+Instagram: an Instagram record on it is refused with its own code (`integration_instagram_reply_unsupported`)
+before anything leaves the server; the entry fails and the send ledger records a definite failure.
+
+**Business-scoped contacts.** A WhatsApp contact whose message carried no phone number is known by the
+business-scoped user ID in the message's `from_user_id`, kept as the record's address `bsuid:<id>`. The reply
+is sent as Meta documents it (the Cloud API's send guide and its business-scoped user IDs page): the ID goes in the
+request's `recipient` field and `to` is left out. The ID must have Meta's form, two capital letters, a period and up
+to 128 letters or digits (a parent ID has `ENT.` after the period), and is sent whole; anything else is refused as
+`integration_message_refused` before any request, as are empty or oversized text and a missing phone number ID, whichever form the recipient has. The inbound webhook accepts an ID up to 160 characters, so a documented ID with the longest suffix is received as well as sent. Meta scopes the ID to a business portfolio, so a number of another
+portfolio can't reach it, and answers 131062 when it doesn't accept the ID for the message: on a 4xx that ends the
+entry as `integration_business_scoped_reply_unsupported`, definite, and on a phone-number send 131062 is not
+read. The recipient is still the receipt's address only.
 
 **Where it is checked.**
 
 - Publishing, and rolling back to a release, with a `send_message` effect is refused
   (`409 app_reply_channel_unavailable`) unless the slot's approved integration can reply
-  on WhatsApp, on top of the approval itself. An app without the effect never asks.
+  now on a supported channel, on top of the approval itself: for a mailbox that is complete
+  outgoing settings and an app password the server can open, in the app's workspace and
+  space (the same test the send uses, so a mailbox the send would refuse is never accepted);
+  and the effect's `channel_field`, when it is a choice, must hold the channel the
+  integration replies on, because otherwise no record of that channel could arrive. An app
+  without the effect never asks. The answer is a snapshot taken at publish: the send
+  reads the integration again when it runs.
 - The action's transaction pins the space, the approved contract, the bound integration
   and the exact effect into the queued entry. The reply check reads the destination from
   the original inbound receipt, requires the record's address and channel to match it,
@@ -559,8 +581,7 @@ original send later records success, the outbox resumes completion for that same
 **Delivery is at most once.** Meta has no idempotency key. A transport failure, an
 unreadable answer or a response that does not prove an outcome leaves the entry failed with
 `integration_outcome_unknown`, and the ledger keeps it uncertain: neither the worker nor a
-manual retry of the entry sends it again. The person who ran the action checks the chat
-and, if the reply isn't there, changes the reply text a little and runs **Send reply** again,
+manual retry of the entry sends it again. The person who ran the action checks the chat (on email, the customer: the mailbox's Sent folder may not show a reply that was delivered, and the server does not make the Sent copy after an unknown outcome) and, only if sure the reply did not arrive, changes the reply text a little and runs **Send reply** again,
 which is a new action and a new send (the same text again changes nothing, so it queues
 nothing). A failed entry whose send ended, unknown or refused, is not offered a retry, and
 retrying it is refused (`409 app_effect_not_retryable`): it could only repeat the outcome. So a reply can be lost, and after that manual step it can reach the customer twice;
@@ -569,8 +590,12 @@ only when it knows no message was sent (a refusal before the request, `190` for 
 token Meta did not accept, `131047` for a closed window). The worker reads the approval, the space, the actor's access and the record again after it has written the reservation and before the request leaves, and sends the text of that last read. If that read refuses (a revoked approval, a lost space), the reservation is released: no request left, the entry ends with the refusal's code and can be retried; if the actor's account is disabled, the entry waits like other queued work. A revocation in the moments between that read and the request leaving can't be stopped, because the request can't wait inside a database transaction: the request can still go out, and if the provider accepts it, the entry ends `integration_unavailable` when it is completed.
 
 **The 24-hour window.** Meta delivers free-form text only within 24 hours of the customer's
-last message. Outside it the send fails for good; the entry says the reply was refused, and
-taskto doesn't send approved templates yet.
+last message. Outside it Meta answers error 131047. Only when that answer comes with a 4xx status is it read as
+a closed window: the entry then fails for good with its own code, `integration_message_window_closed`, the ledger
+records a definite failure, the entry is not offered a retry, and taskto doesn't send approved templates yet. The same
+error with a 5xx status, or inside a 200, is not read as a closed window and leaves the outcome unknown
+(`integration_outcome_unknown`). If the process stops after the ledger records the failure and before the entry is
+updated, the entry is finished from the ledger as `integration_message_refused`, because the ledger keeps no code.
 
 The text, the recipient and the provider's answer are never written to logs, the audit log
 or an entry's error: an entry carries a code only. The app's own `sent_at` field is the only
@@ -650,10 +675,12 @@ label they read, the scopes, a state of `active` or `refresh_failed`) and a row 
 A connection made through the TaskTo broker rather than the workspace's own OAuth client is
 sealed on the instance with a `managed` mark. The instance holds the person's refresh token,
 and only the broker holds the shared Google client secret, so the instance never renews a
-managed connection at Google itself. Nothing in the server turns this on yet: the instance
-refreshes through a broker only when the service is given one (`Options.ManagedRefresher`),
-and without one a managed connection that ends is `integration_connection_expired` and the
-person connects again, as before.
+managed connection at Google itself. The instance refreshes through a broker only when the
+operator named one ([managed Google sign-in](#managed-google-sign-in)); without one, or when
+the connection was made through a different broker than the one now named, a managed
+connection that ends is `integration_connection_expired` (and the connection status says
+`reconnect`) and the person connects again, as before. A managed connection is sealed with the
+address of the broker that issued it, and its refresh token is sent to that broker only.
 
 - The instance calls the broker's `POST /refresh` with `{"refresh_token": "…"}` over HTTPS, on
   the egress client with no redirects, the reply bounded to 32 KiB. The refresh token is the
@@ -669,11 +696,14 @@ person connects again, as before.
   Google refuses is `400` with `{"error":"invalid_grant"}`; every other failure is a bare
   `502`, `503` or `429` with a fixed word, never a word of what Google said.
 - The broker limits the route: 60 requests a minute per client address (an IPv6 address counts
-  as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 exchanges
-  with Google at a time, `503` past that. It sees the address of its immediate peer, so
-  behind a reverse proxy every request has the proxy's address, so all of them share the one
-  60-a-minute bucket of that address (a tighter cap than the 1200 in all), and clients get
-  separate buckets only when the broker sees their individual addresses.
+  as its /64) and 1200 in all, `429` with `Retry-After` past that, and at most 16 calls
+  to Google at a time (4 from one address, shared with the consent callback), `503` past that.
+  The client address is the socket's peer unless the peer is a proxy the operator listed in the
+  broker's `-trusted-proxies` (empty by default), whose `X-Forwarded-For` is then believed; a
+  forwarded header from anyone else is ignored. Behind a proxy that is not listed, every
+  request has the proxy's address and all of them share the one 60-a-minute bucket of that
+  address. Why that is the default, and how the broker is run, is in
+  [the OAuth broker](oauth-broker.md).
 - On the instance the renewal is the custom connection's, one at a time per connection, with
   the same compare-and-swap: the new tokens replace the old only if the connection is still the
   very one that was renewed. The renewed token keeps the `managed` mark and the connection's
@@ -694,6 +724,61 @@ person connects again, as before.
 - A stored refresh token the instance cannot send (not visible ASCII, or over 16 KiB) is not a
   refused grant: it is `integration_provider_unreachable`, and the connection stays active.
   The consent handoff refuses such tokens before they are stored.
+
+### Managed Google sign-in
+
+Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`,
+`TASKTO_MANAGED_OAUTH_URL`: the `https` origin of a TaskTo broker, see
+[the OAuth broker](oauth-broker.md)), a member can connect their own Google Drive by signing in to
+Google, without using the workspace's OAuth client. An admin still creates the Google Drive integration and allows it in a space; with the setting on, creating it needs no client ID and secret (leave both empty, and give no domain restriction), and the integration then offers only managed sign-in. An integration with its own client offers only that client in Settings → Connections. Without the setting the two routes below do not
+exist and nothing else changes: members connect only through the workspace's own client. The
+broker's calls go through the integration egress policy (`public` by default) and follow no
+redirect.
+
+- `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect` starts a
+  handoff for the signed-in member and answers `{"handoff", "url"}`: `url` is Google's consent
+  address, which the member opens in their own browser. `handoff` is a random value of the
+  instance's own; the broker's secret `poll` value never leaves the instance.
+- After consenting, the member returns to the TaskTo tab and confirms:
+  `POST …/managed-connect/{handoff}/finish`. `202 {"state":"pending"}` means Google has not
+  finished (confirm again); `200 {"state":"connected"}` means the connection is saved. Nothing
+  is saved before this confirmation.
+- Both routes need a browser session of a member of the workspace (an access token is refused,
+  `403 token_refused`), the integration to be Google Drive, enabled and allowed in a space the
+  member can read, and the usual cross-site protection of `POST`s under `/api`. They act only
+  on the caller's own connection. A handoff belongs to one workspace, integration, person and
+  login: no one else, and no other login of the same person, can finish it.
+- A member has one handoff per integration: a new start replaces the earlier one, and a start
+  while the earlier is being polled or started is `429 integration_oauth_state`. A member may
+  start six handoffs in ten minutes (a start the broker could not make does not count). A start that is refused leaves the earlier handoff usable.
+- The instance checks the session, the membership, the space access and the integration again
+  before it asks the broker and again in the transaction that saves the connection, together
+  with a record of the integration as it was at the start. The connection and its
+  `integration_connection_created` audit event are written in one transaction, by the
+  member; a pending, refused, expired or failed confirmation writes neither.
+- An integration that limits accounts to a domain (`hosted_domain`) refuses managed sign-in with
+  `409 integration_managed_unavailable`, at the start and at the confirmation, because the
+  broker cannot check the account's domain. Use the workspace's own client there.
+- The broker's answers become fixed codes with no provider text: an expired or unknown handoff
+  `integration_oauth_state`, a refused authorization `integration_oauth_refused`, a broker that
+  cannot be reached or answers badly `integration_provider_unreachable`. A confirmation that
+  fails ends the handoff; the member starts again. A request refused because another confirmation is in progress, or because the handoff is not the caller's, changes nothing. A consent address that contains the
+  broker's `poll` value is refused.
+- Known limits: the handoff lives in the server's memory, so a restart before the confirmation
+  loses it (and the broker's one-time result expires there); the instance saves the account as
+  `managed`, and the account's email, read from Google Drive with the new access token (one call, at most
+  4 KiB, shown only to that member in Settings → Connections), is saved as the connection's label; when
+  Google does not answer or gives something that is not an address, the connection is saved with no
+  label. The member opens the consent address themselves and in their own browser, and confirms before
+  anything is saved, so the account is shown only afterwards; "Use another Google account" starts again; Settings → Connections offers "Sign in with Google" from the last status reply it read
+  (`managed_available`); the start route itself checks the integration again but accepts an
+  integration that has its own client, so a member who calls it directly, or whose status was read
+  before an admin added a client, can still connect through the broker, for their own account only. The
+  status reply is read in two steps (the integration, then the caller's connection), so a client
+  rotation that lands between them can pair the earlier connection's account with the earlier
+  flags, never another member's; a custom-client attempt and a managed one
+  for the same connection do not see each other, and the later one to finish replaces the
+  earlier connection.
 
 ## Who may do what
 
@@ -1867,8 +1952,13 @@ made. The login and app password are the IMAP ones, so changing the IMAP host, t
 admin only typed in.
 
 The sender is `Service.SendMessage` of `internal/integrations`, the same entry the WhatsApp
-sender has, and it does nothing until the apps' `send_message` effect is published and
-enqueued; the email channel is not turned on by this change.
+sender has. A mailbox with the three settings and its app password reports the `email` reply
+channel (`Service.ReplyChannels`, which uses the same completeness test as the send), so a
+release with a `send_message` effect can be published and rolled back to; a mailbox whose
+saved password the server cannot open reports none. The approval screen says what an email
+reply sends and to whom before an admin approves it. The integrations list tells an admin which
+mailboxes can reply (`email_replies`, [API](api.md#integrations)): on for a switched-on mailbox with complete outgoing
+settings and a saved app password, and "Receives only" for one without them.
 
 - **Recipient.** The mail goes only to the address the message arrived from, read from the
   record's receipt (`app_message_receipts.reply_to`, for this app, integration and record, channel
@@ -1898,17 +1988,34 @@ enqueued; the email channel is not turned on by this change.
   (`250`), the reply counts as sent: an error of the `QUIT` that follows is ignored. The
   mailbox is checked again once the server has granted the text (its `354` answer), before the first byte of it is written, so one disabled or removed from the
   space while the send waited on the server is not sent through (`integration_unavailable`).
+  The mailbox's outgoing settings and password are read again at the same moment and must be
+  what the send started with: removed or changed since, nothing is sent (`integration_unavailable`).
   The trade-off is the one WhatsApp replies have: a reply can be lost, or sent twice after a
-  person chooses to send again, but never twice silently.
+  person chooses to send again, but never twice silently. As with WhatsApp, a revocation of the
+  app's approval in the moments between the worker's last read and the mail leaving can't be
+  stopped, and a crash after the server's `250` and before the entry is updated leaves the
+  entry unknown and the record unstamped, never resent.
+  A failure before the text goes is definite and settles the send: the entry can't be retried,
+  and after the cause is fixed the person runs **Send reply** again with the text changed a
+  little.
 - **Sent folder.** After a successful send the server tries to add the same message to the
   mailbox's Sent folder over IMAP (the folder the server marks `\Sent`, asked for with the
-  `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise;
-  nothing is done when it has none), byte for byte what was
+  `SPECIAL-USE` return option when the server advertises it, from the ordinary list otherwise.
+  The server's capabilities are asked for after the sign-in, because some servers announce
+  `SPECIAL-USE` only then, and a server that refuses that command is taken at what it announced
+  before; nothing is done when the mailbox has no folder marked `\Sent`), byte for byte what was
   mailed. The IMAP attempt gets at most half of the time the caller has left. This copy is best effort: when it fails the reply was still sent, the
   outcome stays a success and nothing is sent again.
 - **Check.** An admin's check of the mailbox also connects to the SMTP server, signs in and
   quits, without sending, when the three settings are present. A refused sign-in is
   `integration_credentials_refused`.
+
+The reply goes to the address the parser read from `From`. When the parser had to change that
+address (it drops control and replacement characters and cuts one that is too long), the
+receipt keeps no address (`unknown`) and the reply is refused, so a reply never goes to an
+address the sender did not write. Receipts written before this rule are not rechecked. A
+receipt is tied to its integration by ID: editing a mailbox in place to another account keeps
+its old receipts, and replies to those records leave from the new account.
 
 The receipt keeps the subject of an arriving email (`app_message_receipts.subject`, NULL for
 one that arrived before the column and for other channels). It is text from the sender and is
@@ -2037,7 +2144,7 @@ Create a Meta business app with the WhatsApp product and a WhatsApp Business acc
 
 Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. To reply, add a `send_message` effect to the app ([Replying](#replying-the-send_message-effect)), approve and publish it, and run it on a record whose message arrived within 24 hours. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
 
-The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies go to WhatsApp phone numbers only ([Replying](#replying-the-send_message-effect)).
+The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies go to a WhatsApp phone number or to a business-scoped `bsuid:` contact ([Replying](#replying-the-send_message-effect)); a reply to a phone number never uses the `recipient` field.
 
 #### What the adapter was written against (Meta)
 
@@ -2048,7 +2155,7 @@ Graph API `v27.0`, the current version in Meta's [Graph API changelog](https://d
 
 Connect a Meta integration with the Instagram professional account ID, access token and app secret; at least one of the WhatsApp phone number ID and Instagram account ID is required. For Instagram Login, configure the Instagram product and grant `instagram_business_basic` and `instagram_business_manage_messages`. Subscribe to the `messages` webhook field using the callback address and verify token shown in taskto, and subscribe the professional account as described by Meta. With Facebook Login, the professional account must be linked to a Facebook Page and the applicable permission is `instagram_manage_messages`. Meta App Review and the appropriate access level are required for accounts beyond the app's own testers. Allow the space and approve and publish its app's messages slot as above.
 
-The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names are not kept and Instagram replies are not supported. You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
+The adapter accepts messages only for the configured account, ignores echoes and deleted messages, and counts attachments without downloading them. Sender names are not kept. Replies to Instagram are described under [Instagram replies](#instagram-replies). You can add an Instagram account to an existing WhatsApp integration for the same Meta app. Once set, a receiving account stays fixed to keep queued messages tied to that account.
 
 If an approved app excludes Instagram from its channel choices, it refuses the
 record and notifies workspace admins. Include Instagram in the app's channel
@@ -2061,6 +2168,44 @@ them. Earlier versions can acknowledge a signed Instagram callback without
 storing its messages and reject Instagram settings on edits. Resume the
 subscription after upgrading and confirm a test DM creates a record.
 
+#### Instagram replies
+
+A reply to a direct message is sent through Meta's Instagram API with Instagram Login: `POST
+https://graph.instagram.com/v27.0/<instagram_account_id>/messages` with `Authorization: Bearer <access token>` and the
+body `{"recipient":{"id":"<Instagram-scoped ID>"},"message":{"text":"..."}}`. The account ID in the path is the
+integration's own `instagram_account_id` (the account that received the message), never a value from the record. The
+recipient is the address the receipt of the record holds (`ig:<id>`), checked as for WhatsApp. The text must be valid
+UTF-8 and at most 1000 bytes (the contract's `max_length` counts characters, so a longer text that fits in it is
+refused, with nothing sent). The answer must be `200` with a `message_id` (and the same `recipient_id`, when it gives one)
+to count as sent.
+
+What an integration needs for this, and why it is narrower than for WhatsApp:
+
+- The `access_token` of the integration must be an **Instagram User access token** with
+  `instagram_business_manage_messages`, for a person who may send from the professional account. The WhatsApp
+  System User token is a different token, so an integration that also has a WhatsApp phone number ID cannot reply on
+  Instagram: it replies on WhatsApp only, and an Instagram record on it is refused with
+  `integration_instagram_reply_unsupported` before any request. A WhatsApp number can't be removed from an integration
+  and the Instagram account can't be changed, so create a separate integration (with its own Meta app) for Instagram
+  replies. Adding a WhatsApp phone number ID to an Instagram-only integration requires a new access token in the same
+  request, different from the stored one (`integration_secret_required`), so the Instagram token is not reused as the WhatsApp one.
+- The host `graph.instagram.com` is allowed for an Instagram-only integration only; an integration with a WhatsApp
+  number still reaches `graph.facebook.com` only. A token of the wrong kind (for example a Facebook Page token) is
+  refused by Meta (code 190) and the entry fails with `integration_credentials_refused`.
+- Facebook Login (a Page access token on `graph.facebook.com`) is not supported.
+
+Meta delivers a reply only after the customer has written to the account, inside the standard messaging window ("for
+most user actions, it lasts 24 hours"; 7 days from the first message after a Click-to-Direct ad, and a separate 7-day
+Human Agent window for tagged replies, which taskto doesn't use). taskto does not count the window: Meta refuses a
+reply outside it. Meta's [Messenger Platform error table](https://developers.facebook.com/docs/messenger-platform/error-codes)
+lists code 10 with subcodes `2534022` and `2018278` as "sent outside of allowed window", `100`/`2534014` "No matching
+Instagram user" and `200`/`2534041` "The account owner has disabled access to instagram direct messages"; the table does
+not say which of these an Instagram Login call returns, so they are accepted as a refusal only in a `4xx` answer with
+that exact code and subcode, as `integration_message_refused`, and code `190` as `integration_credentials_refused`. Any
+other answer, a `5xx` that carries one of these codes, an unreadable body, a `200` without a usable `message_id` and a
+lost connection leave the outcome unknown (`integration_outcome_unknown`, never sent again), exactly as for WhatsApp.
+Live acceptance, including which error a closed window returns, is a separate check with a real account.
+
 #### What the adapter was written against (Instagram)
 
-Graph API `v27.0`; Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) and [webhooks documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/webhooks/), checked 2026-12-02. Live acceptance requires a configured professional account, subscription and a real test DM; synthetic tests cannot verify Meta setup.
+Graph API `v27.0`; Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) and [webhooks documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/webhooks/), checked 2026-12-02. Replies: Meta's [Instagram Login messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/) (endpoint, host, token and body, checked 2026-12-03), the [Messenger Platform for Instagram, send a message](https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message) (the Facebook Login variant, not used) and the [error table](https://developers.facebook.com/docs/messenger-platform/error-codes), checked 2026-12-03. Live acceptance requires a configured professional account, subscription and a real test DM and reply; synthetic tests cannot verify Meta setup.

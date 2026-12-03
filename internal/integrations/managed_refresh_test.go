@@ -15,6 +15,10 @@ import (
 	"taskto.ai/taskto/internal/oauthbrokerclient"
 )
 
+const testBrokerOrigin = "https://broker.example.test"
+
+func (f *fakeManagedRefresher) Origin() string { return testBrokerOrigin }
+
 type fakeManagedRefresher struct {
 	mu    sync.Mutex
 	sent  []string
@@ -39,7 +43,7 @@ func (e *env) saveManaged(a connectActor, refresh string, expiry time.Time) {
 	e.t.Helper()
 	err := e.store.write(context.Background(), func(tx *sql.Tx) error {
 		_, err := e.store.saveConnection(context.Background(), tx, a.workspace, a.integration, a.user, newConnection{
-			subject: "managed", managed: true, scopes: []string{driveScope},
+			subject: "managed", managed: true, broker: testBrokerOrigin, scopes: []string{driveScope},
 			token: &oauth2.Token{AccessToken: "old-access-" + refresh, RefreshToken: refresh, TokenType: "Bearer", Expiry: expiry},
 		})
 		return err

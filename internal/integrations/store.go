@@ -57,6 +57,7 @@ type Integration struct {
 	DisabledAt        *string           `json:"disabled_at"`
 	Spaces            []int64           `json:"spaces" apitypes:"nonnull"`
 	OtherSpaces       int               `json:"other_spaces"`
+	EmailReplies      bool              `json:"email_replies"`
 	ApprovalSpaces    []int64           `json:"approval_spaces" apitypes:"nonnull"`
 	CreatedAt         string            `json:"created_at"`
 	UpdatedAt         string            `json:"updated_at"`
@@ -72,6 +73,7 @@ type record struct {
 	Integration
 	publicID      string
 	registeredURL string
+	unreadable    map[string]bool
 }
 
 type Store struct {
@@ -154,7 +156,7 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	for i := range recs {
 		at[recs[i].ID] = &recs[i]
 	}
-	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name FROM integration_secrets s
+	srows, err := q.QueryContext(ctx, `SELECT s.integration_id, s.name, s.sealed FROM integration_secrets s
 		JOIN integrations i ON i.id = s.integration_id
 		WHERE i.workspace_id = ? AND (? = 0 OR i.id = ?) AND s.name <> 'webhook_secret_previous'`, workspace, id, id)
 	if err != nil {
@@ -163,13 +165,20 @@ func (s *Store) load(ctx context.Context, q querier, workspace, id int64) ([]rec
 	for srows.Next() {
 		var rid int64
 		var name string
-		if err := srows.Scan(&rid, &name); err != nil {
+		var sealed []byte
+		if err := srows.Scan(&rid, &name, &sealed); err != nil {
 			_ = srows.Close()
 			return nil, err
 		}
 		if r := at[rid]; r != nil {
 			if _, declared := r.Secrets[name]; declared {
 				r.Secrets[name] = secretSet
+				if _, err := s.key.Open(sealed, r.sealRef(workspace).ad(name)); err != nil {
+					if r.unreadable == nil {
+						r.unreadable = map[string]bool{}
+					}
+					r.unreadable[name] = true
+				}
 			}
 		}
 	}
@@ -509,6 +518,7 @@ type change struct {
 	currencies  []string
 	disabled    *bool
 	publicURL   string
+	managed     bool
 }
 
 func (s *Store) update(ctx context.Context, workspace, user, id int64, c change) (record, error) {
@@ -534,7 +544,9 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 		}
 		if c.settings != nil {
 			c.settings = normalizeSettings(p, c.settings)
-			if err := checkSettings(p, c.settings); err != nil {
+			_, secretGiven := c.secrets[SecretClientSecret]
+			clientless := managedOnlySettings(p, c.managed, c.settings, secretGiven)
+			if err := checkSettingsWith(p, c.settings, clientless); err != nil {
 				return err
 			}
 			if err := checkOAuthEndpoints(p, c.settings); err != nil {
@@ -554,6 +566,12 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
 					"create a separate integration for a different WhatsApp phone number", apierr.Params{"setting": "whatsapp_phone_number_id"})
 			}
+			if old.Provider == "meta" && old.Settings["whatsapp_phone_number_id"] == "" && c.settings["whatsapp_phone_number_id"] != "" {
+				if token, given := c.secrets["access_token"]; !given || s.holdsAccessToken(ctx, tx, workspace, id, token) {
+					return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSecretRequired,
+						"a new access token is required when adding a WhatsApp phone number", apierr.Params{"secret": "access_token"})
+				}
+			}
 			n.Settings = c.settings
 			changed["settings"] = !reflect.DeepEqual(old.Settings, c.settings)
 		}
@@ -565,6 +583,10 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 				return err
 			}
 			changed[changedField(name)] = true
+		}
+		_, secretGiven := c.secrets[SecretClientSecret]
+		if err := checkClientPair(p, secretGiven || old.Secrets[SecretClientSecret] == secretSet, n.Settings); err != nil {
+			return err
 		}
 		if !pays(p) && (c.maxAmount != nil || c.currencies != nil) {
 			return errNoLimits
@@ -923,6 +945,19 @@ func (s *Store) hookCredentials(ctx context.Context, workspace, id int64) (creds
 		return err
 	})
 	return creds, revision, err
+}
+
+func (s *Store) holdsAccessToken(ctx context.Context, tx *sql.Tx, workspace, id int64, token string) bool {
+	rec, err := s.get(ctx, tx, workspace, id)
+	if err != nil {
+		return false
+	}
+	var sealed []byte
+	if err := tx.QueryRowContext(ctx, `SELECT sealed FROM integration_secrets WHERE integration_id = ? AND name = ?`, id, "access_token").Scan(&sealed); err != nil {
+		return false
+	}
+	plain, err := s.key.Open(sealed, rec.sealRef(workspace).ad("access_token"))
+	return err == nil && subtle.ConstantTimeCompare(plain, []byte(token)) == 1
 }
 
 func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id int64) (Credentials, error) {

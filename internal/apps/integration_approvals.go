@@ -251,7 +251,7 @@ func (s *Service) checkReplyChannel(ctx context.Context, def Definition, slot st
 		return nil
 	}
 	refused := apierr.New(http.StatusConflict, apierr.CodeAppReplyChannel,
-		fmt.Sprintf("the integration %q cannot send replies on WhatsApp", slot), apierr.Params{"slot": slot})
+		fmt.Sprintf("the integration %q cannot send replies", slot), apierr.Params{"slot": slot})
 	lister, ok := s.platform.Messages.(msgsend.ChannelLister)
 	if !ok || !r.integrationID.Valid {
 		return refused
@@ -260,11 +260,19 @@ func (s *Service) checkReplyChannel(ctx context.Context, def Definition, slot st
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(channels, inbound.ChannelWhatsApp) {
+	if len(channels) == 0 || slices.ContainsFunc(channels, func(c string) bool { return !slices.Contains(replyChannels, c) }) {
 		return refused
+	}
+	for _, m := range def.contract(slot).Messages {
+		field, ok := def.Collection.field(m.ChannelField)
+		if !ok || (field.Type == TypeChoice && slices.ContainsFunc(channels, func(c string) bool { return !slices.Contains(field.Options, c) })) {
+			return refused
+		}
 	}
 	return nil
 }
+
+var replyChannels = []string{inbound.ChannelWhatsApp, inbound.ChannelInstagram, inbound.ChannelEmail}
 
 type Binding struct {
 	IntegrationID int64

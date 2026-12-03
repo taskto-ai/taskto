@@ -1,0 +1,20 @@
+# Caddy in front of the OAuth broker (compose.yaml here): HTTPS with a certificate it obtains
+# and renews itself, for the domain in TASKTO_BROKER_DOMAIN. See docs/oauth-broker.md.
+{
+	# Nothing of a request in Caddy's own logs: the callback's address carries a one-time code
+	# and a state. This leaves out the error entries of a request (a broker that is down makes
+	# one, with the whole request in it) and the site access log; Caddy's start-up,
+	# certificate and shutdown entries stay.
+	log {
+		exclude http.handlers.reverse_proxy http.log.access http.log.error
+	}
+}
+
+{$TASKTO_BROKER_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Caddy sets X-Forwarded-For to the address it saw and drops what the client sent, because
+	# no `trusted_proxies` is configured: never add one here. The broker takes its per-address
+	# limits from this header, believing it only from Caddy.
+	reverse_proxy broker:8090
+}

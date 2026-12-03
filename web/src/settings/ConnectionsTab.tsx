@@ -1,16 +1,38 @@
-import { useEffect, useState } from 'react'
-import { api, errorText, ws } from '../api'
-import type { IntegrationConnectStart } from '../api.gen'
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { api, errorText, forAccount, ws } from '../api'
+import type {
+  IntegrationConnectionStatus,
+  IntegrationConnectStart,
+  ManagedConnectResult,
+  ManagedConnectStart,
+} from '../api.gen'
 import { useFileSources } from '../files/sources'
 import { useT } from '../i18n'
 import { useMounted } from '../mounted'
-import { steps } from '../session'
-import { Button } from '../ui/Button'
+import { sameLogin, sessionUser, steps } from '../session'
+import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Loading, SettingsTab } from './parts'
+import './Connections.css'
 
-type State = 'connected' | 'reconnect' | 'disconnected'
+function guard(alive: { readonly current: boolean }): () => boolean {
+  const step = steps(alive)
+  const login = sameLogin()
+  return () => step.ok() && login()
+}
+
+type Handoff = { id: string; url: string; alive: () => boolean }
+type Failure = { error: unknown; alive: () => boolean }
+
+export function consentAddress(value: string): string | null {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.username === '' && url.password === '' ? url.href : null
+  } catch {
+    return null
+  }
+}
 
 export function ConnectionsTab({ workspace }: { workspace: number }) {
   const t = useT()
@@ -50,63 +72,221 @@ function Connection({
   microsoft: boolean
 }) {
   const t = useT()
-  const [state, setState] = useState<State | null>(null)
+  const [status, setStatus] = useState<IntegrationConnectionStatus | null>(null)
   const [statusError, setStatusError] = useState<unknown>(null)
-  const [connectError, setConnectError] = useState<unknown>(null)
+  const [connectError, setConnectError] = useState<Failure | null>(null)
+  const [addressRefused, setAddressRefused] = useState<(() => boolean) | null>(null)
   const [busy, setBusy] = useState(false)
+  const [handoff, setHandoff] = useState<Handoff | null>(null)
+  const [waitingFor, setWaitingFor] = useState<Handoff | null>(null)
+  const waiting = handoff !== null && waitingFor === handoff
   const mounted = useMounted()
   const base = `${ws(workspace)}/integrations/${id}`
+  const latest = useRef(0)
+  const discard = useCallback(() => {
+    setStatus(null)
+    setStatusError(null)
+    setConnectError((c) => (c?.alive() ? c : null))
+    setAddressRefused((a) => (a?.() ? a : null))
+    setHandoff((h) => (h?.alive() ? h : null))
+  }, [])
+  const read = useCallback(
+    async (signal?: AbortSignal) => {
+      const mine = ++latest.current
+      const live = guard(mounted)
+      const user = sessionUser()
+      const replace = () => {
+        if (!mounted.current) return
+        discard()
+        void read()
+      }
+      try {
+        const result = await api<IntegrationConnectionStatus>(`${base}/connection`, {
+          signal,
+          ...(user !== null ? { headers: forAccount(user) } : {}),
+        })
+        if (signal?.aborted || mine !== latest.current) return
+        if (!live()) return replace()
+        setStatus(result)
+        setStatusError(null)
+      } catch (e) {
+        if (signal?.aborted || mine !== latest.current) return
+        if (!live()) return replace()
+        setStatusError(e)
+      }
+    },
+    [base, mounted, discard],
+  )
   useEffect(() => {
     const controller = new AbortController()
-    void api<{ state: State }>(`${base}/connection`, { signal: controller.signal })
-      .then((result) => {
-        if (!controller.signal.aborted) setState(result.state)
-      })
-      .catch((e: unknown) => {
-        if (!controller.signal.aborted) setStatusError(e)
-      })
+    void read(controller.signal)
     return () => controller.abort()
-  }, [base])
+  }, [read])
+
+  const forget = () => {
+    if (!mounted.current) return
+    discard()
+    void read()
+  }
+
   const connect = async () => {
     setBusy(true)
     setConnectError(null)
-    const step = steps(mounted)
+    const live = guard(mounted)
     try {
       const result = await api<IntegrationConnectStart>(`${base}/connect`, { method: 'POST' })
-      if (step.ok()) window.location.assign(result.url)
+      if (live()) window.location.assign(result.url)
+      else forget()
     } catch (e) {
-      if (step.ok()) setConnectError(e)
+      if (live()) setConnectError({ error: e, alive: live })
+      else forget()
     } finally {
-      if (step.ok()) setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
+
+  const startManaged = async () => {
+    setBusy(true)
+    setConnectError(null)
+    setAddressRefused(null)
+    setHandoff(null)
+    const live = guard(mounted)
+    try {
+      const result = await api<ManagedConnectStart>(`${base}/managed-connect`, { method: 'POST' })
+      if (!live()) return forget()
+      const url = consentAddress(result.url)
+      if (url === null) setAddressRefused(() => live)
+      else setHandoff({ id: result.handoff, url, alive: live })
+    } catch (e) {
+      if (live()) setConnectError({ error: e, alive: live })
+      else forget()
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  const finishManaged = async () => {
+    if (!handoff) return
+    if (!handoff.alive()) return forget()
+    setBusy(true)
+    setConnectError(null)
+    const live = guard(mounted)
+    try {
+      const result = await api<ManagedConnectResult>(
+        `${base}/managed-connect/${encodeURIComponent(handoff.id)}/finish`,
+        { method: 'POST' },
+      )
+      if (!live()) return forget()
+      if (result.state === 'pending') {
+        setWaitingFor(handoff)
+        return
+      }
+      setHandoff(null)
+      void read()
+    } catch (e) {
+      if (!live()) return forget()
+      setHandoff(null)
+      setConnectError({ error: e, alive: live })
+      void read()
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  const refuseStaleLink = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!handoff || handoff.alive()) return
+    e.preventDefault()
+    forget()
+  }
+
+  const cancelManaged = () => {
+    setHandoff(null)
+    setConnectError(null)
+  }
+
+  const failure = connectError !== null ? connectError.error : statusError
+  const state =
+    status?.state === 'connected' || status?.state === 'reconnect' ? status.state : status ? 'disconnected' : null
+  const managed = status?.managed_available === true
+  const custom = status?.custom_available === true || (statusError !== null && !managed)
+  const stateText = state ? t(`settings.connections.${state}`) : null
+  const detail = stateText ? (
+    status?.account ? (
+      `${stateText} · ${t('settings.connections.account', { account: status.account })}`
+    ) : (
+      stateText
+    )
+  ) : statusError === null ? (
+    <span role="status">{t('app.loading')}</span>
+  ) : null
+  const needsAction = (state !== null && state !== 'connected') || statusError !== null
+  const showManagedStart = managed && handoff === null && (needsAction || state === 'connected')
+  const showCustomStart = custom && !managed && needsAction
+  const noWay = status !== null && !managed && !custom && state !== 'connected'
   return (
     <Row
       title={name}
-      detail={
-        state ? (
-          t(`settings.connections.${state}`)
-        ) : statusError === null ? (
-          <span role="status">{t('app.loading')}</span>
-        ) : null
-      }
+      detail={detail}
+      actionsBelow={statusError !== null}
       actions={
-        ((state !== null && state !== 'connected') || statusError !== null) && (
-          <Button onClick={connect} loading={busy}>
-            {t(
-              state === 'reconnect'
-                ? 'settings.connections.reconnectAction'
-                : microsoft
-                  ? 'files.microsoft.connect'
-                  : 'files.connect',
-            )}
-          </Button>
-        )
+        <>
+          {showManagedStart && (
+            <Button onClick={startManaged} loading={busy} variant={state === 'connected' ? 'secondary' : 'primary'}>
+              {t(
+                state === 'connected'
+                  ? 'settings.connections.managedChange'
+                  : state === 'reconnect'
+                    ? 'settings.connections.reconnectAction'
+                    : 'settings.connections.managedSignIn',
+              )}
+            </Button>
+          )}
+          {statusError !== null && (
+            <Button variant="ghost" onClick={() => void read()}>
+              {t('settings.connections.retry')}
+            </Button>
+          )}
+          {showCustomStart && (
+            <Button onClick={connect} loading={busy}>
+              {t(
+                state === 'reconnect'
+                  ? 'settings.connections.reconnectAction'
+                  : microsoft
+                    ? 'files.microsoft.connect'
+                    : 'files.connect',
+              )}
+            </Button>
+          )}
+        </>
       }
     >
-      {(connectError ?? statusError) !== null && (
-        <Notice tone="danger">{errorText(connectError ?? statusError)}</Notice>
+      {noWay && <p className="settings-muted">{t('settings.connections.unavailable')}</p>}
+      {handoff && (
+        <fieldset className="connections-handoff" aria-label={t('settings.connections.managedGroup', { name })}>
+          <p className="settings-text">{t('settings.connections.managedSteps')}</p>
+          <div className="connections-handoff-actions">
+            <ButtonLink
+              href={handoff.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="secondary"
+              onClick={refuseStaleLink}
+              onAuxClick={refuseStaleLink}
+            >
+              {t('settings.connections.managedOpen')}
+            </ButtonLink>
+            <Button variant="primary" onClick={finishManaged} loading={busy}>
+              {t('settings.connections.managedConfirm')}
+            </Button>
+            <Button variant="ghost" onClick={cancelManaged} disabled={busy}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+          {waiting && <Notice tone="info">{t('settings.connections.managedWaiting')}</Notice>}
+        </fieldset>
       )}
+      {addressRefused !== null && <Notice tone="danger">{t('settings.connections.badAddress')}</Notice>}
+      {failure !== null && <Notice tone="danger">{errorText(failure)}</Notice>}
     </Row>
   )
 }

@@ -72,7 +72,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup") {
+	if len(os.Args) > 1 && (os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -119,6 +119,8 @@ func subcommand(name string, args []string) int {
 		err = runConversations(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "agent-compact":
 		err = runAgentCompact(ctx, args, os.Getenv, os.Stderr)
+	case "oauth-broker":
+		err = runOAuthBroker(ctx, args, os.Getenv, os.Stderr, nil)
 	case "internal-gate-bootstrap":
 		err = runGateBootstrap(args)
 	case "internal-node-installer":
@@ -255,7 +257,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := integrationStore.BackfillFingerprints(ctx); err != nil {
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
-	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
+	integrationOpts, err := integrationOptions(cfg)
+	if err != nil {
+		return err
+	}
+	integrationSvc := integrations.New(integrationStore, integrationOpts)
 	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
 	stopHostMetrics := hostSampler.Start(ctx)
 	defer stopHostMetrics()
@@ -336,6 +342,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}
 	convs := conversations.New(sqlDB, convAgent)
+	defer func() {
+		convsCtx, stopConvs := context.WithTimeout(context.Background(), conversationsWait)
+		defer stopConvs()
+		if err := closeConversations(convsCtx, convs); err != nil {
+			stuck.note("the conversations' background work", fmt.Errorf("%w: %w", drain.ErrBusy, err))
+		}
+	}()
 	convs.SetGate(sharingGate)
 	appSvc.SetAgentTurns(appTurns{conversations: convs})
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))

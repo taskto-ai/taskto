@@ -9,28 +9,36 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
-var ErrRefused = errors.New("nodes: refused")
+var (
+	ErrRefused      = errors.New("nodes: refused")
+	ErrPairingLimit = errors.New("nodes: three pairing codes are open")
+	ErrInvalidName  = errors.New("nodes: invalid name")
+)
 
 // Service has no routes or background workers. now is replaceable by package tests.
 type Service struct {
-	db  *sql.DB
-	key *serverkey.Key
-	now func() time.Time
+	db    *sql.DB
+	key   *serverkey.Key
+	now   func() time.Time
+	sched *schedule.Service
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service { return &Service{db: db, key: key, now: time.Now} }
 
-type Pairing struct {
-	Code      string
-	ExpiresAt time.Time
-}
+func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }
+
 type Pending struct {
 	ID                 int64
 	Credential, Phrase string
@@ -57,10 +65,10 @@ func active(ctx context.Context, tx *sql.Tx, user int64) (string, error) {
 	}
 	return identity, err
 }
-func (s *Service) Create(ctx context.Context, user int64) (Pairing, error) {
+func (s *Service) createIn(ctx context.Context, tx *sql.Tx, user int64) (NodePairing, error) {
 	b, err := random(20)
 	if err != nil {
-		return Pairing{}, err
+		return NodePairing{}, err
 	}
 	raw := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
 	groups := make([]string, 0, 8)
@@ -68,37 +76,43 @@ func (s *Service) Create(ctx context.Context, user int64) (Pairing, error) {
 		groups = append(groups, raw[i:i+4])
 	}
 	code := strings.Join(groups, "-")
-	var expiry time.Time
-	err = s.write(ctx, func(tx *sql.Tx) error {
-		now := s.now().UTC()
-		expiry = now.Add(10 * time.Minute)
-		identity, e := active(ctx, tx, user)
-		if e != nil {
-			return e
-		}
-		var count int
-		if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM node_pairings WHERE user_id=? AND used_at IS NULL AND expires_at>?`, user, now.UnixMilli()).Scan(&count); e != nil {
-			return e
-		}
-		if count >= 3 {
-			return ErrRefused
-		}
-		if _, e = tx.ExecContext(ctx, `INSERT INTO node_pairings(code_hash,user_id,identity,expires_at) VALUES(?,?,?,?)`, s.key.MAC("node pairing code v1", []byte(code)), user, identity, expiry.UnixMilli()); e != nil {
-			return e
-		}
-		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user})
-	})
+	now := s.now().UTC()
+	expiry := now.Add(10 * time.Minute)
+	identity, err := active(ctx, tx, user)
 	if err != nil {
-		return Pairing{}, err
+		return NodePairing{}, err
 	}
-	return Pairing{code, expiry}, nil
+	var count int
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM node_pairings WHERE user_id=? AND used_at IS NULL AND expires_at>?`, user, now.UnixMilli()).Scan(&count); err != nil {
+		return NodePairing{}, err
+	}
+	if count >= 3 {
+		return NodePairing{}, ErrPairingLimit
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO node_pairings(code_hash,user_id,identity,expires_at) VALUES(?,?,?,?)`, s.key.MAC("node pairing code v1", []byte(code)), user, identity, expiry.UnixMilli()); err != nil {
+		return NodePairing{}, err
+	}
+	if err = audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user}); err != nil {
+		return NodePairing{}, err
+	}
+	if err = s.arm(ctx, tx, user, 0); err != nil {
+		return NodePairing{}, err
+	}
+	return NodePairing{Code: code, ExpiresAt: expiry}, nil
 }
+
+var codeShape = regexp.MustCompile(`[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}`)
 
 var words = []string{"amber", "apple", "birch", "blue", "brisk", "cedar", "cloud", "coral", "dawn", "dune", "fern", "field", "flint", "forest", "frost", "gold", "green", "harbor", "hazel", "hill", "lake", "leaf", "maple", "moon", "north", "ocean", "pine", "river", "stone", "sun", "valley", "wind"}
 
 func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending, error) {
 	if len(code) != 39 || len(m.Name) == 0 || len(m.Name) > 200 || len(m.OS) > 100 || len(m.Version) > 100 || len(m.Address) > 255 {
 		return Pending{}, ErrRefused
+	}
+	for _, field := range []string{m.Name, m.OS, m.Version} {
+		if codeShape.MatchString(strings.ToUpper(field)) {
+			return Pending{}, ErrRefused
+		}
 	}
 	b, err := random(32)
 	if err != nil {
@@ -126,8 +140,10 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		if err != nil {
 			return err
 		}
-		id, err = result.LastInsertId()
-		return err
+		if id, err = result.LastInsertId(); err != nil {
+			return err
+		}
+		return s.arm(ctx, tx, user, 0)
 	})
 	if err != nil {
 		return Pending{}, err
@@ -135,49 +151,135 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 	return Pending{id, credential, phrase}, nil
 }
 
-// Confirm atomically grants only the requested workspaces, each still belonging to the owner.
-func (s *Service) Confirm(ctx context.Context, user, id int64, workspaces []int64) error {
+func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64) error {
+	identity, err := active(ctx, tx, user)
+	if err != nil {
+		return err
+	}
+	now := s.now().UnixMilli()
+	if err = exactlyOne(tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)); err != nil {
+		return err
+	}
+	seen := map[int64]bool{}
+	for _, ws := range workspaces {
+		if seen[ws] {
+			return ErrRefused
+		}
+		seen[ws] = true
+		if err = exactlyOne(tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`, id, ws, user)); err != nil {
+			return err
+		}
+		if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": true}}); err != nil {
+			return err
+		}
+	}
+	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id})
+}
+func validName(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	bad := name == "" || len(name) > 200 || strings.ContainsRune(name, utf8.RuneError) || strings.IndexFunc(name, unicode.IsControl) >= 0
+	return name, !bad && !codeShape.MatchString(strings.ToUpper(name))
+}
+
+func (s *Service) Rename(ctx context.Context, user, id int64, name string) error {
+	name, ok := validName(name)
+	if !ok {
+		return ErrInvalidName
+	}
 	return s.write(ctx, func(tx *sql.Tx) error {
 		identity, err := active(ctx, tx, user)
 		if err != nil {
 			return err
 		}
-		now := s.now().UnixMilli()
-		result, err := tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return ErrRefused
-		}
-		seen := map[int64]bool{}
-		for _, ws := range workspaces {
-			if seen[ws] {
-				return ErrRefused
-			}
-			seen[ws] = true
-			result, err = tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`, id, ws, user)
-			if err != nil {
-				return err
-			}
-			n, err = result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if n != 1 {
-				return ErrRefused
-			}
-			if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": true}}); err != nil {
-				return err
-			}
-		}
-		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id})
+		return exactlyOne(tx.ExecContext(ctx, `UPDATE nodes SET name=? WHERE id=? AND user_id=? AND identity=? AND removed_at IS NULL AND (confirmed_at IS NOT NULL OR expires_at>?)`, name, id, user, identity, s.now().UnixMilli()))
 	})
 }
+
+func exactlyOne(result sql.Result, err error) error {
+	if err == nil {
+		var n int64
+		if n, err = result.RowsAffected(); err == nil && n != 1 {
+			err = ErrRefused
+		}
+	}
+	return err
+}
+func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
+	want := make(map[int64]bool, len(workspaces))
+	for _, ws := range workspaces {
+		if want[ws] {
+			return ErrRefused
+		}
+		want[ws] = true
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		identity, err := active(ctx, tx, user)
+		if err != nil {
+			return err
+		}
+		var owned int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NOT NULL AND removed_at IS NULL`, id, user, identity).Scan(&owned); err != nil {
+			return err
+		}
+		if owned != 1 {
+			return ErrRefused
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? ORDER BY workspace_id`, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		have := map[int64]bool{}
+		for rows.Next() {
+			var ws int64
+			if err = rows.Scan(&ws); err != nil {
+				return err
+			}
+			have[ws] = true
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		if err = rows.Close(); err != nil {
+			return err
+		}
+		for _, change := range []struct {
+			allowed bool
+			ids     map[int64]bool
+			other   map[int64]bool
+		}{{false, have, want}, {true, want, have}} {
+			ids := make([]int64, 0, len(change.ids))
+			for ws := range change.ids {
+				if !change.other[ws] {
+					ids = append(ids, ws)
+				}
+			}
+			slices.Sort(ids)
+			for _, ws := range ids {
+				query := `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`
+				args := []any{id, ws}
+				if change.allowed {
+					query = `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`
+					args = append(args, user)
+				}
+				result, err := tx.ExecContext(ctx, query, args...)
+				if err != nil {
+					return err
+				}
+				if n, err := result.RowsAffected(); err != nil {
+					return err
+				} else if n != 1 {
+					return ErrRefused
+				}
+				if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": change.allowed}}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Service) Revoke(ctx context.Context, user, id int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := active(ctx, tx, user); err != nil {

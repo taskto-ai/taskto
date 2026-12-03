@@ -57,6 +57,19 @@ bump() {
 			amd64 "$dl/codex-x86_64-unknown-linux-musl.tar.gz" "$(digest codex-x86_64-unknown-linux-musl.tar.gz)" codex-x86_64-unknown-linux-musl \
 			arm64 "$dl/codex-aarch64-unknown-linux-musl.tar.gz" "$(digest codex-aarch64-unknown-linux-musl.tar.gz)" codex-aarch64-unknown-linux-musl
 		;;
+	opencode)
+		rel=$(curl -fsSL "https://api.github.com/repos/anomalyco/opencode/releases/tags/v$version")
+		digest() { printf '%s' "$rel" | jq -r --arg n "$1" '.assets[] | select(.name == $n) | .digest' | sed 's/^sha256://'; }
+		dl="https://github.com/anomalyco/opencode/releases/download/v$version"
+		sums=$(curl -fsSL "$dl/SHA256SUMS")
+		listed() { printf '%s\n' "$sums" | awk -v n="$1" '$2 == n { print $1 }'; }
+		for asset in opencode-linux-x64.tar.gz opencode-linux-arm64.tar.gz; do
+			[ "$(digest "$asset")" = "$(listed "$asset")" ] || die "opencode $version $asset: the release's digest and its SHA256SUMS differ"
+		done
+		set -- \
+			amd64 "$dl/opencode-linux-x64.tar.gz" "$(digest opencode-linux-x64.tar.gz)" opencode \
+			arm64 "$dl/opencode-linux-arm64.tar.gz" "$(digest opencode-linux-arm64.tar.gz)" opencode
+		;;
 	grok)
 		dl="https://storage.googleapis.com/grok-build-public-artifacts/cli/grok-$version"
 		cdn="https://x.ai/cli/grok-$version"

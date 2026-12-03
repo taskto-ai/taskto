@@ -560,3 +560,54 @@ func TestRunAppActionReplaysACommittedOperationOverTheBudget(t *testing.T) {
 		t.Errorf("%d rows, %v; want one per operation that was allowed (%d)", rows, err, apps.TokenActionBurst)
 	}
 }
+
+func sendingDefinition() map[string]any {
+	return map[string]any{
+		"definition_version": apps.DefinitionVersion,
+		"components":         []any{map[string]any{"id": "root", "component": "Text", "text": "Inbox"}},
+		"collection": map[string]any{"fields": []any{
+			map[string]any{"name": "channel", "type": "choice", "options": []any{"whatsapp"}, "required": true},
+			map[string]any{"name": "sender", "type": "string", "max_length": 320, "required": true},
+			map[string]any{"name": "reply", "type": "string", "max_length": 200},
+			map[string]any{"name": "note", "type": "string", "max_length": 200},
+		}},
+		"actions": map[string]any{
+			"edit_reply": map[string]any{"kind": "update", "writes": []any{"note"}},
+			"send_reply": map[string]any{"kind": "update", "effects": []any{map[string]any{
+				"kind": "send_message", "integration": "inbox", "to_field": "sender", "channel_field": "channel", "text_field": "reply",
+			}}},
+		},
+		"integrations": map[string]any{"inbox": map[string]any{"kind": "messages", "on": map[string]any{"message.received": map[string]any{"set": map[string]any{
+			"channel": map[string]any{"from": "channel"},
+			"sender":  map[string]any{"from": "from_address"},
+		}}}}},
+	}
+}
+
+func TestRunAppActionRefusesAnActionThatSendsAMessageAndSaysWhy(t *testing.T) {
+	w := newWorld(t)
+	created := w.ok(w.aliceConv, "create_app", map[string]any{"space_id": w.shared, "name": "Inbox", "definition": sendingDefinition()})
+	app := id(created["id"])
+	w.publish(app)
+	w.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'data_manager')`, app, w.alice)
+	row := w.insert(`INSERT INTO app_rows (app_id, data, created_by) VALUES (?, '{"channel":"whatsapp","sender":"15551230000","reply":"Hi"}', ?) RETURNING id`, app, w.alice)
+	run := func(action string, context map[string]any) map[string]any {
+		return map[string]any{"space_id": w.shared, "app_id": app, "expected_release": 1, "action": action, "id": row, "context": context}
+	}
+
+	before := w.insert(`SELECT count(*) FROM app_effects`)
+	out := w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", run("send_reply", map[string]any{"reply": "Hello"}))
+	if out["code"] != "app_action_needs_person" || !strings.Contains(out["error"].(string), "only a person presses it") {
+		t.Fatalf("send_reply = %v", out)
+	}
+	if after := w.insert(`SELECT count(*) FROM app_effects`); after != before {
+		t.Fatalf("a refused send queued %d entries", after-before)
+	}
+	if ok := w.ok(w.aliceConv, "run_app_action", run("edit_reply", map[string]any{"note": "Called back"})); ok["changed"] != true {
+		t.Fatalf("edit_reply = %v", ok)
+	}
+	out = w.status(http.StatusBadRequest, w.aliceConv, "run_app_action", run("edit_reply", map[string]any{"reply": "Hello"}))
+	if out["code"] != "app_action_field_outside_scope" {
+		t.Fatalf("an agent's edit of a field outside the action's writes = %v", out)
+	}
+}

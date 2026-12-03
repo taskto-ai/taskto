@@ -36,6 +36,7 @@ func TestPublicForm(t *testing.T) {
 		}},
 		{"photo", "not allowed", func(d *Definition) { d.Screens[0].Components[1] = json.RawMessage(`{"component":"PhotoInput"}`) }},
 		{"effect", "effects", func(d *Definition) { d.Actions["save"] = Action{Kind: ActionInsert, Effects: []Effect{{}}} }},
+		{"field outside the writes", "writes", func(d *Definition) { d.Actions["save"] = Action{Kind: ActionInsert, Writes: []string{"other"}} }},
 		{"update", "insert", func(d *Definition) { d.Actions["save"] = Action{Kind: ActionUpdate} }},
 		{"navigation", "navigation", func(d *Definition) { d.Actions["save"] = Action{Kind: ActionInsert, Then: "other"} }},
 		{"extra context", "context", func(d *Definition) {
@@ -99,6 +100,7 @@ func TestAFormRefusalCarriesAClosedCode(t *testing.T) {
 		ProblemUnreachable: func(d *Definition) {
 			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["input","label"]}`)
 		},
+		ProblemOutsideWrites: func(d *Definition) { d.Actions["save"] = Action{Kind: ActionInsert, Writes: []string{"other"}} },
 		ProblemNoInput: func(d *Definition) {
 			d.Screens[0].Components[1] = json.RawMessage(`{"id":"input","component":"Text","text":"Hello"}`)
 		},

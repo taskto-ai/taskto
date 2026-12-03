@@ -167,11 +167,14 @@
     },
     "effects": {
       "reply": {
-        "integration_unavailable": "Esta resposta não pode ser enviada agora: um administrador pode ter revogado a aprovação, desativado a integração ou retirado este espaço. Fale com um administrador e tente de novo.",
-        "integration_message_refused": "A resposta não foi enviada. A mensagem está vazia ou é longa demais, o endereço do cliente não é um que esta integração possa responder, ou o WhatsApp a recusou, por exemplo porque passaram mais de 24 horas desde a última mensagem do cliente: o WhatsApp então exige um modelo aprovado, que o taskto não envia.",
-        "integration_outcome_unknown": "O WhatsApp nunca disse se esta resposta foi enviada, então ela não será enviada de novo sozinha: o cliente poderia recebê-la duas vezes. Confira a conversa. Se a resposta não estiver lá, mude um pouco o texto e execute Enviar resposta de novo: o mesmo texto de novo não faz nada.",
+        "integration_unavailable": "Não foi possível concluir esta resposta: um administrador pode ter revogado a aprovação, desativado a integração ou retirado este espaço. Na maioria dos casos a resposta não saiu, mas se o provedor já a tinha aceitado, o cliente pode tê-la recebido. Peça a um administrador que restaure o acesso. Confirme com o cliente antes de responder de novo, porque a pasta Enviados da caixa de e-mail pode não mostrar uma resposta que foi entregue.",
+        "integration_message_refused": "A resposta não foi enviada. A mensagem está vazia ou é longa demais, o endereço do cliente não é um que esta integração possa responder, ou o provedor a recusou (no Instagram, a janela de mensagens foi encerrada, a conta não pode receber mensagens ou o texto passa de 1.000 bytes; no e-mail, o servidor de e-mail recusou o remetente ou o destinatário).",
+        "integration_outcome_unknown": "O taskto não conseguiu confirmar se esta resposta foi enviada (ao WhatsApp, ao Instagram ou ao servidor de e-mail), então não a envia uma segunda vez sozinho: o cliente poderia recebê-la duas vezes. No WhatsApp ou no Instagram, confira a conversa. No e-mail, pergunte ao cliente: a pasta Enviados da caixa de e-mail pode não mostrar a resposta mesmo que o cliente a tenha recebido. Confirme com o cliente antes de responder de novo.",
+        "app_effect_space_changed": "O app foi movido para outro espaço enquanto esta resposta esperava, então ela não pode ser concluída aqui. Ela pode já ter sido enviada pouco antes da mudança. Confirme com o cliente antes de responder de novo, porque a pasta Enviados da caixa de e-mail pode não mostrá-la mesmo que ele a tenha recebido.",
         "integration_condition_changed": "O registro foi alterado e já não cumpre a condição desta ação, então nenhuma resposta foi enviada.",
-        "integration_credentials_refused": "O WhatsApp não aceitou o token de acesso desta integração, então nada foi enviado. Um administrador precisa informar um válido, e então a resposta precisa ser iniciada de novo com Enviar resposta, com o texto um pouco mudado: esta entrada não pode ser repetida."
+        "integration_message_send_unavailable": "A resposta não foi enviada: a caixa de e-mail por onde ela sai não tem configurações de envio, então só recebe. Um administrador pode adicionar o servidor SMTP, a porta e o endereço de envio. Confirme com o cliente antes de responder de novo.",
+        "integration_unreachable": "A resposta não foi enviada: não foi possível acessar o servidor de e-mail. Confirme com o cliente antes de responder de novo.",
+        "integration_credentials_refused": "O acesso desta integração não foi aceito (o token de acesso do WhatsApp ou do Instagram, ou o login e a senha de app da caixa de e-mail), então nada foi enviado. Um administrador precisa informar um válido. Confirme com o cliente antes de responder de novo."
       },
       "working": "Trabalhando…",
       "conversation": "Abrir conversa",
@@ -743,6 +746,10 @@
           "name": "Inspeção",
           "description": "Percorra um local, registre aprovado ou reprovado com o lugar e uma assinatura, e transforme cada reprovação em um cartão em um quadro que você escolher."
         },
+        "inbox": {
+          "name": "Caixa de entrada",
+          "description": "Cada mensagem de WhatsApp e Instagram enviada ao seu negócio como um registro com remetente e status. Peça ao agente para sugerir respostas, revise uma e envie por aqui. As respostas são enviadas apenas pelo WhatsApp. Um administrador precisa conectar uma conta de mensagens e aprovar o app."
+        },
         "invoicing": {
           "name": "Faturamento",
           "description": "Guarde suas faturas, envie uma com um link de pagamento e veja-a marcada como paga (ou reembolsada) quando o pagamento chegar. Um administrador precisa conectar uma conta de pagamentos e aprovar o app."
@@ -984,8 +991,10 @@
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
           "replyIntro": "Respostas que o app pode enviar:",
-          "replyLimits": "As respostas vão só para números de telefone do WhatsApp, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Uma mensagem que veio do Instagram, ou de um contato do WhatsApp sem número de telefone, não pode ser respondida, e nada é enviado para ela.",
+          "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Uma mensagem que veio do Instagram por uma integração que também tem número do WhatsApp não pode ser respondida, e nada é enviado para ela.",
+          "replyInstagram": "Por uma integração Meta só do Instagram (com ID de conta do Instagram e sem número do WhatsApp), a resposta é uma mensagem direta em texto simples de até 1.000 bytes para a conta do Instagram de onde veio a mensagem. O Instagram só a entrega dentro da janela de mensagens, em geral 24 horas depois da última mensagem do cliente.",
           "reply": "Quando a ação {action} ({kind}) é executada, ela envia o texto de {text} (até {max} caracteres) ao endereço em {to}, no canal em {channel}: apenas o endereço e o canal de onde a mensagem veio.",
+          "replyEmail": "Por uma caixa de e-mail, a resposta é um e-mail em texto simples enviado do próprio endereço da caixa, só para o endereço de onde veio o e-mail do cliente, sem cópia nem cópia oculta e sem anexos. O assunto é “Re:” e o assunto do cliente, e ela fica encadeada sob a mensagem dele quando a mensagem tem um ID utilizável. Sai uma vez, quando a ação é executada. Se o servidor de e-mail nunca a confirmar, ela não é enviada de novo sozinha. Depois o servidor tenta guardar uma cópia na pasta Enviados da caixa; se isso falhar, a resposta foi enviada mesmo assim.",
           "replySent": "{reply} Depois escreve a hora do envio em {sent}."
         }
       }
@@ -1437,6 +1446,7 @@
     "integration_oauth_needs_public_url": "OAuth exige um URL público HTTPS do servidor.",
     "integration_oauth_state": "Esta tentativa de conexão expirou ou é inválida.",
     "integration_oauth_refused": "O provedor não conectou esta conta.",
+    "integration_managed_unavailable": "Esta integração limita as contas a um domínio, então não pode usar o login gerenciado. Use o cliente OAuth do próprio workspace.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",
     "files_item_not_found": "O arquivo não foi encontrado.",
@@ -1459,9 +1469,10 @@
     "integration_event_gave_up": "Não foi possível aplicar o evento depois de várias tentativas.",
     "integration_message_no_app": "Chegou uma mensagem, mas nenhum app está conectado para receber mensagens desta integração. Nada foi guardado.",
     "integration_message_refused": "Chegou uma mensagem, mas os apps conectados a esta integração a recusaram. Nada foi guardado.",
-    "app_reply_channel_unavailable": "Este app envia respostas, mas a integração \"{slot}\" com que foi aprovado não pode responder no WhatsApp agora: ela não é uma integração Meta com ID de número do WhatsApp e token de acesso, está desativada ou não é permitida neste espaço. Fale com um administrador.",
-    "integration_instagram_reply_unsupported": "Responder no Instagram ainda não é compatível, então nada foi enviado.",
-    "integration_business_scoped_reply_unsupported": "Este contato do WhatsApp é identificado por um ID de usuário do negócio, não por um número de telefone, e responder a esses ainda não é compatível, então nada foi enviado.",
+    "app_reply_channel_unavailable": "Este app envia respostas, mas a integração \"{slot}\" com que foi aprovado não pode responder agora: ela não é uma integração Meta com token de acesso e com ID de número do WhatsApp ou, sem número do WhatsApp, ID de conta do Instagram, nem uma caixa de e-mail com servidor de saída, porta, endereço de envio e senha de app; está desativada; não é permitida neste espaço; ou o campo de canal do app não comporta o canal em que ela responde. Fale com um administrador.",
+    "integration_instagram_reply_unsupported": "Esta mensagem do Instagram não pode ser respondida: as respostas no Instagram exigem uma integração Meta configurada só para o Instagram, e esta também tem um número do WhatsApp, então nada foi enviado.",
+    "integration_business_scoped_reply_unsupported": "Esta resposta do WhatsApp não pôde ser enviada ao destinatário identificado por ID de usuário do negócio, então nada foi enviado.",
+    "integration_message_window_closed": "A resposta não foi enviada: passaram mais de 24 horas desde a última mensagem do cliente no WhatsApp, e o WhatsApp então exige um modelo aprovado, que o taskto não envia. Nada foi enviado.",
     "integration_message_app_full": "Chegou uma mensagem, mas o app já tem o máximo de registros que pode guardar. Nada novo foi guardado. Abra espaço e a próxima mensagem pode ser recebida.",
     "webhook_rate_limited": "Muitas solicitações: tente de novo mais tarde.",
     "webhook_too_large": "A solicitação é grande demais.",
@@ -1575,7 +1586,7 @@
     "app_operation_reused": "Essa operação já foi usada para outra requisição.",
     "app_effects_backlog": "Este app tem {max} efeitos aguardando: tente de novo quando terminarem.",
     "app_effect_not_failed": "Só um efeito que falhou pode ser tentado de novo.",
-    "app_effect_not_retryable": "Esta resposta não pode ser tentada de novo: o envio dela já terminou. Se o WhatsApp nunca disse se ela foi enviada, confira a conversa primeiro; se ela não estiver lá, mude um pouco o texto e execute Enviar resposta de novo.",
+    "app_effect_not_retryable": "O envio desta resposta já terminou, então ela não pode ser continuada daqui. Se o provedor nunca disse se ela foi enviada, o cliente pode tê-la recebido. Confirme com o cliente antes de responder de novo, porque a pasta Enviados de uma caixa de e-mail pode não mostrar uma resposta que foi entregue.",
     "app_effect_app_access": "Quem agiu não tem mais o acesso a este app que a ação exige.",
     "app_effect_target_access": "Quem agiu não pode mais escrever no quadro ou espaço que este efeito tem como alvo.",
     "app_effect_target_gone": "O quadro ou cartão que este efeito tem como alvo não existe mais.",
@@ -1590,6 +1601,8 @@
     "app_effect_gave_up": "Continuou falhando por um motivo que pode passar: tente de novo.",
     "app_agent_timed_out": "O turno do agente excedeu o tempo limite.",
     "app_agent_no_reply": "O turno do agente terminou sem resposta.",
+    "app_action_needs_person": "Esta ação envia uma mensagem a alguém de fora, então só uma pessoa pode executá-la. Abra o app e aperte o botão você mesmo.",
+    "app_action_field_outside_scope": "Esta ação não pode alterar {field}.",
     "app_agent_no_consent": "Nada foi enviado a um modelo: você não permitiu os turnos do agente deste app, ou o modelo escolhido não está disponível para você agora. Permita de novo e tente outra vez.",
     "app_agent_daily_limit": "Os turnos do agente são limitados a {per_day} por dia e {at_once} ao mesmo tempo. Este espera a sua vez.",
     "app_agent_unavailable": "O agente não está disponível agora. Isto vai rodar quando ele voltar.",
@@ -1604,7 +1617,7 @@
     "integration_folder_missing": "A pasta da caixa de email não foi encontrada.",
     "integration_credentials_refused": "O provedor de pagamentos não aceitou a chave desta integração. Um administrador precisa informar uma chave válida; depois você pode tentar de novo.",
     "integration_provider_refused": "O provedor de pagamentos recusou criar o link de pagamento. Confira o valor e a moeda e tente de novo.",
-    "integration_provider_unreachable": "O provedor de pagamentos não respondeu. Tente de novo em alguns minutos.",
+    "integration_provider_unreachable": "O provedor não respondeu. Tente de novo em alguns minutos.",
     "integration_account_changed": "Este link de pagamento foi iniciado em outra conta do provedor de pagamentos, porque a chave da integração foi trocada. Um administrador precisa verificar essa conta primeiro: se o link anterior foi pago, nada deve ser recriado; se não, ele deve ser impedido de receber pagamento antes de a ação ser executada de novo.",
     "integration_changed": "Este link de pagamento foi criado em outra integração de pagamentos que não a que este app usa agora. Um administrador precisa verificar se esse link foi pago e, se não, impedi-lo de receber pagamento antes de a ação ser executada de novo.",
     "integration_link_already_paid": "Uma tentativa anterior deste link de pagamento foi paga ou não pode mais receber pagamento (foi paga, foi encerrada por uma pessoa ou atingiu o limite), então nenhum link novo foi criado. Um administrador precisa conciliar esse pagamento na conta do provedor de pagamentos antes de a ação ser executada de novo.",
@@ -1728,7 +1741,10 @@
     "deletion_pending": "Esta conta aguarda exclusão: um operador do servidor pode cancelar.",
     "deletion_not_pending": "Esta conta não aguarda exclusão.",
     "deletion_purging": "Esta conta está sendo excluída agora: não dá mais para cancelar.",
-    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página."
+    "publication_login_required": "Entre como membro do espaço de trabalho para ler esta página.",
+    "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador exige uma conta com senha.",
+    "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
+    "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um."
   },
   "payment": {
     "done": {
@@ -1768,7 +1784,8 @@
       "integrationApprovals": "Aprovações de integrações",
       "integrationEvents": "Eventos das integrações",
       "voice": "Voz",
-      "connections": "Conexões"
+      "connections": "Conexões",
+      "computers": "Computadores"
     },
     "general": {
       "language": "Idioma padrão",
@@ -2362,11 +2379,14 @@
       "modeConnected": "Conectado",
       "checkRemoteOk": "Conectado à caixa de correio e pasta aberta somente para leitura.",
       "emailImap": {
-        "help": "Use o servidor IMAP do seu provedor de email. Após a aprovação de um aplicativo, a primeira consulta começa naquele momento; emails antigos não são importados. O Microsoft 365 exige OAuth, que ainda não está disponível. Os três campos de envio (servidor de saída, porta SMTP e endereço de envio) preparam esta caixa de e-mail para respostas; por enquanto ela só recebe, e responder por ela ainda não está disponível.",
+        "help": "Use o servidor IMAP do seu provedor de email. Após a aprovação de um aplicativo, a primeira consulta começa naquele momento; emails antigos não são importados. O Microsoft 365 exige OAuth, que ainda não está disponível. Os três campos de envio (servidor de saída, porta SMTP e endereço de envio) permitem que apps respondam por esta caixa de e-mail, depois que um administrador aprovar a resposta e o app for publicado; sem eles ela só recebe. Mudar o servidor de saída pede a senha de app de novo.",
         "passwordHint": "Use uma senha de aplicativo do seu provedor de email. Ela é criptografada e nunca mostrada novamente.",
-        "credentialsRefused": "O servidor de email recusou o nome de usuário ou a senha de aplicativo. Confira os dados e tente novamente."
+        "credentialsRefused": "O servidor de email recusou o nome de usuário ou a senha de aplicativo. Confira os dados e tente novamente.",
+        "canReply": "Pode enviar respostas de {address}: as configurações de envio estão completas. Um app ainda precisa da aprovação de um administrador para responder por ela.",
+        "receiveOnly": "Só recebe: adicione um servidor de saída, uma porta SMTP e um endereço de envio para que apps respondam por esta caixa de e-mail."
       },
-      "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário."
+      "microsoftHelp": "Informe os dados do registro do aplicativo Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento do administrador Microsoft pode ser necessário.",
+      "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google."
     },
     "cliAccounts": {
       "title": "Suas contas de CLI",
@@ -2899,7 +2919,8 @@
       "skills": "Instruções que você ensina ao agente, para você, para um espaço ou para todo o espaço de trabalho.",
       "providers": "Os endpoints de modelos que as conversas podem usar.",
       "search": "Como a busca encontra documentos e quais espaços consentem com a busca semântica.",
-      "integrations": "Contas em provedores de pagamento que os apps podem usar."
+      "integrations": "Contas em provedores de pagamento que os apps podem usar.",
+      "computers": "Pareie o seu computador para o agente trabalhar nele, com os seus arquivos e os seus logins de CLI."
     },
     "skills": {
       "title": "Habilidades",
@@ -3125,7 +3146,61 @@
       "connected": "Conectado",
       "reconnect": "Conexão expirada",
       "disconnected": "Não conectado",
-      "reconnectAction": "Reconectar Google Drive"
+      "reconnectAction": "Reconectar Google Drive",
+      "account": "Conta Google {account}",
+      "retry": "Verificar de novo",
+      "managedSignIn": "Entrar com o Google",
+      "managedChange": "Usar outra conta Google",
+      "managedGroup": "Entrar em {name}",
+      "managedSteps": "Abra o Google em uma nova aba, escolha a conta a conectar e permita o acesso somente leitura ao Drive. Depois volte a esta aba e confirme. Apenas a conta que você escolher é conectada, e só para você.",
+      "managedOpen": "Abrir o Google",
+      "managedConfirm": "Já entrei",
+      "managedWaiting": "O Google ainda não respondeu. Termine de entrar na outra aba e confirme de novo.",
+      "badAddress": "O endereço de login não era um endereço web seguro, então não foi aberto. Tente de novo.",
+      "unavailable": "Não é possível fazer esta conexão daqui. Peça a um administrador para configurar o login com o Google."
+    },
+    "computers": {
+      "consentTitle": "O que significa parear um computador",
+      "consent": "Um computador pareado aceita trabalho deste servidor: os turnos de CLI do seu agente e o navegador dele rodam lá, com os seus arquivos e os seus logins. Quem controla este servidor, ou um login seu roubado, pode iniciar esse trabalho e responder às perguntas de permissão, o que equivale a executar comandos nesse computador, dentro do que o programa instalado nele aceita. Pareie apenas um computador seu e apenas em um servidor em que você confia. Remover um computador interrompe novos trabalhos, mas não recolhe o que já foi enviado a ele.",
+      "pair": "Parear um computador",
+      "refresh": "Atualizar",
+      "yours": "Seus computadores",
+      "none": "Nenhum computador ainda",
+      "noneHelp": "Parear leva um minuto: você gera um código de uso único aqui e roda dois comandos no computador.",
+      "paired": "Pareado",
+      "waiting": "Aguardando você",
+      "phrase": "Frase de conferência:",
+      "serves": "Atende {list}",
+      "servesNone": "Não atende nenhum espaço de trabalho",
+      "review": "Revisar",
+      "reject": "Recusar",
+      "remove": "Remover",
+      "rename": "Renomear",
+      "workspaces": "Espaços de trabalho",
+      "removeQuestion": "Remover {name}?",
+      "rejectQuestion": "Recusar {name}?",
+      "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código da segunda etapa.",
+      "password": "Sua senha",
+      "code": "Código da segunda etapa",
+      "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou o login em duas etapas.",
+      "makeCode": "Gerar código",
+      "expired": "O código expirou antes de ser usado. Gere um novo.",
+      "codeTitle": "Seu código de pareamento",
+      "codeHelp": "Este código funciona uma vez e expira às {time}. Ele só aparece agora.",
+      "codeName": "o código de pareamento",
+      "commandName": "o comando de pareamento",
+      "commands": "No computador, em um terminal, rode estes dois comandos:",
+      "codeNext": "Quando o computador estiver pareado, feche isto e toque em Atualizar. Ele então aguarda a sua revisão aqui.",
+      "done": "Concluir",
+      "reviewTitle": "Revisar {name}",
+      "compare": "Confira se o computador mostra esta frase: {phrase}. Se não mostrar, recuse.",
+      "noneChosen": "Escolha os espaços de trabalho que este computador pode atender. Sem nenhum escolhido, ele não atende nada ainda.",
+      "workspacesGroup": "Espaços de trabalho que este computador pode atender",
+      "workspacesTitle": "Espaços de trabalho de {name}",
+      "confirm": "Confirmar",
+      "save": "Salvar",
+      "renameTitle": "Renomear {name}",
+      "name": "Nome"
     }
   },
   "pwa": {
@@ -3467,6 +3542,7 @@
         "binding": "ela lê dados além do que o visitante digita",
         "unreachable": "um campo ou o botão não é alcançável a partir do topo da tela",
         "no_input": "ela não tem nenhum campo",
+        "input_outside_writes": "um campo não é um dos que o botão pode gravar",
         "unknown": "ela não cumpre as regras de um formulário público"
       }
     },

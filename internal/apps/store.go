@@ -952,6 +952,9 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 	}
 	ch, err := Plan(SurfaceID(a.ID), def, action)
 	if err != nil {
+		if fromOlder && refusedForScope(err) && !sameWrites(live.Actions[action.Name], def.Actions[action.Name]) {
+			return out, &outdatedError{release: *action.Release, live: a.Live.Number}
+		}
 		return out, err
 	}
 	if actor.Agent {
@@ -978,6 +981,11 @@ func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, actor Actor, spaceID
 		if replay {
 			out.replayed = true
 			return out, nil
+		}
+	}
+	if actor.Agent {
+		if err := agentMayRun(action.Name, def, live); err != nil {
+			return out, err
 		}
 	}
 	if fromOlder && (action.Exact || !liveTakes(live, def, action.Name, ch)) {

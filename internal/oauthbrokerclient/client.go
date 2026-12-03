@@ -50,6 +50,8 @@ func New(origin string, policy egress.Policy) (*Client, error) {
 	return &Client{origin: origin, http: policy.Client(15 * time.Second)}, nil
 }
 
+func (c *Client) Origin() string { return c.origin }
+
 func (c *Client) Start(ctx context.Context) (Start, error) {
 	var out Start
 	status, data, err := c.post(ctx, "/start", nil)
@@ -71,7 +73,7 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 		return Tokens{}, ErrUnavailable
 	}
 	switch status {
-	case http.StatusAccepted:
+	case http.StatusAccepted, http.StatusTooManyRequests:
 		return Tokens{}, ErrPending
 	case http.StatusBadRequest:
 		return Tokens{}, ErrExpired

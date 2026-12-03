@@ -142,6 +142,10 @@ func allOrNone(settings map[string]string, names ...string) bool {
 }
 
 func checkSettings(p Provider, settings map[string]string) *apierr.Error {
+	return checkSettingsWith(p, settings, false)
+}
+
+func checkSettingsWith(p Provider, settings map[string]string, clientOptional bool) *apierr.Error {
 	bad := func(name string) *apierr.Error {
 		return apierr.New(http.StatusBadRequest, apierr.CodeIntegrationSettingInvalid,
 			fmt.Sprintf("setting %s is missing or not valid", name), apierr.Params{"setting": name})
@@ -170,7 +174,7 @@ func checkSettings(p Provider, settings map[string]string) *apierr.Error {
 			pattern = settingPattern(name)
 		}
 		switch {
-		case !given && spec.Required:
+		case !given && spec.Required && (!clientOptional || name != SettingClientID):
 			return bad(name)
 		case !given:
 		case len(spec.Options) > 0 && !slices.Contains(spec.Options, v):
@@ -363,7 +367,12 @@ func (meta) Secrets() []SecretSpec {
 func (meta) Settings() []SettingSpec {
 	return []SettingSpec{{Name: "whatsapp_phone_number_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "instagram_account_id", pattern: metaPhoneRe, Options: []string{}}, {Name: "graph_version", Required: true, Options: []string{MetaGraphVersion}}}
 }
-func (meta) Hosts(map[string]string) []string      { return []string{"graph.facebook.com"} }
+func (meta) Hosts(settings map[string]string) []string {
+	if metaInstagramOnly(settings) {
+		return []string{instagramHost}
+	}
+	return []string{"graph.facebook.com"}
+}
 func (meta) APIVersion() string                    { return MetaGraphVersion }
 func (meta) Mode(map[string]string, string) string { return ModeLive }
 func (meta) CheckSecret(name, value string) error {

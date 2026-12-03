@@ -2,6 +2,7 @@ package apps
 
 import (
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -18,6 +19,7 @@ const (
 	ProblemBinding       = "binding"
 	ProblemUnreachable   = "unreachable"
 	ProblemNoInput       = "no_input"
+	ProblemOutsideWrites = "input_outside_writes"
 )
 
 type FormProblem struct {
@@ -115,6 +117,9 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 		}
 	}
 	for name := range fields {
+		if a.Writes != nil && !slices.Contains(a.Writes, name) {
+			return FormSpec{}, problem(ProblemOutsideWrites, "form input "+name+" is outside the action's writes")
+		}
 		v, ok := context[name].(map[string]any)
 		if !ok || len(v) != 1 || v["path"] != "/"+DraftKey+"/"+name {
 			return FormSpec{}, problem(ProblemContext, "button context must submit the input fields")
