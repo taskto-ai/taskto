@@ -700,9 +700,14 @@ func TestAMappedTrustedPrefixIsTreatedAsIPv4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: s.trusted})
+	instances, err := oauthbroker.ParseInstances([]byte(brokerInstancesContent()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := oauthbroker.NewWithOptions(store, google, oauthbroker.Options{TrustedProxies: s.trusted, Instances: instances})
 	for i := 0; i < 40; i++ {
 		r := httptest.NewRequest("POST", "/start", nil)
+		r.Header.Set("Authorization", "Bearer test-instance."+brokerInstanceSecret)
 		r.RemoteAddr = "172.29.90.10:1"
 		r.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i+1))
 		w := httptest.NewRecorder()
@@ -819,6 +824,7 @@ func TestTheCommandGivesTheServerTheStoreItsSweepEmpties(t *testing.T) {
 	}
 	r := httptest.NewRequest("POST", "/start", nil)
 	r.RemoteAddr = "192.0.2.1:1"
+	r.Header.Set("Authorization", "Bearer test-instance."+brokerInstanceSecret)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if w.Code != 200 || store.Len() != 1 {

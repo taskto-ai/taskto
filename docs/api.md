@@ -403,6 +403,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
+| `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
+| `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
