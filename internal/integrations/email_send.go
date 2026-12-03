@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -139,15 +140,7 @@ func (s *Service) smtpConfig(creds Credentials) (mail.SMTPConfig, bool) {
 }
 
 func sameSending(a, b Credentials) bool {
-	if a.Provider != b.Provider || a.Extra["password"] != b.Extra["password"] {
-		return false
-	}
-	for _, name := range []string{"username", settingSMTPHost, settingSMTPPort, settingFromAddress} {
-		if a.Settings[name] != b.Settings[name] {
-			return false
-		}
-	}
-	return true
+	return a.Provider == b.Provider && maps.Equal(a.Settings, b.Settings) && maps.Equal(a.Extra, b.Extra)
 }
 
 func (s *Service) helloName() string {

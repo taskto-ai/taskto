@@ -159,6 +159,39 @@ test('a retry the server refuses is told, translated', async () => {
   )
 })
 
+test('a refused retry of a reply never sends the person to the Sent folder as proof', async () => {
+  fakeFetch({
+    [`GET ${base}/effects?limit=50`]: {
+      body: {
+        effects: [
+          effect(2, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_outcome_unknown' },
+            can_retry: true,
+          }),
+        ],
+        active: 0,
+        failed: 1,
+      },
+    },
+    [`POST ${base}/effects/2/retry`]: {
+      status: 409,
+      body: { error: 'not retryable', code: 'app_effect_not_retryable' },
+    },
+  })
+  render(<AppEffects workspace={1} base={base} writable />)
+  fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
+  const refused = await waitFor(() => {
+    const alert = screen.getAllByRole('alert').find((a) => /can’t be retried/.test(a.textContent ?? ''))
+    if (!alert) throw new Error('no alert')
+    return alert
+  })
+  expect(refused.textContent).toContain('may not show a reply that was delivered')
+  expect(refused.textContent).not.toMatch(/if it isn’t there/)
+})
+
 test('keeps asking while an effect waits, and stops when none does', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   let polls = 0
@@ -509,6 +542,18 @@ test('a failed reply is told in words about messages, not payments', async () =>
             error: { code: 'integration_unreachable' },
             detail: {},
           }),
+          effect(9, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'integration_unavailable' },
+            detail: {},
+          }),
+          effect(10, {
+            kind: 'send_message',
+            status: 'failed',
+            error: { code: 'app_effect_space_changed' },
+            detail: {},
+          }),
           effect(3, {
             kind: 'create_payment_link',
             status: 'failed',
@@ -517,15 +562,22 @@ test('a failed reply is told in words about messages, not payments', async () =>
           }),
         ],
         active: 0,
-        failed: 6,
+        failed: 8,
       },
     },
   })
   render(<AppEffects workspace={1} base={base} writable />)
   fireEvent.click(await screen.findByRole('button', { name: /Effects/ }))
-  expect(
-    await screen.findByText(/The provider never said whether this reply was sent \(WhatsApp, or the mail server\)/),
-  ).toBeTruthy()
+  const unknown = await screen.findByText(
+    /The provider never said whether this reply was sent \(WhatsApp, or the mail server\)/,
+  )
+  expect(unknown.textContent).toContain('may not show it even when the customer got it')
+  expect(unknown.textContent).not.toMatch(/If the reply isn’t there/)
+  const unavailable = screen.getByText(/This reply can’t be sent right now/)
+  expect(unavailable.textContent).toContain('this entry can’t be retried')
+  expect(unavailable.textContent).not.toMatch(/then retry/)
+  const moved = screen.getByText(/moved to another space after this reply was queued/)
+  expect(moved.textContent).not.toMatch(/payment/)
   const sendUnavailable = screen.getByText(/the mailbox it goes through has no outgoing mail settings/)
   expect(sendUnavailable.textContent).toContain('this entry can’t be retried')
   expect(sendUnavailable.textContent).not.toMatch(/then retry/)

@@ -567,8 +567,7 @@ original send later records success, the outbox resumes completion for that same
 **Delivery is at most once.** Meta has no idempotency key. A transport failure, an
 unreadable answer or a response that does not prove an outcome leaves the entry failed with
 `integration_outcome_unknown`, and the ledger keeps it uncertain: neither the worker nor a
-manual retry of the entry sends it again. The person who ran the action checks the chat
-and, if the reply isn't there, changes the reply text a little and runs **Send reply** again,
+manual retry of the entry sends it again. The person who ran the action checks the chat (on email, the customer: the mailbox's Sent folder may not show a reply that was delivered, and the server does not make the Sent copy after an unknown outcome) and, only if sure the reply did not arrive, changes the reply text a little and runs **Send reply** again,
 which is a new action and a new send (the same text again changes nothing, so it queues
 nothing). A failed entry whose send ended, unknown or refused, is not offered a retry, and
 retrying it is refused (`409 app_effect_not_retryable`): it could only repeat the outcome. So a reply can be lost, and after that manual step it can reach the customer twice;

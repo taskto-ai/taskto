@@ -165,9 +165,10 @@
     },
     "effects": {
       "reply": {
-        "integration_unavailable": "This reply can’t be sent right now: an admin may have revoked the approval, switched the integration off or taken this space away. Ask an admin, then retry.",
+        "integration_unavailable": "This reply can’t be sent right now: an admin may have revoked the approval, switched the integration off or taken this space away. Ask an admin, then run Send reply again with its text changed a little: this entry can’t be retried.",
         "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or the provider refused it: on WhatsApp, for example, more than 24 hours have passed since the customer’s last message, and WhatsApp then needs an approved template, which taskto doesn’t send; on email, the mail server refused the sender or the recipient.",
-        "integration_outcome_unknown": "The provider never said whether this reply was sent (WhatsApp, or the mail server), so it won’t be sent again by itself: the customer could get it twice. Check the chat, or the mailbox’s Sent folder. If the reply isn’t there, change its text a little and run Send reply again: the same text again does nothing.",
+        "integration_outcome_unknown": "The provider never said whether this reply was sent (WhatsApp, or the mail server), so it won’t be sent again by itself: the customer could get it twice. On WhatsApp, check the chat. On email, ask the customer or check the mailbox’s Sent folder, but know that the Sent folder may not show it even when the customer got it. Only if you are sure the customer didn’t get it, change the text a little and run Send reply again: the same text again does nothing.",
+        "app_effect_space_changed": "The app was moved to another space after this reply was queued, so it was never approved there and nothing was sent. Run Send reply again.",
         "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
         "integration_message_send_unavailable": "The reply wasn’t sent: the mailbox it goes through has no outgoing mail settings, so it can only receive. An admin can add its SMTP server, port and sending address. Then run Send reply again with its text changed a little: this entry can’t be retried.",
         "integration_unreachable": "The reply wasn’t sent: the mail server could not be reached. Run Send reply again with its text changed a little: this entry can’t be retried.",
@@ -1566,7 +1567,7 @@
     "app_operation_reused": "That operation was already used for a different request.",
     "app_effects_backlog": "This app has {max} effects waiting: try again once they are done.",
     "app_effect_not_failed": "Only a failed effect can be retried.",
-    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. If the provider never said whether it was sent, check the chat, or the mailbox’s Sent folder, first; if it isn’t there, change the text a little and run Send reply again.",
+    "app_effect_not_retryable": "This reply can’t be retried: its send already ended. If the provider never said whether it was sent, check with the customer first (a mailbox’s Sent folder may not show a reply that was delivered); only if you are sure it wasn’t received, change the text a little and run Send reply again.",
     "app_effect_app_access": "The person who acted no longer has the access to this app that the action needs.",
     "app_effect_target_access": "The person who acted can no longer write to the board or space this effect targets.",
     "app_effect_target_gone": "The board or card this effect targets is no longer there.",

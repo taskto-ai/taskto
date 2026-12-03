@@ -24,10 +24,16 @@ func (m *smtpBox) channels(space int64) []string {
 type settingsEdit struct {
 	remove []string
 	set    map[string]string
+	secret string
 }
 
 func (m *smtpBox) edit(e settingsEdit) {
 	m.e.t.Helper()
+	if e.secret != "" {
+		if _, err := m.e.svc.store.update(context.Background(), m.ws, m.owner.id, m.in.ID, change{secrets: map[string]string{"password": e.secret}}); err != nil {
+			m.e.t.Error(err)
+		}
+	}
 	for _, key := range e.remove {
 		if _, err := m.e.db.Exec(`UPDATE integrations SET settings = json_remove(settings, '$.' || ?) WHERE id = ?`, key, m.in.ID); err != nil {
 			m.e.t.Error(err)
@@ -119,13 +125,21 @@ func TestAnEmailReplyIsNotSentWhenTheOutgoingSettingsChangeWhileTheServerGrantsT
 		{"removed", settingsEdit{remove: []string{"smtp_host", "smtp_port", "from_address"}}},
 		{"another sending address", settingsEdit{set: map[string]string{"from_address": "sales@example.com"}}},
 		{"another login", settingsEdit{set: map[string]string{"username": "sales@example.com"}}},
+		{"another app password", settingsEdit{secret: "another-" + smtpTestPassword}},
+		{"another IMAP host", settingsEdit{set: map[string]string{"host": "imap.other.example.com"}}},
+		{"another IMAP port", settingsEdit{set: map[string]string{"port": "143"}}},
 	} {
 		m := newSMTPBox(t, true, "127.0.0.1")
+		appends := 0
+		m.e.svc.appendSent = func(context.Context, string, string, string, string, []byte) error { appends++; return nil }
 		m.smtp.OnDataCommand = func() { m.edit(tc.edit) }
 		_, err := m.send(m.record("<a@customer.example>", "ana@customer.example", inbound.ChannelEmail, "Hi"))
 		wantFailure(t, err, apierr.CodeIntegrationUnavailable, true)
 		if len(m.smtp.Messages()) != 0 {
 			t.Errorf("%s: the message was accepted after the settings changed", tc.name)
+		}
+		if appends != 0 {
+			t.Errorf("%s: a Sent copy was made after the settings changed", tc.name)
 		}
 	}
 }
