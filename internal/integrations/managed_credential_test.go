@@ -132,3 +132,36 @@ func decodeCode(rec *httptest.ResponseRecorder) string {
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	return body.Code
 }
+
+func TestTheStartAndFinishRoutesAnswerAMissingOrRefusedCredentialWithTheFixedCode(t *testing.T) {
+	m := newManagedHTTP(t, nil)
+	for name, problem := range map[string]error{
+		"no credential here": oauthbrokerclient.ErrNoCredential,
+		"credential refused": oauthbrokerclient.ErrCredentialRefused,
+		"wrapped refusal":    errors.Join(errors.New("context"), oauthbrokerclient.ErrCredentialRefused),
+		"wrapped missing":    errors.Join(errors.New("context"), oauthbrokerclient.ErrNoCredential),
+	} {
+		m.b.startErr = problem
+		rec := m.member.do(http.MethodPost, m.route, nil)
+		expectCode(t, rec, http.StatusConflict, "integration_managed_credential")
+		if m.b.starts != 0 {
+			t.Fatalf("%s: a failed start was counted as made", name)
+		}
+	}
+	m.b.startErr = nil
+	started := m.start(t, m.member)
+	for _, problem := range []error{oauthbrokerclient.ErrNoCredential, oauthbrokerclient.ErrCredentialRefused} {
+		m.b.result = func(string) (oauthbrokerclient.Tokens, error) { return oauthbrokerclient.Tokens{}, problem }
+		expectCode(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusConflict, "integration_managed_credential")
+		if m.connectionOf(m.member) {
+			t.Fatal("a refused finish saved a connection")
+		}
+	}
+	m.b.result = func(string) (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: time.Now().Add(time.Hour)}, nil
+	}
+	expect(t, m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil), http.StatusOK)
+	if !m.connectionOf(m.member) {
+		t.Fatal("the handoff did not finish once the credential was fixed")
+	}
+}

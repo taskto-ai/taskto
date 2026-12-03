@@ -44,6 +44,19 @@ func (s *Store) reply(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(Status{Credential: state})
 }
 
+type onceString struct {
+	value string
+	seen  bool
+}
+
+func (o *onceString) UnmarshalJSON(data []byte) error {
+	if o.seen {
+		return errors.New("field given twice")
+	}
+	o.seen = true
+	return json.Unmarshal(data, &o.value)
+}
+
 func (s *Store) get(w http.ResponseWriter, r *http.Request) { s.reply(w, r) }
 
 func (s *Store) put(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +64,7 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	var body struct {
-		Credential string `json:"credential"`
+		Credential onceString `json:"credential"`
 	}
 	if err := dec.Decode(&body); err != nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "the request body isn't valid")
@@ -61,12 +74,12 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "the request body isn't valid")
 		return
 	}
-	if _, _, ok := brokercred.Parse(body.Credential); !ok {
+	if _, _, ok := brokercred.Parse(body.Credential.value); !ok {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeManagedCredentialInvalid, "the credential isn't valid")
 		return
 	}
 	u, _ := auth.UserFrom(r.Context())
-	s.finish(w, r, s.Set(r.Context(), u.ID, body.Credential))
+	s.finish(w, r, s.Set(r.Context(), u.ID, body.Credential.value))
 }
 
 func (s *Store) clear(w http.ResponseWriter, r *http.Request) {

@@ -250,6 +250,36 @@ test('a refused confirm ends the attempt, says why, and a new attempt starts wit
   )
 })
 
+test('a confirm refused for the server credential keeps the attempt and finishes once the credential is fixed', async () => {
+  let connected = false
+  let answers = 0
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: () => ({
+      body: connected
+        ? status({ state: 'connected', account: 'picked@example.com', managed_available: true })
+        : status({ managed_available: true, custom_available: false }),
+    }),
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: () => {
+      answers += 1
+      if (answers === 1)
+        return { status: 409, body: { error: 'no credential', code: 'integration_managed_credential' } }
+      connected = true
+      return { body: { state: 'connected' } }
+    },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText(/no accepted credential for the managed sign-in/)).toBeTruthy()
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText('Connected · Google account picked@example.com')).toBeTruthy()
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(2)
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect')).toBe(1)
+})
+
 test('a start the broker cannot make says the provider did not answer, without naming payments', async () => {
   fakeFetch({
     ...spaces,

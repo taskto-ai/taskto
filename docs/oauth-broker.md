@@ -106,14 +106,15 @@ hand. The broker knows an instance by an id and the SHA-256 of its secret; the i
   ```sh
   id=acme-prod
   secret=$(openssl rand -hex 32)
-  { sudo cat secrets/instance_tokens; printf '%s %s\n' "$id" "$(printf %s "$secret" | sha256sum | cut -d' ' -f1)"; } |
+  { sudo awk 1 secrets/instance_tokens; printf '%s %s\n' "$id" "$(printf %s "$secret" | sha256sum | cut -d' ' -f1)"; } |
     sudo install -m 0400 -o 65532 -g 65532 /dev/stdin secrets/instance_tokens.new
   sudo mv secrets/instance_tokens.new secrets/instance_tokens
   printf 'give this to the instance'"'"'s operator: %s.%s\n' "$id" "$secret"
   docker compose up -d --force-recreate broker
   ```
 
-  The file belongs to the broker's user and is mode 0400, so a plain `>>` by anyone else fails;
+  `awk 1` copies the file and ends its last line with a newline when it has none, so the new line is never
+  joined to the one before it. The file belongs to the broker's user and is mode 0400, so a plain `>>` by anyone else fails;
   the new file is made whole, owner-only and owned by 65532, and renamed over the old one, so
   the broker never sees a half-written list.
 

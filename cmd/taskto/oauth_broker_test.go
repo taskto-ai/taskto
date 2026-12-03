@@ -869,21 +869,30 @@ func TestBrokerWontStartOnABadInstanceTokensFile(t *testing.T) {
 	for name, tc := range map[string]struct {
 		content string
 		mode    os.FileMode
+		says    string
 	}{
-		"readable by others":      {good, 0o644},
-		"empty":                   {"", 0o400},
-		"bad tail after a prefix": {good + sentinel + "\n", 0o400},
-		"overlong tail":           {good + "beta " + strings.Repeat("f", 5000) + "\n", 0o400},
-		"not ASCII":               {good + "# \xc3\xa9\n", 0o400},
-		"over the size limit":     {strings.Repeat("# x\n", brokerInstancesLimit/4+1), 0o400},
+		"readable by others":      {good, 0o644, ""},
+		"empty":                   {"", 0o400, ""},
+		"bad tail after a prefix": {good + sentinel + "\n", 0o400, ""},
+		"overlong tail":           {good + "beta " + strings.Repeat("f", 5000) + "\n", 0o400, ""},
+		"not ASCII":               {good + "# \xc3\xa9\n", 0o400, ""},
+		"over the size limit":     {good + strings.Repeat("# x\n", brokerInstancesLimit/4+1), 0o400, "is over"},
 	} {
 		path := writeBrokerFile(t, "bad", tc.content, tc.mode)
 		var out syncBuffer
 		listening := false
-		err := runOAuthBroker(context.Background(), f.args("-instance-tokens-file", path), brokerEnv(nil), &out, func(net.Addr) { listening = true })
+		ctx, stop := context.WithCancel(context.Background())
+		err := runOAuthBroker(ctx, f.args("-instance-tokens-file", path), brokerEnv(nil), &out, func(net.Addr) {
+			listening = true
+			stop()
+		})
+		stop()
 		if err == nil || listening {
 			t.Errorf("%s: the broker started (%v)", name, err)
 			continue
+		}
+		if !strings.Contains(err.Error(), tc.says) {
+			t.Errorf("%s: the refusal is %q, want it to say %q", name, err, tc.says)
 		}
 		if strings.Contains(err.Error()+out.String(), sentinel) || strings.Contains(err.Error(), path) {
 			t.Errorf("%s: the message repeats the file's content or path: %v", name, err)

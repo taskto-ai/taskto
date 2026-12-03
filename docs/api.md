@@ -5726,13 +5726,13 @@ sealed. Write-only: no reply holds it, and every reply is `{"credential": "set"|
 
 - `GET /api/workspaces/{workspace}/managed-oauth/credential`: whether it is set. It reads `not set` when the
   stored value was set for another broker address than the one configured now, or can't be opened.
-- `PUT …/managed-oauth/credential` with `{"credential": "…"}` (at most 1 KiB, no other field): sets or replaces it.
-  `400 managed_credential_invalid` when it isn't `<id>.<secret>` (the id 1 to 40 of `a-z0-9-`, the secret 32 to
+- `PUT …/managed-oauth/credential` with `{"credential": "…"}` (at most 1 KiB, no other field, and none twice): sets or replaces it.
+  `400 managed_credential_invalid` when it isn't `<id>.<secret>` (the id 1 to 40 of `a-z0-9-` and not starting with `-`, the secret 32 to
   128 of `A-Za-z0-9_-`), `400 invalid_json` for any other body; the old value is kept.
 - `DELETE …/managed-oauth/credential`: removes it (the server then makes no broker call).
 
 Operator only (an admin of the workspace the server's setup made, checked again in the same transaction as the
-write: `403 operator_only` for anyone else, including an admin of another workspace) and a browser session
+write): an admin of the URL's workspace who isn't the operator, including the admin of a workspace made later, gets `403 operator_only`, a member of it `403 admin_only`, and someone who isn't a member of it `404 workspace_not_found`; and a browser session
 (`403 token_refused` for an access token, even with a session cookie). Each change that happened records
 `managed_oauth_credential_set` or `managed_oauth_credential_cleared` in the setup workspace's audit log, whatever
 workspace the URL names, with no details; a refused request records nothing. A call to the broker that began before

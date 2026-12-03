@@ -58,8 +58,11 @@ func TestEveryCallCarriesTheCredentialAndNoCallIsMadeWithoutOne(t *testing.T) {
 		}
 	}
 	broken := map[string]CredentialSource{
-		"no source":        nil,
-		"source fails":     func(context.Context) (string, error) { return "", errors.New("unavailable") },
+		"no source":    nil,
+		"source fails": func(context.Context) (string, error) { return "", errors.New("unavailable") },
+		"source fails with a value": func(context.Context) (string, error) {
+			return "client-one." + testSecret, errors.New("unavailable")
+		},
 		"empty":            func(context.Context) (string, error) { return "", nil },
 		"no dot":           func(context.Context) (string, error) { return testSecret, nil },
 		"short secret":     func(context.Context) (string, error) { return "client-one.short", nil },

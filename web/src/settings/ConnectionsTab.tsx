@@ -1,5 +1,5 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorText, forAccount, ws } from '../api'
+import { ApiError, api, errorText, forAccount, ws } from '../api'
 import type {
   IntegrationConnectionStatus,
   IntegrationConnectStart,
@@ -185,7 +185,7 @@ function Connection({
       void read()
     } catch (e) {
       if (!live()) return forget()
-      setHandoff(null)
+      if (!(e instanceof ApiError && e.code === 'integration_managed_credential')) setHandoff(null)
       setConnectError({ error: e, alive: live })
       void read()
     } finally {

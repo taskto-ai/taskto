@@ -148,6 +148,7 @@ func TestTheCallbackAndUnknownRoutesNeedNoCredential(t *testing.T) {
 func TestRefusedCredentialsUseNoAllowanceAndTouchNothing(t *testing.T) {
 	instances, alpha, _ := twoInstances(t)
 	totals := map[string]int{"start": StartTotalLimit, "result": resultTotalLimit, "refresh": refreshTotalLimit}
+	addresses := map[string]int{"start": startAddressLimit, "result": resultAddressLimit, "refresh": refreshAddressLimit}
 	for _, rt := range protectedRoutes {
 		h, provider, store := credentialHandler(t, instances)
 		for n := 0; n < totals[rt.name]+50; n++ {
@@ -156,7 +157,7 @@ func TestRefusedCredentialsUseNoAllowanceAndTouchNothing(t *testing.T) {
 				t.Fatalf("%s: status %d", rt.name, w.Code)
 			}
 		}
-		for n := 0; n < 100; n++ {
+		for n := 0; n < addresses[rt.name]+50; n++ {
 			if w := call(h, rt, "192.0.2.9:1"); w.Code != 401 {
 				t.Fatalf("%s: status %d", rt.name, w.Code)
 			}
@@ -164,7 +165,7 @@ func TestRefusedCredentialsUseNoAllowanceAndTouchNothing(t *testing.T) {
 		if store.Len() != 0 || provider.state != "" || provider.calls != 0 {
 			t.Fatalf("%s: a refused request reached the store or the provider", rt.name)
 		}
-		if w := call(h, rt, "192.0.2.77:1", "Bearer "+alpha); w.Code == 401 || w.Code == 429 {
+		if w := call(h, rt, "192.0.2.9:1", "Bearer "+alpha); w.Code == 401 || w.Code == 429 {
 			t.Fatalf("%s: refused requests used the allowance: status %d", rt.name, w.Code)
 		}
 	}

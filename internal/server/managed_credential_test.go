@@ -290,17 +290,21 @@ func TestABadPutKeepsTheOldCredentialAndEchoesNothing(t *testing.T) {
 		return rec.Code
 	}
 	cases := map[string]string{
-		"not json":           `{`,
-		"unknown field":      `{"credential":"` + replacementCredential + `","more":1}`,
-		"second value":       `{"credential":"` + replacementCredential + `"} {}`,
-		"no dot":             `{"credential":"` + sentinel + `"}`,
-		"short secret":       `{"credential":"acme.` + sentinel[:20] + `"}`,
-		"capital id":         `{"credential":"Acme.` + sentinel + `"}`,
-		"padded":             `{"credential":" ` + replacementCredential + `"}`,
-		"newline":            `{"credential":"` + replacementCredential + `\n"}`,
-		"over the body size": `{"credential":"acme.` + strings.Repeat("a", 2000) + sentinel + `"}`,
-		"a number":           `{"credential":5}`,
-		"empty":              `{"credential":""}`,
+		"not json":            `{`,
+		"unknown field":       `{"credential":"` + replacementCredential + `","more":1}`,
+		"second value":        `{"credential":"` + replacementCredential + `"} {}`,
+		"no dot":              `{"credential":"` + sentinel + `"}`,
+		"short secret":        `{"credential":"acme.` + sentinel[:20] + `"}`,
+		"capital id":          `{"credential":"Acme.` + sentinel + `"}`,
+		"padded":              `{"credential":" ` + replacementCredential + `"}`,
+		"newline":             `{"credential":"` + replacementCredential + `\n"}`,
+		"over the body size":  `{"credential":"acme.` + strings.Repeat("a", 2000) + sentinel + `"}`,
+		"a number":            `{"credential":5}`,
+		"empty":               `{"credential":""}`,
+		"duplicate then null": `{"credential":"` + replacementCredential + `","credential":null}`,
+		"null then duplicate": `{"credential":null,"credential":"` + replacementCredential + `"}`,
+		"two strings":         `{"credential":"` + replacementCredential + `","credential":"` + replacementCredential + `"}`,
+		"only null":           `{"credential":null}`,
 	}
 	for name, body := range cases {
 		if code := post("application/json", body); code != http.StatusBadRequest {
