@@ -1,0 +1,411 @@
+package nodes
+
+import (
+	"encoding/hex"
+	"errors"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+const frameFixtureEnv = "TASKTO_FRAME_FIXTURE"
+const framePayloadEnv = "TASKTO_FRAME_PAYLOAD"
+
+func TestFrameFixtureChild(t *testing.T) {
+	switch os.Getenv(frameFixtureEnv) {
+	case "write":
+		payload, err := hex.DecodeString(os.Getenv(framePayloadEnv))
+		if err != nil || sendBytes(3, payload, time.Now().Add(5*time.Second)) != nil {
+			os.Exit(2)
+		}
+		os.Exit(0)
+	case "sleep":
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
+}
+
+func frameIdentity(t *testing.T) (int32, uint32, uint32) {
+	t.Helper()
+	uid, gid := testIdentity()
+	if uid == 0 || gid == 0 {
+		t.Skip("fixture requires an unprivileged identity")
+	}
+	return testPID(os.Getpid()), uid, gid
+}
+
+func receiveInBackground(gate int, pid int32, uid, gid uint32, deadline time.Time) chan error {
+	done := make(chan error, 1)
+	go func() { done <- receiveFrame("node", gate, nodeCompatibility, pid, uid, gid, deadline) }()
+	return done
+}
+
+func awaitFrame(t *testing.T, done chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("receive did not end")
+		return nil
+	}
+}
+
+func TestReceiveFrameChecksTheCredentialsOfEveryChunk(t *testing.T) {
+	pid, uid, gid := frameIdentity(t)
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*int32, *uint32, *uint32)
+		send func(t *testing.T, node int)
+		want string
+	}{
+		{name: "one chunk", send: func(t *testing.T, node int) { mustSend(t, node, nodeCompatibility) }},
+		{name: "two chunks", send: func(t *testing.T, node int) {
+			mustSend(t, node, nodeCompatibility[:5])
+			time.Sleep(50 * time.Millisecond)
+			mustSend(t, node, nodeCompatibility[5:])
+		}},
+		{name: "wrong pid", edit: func(p *int32, _, _ *uint32) { *p++ }, send: func(t *testing.T, node int) { mustSend(t, node, nodeCompatibility) }, want: "node identity mismatch"},
+		{name: "wrong uid", edit: func(_ *int32, u, _ *uint32) { *u++ }, send: func(t *testing.T, node int) { mustSend(t, node, nodeCompatibility) }, want: "node identity mismatch"},
+		{name: "wrong gid", edit: func(_ *int32, _, g *uint32) { *g++ }, send: func(t *testing.T, node int) { mustSend(t, node, nodeCompatibility) }, want: "node identity mismatch"},
+		{name: "a later chunk from another process", send: func(t *testing.T, node int) {
+			mustSend(t, node, nodeCompatibility[:5])
+			time.Sleep(50 * time.Millisecond)
+			dup, err := unix.Dup(node)
+			if err != nil {
+				t.Fatal(err)
+			}
+			peer := os.NewFile(uintptr(dup), "peer")
+			defer peer.Close()
+			cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestFrameFixtureChild$")
+			cmd.Env = append(os.Environ(), frameFixtureEnv+"=write", framePayloadEnv+"="+hex.EncodeToString(nodeCompatibility[5:]))
+			cmd.ExtraFiles = []*os.File{peer}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("fixture: %s %v", out, err)
+			}
+		}, want: "node identity mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, true)
+			wantPID, wantUID, wantGID := pid, uid, gid
+			if tc.edit != nil {
+				tc.edit(&wantPID, &wantUID, &wantGID)
+			}
+			done := receiveInBackground(gate, wantPID, wantUID, wantGID, time.Now().Add(4*time.Second))
+			tc.send(t, node)
+			err := awaitFrame(t, done)
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func mustSend(t *testing.T, fd int, data []byte) {
+	t.Helper()
+	if err := sendBytes(fd, data, time.Now().Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReceiveFrameRefusals(t *testing.T) {
+	pid, uid, gid := frameIdentity(t)
+	wrongMarker := append([]byte{}, nodeCompatibility...)
+	wrongMarker[0] = 'x'
+	wrongVersion := append([]byte{}, nodeCompatibility...)
+	wrongVersion[len(wrongVersion)-1]++
+	for _, tc := range []struct {
+		name       string
+		passcred   bool
+		send       []byte
+		closeAfter bool
+		wait       time.Duration
+		want       string
+	}{
+		{name: "wrong marker", passcred: true, send: wrongMarker, want: "incompatible peer frame"},
+		{name: "wrong version", passcred: true, send: wrongVersion, want: "incompatible peer frame"},
+		{name: "closed early", passcred: true, send: nodeCompatibility[:5], closeAfter: true, want: "node closed before completing its frame: unexpected EOF"},
+		{name: "byte after the frame", passcred: true, send: append(append([]byte{}, nodeCompatibility...), 0), want: "unexpected data from the node after its frame"},
+		{name: "never completes", passcred: true, send: nodeCompatibility[:5], wait: 150 * time.Millisecond, want: "node compatibility timed out"},
+		{name: "credentials off", send: nodeCompatibility, want: "node credentials not enabled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, tc.passcred)
+			wait := 4 * time.Second
+			if tc.wait > 0 {
+				wait = tc.wait
+			}
+			done := receiveInBackground(gate, pid, uid, gid, time.Now().Add(wait))
+			mustSend(t, node, tc.send)
+			if tc.closeAfter {
+				_ = unix.Close(node)
+			}
+			if err := awaitFrame(t, done); err == nil || err.Error() != tc.want {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func openDescriptors(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
+func TestReceiveFrameClosesDescriptorsItIsSent(t *testing.T) {
+	pid, uid, gid := frameIdentity(t)
+	for _, tc := range []struct {
+		name   string
+		copies int
+		want   string
+	}{
+		{name: "one descriptor", copies: 1, want: "missing or invalid node credentials"},
+		{name: "more than the buffer holds", copies: frameRightsRoom + 4, want: "invalid node compatibility message"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, true)
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reader.Close()
+			defer writer.Close()
+			fds := make([]int, tc.copies)
+			for i := range fds {
+				fds[i] = int(reader.Fd())
+			}
+			if err := unix.Sendmsg(node, nodeCompatibility, unix.UnixRights(fds...), nil, 0); err != nil {
+				t.Fatal(err)
+			}
+			before := openDescriptors(t)
+			err = receiveFrame("node", gate, nodeCompatibility, pid, uid, gid, time.Now().Add(4*time.Second))
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+			if after := openDescriptors(t); after != before {
+				t.Fatalf("receiving left %d descriptors open", after-before)
+			}
+		})
+	}
+}
+
+func TestReceiveFrameRefusesAFrameCompletedAfterTheDeadline(t *testing.T) {
+	pid, uid, gid := frameIdentity(t)
+	gate, node := newExchangePair(t, true)
+	mustSend(t, node, nodeCompatibility)
+	deadline := time.Now().Add(time.Hour)
+	calls := 0
+	clock := func() time.Time {
+		calls++
+		if calls == 1 {
+			return deadline.Add(-time.Minute)
+		}
+		return deadline.Add(time.Second)
+	}
+	err := receiveFrameAt("node", gate, nodeCompatibility, pid, uid, gid, deadline, clock)
+	if err == nil || err.Error() != "node compatibility timed out" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func startSleepingChild(t *testing.T) *exec.Cmd {
+	t.Helper()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestFrameFixtureChild$")
+	cmd.Env = append(os.Environ(), frameFixtureEnv+"=sleep")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	return cmd
+}
+
+func workerThread(t *testing.T, pid int) int {
+	t.Helper()
+	for range 100 {
+		entries, err := os.ReadDir("/proc/" + strconv.Itoa(pid) + "/task")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if tid, err := strconv.Atoi(entry.Name()); err == nil && tid != pid {
+				return tid
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the child never started a second thread")
+	return 0
+}
+
+func traceThread(t *testing.T, pid, tid int) {
+	t.Helper()
+	ready := make(chan error, 1)
+	release := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		defer close(stopped)
+		if err := unix.PtraceSeize(tid); err != nil {
+			ready <- err
+			return
+		}
+		ready <- nil
+		<-release
+		_ = unix.Kill(pid, unix.SIGKILL)
+		for range 100 {
+			var status unix.WaitStatus
+			if _, err := unix.Wait4(tid, &status, unix.WALL, nil); err == unix.EINTR {
+				continue
+			} else if err != nil || status.Exited() || status.Signaled() {
+				break
+			}
+		}
+	}()
+	t.Cleanup(func() { close(release); <-stopped })
+	if err := <-ready; err != nil {
+		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+			t.Skipf("ptrace is not permitted here: %v", err)
+		}
+		t.Fatal(err)
+	}
+}
+
+func TestNodeThreadsUntraced(t *testing.T) {
+	if err := checkNodeThreadsUntraced(testPID(os.Getpid())); err != nil {
+		t.Fatalf("own process: %v", err)
+	}
+	for _, pid := range []int32{0, -1, 1<<31 - 1} {
+		if err := checkNodeThreadsUntraced(pid); !errors.Is(err, ErrNodeNotProtected) {
+			t.Errorf("pid %d: %v", pid, err)
+		}
+	}
+	child := startSleepingChild(t)
+	if err := checkNodeThreadsUntraced(testPID(child.Process.Pid)); err != nil {
+		t.Fatalf("untraced child: %v", err)
+	}
+	traceThread(t, child.Process.Pid, workerThread(t, child.Process.Pid))
+	if err := checkNodeThreadsUntraced(testPID(child.Process.Pid)); !errors.Is(err, ErrNodeNotProtected) {
+		t.Fatalf("traced worker thread: %v", err)
+	}
+}
+
+func TestGateTakesNoByteFromATracedNode(t *testing.T) {
+	_, uid, gid := frameIdentity(t)
+	traced := startSleepingChild(t)
+	traceThread(t, traced.Process.Pid, workerThread(t, traced.Process.Pid))
+	clean := startSleepingChild(t)
+	for _, tc := range []struct {
+		name     string
+		child    *exec.Cmd
+		consumed bool
+	}{
+		{name: "traced worker thread", child: traced},
+		{name: "untraced", child: clean, consumed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, true)
+			mustSend(t, node, []byte{nodeAuthByte})
+			metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(tc.child.Process.Pid)}
+			err := runGateExchange(gate, metadata, time.Now().Add(2*time.Second), checkNodeThreadsUntraced)
+			if tc.consumed {
+				if err == nil || errors.Is(err, ErrNodeNotProtected) {
+					t.Fatalf("got %v", err)
+				}
+			} else if !errors.Is(err, ErrNodeNotProtected) {
+				t.Fatalf("got %v", err)
+			}
+			var b [1]byte
+			n, _, peekErr := unix.Recvfrom(gate, b[:], unix.MSG_PEEK|unix.MSG_DONTWAIT)
+			if tc.consumed && !errors.Is(peekErr, unix.EAGAIN) || !tc.consumed && (peekErr != nil || n != 1) {
+				t.Fatalf("the node's byte: %d bytes left, %v", n, peekErr)
+			}
+			if n, _, err := unix.Recvfrom(node, b[:], unix.MSG_DONTWAIT); !errors.Is(err, unix.EAGAIN) {
+				t.Fatalf("the gate sent %d bytes", n)
+			}
+		})
+	}
+}
+
+func TestTheGateScanSharesItsDeadline(t *testing.T) {
+	_, uid, gid := frameIdentity(t)
+	gate, node := newExchangePair(t, true)
+	mustSend(t, node, []byte{nodeAuthByte})
+	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
+	slow := func(int32) error { time.Sleep(200 * time.Millisecond); return nil }
+	err := runGateExchange(gate, metadata, time.Now().Add(100*time.Millisecond), slow)
+	if err == nil || err.Error() != "node authentication timed out" {
+		t.Fatalf("got %v", err)
+	}
+	var b [1]byte
+	if n, _, err := unix.Recvfrom(gate, b[:], unix.MSG_PEEK|unix.MSG_DONTWAIT); err != nil || n != 1 {
+		t.Fatalf("the node's byte was taken after the deadline: %d, %v", n, err)
+	}
+}
+
+func TestGateDeadlineStartsBeforeItsChecks(t *testing.T) {
+	start := time.Now()
+	var got time.Time
+	verify := func() (*os.File, gateMetadata, error) {
+		time.Sleep(300 * time.Millisecond)
+		file, err := os.Open("/dev/null")
+		return file, gateMetadata{}, err
+	}
+	exchange := func(_ int, _ gateMetadata, deadline time.Time) error { got = deadline; return nil }
+	if err := gateEntryFrom(start, verify, exchange); err == nil || err.Error() != "gate runtime is not yet available" {
+		t.Fatalf("got %v", err)
+	}
+	if want := start.Add(gateExchangeTimeout); !got.Equal(want) {
+		t.Fatalf("deadline %v, want %v", got, want)
+	}
+}
+
+func TestGateRefusesABadCompatibilityFrameAndSendsNothing(t *testing.T) {
+	pid, uid, gid := frameIdentity(t)
+	wrong := append([]byte{}, nodeCompatibility...)
+	wrong[len(wrong)-1]++
+	for _, tc := range []struct {
+		name, want string
+		frame      []byte
+	}{
+		{"wrong frame", "incompatible peer frame", wrong},
+		{"byte after the frame", "unexpected data from the node after its frame", append(append([]byte{}, nodeCompatibility...), 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, node := newExchangePair(t, true)
+			metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: pid}
+			done := make(chan error, 1)
+			go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second), untracedNode) }()
+			mustSend(t, node, []byte{nodeAuthByte})
+			var b [1]byte
+			if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
+				t.Fatalf("gate byte: %d, %v", n, err)
+			}
+			mustSend(t, node, tc.frame)
+			if err := awaitFrame(t, done); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+			if n, _, err := unix.Recvfrom(node, b[:], unix.MSG_DONTWAIT); !errors.Is(err, unix.EAGAIN) {
+				t.Fatalf("the gate replied after refusing: %d bytes, %v", n, err)
+			}
+		})
+	}
+}

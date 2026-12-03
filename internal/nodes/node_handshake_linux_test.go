@@ -1,6 +1,8 @@
 package nodes
 
 import (
+	"bytes"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -18,10 +20,30 @@ func runHandshakeFixture() {
 	if n, err := unix.Read(3, b[:]); err != nil || n != 1 || b[0] != nodeAuthByte {
 		os.Exit(2)
 	}
-	switch os.Getenv(handshakeFixtureEnv) {
-	case "gate":
+	switch behaviour := os.Getenv(handshakeFixtureEnv); behaviour {
+	case "gate", "bad frame", "trailing byte", "silence":
 		if err := sendAuthByte(3, gateAuthByte, time.Now().Add(5*time.Second)); err != nil {
 			os.Exit(3)
+		}
+		if behaviour == "silence" {
+			if n, err := unix.Read(3, b[:]); err != nil || n != 0 {
+				os.Exit(4)
+			}
+			os.Exit(0)
+		}
+		frame := make([]byte, len(nodeCompatibility))
+		if _, err := io.ReadFull(&fdReader{3}, frame); err != nil || !bytes.Equal(frame, nodeCompatibility) {
+			os.Exit(5)
+		}
+		reply := append([]byte{}, gateCompatibility...)
+		switch behaviour {
+		case "bad frame":
+			reply[len(reply)-1]++
+		case "trailing byte":
+			reply = append(reply, 0)
+		}
+		if err := sendBytes(3, reply, time.Now().Add(5*time.Second)); err != nil {
+			os.Exit(6)
 		}
 	case "reflect":
 		if err := sendAuthByte(3, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
@@ -80,9 +102,11 @@ func TestNodeHandshake(t *testing.T) {
 		edit                  func(*gateIdentity)
 	}{
 		{name: "matching gate", behaviour: "gate", want: "node runtime is not yet available"},
-		{name: "wrong pid", behaviour: "gate", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.PID++ }},
-		{name: "wrong uid", behaviour: "gate", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.UID++ }},
-		{name: "wrong gid", behaviour: "gate", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.GID++ }},
+		{name: "wrong pid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.PID++ }},
+		{name: "wrong uid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.UID++ }},
+		{name: "wrong gid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.GID++ }},
+		{name: "gate sends a wrong frame", behaviour: "bad frame", want: "incompatible peer frame"},
+		{name: "gate sends a byte after its frame", behaviour: "trailing byte", want: "unexpected data from the gate after its frame"},
 		{name: "gate sends the node's byte", behaviour: "reflect", want: "invalid gate authentication message"},
 		{name: "gate sends nothing", behaviour: "silent", want: "invalid gate authentication message"},
 	} {

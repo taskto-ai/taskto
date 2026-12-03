@@ -78,7 +78,7 @@ func bootstrapGateWith(metadata supervisorMetadata, nodePID int32, execGate func
 	ruid, euid, suid := unix.Getresuid()
 	rgid, egid, sgid := unix.Getresgid()
 	groups, err := unix.Getgroups()
-	if err != nil || ruid != int(gateUID) || euid != int(gateUID) || suid != int(gateUID) || rgid != int(gateGID) || egid != int(gateGID) || sgid != int(gateGID) || len(groups) != 0 {
+	if err != nil || !gateIDsMatch(ruid, euid, suid, rgid, egid, sgid, gateUID, gateGID) || len(groups) != 0 {
 		return errors.New("gate identity verification failed")
 	}
 	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}

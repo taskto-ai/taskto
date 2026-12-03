@@ -64,14 +64,7 @@ func authenticatePeerMessage(peerName string, want byte, fd int, pid int32, uid,
 			return fmt.Errorf("receive %s credentials: %w", peerName, err)
 		}
 		messages, parseErr := unix.ParseSocketControlMessage(oob[:oobn])
-		for _, message := range messages {
-			if message.Header.Level == unix.SOL_SOCKET && message.Header.Type == unix.SCM_RIGHTS {
-				fds, _ := unix.ParseUnixRights(&message)
-				for _, received := range fds {
-					_ = unix.Close(received)
-				}
-			}
-		}
+		closeReceivedRights(messages)
 		if count != 1 || b[0] != want || flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 {
 			return fmt.Errorf("invalid %s authentication message", peerName)
 		}
@@ -89,12 +82,27 @@ func authenticatePeerMessage(peerName string, want byte, fd int, pid int32, uid,
 	}
 }
 
+func closeReceivedRights(messages []unix.SocketControlMessage) {
+	for _, message := range messages {
+		if message.Header.Level == unix.SOL_SOCKET && message.Header.Type == unix.SCM_RIGHTS {
+			fds, _ := unix.ParseUnixRights(&message)
+			for _, received := range fds {
+				_ = unix.Close(received)
+			}
+		}
+	}
+}
+
 func sendAuthByte(fd int, value byte, deadline time.Time) error {
-	for {
+	return sendBytes(fd, []byte{value}, deadline)
+}
+
+func sendBytes(fd int, data []byte, deadline time.Time) error {
+	for len(data) > 0 {
 		if !time.Now().Before(deadline) {
 			return errors.New("authentication send timed out")
 		}
-		n, err := unix.SendmsgN(fd, []byte{value}, nil, nil, unix.MSG_NOSIGNAL|unix.MSG_DONTWAIT)
+		n, err := unix.SendmsgN(fd, data, nil, nil, unix.MSG_NOSIGNAL|unix.MSG_DONTWAIT)
 		if err == unix.EINTR {
 			continue
 		}
@@ -107,11 +115,12 @@ func sendAuthByte(fd int, value byte, deadline time.Time) error {
 		if err != nil {
 			return err
 		}
-		if n != 1 {
+		if n <= 0 || n > len(data) {
 			return io.ErrShortWrite
 		}
-		return nil
+		data = data[n:]
 	}
+	return nil
 }
 
 func waitWritable(fd int, deadline time.Time) error {

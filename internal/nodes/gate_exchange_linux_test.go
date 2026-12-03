@@ -1,7 +1,9 @@
 package nodes
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +11,26 @@ import (
 
 	"golang.org/x/sys/unix"
 )
+
+func untracedNode(int32) error { return nil }
+
+type fdReader struct{ fd int }
+
+func (r *fdReader) Read(p []byte) (int, error) {
+	for {
+		n, err := unix.Read(r.fd, p)
+		if err == unix.EINTR {
+			continue
+		}
+		if n < 0 {
+			n = 0
+		}
+		if n == 0 && err == nil {
+			return 0, io.EOF
+		}
+		return n, err
+	}
+}
 
 func newExchangePair(t *testing.T, passcred bool) (gate, node int) {
 	t.Helper()
@@ -33,7 +55,7 @@ func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
 	gate, node := newExchangePair(t, true)
 	metadata := gateMetadata{supervisorMetadata: supervisorMetadata{NodeUID: uid, NodeGID: gid}, NodePID: testPID(os.Getpid())}
 	done := make(chan error, 1)
-	go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second)) }()
+	go func() { done <- runGateExchange(gate, metadata, time.Now().Add(5*time.Second), untracedNode) }()
 	if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -41,9 +63,24 @@ func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
 	if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
 		t.Fatalf("gate reply: %d bytes, %v, %v", n, b[0], err)
 	}
+	if err := sendBytes(node, nodeCompatibility, time.Now().Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reply := make([]byte, len(gateCompatibility))
+	if n, err := io.ReadFull(&fdReader{node}, reply); err != nil || n != len(reply) || !bytes.Equal(reply, gateCompatibility) {
+		t.Fatalf("gate compatibility: %q, %v", reply, err)
+	}
 	select {
 	case err := <-done:
 		t.Fatalf("gate ended before the node had closed its end: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := unix.Shutdown(node, unix.SHUT_WR); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("gate ended on a half-close while the node still checks its reply: %v", err)
 	case <-time.After(300 * time.Millisecond):
 	}
 	if err := unix.Close(node); err != nil {

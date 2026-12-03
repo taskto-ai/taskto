@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -28,6 +29,17 @@ func checkNodeProtection(prctl func(int, uintptr, uintptr, uintptr, uintptr) (in
 	if err != nil || dumpable != 0 {
 		return fmt.Errorf("%w: dumpability check", ErrNodeNotProtected)
 	}
+	return checkTaskTracers(taskDir)
+}
+
+func checkNodeThreadsUntraced(pid int32) error {
+	if pid <= 0 {
+		return ErrNodeNotProtected
+	}
+	return checkTaskTracers("/proc/" + strconv.Itoa(int(pid)) + "/task")
+}
+
+func checkTaskTracers(taskDir string) error {
 	root, err := os.OpenRoot(taskDir)
 	if err != nil {
 		return fmt.Errorf("%w: open node threads: %w", ErrNodeNotProtected, err)

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,11 +32,62 @@ func TestGateBootstrapInvalidInputs(t *testing.T) {
 	}
 }
 
+func bootstrapFixtureIDs() (uint32, uint32, uint32, uint32) {
+	if os.Getenv("TASKTO_BOOTSTRAP_HIGH") == "1" {
+		return 3000000000, 3000000001, 3000000002, 3000000003
+	}
+	return 12345, 12346, 12347, 12348
+}
+
+func TestGateBootstrapKeepsIDsAbove2To31(t *testing.T) {
+	if os.Getenv("TASKTO_BOOTSTRAP_TEST") != "1" || os.Getenv("TASKTO_GATE_ACTUAL_BINARY") != "" {
+		t.Skip("requires a disposable privileged Linux container")
+	}
+	dir, err := os.MkdirTemp("/", "taskto-gate-high-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(home, 3000000002, 3000000003); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := os.NewFile(uintptr(pair[0]), "gate")
+	peer := os.NewFile(uintptr(pair[1]), "peer")
+	extra, err := os.Open("/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = socket.Close(); _ = peer.Close(); _ = extra.Close() }()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "-test.run=^TestGateBootstrapChild$")
+	cmd.Env = append(os.Environ(), "TASKTO_BOOTSTRAP_CHILD=1", "TASKTO_BOOTSTRAP_HIGH=1", "TASKTO_BOOTSTRAP_HOME="+home, "TASKTO_BOOTSTRAP_FIXTURE="+binary)
+	cmd.ExtraFiles = []*os.File{socket, socket, extra}
+	output, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "gate-ran") {
+		t.Fatalf("bootstrap with IDs above 2^31: %s %v", output, err)
+	}
+}
+
 func TestGateBootstrapChild(t *testing.T) {
 	if os.Getenv("TASKTO_BOOTSTRAP_CHILD") != "1" {
 		return
 	}
-	err := bootstrapGateWith(supervisorMetadata{12345, 12346, 12347, 12348, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, 1234, func() error {
+	gateUID, gateGID, nodeUID, nodeGID := bootstrapFixtureIDs()
+	err := bootstrapGateWith(supervisorMetadata{gateUID, gateGID, nodeUID, nodeGID, os.Getenv("TASKTO_BOOTSTRAP_HOME")}, int32(os.Getppid()), func() error {
 		fd := uintptr(gateSocketFD + 2)
 		flags, err := unix.FcntlInt(fd, unix.F_GETFD, 0)
 		if err != nil {
@@ -48,7 +100,7 @@ func TestGateBootstrapChild(t *testing.T) {
 		if actual := os.Getenv("TASKTO_GATE_ACTUAL_BINARY"); actual != "" {
 			return unix.Exec(actual, []string{actual, "node", "gate"}, []string{"PATH=/usr/bin:/bin", "LANG=C"})
 		}
-		return unix.Exec(fixture, []string{fixture, "-test.run=^TestGateMetadataExecChild$"}, []string{"TASKTO_METADATA_EXEC_CHILD=1", "TASKTO_BOOTSTRAP_HOME=" + os.Getenv("TASKTO_BOOTSTRAP_HOME")})
+		return unix.Exec(fixture, []string{fixture, "-test.run=^TestGateMetadataExecChild$"}, []string{"TASKTO_METADATA_EXEC_CHILD=1", "TASKTO_BOOTSTRAP_HIGH=" + os.Getenv("TASKTO_BOOTSTRAP_HIGH"), "TASKTO_BOOTSTRAP_HOME=" + os.Getenv("TASKTO_BOOTSTRAP_HOME")})
 	})
 	t.Fatalf("bootstrap failed: %v", err)
 }
@@ -173,7 +225,7 @@ func TestGateMetadataExecChild(t *testing.T) {
 	if os.Getenv("TASKTO_METADATA_EXEC_CHILD") != "1" {
 		return
 	}
-	if os.Getuid() != 12345 || os.Getgid() != 12346 {
+	if gateUID, gateGID, _, _ := bootstrapFixtureIDs(); uint32(os.Getuid()&math.MaxUint32) != gateUID || uint32(os.Getgid()&math.MaxUint32) != gateGID {
 		t.Fatal("identity not dropped")
 	}
 	if target, _ := os.Readlink("/proc/self/fd/5"); target == "/dev/null" {
