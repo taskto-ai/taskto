@@ -2835,6 +2835,7 @@
         "archived": "Archived",
         "offline_downloads": "Offline downloads",
         "locale": "Language",
+        "public_form_daily_cap": "The daily limit of a form",
         "display_name": "Display name",
         "base_url": "Address",
         "api_key": "Key",

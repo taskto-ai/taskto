@@ -2856,6 +2856,7 @@
         "archived": "Arquivado",
         "offline_downloads": "Downloads off-line",
         "locale": "Idioma",
+        "public_form_daily_cap": "O limite diário de um formulário",
         "display_name": "Nome de exibição",
         "base_url": "Endereço",
         "api_key": "Chave",

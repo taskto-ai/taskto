@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Publication } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { PublicLinksPanel, SpacePublications } from './PublicLinks'
@@ -10,6 +11,7 @@ import { PublicLinksPanel, SpacePublications } from './PublicLinks'
 afterEach(() => {
   cleanup()
   endSession()
+  window.localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -220,4 +222,51 @@ test('the limit cannot be edited while its save is pending, so the reload never 
   await waitFor(() => expect(input.disabled).toBe(true))
   release()
   await waitFor(() => expect(input.disabled).toBe(false))
+})
+
+test('the limit and its button stay shut until the read-back answers, so a newer edit is never replaced and nothing is sent twice', async () => {
+  let release: () => void = () => {}
+  let readBack = false
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: () =>
+      readBack
+        ? new Promise((resolve) => {
+            release = () => resolve({ body: { public_links: 'on', public_form_daily_cap: 25, publications: [] } })
+          })
+        : { body: { public_links: 'on', public_form_daily_cap: 500, publications: [] } },
+    'PATCH /api/workspaces/1': () => {
+      readBack = true
+      return { body: {} }
+    },
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
+  fireEvent.change(input, { target: { value: '25' } })
+  fireEvent.click(save)
+  await waitFor(() => expect(reads(calls)).toBe(2))
+  expect(input.disabled).toBe(true)
+  expect(save.disabled).toBe(true)
+  fireEvent.click(save)
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
+  release()
+  await waitFor(() => expect(input.disabled).toBe(false))
+  expect(input.value).toBe('25')
+})
+
+test('a daily limit answered after the same account signed in again elsewhere reads nothing', async () => {
+  rememberLogin(1, 'first', 1)
+  let release: () => void = () => {}
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', public_form_daily_cap: 500, publications: [] } },
+    'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  fireEvent.change(await screen.findByLabelText('Submissions a form takes a day'), { target: { value: '25' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  rememberLogin(1, 'second', 2)
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(reads(calls)).toBe(1)
 })

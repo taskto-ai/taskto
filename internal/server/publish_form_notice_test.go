@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/notifications"
@@ -47,6 +49,16 @@ type noticeSetup struct {
 	app   formApp
 	p     published
 	space int64
+	clock *atomic.Int64
+}
+
+func (x noticeSetup) at(rfc string) {
+	x.s.t.Helper()
+	at, err := time.Parse(time.RFC3339, rfc)
+	if err != nil {
+		x.s.t.Fatal(err)
+	}
+	x.clock.Store(at.UnixNano())
 }
 
 func newNoticeSetup(t *testing.T) noticeSetup {
@@ -55,16 +67,19 @@ func newNoticeSetup(t *testing.T) noticeSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
+	clock := &atomic.Int64{}
+	clock.Store(time.Now().UnixNano())
 	s := newStackDB(t, func(o *Options, sqlDB *sql.DB) {
 		o.Auth.Key = key
 		o.Auth.PublicURL = publicOrigin
+		o.PublishClock = func() time.Time { return time.Unix(0, clock.Load()).In(time.FixedZone("far east", 9*3600)) }
 		if o.Notifications, err = notifications.New(context.Background(), sqlDB, access.New(sqlDB, nil), notifications.Options{Key: key}); err != nil {
 			t.Fatal(err)
 		}
 	})
 	s.setPublicLinks(s.alice.cookie, s.one, "on")
 	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), true)
-	return noticeSetup{s: s, app: app, p: s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil), space: s.team}
+	return noticeSetup{s: s, app: app, p: s.mustPublishForm(s.bob.cookie, s.one, s.team, app, nil), space: s.team, clock: clock}
 }
 
 func TestASubmissionTellsThePublisherOncePerHourAndNeverWhatWasAnswered(t *testing.T) {
@@ -92,13 +107,34 @@ func TestASubmissionTellsThePublisherOncePerHourAndNeverWhatWasAnswered(t *testi
 		t.Errorf("another member was told: %v", others)
 	}
 
-	s.exec(`UPDATE notifications SET dedupe_key = ? WHERE kind = 'publication_form'`, fmt.Sprintf("form:%d:2020010101", x.p.id))
-	if rec := s.submit(x.p.token, formAnswers("Zebedee", "later")); rec.Code != http.StatusCreated {
-		t.Fatalf("submit in a later hour = %d %s", rec.Code, rec.Body)
+}
+
+func TestAFormNoticeIsOncePerLinkPerRealUTCHourAndNotAgainAfterTheInboxWasPruned(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	other := s.mustPublishForm(s.bob.cookie, s.one, s.team, s.createApp(s.bob.cookie, s.one, s.team, "Other", formDefinition("form", goodContext()), true), nil)
+	submit := func(p published, want int64) {
+		t.Helper()
+		if rec := s.submit(p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+			t.Fatalf("submit = %d %s", rec.Code, rec.Body)
+		}
+		if got := s.formNotices(); got != want {
+			t.Fatalf("%d notices, want %d", got, want)
+		}
 	}
-	if s.formNotices() != 2 {
-		t.Errorf("%d notices after a later hour, want 2", s.formNotices())
-	}
+	x.at("2026-06-15T14:20:00Z")
+	submit(x.p, 1)
+	submit(other, 2)
+	x.at("2026-06-15T14:59:59Z")
+	submit(x.p, 2)
+	submit(other, 2)
+	s.exec(`DELETE FROM notifications`)
+	submit(x.p, 0)
+	x.at("2026-06-15T15:00:00Z")
+	submit(x.p, 1)
+	submit(other, 2)
+	x.at("2026-06-15T15:30:00Z")
+	submit(x.p, 2)
 }
 
 func TestASubmissionThatIsNotStoredTellsNoOne(t *testing.T) {
@@ -231,14 +267,17 @@ func TestTheDailyCapOfFormsIsAWorkspaceSettingOnlyAnAdminChanges(t *testing.T) {
 			t.Errorf("%s = %d %v, want 400 public_form_cap_invalid", name, code, body)
 		}
 	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"public_links": "on", "public_form_daily_cap": nil}); code != http.StatusOK || cap(t) != 2 {
+		t.Errorf("a null cap beside a valid field = %d %v, cap %d, want 200 and the cap left at 2", code, body, cap(t))
+	}
 	if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"locale": "pt-BR", "public_form_daily_cap": "many"}); code != http.StatusBadRequest || body["code"] != "public_form_cap_invalid" {
 		t.Errorf("a valid locale with a bad cap = %d %v", code, body)
 	}
 	if s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND locale = 'pt-BR'`, s.one) != 0 {
 		t.Error("a refused request still changed the locale")
 	}
-	if cap(t) != 2 || s.auditCount("workspace_updated") != events+1 {
-		t.Errorf("after refusals: cap %d, %d audit events, want 2 and %d", cap(t), s.auditCount("workspace_updated"), events+1)
+	if cap(t) != 2 || s.auditCount("workspace_updated") != events+2 {
+		t.Errorf("after refusals: cap %d, %d audit events, want 2 and %d", cap(t), s.auditCount("workspace_updated"), events+2)
 	}
 
 	for i := 0; i < 2; i++ {
@@ -358,4 +397,81 @@ func TestTheDailyCapCountsEachLinkAloneAndHoldsUnderContention(t *testing.T) {
 	}
 	s.exec(`UPDATE workspaces SET public_form_daily_cap = 2 WHERE id = ?`, s.one)
 	s.refusedWith(s.submit(second.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
+}
+
+func TestAReplacementLinkToTheSameAppStartsItsOwnCount(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	s.exec(`UPDATE workspaces SET public_form_daily_cap = 2 WHERE id = ?`, s.one)
+	for i := 0; i < 2; i++ {
+		if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+			t.Fatalf("submit %d = %d", i, rec.Code)
+		}
+	}
+	s.refusedWith(s.submit(x.p.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", x.p.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("withdraw = %d %v", code, body)
+	}
+	again := s.mustPublishForm(s.bob.cookie, s.one, s.team, x.app, nil)
+	if rec := s.submit(again.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+		t.Errorf("the replacement link of the same app = %d %s, want its own two places", rec.Code, rec.Body)
+	}
+}
+
+func TestTheDailyCapWindowRollsOverTwentyFourHoursNotACalendarDay(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	early := time.Now().UTC().Truncate(24 * time.Hour).Add(time.Hour)
+	x.clock.Store(early.UnixNano())
+	s.exec(`UPDATE workspaces SET public_form_daily_cap = 1 WHERE id = ?`, s.one)
+	insert := func(ago time.Duration) {
+		s.exec(`INSERT INTO app_rows (app_id, data, created_publication, id, created_at) VALUES (?, '{"name":"x"}', ?, (SELECT coalesce(max(id), 0) FROM app_rows) + 1, ?)`,
+			x.app.id, x.p.id, early.Add(-ago).Format("2006-01-02T15:04:05.000Z"))
+	}
+	insert(23 * time.Hour)
+	s.refusedWith(s.submit(x.p.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
+	s.exec(`DELETE FROM app_rows WHERE app_id = ?`, x.app.id)
+	insert(25 * time.Hour)
+	if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+		t.Errorf("a record 25 hours old still counted: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestACapLoweredWhileASubmissionIsAboutToStartDecidesThatSubmission(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+		t.Fatalf("first = %d", rec.Code)
+	}
+	s.hooks.BeforeBegin(func() {
+		if code, body := s.browser(s.alice.cookie, http.MethodPatch, fmt.Sprintf("/api/workspaces/%d", s.one), map[string]any{"public_form_daily_cap": 1}); code != http.StatusOK {
+			t.Errorf("lowering the cap = %d %v", code, body)
+		}
+	})
+	s.refusedWith(s.submit(x.p.token, formAnswers("N", "m")), http.StatusTooManyRequests, "publication_form_limit")
+	if s.rows(x.app) != 1 {
+		t.Errorf("%d records, want 1", s.rows(x.app))
+	}
+}
+
+func TestANoticeReadWhileItsLinkIsWithdrawnAndTheAppReopenedShowsNothing(t *testing.T) {
+	x := newNoticeSetup(t)
+	s := x.s
+	if rec := s.submit(x.p.token, formAnswers("N", "m")); rec.Code != http.StatusCreated {
+		t.Fatalf("submit = %d", rec.Code)
+	}
+	s.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'builder')`, x.app.id, s.alice.id)
+	if items, _ := s.inbox(s.bob.cookie, s.one); len(items) != 1 || items[0].Kind != "changed" {
+		t.Fatalf("with the app closed to the reader: %v", items)
+	}
+	s.hooks.BeforeBegin(func() {
+		if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.publications(s.one, s.team, fmt.Sprintf("/%d", x.p.id)), nil); code != http.StatusNoContent {
+			t.Errorf("withdraw = %d %v", code, body)
+		}
+		s.exec(`DELETE FROM app_roles WHERE app_id = ?`, x.app.id)
+	})
+	items, raw := s.inbox(s.bob.cookie, s.one)
+	if len(items) != 1 || items[0].Kind != "changed" || strings.Contains(raw, "Contact us") || strings.Contains(raw, "Leads") {
+		t.Errorf("the notice read across the withdrawal and the reopening = %s", raw)
+	}
 }

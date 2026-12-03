@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { api, PUBLIC_FORM_DAILY_CAP, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameSession } from '../session'
+import { sameLogin, sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
@@ -33,16 +33,34 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
           onChange={(e) => set(e.target.checked)}
         />
       )}
-      {state.data && <FormCap workspace={workspace} saved={state.data.public_form_daily_cap} reload={state.reload} />}
+      {state.data && (
+        <FormCap
+          workspace={workspace}
+          saved={state.data.public_form_daily_cap}
+          reload={state.reload}
+          refreshing={state.loading === true}
+        />
+      )}
     </Section>
   )
 }
 
-function FormCap({ workspace, saved, reload }: { workspace: number; saved: number; reload: () => void }) {
+function FormCap({
+  workspace,
+  saved,
+  reload,
+  refreshing,
+}: {
+  workspace: number
+  saved: number
+  reload: () => void
+  refreshing: boolean
+}) {
   const t = useT()
   const action = useAction()
   const [draft, setDraft] = useState(String(saved))
   useEffect(() => setDraft(String(saved)), [saved])
+  const shut = action.busy || refreshing
   const value = Number(draft)
   const valid =
     draft.trim() !== '' &&
@@ -51,8 +69,8 @@ function FormCap({ workspace, saved, reload }: { workspace: number; saved: numbe
     value <= PUBLIC_FORM_DAILY_CAP.max
   const save = async (e: FormEvent) => {
     e.preventDefault()
-    if (!valid || action.busy) return
-    const same = sameSession()
+    if (!valid || shut) return
+    const same = sameLogin()
     await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_form_daily_cap: value } }))
     if (same()) reload()
   }
@@ -70,11 +88,11 @@ function FormCap({ workspace, saved, reload }: { workspace: number; saved: numbe
           max={PUBLIC_FORM_DAILY_CAP.max}
           step={1}
           value={draft}
-          disabled={action.busy}
+          disabled={shut}
           onChange={(e) => setDraft(e.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={!valid || action.busy || value === saved}>
+      <Button type="submit" disabled={!valid || shut || value === saved}>
         {t('settings.general.publicLinks.formCapSave')}
       </Button>
     </form>

@@ -90,6 +90,30 @@ test('admins read the log: actions translated, names, dates in their format, and
   expect(screen.getByRole('button', { name: 'Show older events' })).toBeTruthy()
 })
 
+test('a change to the daily limit of a form shows its field and number in words, never the stored identifier', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/members': { body: members },
+    'GET /api/workspaces/1/audit?limit=50': {
+      body: {
+        next: '',
+        events: [
+          entry({
+            action: 'workspace_updated',
+            target_type: 'workspace',
+            target_name: 'Home',
+            details: { fields: ['public_form_daily_cap'], cap: 25 },
+          }),
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="audit" />)
+  await screen.findByRole('table', { name: 'Audit log' })
+  expect(log().getByText('The daily limit of a form')).toBeTruthy()
+  expect(log().getByText('25')).toBeTruthy()
+  expect(screen.queryByText('public_form_daily_cap')).toBeNull()
+})
+
 test('filters go to the server, and older events are asked for with the cursor', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/members': { body: members },
