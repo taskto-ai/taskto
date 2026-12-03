@@ -206,9 +206,20 @@ func exactlyOne(result sql.Result, err error) error {
 	}
 	return err
 }
+func duplicated(workspaces []int64) bool {
+	seen := make(map[int64]bool, len(workspaces))
+	for _, ws := range workspaces {
+		if seen[ws] {
+			return true
+		}
+		seen[ws] = true
+	}
+	return false
+}
+
 func (s *Service) grantedTo(ctx context.Context, user, id int64) ([]int64, error) {
 	var confirmed int
-	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id=? AND user_id=? AND confirmed_at IS NOT NULL AND removed_at IS NULL`, id, user).Scan(&confirmed); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.id=? AND n.user_id=? AND n.identity=u.cli_identity AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL`, id, user).Scan(&confirmed); err != nil {
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? AND user_id=? ORDER BY workspace_id`, id, user)
@@ -237,11 +248,11 @@ func adds(granted, workspaces []int64) bool {
 }
 
 func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64, mayAdd bool) error {
+	if duplicated(workspaces) {
+		return ErrRefused
+	}
 	want := make(map[int64]bool, len(workspaces))
 	for _, ws := range workspaces {
-		if want[ws] {
-			return ErrRefused
-		}
 		want[ws] = true
 	}
 	identity, err := active(ctx, tx, user)

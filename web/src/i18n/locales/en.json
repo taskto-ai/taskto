@@ -1730,7 +1730,7 @@
     "deletion_not_pending": "This account isn’t waiting to be deleted.",
     "deletion_purging": "This account is being deleted now: it can’t be cancelled any more.",
     "publication_login_required": "Sign in as a workspace member to read this page.",
-    "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer needs an account with a password.",
+    "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer, or adding a workspace to one, needs an account with a password.",
     "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
     "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one."
   },

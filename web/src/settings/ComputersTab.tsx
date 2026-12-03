@@ -417,7 +417,8 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
         value={chosen}
         onChange={(next) => {
           setChosen(next)
-          if (!asked && !next.some((id) => !node.workspaces.includes(id))) reauth.clear()
+          setAsked(false)
+          if (!next.some((id) => !node.workspaces.includes(id))) reauth.clear()
         }}
       />
       {adds && (

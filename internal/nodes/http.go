@@ -140,6 +140,10 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 			return
 		}
+		if duplicated(*req.Workspaces) {
+			nodeFail(w, ErrRefused)
+			return
+		}
 		granted, err := s.grantedTo(r.Context(), u.ID, id)
 		if err != nil {
 			nodeFail(w, err)

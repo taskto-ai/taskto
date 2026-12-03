@@ -366,3 +366,107 @@ func TestTheWriteChecksAgainThatNothingIsAddedWhenThePasswordWasNotAsked(t *test
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestRemovingStillWorksWithEveryBudgetFullAndASpentCodeIsHarmlessOnASameSetRequest(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1, 3)
+	codes := f.twoFactor()
+	for range 10 {
+		if w := f.put(1, n.NodeID, `{"workspaces":[1,2,3],"password":"wrong"}`); w.Code != 403 {
+			t.Fatal(w.Code)
+		}
+	}
+	if w := f.put(1, n.NodeID, f.withPassword(1, 2, 3)); w.Code != 429 {
+		t.Fatalf("the bucket should be full: %d", w.Code)
+	}
+	rows := f.changeRows()
+	spent := fmt.Sprintf(`{"workspaces":[1,3],"password":%q,"code":%q}`, testPassword, codes[0])
+	for range 2 {
+		if w := f.put(1, n.NodeID, spent); w.Code != 204 {
+			t.Fatalf("the same set with a code: %d %s", w.Code, w.Body)
+		}
+	}
+	if f.usedCodes() != 0 {
+		t.Fatal("a request that adds nothing used a code")
+	}
+	if w := f.put(1, n.NodeID, `{"workspaces":[3]}`); w.Code != 204 {
+		t.Fatalf("a removal with the bucket full: %d %s", w.Code, w.Body)
+	}
+	f.unchanged(n.NodeID, []int64{3}, rows+1)
+}
+
+func TestAConfirmedComputerWithNoWorkspaceCanBeGivenOneWithThePassword(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted()
+	rows := f.changeRows()
+	if w := f.put(1, n.NodeID, `{"workspaces":[1],"password":"wrong"}`); w.Code != 403 {
+		t.Fatalf("%d", w.Code)
+	}
+	f.unchanged(n.NodeID, []int64{}, rows)
+	if w := f.put(1, n.NodeID, f.withPassword(1)); w.Code != 204 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	f.unchanged(n.NodeID, []int64{1}, rows+1)
+}
+
+func TestAComputerOfAStaleIdentityIsNotFoundBeforeAnyPasswordIsChecked(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1)
+	mustExec(t, f.s.db, `UPDATE nodes SET identity='stale' WHERE id=?`, n.NodeID)
+	for range 12 {
+		if w := f.put(1, n.NodeID, `{"workspaces":[1,2],"password":"wrong"}`); w.Code != 404 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+}
+
+func TestADuplicateIsRefusedBeforeAnyPasswordIsChecked(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1)
+	rows := f.changeRows()
+	for range 12 {
+		if w := f.put(1, n.NodeID, `{"workspaces":[1,2,2],"password":"wrong"}`); w.Code != 404 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	if w := f.put(1, n.NodeID, f.withPassword(1, 2)); w.Code != 204 {
+		t.Fatalf("a duplicate spent the password budget: %d", w.Code)
+	}
+	if w := f.put(1, n.NodeID, `{"workspaces":[]}`); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	f.unchanged(n.NodeID, []int64{}, rows+3)
+}
+
+func TestAMixedReplacementCommitsOneAuditRowPerChangeAndARefusedOneKeepsTheCode(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1, 3)
+	codes := f.twoFactor()
+	base := len(changes(t, f.s.db))
+	body := func(ws ...int64) string {
+		return fmt.Sprintf(`{"workspaces":%s,"password":%q,"code":%q}`, ids(ws), testPassword, codes[0])
+	}
+	if w := f.put(1, n.NodeID, body(2, 4)); w.Code != 404 {
+		t.Fatalf("a workspace the caller is not in, with an addition and a removal: %d %s", w.Code, w.Body)
+	}
+	if got := grants(t, f.s.db, n.NodeID); !slices.Equal(got, []int64{1, 3}) || len(changes(t, f.s.db)) != base || f.usedCodes() != 0 {
+		t.Fatalf("a refusal left something: %v %v %d", got, changes(t, f.s.db)[base:], f.usedCodes())
+	}
+	if w := f.put(1, n.NodeID, body(2)); w.Code != 204 {
+		t.Fatalf("the code could not be used again: %d %s", w.Code, w.Body)
+	}
+	if got := changes(t, f.s.db)[base:]; !slices.Equal(got, []string{"1:0", "3:0", "2:1"}) {
+		t.Fatalf("audit %v", got)
+	}
+}
+
+func TestAConfirmedComputerCannotBeGivenWorkspacesByConfirmingAgain(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1)
+	rows := f.changeRows()
+	body := `{"password":"` + testPassword + `","workspaces":[1,2]}`
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), body, 1, owner); w.Code != 404 {
+		t.Fatalf("%d", w.Code)
+	}
+	f.unchanged(n.NodeID, []int64{1}, rows)
+}

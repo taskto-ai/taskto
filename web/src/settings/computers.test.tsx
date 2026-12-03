@@ -489,3 +489,37 @@ test('an addition refused after the same account signed in again elsewhere shows
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.queryAllByRole('alert')).toEqual([])
 })
+
+test('secrets typed for an addition that was then undone are not sent with the removal', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: { status: 204 },
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [] }])
+})
+
+test('after the server asks for the password, a selection that no longer adds asks for nothing', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: (call) =>
+      (call.body as { workspaces: number[] }).workspaces.length === 1
+        ? { status: 400, body: { error: 'x', code: 'current_password_required' } }
+        : { status: 204 },
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(within(dialog).getByLabelText('Your password')).toBeTruthy())
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [1] }, { workspaces: [] }])
+})
