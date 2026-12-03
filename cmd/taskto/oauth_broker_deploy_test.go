@@ -180,9 +180,8 @@ func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 	}
 }
 
-var startupPathVariables = map[string]string{
-	"google_client_id":     "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE",
-	"google_client_secret": "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE",
+func startupPathVariable(secretName string) string {
+	return "TASKTO_OAUTH_BROKER_" + strings.ToUpper(secretName) + "_FILE"
 }
 
 func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
@@ -201,8 +200,8 @@ func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
 		if strings.Contains(secret.File, "..") || !strings.HasPrefix(secret.File, "./secrets/") {
 			t.Errorf("secret %s is read from %q", name, secret.File)
 		}
-		variable, known := startupPathVariables[name]
-		if !known || broker.Environment[variable] != "/run/secrets/"+name {
+		variable := startupPathVariable(name)
+		if name != "google_client_id" && name != "google_client_secret" || broker.Environment[variable] != "/run/secrets/"+name {
 			t.Errorf("the broker isn't told the path of %s in %s", name, variable)
 		}
 	}
