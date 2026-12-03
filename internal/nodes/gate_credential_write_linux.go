@@ -11,7 +11,10 @@ import (
 
 const gatePairLockName = ".pair.lock"
 
-var syncDirectory = unix.Fsync
+var (
+	syncDirectory = unix.Fsync
+	syncFile      = func(f *os.File) error { return f.Sync() }
+)
 
 type gateCredentials struct{ state *os.File }
 
@@ -31,8 +34,12 @@ func (g gateCredentials) exists() (bool, error) {
 }
 
 func (g gateCredentials) lock() (func(), error) {
-	fd, err := unix.Openat(int(g.state.Fd()), gatePairLockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	fd, err := unix.Openat(int(g.state.Fd()), gatePairLockName, unix.O_RDONLY|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
+		return nil, err
+	}
+	if err := unix.Fchmod(fd, 0600); err != nil {
+		_ = unix.Close(fd)
 		return nil, err
 	}
 	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
@@ -68,7 +75,7 @@ func (g gateCredentials) write(credential string) error {
 		_, err = file.WriteString(credential)
 	}
 	if err == nil {
-		err = file.Sync()
+		err = syncFile(file)
 	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr

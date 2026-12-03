@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -194,5 +195,79 @@ func TestGateCredentialWriteFailureLeavesNothing(t *testing.T) {
 	}
 	if err := (gateCredentials{state}).write(testCredential()); err == nil {
 		t.Fatal("wrote into a removed directory")
+	}
+}
+
+func TestAStatErrorIsNeverReadAsAnAbsentCredential(t *testing.T) {
+	state, _ := stateDir(t)
+	if err := state.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if exists, err := (gateCredentials{state}).exists(); err == nil || exists {
+		t.Fatalf("a descriptor that cannot be read was taken as absent: %v %v", exists, err)
+	}
+}
+
+func TestTheLockIsHeldFromTheCheckThroughTheSave(t *testing.T) {
+	state, dir := stateDir(t)
+	other, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	inServer, release, done := make(chan struct{}), make(chan struct{}), make(chan pairStatus)
+	go func() {
+		status, _ := redeemAndKeep(t.Context(), gateCredentials{state}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+			close(inServer)
+			<-release
+			return pairedNode{testCredential(), "amber moon river"}, nil
+		})
+		done <- status
+	}()
+	<-inServer
+	secondCalled := false
+	status, _ := redeemAndKeep(t.Context(), gateCredentials{other}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+		secondCalled = true
+		return pairedNode{}, errors.New("x")
+	})
+	close(release)
+	if first := <-done; first != pairPaired {
+		t.Fatalf("first: %d", first)
+	}
+	if status != pairBusy || secondCalled {
+		t.Fatalf("a second redemption ran while the first held the server's answer: status %d, redeemed %v", status, secondCalled)
+	}
+}
+
+func TestTheLockSurvivesARestrictiveUmaskAndAnOldRestrictiveLockFile(t *testing.T) {
+	state, dir := stateDir(t)
+	old := unix.Umask(0277)
+	defer unix.Umask(old)
+	lockPath := filepath.Join(dir, gatePairLockName)
+	for round := range 2 {
+		unlock, err := (gateCredentials{state}).lock()
+		if err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		var st unix.Stat_t
+		if err := unix.Stat(lockPath, &st); err != nil || st.Mode&07777 != 0600 {
+			t.Fatalf("round %d: lock file %v %o", round, err, st.Mode)
+		}
+		unlock()
+		if err := os.Chmod(lockPath, 0400); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestACredentialWhoseFileCannotBeSyncedIsNotKeptAndLeavesNoTemporaryFile(t *testing.T) {
+	state, dir := stateDir(t)
+	syncFile = func(*os.File) error { return unix.EIO }
+	defer func() { syncFile = func(f *os.File) error { return f.Sync() } }()
+	if err := (gateCredentials{state}).write(testCredential()); !errors.Is(err, unix.EIO) {
+		t.Fatalf("write: %v", err)
+	}
+	if got := entries(t, dir); len(got) != 0 {
+		t.Fatalf("left behind: %v", got)
 	}
 }

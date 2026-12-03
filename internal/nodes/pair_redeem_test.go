@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"taskto.ai/taskto/internal/egress"
 )
 
 func testCredential() string {
@@ -73,6 +75,11 @@ func TestRedeemRefusesWhatTheServerDoesNotAnswerWithACredential(t *testing.T) {
 		"trailing data":                         {http.StatusCreated, good + "{}", false, ""},
 		"not json":                              {http.StatusCreated, "nope", false, ""},
 		"oversize":                              {http.StatusCreated, good + strings.Repeat(" ", pairReplyLimit), false, ""},
+		"credential ends in a line feed":        {http.StatusCreated, pairReplyBody(t, 7, strings.Repeat("A", 42)+"\n", "amber moon river"), false, ""},
+		"credential with stray padding bits":    {http.StatusCreated, pairReplyBody(t, 7, strings.Repeat("A", 42)+"B", "amber moon river"), false, ""},
+		"credential key twice":                  {http.StatusCreated, strings.Replace(good, `"credential"`, `"credential":"`+testCredential()+`","credential"`, 1), false, ""},
+		"credential key in another case":        {http.StatusCreated, strings.Replace(good, `"credential"`, `"Credential"`, 1), false, ""},
+		"a field named like the code":           {http.StatusCreated, strings.Replace(good, "{", `{"`+testPairRequest().Code+`":1,`, 1), false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +106,65 @@ func TestRedeemRefusesWhatTheServerDoesNotAnswerWithACredential(t *testing.T) {
 	}
 	if secondServerHits.Load() != 0 {
 		t.Fatal("a redirect was followed")
+	}
+}
+
+type endlessReader struct {
+	read  int
+	limit int
+}
+
+func (e *endlessReader) Read(p []byte) (int, error) {
+	if e.read >= e.limit {
+		return 0, io.ErrUnexpectedEOF
+	}
+	n := min(len(p), e.limit-e.read)
+	for i := range n {
+		p[i] = ' '
+	}
+	e.read += n
+	return n, nil
+}
+
+func TestAReplyIsNeverReadBeyondItsBound(t *testing.T) {
+	source := &endlessReader{limit: 1 << 20}
+	if _, err := decodePairReply(source); err == nil {
+		t.Fatal("accepted")
+	}
+	if source.read > pairReplyLimit+1 {
+		t.Fatalf("read %d bytes of a reply that may have %d", source.read, pairReplyLimit)
+	}
+}
+
+func TestTheClientsOfTheGateRefuseAnAddressTheirSchemeMayNotReach(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer server.Close()
+	port := server.URL[strings.LastIndex(server.URL, ":")+1:]
+	for _, tc := range []struct {
+		name    string
+		client  *http.Client
+		address string
+		reaches bool
+	}{
+		{"https client, a private address", pairHTTPSClient, "10.0.0.5:9", false},
+		{"https client, a link-local address", pairHTTPSClient, "169.254.169.254:9", false},
+		{"https client, loopback", pairHTTPSClient, "127.0.0.1:" + port, true},
+		{"plain http client, a public address", pairLoopbackClient, "8.8.8.8:9", false},
+		{"plain http client, a private address", pairLoopbackClient, "10.0.0.5:9", false},
+		{"plain http client, loopback", pairLoopbackClient, "127.0.0.1:" + port, true},
+	} {
+		before := hits.Load()
+		resp, err := tc.client.Get("http://" + tc.address + "/")
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		if tc.reaches && (err != nil || hits.Load() != before+1) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if !tc.reaches && !errors.Is(err, egress.ErrRefused) {
+			t.Errorf("%s: not refused by the egress policy: %v", tc.name, err)
+		}
 	}
 }
 

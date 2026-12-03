@@ -95,11 +95,18 @@ func TestNodePairKeepsFlagDiagnosticsOffStandardError(t *testing.T) {
 }
 
 func TestTheGateReportsTheServersVersionWhenItRedeems(t *testing.T) {
-	old := nodes.GateVersion
-	defer func() { nodes.GateVersion = old }()
+	oldVersion, oldEntry := nodes.GateVersion, gateEntry
+	defer func() { nodes.GateVersion, gateEntry = oldVersion, oldEntry }()
 	nodes.GateVersion = "unset"
-	_ = runNodeGate([]string{"gate"})
-	if nodes.GateVersion != version {
-		t.Fatalf("gate version %q, want %q", nodes.GateVersion, version)
+	var seen string
+	gateEntry = func() error {
+		seen = nodes.GateVersion
+		return nil
+	}
+	if err := runNodeGate([]string{"gate"}); err != nil {
+		t.Fatal(err)
+	}
+	if seen != version {
+		t.Fatalf("gate version %q, want %q", seen, version)
 	}
 }

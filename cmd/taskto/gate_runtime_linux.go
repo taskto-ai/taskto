@@ -12,6 +12,8 @@ import (
 	"taskto.ai/taskto/internal/nodes"
 )
 
+var gateEntry = nodes.GateEntry
+
 func runNodeGate(args []string) error {
 	if len(args) == 1 && args[0] == "run" {
 		return nodes.NodeEntry()
@@ -23,7 +25,7 @@ func runNodeGate(args []string) error {
 		return errors.New("node gate takes no arguments")
 	}
 	nodes.GateVersion = version
-	return nodes.GateEntry()
+	return gateEntry()
 }
 
 func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {

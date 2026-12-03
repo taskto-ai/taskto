@@ -86,32 +86,71 @@ func redeemPairingWith(ctx context.Context, req pairRequest, secure, loopback *h
 	if resp.StatusCode != http.StatusCreated {
 		return pairedNode{}, errPairReply
 	}
-	return decodePairReply(io.LimitReader(resp.Body, pairReplyLimit+1))
+	return decodePairReply(resp.Body)
 }
 
 func decodePairReply(r io.Reader) (pairedNode, error) {
-	data, err := io.ReadAll(r)
+	data, err := io.ReadAll(io.LimitReader(r, pairReplyLimit+1))
 	if err != nil || len(data) > pairReplyLimit {
 		return pairedNode{}, errPairReply
 	}
-	var reply struct {
-		NodeID     int64  `json:"node_id"`
-		Credential string `json:"credential"`
-		Phrase     string `json:"phrase"`
-	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&reply); err != nil {
+	fields, ok := readPairReplyFields(data)
+	if !ok {
 		return pairedNode{}, errPairReply
+	}
+	var nodeID int64
+	var credential, phrase string
+	if json.Unmarshal(fields["node_id"], &nodeID) != nil || json.Unmarshal(fields["credential"], &credential) != nil || json.Unmarshal(fields["phrase"], &phrase) != nil {
+		return pairedNode{}, errPairReply
+	}
+	if nodeID <= 0 || !validPairCredential(credential) || !validPairPhrase(phrase) {
+		return pairedNode{}, errPairReply
+	}
+	return pairedNode{credential, phrase}, nil
+}
+
+func readPairReplyFields(data []byte) (map[string]json.RawMessage, bool) {
+	d := json.NewDecoder(bytes.NewReader(data))
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return nil, false
+	}
+	fields := map[string]json.RawMessage{}
+	for d.More() {
+		tok, err := d.Token()
+		key, isString := tok.(string)
+		if err != nil || !isString {
+			return nil, false
+		}
+		if _, duplicate := fields[key]; duplicate {
+			return nil, false
+		}
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return nil, false
+		}
+		fields[key] = value
+	}
+	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
+		return nil, false
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return pairedNode{}, errPairReply
+		return nil, false
 	}
-	_, err = base64.RawURLEncoding.Strict().DecodeString(reply.Credential)
-	if reply.NodeID <= 0 || err != nil || len(reply.Credential) != pairCredentialLength || !validPairPhrase(reply.Phrase) {
-		return pairedNode{}, errPairReply
+	return fields, len(fields) == 3
+}
+
+func validPairCredential(credential string) bool {
+	if len(credential) != pairCredentialLength {
+		return false
 	}
-	return pairedNode{reply.Credential, reply.Phrase}, nil
+	for i := 0; i < len(credential); i++ {
+		c := credential[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' {
+			return false
+		}
+	}
+	_, err := base64.RawURLEncoding.Strict().DecodeString(credential)
+	return err == nil
 }
 
 func redeemAndKeep(ctx context.Context, state credentialStore, req pairRequest, redeem func(context.Context, pairRequest) (pairedNode, error)) (pairStatus, string) {
