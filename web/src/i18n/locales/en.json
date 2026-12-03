@@ -1458,7 +1458,7 @@
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
     "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply right now: it isn’t a Meta integration with a WhatsApp phone number ID and an access token, or a mailbox with an outgoing server, port, sending address and app password; it is switched off; it isn’t allowed in this space; or the app’s channel field can’t hold the channel it replies on. Ask an admin.",
     "integration_instagram_reply_unsupported": "Replying on Instagram isn’t supported yet, so nothing was sent.",
-    "integration_business_scoped_reply_unsupported": "This WhatsApp contact is identified by a business-scoped user ID, not a phone number, and WhatsApp didn’t accept that ID for this reply, so nothing was sent.",
+    "integration_business_scoped_reply_unsupported": "This WhatsApp reply couldn’t be sent to its business-scoped recipient, so nothing was sent.",
     "integration_message_window_closed": "The reply wasn’t sent: more than 24 hours have passed since the customer’s last WhatsApp message, and WhatsApp then needs an approved template, which taskto doesn’t send. Nothing was sent.",
     "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
     "webhook_rate_limited": "Too many requests: try again later.",

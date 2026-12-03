@@ -197,3 +197,27 @@ func TestMetaSendAnswersAClosedWindowAndAnUnacceptedBusinessScopedIDOnlyOnA4xx(t
 		}
 	}
 }
+
+func TestMetaSendAppliesTheSharedRequestChecksToABusinessScopedRecipient(t *testing.T) {
+	client, bodies, _, _ := businessScopedFake(t)
+	good := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	noNumber := Credentials{Settings: map[string]string{}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	for name, tc := range map[string]struct {
+		creds Credentials
+		text  string
+	}{
+		"empty text":     {good, ""},
+		"oversized text": {good, strings.Repeat("a", 4097)},
+		"invalid text":   {good, "\xff"},
+		"no phone ID":    {noNumber, "hello"},
+	} {
+		_, err := sendMeta(context.Background(), client, tc.creds, msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:US.13491208655302741918", Text: tc.text})
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || !failure.Definite || failure.Code != apierr.CodeIntegrationMessageRefused {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(*bodies) != 0 {
+		t.Fatalf("%d requests left", len(*bodies))
+	}
+}

@@ -537,7 +537,7 @@ business-scoped user ID in the message's `from_user_id`, kept as the record's ad
 is sent as Meta documents it (the Cloud API's send guide and its business-scoped user IDs page): the ID goes in the
 request's `recipient` field and `to` is left out. The ID must have Meta's form, two capital letters, a period and up
 to 128 letters or digits (a parent ID has `ENT.` after the period), and is sent whole; anything else is refused as
-`integration_message_refused` before any request. Meta scopes the ID to a business portfolio, so a number of another
+`integration_message_refused` before any request, as are empty or oversized text and a missing phone number ID, whichever form the recipient has. The inbound webhook accepts an ID up to 160 characters, so a documented ID with the longest suffix is received as well as sent. Meta scopes the ID to a business portfolio, so a number of another
 portfolio can't reach it, and answers 131062 when it doesn't accept the ID for the message: on a 4xx that ends the
 entry as `integration_business_scoped_reply_unsupported`, definite, and on a phone-number send 131062 is not
 read. The recipient is still the receipt's address only.

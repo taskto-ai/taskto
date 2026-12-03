@@ -805,3 +805,39 @@ func TestAReplyToABusinessScopedContactReachesNothingThroughAnotherWorkspaceOrAn
 		t.Fatalf("the allowed send: %v, %d requests", err, len(r.graph.requests()))
 	}
 }
+
+func TestABusinessScopedContactWithTheLongestDocumentedIDIsReceivedAndRepliedTo(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	for _, id := range []string{"US." + strings.Repeat("a", 128), "US.ENT." + strings.Repeat("B", 128)} {
+		record := r.whatsApp("wamid."+id[:6], "", id)
+		var sender string
+		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sender') FROM app_rows WHERE id = ?`, record).Scan(&sender); err != nil || sender != "bsuid:"+id {
+			t.Fatalf("received sender %q: %v", sender, err)
+		}
+		before := len(r.graph.requests())
+		expect(t, r.reply(record, "hello"), http.StatusOK)
+		r.settled("done")
+		calls := r.graph.requests()
+		if len(calls) != before+1 || calls[before].body["recipient"] != id {
+			t.Fatalf("%d requests, last %+v", len(calls), calls[len(calls)-1])
+		}
+		if _, err := r.db.Exec(`DELETE FROM app_effects`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTheWhatsAppNumberOfAnIntegrationThatHoldsABusinessScopedReceiptCannotBeChanged(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.bsuid", "", businessScopedID)
+	path := wsPath(r.ws, fmt.Sprintf("integrations/%d", r.in.ID))
+	for _, number := range []string{"67890", ""} {
+		rec := r.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{"whatsapp_phone_number_id": number, "graph_version": MetaGraphVersion}})
+		expectCode(t, rec, http.StatusBadRequest, string(apierr.CodeIntegrationSettingInvalid))
+	}
+	expect(t, r.reply(record, "hello"), http.StatusOK)
+	r.settled("done")
+	if calls := r.graph.requests(); len(calls) != 1 || calls[0].path != "/"+MetaGraphVersion+"/12345/messages" {
+		t.Fatalf("requests: %+v", calls)
+	}
+}

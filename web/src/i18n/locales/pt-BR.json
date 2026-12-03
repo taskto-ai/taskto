@@ -1469,7 +1469,7 @@
     "integration_message_refused": "Chegou uma mensagem, mas os apps conectados a esta integração a recusaram. Nada foi guardado.",
     "app_reply_channel_unavailable": "Este app envia respostas, mas a integração \"{slot}\" com que foi aprovado não pode responder agora: ela não é uma integração Meta com ID de número do WhatsApp e token de acesso, nem uma caixa de e-mail com servidor de saída, porta, endereço de envio e senha de app; está desativada; não é permitida neste espaço; ou o campo de canal do app não comporta o canal em que ela responde. Fale com um administrador.",
     "integration_instagram_reply_unsupported": "Responder no Instagram ainda não é compatível, então nada foi enviado.",
-    "integration_business_scoped_reply_unsupported": "Este contato do WhatsApp é identificado por um ID de usuário do negócio, não por um número de telefone, e o WhatsApp não aceitou esse ID para esta resposta, então nada foi enviado.",
+    "integration_business_scoped_reply_unsupported": "Esta resposta do WhatsApp não pôde ser enviada ao destinatário identificado por ID de usuário do negócio, então nada foi enviado.",
     "integration_message_window_closed": "A resposta não foi enviada: passaram mais de 24 horas desde a última mensagem do cliente no WhatsApp, e o WhatsApp então exige um modelo aprovado, que o taskto não envia. Nada foi enviado.",
     "integration_message_app_full": "Chegou uma mensagem, mas o app já tem o máximo de registros que pode guardar. Nada novo foi guardado. Abra espaço e a próxima mensagem pode ser recebida.",
     "webhook_rate_limited": "Muitas solicitações: tente de novo mais tarde.",
