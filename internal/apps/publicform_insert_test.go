@@ -77,3 +77,40 @@ func TestPublicFormInsertBindingFieldsAndHistory(t *testing.T) {
 		t.Fatalf("deleted publication attribution: %v %v", pub, err)
 	}
 }
+
+func TestAPublicFormShowingAFieldOutsideTheActionsWritesStoresNothing(t *testing.T) {
+	w := newWorld(t)
+	def := example(t)
+	for i := range def.Collection.Fields {
+		def.Collection.Fields[i].Required = false
+	}
+	form := publicFormFixture()
+	for i, c := range form.Screens[0].Components {
+		form.Screens[0].Components[i] = []byte(strings.ReplaceAll(strings.ReplaceAll(string(c), "/draft/name", "/draft/description"), `"name":{"path"`, `"description":{"path"`))
+	}
+	def.Components = nil
+	def.Screens = form.Screens
+	def.Entry = "form"
+	save := form.Actions["save"]
+	save.Writes = []string{"amount"}
+	def.Actions["save"] = save
+	rec := w.alice.do(http.MethodPost, appsPath(w.shared, ""), map[string]any{"name": "Form", "definition": def})
+	expect(t, rec, http.StatusCreated)
+	app := w.publish(w.alice, w.shared, decode[App](t, rec))
+	var publication int64
+	err := w.e.db.QueryRow(`INSERT INTO publications (workspace_id, space_id, space_generation, kind, subject, token_hash, token_hint, title) SELECT workspace_id, id, generation, 'app_form', ?, 'test-hash', 'hint', 'Contact' FROM spaces WHERE id = ? RETURNING id`, fmt.Sprintf("%d:form", app.ID), w.shared.ID).Scan(&publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = w.e.s.write(context.Background(), func(tx *sql.Tx) error {
+		_, e := w.e.s.insertPublicFormTx(context.Background(), tx, publication, w.shared.ID, app.ID, "form", map[string]any{"description": "Hello"})
+		return e
+	})
+	if err == nil {
+		t.Fatal("a form input outside the action's writes was stored")
+	}
+	var rows int
+	if err := w.e.db.QueryRow(`SELECT count(*) FROM app_rows WHERE app_id = ?`, app.ID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("%d rows, %v", rows, err)
+	}
+}

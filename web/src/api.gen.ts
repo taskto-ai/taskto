@@ -210,6 +210,7 @@ export type AppsAction = {
   screen?: string
   then?: string
   effects?: AppsEffect[]
+  writes?: string[]
 }
 
 export type AppsAuthor = {
@@ -912,6 +913,7 @@ export type Integration = {
   disabled_at: string | null
   spaces: number[]
   other_spaces: number
+  email_replies: boolean
   approval_spaces: number[]
   created_at: string
   updated_at: string

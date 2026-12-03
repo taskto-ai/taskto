@@ -165,6 +165,7 @@ func (s *Service) view(ctx context.Context, rec record, visible map[int64]bool) 
 			out.OtherSpaces++
 		}
 	}
+	out.EmailReplies = rec.Provider == emailProvider && !rec.Disabled && outgoingComplete(rec.Settings, rec.Secrets["password"] == secretSet && !rec.unreadable["password"])
 	p := Lookup(rec.Provider)
 	if p != nil && !pays(p) {
 		out.MaxAmountMinor, out.Currencies = 0, nil

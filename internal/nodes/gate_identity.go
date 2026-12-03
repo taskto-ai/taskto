@@ -60,6 +60,15 @@ func (id gateIdentity) check() error {
 	return nil
 }
 
+func sameID(got int, want uint32) bool {
+	v := int64(got)
+	return v >= math.MinInt32 && v <= math.MaxUint32 && uint32(v&math.MaxUint32) == want
+}
+
+func gateIDsMatch(ruid, euid, suid, rgid, egid, sgid int, uid, gid uint32) bool {
+	return sameID(ruid, uid) && sameID(euid, uid) && sameID(suid, uid) && sameID(rgid, gid) && sameID(egid, gid) && sameID(sgid, gid)
+}
+
 func (id gateIdentity) differsFromNode(pid int32, uid, gid uint32) error {
 	if id.PID == pid || id.UID == uid || id.GID == gid {
 		return errors.New("gate identity is not distinct from the node")

@@ -91,6 +91,7 @@ type Action struct {
 	Screen  string   `json:"screen,omitempty"`
 	Then    string   `json:"then,omitempty"`
 	Effects []Effect `json:"effects,omitempty"`
+	Writes  []string `json:"writes,omitempty"`
 }
 
 type Summary struct {
@@ -448,6 +449,9 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 	}
 	effects, err := d.checkEffects(out.Collection)
 	if err != nil {
+		return Definition{}, err
+	}
+	if err := d.checkWrites(fields); err != nil {
 		return Definition{}, err
 	}
 	usesReminders, err := d.checkReminders(out.Collection)
@@ -813,6 +817,9 @@ func Plan(surfaceID string, def Definition, action ClientAction) (Change, error)
 			}
 		}
 		return ch, nil
+	}
+	if err := a.mayWrite(ctx); err != nil {
+		return Change{}, err
 	}
 	data := map[string]any{}
 	for name, v := range ctx {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -246,7 +247,7 @@ func (s *Service) Actions(ctx context.Context, a Actor, spaceID, appID int64) (A
 			return ActionList{}, err
 		}
 		if reflect.DeepEqual(sp, again) && reflect.DeepEqual(acc, accAgain) {
-			return actionList(sp, acc, ap), nil
+			return actionList(sp, acc, ap, a.Agent), nil
 		}
 	}
 	return ActionList{}, ErrStale
@@ -254,7 +255,7 @@ func (s *Service) Actions(ctx context.Context, a Actor, spaceID, appID int64) (A
 
 const actionsReads = 3
 
-func actionList(sp access.Space, acc access.AppAccess, ap App) ActionList {
+func actionList(sp access.Space, acc access.AppAccess, ap App, agent bool) ActionList {
 	def := *ap.liveDef
 	out := ActionList{Release: ap.Live.Number, Access: acc, Collection: def.Collection, Actions: []ActionInfo{}}
 	for _, name := range sortedKeys(def.Actions) {
@@ -268,7 +269,7 @@ func actionList(sp access.Space, acc access.AppAccess, ap App) ActionList {
 		default:
 			continue
 		}
-		info.Allowed = info.Allowed && may(sp, access.Write) == nil
+		info.Allowed = info.Allowed && may(sp, access.Write) == nil && (!agent || !sendsMessage(def, name))
 		for _, e := range act.Effects {
 			info.Effects = append(info.Effects, e.Kind)
 		}
@@ -355,6 +356,19 @@ func (s *Service) runAction(ctx context.Context, a Actor, spaceID, appID int64, 
 		res.ID, res.Revision, res.Changed = done.ap.id, done.ap.revision, done.ap.changed
 	}
 	return res, nil
+}
+
+func sendsMessage(def Definition, action string) bool {
+	return slices.ContainsFunc(def.Actions[action].Effects, func(e Effect) bool { return e.Kind == EffectSendMessage })
+}
+
+func agentMayRun(action string, defs ...Definition) error {
+	for _, d := range defs {
+		if sendsMessage(d, action) {
+			return invalidAs(apierr.CodeAppActionNeedsPerson, nil, "%s sends a message to someone outside: only a person presses it, so ask them to", action)
+		}
+	}
+	return nil
 }
 
 func agentMaySet(def Definition, ch Change) error {

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Integration, IntegrationRegistry, Me, Space, Workspace } from '../api'
 import { type Call, fakeFetch } from '../test/fakes'
 import { chooseFromMenu } from '../test/ui'
@@ -68,6 +68,7 @@ const shop: Integration = {
   spaces: [12],
   approval_spaces: [],
   other_spaces: 0,
+  email_replies: false,
   created_at: '2026-11-24T10:00:00.000Z',
   updated_at: '2026-11-24T10:00:00.000Z',
   last_event_at: null,
@@ -140,6 +141,7 @@ const drive: Integration = {
   spaces: [],
   approval_spaces: [],
   other_spaces: 0,
+  email_replies: false,
   created_at: '2026-11-24T10:00:00.000Z',
   updated_at: '2026-11-24T10:00:00.000Z',
   last_event_at: null,
@@ -819,4 +821,53 @@ test('a Google Drive with no client that is given one sends both the client ID a
   const body = sent(calls, 'PATCH', '/api/workspaces/1/integrations/10')[0] as Record<string, unknown>
   expect(body.settings).toEqual({ client_id: 'client-id-typed' })
   expect(body.secrets).toEqual({ client_secret: 'fake-client-secret-for-the-form' })
+})
+
+describe('a mailbox says whether apps can reply through it', () => {
+  const provider: IntegrationRegistry['providers'][number] = {
+    id: 'email_imap',
+    kinds: ['messages'],
+    secrets: [{ name: 'password', required: true }],
+    settings: [{ name: 'host', kind: 'host', required: true, options: [] }],
+  }
+  const mailbox = (over: Partial<Integration>): Integration => ({
+    ...drive,
+    id: 10,
+    provider: 'email_imap',
+    kind: 'messages',
+    display_name: 'Mailbox',
+    secrets: { password: 'set' },
+    ...over,
+  })
+  const show = async (box: Integration) => {
+    fakeFetch(routes([box], registry({ providers: [...registry().providers, provider] })))
+    render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+    return findRow('Mailbox')
+  }
+
+  test('complete outgoing settings: it can send replies, from which address, and an app still needs approval', async () => {
+    const row = await show(mailbox({ email_replies: true, settings: { from_address: 'support@example.com' } }))
+    expect(within(row).getByText(/Can send replies from support@example.com/).textContent).toContain(
+      'still needs an admin’s approval',
+    )
+    expect(within(row).queryByText(/Receives only/)).toBeNull()
+  })
+
+  test('without them it says it only receives and what to add', async () => {
+    const row = await show(mailbox({ email_replies: false }))
+    expect(within(row).getByText(/Receives only: add an outgoing server/)).toBeTruthy()
+    expect(within(row).queryByText(/Can send replies/)).toBeNull()
+  })
+
+  test('a switched off mailbox claims neither', async () => {
+    const row = await show(mailbox({ email_replies: false, disabled: true }))
+    expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
+  })
+
+  test('another kind of integration never gets the mailbox line', async () => {
+    fakeFetch(routes([{ ...shop, email_replies: false }]))
+    render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
+    const row = await findRow('Shop')
+    expect(within(row).queryByText(/Receives only|Can send replies/)).toBeNull()
+  })
 })

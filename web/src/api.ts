@@ -847,6 +847,7 @@ export type Integration = {
   spaces: number[]
   approval_spaces: number[]
   other_spaces: number
+  email_replies: boolean
   created_at: string
   updated_at: string
   last_event_at: string | null
