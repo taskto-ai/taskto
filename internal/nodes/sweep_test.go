@@ -102,7 +102,7 @@ func TestARefusedCodeLeavesTheSweepWhereItWas(t *testing.T) {
 	}
 	before := w.job(t, 1)
 	w.advance(time.Minute)
-	if _, err := w.s.Create(t.Context(), 1); !errors.Is(err, ErrRefused) {
+	if _, err := w.s.Create(t.Context(), 1); !errors.Is(err, ErrPairingLimit) {
 		t.Fatalf("fourth code: %v", err)
 	}
 	if after := w.job(t, 1); after.Revision != before.Revision || !after.RunAt.Equal(last.ExpiresAt) {

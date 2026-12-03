@@ -1,6 +1,7 @@
 @layer screens {
   .computers-name,
-  .computers-detail {
+  .computers-detail,
+  .computers-picker .ui-check span {
     overflow-wrap: anywhere;
   }
 

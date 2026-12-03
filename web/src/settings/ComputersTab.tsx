@@ -1,7 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { api, type ComputerNode, type NodeList, type NodePairing, type Workspace } from '../api'
+import { api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -13,7 +14,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Alert, CopyButton, Loading, SettingsTab, useAction } from './parts'
+import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
 import './Computers.css'
 
 type Open =
@@ -28,8 +29,9 @@ function useSubmit() {
   const submit = async (change: () => Promise<unknown>): Promise<boolean> => {
     if (inflight.current) return false
     inflight.current = true
+    const mine = sameLogin()
     try {
-      return await action.run(change)
+      return (await action.run(change)) && mine()
     } finally {
       inflight.current = false
     }
@@ -65,10 +67,10 @@ function useReauth() {
   return { ready: password !== '', fields, take }
 }
 
-export function ComputersTab({ workspaces }: { workspaces: Workspace[] }) {
+export function ComputersTab({ user, workspaces }: { user: number; workspaces: Workspace[] }) {
   const t = useT()
   const f = useFormat()
-  const nodes = useLoad(() => api<NodeList>('/api/me/nodes').then((r) => r.nodes), [])
+  const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }).then((r) => r.nodes), [])
   const [open, setOpen] = useState<Open | null>(null)
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
@@ -79,6 +81,7 @@ export function ComputersTab({ workspaces }: { workspaces: Workspace[] }) {
     nodes.reload()
   }
   const remove = async (node: ComputerNode) => {
+    const mine = sameLogin()
     const yes = await confirm({
       title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
         name: node.name,
@@ -86,7 +89,7 @@ export function ComputersTab({ workspaces }: { workspaces: Workspace[] }) {
       confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
       tone: 'danger',
     })
-    if (yes && (await action.run(() => api(`/api/me/nodes/${node.id}`, { method: 'DELETE' })))) nodes.reload()
+    if (yes && mine() && (await action.run(() => api(`/api/me/nodes/${node.id}`, { method: 'DELETE' })))) nodes.reload()
   }
 
   const pairButton = (
@@ -257,7 +260,7 @@ function FormDialog({
         }}
       >
         {children}
-        <Alert error={error} />
+        <FormError error={error} />
       </form>
     </Dialog>
   )

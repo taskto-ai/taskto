@@ -2,6 +2,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -157,16 +158,8 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 		return err
 	}
 	now := s.now().UnixMilli()
-	result, err := tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)
-	if err != nil {
+	if err = exactlyOne(tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)); err != nil {
 		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrRefused
 	}
 	seen := map[int64]bool{}
 	for _, ws := range workspaces {
@@ -174,16 +167,8 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 			return ErrRefused
 		}
 		seen[ws] = true
-		result, err = tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`, id, ws, user)
-		if err != nil {
+		if err = exactlyOne(tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`, id, ws, user)); err != nil {
 			return err
-		}
-		n, err = result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return ErrRefused
 		}
 		if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": true}}); err != nil {
 			return err
@@ -193,7 +178,7 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 }
 func validName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
-	bad := name == "" || len(name) > 200 || !utf8.ValidString(name) || strings.IndexFunc(name, unicode.IsControl) >= 0
+	bad := name == "" || len(name) > 200 || strings.ContainsRune(name, utf8.RuneError) || strings.IndexFunc(name, unicode.IsControl) >= 0
 	return name, !bad && !codeShape.MatchString(strings.ToUpper(name))
 }
 
@@ -207,17 +192,18 @@ func (s *Service) Rename(ctx context.Context, user, id int64, name string) error
 		if err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE nodes SET name=? WHERE id=? AND user_id=? AND identity=? AND removed_at IS NULL AND (confirmed_at IS NOT NULL OR expires_at>?)`, name, id, user, identity, s.now().UnixMilli())
-		if err != nil {
-			return err
-		}
-		if n, err := result.RowsAffected(); err != nil {
-			return err
-		} else if n != 1 {
-			return ErrRefused
-		}
-		return nil
+		return exactlyOne(tx.ExecContext(ctx, `UPDATE nodes SET name=? WHERE id=? AND user_id=? AND identity=? AND removed_at IS NULL AND (confirmed_at IS NOT NULL OR expires_at>?)`, name, id, user, identity, s.now().UnixMilli()))
 	})
+}
+
+func exactlyOne(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return cmp.Or(err, ErrRefused)
+	}
+	return nil
 }
 
 func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
