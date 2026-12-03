@@ -55,8 +55,11 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
    each stand on `main` and keep it working: the schema and storage first, then the routes,
    then the screens; or one behaviour at a time behind code nothing calls yet. A maintainer
    can allow a larger one, such as a mechanical change across the tree, with the
-   `size-exception` label. The check runs as it is on `main`, so a pull request can't
-   change its own limit. It reads the label each time the pull request is pushed or
+   `size-exception` label. The check counts with the counter `main` has (its job checks out
+   the pull request's base, never the pull request's code), so a pull request can't change
+   its own limit or rules; the workflow file itself comes from the pull request, so a change
+   to `.github/workflows/pr-size.yml` or `.github/scripts/prsize/` is checked in review. It
+   reads the label each time the pull request is pushed or
    labelled; the merge queue doesn't count again, so a maintainer removes the label before
    the pull request is queued, not after.
 3. Say in the description which rules the change keeps and which test fails when each

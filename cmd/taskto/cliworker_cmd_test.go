@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,14 +24,14 @@ func TestCheckWorkerImage(t *testing.T) {
 	if err := checkWorkerImage(root, homes, false); err != nil {
 		t.Fatalf("no setuid programs: %v", err)
 	}
-	if err := os.Chmod(filepath.Join(homes, "u1", "mine"), 0o4755); err != nil {
+	if err := os.Chmod(filepath.Join(homes, "u1", "mine"), 0o755|os.ModeSetuid); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkWorkerImage(root, homes, false); err != nil {
 		t.Fatalf("a setuid file in a home: %v", err)
 	}
 	su := filepath.Join(root, "usr", "bin", "su")
-	if err := os.Chmod(su, 0o4755); err != nil {
+	if err := os.Chmod(su, 0o755|os.ModeSetuid); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(su); err != nil || info.Mode()&os.ModeSetuid == 0 {
@@ -42,5 +43,29 @@ func TestCheckWorkerImage(t *testing.T) {
 	}
 	if err := checkWorkerImage(root, homes, true); err != nil {
 		t.Fatalf("with the override: %v", err)
+	}
+}
+
+func TestCLIWorkerRefusesToStartOnAnImageWithASetgidProgram(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "usr", "local", "bin", "opencode")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(bin, 0o755|os.ModeSetgid); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(bin); err != nil || info.Mode()&os.ModeSetgid == 0 {
+		t.Skip("this file system doesn't keep the setgid bit")
+	}
+	previous := workerImageRoot
+	workerImageRoot = root
+	t.Cleanup(func() { workerImageRoot = previous })
+	err := runCLIWorker([]string{"-socket-owner", "not-an-owner", "-homes", filepath.Join(root, "homes")}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), bin) {
+		t.Fatalf("a setgid opencode in the image: %v", err)
 	}
 }

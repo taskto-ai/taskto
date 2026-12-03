@@ -1,5 +1,5 @@
 {
-  "comment": "The CLIs the worker image installs (docs/cli-workers.md#versions-and-updates). Only a product release changes these: deploy/cli-workers.sh bump fills in new versions and checksums, and the drivers' fixture tests are recorded again from them. Claude Code's sha256 is Anthropic's release manifest's; Codex's is GitHub's digest of its release asset; Grok Build publishes none, so its sha256 is ours, taken when the version was bumped.",
+  "comment": "The CLIs the worker image installs (docs/cli-workers.md#versions-and-updates). Only a product release changes these: deploy/cli-workers.sh bump fills in new versions and checksums, and the drivers' fixture tests are recorded again from them. Claude Code's sha256 is Anthropic's release manifest's; Codex's is GitHub's digest of its release asset; OpenCode's is GitHub's digest of its release asset, the same as its SHA256SUMS file; Grok Build publishes none, so its sha256 is ours, taken when the version was bumped.",
   "clis": {
     "claude": {
       "version": "2.1.311",
@@ -39,6 +39,21 @@
         "arm64": {
           "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/grok-1.0.89-linux-aarch64",
           "sha256": "641b3e500d6420d3b07117a2c857cceeb82b33f4b53d23a95895bd76a4773f96"
+        }
+      }
+    },
+    "opencode": {
+      "version": "2.4.1",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.1/opencode-linux-x64.tar.gz",
+          "sha256": "9ddd18e3faf64eaeccf6a0fcbc96a5c7a14520ae5fd5b61e5be51d894f478b47",
+          "member": "opencode"
+        },
+        "arm64": {
+          "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.1/opencode-linux-arm64.tar.gz",
+          "sha256": "cb28cf94541aeb62a4b2ea5997a99b5dd6bae595a772f36fbe279299f2032a4f",
+          "member": "opencode"
         }
       }
     }

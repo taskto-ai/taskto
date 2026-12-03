@@ -694,6 +694,9 @@ with each user's own subscription ([cli-workers.md](cli-workers.md)). It is off 
   command it runs, can read other users' CLI logins and the server's data, `server.key`
   included. So it works only while the server has a single user (a personal install), and
   is refused once a second user joins.
+  - For OpenCode accounts (below), install `opencode` for the server's OS user and put it on the
+    server's `PATH` before the server starts: the version pinned in `deploy/cli-workers.json`,
+    checked against its sha256, as [cli-workers.md](cli-workers.md#installing-opencode) shows.
 - `-cli-workers local-unsafe` drops that check, for development only.
 - `-cli-workers container` is the mode for teams. The CLIs run in a worker container of
   their own, each taskto user's as a Unix user of their own (uid 100000 + the user's ID),
@@ -709,9 +712,11 @@ docker compose --profile cli up -d --build
 ```
 
 - The `cli-worker` service is built from the same Dockerfile (`--target cli-worker`). It
-  installs the Claude Code, Codex and Grok Build versions pinned in
+  installs the Claude Code, Codex, Grok Build and OpenCode versions pinned in
   `deploy/cli-workers.json`, each checked against its sha256. They never update
-  themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`).
+  themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`). OpenCode is there
+  for people to connect an OpenCode API key in Settings; conversations can't run on it yet
+  ([cli-workers.md](cli-workers.md#installing-opencode)).
 - It runs as root with only `SETUID`, `SETGID`, `CHOWN` and `KILL` (to make the users and
   run their CLIs as them) and `no-new-privileges`. Its memory and CPUs are capped by
   `TASKTO_CLI_WORKER_MEMORY` (default `4g`) and `TASKTO_CLI_WORKER_CPUS` (default `2`).
