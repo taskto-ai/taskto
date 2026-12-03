@@ -19,6 +19,13 @@ const (
 	brokerDocument = "docs/oauth-broker.md"
 )
 
+var composeComment = regexp.MustCompile(`(?m)^[ \t]*#.*\n|[ \t]+#.*$`)
+
+func readBrokerCompose(t *testing.T) string {
+	t.Helper()
+	return composeComment.ReplaceAllString(readRepoFile(t, brokerCompose), "")
+}
+
 func composeService(t *testing.T, compose, name string) string {
 	t.Helper()
 	services := compose[strings.Index(compose, "\nservices:\n"):]
@@ -46,7 +53,7 @@ func composeServiceNames(compose string) []string {
 }
 
 func TestBrokerComposeIsTheOneBrokerBehindCaddy(t *testing.T) {
-	compose := readRepoFile(t, brokerCompose)
+	compose := readBrokerCompose(t)
 	if names := composeServiceNames(compose); strings.Join(names, ",") != "broker,caddy" {
 		t.Fatalf("services: %v", names)
 	}
@@ -58,7 +65,7 @@ func TestBrokerComposeIsTheOneBrokerBehindCaddy(t *testing.T) {
 }
 
 func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
-	compose := readRepoFile(t, brokerCompose)
+	compose := readBrokerCompose(t)
 	broker := composeService(t, compose, "broker")
 	for _, want := range []string{
 		`command: ["oauth-broker"]`, "read_only: true", "cap_drop: [ALL]", `security_opt: ["no-new-privileges:true"]`,
@@ -85,7 +92,7 @@ func TestBrokerContainerIsHardenedAsDeployed(t *testing.T) {
 }
 
 func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
-	compose := readRepoFile(t, brokerCompose)
+	compose := readBrokerCompose(t)
 	broker, caddy := composeService(t, compose, "broker"), composeService(t, compose, "caddy")
 	if strings.Contains(caddy, "secrets") {
 		t.Error("Caddy is given a secret")
@@ -129,7 +136,7 @@ func TestBrokerSecretsAreFilesForTheBrokerAlone(t *testing.T) {
 }
 
 func TestBrokerTrustsOnlyCaddysFixedAddress(t *testing.T) {
-	compose := readRepoFile(t, brokerCompose)
+	compose := readBrokerCompose(t)
 	trusted := regexp.MustCompile(`TASKTO_OAUTH_BROKER_TRUSTED_PROXIES:\s*(\S+)`).FindStringSubmatch(composeService(t, compose, "broker"))
 	fixed := regexp.MustCompile(`ipv4_address:\s*(\S+)`).FindStringSubmatch(composeService(t, compose, "caddy"))
 	subnet := regexp.MustCompile(`subnet:\s*(\S+)`).FindStringSubmatch(compose)
@@ -172,7 +179,7 @@ func TestBrokerCaddyKeepsRequestsOutOfItsLogsAndOverwritesForwardedHeaders(t *te
 			t.Errorf("the site block turns logging on (%q)", banned)
 		}
 	}
-	compose := readRepoFile(t, brokerCompose)
+	compose := readBrokerCompose(t)
 	port := regexp.MustCompile(`TASKTO_OAUTH_BROKER_LISTEN:\s*0\.0\.0\.0:(\d+)`).FindStringSubmatch(compose)
 	if port == nil || !strings.Contains(site, "reverse_proxy broker:"+port[1]+"\n") {
 		t.Errorf("Caddy doesn't proxy to the broker's listen port")

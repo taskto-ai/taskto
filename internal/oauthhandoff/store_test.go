@@ -222,3 +222,21 @@ func TestAnUncollectedResultIsDroppedByCleanupWithNoOtherRequest(t *testing.T) {
 		t.Fatal("an uncollected result was retained past its lifetime")
 	}
 }
+
+func TestAHandoffExpiresFromTheTimeItWasAdmitted(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s, err := NewWithClock(10, time.Minute, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted := now
+	now = now.Add(45 * time.Second)
+	state, _, err := s.StartAt(verifier, admitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = admitted.Add(time.Minute)
+	if _, _, err := s.Claim(state); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a handoff outlived its admission's lifetime: %v", err)
+	}
+}

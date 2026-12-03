@@ -112,6 +112,10 @@ a limit is `429` with `Retry-After`. The total is taken before the address, and 
 that is refused gives its share of the total back, so one address cannot use up the total, and
 an address that was never seen does not get a window once the total is gone.
 
+An instance that is told `429` on `/result` keeps its handoff and asks again, so a busy
+window delays a sign-in and never ends it. A handoff lives for its lifetime from the moment
+its start was admitted, not from the moment it was stored.
+
 | Route | Per address | In all |
 |---|---|---|
 | `/start` | 30 a minute | 300 a minute |

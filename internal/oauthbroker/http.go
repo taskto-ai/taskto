@@ -114,6 +114,7 @@ type Handler struct {
 	callbackGate gate
 	resultGate   gate
 	upstream     *upstream
+	now          func() time.Time
 }
 
 func New(store *oauthhandoff.Store, provider Provider) *Handler {
@@ -138,6 +139,7 @@ func newHandler(store *oauthhandoff.Store, provider Provider, now func() time.Ti
 		callbackGate: newGate(callbackAddressLimit, callbackTotalLimit, now),
 		resultGate:   newGate(resultAddressLimit, resultTotalLimit, now),
 		upstream:     &upstream{byAddress: map[string]int{}},
+		now:          now,
 	}
 	if r, ok := provider.(Refresher); ok {
 		h.refresher = r
@@ -173,6 +175,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
+	admittedAt := h.now()
 	if !h.admitted(w, h.startGate, h.clientKey(r)) {
 		return
 	}
@@ -187,7 +190,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 	}
 	verifier := base64.RawURLEncoding.EncodeToString(raw[:])
 	sum := sha256.Sum256([]byte(verifier))
-	state, poll, err := h.store.Start(verifier)
+	state, poll, err := h.store.StartAt(verifier, admittedAt)
 	if err != nil {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return

@@ -35,7 +35,12 @@ const (
 	brokerSecretLimit     = 4 << 10
 )
 
-var brokerHealthTimeout = 3 * time.Second
+var (
+	brokerHealthTimeout = 3 * time.Second
+	newBrokerStore      = oauthhandoff.New
+	serveBroker         = serveOAuthBroker
+	mappedIPv4Base      = netip.MustParseAddr("::ffff:0.0.0.0")
+)
 
 type oauthBrokerSettings struct {
 	listen, origin, idFile, secretFile string
@@ -65,7 +70,7 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 	if err != nil {
 		return errors.New("-origin must be the broker's https origin, with no path, query or credentials")
 	}
-	store, err := oauthhandoff.New(settings.capacity, settings.lifetime)
+	store, err := newBrokerStore(settings.capacity, settings.lifetime)
 	if err != nil {
 		return errors.New("-capacity or -lifetime is out of range")
 	}
@@ -79,19 +84,16 @@ func runOAuthBroker(ctx context.Context, args []string, getenv func(string) stri
 	}
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	log.Info("oauth broker started", "listen", ln.Addr().String(), "trusted_proxies", len(settings.trusted), "capacity", settings.capacity, "lifetime", settings.lifetime.String())
-	return serveOAuthBroker(ctx, ln, brokerMux(handler), store.Cleanup, brokerSweepEvery, brokerDrain, log)
+	return serveBroker(ctx, ln, brokerMux(handler), store.Cleanup, brokerSweepEvery, brokerDrain, log)
 }
 
 func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Writer) (oauthBrokerSettings, error) {
 	s := oauthBrokerSettings{
-		listen:     envOr(getenv, "TASKTO_OAUTH_BROKER_LISTEN", defaultBrokerListen),
-		origin:     getenv("TASKTO_OAUTH_BROKER_ORIGIN"),
-		idFile:     getenv("TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE"),
-		secretFile: getenv("TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE"),
-		capacity:   defaultBrokerCapacity,
-		lifetime:   defaultBrokerLifetime,
+		listen:   defaultBrokerListen,
+		capacity: defaultBrokerCapacity,
+		lifetime: defaultBrokerLifetime,
 	}
-	proxies := getenv("TASKTO_OAUTH_BROKER_TRUSTED_PROXIES")
+	var proxies string
 	fs := flag.NewFlagSet("taskto oauth-broker", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {
@@ -101,10 +103,10 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 		fs.SetOutput(io.Discard)
 	}
 	fs.StringVar(&s.listen, "listen", s.listen, "the address to listen on, plain HTTP behind the reverse proxy (env TASKTO_OAUTH_BROKER_LISTEN)")
-	fs.StringVar(&s.origin, "origin", s.origin, "the broker's own https origin, which the Google callback is built on (env TASKTO_OAUTH_BROKER_ORIGIN)")
-	fs.StringVar(&s.idFile, "google-client-id-file", s.idFile, "a file holding the Google OAuth client ID (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE)")
-	fs.StringVar(&s.secretFile, "google-client-secret-file", s.secretFile, "a file holding the Google OAuth client secret, readable by its owner only (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE)")
-	fs.StringVar(&proxies, "trusted-proxies", proxies, "the reverse proxy's address or addresses whose X-Forwarded-For is believed; none by default (env TASKTO_OAUTH_BROKER_TRUSTED_PROXIES)")
+	fs.StringVar(&s.origin, "origin", "", "the broker's own https origin, which the Google callback is built on (env TASKTO_OAUTH_BROKER_ORIGIN)")
+	fs.StringVar(&s.idFile, "google-client-id-file", "", "a file holding the Google OAuth client ID (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE)")
+	fs.StringVar(&s.secretFile, "google-client-secret-file", "", "a file holding the Google OAuth client secret, readable by its owner only (env TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE)")
+	fs.StringVar(&proxies, "trusted-proxies", "", "the reverse proxy's address or addresses whose X-Forwarded-For is believed; none by default (env TASKTO_OAUTH_BROKER_TRUSTED_PROXIES)")
 	fs.IntVar(&s.capacity, "capacity", s.capacity, "how many handoffs the broker holds in memory (env TASKTO_OAUTH_BROKER_CAPACITY)")
 	fs.DurationVar(&s.lifetime, "lifetime", s.lifetime, "how long a handoff lives (env TASKTO_OAUTH_BROKER_LIFETIME)")
 	fs.BoolVar(&s.health, "health", false, "ask the running broker on its listen address whether it is up, and exit")
@@ -118,17 +120,27 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 		fs.Usage()
 		return s, errors.New("no arguments besides the flags")
 	}
+	flagged := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { flagged[f.Name] = true })
+	fromEnv := func(flagName, variable string, into *string) {
+		if v := getenv(variable); v != "" && !flagged[flagName] {
+			*into = v
+		}
+	}
+	fromEnv("listen", "TASKTO_OAUTH_BROKER_LISTEN", &s.listen)
 	if _, _, err := net.SplitHostPort(s.listen); err != nil {
 		return s, errors.New("-listen isn't a host:port address")
 	}
 	if s.health {
 		return s, nil
 	}
+	fromEnv("origin", "TASKTO_OAUTH_BROKER_ORIGIN", &s.origin)
+	fromEnv("google-client-id-file", "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE", &s.idFile)
+	fromEnv("google-client-secret-file", "TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE", &s.secretFile)
+	fromEnv("trusted-proxies", "TASKTO_OAUTH_BROKER_TRUSTED_PROXIES", &proxies)
 	if s.origin == "" || s.idFile == "" || s.secretFile == "" {
 		return s, errors.New("-origin, -google-client-id-file and -google-client-secret-file are required")
 	}
-	flagged := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { flagged[f.Name] = true })
 	if v := getenv("TASKTO_OAUTH_BROKER_CAPACITY"); v != "" && !flagged["capacity"] {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -148,6 +160,9 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 		return s, errors.New("-trusted-proxies isn't a list of addresses or CIDR prefixes")
 	}
 	for i, p := range prefixes {
+		if p.Addr().Is6() && p.Bits() < 96 && p.Contains(mappedIPv4Base) {
+			return s, errors.New("-trusted-proxies is too broad: list the reverse proxy's address only")
+		}
 		if p.Addr().Is4In6() && p.Bits() >= 96 {
 			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 			prefixes[i] = p
@@ -164,13 +179,6 @@ func parseOAuthBroker(args []string, getenv func(string) string, stderr io.Write
 }
 
 func brokerEgress() egress.Policy { return egress.MustParse("public") }
-
-func envOr(getenv func(string) string, name, fallback string) string {
-	if v := getenv(name); v != "" {
-		return v
-	}
-	return fallback
-}
 
 func readBrokerSecretFile(path, what string) (string, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -291,7 +299,7 @@ func checkBrokerHealth(ctx context.Context, listen string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, brokerHealthTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(strings.ReplaceAll(host, "%", "%25"), port)+"/healthz", nil)
 	if err != nil {
 		return errors.New("-listen isn't a host:port address")
 	}

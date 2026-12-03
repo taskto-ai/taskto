@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/oauthhandoff"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 func gatedHandler(t *testing.T, trusted ...string) (*Handler, *fakeProvider) {
@@ -315,5 +316,78 @@ func TestARestartedBrokerKnowsNoEarlierHandoff(t *testing.T) {
 	}
 	if w := request(second, "POST", "/start", ""); w.Code != 200 {
 		t.Fatalf("start after a restart: %d", w.Code)
+	}
+}
+
+func TestAStartThatIsInsertedLateStillExpiresFromItsAdmission(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := base
+	calls := 0
+	clock := func() time.Time {
+		calls++
+		if calls == 1 {
+			return base
+		}
+		return now
+	}
+	s, err := oauthhandoff.NewWithClock(MinCapacity(time.Minute), time.Minute, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &fakeProvider{}
+	h := NewWithOptions(s, p, Options{Now: clock})
+	now = base.Add(45 * time.Second)
+	if w := fromAddr(h, "192.0.2.1:1", "POST", "/start", ""); w.Code != 200 {
+		t.Fatalf("start: %d", w.Code)
+	}
+	now = base.Add(time.Minute)
+	if w := request(h, "GET", "/callback?state="+p.state+"&code=code", ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("a handoff admitted at the start of its window outlived its lifetime: %d", w.Code)
+	}
+}
+
+func TestTheCallbackAndResultTotalsAreExactAcrossAddresses(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path string
+		perAddress, total  int
+	}{
+		{"callback", "GET", "/callback?state=x", 60, 600},
+		{"result", "POST", "/result", 240, 6000},
+	} {
+		h, _ := gatedHandler(t)
+		for i := 0; i < tc.total; i++ {
+			addr := fmt.Sprintf("192.0.%d.%d:1", i/tc.perAddress, i/tc.perAddress%250+1)
+			if w := fromAddr(h, addr, tc.method, tc.path, `{"poll":"x"}`); w.Code == http.StatusTooManyRequests {
+				t.Fatalf("%s: request %d of %d was refused", tc.name, i+1, tc.total)
+			}
+		}
+		if w := fromAddr(h, "198.51.100.1:1", tc.method, tc.path, `{"poll":"x"}`); w.Code != http.StatusTooManyRequests {
+			t.Fatalf("%s: the request after the total was admitted: %d", tc.name, w.Code)
+		}
+	}
+}
+
+func TestAGivenBackReservationDoesNotReachANewerWindowOfTheTotal(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	totalNow := base
+	replaceTotal := false
+	var g gate
+	g.total = ratelimit.New(10, refreshWindow, func() time.Time { return totalNow })
+	g.byAddress = ratelimit.New(1, refreshWindow, func() time.Time {
+		if replaceTotal {
+			totalNow = totalNow.Add(2 * refreshWindow)
+			g.total.Take("all")
+		}
+		return base
+	})
+	if ok, _ := g.admit("203.0.113.1"); !ok {
+		t.Fatal("the address's first request was refused")
+	}
+	replaceTotal = true
+	if ok, _ := g.admit("203.0.113.1"); ok {
+		t.Fatal("an address over its limit was admitted")
+	}
+	if used := g.total.Used(); used != 1 {
+		t.Fatalf("the total's current window holds %d, want the one request made in it: a refusal's give-back reached a window it wasn't taken in", used)
 	}
 }

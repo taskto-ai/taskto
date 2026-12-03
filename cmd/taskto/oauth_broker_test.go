@@ -695,7 +695,122 @@ func TestAMappedTrustedPrefixIsTreatedAsIPv4(t *testing.T) {
 			t.Fatalf("client %d behind a listed mapped proxy shared the proxy's bucket: %d", i, w.Code)
 		}
 	}
-	if _, err := parseOAuthBroker(f.args("-trusted-proxies", "::ffff:10.0.0.0/104"), brokerEnv(nil), io.Discard); err == nil {
-		t.Fatal("a mapped /8 was accepted as narrow")
+	for _, wide := range []string{"::ffff:10.0.0.0/104", "::ffff:10.0.0.0/95", "::ffff:10.0.0.0/64", "::ffff:0.0.0.0/80"} {
+		if _, err := parseOAuthBroker(f.args("-trusted-proxies", wide), brokerEnv(nil), io.Discard); err == nil {
+			t.Fatalf("a mapped prefix that trusts more than a /24 was accepted: %s", wide)
+		}
+	}
+}
+
+func TestBrokerHelpAndUsageNeverPrintEnvironmentValues(t *testing.T) {
+	f := newBrokerFiles(t)
+	env := brokerEnv(map[string]string{
+		"TASKTO_OAUTH_BROKER_ORIGIN":                    "https://" + brokerSentinel("origin"),
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE":     "/" + brokerSentinel("idfile"),
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": "/" + brokerSentinel("secretfile"),
+		"TASKTO_OAUTH_BROKER_TRUSTED_PROXIES":           brokerSentinel("proxies"),
+		"TASKTO_OAUTH_BROKER_LISTEN":                    brokerSentinel("listen"),
+		"TASKTO_OAUTH_BROKER_CAPACITY":                  brokerSentinel("capacity"),
+		"TASKTO_OAUTH_BROKER_LIFETIME":                  brokerSentinel("lifetime"),
+	})
+	for name, args := range map[string][]string{
+		"help":                {"-h"},
+		"positional argument": f.args("extra"),
+		"unknown flag":        {"-" + brokerSentinel("flag")},
+	} {
+		var out syncBuffer
+		err := runOAuthBroker(context.Background(), args, env, &out, nil)
+		if err == nil && name != "help" {
+			t.Errorf("%s: accepted", name)
+		}
+		if strings.Contains(fmt.Sprint(err)+out.String(), "sentinel") {
+			t.Errorf("%s: an environment value was printed: %v %s", name, err, out.String())
+		}
+		if name != "unknown flag" && !strings.Contains(out.String(), "-origin") {
+			t.Errorf("%s: no usage printed: %s", name, out.String())
+		}
+	}
+}
+
+func TestBrokerFlagsOverrideAndFallBackToTheEnvironment(t *testing.T) {
+	f := newBrokerFiles(t)
+	env := brokerEnv(map[string]string{
+		"TASKTO_OAUTH_BROKER_ORIGIN":                    "https://env.example.com",
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE":     f.id,
+		"TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE": f.secret,
+		"TASKTO_OAUTH_BROKER_LISTEN":                    "127.0.0.1:9",
+		"TASKTO_OAUTH_BROKER_TRUSTED_PROXIES":           "172.30.0.2",
+	})
+	var out syncBuffer
+	s, err := parseOAuthBroker(nil, env, &out)
+	if err != nil || s.origin != "https://env.example.com" || s.idFile != f.id || s.secretFile != f.secret || s.listen != "127.0.0.1:9" || len(s.trusted) != 1 {
+		t.Fatalf("environment not used: %+v %v", s, err)
+	}
+	s, err = parseOAuthBroker([]string{"-origin", brokerTestOrigin, "-listen", "127.0.0.1:10", "-trusted-proxies", "172.30.0.3"}, env, &out)
+	if err != nil || s.origin != brokerTestOrigin || s.listen != "127.0.0.1:10" || s.trusted[0].Addr().String() != "172.30.0.3" {
+		t.Fatalf("flags don't win: %+v %v", s, err)
+	}
+}
+
+func TestBrokerHealthAnswersForAScopedIPv6ListenAddress(t *testing.T) {
+	ln, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skip("no IPv6 loopback")
+	}
+	s := httptest.NewUnstartedServer(brokerMux(http.NotFoundHandler()))
+	s.Listener.Close()
+	s.Listener = ln
+	s.Start()
+	defer s.Close()
+	zone := ""
+	ifaces, _ := net.Interfaces()
+	for _, i := range ifaces {
+		if i.Flags&net.FlagLoopback != 0 {
+			zone = i.Name
+			break
+		}
+	}
+	if zone == "" {
+		t.Skip("no loopback interface")
+	}
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	if err := checkBrokerHealth(context.Background(), "[::1%"+zone+"]:"+port); err != nil {
+		t.Fatalf("a scoped address that the listener accepts failed the health check: %v", err)
+	}
+}
+
+func TestTheCommandGivesTheServerTheStoreItsSweepEmpties(t *testing.T) {
+	now := time.Now()
+	var store *oauthhandoff.Store
+	newBrokerStore = func(capacity int, lifetime time.Duration) (*oauthhandoff.Store, error) {
+		s, err := oauthhandoff.NewWithClock(capacity, lifetime, func() time.Time { return now })
+		store = s
+		return s, err
+	}
+	var handler http.Handler
+	var sweep func()
+	serveBroker = func(_ context.Context, ln net.Listener, h http.Handler, s func(), _, _ time.Duration, _ *slog.Logger) error {
+		handler, sweep = h, s
+		return nil
+	}
+	t.Cleanup(func() {
+		newBrokerStore = oauthhandoff.New
+		serveBroker = serveOAuthBroker
+	})
+	f := newBrokerFiles(t)
+	if err := runOAuthBroker(context.Background(), f.args("-lifetime", "1m"), brokerEnv(nil), io.Discard, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/start", nil)
+	r.RemoteAddr = "192.0.2.1:1"
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != 200 || store.Len() != 1 {
+		t.Fatalf("start: %d, %d held", w.Code, store.Len())
+	}
+	now = now.Add(2 * time.Minute)
+	sweep()
+	if store.Len() != 0 {
+		t.Fatal("the sweep the command hands the server leaves an expired handoff in the store")
 	}
 }
