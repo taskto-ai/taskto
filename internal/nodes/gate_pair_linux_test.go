@@ -82,7 +82,7 @@ func TestGateStopsWhenItsReplyPipeIsGone(t *testing.T) {
 }
 
 func TestGateReplyNeverCarriesWhatTheHandlerWasGiven(t *testing.T) {
-	secret := strings.Repeat("k", 43)
+	secret := testCredential()
 	var output bytes.Buffer
 	_ = servePairRequests(t.Context(), bytes.NewReader(requestBytes(t, testPairRequest())), &output, func(context.Context, pairRequest) (pairStatus, string) {
 		return pairPaired, secret

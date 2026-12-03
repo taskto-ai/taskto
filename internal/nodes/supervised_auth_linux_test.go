@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -217,20 +221,47 @@ func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd, n
 	case <-time.After(10 * time.Second):
 		t.Fatal("the node had not finished its exchange when the first request was sent: the gate must read no request before the compatibility exchange is complete")
 	}
+	if err := os.MkdirAll(filepath.Dir(GateStatePath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(GateStatePath, 0700); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(GateStatePath) })
+	if err := os.Chown(GateStatePath, 12345, 12346); err != nil {
+		t.Fatal(err)
+	}
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(pairReplyBody(t, 7, testCredential(), "amber moon river")))
+	}))
+	defer server.Close()
 	relay := &pairRelay{timeout: 15 * time.Second}
 	relay.attach(pipes)
-	body, err := encodePairRequest(testPairRequest())
+	request := testPairRequest()
+	request.Server = server.URL
+	body, err := encodePairRequest(request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range 2 {
-		if status, phrase := relay.submit(body); status != pairFailed || phrase != "" {
-			t.Fatalf("request %d: %d %q: the running gate must read it from descriptor 5 and answer on descriptor 6", i, status, phrase)
-		}
+	status, phrase := relay.submit(body)
+	if status != pairPaired || phrase != "amber moon river" {
+		t.Fatalf("first request: %d %q", status, phrase)
+	}
+	path := filepath.Join(GateStatePath, gateCredentialName)
+	var st unix.Stat_t
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != testCredential() || unix.Stat(path, &st) != nil || st.Uid != 12345 || st.Gid != 12346 || st.Mode&07777 != 0600 || st.Nlink != 1 {
+		t.Fatalf("credential file: %q %v uid %d gid %d mode %o", data, err, st.Uid, st.Gid, st.Mode)
+	}
+	if status, _ := relay.submit(body); status != pairAlreadyPaired || hits.Load() != 1 {
+		t.Fatalf("second request: %d, the server was asked %d times", status, hits.Load())
 	}
 	for _, name := range []string{"cmdline", "environ"} {
 		raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", gate.Process.Pid, name))
-		if err != nil || bytes.Contains(raw, []byte(testPairCode())) {
+		if err != nil || bytes.Contains(raw, []byte(testCredential())) || bytes.Contains(raw, []byte(testPairCode())) {
 			t.Fatalf("gate %s: %v", name, err)
 		}
 	}
