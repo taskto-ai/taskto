@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/nodes"
 )
 
 type pairCall struct{ server, code, name string }
@@ -89,5 +91,22 @@ func TestNodePairKeepsFlagDiagnosticsOffStandardError(t *testing.T) {
 	written, err := os.ReadFile(file.Name())
 	if err != nil || len(written) != 0 {
 		t.Fatalf("%q %v", written, err)
+	}
+}
+
+func TestTheGateReportsTheServersVersionWhenItRedeems(t *testing.T) {
+	oldVersion, oldEntry := nodes.GateVersion, gateEntry
+	defer func() { nodes.GateVersion, gateEntry = oldVersion, oldEntry }()
+	nodes.GateVersion = "unset"
+	var seen string
+	gateEntry = func() error {
+		seen = nodes.GateVersion
+		return nil
+	}
+	if err := runNodeGate([]string{"gate"}); err != nil {
+		t.Fatal(err)
+	}
+	if seen != version {
+		t.Fatalf("gate version %q, want %q", seen, version)
 	}
 }

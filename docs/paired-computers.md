@@ -1115,22 +1115,19 @@ gate numbers the requests it reads and each reply carries its request's number, 
 is delayed past the next request is refused too. The
 descriptors 5 and 6 must be two different pipes.
 
-The gate decodes each request again before it acts on it (a code of eight groups of four base32
+The gate takes a request only after checking it again: a code of eight groups of four base32
 characters, a printable name of at most 200 bytes, and a server that is `https`, or `http` on a
-loopback address, with no user name, query or path) and answers a malformed one as failed
-without reading further requests it cannot frame. **Redeeming the code is the next slice:**
-until it lands the gate answers every request as failed and never opens a connection, reads or
-writes the credential. That slice has the gate refuse, without sending the code, when anything
-is named `credential` in its state directory, post the code through `internal/egress` (public
-addresses and loopback for `https`, loopback alone for `http`, no redirect, no proxy), accept
-only a `201` with a small body that has the node's number, a 43-character credential and a
-phrase of three words of the server's list, hold a lock in its state directory for the whole
-request, and write the credential as a new file of mode 0600 that is synced and renamed into the
-directory without replacing one, and then sync the directory. A reply that is lost after the
-server accepted the code leaves a pending node that expires in ten minutes: remove the waiting
-computer in Settings and make a new code.
-If the credential was kept and the phrase was lost, `sudo taskto node uninstall` clears it
-before pairing again.
+loopback address, with no user name, query or path. It holds a lock in its state directory for
+the whole request. It refuses (without sending the code) when anything is named `credential`
+in the state directory, posts the code through `internal/egress` (public addresses and
+loopback for `https`, loopback alone for `http`, no redirect, no proxy, 15 seconds), accepts
+only a `201` with a body of at most 4 KiB that has exactly the node's number, a 43-character
+credential and a phrase of three words of the server's list, and writes the credential as a
+new file of mode 0600 that is synced and renamed into the directory without replacing one, and
+only then syncs the directory. Only the status and the phrase go back. A reply that is lost
+after the server accepted the code leaves a pending node that expires in ten minutes: remove
+the waiting computer in Settings and make a new code. If the credential was kept and the
+phrase was lost, `sudo taskto node uninstall` clears it before pairing again.
 
 No command starts the supervisor yet, and the node still ends after the compatibility
 exchange, so on `main` nothing can receive a code: `taskto node pair` finds no supervisor.
