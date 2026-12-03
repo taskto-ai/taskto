@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestAnApprovedToolRunsAndItsApprovalIsUsedOnce(t *testing.T) {
@@ -56,9 +57,20 @@ func TestACompletionScannedWhileTheReplyWasBeingWrittenIsNotCovered(t *testing.T
 			<-hold
 		}
 	}}
+	t.Cleanup(func() {
+		select {
+		case <-hold:
+		default:
+			close(hold)
+		}
+	})
 	p := startPrompt(t, checked(), Handler{Ask: yes}, w)
 	p.feed(perm("0", "t1", "execute"))
-	<-inReply
+	select {
+	case <-inReply:
+	case <-time.After(guard):
+		t.Fatal("the exchange never wrote the reply")
+	}
 	p.feed(update("t1", "completed", ""))
 	p.scannedAtLeast(2)
 	close(hold)
@@ -332,5 +344,46 @@ func TestTheDisplayDataOfAQuestionIsTakenOnTheLoop(t *testing.T) {
 	p.feed(endTurn)
 	if o := p.finish(); o.err != nil || shown.Load() != "pending" {
 		t.Fatalf("error = %v, display data = %v", o.err, shown.Load())
+	}
+}
+
+func TestNoReplyIsWrittenOnceTheContextEnded(t *testing.T) {
+	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
+	p.cancel()
+	p.feed(`{"jsonrpc":"2.0","id":"x","method":"unsupported/request","params":{}}`, perm("0", "t1", "execute"), update("t1", "completed", "execute"))
+	if o := p.finish(); !isBypass(o.err) {
+		t.Fatalf("error = %v", o.err)
+	}
+	if n := p.w.calls.Load(); n != 1 {
+		t.Fatalf("the exchange wrote %d messages after the context ended", n)
+	}
+}
+
+func TestAQuestionThatCannotBeFullyReadDeniesItsCall(t *testing.T) {
+	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
+	p.feed(perm("0", "t1", "execute"))
+	wantReply(t, p.next(), "0", "t1-allow")
+	broken := strings.Replace(perm("1", "t1", "execute"), `"kind":"execute"`, `"kind":"execute","title":5`, 1)
+	p.feed(broken)
+	wantReply(t, p.next(), "1", "")
+	p.feed(update("t1", "completed", ""))
+	if o := p.finish(); !isBypass(o.err) {
+		t.Fatalf("an earlier allow covered a question that was cancelled: %v", o.err)
+	}
+}
+
+func TestAnAnswerToAQuestionOfAnEndedAttemptIsCancelled(t *testing.T) {
+	release := make(chan struct{})
+	ask := func(ToolCall) func(context.Context) bool {
+		return func(context.Context) bool { <-release; return true }
+	}
+	p := startPrompt(t, checked(), Handler{Ask: ask}, nil)
+	p.feed(perm("0", "t1", "execute"), update("t1", "failed", ""))
+	p.scannedAtLeast(2)
+	close(release)
+	wantReply(t, p.next(), "0", "")
+	p.feed(update("t1", "completed", ""))
+	if o := p.finish(); !isBypass(o.err) {
+		t.Fatalf("a completion on an answer from an ended attempt passed: %v", o.err)
 	}
 }

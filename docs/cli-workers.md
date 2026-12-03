@@ -180,11 +180,13 @@ an owner's answer and a written reply reach it one at a time:
   scanned after the last allowed reply's write returned. A completion that was scanned while
   the reply was still being written is not covered by it.
 - **One approval allows at most one completion.** A completion or a failure ends the attempt:
-  a later completion needs a new question, and an answer that arrives from before the end of
-  the attempt is ignored.
+  a later completion needs a new question, and the owner's answer to a question from before
+  the end of the attempt is answered `cancelled` to the CLI and counts for nothing.
 - **Unanswered questions** never delay detection: the owner is asked on a goroutine of its
   own (at most 16 at once), a watched completion with a question open stops the turn at once,
-  and when the turn ends the questions are withdrawn and nothing is written afterwards.
+  and when the turn ends (or a stop begins) the questions are withdrawn, no request is answered
+  any more and nothing is written afterwards, while the watch keeps reading. A question whose
+  options can't be read is cancelled and counts as denied for its call.
 - **A stop is terminal and immediate.** The turn is marked over (taskto's tools stop
   admitting it), the process group is killed directly (not through a stop that may be waiting
   out its grace period), and the result is `failed` with one fixed text, whatever a stop or

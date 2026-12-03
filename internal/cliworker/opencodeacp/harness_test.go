@@ -55,8 +55,19 @@ type peer struct {
 func (p *peer) feed(lines ...string) {
 	p.t.Helper()
 	for _, l := range lines {
-		if _, err := io.WriteString(p.stdout, l+"\n"); err != nil {
-			p.t.Fatalf("feeding %.60s: %v", l, err)
+		wrote := make(chan error, 1)
+		go func() {
+			_, err := io.WriteString(p.stdout, l+"\n")
+			wrote <- err
+		}()
+		select {
+		case err := <-wrote:
+			if err != nil {
+				p.t.Fatalf("feeding %.60s: %v", l, err)
+			}
+		case <-time.After(guard):
+			_ = p.stdout.Close()
+			p.t.Fatalf("the exchange did not read %.60s", l)
 		}
 	}
 }

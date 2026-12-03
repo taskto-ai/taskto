@@ -332,6 +332,9 @@ type permit struct {
 }
 
 func (x *exchange) request(msg message) error {
+	if x.ended() {
+		return nil
+	}
 	key, ok := idKey(msg.ID)
 	if !ok {
 		return errors.New("invalid OpenCode ACP message")
@@ -385,10 +388,14 @@ func (x *exchange) parse(raw json.RawMessage) (p permit, ours, valid bool) {
 			Kind string `json:"kind"`
 		} `json:"options"`
 	}
-	if json.Unmarshal(raw, &request) != nil || request.Session != x.session || request.Tool.ID == "" {
+	decoded := json.Unmarshal(raw, &request)
+	if request.Session != x.session || request.Tool.ID == "" {
 		return p, false, false
 	}
 	p.tool = request.Tool
+	if decoded != nil {
+		return p, true, false
+	}
 	seen := make(map[string]bool, len(request.Options))
 	for _, option := range request.Options {
 		if option.ID == "" || seen[option.ID] {
@@ -420,6 +427,9 @@ func (x *exchange) answered(a answer) error {
 	choice := a.reject
 	if a.allowed {
 		choice = a.allow
+	}
+	if !x.watch.current(a.seq) {
+		choice, a.allowed = "", false
 	}
 	if err := x.reply(a.id, choice); err != nil {
 		return err

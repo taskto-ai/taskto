@@ -150,6 +150,14 @@ func (w *watch) ask(tool ToolCall, rpc string) (seq int, asked bool, err error) 
 	return w.next, true, nil
 }
 
+func (w *watch) current(seq int) bool {
+	if !w.on {
+		return true
+	}
+	q, ok := w.asked[seq]
+	return ok && w.calls[q.call].epoch == q.epoch
+}
+
 func (w *watch) answered(seq int, allowed bool, scanned int64) {
 	q, ok := w.asked[seq]
 	if !ok {
