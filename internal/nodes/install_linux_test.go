@@ -389,7 +389,6 @@ func TestUninstallRefusesWithoutRootOrATerminalOrTheLockAndNeverRemovesAnAccount
 	if err := uninstallOn(r.host); err == nil || len(r.calls) != 0 {
 		t.Fatalf("%v %v", err, r.calls)
 	}
-	r = newRecordingHost()
 	for _, a := range []installerAccount{{uid: 900, gid: 900, shell: "/bin/bash"}, {uid: 900, gid: 900, home: "/srv/other", shell: "/usr/sbin/nologin"}} {
 		r = newRecordingHost()
 		r.accounts[installerGateAccount] = a
