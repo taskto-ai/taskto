@@ -41,6 +41,8 @@ func runTrustServer(args []string, stderr io.Writer) error {
 	return nil
 }
 
+var workerImageRoot = "/"
+
 func runCLIWorker(args []string, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "trust-server" {
 		return runTrustServer(args[1:], stderr)
@@ -60,7 +62,7 @@ func runCLIWorker(args []string, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if err := checkWorkerImage("/", *homes, *unsafe); err != nil {
+	if err := checkWorkerImage(workerImageRoot, *homes, *unsafe); err != nil {
 		return err
 	}
 	uid, gid, err := parseOwner(*owner)

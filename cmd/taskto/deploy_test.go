@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -127,6 +128,31 @@ func TestBackupsAreAppendOnly(t *testing.T) {
 	}
 }
 
+func archiveWithoutMember(rawURL, member string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return true
+	}
+	return strings.HasSuffix(u.Path, ".tar.gz") && member == ""
+}
+
+func TestArchiveWithoutMemberIsSeenThroughAQueryString(t *testing.T) {
+	for _, tc := range []struct {
+		url, member string
+		want        bool
+	}{
+		{"https://example.test/v1.2.3/tool.tar.gz", "", true},
+		{"https://example.test/v1.2.3/tool.tar.gz?download=1", "", true},
+		{"https://example.test/v1.2.3/tool.tar.gz#frag", "", true},
+		{"https://example.test/v1.2.3/tool.tar.gz?download=1", "tool", false},
+		{"https://example.test/v1.2.3/tool", "", false},
+	} {
+		if got := archiveWithoutMember(tc.url, tc.member); got != tc.want {
+			t.Errorf("archiveWithoutMember(%q, %q) = %v", tc.url, tc.member, got)
+		}
+	}
+}
+
 func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 	var manifest struct {
 		CLIs map[string]struct {
@@ -134,6 +160,7 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 			Platforms map[string]struct {
 				URL    string `json:"url"`
 				SHA256 string `json:"sha256"`
+				Member string `json:"member"`
 			} `json:"platforms"`
 		} `json:"clis"`
 	}
@@ -141,7 +168,7 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := regexp.MustCompile(`^[0-9a-f]{64}$`)
-	for _, cli := range []string{"claude", "codex", "grok"} {
+	for _, cli := range []string{"claude", "codex", "grok", "opencode"} {
 		c, ok := manifest.CLIs[cli]
 		if !ok || !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(c.Version) {
 			t.Errorf("%s: no version in the manifest", cli)
@@ -151,6 +178,9 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 			p := c.Platforms[arch]
 			if !strings.HasPrefix(p.URL, "https://") || !strings.Contains(p.URL, c.Version) || !sum.MatchString(p.SHA256) {
 				t.Errorf("%s %s: url %q sha256 %q", cli, arch, p.URL, p.SHA256)
+			}
+			if archiveWithoutMember(p.URL, p.Member) {
+				t.Errorf("%s %s: an archive with no member to install", cli, arch)
 			}
 		}
 	}
