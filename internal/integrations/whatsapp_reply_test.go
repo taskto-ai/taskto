@@ -546,7 +546,7 @@ func TestAReplyIsNotSentWhenTheApprovalWasRevokedAfterTheSendWasReserved(t *test
 	}
 }
 
-func TestTheReplyTextOfTheLastReadIsTheOneSent(t *testing.T) {
+func TestTheReplyTextOfThePressIsTheOneSentWhateverTheRecordSaysAfterwards(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 	record := r.whatsApp("wamid.in", "15551234567", "")
 	if _, err := r.db.Exec(`CREATE TRIGGER edit_after_reserve AFTER INSERT ON integration_sends BEGIN
@@ -560,7 +560,7 @@ func TestTheReplyTextOfTheLastReadIsTheOneSent(t *testing.T) {
 		t.Fatalf("%d requests", len(calls))
 	}
 	text, _ := calls[0].body["text"].(map[string]any)
-	if text["body"] != "corrected reply" {
+	if text["body"] != "original reply" {
 		t.Fatalf("sent %v", text["body"])
 	}
 }

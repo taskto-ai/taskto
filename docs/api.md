@@ -3725,7 +3725,7 @@ saying what is wrong) unless:
   opens a screen (`"screen"`). An insert, update or delete may say `"then"`, a screen to open
   once it has run. An insert or an update may say `"writes"`, the fields it may change (each a
   field of the collection, once, at least one, and never the `sent_at_field` of a `send_message`
-  effect, which only that send's completion writes): its context may name no other field
+  effect, which only that send's completion writes, and which no integration handler's `set` may name either): its context may name no other field
   (`app_action_field_outside_scope`), for every actor, and a public form's inputs must be among them.
   An action without `"writes"` may change any field, as before. A definition promises that a send's
   timestamp is written only by the send when each of its insert and update actions declares `"writes"`.

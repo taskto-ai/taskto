@@ -86,7 +86,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := effectRow{appID: b.app.ID, recordID: receipt.RecordID, userID: b.alice.id, action: "reply", actionKind: ActionUpdate, payload: payload{SpaceID: b.shared.ID}}
-	spec := messageGrant{Slot: "inbox", ToField: "sender", ChannelField: "channel", TextField: "body", SentAtField: "sent"}
+	spec := messageGrant{Slot: "inbox", ToField: "sender", ChannelField: "channel", TextField: "body", SentAtField: "replied"}
 	ctx := context.Background()
 	pin := func(position int) payload {
 		t.Helper()
@@ -324,7 +324,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 				}
 				var stamp string
 				var history int
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&stamp); err != nil || stamp == "" {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&stamp); err != nil || stamp == "" {
 					t.Fatalf("sent timestamp = %q, %v", stamp, err)
 				}
 				if err := b.e.s.completeMessage(ctx, effect); err != nil {
@@ -333,14 +333,14 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 				if err := b.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent' AND actor_system = ?`, receipt.RecordID, fmt.Sprintf("integration:%d", b.stripe)).Scan(&history); err != nil || history != 1 {
 					t.Fatalf("completion history = %d, %v", history, err)
 				}
-				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sent', 'manual') WHERE id = ?`, receipt.RecordID); err != nil {
+				if _, err := b.e.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.replied', 'manual') WHERE id = ?`, receipt.RecordID); err != nil {
 					t.Fatal(err)
 				}
 				if err := b.e.s.completeMessage(ctx, effect); err != nil {
 					t.Fatal(err)
 				}
 				var edited string
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&edited); err != nil || edited != "manual" {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&edited); err != nil || edited != "manual" {
 					t.Fatalf("replay changed edit = %q, %v", edited, err)
 				}
 				older := makeEffect(29)
@@ -368,7 +368,7 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 					t.Fatal(err)
 				}
 				var latest string
-				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest != "2099-01-01T00:00:00Z" {
+				if err := b.e.db.QueryRow(`SELECT json_extract(data, '$.replied') FROM app_rows WHERE id = ?`, receipt.RecordID).Scan(&latest); err != nil || latest != "2099-01-01T00:00:00Z" {
 					t.Fatalf("newer completion = %q, %v", latest, err)
 				}
 				if err := b.e.db.QueryRow(`SELECT count(*) FROM app_row_history WHERE row_id = ? AND action = 'message.sent'`, receipt.RecordID).Scan(&history); err != nil || history != 2 {

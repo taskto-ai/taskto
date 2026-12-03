@@ -517,8 +517,10 @@ cannot read an app in someone else's private space.
 A draft may declare a `send_message` effect for a messages slot. Its `to_field` and
 `channel_field` must be populated by that slot from `from_address` and `channel`, and
 its `text_field` must be a string with a `max_length` of at most 4096. The optional
-`sent_at_field` names a date or timestamp string field, and `when` is an ordinary
-condition. The effect has no literal text, URL or address: the recipient is the address
+`sent_at_field` names a date or timestamp string field (no handler of the slot may set it: only the
+send's completion writes it), and `when` is an ordinary
+condition. The text sent is the one in `text_field` when the action ran, kept in the queued entry, so a later
+edit of the record does not change what goes out. The effect has no literal text, URL or address: the recipient is the address
 the integration itself wrote. The approval contract records these fields and the action,
 and the admin's approval screen says what is sent, how long it may be, to whom and when.
 

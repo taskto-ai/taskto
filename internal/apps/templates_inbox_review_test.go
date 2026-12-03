@@ -347,3 +347,105 @@ func TestARunFromAReleaseWithAnotherScopeIsOutdatedNotRun(t *testing.T) {
 		})
 	}
 }
+
+func TestTheTextAPersonSentIsTheTextThatGoesOutWhoeverEditsAfterThePress(t *testing.T) {
+	for name, edit := range map[string]func(x *inboxWorld, id int64) error{
+		"an agent saves a reply": func(x *inboxWorld, id int64) error {
+			_, err := x.e.s.RunAction(context.Background(), Actor{UserID: x.alice.id, Agent: true}, x.shared.ID, x.app.ID, ActionRun{
+				Action: "save_reply", ExpectedRelease: x.app.Live.Number,
+				Context: map[string]any{"id": float64(id), "reply": "Agent supplied different text.", "status": "open"}})
+			return err
+		},
+		"a person saves a reply": func(x *inboxWorld, id int64) error {
+			_, err := x.e.s.RunAction(context.Background(), Actor{UserID: x.alice.id}, x.shared.ID, x.app.ID, ActionRun{
+				Action: "save_reply", ExpectedRelease: x.app.Live.Number,
+				Context: map[string]any{"id": float64(id), "reply": "Someone typed different text.", "status": "open"}})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newInboxWorld(t)
+			x.approveAndPublish()
+			id := x.receive(inbound.ChannelWhatsApp, "15551230000", "Are you open today?")
+			if status := x.send(id, "Person approved this text."); status != http.StatusOK {
+				t.Fatalf("send_reply: %d", status)
+			}
+			if err := edit(x, id); err != nil {
+				t.Fatalf("the edit after the press: %v", err)
+			}
+			x.work()
+			calls := x.sender.calls()
+			if len(calls) != 1 || calls[0].Text != "Person approved this text." {
+				t.Fatalf("the sender was given %+v", calls)
+			}
+		})
+	}
+}
+
+func TestAnEntryQueuedBeforeTheTextWasPinnedStillSendsTheRecordsText(t *testing.T) {
+	x := newInboxWorld(t)
+	x.approveAndPublish()
+	id := x.receive(inbound.ChannelWhatsApp, "15551230000", "Are you open today?")
+	if status := x.send(id, "Yes, from 9 to 5."); status != http.StatusOK {
+		t.Fatalf("send_reply: %d", status)
+	}
+	if _, err := x.e.db.Exec(`UPDATE app_effects SET payload = json_remove(payload, '$.message.text') WHERE app_id = ?`, x.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	x.work()
+	if calls := x.sender.calls(); len(calls) != 1 || calls[0].Text != "Yes, from 9 to 5." {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+func TestADefinitionMayNotMapAnInboundMessageIntoWhatASendCompletes(t *testing.T) {
+	def := inboxTemplate(t).Definition
+	def.Integrations = map[string]IntegrationSlot{}
+	for slot, s := range inboxTemplate(t).Definition.Integrations {
+		on := map[string]IntegrationHandler{}
+		for event, h := range s.On {
+			set := map[string]IntegrationSet{"replied_at": {From: SourceReceivedAt}}
+			for k, v := range h.Set {
+				set[k] = v
+			}
+			on[event] = IntegrationHandler{Set: set}
+		}
+		def.Integrations[slot] = IntegrationSlot{Kind: s.Kind, On: on}
+	}
+	if _, err := def.Check(); err == nil {
+		t.Fatal("an inbound mapping into replied_at was accepted")
+	}
+}
+
+func TestARunNamingAnotherScopeIsOutdatedBeforeItsFieldsAreChecked(t *testing.T) {
+	full := inboxTemplate(t).Definition
+	wide := withoutSending(full)
+	wide.Actions = map[string]Action{}
+	for name, a := range full.Actions {
+		if name == "suggest_reply" {
+			a.Writes = []string{"suggested_reply", "status"}
+		}
+		wide.Actions[name] = a
+	}
+	for name, order := range map[string][]Definition{"the listed release is narrower": {full, wide}, "the live release is narrower": {wide, full}} {
+		t.Run(name, func(t *testing.T) {
+			x := newInboxWorld(t)
+			x.publishDefinition(order[0])
+			listed := x.app.Live.Number
+			x.publishDefinition(order[1])
+			id := x.receive(inbound.ChannelWhatsApp, "15551230000", "Are you open today?")
+			act := action(x.app, "suggest_reply", map[string]any{"id": id, "suggested_reply": "We open at 9.", "status": "closed"})
+			act.Release = &listed
+			rec := x.alice.do(http.MethodPost, appPath(x.shared, x.app.ID, "/actions"), act)
+			if rec.Code != http.StatusConflict || code(t, rec) != string(apierr.CodeAppReleaseOutdated) {
+				t.Fatalf("a run from release %d under live %d: %d %s", listed, x.app.Live.Number, rec.Code, rec.Body.String())
+			}
+			if d := x.rowData(x.app, id); d["status"] != "new" || d["suggested_reply"] != nil {
+				t.Fatalf("the record: %v", d)
+			}
+			if x.effects() != 0 || x.operations() != 0 {
+				t.Fatal("a refused run stored an entry or an operation")
+			}
+		})
+	}
+}

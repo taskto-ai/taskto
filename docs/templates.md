@@ -136,7 +136,8 @@ message; editing the address on the record changes nothing) and is at most once 
 *Reply queued* says that a reply was asked for; **Last reply sent** is filled in only after the provider accepted the
 message (a provider's acceptance, not its delivery). If the send failed it stays empty and the entry shows as failed
 in the app's effects. Pressing send again with the same text and nothing else changed does nothing; sending again
-after the status was changed sends again. What is sent is the reply on the record when the send runs.
+after the status was changed sends again. What is sent is the reply as it was when the person pressed send: an edit
+afterwards, by anyone, changes the record and not that message.
 
 **What it needs.** Its `messages` slot is bound to one messaging account (Meta's WhatsApp and Instagram,
 [integrations.md](integrations.md#whatsapp-meta-cloud-api)) that an admin connected, allowed for the space and approved

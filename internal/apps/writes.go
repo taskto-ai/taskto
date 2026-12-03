@@ -1,12 +1,13 @@
 package apps
 
 import (
+	"errors"
 	"slices"
 
 	"taskto.ai/taskto/internal/apierr"
 )
 
-func (d Definition) checkWrites(fields map[string]Field) error {
+func (d Definition) completedFields() map[string]bool {
 	completed := map[string]bool{}
 	for _, a := range d.Actions {
 		for _, e := range a.Effects {
@@ -15,6 +16,28 @@ func (d Definition) checkWrites(fields map[string]Field) error {
 			}
 		}
 	}
+	return completed
+}
+
+func (d Definition) checkInboundWrites() error {
+	completed := d.completedFields()
+	for _, slot := range sortedKeys(d.Integrations) {
+		for _, event := range sortedKeys(d.Integrations[slot].On) {
+			for field := range d.Integrations[slot].On[event].Set {
+				if completed[field] {
+					return invalidf("integrations: %q: on %q: set names %q, which only the send that records it writes", slot, event, field)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (d Definition) checkWrites(fields map[string]Field) error {
+	if err := d.checkInboundWrites(); err != nil {
+		return err
+	}
+	completed := d.completedFields()
 	for name, a := range d.Actions {
 		if a.Writes == nil {
 			continue
@@ -52,4 +75,13 @@ func (a Action) mayWrite(context map[string]any) error {
 		}
 	}
 	return nil
+}
+
+func sameWrites(a, b Action) bool {
+	return (a.Writes == nil) == (b.Writes == nil) && slices.Equal(a.Writes, b.Writes)
+}
+
+func refusedForScope(err error) bool {
+	var invalid *invalidError
+	return errors.As(err, &invalid) && invalid.code == apierr.CodeAppActionFieldOutsideScope
 }
