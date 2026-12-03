@@ -240,22 +240,29 @@ func (w *watch) observe(line []byte) error {
 	return w.observeLocked(line)
 }
 
-func (w *watch) observeLocked(line []byte) error {
-	if !w.enforce {
-		return nil
-	}
+func decodeUpdate(line []byte) (session string, call ToolCall, ok bool) {
 	var msg message
-	if json.Unmarshal(line, &msg) != nil || msg.Method != "session/update" || len(msg.ID) != 0 {
-		return nil
+	if err := json.Unmarshal(line, &msg); err != nil || msg.Method != "session/update" || len(msg.ID) != 0 {
+		return "", ToolCall{}, false
 	}
 	var params struct {
 		Session string `json:"sessionId"`
 		Update  Update `json:"update"`
 	}
-	if json.Unmarshal(msg.Params, &params) != nil {
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		return "", ToolCall{}, false
+	}
+	return params.Session, params.Update.ToolCall, true
+}
+
+func (w *watch) observeLocked(line []byte) error {
+	if !w.enforce {
 		return nil
 	}
-	call := params.Update.ToolCall
+	session, call, ok := decodeUpdate(line)
+	if !ok {
+		return nil
+	}
 	if w.session == "" {
 		if len(w.early) >= maxEarlyUpdates {
 			return errTooManyTools
@@ -263,7 +270,7 @@ func (w *watch) observeLocked(line []byte) error {
 		w.early = append(w.early, line)
 		return nil
 	}
-	if params.Session != w.session || call.ID == "" {
+	if session != w.session || call.ID == "" {
 		return nil
 	}
 	if err := w.known(call.ID, call.Kind); err != nil {
