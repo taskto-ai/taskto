@@ -1097,6 +1097,8 @@ the compatibility exchange does the gate read a request. One request is in fligh
 unanswered another is answered busy, and a request whose exchange fails, or ends at its
 30-second deadline, retires both pipes, so a late reply is never read as the next one's; so does
 a reply that is followed by another, or one that was already waiting before the request. The
+gate numbers the requests it reads and each reply carries its request's number, so a reply that
+is delayed past the next request is refused too. The
 descriptors 5 and 6 must be two different pipes.
 
 The gate decodes each request again before it acts on it (a code of eight groups of four base32
