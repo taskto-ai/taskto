@@ -201,3 +201,24 @@ func TestLookupDoesNotSweepOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnUncollectedResultIsDroppedByCleanupWithNoOtherRequest(t *testing.T) {
+	s, _ := New(10, time.Minute)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	state, _, _ := s.Start(verifier)
+	claim, _, _ := s.Claim(state)
+	if err := s.Complete(claim, []byte("fixture")); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute - time.Second)
+	s.Cleanup()
+	if len(s.entries) != 1 {
+		t.Fatal("a live result was dropped")
+	}
+	now = now.Add(time.Second)
+	s.Cleanup()
+	if len(s.entries) != 0 || len(s.states) != 0 || len(s.claims) != 0 {
+		t.Fatal("an uncollected result was retained past its lifetime")
+	}
+}
