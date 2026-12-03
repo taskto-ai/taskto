@@ -166,7 +166,7 @@
     "effects": {
       "reply": {
         "integration_unavailable": "This reply couldn’t be finished: an admin may have revoked the approval, switched the integration off or taken this space away. Most often the reply did not go out, but if the provider had already accepted it, the customer may have it. Ask an admin to restore access. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
-        "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or the provider refused it: on WhatsApp, for example, more than 24 hours have passed since the customer’s last message, and WhatsApp then needs an approved template, which taskto doesn’t send; on email, the mail server refused the sender or the recipient.",
+        "integration_message_refused": "The reply wasn’t sent. The message is empty or too long, the customer’s address isn’t one this integration can reply to, or the provider refused it (on email, the mail server refused the sender or the recipient).",
         "integration_outcome_unknown": "The provider never said whether this reply was sent (WhatsApp, or the mail server), so taskto doesn’t send it a second time by itself: the customer could get it twice. On WhatsApp, check the chat. On email, ask the customer: the mailbox’s Sent folder may not show it even when the customer got it. Check with the customer before replying again.",
         "app_effect_space_changed": "The app was moved to another space while this reply was waiting, so it can’t be finished here. It may already have been sent just before the move. Check with the customer before replying again, because a mailbox’s Sent folder may not show a reply that was delivered.",
         "integration_condition_changed": "The record was changed and no longer meets this action’s condition, so no reply was sent.",
@@ -1458,7 +1458,8 @@
     "integration_message_refused": "A message arrived, but the apps connected to this integration refused it. Nothing was kept.",
     "app_reply_channel_unavailable": "This app sends replies, but the integration \"{slot}\" it was approved with can’t reply right now: it isn’t a Meta integration with a WhatsApp phone number ID and an access token, or a mailbox with an outgoing server, port, sending address and app password; it is switched off; it isn’t allowed in this space; or the app’s channel field can’t hold the channel it replies on. Ask an admin.",
     "integration_instagram_reply_unsupported": "Replying on Instagram isn’t supported yet, so nothing was sent.",
-    "integration_business_scoped_reply_unsupported": "This WhatsApp contact is identified by a business-scoped user ID, not a phone number, and replying to those isn’t supported yet, so nothing was sent.",
+    "integration_business_scoped_reply_unsupported": "This WhatsApp contact is identified by a business-scoped user ID, not a phone number, and WhatsApp didn’t accept that ID for this reply, so nothing was sent.",
+    "integration_message_window_closed": "The reply wasn’t sent: more than 24 hours have passed since the customer’s last WhatsApp message, and WhatsApp then needs an approved template, which taskto doesn’t send. Nothing was sent.",
     "integration_message_app_full": "A message arrived, but the app already holds as many records as it can. Nothing new was kept. Make room, and the next message can be received.",
     "webhook_rate_limited": "Too many requests: try again later.",
     "webhook_too_large": "The request is too large.",

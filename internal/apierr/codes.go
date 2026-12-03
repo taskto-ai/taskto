@@ -422,6 +422,7 @@ const (
 	CodeAppReplyChannel                Code = "app_reply_channel_unavailable"
 	CodeIntegrationInstagramReply      Code = "integration_instagram_reply_unsupported"
 	CodeIntegrationBusinessScopedReply Code = "integration_business_scoped_reply_unsupported"
+	CodeIntegrationMessageWindowClosed Code = "integration_message_window_closed"
 	CodeWebhookRateLimited             Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                Code = "webhook_too_large"
 

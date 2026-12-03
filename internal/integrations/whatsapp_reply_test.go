@@ -76,6 +76,9 @@ func newGraphFake(t *testing.T) *graphFake {
 		case "token":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":190}}`))
+		case "unsupported":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":131062}}`))
 		default:
 			_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.reply"}]}`))
 		}
@@ -358,7 +361,7 @@ func TestAReplyToARecordWhoseAddressWasEditedSendsNothing(t *testing.T) {
 	}
 }
 
-func TestAnInstagramRecordAndABusinessScopedContactAreRefusedWithTheirOwnCodesAndNothingIsSent(t *testing.T) {
+func TestAnInstagramRecordAndAMalformedBusinessScopedIDAreRefusedWithTheirOwnCodesAndNothingIsSent(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890"})
 	for _, tc := range []struct {
 		name   string
@@ -366,7 +369,7 @@ func TestAnInstagramRecordAndABusinessScopedContactAreRefusedWithTheirOwnCodesAn
 		code   apierr.Code
 	}{
 		{"instagram", func() int64 { return r.instagram("ig.in") }, apierr.CodeIntegrationInstagramReply},
-		{"business scoped", func() int64 { return r.whatsApp("wamid.bsuid", "", "US.13491208655302741918") }, apierr.CodeIntegrationBusinessScopedReply},
+		{"malformed business scoped", func() int64 { return r.whatsApp("wamid.bsuid", "", "abc") }, apierr.CodeIntegrationMessageRefused},
 	} {
 		record := tc.record()
 		expect(t, r.reply(record, "hello"), http.StatusOK)
@@ -413,7 +416,7 @@ func TestAnAnswerLostAfterTheProviderActedIsUnknownAndNeverSentAgain(t *testing.
 
 func TestADefiniteRefusalByWhatsAppFailsTheEntryAndIsNotRepeated(t *testing.T) {
 	for _, tc := range []struct{ mode, code string }{
-		{"closed", string(apierr.CodeIntegrationMessageRefused)},
+		{"closed", string(apierr.CodeIntegrationMessageWindowClosed)},
 		{"token", string(apierr.CodeIntegrationCredentialsRefused)},
 	} {
 		r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
@@ -479,6 +482,7 @@ func TestAnEntryWhoseSendEndedIsNotRetryableAndKeepsItsError(t *testing.T) {
 	for _, tc := range []struct{ mode, code string }{
 		{"drop", string(apierr.CodeIntegrationOutcomeUnknown)},
 		{"token", string(apierr.CodeIntegrationCredentialsRefused)},
+		{"closed", string(apierr.CodeIntegrationMessageWindowClosed)},
 	} {
 		r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
 		record := r.whatsApp("wamid.in", "15551234567", "")
@@ -687,5 +691,117 @@ func TestAReplyThatTheAdapterRefusedBeforeAnyRequestCanBeRetried(t *testing.T) {
 	r.settled("done")
 	if len(r.graph.requests()) != 1 || r.ledger() != "sent" {
 		t.Fatalf("%d requests, ledger %q", len(r.graph.requests()), r.ledger())
+	}
+}
+
+const businessScopedID = "US.13491208655302741918"
+
+func TestAReplyToABusinessScopedContactIsSentOnceToItsIDAndStampsTheRecord(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.bsuid", "", businessScopedID)
+	expect(t, r.reply(record, "thanks, on our way"), http.StatusOK)
+	r.settled("done")
+	calls := r.graph.requests()
+	if len(calls) != 1 {
+		t.Fatalf("%d requests", len(calls))
+	}
+	c := calls[0]
+	text, _ := c.body["text"].(map[string]any)
+	_, hasTo := c.body["to"]
+	if c.path != "/"+MetaGraphVersion+"/12345/messages" || c.authorization != "Bearer "+strings.Repeat("a", 50) || hasTo || c.body["recipient"] != businessScopedID ||
+		c.body["recipient_type"] != "individual" || c.body["messaging_product"] != "whatsapp" || c.body["type"] != "text" || text["body"] != "thanks, on our way" {
+		t.Fatalf("request: %+v", c)
+	}
+	var sent string
+	if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent == "" {
+		t.Fatalf("sent: %q %v", sent, err)
+	}
+	if r.ledger() != "sent" {
+		t.Fatalf("ledger %q", r.ledger())
+	}
+	for _, secret := range []string{"thanks, on our way", businessScopedID, strings.Repeat("a", 50)} {
+		if strings.Contains(r.logs.String(), secret) {
+			t.Fatalf("%q reached the log", secret)
+		}
+	}
+	var audited int
+	if err := r.db.QueryRow(`SELECT count(*) FROM audit_events WHERE details LIKE ?`, "%"+businessScopedID+"%").Scan(&audited); err != nil || audited != 0 {
+		t.Fatalf("the contact's ID reached the audit log: %d %v", audited, err)
+	}
+	r.replay(r.entry().id)
+	r.settled("done")
+	if n := len(r.graph.requests()); n != 1 {
+		t.Fatalf("a replay sent again: %d requests", n)
+	}
+}
+
+func TestABusinessScopedReplyTheProviderEndedIsNotSentAgain(t *testing.T) {
+	for _, tc := range []struct{ mode, code, ledger string }{
+		{"closed", string(apierr.CodeIntegrationMessageWindowClosed), "failed"},
+		{"unsupported", string(apierr.CodeIntegrationBusinessScopedReply), "failed"},
+		{"token", string(apierr.CodeIntegrationCredentialsRefused), "failed"},
+		{"drop", string(apierr.CodeIntegrationOutcomeUnknown), "unknown"},
+	} {
+		r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+		record := r.whatsApp("wamid.bsuid", "", businessScopedID)
+		r.graph.setMode(tc.mode)
+		expect(t, r.reply(record, "hello"), http.StatusOK)
+		e := r.settled("failed")
+		if e.code != tc.code || len(r.graph.requests()) != 1 || r.ledger() != tc.ledger {
+			t.Fatalf("%s: entry %+v, %d requests, ledger %q", tc.mode, e, len(r.graph.requests()), r.ledger())
+		}
+		view := decode[apps.EffectList](t, r.owner.do(http.MethodGet, r.effectsPath(), nil))
+		if len(view.Effects) != 1 || view.Effects[0].CanRetry {
+			t.Fatalf("%s: %+v", tc.mode, view.Effects)
+		}
+		expectCode(t, r.owner.do(http.MethodPost, r.appsPath(fmt.Sprintf("/%d/effects/%d/retry", r.app.ID, e.id)), map[string]any{}), http.StatusConflict, string(apierr.CodeAppEffectNotRetryable))
+		r.graph.setMode("ok")
+		r.replay(e.id)
+		r.settled("failed")
+		if n := len(r.graph.requests()); n != 1 {
+			t.Fatalf("%s: a replay sent again: %d requests", tc.mode, n)
+		}
+		var sent any
+		if err := r.db.QueryRow(`SELECT json_extract(data, '$.sent') FROM app_rows WHERE id = ?`, record).Scan(&sent); err != nil || sent != nil {
+			t.Fatalf("%s: a failed reply stamped the record: %v %v", tc.mode, sent, err)
+		}
+	}
+}
+
+func TestAReplyToARecordWhoseBusinessScopedAddressWasEditedSendsNothing(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	record := r.whatsApp("wamid.bsuid", "", businessScopedID)
+	for _, other := range []string{"bsuid:BR.99999999999", "+15559999999"} {
+		if _, err := r.db.Exec(`UPDATE app_rows SET data = json_set(data, '$.sender', ?) WHERE id = ?`, other, record); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, r.reply(record, "hello "+other), http.StatusOK)
+		e := r.settled("failed")
+		if e.code != string(apierr.CodeIntegrationMessageRefused) || len(r.graph.requests()) != 0 {
+			t.Fatalf("%s: entry %+v, %d requests", other, e, len(r.graph.requests()))
+		}
+		if _, err := r.db.Exec(`DELETE FROM app_effects`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAReplyToABusinessScopedContactReachesNothingThroughAnotherWorkspaceOrAnUnallowedSpace(t *testing.T) {
+	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
+	req := msgsend.Request{WorkspaceID: r.ws, IntegrationID: r.in.ID, SpaceID: r.space, Channel: "whatsapp", To: "bsuid:" + businessScopedID, Text: "hello"}
+	other := req
+	other.WorkspaceID++
+	elsewhere := req
+	elsewhere.SpaceID++
+	for name, bad := range map[string]msgsend.Request{"another workspace": other, "a space the integration isn't allowed in": elsewhere} {
+		if _, err := r.svc.SendMessage(context.Background(), bad); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	if n := len(r.graph.requests()); n != 0 {
+		t.Fatalf("%d requests left", n)
+	}
+	if _, err := r.svc.SendMessage(context.Background(), req); err != nil || len(r.graph.requests()) != 1 {
+		t.Fatalf("the allowed send: %v, %d requests", err, len(r.graph.requests()))
 	}
 }

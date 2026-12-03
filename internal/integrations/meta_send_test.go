@@ -48,7 +48,10 @@ func TestMetaSendSynthetic(t *testing.T) {
 		definite bool
 	}{
 		{400, `{"error":{"code":190}}`, apierr.CodeIntegrationCredentialsRefused, true},
-		{400, `{"error":{"code":131047}}`, apierr.CodeIntegrationMessageRefused, true},
+		{400, `{"error":{"code":131047}}`, apierr.CodeIntegrationMessageWindowClosed, true},
+		{500, `{"error":{"code":131047}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{200, `{"error":{"code":131047}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{400, `{"error":{"code":131062}}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{500, `{"error":{"code":1}}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{200, `{}`, apierr.CodeIntegrationOutcomeUnknown, false},
 	} {
@@ -111,5 +114,86 @@ func TestMetaSendRequiresWorkspaceAndSpace(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("provider received %d calls", calls)
+	}
+}
+
+func businessScopedFake(t *testing.T) (*Client, *[]map[string]any, *int, *string) {
+	t.Helper()
+	var bodies []map[string]any
+	status := http.StatusOK
+	response := `{"messages":[{"id":"wamid.synthetic"}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/"+MetaGraphVersion+"/12345/messages" || r.Header.Get("Authorization") != "Bearer synthetic" {
+			t.Errorf("wrong request: %s %s", r.Method, r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		bodies = append(bodies, body)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(response))
+	}))
+	t.Cleanup(server.Close)
+	return NewClient(meta{}, nil, egress.Policy{}, WithTestEndpoint(strings.TrimPrefix(server.URL, "http://"))), &bodies, &status, &response
+}
+
+func TestMetaSendToABusinessScopedIDUsesRecipientAndNoPhoneField(t *testing.T) {
+	client, bodies, _, _ := businessScopedFake(t)
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	for _, id := range []string{"US.13491208655302741918", "BR.abc123", "US.ENT.11815799212886844830", "US." + strings.Repeat("a", 128)} {
+		before := len(*bodies)
+		sent, err := sendMeta(context.Background(), client, creds, msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:" + id, Text: "hello"})
+		if err != nil || sent.ProviderID != "wamid.synthetic" || len(*bodies) != before+1 {
+			t.Fatalf("%s: %+v %v", id, sent, err)
+		}
+		body := (*bodies)[before]
+		if _, hasTo := body["to"]; hasTo || body["recipient"] != id || body["messaging_product"] != "whatsapp" || body["type"] != "text" || body["recipient_type"] != "individual" || body["text"].(map[string]any)["body"] != "hello" || len(body) != 5 {
+			t.Errorf("%s: wrong body %#v", id, body)
+		}
+	}
+}
+
+func TestMetaSendRefusesABusinessScopedIDOfAnotherFormBeforeAnyRequest(t *testing.T) {
+	client, bodies, _, _ := businessScopedFake(t)
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	for _, id := range []string{"", "abc", "US.", "us.123", "USA.123", "US.12 3", "US.123/4", "US.12.34", "US.ENT.", "US.ENT.ENT.1", "US.ENT.1.2", "US." + strings.Repeat("a", 129), "15551234567", "+15551234567", "US.12\n3", "US.é1"} {
+		_, err := sendMeta(context.Background(), client, creds, msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:" + id, Text: "hello"})
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || !failure.Definite || failure.Unsent || failure.Code != apierr.CodeIntegrationMessageRefused {
+			t.Errorf("id %q: %v", id, err)
+		}
+	}
+	if len(*bodies) != 0 {
+		t.Fatalf("%d requests left for malformed ids", len(*bodies))
+	}
+}
+
+func TestMetaSendAnswersAClosedWindowAndAnUnacceptedBusinessScopedIDOnlyOnA4xx(t *testing.T) {
+	client, bodies, status, response := businessScopedFake(t)
+	creds := Credentials{Settings: map[string]string{"whatsapp_phone_number_id": "12345"}, Extra: map[string]Secret{"access_token": "synthetic"}}
+	req := msgsend.Request{Channel: inbound.ChannelWhatsApp, To: "bsuid:US.13491208655302741918", Text: "hello"}
+	for _, tc := range []struct {
+		status   int
+		body     string
+		code     apierr.Code
+		definite bool
+	}{
+		{400, `{"error":{"code":131047}}`, apierr.CodeIntegrationMessageWindowClosed, true},
+		{400, `{"error":{"code":131062}}`, apierr.CodeIntegrationBusinessScopedReply, true},
+		{400, `{"error":{"code":190}}`, apierr.CodeIntegrationCredentialsRefused, true},
+		{500, `{"error":{"code":131062}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{200, `{"error":{"code":131062}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{500, `{"error":{"code":131047}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{400, `{"error":{"code":100}}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{200, `{"messages":[]}`, apierr.CodeIntegrationOutcomeUnknown, false},
+	} {
+		*status, *response = tc.status, tc.body
+		before := len(*bodies)
+		_, err := sendMeta(context.Background(), client, creds, req)
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || failure.Code != tc.code || failure.Definite != tc.definite || failure.Unsent || len(*bodies) != before+1 {
+			t.Errorf("%d %s: %v", tc.status, tc.body, err)
+		}
 	}
 }

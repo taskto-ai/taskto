@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -54,17 +55,31 @@ func metaUnsent(code apierr.Code) error {
 	return &msgsend.Error{Code: code, Definite: true, Unsent: true}
 }
 
+var metaBusinessScopedID = regexp.MustCompile(`^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$`)
+
+func metaRecipient(req msgsend.Request) (field, value string, businessScoped, ok bool) {
+	if req.Channel != inbound.ChannelWhatsApp {
+		return "", "", false, false
+	}
+	if id, found := strings.CutPrefix(req.To, "bsuid:"); found {
+		return "recipient", id, true, metaBusinessScopedID.MatchString(id)
+	}
+	phone := len(req.To) >= 3 && len(req.To) <= 16 && strings.HasPrefix(req.To, "+") && metaDigits.MatchString(req.To[1:]) && req.To[1] != '0'
+	if !phone {
+		return "", "", false, false
+	}
+	return "to", req.To[1:], false, true
+}
+
 func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsend.Request) (msgsend.Sent, error) {
 	if req.Channel == inbound.ChannelInstagram {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationInstagramReply)
 	}
-	if req.Channel == inbound.ChannelWhatsApp && strings.HasPrefix(req.To, "bsuid:") {
-		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationBusinessScopedReply)
-	}
-	if req.Channel != inbound.ChannelWhatsApp || !strings.HasPrefix(req.To, "+") || len(req.To) < 3 || len(req.To) > 16 || !metaDigits.MatchString(req.To[1:]) || req.To[1] == '0' || !metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) || !utf8.ValidString(req.Text) || len(req.Text) == 0 || utf8.RuneCountInString(req.Text) > 4096 {
+	field, recipient, businessScoped, ok := metaRecipient(req)
+	if !ok || !metaPhoneRe.MatchString(creds.Settings["whatsapp_phone_number_id"]) || !utf8.ValidString(req.Text) || len(req.Text) == 0 || utf8.RuneCountInString(req.Text) > 4096 {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
-	body, err := json.Marshal(map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": req.To[1:], "type": "text", "text": map[string]string{"body": req.Text}})
+	body, err := json.Marshal(map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", field: recipient, "type": "text", "text": map[string]string{"body": req.Text}})
 	if err != nil {
 		return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
 	}
@@ -103,7 +118,11 @@ func sendMeta(ctx context.Context, client *Client, creds Credentials, req msgsen
 		case 190:
 			return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationCredentialsRefused)
 		case 131047:
-			return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageRefused)
+			return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationMessageWindowClosed)
+		case 131062:
+			if businessScoped {
+				return msgsend.Sent{}, metaRefusal(apierr.CodeIntegrationBusinessScopedReply)
+			}
 		}
 	}
 	return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
