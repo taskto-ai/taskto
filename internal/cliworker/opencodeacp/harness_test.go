@@ -1,7 +1,6 @@
 package opencodeacp
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,11 +50,24 @@ type peer struct {
 	cancel context.CancelFunc
 	done   chan outcome
 	probes int
+	fed    int64
+	reads  *atomic.Int64
+}
+
+type tracedReader struct {
+	r     io.Reader
+	reads *atomic.Int64
+}
+
+func (t tracedReader) Read(p []byte) (int, error) {
+	t.reads.Add(1)
+	return t.r.Read(p)
 }
 
 func (p *peer) feed(lines ...string) {
 	p.t.Helper()
 	for _, l := range lines {
+		p.fed += int64(len(l)) + 1
 		wrote := make(chan error, 1)
 		go func() {
 			_, err := io.WriteString(p.stdout, l+"\n")
@@ -111,12 +123,12 @@ func (p *peer) finish() outcome {
 	return outcome{}
 }
 
-func (p *peer) scannedAtLeast(n int64) {
+func (p *peer) readEverythingFed() {
 	p.t.Helper()
 	deadline := time.Now().Add(guard)
-	for p.x.scanned.Load() < n {
+	for p.x.received.Load() < p.fed {
 		if time.Now().After(deadline) {
-			p.t.Fatalf("the reader scanned %d lines, want %d", p.x.scanned.Load(), n)
+			p.t.Fatalf("the reader took %d bytes, want %d", p.x.received.Load(), p.fed)
 		}
 		runtime.Gosched()
 	}
@@ -130,12 +142,12 @@ func startPrompt(t *testing.T, turn Turn, h Handler, w *scriptedWriter) *peer {
 	w.msgs = make(chan message, 64)
 	pr, pw := io.Pipe()
 	t.Cleanup(func() { _ = pw.Close() })
-	scanner := bufio.NewScanner(pr)
-	scanner.Buffer(make([]byte, 16<<10), maxMessage)
-	x := &exchange{in: scanner, out: json.NewEncoder(w), handler: h, session: "ses_test"}
+	reads := new(atomic.Int64)
+	x := newExchange(tracedReader{pr, reads}, w, h)
+	x.session = "ses_test"
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	p := &peer{t: t, stdout: pw, w: w, x: x, cancel: cancel, done: make(chan outcome, 1)}
+	p := &peer{t: t, stdout: pw, w: w, x: x, cancel: cancel, done: make(chan outcome, 1), reads: reads}
 	go func() {
 		r, err := x.prompt(ctx, turn)
 		p.done <- outcome{r, err}

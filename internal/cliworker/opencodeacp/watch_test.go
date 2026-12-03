@@ -254,12 +254,34 @@ func TestTheLimitsFailClosed(t *testing.T) {
 	wantBypass(t, err, "the question after the limit")
 }
 
-func TestAWatchThatIsOffTracksNothing(t *testing.T) {
+func TestAWatchThatIsOffTracksNoCallsButReservesAndBoundsQuestions(t *testing.T) {
 	w := newWatch(false)
 	if err := w.update(tool("a", "execute", "completed"), 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, asked, err := w.ask(tool("a", "", ""), "s1"); err != nil || !asked || w.holds("s1") || len(w.calls) != 0 {
-		t.Fatalf("a watch that is off kept state: asked %v, %v, %d calls", asked, err, len(w.calls))
+	seq, asked, err := w.ask(tool("a", "", ""), "s1")
+	if err != nil || !asked || !w.holds("s1") || len(w.calls) != 0 {
+		t.Fatalf("a watch that is off: asked %v, %v, holds %v, %d calls", asked, err, w.holds("s1"), len(w.calls))
 	}
+	w.answered(seq, true, 1)
+	if w.holds("s1") {
+		t.Fatal("an answered question still holds its id")
+	}
+	for i := range maxOpen {
+		if _, asked, err := w.ask(tool("c", "", ""), "s"+strconv.Itoa(i)); err != nil || !asked {
+			t.Fatalf("question %d: %v", i, err)
+		}
+	}
+	if _, _, err := w.ask(tool("c", "", ""), "last"); !errors.Is(err, errTooManyQuestions) || errors.Is(err, ErrApprovalBypass) {
+		t.Fatalf("the question after the limit: %v", err)
+	}
+}
+
+func TestACancelledQuestionForACallWithNoKindDeniesItEvenAfterALaterApproval(t *testing.T) {
+	w := newWatch(true)
+	if _, asked, err := w.ask(tool("a", "", ""), "s1"); err != nil || asked {
+		t.Fatalf("a question with no kind: asked %v, %v", asked, err)
+	}
+	approved(t, w, "a", "execute", "s2", 1)
+	wantBypass(t, w.update(tool("a", "", "completed"), 5), "a completion after a cancelled question and a later approval")
 }

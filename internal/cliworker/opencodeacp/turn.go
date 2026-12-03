@@ -93,28 +93,51 @@ type answer struct {
 
 type event struct {
 	line   []byte
-	n      int64
+	end    int64
 	err    error
 	answer *answer
 }
 
 type exchange struct {
-	in      *bufio.Scanner
-	out     *json.Encoder
-	handler Handler
-	nextID  int
-	session string
-	watch   *watch
-	scanned atomic.Int64
-	events  chan event
-	stop    chan struct{}
-	asks    context.Context
+	in       *bufio.Scanner
+	out      *json.Encoder
+	handler  Handler
+	nextID   int
+	session  string
+	watch    *watch
+	received atomic.Int64
+	consumed int64
+	events   chan event
+	stop     chan struct{}
+	asks     context.Context
+}
+
+type countingReader struct {
+	r io.Reader
+	n *atomic.Int64
+}
+
+func (c countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+func newExchange(stdout io.Reader, stdin io.Writer, handler Handler) *exchange {
+	x := &exchange{out: json.NewEncoder(stdin), handler: handler}
+	scanner := bufio.NewScanner(countingReader{r: stdout, n: &x.received})
+	scanner.Buffer(make([]byte, 16<<10), maxMessage)
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, token, err := bufio.ScanLines(data, atEOF)
+		x.consumed += int64(advance)
+		return advance, token, err
+	})
+	x.in = scanner
+	return x
 }
 
 func Run(ctx context.Context, stdout io.Reader, stdin io.Writer, turn Turn, handler Handler) (Result, error) {
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 16<<10), maxMessage)
-	x := &exchange{in: scanner, out: json.NewEncoder(stdin), handler: handler}
+	x := newExchange(stdout, stdin, handler)
 	var init struct {
 		Version int `json:"protocolVersion"`
 	}
@@ -267,11 +290,8 @@ func (x *exchange) read() {
 			return false
 		}
 	}
-	var n int64
 	for x.in.Scan() {
-		n++
-		x.scanned.Store(n)
-		if !post(event{line: bytes.Clone(x.in.Bytes()), n: n}) {
+		if !post(event{line: bytes.Clone(x.in.Bytes()), end: x.consumed}) {
 			return
 		}
 	}
@@ -291,12 +311,12 @@ func (x *exchange) handle(ev event, requestID string, result *Result) (bool, err
 	case msg.Method == "":
 		return true, x.response(msg, requestID, "session/prompt", result)
 	case len(msg.ID) == 0:
-		return false, x.notify(msg, ev.n)
+		return false, x.notify(msg, ev.end)
 	}
 	return false, x.request(msg)
 }
 
-func (x *exchange) notify(msg message, line int64) error {
+func (x *exchange) notify(msg message, end int64) error {
 	if msg.Method != "session/update" {
 		return nil
 	}
@@ -305,7 +325,7 @@ func (x *exchange) notify(msg message, line int64) error {
 		return nil
 	}
 	if up.Kind == "tool_call" || up.Kind == "tool_call_update" {
-		if err := x.watch.update(up.ToolCall, line); err != nil {
+		if err := x.watch.update(up.ToolCall, end); err != nil {
 			return err
 		}
 	}
@@ -333,6 +353,9 @@ type permit struct {
 
 func (x *exchange) request(msg message) error {
 	if x.ended() {
+		if p, ours, _ := x.parse(msg.Params); ours && msg.Method == "session/request_permission" {
+			return x.watch.deny(p.tool)
+		}
 		return nil
 	}
 	key, ok := idKey(msg.ID)
@@ -340,7 +363,7 @@ func (x *exchange) request(msg message) error {
 		return errors.New("invalid OpenCode ACP message")
 	}
 	if x.watch.holds(key) {
-		return unmatched("a request reuses the ID of a question that is still open")
+		return x.watch.fail(errIDReused)
 	}
 	if msg.Method != "session/request_permission" {
 		return x.refuse(msg)
@@ -434,7 +457,7 @@ func (x *exchange) answered(a answer) error {
 	if err := x.reply(a.id, choice); err != nil {
 		return err
 	}
-	x.watch.answered(a.seq, a.allowed, x.scanned.Load())
+	x.watch.answered(a.seq, a.allowed, x.received.Load())
 	return nil
 }
 

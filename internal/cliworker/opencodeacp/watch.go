@@ -14,8 +14,17 @@ const (
 )
 
 var ErrApprovalBypass = errors.New("OpenCode used a tool without the owner's recorded approval")
+var errTooManyQuestions = errors.New("OpenCode asked too many questions at once")
+var errIDReused = errors.New("a request reuses the ID of a question that is still open")
 
 func unmatched(reason string) error { return fmt.Errorf("%w: %s", ErrApprovalBypass, reason) }
+
+func (w *watch) fail(err error) error {
+	if w.on {
+		return fmt.Errorf("%w: %w", ErrApprovalBypass, err)
+	}
+	return err
+}
 
 func kindOf(name string) string {
 	switch name {
@@ -79,7 +88,7 @@ func (w *watch) call(id, kind string) (*call, error) {
 	return c, nil
 }
 
-func (w *watch) update(tool ToolCall, line int64) error {
+func (w *watch) update(tool ToolCall, end int64) error {
 	if !w.on {
 		return nil
 	}
@@ -95,7 +104,7 @@ func (w *watch) update(tool ToolCall, line int64) error {
 	}
 	switch tool.Status {
 	case "completed":
-		if watchedKind(c.kind) && (c.open > 0 || c.denied || c.allowed == 0 || line <= c.fence) {
+		if watchedKind(c.kind) && (c.open > 0 || c.denied || c.allowed == 0 || end <= c.fence) {
 			return unmatched("a tool completed without the owner's approval")
 		}
 		c.end()
@@ -106,9 +115,6 @@ func (w *watch) update(tool ToolCall, line int64) error {
 }
 
 func (w *watch) holds(rpc string) bool {
-	if !w.on {
-		return false
-	}
 	for _, q := range w.asked {
 		if q.rpc == rpc {
 			return true
@@ -132,6 +138,10 @@ func (w *watch) deny(tool ToolCall) error {
 func (w *watch) ask(tool ToolCall, rpc string) (seq int, asked bool, err error) {
 	w.next++
 	if !w.on {
+		if len(w.asked) >= maxOpen {
+			return 0, false, w.fail(errTooManyQuestions)
+		}
+		w.asked[w.next] = question{rpc: rpc}
 		return w.next, true, nil
 	}
 	c, err := w.call(tool.ID, tool.ToolKind)
@@ -143,7 +153,7 @@ func (w *watch) ask(tool ToolCall, rpc string) (seq int, asked bool, err error) 
 		return 0, false, nil
 	}
 	if len(w.asked) >= maxOpen {
-		return 0, false, unmatched("too many open questions")
+		return 0, false, w.fail(errTooManyQuestions)
 	}
 	w.asked[w.next] = question{call: tool.ID, epoch: c.epoch, rpc: rpc}
 	c.open++
@@ -151,19 +161,19 @@ func (w *watch) ask(tool ToolCall, rpc string) (seq int, asked bool, err error) 
 }
 
 func (w *watch) current(seq int) bool {
-	if !w.on {
-		return true
-	}
 	q, ok := w.asked[seq]
-	return ok && w.calls[q.call].epoch == q.epoch
+	return ok && (!w.on || w.calls[q.call].epoch == q.epoch)
 }
 
-func (w *watch) answered(seq int, allowed bool, scanned int64) {
+func (w *watch) answered(seq int, allowed bool, read int64) {
 	q, ok := w.asked[seq]
 	if !ok {
 		return
 	}
 	delete(w.asked, seq)
+	if !w.on {
+		return
+	}
 	c := w.calls[q.call]
 	if c.epoch != q.epoch {
 		return
@@ -174,7 +184,7 @@ func (w *watch) answered(seq int, allowed bool, scanned int64) {
 		return
 	}
 	c.allowed++
-	c.fence = max(c.fence, scanned)
+	c.fence = max(c.fence, read)
 }
 
 func idKey(raw json.RawMessage) (string, bool) {

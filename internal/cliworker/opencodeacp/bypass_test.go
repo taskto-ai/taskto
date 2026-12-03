@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,7 +73,7 @@ func TestACompletionScannedWhileTheReplyWasBeingWrittenIsNotCovered(t *testing.T
 		t.Fatal("the exchange never wrote the reply")
 	}
 	p.feed(update("t1", "completed", ""))
-	p.scannedAtLeast(2)
+	p.readEverythingFed()
 	close(hold)
 	go func() { _, _ = io.WriteString(p.stdout, endTurn+"\n") }()
 	if o := p.finish(); !isBypass(o.err) {
@@ -379,11 +380,149 @@ func TestAnAnswerToAQuestionOfAnEndedAttemptIsCancelled(t *testing.T) {
 	}
 	p := startPrompt(t, checked(), Handler{Ask: ask}, nil)
 	p.feed(perm("0", "t1", "execute"), update("t1", "failed", ""))
-	p.scannedAtLeast(2)
+	p.readEverythingFed()
 	close(release)
 	p.expect("0", "")
 	p.feed(update("t1", "completed", ""))
 	if o := p.finish(); !isBypass(o.err) {
 		t.Fatalf("a completion on an answer from an ended attempt passed: %v", o.err)
+	}
+}
+
+func TestACompletionAlreadyReadBehindAnotherLineWhileTheReplyWasBeingWrittenIsNotCovered(t *testing.T) {
+	inReply, hold := make(chan struct{}), make(chan struct{})
+	w := &scriptedWriter{enter: func(m message) {
+		if m.Method == "" {
+			close(inReply)
+			<-hold
+		}
+	}}
+	t.Cleanup(func() {
+		select {
+		case <-hold:
+		default:
+			close(hold)
+		}
+	})
+	p := startPrompt(t, checked(), Handler{Ask: yes}, w)
+	p.feed(perm("0", "t1", "execute"))
+	select {
+	case <-inReply:
+	case <-time.After(guard):
+		t.Fatal("the exchange never wrote the reply")
+	}
+	p.feed(update("t1", "in_progress", "execute") + "\n" + update("t1", "completed", ""))
+	p.readEverythingFed()
+	close(hold)
+	go func() { _, _ = io.WriteString(p.stdout, endTurn+"\n") }()
+	if o := p.finish(); !isBypass(o.err) {
+		t.Fatalf("a completion read from the pipe before the reply was written passed: %v", o.err)
+	}
+}
+
+func TestAQuestionThatArrivesAfterTheContextEndedIsNotCoveredByAnEarlierApproval(t *testing.T) {
+	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
+	p.feed(perm("0", "t1", "execute"))
+	p.expect("0", "t1-allow")
+	p.cancel()
+	p.feed(perm("1", "t1", "execute"), update("t1", "completed", ""))
+	if o := p.finish(); !isBypass(o.err) {
+		t.Fatalf("a question that could not be answered was covered by an earlier approval: %v", o.err)
+	}
+	if n := p.w.calls.Load(); n != 3 {
+		t.Fatalf("the exchange wrote %d messages, want the prompt, the first reply and its probe's", n)
+	}
+}
+
+func TestAnApprovalAfterAQuestionWithNoKindDoesNotCoverTheCall(t *testing.T) {
+	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
+	p.feed(perm("0", "t1", ""))
+	p.expect("0", "t1-deny")
+	p.feed(perm("1", "t1", "execute"))
+	p.expect("1", "t1-allow")
+	p.feed(update("t1", "completed", ""))
+	if o := p.finish(); !isBypass(o.err) {
+		t.Fatalf("an approval covered a call whose earlier question was cancelled: %v", o.err)
+	}
+}
+
+func TestAnUncheckedTurnReservesRequestIDsAndBoundsQuestions(t *testing.T) {
+	withdrawOnEnd := func(ToolCall) func(context.Context) bool {
+		return func(c context.Context) bool { <-c.Done(); return false }
+	}
+	t.Run("a reused id", func(t *testing.T) {
+		p := startPrompt(t, Turn{}, Handler{Ask: withdrawOnEnd}, nil)
+		p.feed(perm("0", "t1", "execute"), `{"jsonrpc":"2.0","id":0,"method":"unsupported/request","params":{}}`)
+		if o := p.finish(); o.err == nil || isBypass(o.err) {
+			t.Fatalf("error = %v", o.err)
+		}
+		if n := p.w.calls.Load(); n != 1 {
+			t.Fatalf("a reply was written for the reused id (%d messages)", n)
+		}
+	})
+	t.Run("too many open questions", func(t *testing.T) {
+		p := startPrompt(t, Turn{}, Handler{Ask: withdrawOnEnd}, nil)
+		for i := range maxOpen + 1 {
+			p.feed(perm(strconv.Itoa(i), "t"+strconv.Itoa(i), "execute"))
+		}
+		if o := p.finish(); !errors.Is(o.err, errTooManyQuestions) {
+			t.Fatalf("error = %v", o.err)
+		}
+	})
+}
+
+func TestTheLineLimitIsFourMiB(t *testing.T) {
+	padded := func(total int) string {
+		head, tail := `{"jsonrpc":"2.0","method":"x","params":{"pad":"`, `"}}`
+		return head + strings.Repeat("a", total-1-len(head)-len(tail)) + tail
+	}
+	p := startPrompt(t, checked(), Handler{}, nil)
+	p.feed(padded(4 << 20))
+	p.feed(endTurn)
+	if o := p.finish(); o.err != nil {
+		t.Fatalf("a line of exactly 4 MiB: %v", o.err)
+	}
+	p = startPrompt(t, checked(), Handler{}, nil)
+	go func() { _, _ = io.WriteString(p.stdout, padded(4<<20+1)+"\n") }()
+	if o := p.finish(); o.err == nil || !strings.Contains(o.err.Error(), "too long") {
+		t.Fatalf("a line over 4 MiB: %v", o.err)
+	}
+}
+
+func TestTheReaderTakesNoSecondLineWhileTheLoopIsBusy(t *testing.T) {
+	inCallback, hold := make(chan struct{}), make(chan struct{})
+	var once atomic.Bool
+	handler := Handler{Update: func(Update) {
+		if once.CompareAndSwap(false, true) {
+			close(inCallback)
+			<-hold
+		}
+	}}
+	t.Cleanup(func() {
+		select {
+		case <-hold:
+		default:
+			close(hold)
+		}
+	})
+	p := startPrompt(t, checked(), handler, nil)
+	p.feed(update("t1", "pending", "read"))
+	select {
+	case <-inCallback:
+	case <-time.After(guard):
+		t.Fatal("the loop never handled the first line")
+	}
+	p.feed(update("t2", "pending", "read"))
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if n := p.reads.Load(); n != 2 {
+			t.Fatalf("the reader asked the stream %d times while the loop was busy with one line, want 2", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(hold)
+	p.feed(endTurn)
+	if o := p.finish(); o.err != nil {
+		t.Fatalf("error = %v", o.err)
 	}
 }

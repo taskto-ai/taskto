@@ -176,9 +176,11 @@ an owner's answer and a written reply reach it one at a time:
 - **An approval counts after its reply was written.** The loop writes every reply itself and
   records the answer only when the write returned, so the next line it handles can't have
   been handled earlier. A watched completion passes only if none of the call's questions is
-  still open, none was denied or cancelled, at least one was allowed, and the completion was
-  scanned after the last allowed reply's write returned. A completion that was scanned while
-  the reply was still being written is not covered by it.
+  still open, none was denied or cancelled, at least one was allowed, and the completion's
+  last byte was read from the stream after the last allowed reply's write returned. The
+  boundary is the number of bytes the worker has read from the CLI's stdout, counted as each
+  read returns and taken right after the write: a completion that is already in the worker's
+  buffer, or in a line the reader holds while the loop writes, is not covered by that reply.
 - **One approval allows at most one completion.** A completion or a failure ends the attempt:
   a later completion needs a new question, and the owner's answer to a question from before
   the end of the attempt is answered `cancelled` to the CLI and counts for nothing.
@@ -186,7 +188,9 @@ an owner's answer and a written reply reach it one at a time:
   own (at most 16 at once), a watched completion with a question open stops the turn at once,
   and when the turn ends (or a stop begins) the questions are withdrawn, no request is answered
   any more and nothing is written afterwards, while the watch keeps reading. A question whose
-  options can't be read is cancelled and counts as denied for its call.
+  options can't be read, or that arrives once the turn is ending and so can't be answered, is
+  not answered and counts as denied for its call. An `allow_all` turn still reserves
+  request ids and allows at most 16 open questions; it checks no completion.
 - **A stop is terminal and immediate.** The turn is marked over (taskto's tools stop
   admitting it), the process group is killed directly (not through a stop that may be waiting
   out its grace period), and the result is `failed` with one fixed text, whatever a stop or
@@ -202,10 +206,10 @@ What the watch does not promise:
   MCP tools), are not watched, and a `failed` update isn't either. File, fetch and MCP tools,
   a resumed session with a saved approval and Linux are not yet measured; they gate turning
   turns on.
-- A completion the CLI wrote before it read the reply, but that the worker scans after the
+- A completion the CLI wrote before it read the reply, but that the worker reads after the
   reply's write returned, can't be told from one written after it. Conversely a completion
-  scanned before that write returned is refused, even from a CLI that finished a tool within
-  the time the write call takes.
+  read before the worker took the boundary is refused, even from a CLI that finished a tool
+  within the time the write call and that bookkeeping take.
 - The loop writes the replies, so a CLI that stops reading its stdin delays detection until
   the stop or the timeout closes it.
 

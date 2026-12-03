@@ -218,3 +218,20 @@ func TestABypassRevokesTheTurnBeforeItEnds(t *testing.T) {
 		t.Fatalf("revoked turn: over %v, done %v", turn.Over(), turn.done)
 	}
 }
+
+func TestAnUnapprovedCompletionRevokesTheTurnThatRanIt(t *testing.T) {
+	r := newWatchRig(t, time.Minute, 30*time.Second)
+	for _, tc := range []struct {
+		prompt  string
+		revoked bool
+	}{{"unasked", true}, {"read", false}} {
+		turn := r.start(t, r.a, "revoked-"+tc.prompt, tc.prompt, Ask)
+		finalEvent(t, turn)
+		turn.mu.Lock()
+		revoked := turn.revoked
+		turn.mu.Unlock()
+		if revoked != tc.revoked {
+			t.Fatalf("%s: revoked = %v, want %v", tc.prompt, revoked, tc.revoked)
+		}
+	}
+}
