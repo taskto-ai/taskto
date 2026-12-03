@@ -225,3 +225,39 @@ test('an answer that arrives after the page was read again does not change the n
   expect(screen.queryByRole('heading', { name: 'This page isn’t available' })).toBeNull()
   expect(screen.getByLabelText('Your name')).toBeTruthy()
 })
+
+test('only a 201 is a thank-you: a 200 answer keeps the form and the typed text and says it was not sent', async () => {
+  fakeFetch({ [`GET ${PATH}`]: form(), [SUBMIT]: { status: 200, body: {} } })
+  render(<PublicPageScreen token="token-one" />)
+  await fill('Ann')
+  await send()
+  expect((await screen.findByRole('alert')).textContent).toContain('wasn’t sent')
+  expect(screen.queryByText('Thank you')).toBeNull()
+  expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('Ann')
+})
+
+test('the form cannot be edited while an answer is pending, so a refusal gives back exactly what is on screen', async () => {
+  let answer: (v: { status: number; body: object }) => void = () => {}
+  fakeFetch({
+    [`GET ${PATH}`]: form(),
+    [SUBMIT]: () => new Promise((resolve) => (answer = resolve)),
+  })
+  render(<PublicPageScreen token="token-one" />)
+  await fill('Ann')
+  await send()
+  await waitFor(() => expect(posts()).toHaveLength(1))
+  expect(screen.getByLabelText('Your name').closest('[inert]')).not.toBeNull()
+  await act(async () => answer({ status: 400, body: { error: 'x', code: 'publication_form_invalid' } }))
+  await screen.findByRole('alert')
+  expect(screen.getByLabelText('Your name').closest('[inert]')).toBeNull()
+})
+
+test('the trap gives focus back at once, so no keyboard or screen reader user lands on it', async () => {
+  fakeFetch({ [`GET ${PATH}`]: form() })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  const visible = await screen.findByLabelText('Your name')
+  visible.focus()
+  const trap = container.querySelector('.pub-trap input') as HTMLInputElement
+  act(() => trap.focus())
+  expect(document.activeElement).not.toBe(trap)
+})

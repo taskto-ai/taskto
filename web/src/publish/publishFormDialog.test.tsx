@@ -174,4 +174,52 @@ test('a list answer that arrives after another tab renewed the login is not show
   await new Promise((r) => setTimeout(r, 30))
   expect(document.body.textContent).not.toContain('Alice only')
   expect(screen.queryByRole('region', { name: 'form' })).toBeNull()
+  expect(await screen.findByText(/signed in as another account/)).toBeTruthy()
+  expect(document.body.textContent).not.toContain('the session ended')
+})
+
+test('two submits of the form while the first is pending send one request', async () => {
+  const calls = server({ live: [] }, { [`POST ${SPACE}/publications`]: () => new Promise(() => {}) })
+  open()
+  const form = (await screen.findByLabelText('Title shown above the form')).closest('form') as HTMLFormElement
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  await new Promise((r) => setTimeout(r, 30))
+  expect(posts(calls)).toHaveLength(1)
+})
+
+test('a publish answer that arrives after another tab renewed the login reads nothing again', async () => {
+  let release: () => void = () => {}
+  const calls = server(
+    { live: [] },
+    {
+      [`POST ${SPACE}/publications`]: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: 201, body: { publication: pub(), url: LINK } })
+        }),
+    },
+  )
+  rememberLogin(1, 'first', 1000)
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  const reads = calls.filter((c) => c.path === `${SPACE}/publications` && c.method === 'GET').length
+  rememberLogin(1, 'second', 2000)
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.filter((c) => c.path === `${SPACE}/publications` && c.method === 'GET').length).toBe(reads)
+})
+
+test('a withdrawal confirmed after another tab renewed the login sends nothing', async () => {
+  const calls = server({ live: [pub()] })
+  rememberLogin(1, 'first', 1000)
+  open()
+  await screen.findByLabelText('Link to the published page')
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+  const ask = await screen.findByRole('alertdialog')
+  rememberLogin(1, 'second', 2000)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Withdraw' }))
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
 })

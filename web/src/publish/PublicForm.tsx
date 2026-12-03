@@ -73,6 +73,7 @@ export function PublicForm({
   const report = useRef(onOutcome)
   report.current = onOutcome
   const [sent, setSent] = useState(false)
+  const [pending, setPending] = useState(false)
   const [round, setRound] = useState(0)
   useEffect(() => {
     alive.current = true
@@ -91,6 +92,7 @@ export function PublicForm({
       act: async (action) => {
         if (sending.current) return []
         sending.current = true
+        setPending(true)
         const context = (action.context ?? {}) as Answers
         const values = Object.fromEntries(
           form.fields.filter((f) => context[f.name] !== undefined).map((f) => [f.name, context[f.name]]),
@@ -127,6 +129,7 @@ export function PublicForm({
           return []
         } finally {
           sending.current = false
+          setPending(false)
         }
       },
     }),
@@ -156,9 +159,11 @@ export function PublicForm({
   return (
     <>
       {changed && <Notice tone="warning">{t('publish.form.changed')}</Notice>}
-      <LazyAppView key={round} surfaceId={SURFACE} label={title} transport={transport} frame="bare" />
+      <div inert={pending}>
+        <LazyAppView key={round} surfaceId={SURFACE} label={title} transport={transport} frame="bare" />
+      </div>
       <div className="pub-trap" aria-hidden="true">
-        <Input ref={trap} type="text" name="q_contact" tabIndex={-1} autoComplete="off" defaultValue="" />
+        <Input ref={trap} name="q_contact" tabIndex={-1} autoComplete="off" onFocus={(e) => e.currentTarget.blur()} />
       </div>
     </>
   )

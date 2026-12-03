@@ -108,33 +108,29 @@ export function PublicPageScreen({ token }: { token: string }) {
           ))}
         </div>
       )}
-      {view.state === 'page' && view.page.kind === 'app_form' && view.page.form && (
+      {view.state === 'page' && (
         <article className="pub-page">
           <header className="pub-head">
             <Heading level={1} size="display">
               {view.page.title}
             </Heading>
+            {!view.page.form && (
+              <p className="pub-meta">{t('publish.public.updated', { date: f.date(view.page.updated_at) })}</p>
+            )}
           </header>
-          <PublicForm
-            key={view.page.form.revision}
-            token={token}
-            title={view.page.title}
-            form={view.page.form}
-            initial={draft.current}
-            changed={changed}
-            onOutcome={outcome}
-          />
-        </article>
-      )}
-      {view.state === 'page' && view.page.kind !== 'app_form' && (
-        <article className="pub-page">
-          <header className="pub-head">
-            <Heading level={1} size="display">
-              {view.page.title}
-            </Heading>
-            <p className="pub-meta">{t('publish.public.updated', { date: f.date(view.page.updated_at) })}</p>
-          </header>
-          <Markdown text={view.page.content} look="document" headingShift={1} />
+          {view.page.form ? (
+            <PublicForm
+              key={view.page.form.revision}
+              token={token}
+              title={view.page.title}
+              form={view.page.form}
+              initial={draft.current}
+              changed={changed}
+              onOutcome={outcome}
+            />
+          ) : (
+            <Markdown text={view.page.content} look="document" headingShift={1} />
+          )}
         </article>
       )}
       {view.state === 'password' && (

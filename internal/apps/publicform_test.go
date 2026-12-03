@@ -58,6 +58,13 @@ func TestPublicForm(t *testing.T) {
 		{"input outside the screen's tree", "reached", func(d *Definition) {
 			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["submit","label"]}`)
 		}},
+		{"text outside the screen's tree", "reached", func(d *Definition) {
+			d.Screens[0].Components = append(d.Screens[0].Components, json.RawMessage(`{"id":"orphan","component":"Text","text":"Hidden"}`))
+		}},
+		{"input inside the button", "inside the button", func(d *Definition) {
+			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["submit","label"]}`)
+			d.Screens[0].Components[3] = json.RawMessage(`{"id":"submit","component":"Button","child":"input","action":{"event":{"name":"save","context":{"name":{"path":"/draft/name"}}}}}`)
+		}},
 		{"no input", "at least one input", func(d *Definition) {
 			d.Screens[0].Components[1] = json.RawMessage(`{"id":"input","component":"Text","text":"Hello"}`)
 			d.Screens[0].Components[3] = json.RawMessage(`{"id":"submit","component":"Button","child":"label","action":{"event":{"name":"save","context":{}}}}`)
@@ -101,6 +108,10 @@ func TestAFormRefusalCarriesAClosedCode(t *testing.T) {
 			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["input","label"]}`)
 		},
 		ProblemOutsideWrites: func(d *Definition) { d.Actions["save"] = Action{Kind: ActionInsert, Writes: []string{"other"}} },
+		ProblemInputInButton: func(d *Definition) {
+			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["submit","label"]}`)
+			d.Screens[0].Components[3] = json.RawMessage(`{"id":"submit","component":"Button","child":"input","action":{"event":{"name":"save","context":{"name":{"path":"/draft/name"}}}}}`)
+		},
 		ProblemNoInput: func(d *Definition) {
 			d.Screens[0].Components[1] = json.RawMessage(`{"id":"input","component":"Text","text":"Hello"}`)
 		},

@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import {
   type App,
   api,
@@ -8,9 +8,9 @@ import {
   type PublicationList,
   type PublicFormList,
 } from '../api'
-import { has, type Key, useFormat, useT } from '../i18n'
+import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { SessionEnded, sameLogin, sameSession, sessionUser } from '../session'
+import { sameLogin, sessionUser } from '../session'
 import { Alert, CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -24,12 +24,11 @@ import './publish.css'
 
 type Audience = 'team' | 'public' | 'password'
 
-function scoped<T>(load: () => Promise<T>): Promise<T> {
+async function scoped<T>(load: () => Promise<T>): Promise<T> {
   const same = sameLogin()
-  return load().then((result) => {
-    if (!same()) throw new SessionEnded()
-    return result
-  })
+  const result = await load()
+  if (!same()) throw new Error(translate('errors.session_account_changed'))
+  return result
 }
 
 function FormRow({
@@ -57,7 +56,6 @@ function FormRow({
   const [access, setAccess] = useState<Audience>('team')
   const [password, setPassword] = useState('')
   const action = useAction()
-  const sending = useRef(false)
   const [confirmDialog, confirm] = useConfirm()
   const link = useLoad(
     () =>
@@ -67,15 +65,10 @@ function FormRow({
     [url, live?.id],
   )
   const run = async (change: () => Promise<unknown>) => {
-    if (sending.current) return
-    sending.current = true
-    const same = sameSession()
-    try {
-      const done = await action.run(change)
-      if (done || same()) onChanged()
-    } finally {
-      sending.current = false
-    }
+    if (action.busy) return
+    const same = sameLogin()
+    await action.run(change)
+    if (same()) onChanged()
   }
   const publish = (e: FormEvent) => {
     e.preventDefault()
@@ -94,7 +87,7 @@ function FormRow({
   }
   const withdraw = async () => {
     if (!live) return
-    const same = sameSession()
+    const same = sameLogin()
     const yes = await confirm({
       title: t('publish.withdrawQuestion'),
       body: t('publish.form.withdrawHelp'),

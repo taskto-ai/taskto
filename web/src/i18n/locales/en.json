@@ -3516,6 +3516,7 @@
         "binding": "it reads data other than what the visitor types",
         "unreachable": "an input or the button isn’t reachable from the top of the screen",
         "no_input": "it has no input",
+        "input_in_button": "an input is inside the button, which would send the form when it is edited",
         "input_outside_writes": "an input isn’t one the button is allowed to write",
         "unknown": "it doesn’t meet the rules for a public form"
       }

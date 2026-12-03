@@ -20,6 +20,7 @@ const (
 	ProblemUnreachable   = "unreachable"
 	ProblemNoInput       = "no_input"
 	ProblemOutsideWrites = "input_outside_writes"
+	ProblemInputInButton = "input_in_button"
 )
 
 type FormProblem struct {
@@ -57,7 +58,6 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 	components := make([]map[string]any, 0, len(s.Components))
 	var button map[string]any
 	byID := map[string]map[string]any{}
-	var shown []string
 	for _, raw := range s.Components {
 		obj, err := decodeObject(raw)
 		if err != nil {
@@ -78,13 +78,11 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 				return FormSpec{}, problem(ProblemBadInput, "input must bind to a supported draft field")
 			}
 			fields[fieldName] = f
-			shown = append(shown, id)
 		case "Button":
 			if button != nil {
 				return FormSpec{}, problem(ProblemButtons, "screen needs exactly one button")
 			}
 			button = obj
-			shown = append(shown, id)
 		default:
 			return FormSpec{}, problem(ProblemNotAllowed, "component "+name+" is not allowed")
 		}
@@ -131,9 +129,16 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 		}
 	}
 	reached := reachable(s.Root, byID)
-	for _, id := range shown {
-		if !reached[id] {
-			return FormSpec{}, problem(ProblemUnreachable, "an input or the button can't be reached from the screen's root")
+	for _, c := range components {
+		if id, _ := c["id"].(string); !reached[id] {
+			return FormSpec{}, problem(ProblemUnreachable, "a part of the screen can't be reached from its root")
+		}
+	}
+	buttonID, _ := button["id"].(string)
+	inButton := reachable(buttonID, byID)
+	for id := range inButton {
+		if _, edited := byID[id]["value"]; edited {
+			return FormSpec{}, problem(ProblemInputInButton, "an input is inside the button")
 		}
 	}
 	names := sortedKeys(fields)

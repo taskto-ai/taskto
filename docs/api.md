@@ -1926,7 +1926,7 @@ the link. Anyone else, and a withdrawn publication, is `404 publication_not_foun
 
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. For a form the caller must hold the app's `publish` capability now (`404 publication_not_found` otherwise). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
 
 ### `POST /api/public/p/{token}/unlock`
 
@@ -1983,7 +1983,7 @@ Submits an `app_form` link's form: `{"revision": 3, "values": {"<field>": …}, 
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/public-forms`
 
-Session only. Anyone who may view the app (anyone else, and an app that isn't in the space, is the same `404 not_found`). `{"screens": ["form"], "problems": {"other": "no_input"}}`: the screens of the app's **live** release that `apps.PublicForm` accepts, and for each other screen that doesn't show a record a code from a closed list (`screen_missing`, `shows_record`, `bad_component`, `bad_input`, `component_not_allowed`, `button_count`, `button_action`, `button_context`, `required_field`, `binding`, `unreachable`, `no_input`, `input_outside_writes`), which the web app translates. An app with no live release, or an offline one, answers empty lists. Access, the space's generation and the release are read in one snapshot. It says nothing about components, fields, records or roles.
+Session only. Anyone who may view the app (someone who can't read the space is `404 space_not_found`; someone in the space who may not view the app, and an app that isn't in the space, is the same `404 not_found`). `{"screens": ["form"], "problems": {"other": "no_input"}}`: the screens of the app's **live** release that `apps.PublicForm` accepts, and for each other screen that doesn't show a record a code from a closed list (`screen_missing`, `shows_record`, `bad_component`, `bad_input`, `component_not_allowed`, `button_count`, `button_action`, `button_context`, `required_field`, `binding`, `unreachable`, `no_input`, `input_outside_writes`, `input_in_button`), which the web app translates. An app with no live release, or an offline one, answers empty lists. Access, the space's generation and the release are read in one snapshot. It says nothing about components, fields, records or roles.
 
 ## Audit log
 
