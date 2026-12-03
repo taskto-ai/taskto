@@ -266,10 +266,10 @@ Once per computer, before any of this, the person installs the gate
    reserved server job of kind `node.pairing-sweep` for each person who has such rows (reserved,
    so a full pool of the server's other jobs neither leaves it unqueued nor lets it take the
    last slot of that pool), queued in the
-   transaction that makes a code (`Create`) or a pending node (`Redeem`), due when the last of
+   transaction that makes a code or a pending node (`Redeem`), due when the last of
    that person's rows expires. It deletes only that person's rows that have expired, never a
    confirmed node, and queues itself again if a row is left, so running it twice does nothing
-   more. A refusal never waits for it: `Redeem` and `Confirm` read the expiry themselves, so a
+   more. A refusal never waits for it: `Redeem` and the confirmation read the expiry themselves, so a
    row the sweep has not reached is already useless. A person who leaves the workspace that
    owns the job loses it (the scheduler drops a person's jobs with their membership); their
    rows stay inert until their next code or a call of `Reconcile`, which queues a sweep for

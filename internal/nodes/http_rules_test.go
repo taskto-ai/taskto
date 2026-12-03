@@ -304,6 +304,7 @@ func TestAnEmptyOriginHeaderIsStillABrowserRequest(t *testing.T) {
 func TestAnObjectPaddedPastTheCapIsRefusedOnEveryRoute(t *testing.T) {
 	f := newFixture(t)
 	n := f.pair(1, "192.0.2.2:1")
+	const reauthLimit = 16 << 10
 	padded := func(object string) string { return object + strings.Repeat(" ", reauthLimit+1-len(object)) }
 	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), padded(`{"password":"`+testPassword+`","workspaces":[1]}`), 1, "192.0.2.1:1"); w.Code != 400 {
 		t.Fatalf("confirm: %d", w.Code)

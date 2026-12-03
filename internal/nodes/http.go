@@ -47,7 +47,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	}
 	mux.Handle("POST /api/me/nodes/pairing", manage(func(w http.ResponseWriter, r *http.Request) {
 		var req reauthBody
-		if !nodeDecode(w, r, &req, reauthLimit) {
+		if !nodeDecode(w, r, &req, 16<<10) {
 			return
 		}
 		var p NodePairing
@@ -82,7 +82,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			reauthBody
 			Workspaces []int64 `json:"workspaces"`
 		}
-		if !nodeDecode(w, r, &req, reauthLimit) {
+		if !nodeDecode(w, r, &req, 16<<10) {
 			return
 		}
 		ok, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) error {
@@ -185,8 +185,6 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, Credential: n.Credential, Phrase: n.Phrase})
 	})
 }
-
-const reauthLimit = 16 << 10
 
 type reauthBody struct {
 	Password string `json:"password"`

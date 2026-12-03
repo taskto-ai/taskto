@@ -271,3 +271,38 @@ func TestReauthenticateWrongCodesAlsoLimitTheOtherSecondFactorRoutes(t *testing.
 		t.Fatalf("code = %s", got)
 	}
 }
+
+func TestReauthenticateSharesEachCodeBudgetWithTheOtherSecondFactorRoutes(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		attempts int
+		limiter  func(*Service) interface {
+			Take(string) (bool, time.Duration)
+		}
+		key string
+	}{
+		{"address", codeIPAttempts, func(s *Service) interface {
+			Take(string) (bool, time.Duration)
+		} { return s.codePerIP }, "192.0.2.1"},
+		{"account and address", codeAccountAndIPAttempts, func(s *Service) interface {
+			Take(string) (bool, time.Duration)
+		} { return s.codePerAccountIP }, "1|192.0.2.1"},
+		{"account", codeAccountAttempts, func(s *Service) interface {
+			Take(string) (bool, time.Duration)
+		} { return s.codePerAccount }, "1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, owner := newReauthProbe(t)
+			two := p.e.turnOn(owner, ownerPassword)
+			for range c.attempts {
+				c.limiter(p.e.svc).Take(c.key)
+			}
+			rec := p.call(owner, ownerPassword, p.e.codeNow(two.secret))
+			expect(t, rec, http.StatusTooManyRequests)
+			if got := errCode(t, rec); got != "too_many_two_factor_codes" || p.ran != 0 {
+				t.Fatalf("code = %s, ran %d", got, p.ran)
+			}
+			expect(t, owner.do(http.MethodPost, "/api/me/two-factor/recovery-codes", map[string]string{"password": ownerPassword, "code": p.e.codeNow(two.secret)}), http.StatusTooManyRequests)
+		})
+	}
+}

@@ -355,3 +355,25 @@ test('a refused confirmation puts the error where the person is looking', async 
   await screen.findAllByRole('alert')
   await waitFor(() => expect(document.activeElement?.classList.contains('settings-form-error')).toBe(true))
 })
+
+test('a refusal that arrives after the same account signed in again elsewhere shows no error', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': () =>
+      new Promise((done) => {
+        release = () => done({ status: 403, body: { error: 'wrong', code: 'wrong_password' } })
+      }),
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  await screen.findByText('No computers yet')
+  await ask('wrong-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryAllByRole('alert')).toEqual([])
+  expect(document.activeElement?.classList.contains('settings-form-error')).toBe(false)
+})

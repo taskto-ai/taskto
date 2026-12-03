@@ -17,11 +17,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
 import './Computers.css'
 
-type Open =
-  | { kind: 'pair' }
-  | { kind: 'review'; node: ComputerNode }
-  | { kind: 'rename'; node: ComputerNode }
-  | { kind: 'workspaces'; node: ComputerNode }
+type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces'; node: ComputerNode }
 
 function useSubmit() {
   const action = useAction()
@@ -30,8 +26,11 @@ function useSubmit() {
     if (inflight.current) return false
     inflight.current = true
     const mine = sameLogin()
+    const quietly = (e: unknown) => {
+      if (mine()) throw e
+    }
     try {
-      return (await action.run(change)) && mine()
+      return (await action.run(() => change().catch(quietly))) && mine()
     } finally {
       inflight.current = false
     }
@@ -418,8 +417,7 @@ function RenameDialog({ node, onClose }: { node: ComputerNode; onClose: () => vo
       error={action.error}
       onClose={onClose}
       onSubmit={async () => {
-        const body = { name }
-        if (await action.submit(() => api(`/api/me/nodes/${node.id}`, { method: 'PATCH', body }))) onClose()
+        if (await action.submit(() => api(`/api/me/nodes/${node.id}`, { method: 'PATCH', body: { name } }))) onClose()
       }}
     >
       <Field label={t('settings.computers.name')} required>

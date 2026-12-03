@@ -6722,8 +6722,11 @@ install and the pairing command exist. Until then they are not found: `404`, and
 `POST /node/pair`, which the web app's catch-all answers.
 
 The management routes are the signed-in person's own (a session, not an access token: a request that
-carries a `Bearer` access token, with or without a cookie, is `403 token_refused` before the token is
-used), are CSRF-guarded like every state change, and act on that person's nodes only: another
+carries a `Bearer` access token (a value with the access token prefix), with or without a cookie, is
+`403 token_refused` before these routes authenticate it themselves). The check of the
+`X-Taskto-Expected-User` header that runs in front of every `/api` route is unchanged: a request that
+also sends that header is authenticated by it first, so a valid token counts as used there, and a
+different account in the header is `409 session_account_changed`. The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
 person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
 renaming say so before the body is read or a password is checked; the other routes check inside their
 write, after the body is read.
@@ -6787,7 +6790,8 @@ being deleted has no session, so it gets `401` before it reaches this route. Eac
 ### `PATCH /api/me/nodes/{node}`
 
 `{"name": "desk"}` renames a pending (not expired) or confirmed node, one that is not removed. The name is
-trimmed, 1 to 200 bytes, valid text with no control character and no pairing code in it in any case; else
+trimmed, 1 to 200 bytes, valid text with no control character, no U+FFFD replacement character (what
+JSON decoding makes of bytes that are not valid UTF-8) and no pairing code in it in any case; else
 `400 node_name_invalid`. Only the name changes, and nothing is audited, since a name changes no
 access. `204`. A body over 4 KiB is `400 invalid_json`.
 
