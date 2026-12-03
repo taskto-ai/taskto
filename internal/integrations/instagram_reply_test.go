@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/inbound"
 	"taskto.ai/taskto/internal/msgsend"
+	"taskto.ai/taskto/internal/serverkey"
 )
 
 const instagramRecipientID = "17841405793187218"
@@ -170,6 +171,8 @@ func TestWhatMetaAnswersToAnInstagramReplyDecidesWhetherItIsSentRefusedOrUnknown
 		{"no message id", 200, `{"recipient_id":"` + instagramRecipientID + `"}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"empty answer", 200, `{}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"another recipient", 200, `{"recipient_id":"99999","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{"an empty recipient echo", 200, `{"recipient_id":"","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{"a recipient echo that is null", 200, `{"recipient_id":null,"message_id":"mid.1"}`, "", false},
 		{"an error and an id", 200, `{"message_id":"mid.1","error":{"code":1}}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"an id that is too long", 200, `{"message_id":"` + long + `"}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"not json", 200, `ok`, apierr.CodeIntegrationOutcomeUnknown, false},
@@ -208,6 +211,32 @@ func TestWhatMetaAnswersToAnInstagramReplyDecidesWhetherItIsSentRefusedOrUnknown
 		var failure *msgsend.Error
 		if !errors.As(err, &failure) || failure.Code != tc.code || failure.Definite != tc.definite || failure.Unsent {
 			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}
+
+func TestAnAnswerToAnInstagramReplyThatIsCutShortOrTooLargeIsUnknown(t *testing.T) {
+	success := `{"recipient_id":"` + instagramRecipientID + `","message_id":"mid.1"}`
+	for name, serve := range map[string]func(http.ResponseWriter){
+		"cut short": func(w http.ResponseWriter) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				return
+			}
+			_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(success)+500, success)
+			_ = conn.Close()
+		},
+		"too large": func(w http.ResponseWriter) {
+			_, _ = w.Write([]byte(success + strings.Repeat(" ", 70000)))
+		},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { serve(w) }))
+		client := NewClient(meta{}, nil, egress.Policy{}, WithTestEndpoint(strings.TrimPrefix(server.URL, "http://")))
+		sent, err := sendMeta(context.Background(), client, instagramCreds(), instagramRequest())
+		server.Close()
+		var failure *msgsend.Error
+		if !errors.As(err, &failure) || failure.Code != apierr.CodeIntegrationOutcomeUnknown || failure.Unsent || failure.Definite || sent.ProviderID != "" {
+			t.Errorf("%s: %+v %v", name, sent, err)
 		}
 	}
 }
@@ -376,6 +405,23 @@ func TestAWhatsAppNumberCannotBeAddedToAnInstagramIntegrationWithoutANewAccessTo
 	expectCode(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings}), http.StatusBadRequest, string(apierr.CodeIntegrationSecretRequired))
 	expectCode(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("a", 50)}}), http.StatusBadRequest, string(apierr.CodeIntegrationSecretRequired))
 	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("b", 50)}}), http.StatusOK)
+}
+
+func TestAWhatsAppNumberCannotBeAddedWithTheStoredAccessTokenWhileAnotherSecretIsUnreadable(t *testing.T) {
+	e := newEnv(t, hookOrigin)
+	owner, workspace := e.setup()
+	token := strings.Repeat("a", 50)
+	in := e.create(owner, workspace, map[string]any{"provider": "meta", "name": "instagram", "settings": map[string]string{"instagram_account_id": "67890", "graph_version": MetaGraphVersion}, "secrets": map[string]string{"access_token": token, "webhook_secret": strings.Repeat("a", 32)}})
+	other, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.store.key = other
+	path := wsPath(workspace, fmt.Sprintf("integrations/%d", in.ID))
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"secrets": map[string]string{"access_token": token}}), http.StatusOK)
+	settings := map[string]string{"instagram_account_id": "67890", "whatsapp_phone_number_id": "12345", "graph_version": MetaGraphVersion}
+	expectCode(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings, "secrets": map[string]string{"access_token": token, "webhook_secret": strings.Repeat("c", 32)}}), http.StatusBadRequest, string(apierr.CodeIntegrationSecretRequired))
+	expect(t, owner.do(http.MethodPatch, path, map[string]any{"settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("b", 50), "webhook_secret": strings.Repeat("c", 32)}}), http.StatusOK)
 }
 
 func TestTheInstagramAccountOfAnIntegrationCannotBeChangedOrCleared(t *testing.T) {

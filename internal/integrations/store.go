@@ -941,8 +941,16 @@ func (s *Store) hookCredentials(ctx context.Context, workspace, id int64) (creds
 }
 
 func (s *Store) holdsAccessToken(ctx context.Context, tx *sql.Tx, workspace, id int64, token string) bool {
-	creds, err := s.openCredentials(ctx, tx, workspace, id)
-	return err == nil && subtle.ConstantTimeCompare([]byte(creds.Extra["access_token"].Reveal()), []byte(token)) == 1
+	rec, err := s.get(ctx, tx, workspace, id)
+	if err != nil {
+		return false
+	}
+	var sealed []byte
+	if err := tx.QueryRowContext(ctx, `SELECT sealed FROM integration_secrets WHERE integration_id = ? AND name = ?`, id, "access_token").Scan(&sealed); err != nil {
+		return false
+	}
+	plain, err := s.key.Open(sealed, rec.sealRef(workspace).ad("access_token"))
+	return err == nil && subtle.ConstantTimeCompare(plain, []byte(token)) == 1
 }
 
 func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id int64) (Credentials, error) {

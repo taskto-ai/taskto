@@ -85,8 +85,8 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 		return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
 	}
 	var result struct {
-		RecipientID string `json:"recipient_id"`
-		MessageID   string `json:"message_id"`
+		RecipientID *string `json:"recipient_id"`
+		MessageID   string  `json:"message_id"`
 		Error       *struct {
 			Code    int `json:"code"`
 			Subcode int `json:"error_subcode"`
@@ -95,7 +95,7 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 	if json.Unmarshal(raw, &result) != nil {
 		return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
 	}
-	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && (result.RecipientID == "" || result.RecipientID == recipient) {
+	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && (result.RecipientID == nil || *result.RecipientID == recipient) {
 		return msgsend.Sent{ProviderID: result.MessageID}, nil
 	}
 	if response.StatusCode >= 400 && response.StatusCode < 500 && result.Error != nil && result.MessageID == "" {
