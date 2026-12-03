@@ -184,7 +184,7 @@ func TestWhatMetaAnswersToAnInstagramReplyDecidesWhetherItIsSentRefusedOrUnknown
 		{"a recipient echo given twice in another letter case, null then the recipient", 200, `{"recipient_id":null,"RECIPIENT_ID":"` + instagramRecipientID + `","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"a recipient echo given twice in another letter case, a number then the recipient", 200, `{"RECIPIENT_ID":17841405793187218,"recipient_id":"` + instagramRecipientID + `","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"a recipient echo given twice in another letter case, an array then the recipient", 200, `{"Recipient_ID":[1],"recipient_ID":"` + instagramRecipientID + `","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
-		{"a recipient echo given twice with an escaped key", 200, `{"recipient_id":null,"recipient_id":"` + instagramRecipientID + `","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
+		{"a recipient echo given twice with an escaped key", 200, `{"recipient_id":null,"recipient\u005fID":"` + instagramRecipientID + `","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"a recipient echo given three times", 200, `{"recipient_id":"` + instagramRecipientID + `","recipient_id":"` + instagramRecipientID + `","RECIPIENT_ID":"` + instagramRecipientID + `","message_id":"mid.1"}`, apierr.CodeIntegrationOutcomeUnknown, false},
 		{"a recipient echo given once after other members", 200, `{"message_id":"mid.1","other":{"recipient_id":1},"recipient_id":"` + instagramRecipientID + `"}`, "", false},
 		{"an error and an id", 200, `{"message_id":"mid.1","error":{"code":1}}`, apierr.CodeIntegrationOutcomeUnknown, false},
