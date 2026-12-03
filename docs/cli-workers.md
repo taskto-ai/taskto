@@ -128,7 +128,10 @@ top-level rules, from any source: with 2.4.1 and 2.4.3, a project `opencode.json
 agent chosen as the default, or an agent rule in the person's own global settings runs a shell
 command with no request at all (measured with a local synthetic model; a top-level `ask` in
 the inline settings alone doesn't hold). So the worker doesn't rely on what the CLI's settings
-say. What it enforces now is **prevention**, and only that:
+say. It enforces in two layers: **prevention** (the first, below) and a **watch** that
+detects what prevention missed ([The approval watch](#the-approval-watch)).
+
+Prevention:
 
 - Every OpenCode process the helper starts gets, in an environment the CLI can't change,
   `OPENCODE_CONFIG_CONTENT` with the rule `ask *` at the top level and for each default agent
@@ -151,12 +154,61 @@ say. What it enforces now is **prevention**, and only that:
   directory it can't clear or one that changed means the turn doesn't start. The slot's `data/` (the credential), the conversation's own
   directory and every other CLI's directories are left alone.
 
+#### The approval watch
+
+The second layer reads the ACP stream of every `ask` turn (not `allow_all`, which is the
+owner's choice for that conversation) and stops the turn when a tool of a mutating kind
+completes without the owner's recorded approval. It detects; it can't prevent: OpenCode
+reports a tool as running before it asks, and only `completed` proves it ran, so the first
+such action can't be undone. One goroutine owns all of the watch's state, and a stdout line,
+an owner's answer and a written reply reach it one at a time:
+
+- **A request is a sequence number**, given when its line is read. Answers come back tagged
+  with it. The JSON-RPC id only addresses the reply: it is a string or an integer of at most
+  64 bytes, it is reserved from the moment a request is read until its reply is written, and
+  any request that uses a reserved id (a question, a cancellation or an unsupported call)
+  ends the turn.
+- **A call's kind is fixed once**, by the first message that names one (OpenCode names it in
+  the call, again in the request, and not in the completion). Only `execute`, `edit`,
+  `delete`, `move` and `fetch` are watched; any other name is `other` and two such names don't
+  conflict. A later message naming a different kind ends the turn. A request for a call that
+  has no kind is cancelled and never put to the owner.
+- **An approval counts after its reply was written.** The loop writes every reply itself and
+  records the answer only when the write returned, so the next line it handles can't have
+  been handled earlier. A watched completion passes only if none of the call's questions is
+  still open, none was denied or cancelled, at least one was allowed, and the completion was
+  scanned after the last allowed reply's write returned. A completion that was scanned while
+  the reply was still being written is not covered by it.
+- **One approval allows at most one completion.** A completion or a failure ends the attempt:
+  a later completion needs a new question, and an answer that arrives from before the end of
+  the attempt is ignored.
+- **Unanswered questions** never delay detection: the owner is asked on a goroutine of its
+  own (at most 16 at once), a watched completion with a question open stops the turn at once,
+  and when the turn ends the questions are withdrawn and nothing is written afterwards.
+- **A stop is terminal and immediate.** The turn is marked over (taskto's tools stop
+  admitting it), the process group is killed directly (not through a stop that may be waiting
+  out its grace period), and the result is `failed` with one fixed text, whatever a stop or
+  timeout says. The watch keeps reading until the process ends, also during that grace
+  period. The completion is never shown. The same ending follows a changed kind, a repeated
+  id, a completion that names no call, and more than 4096 tools, 256-byte ids or 16 open
+  questions.
+
+What the watch does not promise:
+
+- The first unapproved action has already happened when it is seen.
+- The kind is what the CLI says it is: a call that never names one, and kind `other` (such as
+  MCP tools), are not watched, and a `failed` update isn't either. File, fetch and MCP tools,
+  a resumed session with a saved approval and Linux are not yet measured; they gate turning
+  turns on.
+- A completion the CLI wrote before it read the reply, but that the worker scans after the
+  reply's write returned, can't be told from one written after it. Conversely a completion
+  scanned before that write returned is refused, even from a CLI that finished a tool within
+  the time the write call takes.
+- The loop writes the replies, so a CLI that stops reading its stdin delays detection until
+  the stop or the timeout closes it.
+
 What this does not promise:
 
-- **Nothing checks a tool call after the fact.** The worker doesn't yet watch whether a tool
-  ran without the owner's approval: a rule that is in force when the CLI starts is what stops
-  it, so a way around the settings that this page doesn't list would not be seen. A later step
-  adds that detection; until it does, treat the settings above as the whole guarantee.
 - A command the owner approves runs with the CLI user's authority. It can write the
   directories above at any time, also after the CLI started (the next turn empties them first),
   the slot's `data/` (OpenCode keeps its sessions and saved approvals there, which taskto
@@ -180,12 +232,15 @@ What this does not promise:
 - The binary is root-owned only in the container image; in local mode it is whatever is on
   the `PATH`, and the claims above hold for the versions checked.
 
-`TestRealOpenCodeAsksWhateverTheCLIsOwnSettingsSay` runs the real binary (set
+`TestRealOpenCodeAsksWhateverTheCLIsOwnSettingsSay` runs the real binary, with the watch on, (set
 `TASKTO_OPENCODE_BIN` to its path; it is skipped otherwise, and CI has no OpenCode) against a
 local synthetic model with allow-all agents in an `OPENCODE_CONFIG` file, in the project, in
 the slot and in the home, including a custom default agent, and checks that the request
 arrives and that the action happens only when the owner approves. It passed with 2.4.1 (the
-pin) and 2.4.3. Turns stay off: the worker still reports OpenCode as unavailable and `Start`
+pin) and 2.4.3. `TestRealOpenCodeThatRunsAToolWithoutAskingIsStoppedByTheWatch` runs it
+with allow rules of its own and without the worker's environment, so it runs the shell with no
+question, and checks that the watch ends that turn (and that without the watch it completes),
+with 2.4.3. Turns stay off: the worker still reports OpenCode as unavailable and `Start`
 refuses it.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire

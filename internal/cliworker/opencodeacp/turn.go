@@ -300,22 +300,30 @@ func (x *exchange) notify(msg message, line int64) error {
 	if msg.Method != "session/update" {
 		return nil
 	}
-	var params struct {
-		Session string `json:"sessionId"`
-		Update  Update `json:"update"`
-	}
-	if json.Unmarshal(msg.Params, &params) != nil || params.Session != x.session {
+	up, ok := x.sessionUpdate(msg.Params)
+	if !ok {
 		return nil
 	}
-	if k := params.Update.Kind; k == "tool_call" || k == "tool_call_update" {
-		if err := x.watch.update(params.Update.ToolCall, line); err != nil {
+	if up.Kind == "tool_call" || up.Kind == "tool_call_update" {
+		if err := x.watch.update(up.ToolCall, line); err != nil {
 			return err
 		}
 	}
 	if x.handler.Update != nil {
-		x.handler.Update(params.Update)
+		x.handler.Update(up)
 	}
 	return nil
+}
+
+func (x *exchange) sessionUpdate(raw json.RawMessage) (Update, bool) {
+	var params struct {
+		Session string `json:"sessionId"`
+		Update  Update `json:"update"`
+	}
+	if json.Unmarshal(raw, &params) != nil || params.Session != x.session {
+		return Update{}, false
+	}
+	return params.Update, true
 }
 
 type permit struct {
@@ -403,8 +411,10 @@ func (x *exchange) parse(raw json.RawMessage) (p permit, ours, valid bool) {
 	return p, true, true
 }
 
+func (x *exchange) ended() bool { return x.asks.Err() != nil }
+
 func (x *exchange) answered(a answer) error {
-	if x.asks.Err() != nil {
+	if x.ended() {
 		return nil
 	}
 	choice := a.reject

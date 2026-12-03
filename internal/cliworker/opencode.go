@@ -10,7 +10,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
-const openCodeBypassText = "OpenCode used a tool without the owner's recorded approval, so the turn was stopped"
+const openCodeStoppedText = "OpenCode used a tool without the owner's recorded approval, so the turn was stopped"
 
 func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event), onBypass func()) Event {
 	stopClosing := context.AfterFunc(ctx, func() { _ = stdin.Close() })
@@ -52,7 +52,7 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 	case errors.Is(err, opencodeacp.ErrApprovalBypass):
 		slog.Warn("cliworker: an OpenCode turn was stopped by the approval watch", "turn", spec.ID, "reason", err.Error())
 		onBypass()
-		return Event{Status: StatusFailed, Text: openCodeBypassText}
+		return Event{Status: StatusFailed, Text: openCodeStoppedText}
 	case errors.Is(err, opencodeacp.ErrAuthRequired):
 		emit(Event{Type: EventLoginRequired, Text: err.Error()})
 		return Event{Status: StatusLoginRequired, Text: err.Error()}

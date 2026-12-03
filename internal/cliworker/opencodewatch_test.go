@@ -122,7 +122,7 @@ func TestABypassKillsAProcessThatIgnoresTermAtOnce(t *testing.T) {
 	turn := r.start(t, r.a, "bypass", "stubborn", Ask)
 	began := time.Now()
 	done := finalEvent(t, turn)
-	if done.Status != StatusFailed || done.Text != openCodeBypassText {
+	if done.Status != StatusFailed || done.Text != openCodeStoppedText {
 		t.Fatalf("result = %+v", done)
 	}
 	if time.Since(began) > 10*time.Second {
@@ -158,7 +158,7 @@ func TestABypassDuringAStopsGraceKillsAtOnceAndKeepsItsText(t *testing.T) {
 				r.w.StopTurnOf(r.a, "grace")
 			}
 			done := finalEvent(t, turn)
-			if done.Status != StatusFailed || done.Text != openCodeBypassText {
+			if done.Status != StatusFailed || done.Text != openCodeStoppedText {
 				t.Fatalf("result = %+v", done)
 			}
 			if time.Since(began) > 10*time.Second {
@@ -177,7 +177,7 @@ func TestOneUsersBypassStopsOnlyTheirTurn(t *testing.T) {
 	defer cancel()
 	ask := waitOpenCodeEvent(t, ctx, other, EventPermission)
 	mine := r.start(t, r.a, "mine", "stubborn", Ask)
-	if done := finalEvent(t, mine); done.Text != openCodeBypassText {
+	if done := finalEvent(t, mine); done.Text != openCodeStoppedText {
 		t.Fatalf("bypassing turn: %+v", done)
 	}
 	if other.Over() || len(r.w.Permissions(r.b, 7)) != 1 {
@@ -202,7 +202,7 @@ func TestEveryPermissionModeIsCheckedExceptAllowAll(t *testing.T) {
 		{Ask, "read", StatusOK},
 	} {
 		turn := r.start(t, r.a, "t-"+string(tc.perms)+tc.prompt, tc.prompt, tc.perms)
-		if done := finalEvent(t, turn); done.Status != tc.status || (tc.status == StatusFailed && done.Text != openCodeBypassText) {
+		if done := finalEvent(t, turn); done.Status != tc.status || (tc.status == StatusFailed && done.Text != openCodeStoppedText) {
 			t.Fatalf("mode %q, %s: %+v", tc.perms, tc.prompt, done)
 		}
 	}

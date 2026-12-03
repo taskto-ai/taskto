@@ -613,7 +613,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		acpDone.Exit = exitCode(waitErr)
 		switch {
 		case bypassed.Load():
-			acpDone.Status, acpDone.Text = StatusFailed, openCodeBypassText
+			acpDone.Status, acpDone.Text = StatusFailed, openCodeStoppedText
 		case stopped == stopByTimeout:
 			acpDone.Status, acpDone.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", w.cfg.TurnTimeout)
 		case stopped == stopByUser || ctx.Err() != nil:

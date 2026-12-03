@@ -149,8 +149,7 @@ func perm(rpc, id, kind string, options ...string) string {
 
 const endTurn = `{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}`
 
-func yes(ToolCall) func(context.Context) bool   { return func(context.Context) bool { return true } }
-func never(ToolCall) func(context.Context) bool { return func(context.Context) bool { return false } }
+func yes(ToolCall) func(context.Context) bool { return func(context.Context) bool { return true } }
 
 func wantReply(t *testing.T, m message, id, option string) {
 	t.Helper()
