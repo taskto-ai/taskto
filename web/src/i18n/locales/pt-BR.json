@@ -3132,6 +3132,7 @@
       "disconnected": "Não conectado",
       "reconnectAction": "Reconectar Google Drive",
       "account": "Conta Google {account}",
+      "retry": "Verificar de novo",
       "managedSignIn": "Entrar com o Google",
       "managedChange": "Usar outra conta Google",
       "managedGroup": "Entrar em {name}",

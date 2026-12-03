@@ -106,13 +106,22 @@ type fakeAbout struct {
 	body   string
 	calls  []string
 	fields []string
+	enter  chan struct{}
+	hold   chan struct{}
 }
 
 func (f *fakeAbout) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.calls = append(f.calls, r.Header.Get("Authorization"))
 	f.fields = append(f.fields, r.URL.Path+"?"+r.URL.Query().Get("fields"))
+	enter, hold := f.enter, f.hold
+	f.mu.Unlock()
+	if hold != nil {
+		enter <- struct{}{}
+		<-hold
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.status != 0 {
 		w.WriteHeader(f.status)
 		return

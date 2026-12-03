@@ -259,3 +259,59 @@ func TestAFinishThatDoesNotSaveReadsAndStoresNoAccount(t *testing.T) {
 		t.Fatal("a refused finish read an account or saved a connection")
 	}
 }
+
+func TestAnEditCannotLeaveHalfAClientOrDropOneAMemberUses(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, false)
+	path := wsPath(m.ws, fmt.Sprintf("integrations/%d", m.id))
+	expectCode(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{}}), http.StatusBadRequest, "integration_setting_invalid")
+	expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"secrets": map[string]string{SecretClientSecret: oauthClientSecret + "-rotated"}}), http.StatusOK)
+	expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{SettingClientID: googleTestClientID, settingHostedDomain: "example.com"}}), http.StatusOK)
+	if s := m.status(t, m.member); s.ManagedAvailable || !s.CustomAvailable {
+		t.Fatalf("a custom client after edits = %+v", s)
+	}
+}
+
+func TestAnIntegrationWithNoClientCanBeRenamedButNotMadeHalfAClientAfterTheBrokerIsRemoved(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	m.e.svc.managedBroker = nil
+	path := wsPath(m.ws, fmt.Sprintf("integrations/%d", m.id))
+	expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"display_name": "Renamed"}), http.StatusOK)
+	expectCode(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{}}), http.StatusBadRequest, "integration_setting_invalid")
+	expectCode(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{SettingClientID: googleTestClientID}}), http.StatusBadRequest, "integration_secret_required")
+	expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{SettingClientID: googleTestClientID}, "secrets": map[string]string{SecretClientSecret: oauthClientSecret}}), http.StatusOK)
+}
+
+func TestAFinishWhoseAccountLookupIsHeldSavesNothingIfTheMemberOrTheIntegrationChanged(t *testing.T) {
+	for name, change := range map[string]func(m *managedHTTP){
+		"the login ended": func(m *managedHTTP) {
+			if _, err := m.e.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, m.member.id); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"the integration was edited": func(m *managedHTTP) {
+			expect(t, m.owner.do(http.MethodPatch, wsPath(m.ws, fmt.Sprintf("integrations/%d", m.id)), map[string]any{"display_name": "Edited"}), http.StatusOK)
+		},
+		"the integration was switched off": func(m *managedHTTP) {
+			expect(t, m.owner.do(http.MethodPatch, wsPath(m.ws, fmt.Sprintf("integrations/%d", m.id)), map[string]any{"disabled": true}), http.StatusOK)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newManagedHTTPWith(t, nil, true)
+			m.about.enter, m.about.hold = make(chan struct{}), make(chan struct{})
+			started := m.start(t, m.member)
+			done := make(chan int, 1)
+			go func() {
+				done <- m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil).Code
+			}()
+			<-m.about.enter
+			change(m)
+			close(m.about.hold)
+			if code := <-done; code == http.StatusOK {
+				t.Fatal("the finish reported a connection")
+			}
+			if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+				t.Fatal("a connection or its audit event was written")
+			}
+		})
+	}
+}

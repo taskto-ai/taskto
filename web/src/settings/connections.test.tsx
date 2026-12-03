@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { IntegrationConnectionStatus } from '../api.gen'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { ConnectionsTab } from './ConnectionsTab'
@@ -281,7 +282,10 @@ test('a confirm that answers after the person signed in as someone else changes 
   await waitFor(() => expect(release).toBeTypeOf('function'))
   act(() => beginSession(2))
   await act(async () => release({ body: { state: 'connected' } }))
-  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(1)
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+  expect(await within(row).findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(within(row).queryByText('Connected')).toBeNull()
+  expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull()
 })
 
 test('a status that answers after the person signed in as someone else is not shown', async () => {
@@ -303,4 +307,97 @@ test('a status that answers after the person signed in as someone else is not sh
   )
   expect(within(row).queryByText(/first@example.com/)).toBeNull()
   expect(within(row).getByRole('status').textContent).toContain('Loading')
+})
+
+test('a start that answers after another login of the same person began opens nothing and frees the row', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  let release!: (value: { body: unknown }) => void
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await act(async () => release({ body: { handoff: 'h1', url: consent } }))
+  expect(within(row).queryByRole('link', { name: 'Open Google' })).toBeNull()
+  expect(await within(row).findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+})
+
+test('a confirm pressed after another login of the same person began sends nothing', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: { body: status({ managed_available: true, custom_available: false }) },
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: { body: { state: 'connected' } },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  const confirm = await within(row).findByRole('button', { name: 'I have signed in' })
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  fireEvent.click(confirm)
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(0)
+  await waitFor(() => expect(within(row).queryByRole('button', { name: 'I have signed in' })).toBeNull())
+})
+
+test('an older status answer never replaces a newer one', async () => {
+  const held: Array<(value: { status?: number; body: unknown }) => void> = []
+  fakeFetch({
+    ...spaces,
+    [statusPath]: () =>
+      new Promise((resolve) => {
+        held.push(resolve)
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  await act(async () => held[0]({ status: 503, body: { error: 'down' } }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(held).toHaveLength(3))
+  await act(async () => held[2]({ body: status({ state: 'connected', account: 'new@example.com' }) }))
+  await act(async () => held[1]({ body: status({ state: 'connected', account: 'old@example.com' }) }))
+  expect(within(row).getByText(/new@example.com/)).toBeTruthy()
+  expect(within(row).queryByText(/old@example.com/)).toBeNull()
+})
+
+test('a status that cannot be read can be read again', async () => {
+  let answers = 0
+  fakeFetch({
+    ...spaces,
+    [statusPath]: () => {
+      answers += 1
+      return answers === 1
+        ? { status: 503, body: { error: 'down' } }
+        : { body: status({ state: 'connected', account: 'me@example.com' }) }
+    },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Check again' }))
+  expect(await within(row).findByText('Connected · Google account me@example.com')).toBeTruthy()
+  expect(within(row).queryByRole('button', { name: 'Check again' })).toBeNull()
+})
+
+test('the status request names the person it is for', async () => {
+  beginSession(5)
+  const calls = fakeFetch({ ...spaces, [statusPath]: { body: status() } })
+  render(<ConnectionsTab workspace={1} />)
+  await rowOf()
+  await waitFor(() => expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(1))
+  const call = calls.find((c) => c.path === '/api/workspaces/1/integrations/7/connection')
+  expect(call?.headers['x-taskto-expected-user']).toBe('5')
 })

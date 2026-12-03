@@ -749,7 +749,13 @@ redirect.
   4 KiB, shown only to that member in Settings → Connections), is saved as the connection's label; when
   Google does not answer or gives something that is not an address, the connection is saved with no
   label. The member opens the consent address themselves and in their own browser, and confirms before
-  anything is saved, so the account is shown only afterwards; "Use another Google account" starts again; a custom-client attempt and a managed one
+  anything is saved, so the account is shown only afterwards; "Use another Google account" starts again; Settings → Connections offers "Sign in with Google" from the last status reply it read
+  (`managed_available`); the start route itself checks the integration again but accepts an
+  integration that has its own client, so a member who calls it directly, or whose status was read
+  before an admin added a client, can still connect through the broker, for their own account only. The
+  status reply is read in two steps (the integration, then the caller's connection), so a client
+  rotation that lands between them can pair the earlier connection's account with the earlier
+  flags, never another member's; a custom-client attempt and a managed one
   for the same connection do not see each other, and the later one to finish replaces the
   earlier connection.
 

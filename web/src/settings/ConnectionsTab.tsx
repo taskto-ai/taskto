@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, errorText, ws } from '../api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, errorText, forAccount, ws } from '../api'
 import type {
   IntegrationConnectionStatus,
   IntegrationConnectStart,
@@ -9,12 +9,18 @@ import type {
 import { useFileSources } from '../files/sources'
 import { useT } from '../i18n'
 import { useMounted } from '../mounted'
-import { sameLogin, steps } from '../session'
+import { sameLogin, sessionUser, steps } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Loading, SettingsTab } from './parts'
 import './Connections.css'
+
+function guard(alive: { readonly current: boolean }): () => boolean {
+  const step = steps(alive)
+  const login = sameLogin()
+  return () => step.ok() && login()
+}
 
 type Handoff = { id: string; url: string; alive: () => boolean }
 
@@ -74,16 +80,22 @@ function Connection({
   const [waiting, setWaiting] = useState(false)
   const mounted = useMounted()
   const base = `${ws(workspace)}/integrations/${id}`
+  const latest = useRef(0)
   const read = useCallback(
     async (signal?: AbortSignal) => {
-      const step = steps(mounted)
+      const mine = ++latest.current
+      const live = guard(mounted)
+      const user = sessionUser()
       try {
-        const result = await api<IntegrationConnectionStatus>(`${base}/connection`, { signal })
-        if (signal?.aborted || !step.ok()) return
+        const result = await api<IntegrationConnectionStatus>(`${base}/connection`, {
+          signal,
+          ...(user !== null ? { headers: forAccount(user) } : {}),
+        })
+        if (signal?.aborted || !live() || mine !== latest.current) return
         setStatus(result)
         setStatusError(null)
       } catch (e) {
-        if (!signal?.aborted && step.ok()) setStatusError(e)
+        if (!signal?.aborted && live() && mine === latest.current) setStatusError(e)
       }
     },
     [base, mounted],
@@ -94,17 +106,31 @@ function Connection({
     return () => controller.abort()
   }, [read])
 
+  const forget = () => {
+    if (!mounted.current) return
+    setStatus(null)
+    setStatusError(null)
+    setConnectError(null)
+    setAddressRefused(false)
+    setHandoff(null)
+    setWaiting(false)
+    setBusy(false)
+    void read()
+  }
+
   const connect = async () => {
     setBusy(true)
     setConnectError(null)
-    const step = steps(mounted)
+    const live = guard(mounted)
     try {
       const result = await api<IntegrationConnectStart>(`${base}/connect`, { method: 'POST' })
-      if (step.ok()) window.location.assign(result.url)
+      if (live()) window.location.assign(result.url)
+      else forget()
     } catch (e) {
-      if (step.ok()) setConnectError(e)
+      if (live()) setConnectError(e)
+      else forget()
     } finally {
-      if (step.ok()) setBusy(false)
+      if (live()) setBusy(false)
     }
   }
 
@@ -114,36 +140,33 @@ function Connection({
     setAddressRefused(false)
     setWaiting(false)
     setHandoff(null)
-    const step = steps(mounted)
-    const login = sameLogin()
+    const live = guard(mounted)
     try {
       const result = await api<ManagedConnectStart>(`${base}/managed-connect`, { method: 'POST' })
-      if (!step.ok()) return
+      if (!live()) return forget()
       const url = consentAddress(result.url)
       if (url === null) setAddressRefused(true)
-      else setHandoff({ id: result.handoff, url, alive: () => step.ok() && login() })
+      else setHandoff({ id: result.handoff, url, alive: live })
     } catch (e) {
-      if (step.ok()) setConnectError(e)
+      if (live()) setConnectError(e)
+      else forget()
     } finally {
-      if (step.ok()) setBusy(false)
+      if (live()) setBusy(false)
     }
   }
 
   const finishManaged = async () => {
     if (!handoff) return
-    if (!handoff.alive()) {
-      setHandoff(null)
-      return
-    }
+    if (!handoff.alive()) return forget()
     setBusy(true)
     setConnectError(null)
-    const step = steps(mounted)
+    const live = guard(mounted)
     try {
       const result = await api<ManagedConnectResult>(
         `${base}/managed-connect/${encodeURIComponent(handoff.id)}/finish`,
         { method: 'POST' },
       )
-      if (!step.ok()) return
+      if (!live()) return forget()
       if (result.state === 'pending') {
         setWaiting(true)
         return
@@ -152,13 +175,13 @@ function Connection({
       setWaiting(false)
       void read()
     } catch (e) {
-      if (!step.ok()) return
+      if (!live()) return forget()
       setHandoff(null)
       setWaiting(false)
       setConnectError(e)
       void read()
     } finally {
-      if (step.ok()) setBusy(false)
+      if (live()) setBusy(false)
     }
   }
 
@@ -201,6 +224,11 @@ function Connection({
                     ? 'settings.connections.reconnectAction'
                     : 'settings.connections.managedSignIn',
               )}
+            </Button>
+          )}
+          {statusError !== null && (
+            <Button variant="ghost" onClick={() => void read()}>
+              {t('settings.connections.retry')}
             </Button>
           )}
           {showCustomStart && (

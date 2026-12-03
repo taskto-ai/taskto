@@ -3110,6 +3110,7 @@
       "disconnected": "Not connected",
       "reconnectAction": "Reconnect Google Drive",
       "account": "Google account {account}",
+      "retry": "Check again",
       "managedSignIn": "Sign in with Google",
       "managedChange": "Use another Google account",
       "managedGroup": "Sign in to {name}",
