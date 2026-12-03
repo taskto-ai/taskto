@@ -3157,6 +3157,7 @@
       "removeQuestion": "Remove {name}?",
       "rejectQuestion": "Reject {name}?",
       "askAgain": "To make a code, enter your password again, and your second-step code if you use one.",
+      "askAgainWorkspaces": "Adding a workspace changes what this computer can reach, so enter your password again, and your second-step code if you use one. Removing a workspace needs no password.",
       "password": "Your password",
       "code": "Second-step code",
       "codeHint": "A code from your authenticator app or a recovery code. Leave it empty if you have not turned two-factor login on.",

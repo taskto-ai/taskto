@@ -3179,6 +3179,7 @@
       "removeQuestion": "Remover {name}?",
       "rejectQuestion": "Recusar {name}?",
       "askAgain": "Para gerar um código, digite sua senha de novo e, se você usa, o código da segunda etapa.",
+      "askAgainWorkspaces": "Adicionar um espaço de trabalho muda o que este computador pode acessar, então digite sua senha de novo e, se você usa, o código da segunda etapa. Remover um espaço de trabalho não pede senha.",
       "password": "Sua senha",
       "code": "Código da segunda etapa",
       "codeHint": "Um código do seu aplicativo autenticador ou um código de recuperação. Deixe vazio se você não ativou o login em duas etapas.",

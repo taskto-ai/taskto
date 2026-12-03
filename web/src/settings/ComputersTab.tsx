@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
+import { ApiError, api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -42,10 +42,13 @@ function useReauth() {
   const t = useT()
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
-  const take = () => {
-    const taken = { password, code: code.trim() }
+  const clear = () => {
     setPassword('')
     setCode('')
+  }
+  const take = () => {
+    const taken = { password, code: code.trim() }
+    clear()
     return taken
   }
   const fields = (
@@ -63,7 +66,7 @@ function useReauth() {
       </Field>
     </>
   )
-  return { ready: password !== '', fields, take }
+  return { ready: password !== '', fields, take, clear }
 }
 
 export function ComputersTab({ user, workspaces }: { user: number; workspaces: Workspace[] }) {
@@ -384,22 +387,45 @@ function ReviewDialog({ node, all, onClose }: { node: ComputerNode; all: Workspa
 
 function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Workspace[]; onClose: () => void }) {
   const t = useT()
+  const reauth = useReauth()
   const action = useSubmit()
   const [chosen, setChosen] = useState(node.workspaces)
+  const [asked, setAsked] = useState(false)
+  const adds = asked || chosen.some((id) => !node.workspaces.includes(id))
+  const askedFor = (e: unknown) => {
+    if (e instanceof ApiError && e.code === 'current_password_required') setAsked(true)
+    throw e
+  }
   return (
     <FormDialog
       title={t('settings.computers.workspacesTitle', { name: node.name })}
       submitLabel={t('settings.computers.save')}
-      ready
+      ready={!adds || reauth.ready}
       busy={action.busy}
       error={action.error}
       onClose={onClose}
       onSubmit={async () => {
-        const body = { workspaces: chosen }
-        if (await action.submit(() => api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }))) onClose()
+        const body = adds ? { workspaces: chosen, ...reauth.take() } : { workspaces: chosen }
+        if (
+          await action.submit(() => api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }).catch(askedFor))
+        )
+          onClose()
       }}
     >
-      <Picker all={all} value={chosen} onChange={setChosen} />
+      <Picker
+        all={all}
+        value={chosen}
+        onChange={(next) => {
+          setChosen(next)
+          if (!asked && !next.some((id) => !node.workspaces.includes(id))) reauth.clear()
+        }}
+      />
+      {adds && (
+        <>
+          <p className="settings-text">{t('settings.computers.askAgainWorkspaces')}</p>
+          {reauth.fields}
+        </>
+      )}
     </FormDialog>
   )
 }
