@@ -245,7 +245,7 @@ test('a refused publish whose answer arrives after another tab renewed the login
   expect(document.body.textContent).not.toContain('already published')
 })
 
-test('a publish that succeeded is shown as done even if the same account signed in again before the answer', async () => {
+test('a publish that succeeded closes the dialog even if the same account signed in again before the answer', async () => {
   let release: () => void = () => {}
   const state = { live: [] as Publication[] }
   const calls = server(state, {
@@ -257,14 +257,40 @@ test('a publish that succeeded is shown as done even if the same account signed 
         }
       }),
   })
+  const onClose = vi.fn()
   rememberLogin(1, 'first', 1000)
-  open()
+  open(onClose)
   fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
   await waitFor(() => expect(posts(calls)).toHaveLength(1))
   rememberLogin(1, 'second', 2000)
   release()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(false))
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(document.body.textContent).not.toContain('signed in as another account')
   expect(document.body.textContent).not.toContain('nothing was done')
+})
+
+test('a withdrawal that succeeded closes the dialog even if the same account signed in again before the answer', async () => {
+  let release: () => void = () => {}
+  const state = { live: [pub({ access: 'public' })] }
+  const calls = server(state, {
+    [`DELETE ${SPACE}/publications/7`]: () =>
+      new Promise((resolve) => {
+        release = () => {
+          state.live = []
+          resolve({ status: 204 })
+        }
+      }),
+  })
+  const onClose = vi.fn()
+  rememberLogin(1, 'first', 1000)
+  open(onClose)
+  fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
+  rememberLogin(1, 'second', 2000)
+  release()
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.body.textContent).not.toContain('signed in as another account')
 })

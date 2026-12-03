@@ -49,7 +49,7 @@ function FormRow({
   enabled: boolean
   available: boolean
   defaultTitle: string
-  onChanged: () => void
+  onChanged: (sameLogin: boolean) => void
 }) {
   const t = useT()
   const f = useFormat()
@@ -68,8 +68,7 @@ function FormRow({
   const run = async (change: () => Promise<unknown>) => {
     if (action.busy) return
     const same = sameLogin()
-    await action.run(() => scoped(change, true))
-    if (same()) onChanged()
+    await action.run(() => scoped(change, true).then(() => onChanged(same())))
   }
   const publish = (e: FormEvent) => {
     e.preventDefault()
@@ -226,7 +225,7 @@ export function PublishFormDialog({
               enabled={publications.data?.enabled === true}
               available={publications.data?.available === true}
               defaultTitle={app.name}
-              onChanged={publications.reload}
+              onChanged={(same) => (same ? publications.reload() : onClose())}
             />
           ))}
         {problems.length > 0 && (
