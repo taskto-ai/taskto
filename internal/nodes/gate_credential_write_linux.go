@@ -15,6 +15,8 @@ var (
 	syncDirectory = unix.Fsync
 	syncFile      = func(f *os.File) error { return f.Sync() }
 	chmodLock     = unix.Fchmod
+
+	unlinkCredential = func(dir int) error { return unix.Unlinkat(dir, gateCredentialName, 0) }
 )
 
 type gateCredentials struct{ state *os.File }
@@ -121,8 +123,14 @@ func (g gateCredentials) write(credential string) error {
 		return err
 	}
 	if err := syncDirectory(syncFD); err != nil {
-		_ = unix.Unlinkat(dir, gateCredentialName, 0)
-		return err
+		return errors.Join(err, g.retract(syncFD))
 	}
 	return nil
+}
+
+func (g gateCredentials) retract(syncFD int) error {
+	if err := unlinkCredential(int(g.state.Fd())); err != nil && !errors.Is(err, unix.ENOENT) {
+		return err
+	}
+	return syncDirectory(syncFD)
 }
