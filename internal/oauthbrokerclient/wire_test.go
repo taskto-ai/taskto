@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/brokercred"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/oauthbroker"
 	"taskto.ai/taskto/internal/oauthhandoff"
@@ -33,8 +34,12 @@ func clientToHandler(t *testing.T, p wireProvider) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := oauthbroker.New(store, p)
-	c, err := New("https://broker.example", egress.Any)
+	instances, err := oauthbroker.ParseInstances([]byte("client-one " + brokercred.DigestHex(testSecret) + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := oauthbroker.NewWithOptions(store, p, oauthbroker.Options{Instances: instances})
+	c, err := New("https://broker.example", egress.Any, staticCredential)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +92,7 @@ func TestClientAndBrokerAgreeOnEveryTokenTheClientAccepts(t *testing.T) {
 }
 
 func TestRefreshOfAStoredTokenIsNeverRefusedWithoutTheProvider(t *testing.T) {
-	c, _ := New("https://broker.example", egress.Any)
+	c, _ := New("https://broker.example", egress.Any, staticCredential)
 	c.http.Transport = transport(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("unreachable")
 	})
@@ -99,7 +104,7 @@ func TestRefreshOfAStoredTokenIsNeverRefusedWithoutTheProvider(t *testing.T) {
 const validPollForTest = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 func TestResultRefusesATokenRefreshCouldNotSend(t *testing.T) {
-	c, _ := New("https://broker.example", egress.Any)
+	c, _ := New("https://broker.example", egress.Any, staticCredential)
 	for name, refresh := range map[string]string{"space": "has space", "control": `has\nbreak`, "non ascii": "caf\u00e9", "too long": strings.Repeat("a", 16<<10+1)} {
 		c.http.Transport = transport(func(*http.Request) (*http.Response, error) {
 			body := `{"access_token":"access","refresh_token":"` + refresh + `","token_type":"Bearer","expires_at":"2027-01-01T00:00:00Z"}`

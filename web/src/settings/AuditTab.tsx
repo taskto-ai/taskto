@@ -98,6 +98,8 @@ export const AUDIT_ACTIONS = [
   'workspace_export_started',
   'server_update_requested',
   'app_gallery_refreshed',
+  'managed_oauth_credential_set',
+  'managed_oauth_credential_cleared',
   'two_factor_enabled',
   'two_factor_disabled',
   'two_factor_recovery_codes_replaced',

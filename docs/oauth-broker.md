@@ -34,6 +34,7 @@ taskto oauth-broker \
   -origin https://broker.example.com \
   -google-client-id-file /run/secrets/google_client_id \
   -google-client-secret-file /run/secrets/google_client_secret \
+  -instance-tokens-file /run/secrets/instance_tokens \
   -trusted-proxies 172.29.90.10
 ```
 
@@ -42,6 +43,7 @@ taskto oauth-broker \
 | `-origin` | `TASKTO_OAUTH_BROKER_ORIGIN` | The broker's own public `https` origin, with no path, query or credentials. The Google callback is `<origin>/callback`, and it must be registered at Google exactly so. Required. |
 | `-google-client-id-file` | `TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_ID_FILE` | A file holding the OAuth client ID. Required. |
 | `-google-client-secret-file` | `TASKTO_OAUTH_BROKER_GOOGLE_CLIENT_SECRET_FILE` | A file holding the OAuth client secret. Required. |
+| `-instance-tokens-file` | `TASKTO_OAUTH_BROKER_INSTANCE_TOKENS_FILE` | A file listing the instances that may use the broker, and the hash of each one's secret ([instance credentials](#instance-credentials)). Required: without it the broker does not start. |
 | `-listen` | `TASKTO_OAUTH_BROKER_LISTEN` | The address to listen on, plain HTTP, behind the reverse proxy. Default `127.0.0.1:8090`. |
 | `-trusted-proxies` | `TASKTO_OAUTH_BROKER_TRUSTED_PROXIES` | The reverse proxy's address, whose `X-Forwarded-For` is believed. None by default. Nothing broader than a /24 (IPv4) or /64 (IPv6) is accepted. |
 | `-capacity` | `TASKTO_OAUTH_BROKER_CAPACITY` | How many handoffs it holds. Default 4000, at most 20000, and at least what the start allowance fills in one lifetime (below). |
@@ -49,10 +51,11 @@ taskto oauth-broker \
 | `-health` | | Asks the running broker (on its `-listen` address) whether it is up, and exits 0 or 1. It needs no other setting and reads no file. |
 
 A flag wins over its variable. No flag or variable takes a credential: the client ID and
-secret are read from the two files, once, at start, and the broker never prints, logs or
+secret and the instances' hashes are read from their files, once, at start, and the broker never prints, logs or
 returns them. Its messages about a setting never repeat the value that was given.
 
-The broker serves `POST /start`, `GET /callback`, `POST /result` and `POST /refresh` (see
+The broker serves `POST /start`, `GET /callback`, `POST /result` and `POST /refresh` (the three
+`POST`s need an instance's credential, `GET /callback` does not) (see
 [the broker's README](../internal/oauthbroker/README.md)) and `GET /healthz`, which answers
 `ok` and nothing else; every other path is `404`. It calls only Google's pinned
 token endpoint, through the `public` egress policy (no private address, no environment proxy,
@@ -75,7 +78,63 @@ install -m 0400 -o 65532 -g 65532 /dev/stdin secrets/google_client_secret
 
 Compose's file secrets are mounted from the host file as it is, so a file the container's
 user can't open stops the broker at start (it says which file can't be opened and nothing
-else). The two secrets are given to the broker and to no other service.
+else). The secret files are given to the broker and to no other service.
+
+## Instance credentials
+
+Each instance that may use the broker has a credential that the broker's operator issues by
+hand. The broker knows an instance by an id and the SHA-256 of its secret; the instance sends
+`Authorization: Bearer <id>.<secret>` on every call to `/start`, `/result` and `/refresh`.
+
+- **The credential** is `<id>.<secret>`. The id is 1 to 40 characters of `a-z`, `0-9` and `-`,
+  not starting with `-`; the secret is 32 to 128 characters of `A-Za-z0-9_-`, random (at least
+  128 bits). One grammar is used by the broker and by the instance's setting
+  (`internal/brokercred`).
+- **The file** (`-instance-tokens-file`) has one line per instance, `<id> <hash>` with one
+  space, where the hash is the lowercase hex SHA-256 of the secret's ASCII bytes (the part
+  after the dot, not the whole credential). Blank lines and lines starting with `#` are
+  ignored. It is read once at start by the same checks as the Google files (a regular file,
+  owner-only, opened and checked as one file), up to 256 KiB. The broker does not start, and
+  says which line is wrong without repeating it, when the file is missing, unreadable, empty of
+  instances, holds a character that isn't printable ASCII, has a line that isn't `<id> <hash>`,
+  repeats an id or a hash, or lists more than 1000 instances.
+- **Issuing** one (as the user that owns the file, on the broker's machine):
+
+  ```sh
+  id=acme-prod
+  secret=$(openssl rand -hex 32)
+  printf '%s %s\n' "$id" "$(printf %s "$secret" | sha256sum | cut -d' ' -f1)" >> secrets/instance_tokens
+  printf 'give this to the instance'"'"'s operator: %s.%s\n' "$id" "$secret"
+  docker compose up -d --force-recreate broker
+  ```
+
+  The operator of that instance sets it in the instance's settings (`PUT
+  /api/workspaces/{workspace}/managed-oauth/credential`, [the API](api.md#managed-sign-in-credential));
+  the instance keeps it sealed and never shows it again. The broker keeps only the hash.
+- **Revoking** one: remove its line and recreate the broker. A restart costs the handoffs of the
+  last few minutes, as any restart does. The file is not re-read while the broker runs.
+  Replace the file by writing a new owner-only file beside it and renaming it over the old
+  one, then recreate the container: a recreated broker with the new file refuses the removed
+  instance at once, and a start without the file doesn't happen.
+- **Which routes:** `/start` and `/refresh` and `/result` need it; `/callback` is the member's
+  browser and never can, and `/healthz` needs none. `/start` spends the shared start
+  allowance and the store; `/refresh` has the broker add the Google client secret to a refresh
+  token it was handed, so without a credential it would be a way to use the shared client; and
+  `/result` keeps a revoked instance from collecting what it started.
+- **What a refusal looks like:** a missing, malformed, unknown, revoked or wrong credential,
+  or two `Authorization` headers, is the same `401` with `WWW-Authenticate: Bearer`. The check
+  compares the hash of the presented secret with the listed one in constant time (an id that
+  isn't listed is compared with a fixed one), and happens before every limit, so a request
+  with no valid credential never uses any allowance, and the limits below are unchanged.
+  Unknown paths and methods are still `404`. A refused credential is not counted in the
+  metrics yet and is not logged: nothing of a request is.
+- **Upgrading** a broker that ran without credentials: it no longer starts without the file,
+  so every instance that uses it needs a credential first. Issue them, put the file in place
+  (`secrets/instance_tokens`, owner-only), add the file's secret to the Compose project (it
+  is in `deploy/oauth-broker/compose.yaml`), have each instance's operator set theirs, then
+  recreate the broker. Until an instance has set its credential, its members get an error
+  that says so and nothing else changes for them. **Rolling back** to a broker image from
+  before credentials would accept everyone again: stop the broker instead.
 
 ## Behind a reverse proxy: whose address is the client's
 
@@ -135,11 +194,12 @@ start with a smaller capacity (3300 at 10 minutes). The memory that costs is at 
 capacity times 32 KiB for results, so the reference Compose file limits the container to 512 MiB.
 A handoff that nobody collects is dropped by a sweep every minute, with no request needed.
 
-The start allowance is shared by every anonymous caller, so ten addresses using their share
-use all of it for a minute: the broker does not tell an instance from anyone else, because
-`/start` and `/callback` are used by people's browsers and instances send no credential. Per
-instance credentials are the next step if that is ever used against it; a flood of
-connections is for the edge (the host's firewall, a CDN) to absorb, not the broker.
+The start allowance is used only by instances that hold a credential, because `/start`
+needs one: a flood of requests with none uses no allowance. The limits are still per client
+address and in all, not per instance, so instances behind one address share its share; a limit
+per instance id is a later step. `/callback` is the member's browser and stays anonymous. A
+flood of connections, or of requests that carry no valid credential, is for the edge (the
+host's firewall, a CDN) to absorb, not the broker.
 
 ## Deploying
 
@@ -153,7 +213,9 @@ certificate it obtains itself. It runs the published `taskto` image of a release
    the consent screen with the `drive.readonly` scope (and `openid` and `email`). Google's
    verification of that scope, and any security assessment it asks for, must be done before
    the sign-in is offered to people outside the project's test users.
-3. The two secret files, as above.
+3. The two Google secret files, as above, and `secrets/instance_tokens`, the instances' file
+   ([instance credentials](#instance-credentials)), made the same way (`install -m 0400 -o 65532
+   -g 65532 /dev/stdin secrets/instance_tokens`).
 4. Put the three non-secret settings in a `.env` file in `deploy/oauth-broker/`, where Compose
    reads them for this command and for every later one (`ps`, a rotation, an upgrade), and
    start it from that directory:
@@ -166,7 +228,8 @@ certificate it obtains itself. It runs the published `taskto` image of a release
 
 5. Check it: `curl -s https://<domain>/healthz` says `ok`; `docker compose ps` shows the
    broker healthy (its health check is `taskto oauth-broker -health`).
-6. On an instance, set `managed_oauth_url` to `https://<domain>`.
+6. On an instance, set `managed_oauth_url` to `https://<domain>`, and have its operator set the
+   credential issued for it ([instance credentials](#instance-credentials)).
 
 **Exactly one broker per origin.** Handoffs live in memory, so a second broker behind the same
 domain, or a rollout that has two at once, would get a callback for a handoff it never saw
@@ -219,7 +282,9 @@ directory stands there so no writable volume is made.
 - Google's verification of `drive.readonly`, the consent screen's privacy policy, and a real
   account's sign-in test through a deployed broker: the owner's, before anyone outside the
   project can use it.
-- Per-instance credentials, so the broker can tell an instance from anyone else (above).
+- Limits per instance id (the credential makes them possible; today's limits are kept), the
+  count of refused credentials in the metrics, and reading the instances' file again without a
+  restart.
 - A slimmer image: the broker runs in the server's image, which also holds the web app and
   the agent runtime it never starts.
 - Metrics of the limits' answers (above).

@@ -44,7 +44,7 @@ func (f *fakeProvider) Exchange(_ context.Context, code, verifier string) ([]byt
 }
 func request(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+	h.ServeHTTP(w, newRequest(method, path, strings.NewReader(body)))
 	return w
 }
 func setup(t *testing.T) (*Handler, *fakeProvider, string) {
@@ -54,7 +54,7 @@ func setup(t *testing.T) (*Handler, *fakeProvider, string) {
 		t.Fatal(err)
 	}
 	p := &fakeProvider{}
-	h := New(s, p)
+	h := NewWithOptions(s, p, Options{Instances: testInstances()})
 	w := request(h, "POST", "/start", "")
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
@@ -123,8 +123,8 @@ func TestStartRejectsUnknownLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(store, &fakeProvider{})
-	req := httptest.NewRequest(http.MethodPost, "/start", strings.NewReader("data"))
+	h := NewWithOptions(store, &fakeProvider{}, Options{Instances: testInstances()})
+	req := newRequest(http.MethodPost, "/start", strings.NewReader("data"))
 	req.ContentLength = -1
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, req)
@@ -142,7 +142,7 @@ func TestInvalidProviderURLReleasesTheHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := &fakeProvider{invalidURL: true}
-	h := New(store, provider)
+	h := NewWithOptions(store, provider, Options{Instances: testInstances()})
 	if w := request(h, http.MethodPost, "/start", ""); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("invalid provider URL: %d", w.Code)
 	}

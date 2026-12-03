@@ -57,6 +57,7 @@ func MinCapacity(lifetime time.Duration) int {
 type Options struct {
 	TrustedProxies []netip.Prefix
 	Now            func() time.Time
+	Instances      *Instances
 }
 
 type gate struct {
@@ -114,6 +115,7 @@ type Handler struct {
 	callbackGate gate
 	resultGate   gate
 	upstream     *upstream
+	instances    *Instances
 }
 
 func New(store *oauthhandoff.Store, provider Provider) *Handler {
@@ -127,6 +129,7 @@ func NewWithOptions(store *oauthhandoff.Store, provider Provider, opts Options) 
 	}
 	h := newHandler(store, provider, now)
 	h.trusted = opts.TrustedProxies
+	h.instances = opts.Instances
 	return h
 }
 
@@ -161,13 +164,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	switch {
 	case r.URL.Path == "/start" && r.Method == http.MethodPost:
-		h.start(w, r)
+		h.authorized(h.start)(w, r)
 	case r.URL.Path == "/callback" && r.Method == http.MethodGet:
 		h.callback(w, r)
 	case r.URL.Path == "/result" && r.Method == http.MethodPost:
-		h.result(w, r)
+		h.authorized(h.result)(w, r)
 	case r.URL.Path == "/refresh" && r.Method == http.MethodPost && h.refresher != nil:
-		h.refresh(w, r)
+		h.authorized(h.refresh)(w, r)
 	default:
 		http.NotFound(w, r)
 	}
