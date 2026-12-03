@@ -19,14 +19,14 @@ func startFakeGate(t *testing.T, pipes *pairPipes, status pairStatus, phrase str
 	t.Helper()
 	g := &fakeGate{requests: make(chan []byte, 64), release: make(chan struct{})}
 	go func() {
-		for {
+		for seq := uint64(1); ; seq++ {
 			body, err := readPairFrame(pipes.gateRequest)
 			if err != nil {
 				return
 			}
 			g.requests <- body
 			<-g.release
-			reply, _ := encodePairReply(status, phrase)
+			reply, _ := encodeGateReply(seq, status, phrase)
 			if _, err := pipes.gateReply.Write(reply); err != nil {
 				return
 			}
@@ -127,7 +127,7 @@ func TestPairRelayDiscardsAReplyOfTheWrongShape(t *testing.T) {
 	relay, pipes := attachedRelay(t)
 	go func() {
 		_, _ = readPairFrame(pipes.gateRequest)
-		_, _ = pipes.gateReply.Write([]byte{0, 3, 'a', 'b', 'c'})
+		_, _ = pipes.gateReply.Write([]byte{0, 0, 0, 0, 0, 0, 0, 1, 0, 3, 'a', 'b', 'c'})
 	}()
 	if status, phrase := relay.submit([]byte("x")); status != pairFailed || phrase != "" {
 		t.Fatalf("%d %q", status, phrase)
@@ -188,7 +188,7 @@ func TestPairRelayNeverUsesAnExtraReplyForTheNextRequest(t *testing.T) {
 	relay, pipes := attachedRelay(t)
 	go func() {
 		_, _ = readPairFrame(pipes.gateRequest)
-		reply, _ := encodePairReply(pairPaired, "amber moon river")
+		reply, _ := encodeGateReply(1, pairPaired, "amber moon river")
 		_, _ = pipes.gateReply.Write(append(append([]byte{}, reply...), reply...))
 		_, _ = readPairFrame(pipes.gateRequest)
 	}()
@@ -202,7 +202,7 @@ func TestPairRelayNeverUsesAnExtraReplyForTheNextRequest(t *testing.T) {
 
 func TestPairRelayRefusesAReplyThatWasWaitingBeforeTheRequest(t *testing.T) {
 	relay, pipes := attachedRelay(t)
-	stray, _ := encodePairReply(pairPaired, "amber moon river")
+	stray, _ := encodeGateReply(1, pairPaired, "amber moon river")
 	if _, err := pipes.gateReply.Write(stray); err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +210,29 @@ func TestPairRelayRefusesAReplyThatWasWaitingBeforeTheRequest(t *testing.T) {
 		t.Fatalf("a reply from before the request was used: %d %q", status, phrase)
 	}
 	if status, _ := relay.submit([]byte("second")); status != pairNotRunning {
+		t.Fatalf("the pipes were kept: status %d", status)
+	}
+}
+
+func TestPairRelayNeverUsesADelayedExtraReplyForTheNextRequest(t *testing.T) {
+	relay, pipes := attachedRelay(t)
+	forwarded := make(chan struct{})
+	go func() {
+		_, _ = readPairFrame(pipes.gateRequest)
+		first, _ := encodeGateReply(1, pairPaired, "amber moon river")
+		_, _ = pipes.gateReply.Write(first)
+		_, _ = readPairFrame(pipes.gateRequest)
+		close(forwarded)
+		_, _ = pipes.gateReply.Write(first)
+	}()
+	if status, _ := relay.submit([]byte("first")); status != pairPaired {
+		t.Fatalf("first: %d", status)
+	}
+	if status, phrase := relay.submit([]byte("second")); status != pairFailed || phrase != "" {
+		t.Fatalf("the second request was answered with the first one's reply: %d %q", status, phrase)
+	}
+	<-forwarded
+	if status, _ := relay.submit([]byte("third")); status != pairNotRunning {
 		t.Fatalf("the pipes were kept: status %d", status)
 	}
 }

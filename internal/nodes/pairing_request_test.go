@@ -163,16 +163,29 @@ func TestPairRequestRefusesAnEmptyFragmentInTheServerURL(t *testing.T) {
 	}
 }
 
-func TestPairRequestDecodeRefusesANameWithInvalidUTF8(t *testing.T) {
+func TestPairRequestDecodeRefusesInvalidUTF8AnywhereInTheBody(t *testing.T) {
+	head := `{"server":"https://a.example","code":"` + testPairCode() + `",`
 	for name, body := range map[string][]byte{
-		"invalid byte":    []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x` + "\xff" + `"}`),
-		"truncated rune":  []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x` + "\xe2\x82" + `"}`),
-		"replacement":     []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x` + "�" + `"}`),
-		"escaped replace": []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x�"}`),
+		"invalid byte":        []byte(head + `"name":"x` + "\xff" + `"}`),
+		"truncated rune":      []byte(head + `"name":"x` + "\xe2\x82" + `"}`),
+		"before a valid name": []byte(head + `"name":"x` + "\xff" + `","name":"laptop"}`),
+		"after the object":    []byte(head + `"name":"laptop"}` + "\xff"),
 	} {
 		if got, err := decodePairRequest(body); err == nil {
 			t.Errorf("%s accepted as %q", name, got.Name)
 		}
+	}
+}
+
+func TestPairRequestKeepsAPrintableReplacementCharacterInAName(t *testing.T) {
+	r := testPairRequest()
+	r.Name = "desk \ufffd one"
+	body, err := encodePairRequest(r)
+	if err != nil {
+		t.Fatalf("a valid printable name was refused: %v", err)
+	}
+	if got, err := decodePairRequest(body); err != nil || got != r {
+		t.Fatalf("%+v %v", got, err)
 	}
 }
 

@@ -386,3 +386,20 @@ func serveRaw(t *testing.T, dir string, reply []byte) {
 		}
 	}()
 }
+
+func TestPairControlKeepsALiveSocketThatIsNotAStreamListener(t *testing.T) {
+	dir := controlDir(t)
+	path := filepath.Join(dir, pairControlSocket)
+	live, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = live.Close() }()
+	if _, err := listenPairControl(dir, ownerUID()); err == nil {
+		t.Fatal("a live socket of another kind was replaced")
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(path, &st); err != nil {
+		t.Fatalf("the live socket was removed: %v", err)
+	}
+}

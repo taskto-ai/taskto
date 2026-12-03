@@ -44,7 +44,7 @@ func TestGateServesRequestsOneAtATimeUntilTheSupervisorCloses(t *testing.T) {
 	}
 	want := []pairStatus{pairPaired, pairFailed, pairPaired}
 	for i, status := range want {
-		got, _, err := readPairReply(&output)
+		got, _, err := readGateReply(&output, uint64(i+1))
 		if err != nil || got != status {
 			t.Fatalf("reply %d: %v %v, want %v", i, got, err, status)
 		}
@@ -88,10 +88,10 @@ func TestGateReplyNeverCarriesWhatTheHandlerWasGiven(t *testing.T) {
 		return pairPaired, secret
 	})
 	reply := output.String()
-	if strings.Contains(reply, secret) || strings.Contains(reply, testPairCode()) || len(reply) > 22 {
+	if strings.Contains(reply, secret) || strings.Contains(reply, testPairCode()) || len(reply) > 30 {
 		t.Fatalf("reply %q", reply)
 	}
-	got, _, err := readPairReply(&output)
+	got, _, err := readGateReply(&output, 1)
 	if err != nil || got != pairFailed {
 		t.Fatalf("an invalid phrase must become a failure: %v %v", got, err)
 	}

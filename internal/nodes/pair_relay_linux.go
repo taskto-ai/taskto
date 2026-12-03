@@ -17,6 +17,7 @@ const (
 type pairPipes struct {
 	gateRequest, gateReply             *os.File
 	supervisorRequest, supervisorReply *os.File
+	sent                               uint64
 }
 
 func newPairPipes() (*pairPipes, error) {
@@ -120,7 +121,8 @@ func (r *pairRelay) submit(body []byte) (pairStatus, string) {
 		if err := writePairFrame(p.supervisorRequest, body); err != nil {
 			return 0, "", err
 		}
-		status, phrase, err := readPairReply(p.supervisorReply)
+		p.sent++
+		status, phrase, err := readGateReply(p.supervisorReply, p.sent)
 		if err == nil && pairReplyPending(p.supervisorReply) {
 			return 0, "", errPairRequest
 		}

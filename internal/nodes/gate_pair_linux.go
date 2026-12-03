@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -53,6 +54,7 @@ func claimGatePairPipes() (*os.File, *os.File, error) {
 type pairHandler func(context.Context, pairRequest) (pairStatus, string)
 
 func servePairRequests(ctx context.Context, request io.Reader, reply io.Writer, handle pairHandler) error {
+	var seq uint64
 	for {
 		body, err := readPairFrame(request)
 		if errors.Is(err, io.EOF) {
@@ -61,13 +63,14 @@ func servePairRequests(ctx context.Context, request io.Reader, reply io.Writer, 
 		if err != nil {
 			return err
 		}
+		seq++
 		status, phrase := pairFailed, ""
 		if req, err := decodePairRequest(body); err == nil {
 			status, phrase = handle(ctx, req)
 		}
-		out, err := encodePairReply(status, phrase)
+		out, err := encodeGateReply(seq, status, phrase)
 		if err != nil {
-			out, _ = encodePairReply(pairFailed, "")
+			out, _ = encodeGateReply(seq, pairFailed, "")
 		}
 		if _, err := reply.Write(out); err != nil {
 			return err
@@ -85,4 +88,23 @@ func gatePairIntake() error {
 	return servePairRequests(context.Background(), request, reply, func(context.Context, pairRequest) (pairStatus, string) {
 		return pairFailed, ""
 	})
+}
+
+func encodeGateReply(seq uint64, status pairStatus, phrase string) ([]byte, error) {
+	reply, err := encodePairReply(status, phrase)
+	if err != nil {
+		return nil, err
+	}
+	return append(binary.BigEndian.AppendUint64(nil, seq), reply...), nil
+}
+
+func readGateReply(r io.Reader, seq uint64) (pairStatus, string, error) {
+	var head [8]byte
+	if _, err := io.ReadFull(r, head[:]); err != nil {
+		return 0, "", err
+	}
+	if binary.BigEndian.Uint64(head[:]) != seq {
+		return 0, "", errPairRequest
+	}
+	return readPairReply(r)
 }

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
+	"os"
 	"strings"
 	"testing"
 )
@@ -71,5 +73,21 @@ func TestNodePairKeepsFlagDiagnosticsOffTheTerminal(t *testing.T) {
 	err := runNodePair([]string{"--server", "https://a.example", "--SECRETCODE"}, strings.NewReader(""), &out, host, func(string, string, string, func(string)) error { return nil })
 	if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "SECRETCODE") {
 		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+func TestNodePairKeepsFlagDiagnosticsOffStandardError(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	saved := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = saved }()
+	_ = runNodePair([]string{"--server", "https://a.example", "--SECRETCODE"}, strings.NewReader(""), io.Discard, host, func(string, string, string, func(string)) error { return nil })
+	written, err := os.ReadFile(file.Name())
+	if err != nil || len(written) != 0 {
+		t.Fatalf("%q %v", written, err)
 	}
 }

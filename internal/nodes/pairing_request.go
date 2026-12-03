@@ -87,7 +87,7 @@ func validPairName(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if r == utf8.RuneError || !unicode.IsPrint(r) {
+		if !unicode.IsPrint(r) {
 			return false
 		}
 	}
@@ -107,7 +107,7 @@ func encodePairRequest(r pairRequest) ([]byte, error) {
 
 func decodePairRequest(body []byte) (pairRequest, error) {
 	var r pairRequest
-	if len(body) > pairRequestLimit {
+	if len(body) > pairRequestLimit || !utf8.Valid(body) {
 		return r, errPairRequest
 	}
 	d := json.NewDecoder(bytes.NewReader(body))

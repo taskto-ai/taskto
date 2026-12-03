@@ -96,9 +96,9 @@ func TestSupervisedAuthentication(t *testing.T) {
 		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
 		{mismatch: "pairing", nodeWant: notYet, gateWant: gateNotYet, pair: pairThroughTheRunningGate},
 		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch", pair: noPairingBeforeTheExchange},
-		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }},
-		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }},
-		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.GID++ }},
+		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }, pair: noPairingBeforeTheExchange},
+		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }, pair: noPairingBeforeTheExchange},
+		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.GID++ }, pair: noPairingBeforeTheExchange},
 		{mismatch: "traced node thread", gateWant: ErrNodeNotProtected.Error(), traceNode: true},
 	} {
 		t.Run(tc.mismatch, func(t *testing.T) {
