@@ -586,10 +586,11 @@ only when it knows no message was sent (a refusal before the request, `190` for 
 token Meta did not accept, `131047` for a closed window). The worker reads the approval, the space, the actor's access and the record again after it has written the reservation and before the request leaves, and sends the text of that last read. If that read refuses (a revoked approval, a lost space), the reservation is released: no request left, the entry ends with the refusal's code and can be retried; if the actor's account is disabled, the entry waits like other queued work. A revocation in the moments between that read and the request leaving can't be stopped, because the request can't wait inside a database transaction: the request can still go out, and if the provider accepts it, the entry ends `integration_unavailable` when it is completed.
 
 **The 24-hour window.** Meta delivers free-form text only within 24 hours of the customer's
-last message. Outside it Meta answers error 131047 with a 4xx; the entry fails for good with its own
-code, `integration_message_window_closed`, the ledger records a definite failure, the entry is not offered a retry,
-and taskto doesn't send approved templates yet. The same error with a 5xx or inside a 200 is not read as a closed
-window and leaves the outcome unknown. If the process stops after the ledger records the failure and before the entry is
+last message. Outside it Meta answers error 131047. Only when that answer comes with a 4xx status is it read as
+a closed window: the entry then fails for good with its own code, `integration_message_window_closed`, the ledger
+records a definite failure, the entry is not offered a retry, and taskto doesn't send approved templates yet. The same
+error with a 5xx status, or inside a 200, is not read as a closed window and leaves the outcome unknown
+(`integration_outcome_unknown`). If the process stops after the ledger records the failure and before the entry is
 updated, the entry is finished from the ledger as `integration_message_refused`, because the ledger keeps no code.
 
 The text, the recipient and the provider's answer are never written to logs, the audit log
@@ -2123,7 +2124,7 @@ Create a Meta business app with the WhatsApp product and a WhatsApp Business acc
 
 Set the server's public URL and configure its reverse proxy to forward both `GET /hooks/*` and `POST /hooks/*`. In the Meta app's WhatsApp webhook configuration, enter the callback address and verify token shown in taskto, verify the subscription, then subscribe to the `messages` field. With the System User token, call `POST /v27.0/{WABA_ID}/subscribed_apps` on Graph to subscribe the app to the WhatsApp Business Account. Check that `GET /v27.0/{WABA_ID}/subscribed_apps` lists the app. Use the business account ID for these calls. Send a text from a permitted test recipient to the test number and confirm a record appears in the approved app. To reply, add a `send_message` effect to the app ([Replying](#replying-the-send_message-effect)), approve and publish it, and run it on a record whose message arrived within 24 hours. Production use also requires Meta's app review, business verification and number setup as applicable. Never put the access token or App secret in a card or log.
 
-The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies go to WhatsApp phone numbers only ([Replying](#replying-the-send_message-effect)).
+The adapter checks Meta's `X-Hub-Signature-256` HMAC with the app secret and accepts the previous secret during rotation. It ignores messages older than seven days, delivery statuses, and other phone number IDs; message IDs deduplicate retries. Media is represented as one attachment without downloading it. When Meta supplies only a business-scoped sender ID, taskto keeps it as a `bsuid:` address. To receive messages from a different number, create a separate integration so queued messages remain tied to the original number. Replies go to a WhatsApp phone number or to a business-scoped `bsuid:` contact ([Replying](#replying-the-send_message-effect)); a reply to a phone number never uses the `recipient` field.
 
 #### What the adapter was written against (Meta)
 
