@@ -47,6 +47,28 @@ func echoesRecipient(echo json.RawMessage, recipient string) bool {
 	return json.Unmarshal(echo, &id) == nil && id == recipient
 }
 
+func repeatsRecipientEcho(raw []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	seen := 0
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		if name, ok := key.(string); ok && strings.EqualFold(name, "recipient_id") {
+			seen++
+		}
+		var skipped json.RawMessage
+		if decoder.Decode(&skipped) != nil {
+			return false
+		}
+	}
+	return seen > 1
+}
+
 func instagramRefusal(code, subcode int) (apierr.Code, bool) {
 	switch {
 	case code == 190:
@@ -100,7 +122,7 @@ func sendInstagram(ctx context.Context, client *Client, creds Credentials, req m
 			Subcode int `json:"error_subcode"`
 		} `json:"error"`
 	}
-	if json.Unmarshal(raw, &result) != nil {
+	if json.Unmarshal(raw, &result) != nil || repeatsRecipientEcho(raw) {
 		return msgsend.Sent{}, &msgsend.Error{Code: apierr.CodeIntegrationOutcomeUnknown}
 	}
 	if response.StatusCode == http.StatusOK && result.Error == nil && len(result.MessageID) > 0 && len(result.MessageID) <= 255 && echoesRecipient(result.RecipientID, recipient) {
