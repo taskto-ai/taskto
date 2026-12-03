@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -22,9 +23,10 @@ var ErrRefused = errors.New("nodes: refused")
 
 // Service has no routes or background workers. now is replaceable by package tests.
 type Service struct {
-	db  *sql.DB
-	key *serverkey.Key
-	now func() time.Time
+	db    *sql.DB
+	key   *serverkey.Key
+	now   func() time.Time
+	sched *schedule.Service
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service { return &Service{db: db, key: key, now: time.Now} }
@@ -86,7 +88,10 @@ func (s *Service) Create(ctx context.Context, user int64) (NodePairing, error) {
 		if _, e = tx.ExecContext(ctx, `INSERT INTO node_pairings(code_hash,user_id,identity,expires_at) VALUES(?,?,?,?)`, s.key.MAC("node pairing code v1", []byte(code)), user, identity, expiry.UnixMilli()); e != nil {
 			return e
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user})
+		if e = audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user}); e != nil {
+			return e
+		}
+		return s.arm(ctx, tx, user, 0)
 	})
 	if err != nil {
 		return NodePairing{}, err
@@ -133,8 +138,10 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		if err != nil {
 			return err
 		}
-		id, err = result.LastInsertId()
-		return err
+		if id, err = result.LastInsertId(); err != nil {
+			return err
+		}
+		return s.arm(ctx, tx, user, 0)
 	})
 	if err != nil {
 		return Pending{}, err
