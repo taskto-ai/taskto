@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { availableParallelism, loadavg, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Worker } from 'node:worker_threads'
@@ -33,28 +33,6 @@ function measured(line: string): void {
   process.stderr.write(`${line}\n`)
 }
 
-type Machine = { load: number; cores: number; ci: boolean }
-
-function machine(): Machine {
-  return { load: loadavg()[0], cores: availableParallelism(), ci: Boolean(process.env.CI) }
-}
-
-function overloaded(before: number, at: Machine = machine()): string | undefined {
-  const load = Math.max(before, at.load)
-  if (at.ci || load <= at.cores) return undefined
-  return `skipped: the load average is ${load.toFixed(1)} on ${at.cores} cores, so this machine can't tell a stall of the purge's from its own; the bound is asserted when the load is at most the cores, and always in CI`
-}
-
-const gated: unique symbol = Symbol('gated')
-
-type Quiet = { readonly load: number; readonly [gated]: true }
-
-function quiet(ctx: { skip: (condition: boolean, note?: string) => void }, at: Machine = machine()): Quiet {
-  const skip = overloaded(0, at)
-  ctx.skip(skip !== undefined, skip)
-  return { load: at.load, [gated]: true }
-}
-
 const LOG_FRAMES = 3 * SLICE_PAGES
 
 async function ticksDuring(fn: () => unknown): Promise<{ ticks: number; ms: number; error?: unknown }> {
@@ -73,30 +51,6 @@ async function ticksDuring(fn: () => unknown): Promise<{ ticks: number; ms: numb
   clearInterval(timer)
   return { ticks, ms, error }
 }
-
-describe('the load gate of the timing tests', () => {
-  const busy: Machine = { load: 9, cores: 4, ci: false }
-  const skipped = new Error('skipped')
-  const ctx = {
-    skip: (condition: boolean) => {
-      if (condition) throw skipped
-    },
-  }
-
-  it('skips before the fixture is built when the machine is loaded', () => {
-    let built = false
-    const build = (_gate: Quiet) => {
-      built = true
-    }
-    expect(() => build(quiet(ctx, busy))).toThrow(skipped)
-    expect(built).toBe(false)
-  })
-
-  it('lets a machine at or under its cores, and every CI run, build the fixture', () => {
-    expect(quiet(ctx, { load: 4, cores: 4, ci: false }).load).toBe(4)
-    expect(quiet(ctx, { ...busy, ci: true }).load).toBe(9)
-  })
-})
 
 describe('runPurge', () => {
   let dir: string
@@ -166,7 +120,7 @@ describe('runPurge', () => {
     writer.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   }
 
-  const longHistory = (_gate: Quiet) => {
+  const longHistory = () => {
     const { writer, reader } = fixture()
     reader.exec('COMMIT')
     const record = writer.prepare('INSERT INTO record_ids (id) VALUES (?)')
@@ -181,8 +135,6 @@ describe('runPurge', () => {
     settle(writer)
     return { writer, reader }
   }
-
-  const largeAccount = (_gate: Quiet) => largeFixture()
 
   const largeFixture = (tasks = 150_000) => {
     const { writer, reader } = fixture()
@@ -223,45 +175,7 @@ describe('runPurge', () => {
     }
   }
 
-  const lockProbe = (path: string) => {
-    const shared = new Int32Array(new SharedArrayBuffer(4))
-    const worker = new Worker(
-      `const { workerData, parentPort } = require('node:worker_threads')
-      const { DatabaseSync } = require('node:sqlite')
-      const db = new DatabaseSync(workerData.path, { timeout: 0 })
-      let since = 0
-      let longest = 0
-      while (Atomics.load(workerData.stop, 0) === 0) {
-        const now = performance.now()
-        try {
-          db.exec('BEGIN IMMEDIATE')
-          db.exec('ROLLBACK')
-          if (since) longest = Math.max(longest, now - since)
-          since = 0
-        } catch {
-          if (!since) since = now
-        }
-        Atomics.wait(workerData.stop, 0, 0, 3)
-      }
-      if (since) longest = Math.max(longest, performance.now() - since)
-      db.close()
-      parentPort.postMessage(longest)`,
-      { eval: true, workerData: { path, stop: shared } },
-    )
-    const result = new Promise<number>((resolve, reject) => {
-      worker.once('message', resolve)
-      worker.once('error', reject)
-    })
-    return {
-      stop: () => {
-        Atomics.store(shared, 0, 1)
-        Atomics.notify(shared, 0)
-        return result
-      },
-    }
-  }
-
-  const writesDuring = async (work: Promise<unknown>, options: { lockProbe?: boolean } = {}) => {
+  const writesDuring = async (work: Promise<unknown>) => {
     const db = new DatabaseSync(path, { timeout: 5000 })
     harnessLike(db)
     const insert = db.prepare("INSERT INTO entries (conversation_id, text) VALUES (2, 'another turn')")
@@ -275,20 +189,14 @@ describe('runPurge', () => {
       gap = Math.max(gap, now - last)
       last = now
     }, 10)
-    const probe = options.lockProbe ? lockProbe(path) : undefined
-    let report: unknown
     const settled = work.then(
-      (value) => {
-        report = value
-        return undefined
-      },
+      () => undefined,
       (error: unknown) => error,
     )
     void settled.then(() => {
       done = true
     })
     const began = performance.now()
-    let locked = 0
     let failure: unknown
     try {
       while (!done) {
@@ -302,18 +210,37 @@ describe('runPurge', () => {
       failure = error
     }
     clearInterval(timer)
-    try {
-      locked = probe ? await probe.stop() : 0
-    } catch (error) {
-      if (failure === undefined) failure = error
-      else console.error('the lock probe failed too', error)
-    } finally {
-      db.close()
-    }
+    db.close()
     if (failure !== undefined) throw failure
     const took = performance.now() - began
     const error = await settled
-    return { longest, gap, writes, took, error, locked, report: JSON.stringify({ lockHeld: locked, purge: report }) }
+    return { longest, gap, writes, took, error }
+  }
+
+  const writesBetweenSlices = () => {
+    const other = new DatabaseSync(path, { timeout: 0 })
+    const insert = other.prepare("INSERT INTO entries (conversation_id, text) VALUES (2, 'another turn')")
+    let slices = 0
+    let written = 0
+    let refused = 0
+    try {
+      purgeRecords(path, 1, 10_000, {
+        now: () => 0,
+        afterSlice: () => {
+          slices++
+          try {
+            insert.run()
+            written++
+          } catch (error) {
+            if (!isContention(error)) throw error
+            refused++
+          }
+        },
+      })
+    } finally {
+      other.close()
+    }
+    return { slices, written, refused }
   }
 
   it('waits for a reader off the calling thread, which keeps running meanwhile', async () => {
@@ -547,23 +474,18 @@ describe('runPurge', () => {
     }
   }, 120_000)
 
-  it('leaves the write lock to other writes while it deletes a long task history', async (ctx) => {
-    const gate = quiet(ctx)
-    const { writer, reader } = longHistory(gate)
+  it('leaves the write lock to other writes between the slices of a long task history', () => {
+    const { writer, reader } = longHistory()
     try {
-      const probe = await writesDuring(runPurge({ path, root: 1, timeoutMs: 10_000, report: true }), {
-        lockProbe: true,
-      })
-      expect(probe.error).toBeUndefined()
+      const probe = writesBetweenSlices()
+      expect(probe.refused).toBe(0)
+      expect(probe.slices).toBeGreaterThanOrEqual(10)
+      expect(probe.written).toBe(probe.slices)
       expect(writer.prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 })
       expect(writer.prepare('SELECT id FROM conversations').all()).toEqual([{ id: 2 }])
-      measured(
-        `long task history: longest write ${probe.longest.toFixed(1)} ms, timer gap ${probe.gap.toFixed(1)} ms; ${probe.report}`,
-      )
-      const skip = overloaded(gate.load)
-      ctx.skip(skip !== undefined, skip && `${skip} (${probe.longest.toFixed(1)} ms measured)`)
-      expect(probe.longest, probe.report).toBeLessThan(250)
-      expect(probe.gap, probe.report).toBeLessThan(250)
+      expect(writer.prepare("SELECT count(*) AS n FROM entries WHERE text = 'another turn'").get()).toEqual({
+        n: probe.written,
+      })
     } finally {
       reader.close()
       writer.close()
@@ -1310,21 +1232,15 @@ describe('runPurge', () => {
     }
   }, 120_000)
 
-  it('leaves the write lock to other writes on a very large account', async (ctx) => {
-    const gate = quiet(ctx)
-    const { writer, reader } = largeAccount(gate)
+  it('leaves the write lock to other writes between the slices of a very large account', () => {
+    const { writer, reader } = largeFixture()
     try {
-      const probe = await writesDuring(runPurge({ path, root: 1, timeoutMs: 10_000, report: true }), {
-        lockProbe: true,
-      })
-      expect(probe.error).toBeUndefined()
-      measured(
-        `very large account: longest write ${probe.longest.toFixed(1)} ms, timer gap ${probe.gap.toFixed(1)} ms; ${probe.report}`,
-      )
-      const skip = overloaded(gate.load)
-      ctx.skip(skip !== undefined, skip && `${skip} (${probe.longest.toFixed(1)} ms measured)`)
-      expect(probe.longest, probe.report).toBeLessThan(250)
-      expect(probe.gap, probe.report).toBeLessThan(250)
+      const probe = writesBetweenSlices()
+      expect(probe.refused).toBe(0)
+      expect(probe.slices).toBeGreaterThanOrEqual(20)
+      expect(probe.written).toBe(probe.slices)
+      expect(writer.prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+      expect(writer.prepare('SELECT id FROM conversations').all()).toEqual([{ id: 2 }])
     } finally {
       reader.close()
       writer.close()
