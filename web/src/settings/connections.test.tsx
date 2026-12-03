@@ -401,3 +401,26 @@ test('the status request names the person it is for', async () => {
   const call = calls.find((c) => c.path === '/api/workspaces/1/integrations/7/connection')
   expect(call?.headers['x-taskto-expected-user']).toBe('5')
 })
+
+test('a first status answer discarded because the login changed is read again for the new login', async () => {
+  beginSession(1)
+  rememberLogin(1, 'login-a')
+  const held: Array<(value: { body: unknown }) => void> = []
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: () =>
+      new Promise((resolve) => {
+        held.push(resolve)
+      }),
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  await waitFor(() => expect(held).toHaveLength(1))
+  rememberLogin(1, 'login-b', Date.now() + 1000)
+  await act(async () => held[0]({ body: status({ state: 'connected', account: 'first@example.com' }) }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  expect(within(row).queryByText(/first@example.com/)).toBeNull()
+  await act(async () => held[1]({ body: status({ state: 'connected', account: 'second@example.com' }) }))
+  expect(await within(row).findByText(/second@example.com/)).toBeTruthy()
+  expect(count(calls, 'GET', '/api/workspaces/1/integrations/7/connection')).toBe(2)
+})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -71,6 +72,9 @@ func (s *Service) driveAccountLabel(ctx context.Context, accessToken string) str
 func accountLabel(email string) string {
 	if email == "" || utf8.RuneCountInString(email) > accountLabelMax || !utf8.ValidString(email) ||
 		strings.ContainsFunc(email, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
+		return ""
+	}
+	if parsed, err := mail.ParseAddress(email); err != nil || parsed.Address != email {
 		return ""
 	}
 	return email

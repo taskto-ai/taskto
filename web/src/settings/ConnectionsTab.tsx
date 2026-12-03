@@ -86,16 +86,22 @@ function Connection({
       const mine = ++latest.current
       const live = guard(mounted)
       const user = sessionUser()
+      const replace = () => {
+        if (mounted.current) void read()
+      }
       try {
         const result = await api<IntegrationConnectionStatus>(`${base}/connection`, {
           signal,
           ...(user !== null ? { headers: forAccount(user) } : {}),
         })
-        if (signal?.aborted || !live() || mine !== latest.current) return
+        if (signal?.aborted || mine !== latest.current) return
+        if (!live()) return replace()
         setStatus(result)
         setStatusError(null)
       } catch (e) {
-        if (!signal?.aborted && live() && mine === latest.current) setStatusError(e)
+        if (signal?.aborted || mine !== latest.current) return
+        if (!live()) return replace()
+        setStatusError(e)
       }
     },
     [base, mounted],

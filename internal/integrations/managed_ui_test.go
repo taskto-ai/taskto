@@ -230,6 +230,8 @@ func TestAnAccountGoogleDoesNotGiveIsLeftEmptyAndTheConnectionStillSaves(t *test
 		{"no user", 0, `{"user":{}}`, ""},
 		{"a control character", 0, `{"user":{"emailAddress":"a\u0007b@example.com"}}`, ""},
 		{"a space", 0, `{"user":{"emailAddress":"a b@example.com"}}`, ""},
+		{"not an address", 0, `{"user":{"emailAddress":"not-an-email"}}`, ""},
+		{"a name with an address", 0, `{"user":{"emailAddress":"Someone <a@example.com>"}}`, ""},
 		{"too long", 0, "", long},
 		{"too big a reply", 0, `{"user":{"emailAddress":"x@example.com"},"pad":"` + strings.Repeat("p", 8<<10) + `"}`, ""},
 	}
