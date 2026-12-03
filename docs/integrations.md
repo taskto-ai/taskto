@@ -650,10 +650,12 @@ label they read, the scopes, a state of `active` or `refresh_failed`) and a row 
 A connection made through the TaskTo broker rather than the workspace's own OAuth client is
 sealed on the instance with a `managed` mark. The instance holds the person's refresh token,
 and only the broker holds the shared Google client secret, so the instance never renews a
-managed connection at Google itself. Nothing in the server turns this on yet: the instance
-refreshes through a broker only when the service is given one (`Options.ManagedRefresher`),
-and without one a managed connection that ends is `integration_connection_expired` and the
-person connects again, as before.
+managed connection at Google itself. The instance refreshes through a broker only when the
+operator named one ([managed Google sign-in](#managed-google-sign-in)); without one, or when
+the connection was made through a different broker than the one now named, a managed
+connection that ends is `integration_connection_expired` (and the connection status says
+`reconnect`) and the person connects again, as before. A managed connection is sealed with the
+address of the broker that issued it, and its refresh token is sent to that broker only.
 
 - The instance calls the broker's `POST /refresh` with `{"refresh_token": "…"}` over HTTPS, on
   the egress client with no redirects, the reply bounded to 32 KiB. The refresh token is the
@@ -694,6 +696,52 @@ person connects again, as before.
 - A stored refresh token the instance cannot send (not visible ASCII, or over 16 KiB) is not a
   refused grant: it is `integration_provider_unreachable`, and the connection stays active.
   The consent handoff refuses such tokens before they are stored.
+
+### Managed Google sign-in
+
+Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`,
+`TASKTO_MANAGED_OAUTH_URL`: the `https` origin of a TaskTo broker, see
+[install](install.md)), a member can connect their own Google Drive by signing in to
+Google, with no OAuth client of the workspace. Without the setting the two routes below do not
+exist and nothing else changes: members connect only through the workspace's own client. The
+broker's calls go through the integration egress policy (`public` by default) and follow no
+redirect.
+
+- `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect` starts a
+  handoff for the signed-in member and answers `{"handoff", "url"}`: `url` is Google's consent
+  address, which the member opens in their own browser. `handoff` is a random value of the
+  instance's own; the broker's secret `poll` value never leaves the instance.
+- After consenting, the member returns to the TaskTo tab and confirms:
+  `POST …/managed-connect/{handoff}/finish`. `202 {"state":"pending"}` means Google has not
+  finished (confirm again); `200 {"state":"connected"}` means the connection is saved. Nothing
+  is saved before this confirmation.
+- Both routes need a browser session of a member of the workspace (an access token is refused,
+  `403 token_refused`), the integration to be Google Drive, enabled and allowed in a space the
+  member can read, and the usual cross-site protection of `POST`s under `/api`. They act only
+  on the caller's own connection. A handoff belongs to one workspace, integration, person and
+  login: no one else, and no other login of the same person, can finish it.
+- A member has one handoff per integration: a new start replaces the earlier one, and a start
+  while the earlier is being polled or started is `429 integration_oauth_state`. A member may
+  start six handoffs in ten minutes (a start the broker could not make does not count).
+- The instance checks the session, the membership, the space access and the integration again
+  before it asks the broker and again in the transaction that saves the connection, together
+  with a record of the integration as it was at the start. The connection and its
+  `integration_connection_created` audit event are written in one transaction, by the
+  member; a pending, refused, expired or failed confirmation writes neither.
+- An integration that limits accounts to a domain (`hosted_domain`) refuses managed sign-in with
+  `409 integration_managed_unavailable`, at the start and at the confirmation, because the
+  broker cannot check the account's domain. Use the workspace's own client there.
+- The broker's answers become fixed codes with no provider text: an expired or unknown handoff
+  `integration_oauth_state`, a refused authorization `integration_oauth_refused`, a broker that
+  cannot be reached or answers badly `integration_provider_unreachable`. A confirmation that
+  fails ends the handoff; the member starts again. A consent address that contains the
+  broker's `poll` value is refused.
+- Known limits: the handoff lives in the server's memory, so a restart before the confirmation
+  loses it (and the broker's one-time result expires there); the instance saves the account as
+  `managed`, without showing which Google account was authorized, so the member opens the
+  consent address themselves and in their own browser; a custom-client attempt and a managed one
+  for the same connection do not see each other, and the later one to finish replaces the
+  earlier connection.
 
 ## Who may do what
 

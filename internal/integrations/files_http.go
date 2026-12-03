@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"unicode/utf8"
 
+	"golang.org/x/oauth2"
+
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -247,7 +249,7 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 	if err == nil {
 		state = "connected"
 		token, err := s.store.storedOAuthToken(c, user)
-		if err != nil || (!token.Expiry.IsZero() && !token.Expiry.After(s.now().Add(tokenSkew)) && token.RefreshToken == "") {
+		if err != nil || !s.renewable(c, user, token) {
 			state = "reconnect"
 		}
 	} else if !errors.Is(err, errConnectionNotFound) {
@@ -259,4 +261,18 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"state": state})
+}
+
+func (s *Service) renewable(c connection, user int64, token *oauth2.Token) bool {
+	if token.Expiry.IsZero() || token.Expiry.After(s.now().Add(tokenSkew)) {
+		return true
+	}
+	held, err := s.store.openTokens(c, user)
+	if err != nil {
+		return false
+	}
+	if held.Managed {
+		return s.managedRenewable(held)
+	}
+	return token.RefreshToken != ""
 }

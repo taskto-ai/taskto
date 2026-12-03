@@ -255,7 +255,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := integrationStore.BackfillFingerprints(ctx); err != nil {
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
-	integrationSvc := integrations.New(integrationStore, integrations.Options{PublicURL: cfg.PublicURL, Egress: integrationEgress(cfg)})
+	integrationOpts, err := integrationOptions(cfg)
+	if err != nil {
+		return err
+	}
+	integrationSvc := integrations.New(integrationStore, integrationOpts)
 	hostSampler := hostmetrics.New(hostmetrics.Options{Dir: cfg.DataDir})
 	stopHostMetrics := hostSampler.Start(ctx)
 	defer stopHostMetrics()

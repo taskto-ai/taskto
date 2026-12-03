@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +17,8 @@ type fakeManagedBroker struct {
 	calls  atomic.Int32
 	result func() (oauthbrokerclient.Tokens, error)
 }
+
+func (b *fakeManagedBroker) Origin() string { return testBrokerOrigin }
 
 func (b *fakeManagedBroker) Start(context.Context) (oauthbrokerclient.Start, error) {
 	return oauthbrokerclient.Start{AuthorizationURL: "https://accounts.google.com/consent", Poll: "private-poll"}, nil
@@ -30,7 +34,7 @@ func managedFixture(t *testing.T) (*env, connectActor) {
 	t.Helper()
 	e := newEnv(t, "https://work.example")
 	owner, ws := e.setup()
-	id, _ := setupDriveOAuth(t, e, owner, ws)
+	id := setupManagedDrive(t, e, owner, ws)
 	var session int64
 	if err := e.db.QueryRow(`SELECT id FROM sessions WHERE user_id = ?`, owner.id).Scan(&session); err != nil {
 		t.Fatal(err)
@@ -212,4 +216,14 @@ func TestManagedHandoffRejectsExpiredResult(t *testing.T) {
 	if _, err := e.store.connectionOf(ctx, e.db, a.workspace, a.integration, a.user); !errors.Is(err, errConnectionNotFound) {
 		t.Fatal("expired result was stored")
 	}
+}
+
+func setupManagedDrive(t *testing.T, e *env, owner *client, ws int64) int64 {
+	t.Helper()
+	body := oauthBody("drive")
+	body["provider"] = "google_drive"
+	body["settings"] = map[string]string{SettingClientID: googleTestClientID}
+	in := e.create(owner, ws, body)
+	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", in.ID)), map[string]any{"spaces": []int64{e.privateSpace(owner, ws)}}), http.StatusOK)
+	return in.ID
 }

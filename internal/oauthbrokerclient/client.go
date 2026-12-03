@@ -50,6 +50,8 @@ func New(origin string, policy egress.Policy) (*Client, error) {
 	return &Client{origin: origin, http: policy.Client(15 * time.Second)}, nil
 }
 
+func (c *Client) Origin() string { return c.origin }
+
 func (c *Client) Start(ctx context.Context) (Start, error) {
 	var out Start
 	status, data, err := c.post(ctx, "/start", nil)

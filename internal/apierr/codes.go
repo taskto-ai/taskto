@@ -405,6 +405,7 @@ const (
 	CodeIntegrationOAuthNeedsPublicURL Code = "integration_oauth_needs_public_url"
 	CodeIntegrationOAuthState          Code = "integration_oauth_state"
 	CodeIntegrationOAuthRefused        Code = "integration_oauth_refused"
+	CodeIntegrationManagedUnavailable  Code = "integration_managed_unavailable"
 	CodeFilesNotConnected              Code = "files_not_connected"
 	CodeFilesItemNotFound              Code = "files_item_not_found"
 	CodeFilesTooLarge                  Code = "files_too_large"

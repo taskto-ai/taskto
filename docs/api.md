@@ -397,6 +397,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_needs_public_url` | 409 | Connecting requires a configured HTTPS public URL. |
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
+| `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -5619,7 +5620,8 @@ something names it (an app's approval): disable it instead.
 
 A browser session member may read their own Google Drive connection state for an enabled
 integration allowed in a space they can read. The response is `{"state":"connected"}`,
-`{"state":"disconnected"}`, or `{"state":"reconnect"}` after a failed renewal. It contains
+`{"state":"disconnected"}`, or `{"state":"reconnect"}` after a failed renewal, or when a token that has ended
+cannot be renewed (a managed connection when no broker, or another broker, is configured). It contains
 no credentials or other members' information and is not cached. An inaccessible integration is
 `404`; access tokens are refused.
 
@@ -5630,6 +5632,27 @@ enabled OAuth integration. Responds with `200 {"url":"…"}` and a short-lived c
 Open the returned URL in the same browser to authorize the connection. A new attempt
 replaces any unconfirmed attempt for that member and integration. While an exchange is
 in progress, another start for the same connection returns `429 integration_oauth_state`.
+
+### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect`
+
+Only when the operator set a managed sign-in broker (`managed_oauth_url`); otherwise the route does not exist
+(`404`). A browser session member of a workspace with an enabled Google Drive integration allowed in a space
+they can read. No body. `200 {"handoff", "url"}`: open `url` (Google's consent address) in the same
+browser, then confirm with the finish route below. A new start replaces the member's earlier handoff for the
+integration; a start while another is in flight, or a seventh in ten minutes, is `429 integration_oauth_state`.
+`403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
+use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
+`502 integration_provider_unreachable` when the broker cannot make the start. Not cached.
+
+### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect/{handoff}/finish`
+
+The same conditions. The member's confirmation after consenting. `202 {"state":"pending"}` when Google has not
+finished (the handoff stays; confirm again), `200 {"state":"connected"}` when the connection is saved (an
+`integration_connection_created` audit event is written with it). `400 integration_oauth_state` for a
+handoff that is unknown, expired, already used, replaced or another person's or login's;
+`502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the broker
+cannot be reached or answers badly; `404 integration_not_found` or `409 integration_managed_unavailable` when
+access or the integration changed since the start. Any failure other than `202` ends the handoff. Never carries a token.
 
 ### `GET /oauth/callback`
 

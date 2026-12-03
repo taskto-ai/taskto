@@ -974,6 +974,15 @@ export type InviteCreated = {
   email_sent?: boolean
 }
 
+export type ManagedConnectResult = {
+  state: string
+}
+
+export type ManagedConnectStart = {
+  handoff: string
+  url: string
+}
+
 export type Me = {
   user: AuthMeUser
   workspaces: Workspace[]
