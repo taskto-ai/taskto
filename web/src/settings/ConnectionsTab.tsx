@@ -78,19 +78,12 @@ function Connection({
   const [addressRefused, setAddressRefused] = useState<(() => boolean) | null>(null)
   const [busy, setBusy] = useState(false)
   const [handoff, setHandoff] = useState<Handoff | null>(null)
-  const [waiting, setWaiting] = useState(false)
+  const [waitingFor, setWaitingFor] = useState<Handoff | null>(null)
+  const waiting = handoff !== null && waitingFor === handoff
   const mounted = useMounted()
   const base = `${ws(workspace)}/integrations/${id}`
   const latest = useRef(0)
-  const reset = useCallback(() => {
-    setStatus(null)
-    setStatusError(null)
-    setConnectError(null)
-    setAddressRefused(null)
-    setHandoff(null)
-    setWaiting(false)
-    setBusy(false)
-  }, [])
+  const operation = useRef(0)
   const discard = useCallback(() => {
     setStatus(null)
     setStatusError(null)
@@ -133,11 +126,12 @@ function Connection({
 
   const forget = () => {
     if (!mounted.current) return
-    reset()
+    discard()
     void read()
   }
 
   const connect = async () => {
+    const mine = ++operation.current
     setBusy(true)
     setConnectError(null)
     const live = guard(mounted)
@@ -149,15 +143,15 @@ function Connection({
       if (live()) setConnectError({ error: e, alive: live })
       else forget()
     } finally {
-      if (live()) setBusy(false)
+      if (mine === operation.current && mounted.current) setBusy(false)
     }
   }
 
   const startManaged = async () => {
+    const mine = ++operation.current
     setBusy(true)
     setConnectError(null)
     setAddressRefused(null)
-    setWaiting(false)
     setHandoff(null)
     const live = guard(mounted)
     try {
@@ -170,13 +164,14 @@ function Connection({
       if (live()) setConnectError({ error: e, alive: live })
       else forget()
     } finally {
-      if (live()) setBusy(false)
+      if (mine === operation.current && mounted.current) setBusy(false)
     }
   }
 
   const finishManaged = async () => {
     if (!handoff) return
     if (!handoff.alive()) return forget()
+    const mine = ++operation.current
     setBusy(true)
     setConnectError(null)
     const live = guard(mounted)
@@ -187,20 +182,18 @@ function Connection({
       )
       if (!live()) return forget()
       if (result.state === 'pending') {
-        setWaiting(true)
+        setWaitingFor(handoff)
         return
       }
       setHandoff(null)
-      setWaiting(false)
       void read()
     } catch (e) {
       if (!live()) return forget()
       setHandoff(null)
-      setWaiting(false)
       setConnectError({ error: e, alive: live })
       void read()
     } finally {
-      if (live()) setBusy(false)
+      if (mine === operation.current && mounted.current) setBusy(false)
     }
   }
 
@@ -212,7 +205,6 @@ function Connection({
 
   const cancelManaged = () => {
     setHandoff(null)
-    setWaiting(false)
     setConnectError(null)
   }
 

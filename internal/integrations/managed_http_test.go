@@ -739,6 +739,13 @@ func TestAFinishThatOutlivedItsHandoffOrGotAnExpiredTokenAsksGoogleForNothing(t 
 			code:  http.StatusBadGateway,
 			error: "integration_provider_unreachable",
 		},
+		"the broker returned a token that expires in more than 365 days": {
+			result: func(m *managedHTTP) (oauthbrokerclient.Tokens, error) {
+				return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: m.e.svc.now().Add(366 * 24 * time.Hour)}, nil
+			},
+			code:  http.StatusBadGateway,
+			error: "integration_provider_unreachable",
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -773,6 +780,33 @@ func TestAHandoffThatExpiresWhileTheAccountIsLookedUpSavesNothing(t *testing.T) 
 	}
 	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
 		t.Fatal("a handoff saved a connection after its lifetime ended")
+	}
+}
+
+func TestATokenThatExpiresWhileTheAccountIsLookedUpSavesNothing(t *testing.T) {
+	m := newManagedHTTPWith(t, nil, true)
+	m.b.result = func(string) (oauthbrokerclient.Tokens, error) {
+		return oauthbrokerclient.Tokens{AccessToken: managedAccess, RefreshToken: managedRefresh, TokenType: "Bearer", ExpiresAt: m.e.svc.now().Add(time.Minute)}, nil
+	}
+	m.about.enter, m.about.hold = make(chan struct{}), make(chan struct{})
+	started := m.start(t, m.member)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- m.member.do(http.MethodPost, m.route+"/"+started.Handoff+"/finish", nil)
+	}()
+	<-m.about.enter
+	later := m.e.svc.now().Add(2 * time.Minute)
+	if !later.Before(m.e.svc.now().Add(oauthPendingTTL)) {
+		t.Fatal("the handoff must still have time left")
+	}
+	m.e.svc.now = func() time.Time { return later }
+	close(m.about.hold)
+	expectCode(t, <-done, http.StatusBadGateway, "integration_provider_unreachable")
+	if m.about.callCount() != 1 {
+		t.Fatalf("Google was asked %d times", m.about.callCount())
+	}
+	if m.connectionOf(m.member) || m.connectionAudits() != 0 {
+		t.Fatal("a token that expired during the lookup saved a connection")
 	}
 }
 
