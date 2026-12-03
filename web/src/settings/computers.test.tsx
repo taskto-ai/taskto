@@ -523,3 +523,32 @@ test('after the server asks for the password, a selection that no longer adds as
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [1] }, { workspaces: [] }])
 })
+
+test('every change of the selection empties the secrets, even when it still adds', async () => {
+  fakeFetch({ 'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } } })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'typed-pass' } })
+  fireEvent.change(within(dialog).getByLabelText('Second-step code'), { target: { value: '123456' } })
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+  expect((within(dialog).getByLabelText('Second-step code') as HTMLInputElement).value).toBe('')
+})
+
+test('a password challenge that arrives after the selection changed does not reopen the prompt', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: () =>
+      new Promise((done) => {
+        release = () => done({ status: 400, body: { error: 'x', code: 'current_password_required' } })
+      }),
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  await act(async () => release())
+  await waitFor(() => expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0))
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+})

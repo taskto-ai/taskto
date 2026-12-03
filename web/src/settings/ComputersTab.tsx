@@ -392,8 +392,10 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
   const [chosen, setChosen] = useState(node.workspaces)
   const [asked, setAsked] = useState(false)
   const adds = asked || chosen.some((id) => !node.workspaces.includes(id))
-  const askedFor = (e: unknown) => {
-    if (e instanceof ApiError && e.code === 'current_password_required') setAsked(true)
+  const latest = useRef(chosen)
+  latest.current = chosen
+  const askedFor = (sent: number[]) => (e: unknown) => {
+    if (e instanceof ApiError && e.code === 'current_password_required' && latest.current === sent) setAsked(true)
     throw e
   }
   return (
@@ -407,7 +409,9 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
       onSubmit={async () => {
         const body = adds ? { workspaces: chosen, ...reauth.take() } : { workspaces: chosen }
         if (
-          await action.submit(() => api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }).catch(askedFor))
+          await action.submit(() =>
+            api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }).catch(askedFor(chosen)),
+          )
         )
           onClose()
       }}
@@ -418,7 +422,7 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
         onChange={(next) => {
           setChosen(next)
           setAsked(false)
-          if (!next.some((id) => !node.workspaces.includes(id))) reauth.clear()
+          reauth.clear()
         }}
       />
       {adds && (
