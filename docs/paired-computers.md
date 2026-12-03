@@ -252,7 +252,17 @@ Once per computer, before any of this, the person installs the gate
 5. **The person confirms.** The computer shows up in Settings as waiting, with its name, OS,
    version, the address it paired from and the same check phrase. The person confirms it and
    chooses the workspaces it may serve (none by default), or rejects it. A pending node that is not
-   confirmed in 10 minutes is deleted. **The tunnel is refused while a node is pending**: a code
+   confirmed in 10 minutes is deleted, and so is a code that expired, used or not. The deleting is
+   a sweep on the general scheduler ([architecture.md](architecture.md#scheduled-work)): one
+   server job of kind `node.pairing-sweep` for each person who has such rows, queued in the
+   transaction that makes a code (`Create`) or a pending node (`Redeem`), due when the last of
+   that person's rows expires. It deletes only that person's rows that have expired, never a
+   confirmed node, and queues itself again if a row is left, so running it twice does nothing
+   more. A refusal never waits for it: `Redeem` and `Confirm` read the expiry themselves, so a
+   row the sweep has not reached is already useless. A person who leaves the workspace that
+   owns the job loses it (the scheduler drops a person's jobs with their membership); their
+   rows stay inert until their next code or the next start, when `Reconcile` queues a sweep for
+   anyone who has rows and no live job. **The tunnel is refused while a node is pending**: a code
    that leaked (a screen, a shell history) lets a stranger redeem it, but not receive a single
    conversation until the person, who sees the stranger's computer and the unfamiliar phrase,
    confirms. The person whose own `pair` fails with "already used" learns the same thing.
