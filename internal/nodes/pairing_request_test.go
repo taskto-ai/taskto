@@ -3,6 +3,8 @@ package nodes
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -148,5 +150,37 @@ func TestPairRepliesCarryOnlyAStatusAndAPhrase(t *testing.T) {
 		if _, _, err := readPairReply(bytes.NewReader(raw)); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestPairRequestRefusesAnEmptyFragmentInTheServerURL(t *testing.T) {
+	for _, server := range []string{"https://taskto.example#", "https://taskto.example/#", "http://127.0.0.1:8080#"} {
+		r := testPairRequest()
+		r.Server = server
+		if err := r.validate(); err == nil {
+			t.Errorf("%q accepted", server)
+		}
+	}
+}
+
+func TestPairRequestDecodeRefusesANameWithInvalidUTF8(t *testing.T) {
+	for name, body := range map[string][]byte{
+		"invalid byte":    []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x` + "\xff" + `"}`),
+		"truncated rune":  []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x` + "\xe2\x82" + `"}`),
+		"replacement":     []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x` + "�" + `"}`),
+		"escaped replace": []byte(`{"server":"https://a.example","code":"` + testPairCode() + `","name":"x�"}`),
+	} {
+		if got, err := decodePairRequest(body); err == nil {
+			t.Errorf("%s accepted as %q", name, got.Name)
+		}
+	}
+}
+
+func TestPairFrameHeaderWithoutABodyIsNotACleanEnd(t *testing.T) {
+	if _, err := readPairFrame(bytes.NewReader(nil)); !errors.Is(err, io.EOF) {
+		t.Errorf("an empty stream is a clean end: %v", err)
+	}
+	if _, err := readPairFrame(bytes.NewReader(binary.BigEndian.AppendUint32(nil, 9))); !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		t.Errorf("a header followed by the end of the stream: %v", err)
 	}
 }

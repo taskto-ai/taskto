@@ -1,9 +1,12 @@
 package nodes
 
 import (
+	"math"
 	"os"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -40,6 +43,25 @@ func (p *pairPipes) closeAll() {
 func (p *pairPipes) closeGateEnds() {
 	_ = p.gateRequest.Close()
 	_ = p.gateReply.Close()
+}
+
+func pairReplyPending(f *os.File) bool {
+	raw, err := f.SyscallConn()
+	if err != nil {
+		return true
+	}
+	pending := true
+	if raw.Control(func(fd uintptr) {
+		if fd > math.MaxInt32 {
+			return
+		}
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(fds, 0)
+		pending = err != nil || (n > 0 && fds[0].Revents&unix.POLLIN != 0)
+	}) != nil {
+		return true
+	}
+	return pending
 }
 
 type pairRelay struct {
@@ -92,10 +114,17 @@ func (r *pairRelay) submit(body []byte) (pairStatus, string) {
 		return pairFailed, ""
 	}
 	status, phrase, err := func() (pairStatus, string, error) {
+		if pairReplyPending(p.supervisorReply) {
+			return 0, "", errPairRequest
+		}
 		if err := writePairFrame(p.supervisorRequest, body); err != nil {
 			return 0, "", err
 		}
-		return readPairReply(p.supervisorReply)
+		status, phrase, err := readPairReply(p.supervisorReply)
+		if err == nil && pairReplyPending(p.supervisorReply) {
+			return 0, "", errPairRequest
+		}
+		return status, phrase, err
 	}()
 	if err != nil {
 		r.detach(p)

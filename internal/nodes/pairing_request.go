@@ -42,6 +42,9 @@ func (r pairRequest) validate() error {
 	if !validPairCode(r.Code) || !validPairName(r.Name) {
 		return errPairRequest
 	}
+	if strings.Contains(r.Server, "#") {
+		return errPairRequest
+	}
 	u, err := url.Parse(r.Server)
 	if err != nil || u.User != nil || u.Host == "" || u.Hostname() == "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || (u.Path != "" && u.Path != "/") {
 		return errPairRequest
@@ -84,7 +87,7 @@ func validPairName(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if !unicode.IsPrint(r) {
+		if r == utf8.RuneError || !unicode.IsPrint(r) {
 			return false
 		}
 	}
@@ -141,6 +144,9 @@ func readPairFrame(r io.Reader) ([]byte, error) {
 	}
 	body := make([]byte, n)
 	if _, err := io.ReadFull(r, body); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, io.ErrUnexpectedEOF
+		}
 		return nil, err
 	}
 	return body, nil

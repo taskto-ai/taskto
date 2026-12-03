@@ -1075,12 +1075,15 @@ with an error saying the runtime is not yet available.
 The supervisor owns one root-only control socket, `/run/taskto-node/control.sock`, in a
 directory that must be root's with mode 0700 (a directory that is not is refused, and the
 client refuses it too). One lock file in that directory gives the socket one live owner, so a
-second supervisor never takes a live socket. `sudo taskto node pair` connects, checks that the
+second supervisor never takes a live socket, and a leftover socket of the owner is replaced only
+when nothing answers on it. `sudo taskto node pair` connects, checks that the
 listener is root, sends one frame (a four-byte length of at most 2048 and a JSON body with the
 server, the code and the name) and closes its writing side. The supervisor checks the peer's
 user ID with the kernel, reads exactly that frame and then the end of the stream before it
 forwards anything, and answers one fixed status (paired, refused by the server, already paired,
-busy, not running, failed) and, only when paired, the check phrase. It forwards the frame
+busy, not running, failed) and, only when paired, the check phrase; the command refuses a reply
+with anything after it, and when the request was sent and no valid reply came back it says the
+outcome is unknown and what to do (see below). It forwards the frame
 unread to the gate and never reads the credential.
 
 The supervisor creates two anonymous pipes with the socketpair: the gate reads requests on
@@ -1092,7 +1095,9 @@ and 6 are anonymous pipes with the right direction, keeps exactly those two acro
 and the gate checks them again and marks them close-on-exec when it claims them. Only after
 the compatibility exchange does the gate read a request. One request is in flight: while it is
 unanswered another is answered busy, and a request whose exchange fails, or ends at its
-30-second deadline, retires both pipes, so a late reply is never read as the next one's.
+30-second deadline, retires both pipes, so a late reply is never read as the next one's; so does
+a reply that is followed by another, or one that was already waiting before the request. The
+descriptors 5 and 6 must be two different pipes.
 
 The gate decodes each request again before it acts on it (a code of eight groups of four base32
 characters, a printable name of at most 200 bytes, and a server that is `https`, or `http` on a
@@ -1106,7 +1111,8 @@ only a `201` with a small body that has the node's number, a 43-character creden
 phrase of three words of the server's list, hold a lock in its state directory for the whole
 request, and write the credential as a new file of mode 0600 that is synced and renamed into the
 directory without replacing one, and then sync the directory. A reply that is lost after the
-server accepted the code leaves a pending node that expires in ten minutes: make a new code.
+server accepted the code leaves a pending node that expires in ten minutes: remove the waiting
+computer in Settings and make a new code.
 If the credential was kept and the phrase was lost, `sudo taskto node uninstall` clears it
 before pairing again.
 

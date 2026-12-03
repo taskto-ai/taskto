@@ -183,3 +183,33 @@ func TestPairRelayRacingRequestsNeverDesynchronise(t *testing.T) {
 	}
 	_, _ = io.Discard.Write(nil)
 }
+
+func TestPairRelayNeverUsesAnExtraReplyForTheNextRequest(t *testing.T) {
+	relay, pipes := attachedRelay(t)
+	go func() {
+		_, _ = readPairFrame(pipes.gateRequest)
+		reply, _ := encodePairReply(pairPaired, "amber moon river")
+		_, _ = pipes.gateReply.Write(append(append([]byte{}, reply...), reply...))
+		_, _ = readPairFrame(pipes.gateRequest)
+	}()
+	if status, phrase := relay.submit([]byte("first")); status != pairFailed || phrase != "" {
+		t.Fatalf("a gate that answered twice: %d %q", status, phrase)
+	}
+	if status, phrase := relay.submit([]byte("second")); status != pairNotRunning || phrase != "" {
+		t.Fatalf("the next request used the extra reply: %d %q", status, phrase)
+	}
+}
+
+func TestPairRelayRefusesAReplyThatWasWaitingBeforeTheRequest(t *testing.T) {
+	relay, pipes := attachedRelay(t)
+	stray, _ := encodePairReply(pairPaired, "amber moon river")
+	if _, err := pipes.gateReply.Write(stray); err != nil {
+		t.Fatal(err)
+	}
+	if status, phrase := relay.submit([]byte("first")); status != pairFailed || phrase != "" {
+		t.Fatalf("a reply from before the request was used: %d %q", status, phrase)
+	}
+	if status, _ := relay.submit([]byte("second")); status != pairNotRunning {
+		t.Fatalf("the pipes were kept: status %d", status)
+	}
+}

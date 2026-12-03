@@ -65,3 +65,11 @@ func TestNodePairNeverEchoesTheCodeInItsErrors(t *testing.T) {
 		t.Fatalf("%v %q", err, out.String())
 	}
 }
+
+func TestNodePairKeepsFlagDiagnosticsOffTheTerminal(t *testing.T) {
+	var out bytes.Buffer
+	err := runNodePair([]string{"--server", "https://a.example", "--SECRETCODE"}, strings.NewReader(""), &out, host, func(string, string, string, func(string)) error { return nil })
+	if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "SECRETCODE") {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}

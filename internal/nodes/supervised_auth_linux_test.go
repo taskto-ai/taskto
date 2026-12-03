@@ -95,7 +95,7 @@ func TestSupervisedAuthentication(t *testing.T) {
 	}{
 		{mismatch: "none", nodeWant: notYet, gateWant: gateNotYet},
 		{mismatch: "pairing", nodeWant: notYet, gateWant: gateNotYet, pair: pairThroughTheRunningGate},
-		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch"},
+		{mismatch: "node", nodeWant: "invalid gate authentication message", gateWant: "node identity mismatch", pair: noPairingBeforeTheExchange},
 		{mismatch: "gate pid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.PID++ }},
 		{mismatch: "gate uid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.UID++ }},
 		{mismatch: "gate gid", nodeWant: "gate identity mismatch", gateWant: gateRefused, edit: func(id *gateIdentity) { id.GID++ }},
@@ -210,5 +210,21 @@ func pairThroughTheRunningGate(t *testing.T, pipes *pairPipes, gate *exec.Cmd) {
 		if err != nil || bytes.Contains(raw, []byte(testPairCode())) {
 			t.Fatalf("gate %s: %v", name, err)
 		}
+	}
+}
+
+func noPairingBeforeTheExchange(t *testing.T, pipes *pairPipes, _ *exec.Cmd) {
+	t.Helper()
+	relay := &pairRelay{timeout: 15 * time.Second}
+	relay.attach(pipes)
+	body, err := encodePairRequest(testPairRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := relay.submit(body); status != pairFailed {
+		t.Fatalf("status %d", status)
+	}
+	if status, _ := relay.submit(body); status != pairNotRunning {
+		t.Fatalf("a gate whose exchange failed read a request: status %d", status)
 	}
 }

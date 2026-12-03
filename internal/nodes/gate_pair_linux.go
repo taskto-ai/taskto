@@ -12,10 +12,9 @@ import (
 var errGatePairPipes = errors.New("invalid gate pairing descriptors")
 
 func checkGatePairPipe(fd int, access int) error {
-	var st unix.Stat_t
 	var fs unix.Statfs_t
 	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
-	if err != nil || unix.Fstat(fd, &st) != nil || unix.Fstatfs(fd, &fs) != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO || fs.Type != unix.PIPEFS_MAGIC || flags&unix.O_PATH != 0 || flags&unix.O_ACCMODE != access {
+	if err != nil || unix.Fstatfs(fd, &fs) != nil || fs.Type != unix.PIPEFS_MAGIC || flags&unix.O_PATH != 0 || flags&unix.O_ACCMODE != access {
 		return errGatePairPipes
 	}
 	return nil
@@ -25,7 +24,14 @@ func checkGatePairPipes() error {
 	if err := checkGatePairPipe(gatePairRequestFD, unix.O_RDONLY); err != nil {
 		return err
 	}
-	return checkGatePairPipe(gatePairReplyFD, unix.O_WRONLY)
+	if err := checkGatePairPipe(gatePairReplyFD, unix.O_WRONLY); err != nil {
+		return err
+	}
+	var request, reply unix.Stat_t
+	if unix.Fstat(gatePairRequestFD, &request) != nil || unix.Fstat(gatePairReplyFD, &reply) != nil || (request.Dev == reply.Dev && request.Ino == reply.Ino) {
+		return errGatePairPipes
+	}
+	return nil
 }
 
 func claimGatePairPipes() (*os.File, *os.File, error) {

@@ -22,7 +22,12 @@ const (
 	pairControlReplyMax = pairSubmitTimeout + pairControlTimeout
 )
 
-var errPairControl = errors.New("untrusted pairing control socket")
+const pairOutcomeUnknownText = "pairing failed or its outcome is unknown: if Settings shows this computer waiting, remove it there and make a new code; if this computer says it is already paired, run taskto node uninstall first"
+
+var (
+	errPairControl        = errors.New("untrusted pairing control socket")
+	errPairOutcomeUnknown = errors.New("pairing outcome unknown")
+)
 
 type pairSubmit func(body []byte) (pairStatus, string)
 
@@ -76,6 +81,14 @@ func listenOwnedPairControl(dir string, owner uint32) (net.Listener, error) {
 	var st unix.Stat_t
 	if err := unix.Lstat(path, &st); err == nil {
 		if st.Mode&unix.S_IFMT != unix.S_IFSOCK || st.Uid != owner {
+			return nil, errPairControl
+		}
+		probe, err := (&net.Dialer{Timeout: pairControlTimeout}).DialContext(context.Background(), "unix", path)
+		if err == nil {
+			_ = probe.Close()
+			return nil, errPairControl
+		}
+		if !errors.Is(err, unix.ECONNREFUSED) {
 			return nil, errPairControl
 		}
 		if err := unix.Unlink(path); err != nil {
@@ -170,24 +183,47 @@ func sendPairRequestAt(dir string, owner uint32, body []byte) (pairStatus, strin
 	if err := conn.SetDeadline(time.Now().Add(pairControlReplyMax)); err != nil {
 		return 0, "", err
 	}
+	status, phrase, err := exchangePairRequest(conn.(*net.UnixConn), body)
+	if err != nil {
+		return 0, "", errors.Join(errPairOutcomeUnknown, err)
+	}
+	return status, phrase, nil
+}
+
+func exchangePairRequest(conn *net.UnixConn, body []byte) (pairStatus, string, error) {
 	if err := writePairFrame(conn, body); err != nil {
 		return 0, "", err
 	}
-	if err := conn.(*net.UnixConn).CloseWrite(); err != nil {
+	if err := conn.CloseWrite(); err != nil {
 		return 0, "", err
 	}
-	return readPairReply(conn)
+	status, phrase, err := readPairReply(conn)
+	if err != nil {
+		return 0, "", err
+	}
+	var extra [1]byte
+	if n, err := conn.Read(extra[:]); n != 0 || !errors.Is(err, io.EOF) {
+		return 0, "", errPairControl
+	}
+	return status, phrase, nil
 }
 
 func Pair(server, code, name string, out func(string)) error {
 	if os.Geteuid() != 0 {
 		return errors.New("pairing needs root: run it with sudo")
 	}
+	return pairAt(pairControlDir, 0, server, code, name, out)
+}
+
+func pairAt(dir string, owner uint32, server, code, name string, out func(string)) error {
 	body, err := encodePairRequest(pairRequest{Server: server, Code: code, Name: name})
 	if err != nil {
 		return err
 	}
-	status, phrase, err := sendPairRequestAt(pairControlDir, 0, body)
+	status, phrase, err := sendPairRequestAt(dir, owner, body)
+	if errors.Is(err, errPairOutcomeUnknown) {
+		return errors.New(pairOutcomeUnknownText)
+	}
 	if err != nil {
 		return errors.New("the node supervisor did not answer")
 	}
@@ -204,5 +240,5 @@ func Pair(server, code, name string, out func(string)) error {
 	case pairNotRunning:
 		return errors.New("the node is not running")
 	}
-	return errors.New("pairing failed or its outcome is unknown: if Settings shows this computer waiting, remove it there and make a new code; if this computer says it is already paired, run taskto node uninstall first")
+	return errors.New(pairOutcomeUnknownText)
 }

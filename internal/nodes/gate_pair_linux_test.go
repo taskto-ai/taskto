@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,9 +56,10 @@ func TestGateServesRequestsOneAtATimeUntilTheSupervisorCloses(t *testing.T) {
 
 func TestGateStopsOnAFrameItCannotResynchronise(t *testing.T) {
 	for name, raw := range map[string][]byte{
-		"oversized": binary.BigEndian.AppendUint32(nil, pairRequestLimit+1),
-		"zero":      {0, 0, 0, 0},
-		"truncated": append(binary.BigEndian.AppendUint32(nil, 9), 'x'),
+		"oversized":   binary.BigEndian.AppendUint32(nil, pairRequestLimit+1),
+		"zero":        {0, 0, 0, 0},
+		"truncated":   append(binary.BigEndian.AppendUint32(nil, 9), 'x'),
+		"header only": binary.BigEndian.AppendUint32(nil, 9),
 	} {
 		var output bytes.Buffer
 		called := false
@@ -135,20 +137,27 @@ func TestGateClaimsExactlyItsTwoPipesAndRefusesAnythingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = null.Close() }()
-	fifoPath := filepath.Join(t.TempDir(), "fifo")
-	if err := unix.Mkfifo(fifoPath, 0600); err != nil {
-		t.Fatal(err)
+	openFifo := func(name string, flag int) *os.File {
+		path := filepath.Join(t.TempDir(), name)
+		if err := unix.Mkfifo(path, 0600); err != nil {
+			t.Fatal(err)
+		}
+		reader, err := os.OpenFile(path, os.O_RDONLY|unix.O_NONBLOCK, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = reader.Close() })
+		if flag == os.O_RDONLY {
+			return reader
+		}
+		writer, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = writer.Close() })
+		return writer
 	}
-	fifoReader, err := os.OpenFile(fifoPath, os.O_RDONLY|unix.O_NONBLOCK, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = fifoReader.Close() }()
-	fifoWriter, err := os.OpenFile(fifoPath, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = fifoWriter.Close() }()
+	fifoReader, fifoWriter := openFifo("request", os.O_RDONLY), openFifo("reply", os.O_WRONLY)
 	for _, tc := range []struct {
 		name           string
 		request, reply *os.File
@@ -159,6 +168,8 @@ func TestGateClaimsExactlyItsTwoPipesAndRefusesAnythingElse(t *testing.T) {
 		{"reader in the reply slot", pipes.gateRequest, pipes.supervisorReply},
 		{"not a pipe", null, null},
 		{"a named fifo", fifoReader, fifoWriter},
+		{"one pipe for both", pipes.gateRequest, pipes.supervisorRequest},
+		{"path-only request", pathOnly(t, pipes.gateRequest), pipes.gateReply},
 		{"missing", nil, nil},
 	} {
 		cmd := exec.Command(binary, "-test.run=^TestGateClaimsExactlyItsTwoPipesAndRefusesAnythingElse$")
@@ -168,4 +179,15 @@ func TestGateClaimsExactlyItsTwoPipesAndRefusesAnythingElse(t *testing.T) {
 			t.Errorf("%s: %v: %s", tc.name, err, out)
 		}
 	}
+}
+
+func pathOnly(t *testing.T, f *os.File) *os.File {
+	t.Helper()
+	fd, err := unix.Open(fmt.Sprintf("/proc/self/fd/%d", f.Fd()), unix.O_PATH|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := os.NewFile(uintptr(fd), "path-only")
+	t.Cleanup(func() { _ = g.Close() })
+	return g
 }

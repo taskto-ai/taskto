@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
+	"io"
 	"math"
 	"net"
 	"os"
@@ -286,3 +288,100 @@ func TestPairClientRefusesAListenerOfAnotherUser(t *testing.T) {
 }
 
 func ownerUID() uint32 { return uint32(int64(os.Getuid()) & math.MaxUint32) }
+
+func TestPairControlKeepsALiveSocketOfTheSameOwner(t *testing.T) {
+	owner := ownerUID()
+	dir := controlDir(t)
+	path := filepath.Join(dir, pairControlSocket)
+	live, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = live.Close() }()
+	if _, err := listenPairControl(dir, owner); err == nil {
+		t.Fatal("a live socket of the same owner was replaced")
+	}
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("the live socket was removed: %v", err)
+	}
+	_ = conn.Close()
+}
+
+func TestPairControlNeverReplacesASocketOfAnotherOwner(t *testing.T) {
+	dir := controlDir(t)
+	path := filepath.Join(dir, pairControlSocket)
+	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.SetUnlinkOnClose(false)
+	_ = stale.Close()
+	if _, err := listenOwnedPairControl(dir, ownerUID()+1); err == nil {
+		t.Fatal("a socket of another owner was replaced")
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(path, &st); err != nil {
+		t.Fatalf("the socket of another owner was removed: %v", err)
+	}
+}
+
+func TestPairControlDirectoryMustBeADirectory(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "ctl")
+	if err := os.WriteFile(file, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPairControlDir(file, ownerUID()); err == nil {
+		t.Fatal("a regular file passed as the control directory")
+	}
+}
+
+func TestPairClientRefusesAReplyWithTrailingBytes(t *testing.T) {
+	dir := controlDir(t)
+	reply, err := encodePairReply(pairPaired, "amber moon river")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serveRaw(t, dir, append(reply, 'x'))
+	status, phrase, err := sendPairRequestAt(dir, ownerUID(), []byte("x"))
+	if err == nil || phrase != "" || status != 0 {
+		t.Fatalf("%v %q %v", status, phrase, err)
+	}
+	if !errors.Is(err, errPairOutcomeUnknown) {
+		t.Fatalf("a request that was sent must say its outcome is unknown: %v", err)
+	}
+}
+
+func TestPairTellsTheRecoveryStepsWhenTheReplyIsLost(t *testing.T) {
+	owner := ownerUID()
+	dir := controlDir(t)
+	serveRaw(t, dir, nil)
+	err := pairAt(dir, owner, "https://taskto.example", testPairCode(), "laptop", func(string) {})
+	if err == nil || err.Error() != pairOutcomeUnknownText {
+		t.Fatalf("%v", err)
+	}
+	missing := controlDir(t)
+	if err := pairAt(missing, owner, "https://taskto.example", testPairCode(), "laptop", func(string) {}); err == nil || err.Error() == pairOutcomeUnknownText {
+		t.Fatalf("a request that was never sent must not tell the recovery steps: %v", err)
+	}
+}
+
+func serveRaw(t *testing.T, dir string, reply []byte) {
+	t.Helper()
+	listener, err := net.Listen("unix", filepath.Join(dir, pairControlSocket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = io.Copy(io.Discard, conn)
+			_, _ = conn.Write(reply)
+			_ = conn.Close()
+		}
+	}()
+}
