@@ -2,7 +2,6 @@
 package nodes
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -197,13 +196,13 @@ func (s *Service) Rename(ctx context.Context, user, id int64, name string) error
 }
 
 func exactlyOne(result sql.Result, err error) error {
-	if err != nil {
-		return err
+	if err == nil {
+		var n int64
+		if n, err = result.RowsAffected(); err == nil && n != 1 {
+			err = ErrRefused
+		}
 	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return cmp.Or(err, ErrRefused)
-	}
-	return nil
+	return err
 }
 
 func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
