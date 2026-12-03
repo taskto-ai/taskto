@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -306,5 +307,39 @@ func TestACredentialWhoseFileCannotBeSyncedIsNotKeptAndLeavesNoTemporaryFile(t *
 	}
 	if got := entries(t, dir); len(got) != 0 {
 		t.Fatalf("left behind: %v", got)
+	}
+}
+
+func TestTwoRequestsMakingTheFirstLockAtOnceLeaveOneBusyAndNoneFailed(t *testing.T) {
+	_, dir := stateDir(t)
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	chmodLock = func(fd int, mode uint32) error {
+		arrived.Done()
+		arrived.Wait()
+		return unix.Fchmod(fd, mode)
+	}
+	defer func() { chmodLock = unix.Fchmod }()
+	release := make(chan struct{})
+	results := make(chan pairStatus, 2)
+	for range 2 {
+		state, err := os.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = state.Close() }()
+		go func() {
+			status, _ := redeemAndKeep(t.Context(), gateCredentials{state}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+				<-release
+				return pairedNode{testCredential(), "amber moon river"}, nil
+			})
+			results <- status
+		}()
+	}
+	loser := <-results
+	close(release)
+	winner := <-results
+	if loser != pairBusy || winner != pairPaired {
+		t.Fatalf("the request that lost the creation of the lock: %d, the one that won: %d", loser, winner)
 	}
 }
