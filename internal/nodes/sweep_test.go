@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"testing"
@@ -300,5 +301,70 @@ func TestTheSweepKindCanBeAttachedOnlyOnce(t *testing.T) {
 	w := newSweepWorld(t)
 	if err := w.s.Attach(w.sch); !errors.Is(err, schedule.ErrInvalid) {
 		t.Fatalf("second attach: %v", err)
+	}
+}
+
+const sharedKind schedule.Kind = "test.shared"
+
+func (w *sweepWorld) fillSharedPool(t *testing.T, user int64, n int) {
+	t.Helper()
+	for i := range n {
+		job := schedule.Job{Kind: sharedKind, UserID: user, WorkspaceID: 1, DedupeKey: "fill" + string(rune('a'+i)), RunAt: w.start.Add(time.Hour)}
+		if _, err := w.sch.Schedule(t.Context(), w.d, job); err != nil {
+			t.Fatalf("filling the shared pool, job %d: %v", i, err)
+		}
+	}
+}
+
+func newSharedPoolWorld(t *testing.T) *sweepWorld {
+	t.Helper()
+	s, d := setup(t)
+	w := &sweepWorld{s: s, d: d, start: s.now()}
+	w.at = w.start
+	s.now = func() time.Time { return w.at }
+	w.sch = schedule.New(d, nil, schedule.Options{Clock: func() time.Time { return w.at }})
+	if err := w.sch.RegisterServer(sharedKind, func(context.Context, schedule.Job) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Attach(w.sch); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func TestTheSweepIsQueuedWhenTheSharedServerPoolIsFull(t *testing.T) {
+	w := newSharedPoolWorld(t)
+	w.fillSharedPool(t, 1, schedule.MaxServerPerUser)
+	if _, err := w.s.Create(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if w.jobs(t, 1) != 1 {
+		t.Fatal("a full shared pool left an expired code with no sweep")
+	}
+}
+
+func TestTheSweepTakesNoSlotOfTheSharedServerPool(t *testing.T) {
+	w := newSharedPoolWorld(t)
+	w.fillSharedPool(t, 1, schedule.MaxServerPerUser-1)
+	if _, err := w.s.Create(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	last := schedule.Job{Kind: sharedKind, UserID: 1, WorkspaceID: 1, DedupeKey: "last", RunAt: w.start.Add(time.Hour)}
+	if _, err := w.sch.Schedule(t.Context(), w.d, last); err != nil {
+		t.Fatalf("the sweep took the last slot of the shared pool: %v", err)
+	}
+}
+
+func TestReconcileDoesNotRewriteASweepQueuedAfterItsScan(t *testing.T) {
+	w := newSweepWorld(t)
+	if _, err := w.s.Create(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	before := w.job(t, 1)
+	if err := w.s.reconcileUser(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if after := w.job(t, 1); after.Revision != before.Revision {
+		t.Fatalf("a live sweep was rewritten: %+v then %+v", before, after)
 	}
 }

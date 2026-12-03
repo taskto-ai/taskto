@@ -15,7 +15,7 @@ const KindSweepPairings schedule.Kind = "node.pairing-sweep"
 const sweepKey = "pairings"
 
 func (s *Service) Attach(sch *schedule.Service) error {
-	if err := sch.RegisterServer(KindSweepPairings, s.sweepJob); err != nil {
+	if err := sch.RegisterReserved(KindSweepPairings, s.sweepJob); err != nil {
 		return err
 	}
 	s.sched = sch
@@ -97,9 +97,21 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		return err
 	}
 	for _, user := range users {
-		if err := s.write(ctx, func(tx *sql.Tx) error { return s.arm(ctx, tx, user, 0) }); err != nil {
+		if err := s.reconcileUser(ctx, user); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) reconcileUser(ctx context.Context, user int64) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		switch live, err := s.sched.Find(ctx, tx, user, KindSweepPairings, sweepKey); {
+		case err == nil && (live.State == schedule.StatePending || live.State == schedule.StateRunning):
+			return nil
+		case err != nil && !errors.Is(err, schedule.ErrNotFound):
+			return err
+		}
+		return s.arm(ctx, tx, user, 0)
+	})
 }
