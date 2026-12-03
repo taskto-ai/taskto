@@ -94,7 +94,8 @@ Decision: **the broker believes `X-Forwarded-For` only from the addresses in
   in `X-Forwarded-For`: the header's fields are read in the order they arrived, from the right,
   skipping addresses that are themselves trusted, and the first other address is the client. A
   missing, malformed, empty or all-trusted chain falls back to the proxy's own address (one
-  shared bucket, never a bucket someone chose). An IPv6 client counts as its /64, after the
+  shared bucket, never a bucket someone chose); the walk stops at the first address that is not
+  trusted, so an entry to its left, valid or not, is never read. An IPv6 client counts as its /64, after the
   trust is decided on the full address.
 - The reference deployment turns it on: Caddy has a fixed address on the project's own network,
   outside the pool the other containers draw from, and the broker trusts exactly that address.

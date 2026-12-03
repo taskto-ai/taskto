@@ -57,6 +57,7 @@ func TestClientKey(t *testing.T) {
 		{"a header the client prepended does not win", h, "10.0.0.1:1", []string{"198.51.100.99", "203.0.113.7"}, "203.0.113.7"},
 		{"a malformed entry left of a trusted hop falls back to the peer", h, "10.0.0.1:1", []string{"garbage", "10.0.0.2"}, "10.0.0.1"},
 		{"a malformed entry in the same field falls back to the peer", h, "10.0.0.1:1", []string{"garbage, 10.0.0.2"}, "10.0.0.1"},
+		{"an entry left of the client is never read, valid or not", h, "10.0.0.1:1", []string{"garbage, 203.0.113.7, 10.0.0.2"}, "203.0.113.7"},
 		{"all hops trusted is the peer", h, "10.0.0.1:1", []string{"10.0.0.2, 10.0.0.3"}, "10.0.0.1"},
 		{"an empty entry falls back to the peer", h, "10.0.0.1:1", []string{"203.0.113.7,"}, "10.0.0.1"},
 		{"an IPv6 client counts as its /64", h, "10.0.0.1:1", []string{"2001:db8:1:2:aaaa::1"}, "2001:db8:1:2::/64"},
