@@ -449,3 +449,66 @@ func TestARunNamingAnotherScopeIsOutdatedBeforeItsFieldsAreChecked(t *testing.T)
 		})
 	}
 }
+
+func suggestScopedTo(def Definition, writes ...string) Definition {
+	out := def
+	out.Actions = map[string]Action{}
+	for name, a := range def.Actions {
+		if name == "suggest_reply" {
+			a.Writes = writes
+		}
+		out.Actions[name] = a
+	}
+	return out
+}
+
+func TestARunNamingAReleaseWithTheSameWritesIsRefusedForItsField(t *testing.T) {
+	full := inboxTemplate(t).Definition
+	both := suggestScopedTo(withoutSending(full), "suggested_reply", "status")
+	reversed := suggestScopedTo(withoutSending(full), "status", "suggested_reply")
+	for name, order := range map[string][]Definition{
+		"the same list":                      {full, withoutSending(full)},
+		"the same fields in another order":   {both, reversed},
+		"the same fields reordered, flipped": {reversed, both},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newInboxWorld(t)
+			x.publishDefinition(order[0])
+			listed := x.app.Live.Number
+			x.publishDefinition(order[1])
+			id := x.receive(inbound.ChannelWhatsApp, "15551230000", "Are you open today?")
+			act := action(x.app, "suggest_reply", map[string]any{"id": id, "suggested_reply": "We open at 9.", "reply": "Typed by the agent."})
+			act.Release = &listed
+			rec := x.alice.do(http.MethodPost, appPath(x.shared, x.app.ID, "/actions"), act)
+			if rec.Code != http.StatusUnprocessableEntity || code(t, rec) != string(apierr.CodeAppActionFieldOutsideScope) {
+				t.Fatalf("a run from release %d under live %d: %d %s", listed, x.app.Live.Number, rec.Code, rec.Body.String())
+			}
+			if d := x.rowData(x.app, id); d["reply"] != nil || d["suggested_reply"] != nil {
+				t.Fatalf("the record: %v", d)
+			}
+		})
+	}
+}
+
+func TestAnInvalidValueUnderAnotherScopeIsRefusedForTheValueNotOutdated(t *testing.T) {
+	full := inboxTemplate(t).Definition
+	wide := suggestScopedTo(withoutSending(full), "suggested_reply", "status")
+	for name, order := range map[string][]Definition{"the listed release is narrower": {full, wide}, "the live release is narrower": {wide, full}} {
+		t.Run(name, func(t *testing.T) {
+			x := newInboxWorld(t)
+			x.publishDefinition(order[0])
+			listed := x.app.Live.Number
+			x.publishDefinition(order[1])
+			id := x.receive(inbound.ChannelWhatsApp, "15551230000", "Are you open today?")
+			act := action(x.app, "suggest_reply", map[string]any{"id": id, "suggested_reply": 42})
+			act.Release = &listed
+			rec := x.alice.do(http.MethodPost, appPath(x.shared, x.app.ID, "/actions"), act)
+			if rec.Code != http.StatusUnprocessableEntity || code(t, rec) == string(apierr.CodeAppReleaseOutdated) {
+				t.Fatalf("a run from release %d under live %d: %d %s", listed, x.app.Live.Number, rec.Code, rec.Body.String())
+			}
+			if d := x.rowData(x.app, id); d["suggested_reply"] != nil {
+				t.Fatalf("the record: %v", d)
+			}
+		})
+	}
+}

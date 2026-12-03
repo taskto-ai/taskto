@@ -78,7 +78,15 @@ func (a Action) mayWrite(context map[string]any) error {
 }
 
 func sameWrites(a, b Action) bool {
-	return (a.Writes == nil) == (b.Writes == nil) && slices.Equal(a.Writes, b.Writes)
+	if (a.Writes == nil) != (b.Writes == nil) || len(a.Writes) != len(b.Writes) {
+		return false
+	}
+	for _, field := range a.Writes {
+		if !slices.Contains(b.Writes, field) {
+			return false
+		}
+	}
+	return true
 }
 
 func refusedForScope(err error) bool {
