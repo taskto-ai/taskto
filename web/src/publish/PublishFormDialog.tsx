@@ -1,0 +1,256 @@
+import { type FormEvent, useRef, useState } from 'react'
+import {
+  type App,
+  api,
+  forAccount,
+  type Publication,
+  type PublicationCreated,
+  type PublicationList,
+  type PublicFormList,
+} from '../api'
+import { has, type Key, useFormat, useT } from '../i18n'
+import { useLoad } from '../load'
+import { SessionEnded, sameLogin, sameSession, sessionUser } from '../session'
+import { Alert, CopyField, useAction } from '../settings/parts'
+import { Button } from '../ui/Button'
+import { useConfirm } from '../ui/ConfirmDialog'
+import { Dialog } from '../ui/Dialog'
+import { Field } from '../ui/Field'
+import { Input } from '../ui/Input'
+import { Notice } from '../ui/Notice'
+import { SegmentedControl } from '../ui/SegmentedControl'
+import { Skeleton } from '../ui/Skeleton'
+import './publish.css'
+
+type Audience = 'team' | 'public' | 'password'
+
+function scoped<T>(load: () => Promise<T>): Promise<T> {
+  const same = sameLogin()
+  return load().then((result) => {
+    if (!same()) throw new SessionEnded()
+    return result
+  })
+}
+
+function FormRow({
+  screen,
+  appId,
+  url,
+  live,
+  enabled,
+  available,
+  defaultTitle,
+  onChanged,
+}: {
+  screen: string
+  appId: number
+  url: string
+  live: Publication | undefined
+  enabled: boolean
+  available: boolean
+  defaultTitle: string
+  onChanged: () => void
+}) {
+  const t = useT()
+  const f = useFormat()
+  const [title, setTitle] = useState(defaultTitle)
+  const [access, setAccess] = useState<Audience>('team')
+  const [password, setPassword] = useState('')
+  const action = useAction()
+  const sending = useRef(false)
+  const [confirmDialog, confirm] = useConfirm()
+  const link = useLoad(
+    () =>
+      live
+        ? scoped(() => api<PublicationCreated>(`${url}/${live.id}`)).catch(() => null)
+        : Promise.resolve<PublicationCreated | null>(null),
+    [url, live?.id],
+  )
+  const run = async (change: () => Promise<unknown>) => {
+    if (sending.current) return
+    sending.current = true
+    const same = sameSession()
+    try {
+      const done = await action.run(change)
+      if (done || same()) onChanged()
+    } finally {
+      sending.current = false
+    }
+  }
+  const publish = (e: FormEvent) => {
+    e.preventDefault()
+    void run(() =>
+      api(url, {
+        method: 'POST',
+        body: {
+          kind: 'app_form',
+          subject: `${appId}:${screen}`,
+          title: title.trim(),
+          access,
+          ...(access === 'password' ? { password } : {}),
+        },
+      }),
+    )
+  }
+  const withdraw = async () => {
+    if (!live) return
+    const same = sameSession()
+    const yes = await confirm({
+      title: t('publish.withdrawQuestion'),
+      body: t('publish.form.withdrawHelp'),
+      confirmLabel: t('publish.withdraw'),
+      tone: 'danger',
+    })
+    if (yes && same()) await run(() => api(`${url}/${live.id}`, { method: 'DELETE' }))
+  }
+  const mode = (a: string) =>
+    t(a === 'team' ? 'publish.form.team' : a === 'password' ? 'publish.passwordMode' : 'publish.anyone')
+  return (
+    <section className="pub-dialog" aria-label={screen}>
+      <h3>{screen}</h3>
+      <Alert error={action.error} />
+      {live ? (
+        <>
+          <p>
+            {t('publish.form.liveLine', {
+              title: live.title,
+              mode: mode(live.access),
+              views: t('publish.views', { count: f.number(live.views) }),
+            })}
+          </p>
+          {link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
+          <div className="pub-actions">
+            <Button variant="danger" disabled={action.busy} onClick={withdraw}>
+              {t('publish.withdraw')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <form className="pub-dialog" onSubmit={publish}>
+          <Field label={t('publish.form.formTitle')}>
+            <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <SegmentedControl
+            label={t('publish.form.audience')}
+            value={access}
+            onChange={setAccess}
+            disabled={action.busy}
+            options={[
+              { value: 'team', label: t('publish.teamOption') },
+              { value: 'public', label: t('publish.publicOption'), disabled: !enabled },
+              { value: 'password', label: t('publish.passwordOption'), disabled: !enabled },
+            ]}
+          />
+          <p>{mode(access)}</p>
+          {access === 'password' && (
+            <Field label={t('publish.password')}>
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                minLength={8}
+                maxLength={128}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+          )}
+          <div className="pub-actions">
+            <Button
+              type="submit"
+              variant="primary"
+              loading={action.busy}
+              disabled={
+                !available ||
+                (access !== 'team' && !enabled) ||
+                action.busy ||
+                !title.trim() ||
+                (access === 'password' && password.length < 8)
+              }
+            >
+              {t('publish.publish')}
+            </Button>
+          </div>
+        </form>
+      )}
+      {confirmDialog}
+    </section>
+  )
+}
+
+export function PublishFormDialog({
+  base,
+  spaceBase,
+  app,
+  onClose,
+}: {
+  base: string
+  spaceBase: string
+  app: App
+  onClose: () => void
+}) {
+  const t = useT()
+  const user = sessionUser()
+  const forms = useLoad(
+    () => scoped(() => api<PublicFormList>(`${base}/public-forms`, user === null ? {} : { headers: forAccount(user) })),
+    [base, user],
+  )
+  const url = `${spaceBase}/publications`
+  const publications = useLoad(() => scoped(() => api<PublicationList>(url)), [url, user])
+  const problems = Object.entries(forms.data?.problems ?? {})
+  const ready = forms.data !== undefined && publications.data !== undefined
+  return (
+    <Dialog
+      open
+      title={t('publish.form.title')}
+      onClose={onClose}
+      actions={<Button onClick={onClose}>{t('common.close')}</Button>}
+    >
+      <div className="pub-dialog">
+        <p>{t('publish.form.intro')}</p>
+        <Alert error={forms.error ?? publications.error} />
+        {!ready && !forms.error && !publications.error && <Skeleton width="100%" height="var(--space-10)" />}
+        {ready && publications.data && !publications.data.available && (
+          <Notice tone="neutral">{t('publish.noAddress')}</Notice>
+        )}
+        {ready && publications.data?.available && !publications.data.enabled && (
+          <Notice tone="neutral">{t('publish.publicOff')}</Notice>
+        )}
+        {ready && forms.data?.screens.length === 0 && problems.length === 0 && (
+          <Notice tone="neutral">{t('publish.form.needsRelease')}</Notice>
+        )}
+        {ready &&
+          publications.data &&
+          forms.data?.screens.map((screen) => (
+            <FormRow
+              key={screen}
+              screen={screen}
+              appId={app.id}
+              url={url}
+              live={publications.data?.publications.find(
+                (p) => p.kind === 'app_form' && p.subject === `${app.id}:${screen}`,
+              )}
+              enabled={publications.data?.enabled === true}
+              available={publications.data?.available === true}
+              defaultTitle={app.name}
+              onChanged={publications.reload}
+            />
+          ))}
+        {problems.length > 0 && (
+          <ul className="apps-list">
+            {problems.map(([screen, code]) => {
+              const key = `publish.form.problem.${code}`
+              return (
+                <li key={screen}>
+                  {t('publish.form.cantBe', {
+                    screen,
+                    reason: has(key) ? t(key as Key) : t('publish.form.problem.unknown'),
+                  })}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+    </Dialog>
+  )
+}

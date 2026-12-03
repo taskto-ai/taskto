@@ -483,6 +483,8 @@ export type AppsOfflineScreen = {
 }
 
 export type AppsPublicFormView = {
+  root: string
+  revision: number
   components: unknown[]
   fields: AppsFormField[]
 }
@@ -1064,6 +1066,11 @@ export type ProvidersChoice = {
 export type ProvidersModelChoice = {
   id: string
   name: string
+}
+
+export type PublicFormList = {
+  screens: string[]
+  problems: Record<string, string>
 }
 
 export type PublicPage = {

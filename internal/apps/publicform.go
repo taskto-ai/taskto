@@ -1,9 +1,41 @@
 package apps
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 )
+
+const (
+	ProblemScreenMissing = "screen_missing"
+	ProblemShowsRecord   = "shows_record"
+	ProblemBadComponent  = "bad_component"
+	ProblemBadInput      = "bad_input"
+	ProblemNotAllowed    = "component_not_allowed"
+	ProblemButtons       = "button_count"
+	ProblemButtonAction  = "button_action"
+	ProblemContext       = "button_context"
+	ProblemRequiredField = "required_field"
+	ProblemBinding       = "binding"
+	ProblemUnreachable   = "unreachable"
+	ProblemNoInput       = "no_input"
+)
+
+type FormProblem struct {
+	Code string
+	msg  string
+}
+
+func (p *FormProblem) Error() string { return p.msg }
+
+func problem(code, msg string) error { return &FormProblem{Code: code, msg: msg} }
+
+func FormProblemCode(err error) string {
+	var p *FormProblem
+	if errors.As(err, &p) {
+		return p.Code
+	}
+	return ""
+}
 
 type FormSpec struct {
 	Screen Screen
@@ -14,74 +46,89 @@ type FormSpec struct {
 func PublicForm(def Definition, screen string) (FormSpec, error) {
 	s, ok := def.screen(screen)
 	if !ok {
-		return FormSpec{}, fmt.Errorf("screen not found")
+		return FormSpec{}, problem(ProblemScreenMissing, "screen not found")
 	}
 	if s.Record {
-		return FormSpec{}, fmt.Errorf("screen shows a record")
+		return FormSpec{}, problem(ProblemShowsRecord, "screen shows a record")
 	}
 	fields := map[string]Field{}
 	components := make([]map[string]any, 0, len(s.Components))
 	var button map[string]any
+	byID := map[string]map[string]any{}
+	var shown []string
 	for _, raw := range s.Components {
 		obj, err := decodeObject(raw)
 		if err != nil {
-			return FormSpec{}, fmt.Errorf("invalid component")
+			return FormSpec{}, problem(ProblemBadComponent, "invalid component")
 		}
 		components = append(components, obj)
 		name, _ := obj["component"].(string)
+		id, _ := obj["id"].(string)
+		byID[id] = obj
 		switch name {
-		case "Row", "Column", "Card", "Tabs", "Modal", "Divider", "Text", "Markdown", "Icon":
+		case "Row", "Column", "Card", "Tabs", "Divider", "Text", "Markdown", "Icon":
 		case "TextField", "MarkdownInput", "CheckBox", "ChoicePicker", "Slider", "DateTimeInput":
 			value, ok := obj["value"].(map[string]any)
 			path, isPath := value["path"].(string)
 			fieldName, found := strings.CutPrefix(path, "/"+DraftKey+"/")
 			f, declared := def.Collection.field(fieldName)
 			if !ok || !isPath || !found || len(value) != 1 || !declared || !publicInputType(name, f.Type, obj) {
-				return FormSpec{}, fmt.Errorf("input must bind to a supported draft field")
+				return FormSpec{}, problem(ProblemBadInput, "input must bind to a supported draft field")
 			}
 			fields[fieldName] = f
+			shown = append(shown, id)
 		case "Button":
 			if button != nil {
-				return FormSpec{}, fmt.Errorf("screen needs exactly one button")
+				return FormSpec{}, problem(ProblemButtons, "screen needs exactly one button")
 			}
 			button = obj
+			shown = append(shown, id)
 		default:
-			return FormSpec{}, fmt.Errorf("component %q is not allowed", name)
+			return FormSpec{}, problem(ProblemNotAllowed, "component "+name+" is not allowed")
 		}
 	}
 	if button == nil {
-		return FormSpec{}, fmt.Errorf("screen needs exactly one button")
+		return FormSpec{}, problem(ProblemButtons, "screen needs exactly one button")
+	}
+	if len(fields) == 0 {
+		return FormSpec{}, problem(ProblemNoInput, "screen needs at least one input")
 	}
 	action, ok := button["action"].(map[string]any)
 	event, eventOK := action["event"].(map[string]any)
 	name, named := event["name"].(string)
 	a, declared := def.Actions[name]
 	if !ok || len(action) != 1 || !eventOK || !named || !declared || a.Kind != ActionInsert || a.Screen != "" || (a.Then != "" && a.Then != screen) || len(a.Effects) != 0 {
-		return FormSpec{}, fmt.Errorf("button must run an insert without effects or navigation")
+		return FormSpec{}, problem(ProblemButtonAction, "button must run an insert without effects or navigation")
 	}
 	for key := range event {
 		if key != "name" && key != "context" {
-			return FormSpec{}, fmt.Errorf("invalid button event")
+			return FormSpec{}, problem(ProblemButtonAction, "invalid button event")
 		}
 	}
 	context, ok := event["context"].(map[string]any)
 	if !ok || len(context) != len(fields) {
-		return FormSpec{}, fmt.Errorf("button context must submit the input fields")
+		return FormSpec{}, problem(ProblemContext, "button context must submit the input fields")
 	}
 	for _, f := range def.Collection.Fields {
 		if _, shown := fields[f.Name]; !shown && (f.Required || f.RequiredWhen != nil) {
-			return FormSpec{}, fmt.Errorf("required field %q is not in the form", f.Name)
+			return FormSpec{}, problem(ProblemRequiredField, "required field "+f.Name+" is not in the form")
 		}
 	}
 	for name := range fields {
 		v, ok := context[name].(map[string]any)
 		if !ok || len(v) != 1 || v["path"] != "/"+DraftKey+"/"+name {
-			return FormSpec{}, fmt.Errorf("button context must submit the input fields")
+			return FormSpec{}, problem(ProblemContext, "button context must submit the input fields")
 		}
 	}
 	for _, component := range components {
 		if !publicPaths(component, fields) {
-			return FormSpec{}, fmt.Errorf("binding must read a form input")
+			return FormSpec{}, problem(ProblemBinding, "binding must read a form input")
+		}
+	}
+	reached := reachable(s.Root, byID)
+	for _, id := range shown {
+		if !reached[id] {
+			return FormSpec{}, problem(ProblemUnreachable, "an input or the button can't be reached from the screen's root")
 		}
 	}
 	names := sortedKeys(fields)
@@ -137,4 +184,51 @@ func publicPaths(v any, fields map[string]Field) bool {
 		}
 	}
 	return true
+}
+
+func reachable(root string, byID map[string]map[string]any) map[string]bool {
+	seen := map[string]bool{}
+	var visit func(id string)
+	visit = func(id string) {
+		obj, ok := byID[id]
+		if !ok || seen[id] {
+			return
+		}
+		seen[id] = true
+		for _, child := range childIDs(obj) {
+			visit(child)
+		}
+	}
+	visit(root)
+	return seen
+}
+
+func childIDs(v any) []string {
+	var out []string
+	switch x := v.(type) {
+	case map[string]any:
+		for key, item := range x {
+			switch key {
+			case "child":
+				if id, ok := item.(string); ok {
+					out = append(out, id)
+				}
+			case "children":
+				if list, ok := item.([]any); ok {
+					for _, c := range list {
+						if id, ok := c.(string); ok {
+							out = append(out, id)
+						}
+					}
+				}
+			default:
+				out = append(out, childIDs(item)...)
+			}
+		}
+	case []any:
+		for _, item := range x {
+			out = append(out, childIDs(item)...)
+		}
+	}
+	return out
 }

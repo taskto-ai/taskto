@@ -7,6 +7,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Skeleton } from '../ui/Skeleton'
+import { type FormOutcome, PublicForm } from './PublicForm'
 import '../knowledge/prose.css'
 import './publish.css'
 
@@ -42,6 +43,8 @@ export function PublicPageScreen({ token }: { token: string }) {
   const [submitting, setSubmitting] = useState(false)
   const [view, setView] = useState<View>({ state: 'loading' })
   const running = useRef<AbortController | null>(null)
+  const draft = useRef<Record<string, unknown>>({})
+  const [changed, setChanged] = useState(false)
   const load = useCallback(() => {
     running.current?.abort()
     const abort = new AbortController()
@@ -52,9 +55,19 @@ export function PublicPageScreen({ token }: { token: string }) {
     })
   }, [token])
   useEffect(() => {
+    draft.current = {}
+    setChanged(false)
     load()
     return () => running.current?.abort()
   }, [load])
+  const outcome = (o: FormOutcome) => {
+    draft.current = 'values' in o ? o.values : {}
+    setChanged(o.kind === 'changed')
+    if (o.kind === 'gone') setView({ state: 'gone' })
+    else if (o.kind === 'changed') load()
+    else if (o.kind === 'challenge')
+      setView({ state: o.code === 'publication_password_required' ? 'password' : 'login' })
+  }
   useEffect(() => {
     const restored = (e: PageTransitionEvent) => {
       if (e.persisted) load()
@@ -95,7 +108,25 @@ export function PublicPageScreen({ token }: { token: string }) {
           ))}
         </div>
       )}
-      {view.state === 'page' && (
+      {view.state === 'page' && view.page.kind === 'app_form' && view.page.form && (
+        <article className="pub-page">
+          <header className="pub-head">
+            <Heading level={1} size="display">
+              {view.page.title}
+            </Heading>
+          </header>
+          <PublicForm
+            key={view.page.form.revision}
+            token={token}
+            title={view.page.title}
+            form={view.page.form}
+            initial={draft.current}
+            changed={changed}
+            onOutcome={outcome}
+          />
+        </article>
+      )}
+      {view.state === 'page' && view.page.kind !== 'app_form' && (
         <article className="pub-page">
           <header className="pub-head">
             <Heading level={1} size="display">

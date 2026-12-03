@@ -134,6 +134,7 @@ func Roots() []Root {
 		root[publish.PublicationList]("PublicationList"),
 		root[publish.WorkspacePublications]("WorkspacePublications"),
 		root[publish.PublicPage]("PublicPage"),
+		root[apps.PublicFormList]("PublicFormList"),
 
 		root[updatestatus.Report]("UpdateReport"),
 		root[updatestatus.Requested]("UpdateRequested"),

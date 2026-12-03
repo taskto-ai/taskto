@@ -48,6 +48,19 @@ func TestPublicForm(t *testing.T) {
 		{"conditionally required field left out", "not in the form", func(d *Definition) {
 			d.Collection.Fields[1].RequiredWhen = &Rule{}
 		}},
+		{"modal", "not allowed", func(d *Definition) {
+			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Modal","trigger":"label","content":"input"}`)
+		}},
+		{"button outside the screen's tree", "reached", func(d *Definition) {
+			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["input","label"]}`)
+		}},
+		{"input outside the screen's tree", "reached", func(d *Definition) {
+			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["submit","label"]}`)
+		}},
+		{"no input", "at least one input", func(d *Definition) {
+			d.Screens[0].Components[1] = json.RawMessage(`{"id":"input","component":"Text","text":"Hello"}`)
+			d.Screens[0].Components[3] = json.RawMessage(`{"id":"submit","component":"Button","child":"label","action":{"event":{"name":"save","context":{}}}}`)
+		}},
 		{"second button", "exactly one", func(d *Definition) {
 			d.Screens[0].Components = append(d.Screens[0].Components, json.RawMessage(`{"component":"Button"}`))
 		}},
@@ -61,5 +74,44 @@ func TestPublicForm(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tt.reason)
 			}
 		})
+	}
+}
+
+func TestAFormRefusalCarriesAClosedCode(t *testing.T) {
+	tests := map[string]func(*Definition){
+		ProblemScreenMissing: func(d *Definition) { d.Screens = nil },
+		ProblemShowsRecord:   func(d *Definition) { d.Screens[0].Record = true },
+		ProblemNotAllowed:    func(d *Definition) { d.Screens[0].Components[0] = json.RawMessage(`{"component":"List"}`) },
+		ProblemBadInput: func(d *Definition) {
+			d.Screens[0].Components[1] = json.RawMessage(`{"component":"TextField","value":{"path":"/draft/missing"}}`)
+		},
+		ProblemButtonAction: func(d *Definition) { d.Actions["save"] = Action{Kind: ActionUpdate} },
+		ProblemContext: func(d *Definition) {
+			d.Screens[0].Components[3] = json.RawMessage(`{"component":"Button","action":{"event":{"name":"save","context":{}}}}`)
+		},
+		ProblemRequiredField: func(d *Definition) { d.Collection.Fields[1].Required = true },
+		ProblemBinding: func(d *Definition) {
+			d.Screens[0].Components[2] = json.RawMessage(`{"component":"Text","text":{"path":"/total"}}`)
+		},
+		ProblemButtons: func(d *Definition) {
+			d.Screens[0].Components = append(d.Screens[0].Components, json.RawMessage(`{"component":"Button"}`))
+		},
+		ProblemUnreachable: func(d *Definition) {
+			d.Screens[0].Components[0] = json.RawMessage(`{"id":"layout","component":"Column","children":["input","label"]}`)
+		},
+		ProblemNoInput: func(d *Definition) {
+			d.Screens[0].Components[1] = json.RawMessage(`{"id":"input","component":"Text","text":"Hello"}`)
+		},
+	}
+	for code, change := range tests {
+		d := publicFormFixture()
+		change(&d)
+		_, err := PublicForm(d, "form")
+		if got := FormProblemCode(err); got != code {
+			t.Errorf("%s: code %q, error %v", code, got, err)
+		}
+	}
+	if FormProblemCode(nil) != "" {
+		t.Error("a code for no error")
 	}
 }

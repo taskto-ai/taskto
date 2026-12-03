@@ -520,6 +520,7 @@ const (
 	CodePublicationRateLimited      Code = "publication_rate_limited"
 
 	CodePublicationFormInvalid     Code = "publication_form_invalid"
+	CodePublicationFormChanged     Code = "publication_form_changed"
 	CodePublicationFormFull        Code = "publication_form_full"
 	CodePublicationFormLimit       Code = "publication_form_limit"
 	CodePublicationFormNotEligible Code = "publication_form_not_eligible"

@@ -1369,7 +1369,26 @@ export type UnlockRequest = { password: string }
 export type PublicationCreated = { publication: Publication; url: string }
 export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
 export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
-export type PublicPage = { kind: string; title: string; content: string; updated_at: string }
+export type PublicFormField = {
+  name: string
+  type: string
+  required: boolean
+  max_length?: number
+  min?: number
+  max?: number
+  options?: string[]
+  option_labels?: Record<string, string>
+}
+export type PublicFormView = { root: string; revision: number; components: unknown[]; fields: PublicFormField[] }
+export type PublicFormList = { screens: string[]; problems: Record<string, string> }
+export type FormSubmission = { revision: number; values: Record<string, unknown>; website: string }
+export type PublicPage = {
+  kind: string
+  title: string
+  content: string
+  updated_at: string
+  form?: PublicFormView
+}
 
 export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`
 
@@ -1379,6 +1398,16 @@ export const readPublicPage = (token: string, signal: AbortSignal): Promise<Resp
     credentials: 'same-origin',
     referrerPolicy: 'no-referrer',
     headers: { Accept: 'application/json' },
+    signal,
+  })
+
+export const submitPublicForm = (token: string, body: FormSubmission, signal: AbortSignal): Promise<Response> =>
+  fetch(`/api/public/p/${encodeURIComponent(token)}/submit`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
     signal,
   })
 
