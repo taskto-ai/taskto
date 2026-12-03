@@ -932,9 +932,9 @@ that.
   arch=amd64   # or arm64
   url=$(jq -r --arg a "$arch" '.clis.opencode.platforms[$a].url' deploy/cli-workers.json)
   sum=$(jq -r --arg a "$arch" '.clis.opencode.platforms[$a].sha256' deploy/cli-workers.json)
-  curl -fsSL -o opencode.tar.gz "$url"
-  echo "$sum  opencode.tar.gz" | sha256sum -c -
-  tar -xzf opencode.tar.gz opencode
+  curl -fsSL -o opencode.tar.gz "$url" &&
+  echo "$sum  opencode.tar.gz" | sha256sum -c - &&
+  tar -xzf opencode.tar.gz opencode &&
   install -m 0755 opencode ~/.local/bin/opencode   # a directory on the server's PATH
   ```
 
@@ -947,6 +947,11 @@ that.
   card is absent from Settings and its routes answer `cli_not_installed`.
 - Local mode keeps its one-user rule: each person's OpenCode credentials sit in a
   directory of their own under `<data>/cli/`, with no OS boundary between users.
+- **Before removing OpenCode** from the worker (an older worker image, or `opencode` off the
+  `PATH`), have people disconnect their OpenCode accounts in Settings. Without the binary the
+  routes answer `503 cli_not_installed`, so the keys already imported stay on the
+  `cli-homes` volume (or in `<data>/cli/`) with no way to remove them from Settings until the
+  binary is back.
 
 ## Testing without real subscriptions
 
