@@ -164,9 +164,10 @@ What this does not promise:
   conversation of the same account uses.
 - **A command of the same account can change the folder the helper is making.** Between the
   helper making the staging folder and opening it, a command that account already runs can
-  rename it and put another empty folder at its name, and between the helper's check that
-  nothing is at `config` and its rename of the staging folder onto that name, it can create an
-  empty `config`. The helper then publishes an empty folder it did not make. This is a known
+  rename it and put another empty folder at its name, and the helper then publishes that
+  empty folder, which it did not make, as `config`. Between the helper's check that nothing
+  is at `config` and its rename of the staging folder onto that name, it can also create an
+  empty `config`, and the rename then replaces it with the helper's own staging folder. This is a known
   limit of the check by name and handle, accepted for this step: what the CLI is started with
   is still checked right before it starts, and that check still requires `config/` to be an
   empty directory (and `$HOME/.opencode` to be absent), so the folder it ends up with is
