@@ -36,6 +36,7 @@ type sentFake struct {
 	capabilitiesAfterLogin       string
 	rejectsExtendedList          bool
 	rejectsCapabilityAfterLogin  bool
+	answersCapabilityInPairs     bool
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -70,6 +71,7 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 	r := bufio.NewReader(conn)
 	_, _ = fmt.Fprint(conn, "* OK [CAPABILITY IMAP4rev1] ready\r\n")
 	loggedIn := false
+	var held []string
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
@@ -92,6 +94,20 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 			capabilities := f.capabilities
 			if loggedIn && f.capabilitiesAfterLogin != "" {
 				capabilities = f.capabilitiesAfterLogin
+			}
+			if loggedIn && f.answersCapabilityInPairs {
+				held = append(held, fields[0])
+				if len(held) < 2 {
+					continue
+				}
+				for range held {
+					_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n", capabilities)
+				}
+				for _, tag := range held {
+					_, _ = fmt.Fprintf(conn, "%s OK done\r\n", tag)
+				}
+				held = nil
+				continue
 			}
 			_, _ = fmt.Fprintf(conn, "* CAPABILITY IMAP4rev1 %s\r\n%s OK done\r\n", capabilities, fields[0])
 		case "LOGIN":
@@ -292,6 +308,25 @@ func TestASentReplyIsCopiedWhenTheServerRefusesTheCapabilityCommandAfterLogin(t 
 	defer imap.mu.Unlock()
 	if len(imap.appended) != 1 || imap.folder != "Sent Items" {
 		t.Fatalf("appended %d into %q after the server refused CAPABILITY", len(imap.appended), imap.folder)
+	}
+}
+
+func TestASentReplyIsCopiedWhenBothCapabilityAnswersArriveBeforeEitherCommandEnds(t *testing.T) {
+	imap := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent Items\"\r\n")
+	imap.listsSpecialUseOnRequestOnly = true
+	imap.capabilitiesAfterLogin = "SPECIAL-USE"
+	imap.answersCapabilityInPairs = true
+	client := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: imap.roots, timeout: 2 * time.Second}
+	const attempts = 20
+	for range attempts {
+		if err := client.appendSent(context.Background(), imap.host, imap.port, smtpTestLogin, smtpTestPassword, []byte("Subject: x\r\n\r\nbody\r\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	imap.mu.Lock()
+	defer imap.mu.Unlock()
+	if len(imap.appended) != attempts {
+		t.Fatalf("the Sent copy was made %d times out of %d when both CAPABILITY answers arrive together", len(imap.appended), attempts)
 	}
 }
 
