@@ -10,6 +10,7 @@ import {
 } from '../api'
 import { has, type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { useMounted } from '../mounted'
 import { sameLogin, sessionUser } from '../session'
 import { Alert, CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
@@ -57,6 +58,7 @@ function FormRow({
   const [access, setAccess] = useState<Audience>('team')
   const [password, setPassword] = useState('')
   const action = useAction()
+  const mounted = useMounted()
   const [confirmDialog, confirm] = useConfirm()
   const link = useLoad(
     () =>
@@ -68,7 +70,7 @@ function FormRow({
   const run = async (change: () => Promise<unknown>) => {
     if (action.busy) return
     const same = sameLogin()
-    await action.run(() => scoped(change, true).then(() => onChanged(same())))
+    await action.run(() => scoped(change, true).then(() => mounted.current && onChanged(same())))
   }
   const publish = (e: FormEvent) => {
     e.preventDefault()
@@ -190,7 +192,8 @@ export function PublishFormDialog({
   const url = `${spaceBase}/publications`
   const publications = useLoad(() => scoped(() => api<PublicationList>(url)), [url, user])
   const problems = Object.entries(forms.data?.problems ?? {})
-  const ready = forms.data !== undefined && publications.data !== undefined
+  const data = publications.data
+  const ready = forms.data !== undefined && data !== undefined
   return (
     <Dialog
       open
@@ -202,12 +205,8 @@ export function PublishFormDialog({
         <p>{t('publish.form.intro')}</p>
         <Alert error={forms.error ?? publications.error} />
         {!ready && !forms.error && !publications.error && <Skeleton width="100%" height="var(--space-10)" />}
-        {ready && publications.data && !publications.data.available && (
-          <Notice tone="neutral">{t('publish.noAddress')}</Notice>
-        )}
-        {ready && publications.data?.available && !publications.data.enabled && (
-          <Notice tone="neutral">{t('publish.publicOff')}</Notice>
-        )}
+        {ready && data && !data.available && <Notice tone="neutral">{t('publish.noAddress')}</Notice>}
+        {ready && data?.available && !data.enabled && <Notice tone="neutral">{t('publish.publicOff')}</Notice>}
         {ready && forms.data?.screens.length === 0 && problems.length === 0 && (
           <Notice tone="neutral">{t('publish.form.needsRelease')}</Notice>
         )}

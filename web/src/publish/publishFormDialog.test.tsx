@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { App, Publication } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
@@ -293,4 +294,69 @@ test('a withdrawal that succeeded closes the dialog even if the same account sig
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(document.body.textContent).not.toContain('signed in as another account')
+})
+
+function Parent() {
+  const [shown, setShown] = useState(true)
+  return (
+    <>
+      <button type="button" onClick={() => setShown(true)}>
+        Reopen
+      </button>
+      {shown && <PublishFormDialog base={BASE} spaceBase={SPACE} app={app} onClose={() => setShown(false)} />}
+    </>
+  )
+}
+
+async function reopened(release: () => void) {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement)
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'form' })).toBeNull())
+  rememberLogin(1, 'second', 2000)
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
+  const title = (await screen.findByLabelText('Title shown above the form')) as HTMLInputElement
+  fireEvent.change(title, { target: { value: 'Typed after reopening' } })
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  return title
+}
+
+test('a publish answered after the dialog was closed and opened again leaves the new dialog and its draft alone', async () => {
+  let release: () => void = () => {}
+  const state = { live: [] as Publication[] }
+  const calls = server(state, {
+    [`POST ${SPACE}/publications`]: () =>
+      new Promise((resolve) => {
+        release = () => resolve({ status: 201, body: { publication: pub(), url: LINK } })
+      }),
+  })
+  rememberLogin(1, 'first', 1000)
+  beginSession(1)
+  render(<Parent />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  state.live = []
+  const title = await reopened(() => release())
+  expect(screen.getByLabelText('Title shown above the form')).toBe(title)
+  expect(title.value).toBe('Typed after reopening')
+})
+
+test('a withdrawal answered after the dialog was closed and opened again leaves the new dialog and its draft alone', async () => {
+  let release: () => void = () => {}
+  const state = { live: [pub({ access: 'public' })] }
+  const calls = server(state, {
+    [`DELETE ${SPACE}/publications/7`]: () =>
+      new Promise((resolve) => {
+        release = () => resolve({ status: 204 })
+      }),
+  })
+  rememberLogin(1, 'first', 1000)
+  beginSession(1)
+  render(<Parent />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
+  state.live = []
+  const title = await reopened(() => release())
+  expect(screen.getByLabelText('Title shown above the form')).toBe(title)
+  expect(title.value).toBe('Typed after reopening')
 })
