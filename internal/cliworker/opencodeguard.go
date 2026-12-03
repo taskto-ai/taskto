@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,15 +108,11 @@ func (h *settingsHold) Verify() error {
 	if !os.SameFile(named, h.config) {
 		return errors.New("a settings directory that the cleanup did not make")
 	}
-	dir, err := h.slot.Open("config")
-	if err != nil {
-		return err
+	entries, err := fs.ReadDir(h.slot.FS(), "config")
+	if err == nil && len(entries) > 0 {
+		err = errors.New("a settings directory that is not empty")
 	}
-	defer dir.Close()
-	if names, err := dir.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) || len(names) > 0 {
-		return errors.New("a settings directory that is not empty")
-	}
-	return nil
+	return err
 }
 
 func holdOpenCodeSettings(layoutRoot, slotPath, homePath string, pauses resetPauses) (*settingsHold, error) {
@@ -156,8 +152,9 @@ func (h *settingsHold) recreate(pauses resetPauses) error {
 	if err := h.slot.Mkdir("config", 0o700); err != nil {
 		return err
 	}
-	var err error
-	if h.config, err = h.slot.Lstat("config"); err != nil {
+	info, err := h.slot.Lstat("config")
+	h.config = info
+	if err != nil {
 		return err
 	}
 	return h.Verify()

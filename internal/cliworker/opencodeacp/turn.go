@@ -271,17 +271,15 @@ func (w *watch) bind(session string) error {
 }
 
 func (w *watch) call(id string) (*call, error) {
-	if len(id) > maxToolIDLen {
+	c := w.calls[id]
+	if c != nil {
+		return c, nil
+	}
+	if len(id) > maxToolIDLen || len(w.calls) >= maxToolIDs {
 		return nil, errTooManyTools
 	}
-	c, known := w.calls[id]
-	if !known {
-		if len(w.calls) >= maxToolIDs {
-			return nil, errTooManyTools
-		}
-		c = &call{}
-		w.calls[id] = c
-	}
+	c = &call{}
+	w.calls[id] = c
 	return c, nil
 }
 
