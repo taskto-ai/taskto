@@ -50,6 +50,7 @@ type peer struct {
 	x      *exchange
 	cancel context.CancelFunc
 	done   chan outcome
+	probes int
 }
 
 func (p *peer) feed(lines ...string) {
@@ -81,6 +82,22 @@ func (p *peer) next() message {
 		p.t.Fatal("the exchange wrote nothing")
 	}
 	return message{}
+}
+
+func (p *peer) settle() {
+	p.t.Helper()
+	p.probes++
+	id := fmt.Sprintf(`"probe-%d"`, p.probes)
+	p.feed(fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"method":"probe","params":{}}`, id))
+	if m := p.next(); string(m.ID) != id {
+		p.t.Fatalf("probe reply = %+v", m)
+	}
+}
+
+func (p *peer) expect(id, option string) {
+	p.t.Helper()
+	wantReply(p.t, p.next(), id, option)
+	p.settle()
 }
 
 func (p *peer) finish() outcome {

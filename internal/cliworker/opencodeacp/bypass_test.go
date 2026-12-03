@@ -15,7 +15,7 @@ func TestAnApprovedToolRunsAndItsApprovalIsUsedOnce(t *testing.T) {
 	var handed []string
 	p := startPrompt(t, checked(), Handler{Ask: yes, Update: func(u Update) { handed = append(handed, u.Status) }}, nil)
 	p.feed(update("t1", "pending", "execute"), perm("0", "t1", "execute"))
-	wantReply(t, p.next(), "0", "t1-allow")
+	p.expect("0", "t1-allow")
 	p.feed(update("t1", "completed", ""), update("t1", "completed", ""))
 	if o := p.finish(); !isBypass(o.err) {
 		t.Fatalf("error = %v", o.err)
@@ -98,9 +98,9 @@ func TestTwoOpenQuestionsEachGetTheirOwnReply(t *testing.T) {
 	p := startPrompt(t, checked(), Handler{Ask: ask}, nil)
 	p.feed(perm("1", "t1", "execute"), perm(`"b"`, "t2", "execute"))
 	answers["t2"] <- true
-	wantReply(t, p.next(), `"b"`, "t2-allow")
+	p.expect(`"b"`, "t2-allow")
 	answers["t1"] <- false
-	wantReply(t, p.next(), "1", "t1-deny")
+	p.expect("1", "t1-deny")
 	p.feed(update("t2", "completed", ""), update("t1", "completed", ""))
 	if o := p.finish(); !isBypass(o.err) {
 		t.Fatalf("the denied call's completion passed: %v", o.err)
@@ -219,7 +219,7 @@ func TestPermissionOptionForms(t *testing.T) {
 				line = tc.raw(line)
 			}
 			p.feed(line)
-			wantReply(t, p.next(), "0", tc.option)
+			p.expect("0", tc.option)
 			p.feed(endTurn)
 			if o := p.finish(); o.err != nil || int(asked.Load()) != tc.asked {
 				t.Fatalf("error = %v, owner asked %d times, want %d", o.err, asked.Load(), tc.asked)
@@ -231,9 +231,9 @@ func TestPermissionOptionForms(t *testing.T) {
 func TestACancelledQuestionDeniesItsCallWhateverCameBefore(t *testing.T) {
 	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
 	p.feed(perm("0", "t1", "execute"))
-	wantReply(t, p.next(), "0", "t1-allow")
+	p.expect("0", "t1-allow")
 	p.feed(perm("1", "t1", "execute", "always"))
-	wantReply(t, p.next(), "1", "")
+	p.expect("1", "")
 	p.feed(update("t1", "completed", ""))
 	if o := p.finish(); !isBypass(o.err) {
 		t.Fatalf("an earlier allow covered a cancelled question: %v", o.err)
@@ -243,9 +243,9 @@ func TestACancelledQuestionDeniesItsCallWhateverCameBefore(t *testing.T) {
 func TestAQuestionOfAnotherSessionLeavesTheApprovalUsable(t *testing.T) {
 	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
 	p.feed(perm("0", "t1", "execute"))
-	wantReply(t, p.next(), "0", "t1-allow")
+	p.expect("0", "t1-allow")
 	p.feed(strings.Replace(perm("1", "t1", "execute"), "ses_test", "ses_other", 1))
-	wantReply(t, p.next(), "1", "")
+	p.expect("1", "")
 	p.feed(update("t1", "completed", ""), endTurn)
 	if o := p.finish(); o.err != nil {
 		t.Fatalf("a foreign question changed the call: %v", o.err)
@@ -259,7 +259,7 @@ func TestAQuestionForACallWithNoKindIsCancelledAndNotAsked(t *testing.T) {
 	}
 	p := startPrompt(t, checked(), Handler{Ask: ask}, nil)
 	p.feed(perm("0", "t1", ""))
-	wantReply(t, p.next(), "0", "t1-deny")
+	p.expect("0", "t1-deny")
 	p.feed(update("t1", "completed", "execute"))
 	if o := p.finish(); !isBypass(o.err) || asked.Load() != 0 {
 		t.Fatalf("error = %v, owner asked %d times", o.err, asked.Load())
@@ -306,9 +306,9 @@ func TestARequestThatReusesTheIDOfAnOpenQuestionFailsTheTurn(t *testing.T) {
 
 	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
 	p.feed(perm("0", "t1", "execute"))
-	wantReply(t, p.next(), "0", "t1-allow")
+	p.expect("0", "t1-allow")
 	p.feed(perm("0", "t2", "execute"))
-	wantReply(t, p.next(), "0", "t2-allow")
+	p.expect("0", "t2-allow")
 	p.feed(endTurn)
 	if o := p.finish(); o.err != nil {
 		t.Fatalf("an id reused after its reply was written: %v", o.err)
@@ -318,7 +318,7 @@ func TestARequestThatReusesTheIDOfAnOpenQuestionFailsTheTurn(t *testing.T) {
 func TestAnIDEqualToOurPromptsIsNotTakenForItsResponse(t *testing.T) {
 	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
 	p.feed(perm("1", "t1", "execute"))
-	wantReply(t, p.next(), "1", "t1-allow")
+	p.expect("1", "t1-allow")
 	p.feed(endTurn)
 	if o := p.finish(); o.err != nil {
 		t.Fatalf("error = %v", o.err)
@@ -340,7 +340,7 @@ func TestTheDisplayDataOfAQuestionIsTakenOnTheLoop(t *testing.T) {
 	p.feed(update("t1", "pending", "execute"), perm("0", "t1", "execute"))
 	p.feed(update("t2", "pending", "read"), update("t1", "in_progress", "execute"), update("t3", "pending", "read"))
 	close(release)
-	wantReply(t, p.next(), "0", "t1-allow")
+	p.expect("0", "t1-allow")
 	p.feed(endTurn)
 	if o := p.finish(); o.err != nil || shown.Load() != "pending" {
 		t.Fatalf("error = %v, display data = %v", o.err, shown.Load())
@@ -362,10 +362,10 @@ func TestNoReplyIsWrittenOnceTheContextEnded(t *testing.T) {
 func TestAQuestionThatCannotBeFullyReadDeniesItsCall(t *testing.T) {
 	p := startPrompt(t, checked(), Handler{Ask: yes}, nil)
 	p.feed(perm("0", "t1", "execute"))
-	wantReply(t, p.next(), "0", "t1-allow")
+	p.expect("0", "t1-allow")
 	broken := strings.Replace(perm("1", "t1", "execute"), `"kind":"execute"`, `"kind":"execute","title":5`, 1)
 	p.feed(broken)
-	wantReply(t, p.next(), "1", "")
+	p.expect("1", "")
 	p.feed(update("t1", "completed", ""))
 	if o := p.finish(); !isBypass(o.err) {
 		t.Fatalf("an earlier allow covered a question that was cancelled: %v", o.err)
@@ -381,7 +381,7 @@ func TestAnAnswerToAQuestionOfAnEndedAttemptIsCancelled(t *testing.T) {
 	p.feed(perm("0", "t1", "execute"), update("t1", "failed", ""))
 	p.scannedAtLeast(2)
 	close(release)
-	wantReply(t, p.next(), "0", "")
+	p.expect("0", "")
 	p.feed(update("t1", "completed", ""))
 	if o := p.finish(); !isBypass(o.err) {
 		t.Fatalf("a completion on an answer from an ended attempt passed: %v", o.err)

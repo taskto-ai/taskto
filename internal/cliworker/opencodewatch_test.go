@@ -38,7 +38,7 @@ case "$req" in
     call execute
     printf '%s\n' '{"jsonrpc":"2.0","id":5,"method":"session/request_permission","params":{"sessionId":"ses_fixture","toolCall":{"toolCallId":"tool1","kind":"execute"},"options":[{"optionId":"once","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}'
     IFS= read -r decision
-    case "$decision" in *'"optionId":"once"'*) finish ;; esac
+    case "$decision" in *'"optionId":"once"'*) sleep 0.3; finish ;; esac
     end ;;
   *) exit 4 ;;
 esac

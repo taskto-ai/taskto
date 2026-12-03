@@ -57,7 +57,7 @@ func TestRunStreamsAndUsesOncePermissions(t *testing.T) {
 		update("tool-1", "pending", "execute"),
 		perm(`"approval"`, "tool-1", "execute"),
 	)
-	wantReply(t, p.next(), `"approval"`, "tool-1-allow")
+	p.expect(`"approval"`, "tool-1-allow")
 	p.feed(
 		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_other","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"wrong session"}}}}`,
 		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}`,
