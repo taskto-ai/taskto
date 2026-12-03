@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/egress"
 )
@@ -75,6 +76,8 @@ func TestRedeemRefusesWhatTheServerDoesNotAnswerWithACredential(t *testing.T) {
 		"trailing data":                         {http.StatusCreated, good + "{}", false, ""},
 		"not json":                              {http.StatusCreated, "nope", false, ""},
 		"oversize":                              {http.StatusCreated, good + strings.Repeat(" ", pairReplyLimit), false, ""},
+		"truncated json":                        {http.StatusCreated, good[:len(good)/2], false, ""},
+		"not an object":                         {http.StatusCreated, "[]", false, ""},
 		"credential ends in a line feed":        {http.StatusCreated, pairReplyBody(t, 7, strings.Repeat("A", 42)+"\n", "amber moon river"), false, ""},
 		"credential with stray padding bits":    {http.StatusCreated, pairReplyBody(t, 7, strings.Repeat("A", 42)+"B", "amber moon river"), false, ""},
 		"credential key twice":                  {http.StatusCreated, strings.Replace(good, `"credential"`, `"credential":"`+testCredential()+`","credential"`, 1), false, ""},
@@ -96,8 +99,8 @@ func TestRedeemRefusesWhatTheServerDoesNotAnswerWithACredential(t *testing.T) {
 			if err == nil || node != (pairedNode{}) {
 				t.Fatalf("accepted: %+v", node)
 			}
-			if errors.Is(err, errPairServerRefused) != tc.refused {
-				t.Fatalf("refusal: %v", err)
+			if errors.Is(err, errPairServerRefused) != tc.refused || (!tc.refused && err != errPairReply) {
+				t.Fatalf("not the fixed error: %v", err)
 			}
 			if strings.Contains(err.Error(), testCredential()) || strings.Contains(err.Error(), req.Code) {
 				t.Fatalf("error leaks a secret: %v", err)
@@ -164,6 +167,24 @@ func TestTheClientsOfTheGateRefuseAnAddressTheirSchemeMayNotReach(t *testing.T) 
 		}
 		if !tc.reaches && !errors.Is(err, egress.ErrRefused) {
 			t.Errorf("%s: not refused by the egress policy: %v", tc.name, err)
+		}
+	}
+}
+
+func TestTheHTTPSClientMayDialAPublicAddress(t *testing.T) {
+	for _, address := range []string{"8.8.8.8:9", "[2001:4860:4860::8888]:9"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := pairHTTPSClient.Do(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		cancel()
+		if errors.Is(err, egress.ErrRefused) {
+			t.Errorf("%s: the https client refused a public address", address)
 		}
 	}
 }

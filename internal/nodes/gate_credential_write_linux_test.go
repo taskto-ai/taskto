@@ -239,24 +239,61 @@ func TestTheLockIsHeldFromTheCheckThroughTheSave(t *testing.T) {
 	}
 }
 
-func TestTheLockSurvivesARestrictiveUmaskAndAnOldRestrictiveLockFile(t *testing.T) {
+func TestTheLockFileIsNeverVisibleWithAModeTheNextRequestCannotOpen(t *testing.T) {
 	state, dir := stateDir(t)
-	old := unix.Umask(0277)
+	old := unix.Umask(0777)
 	defer unix.Umask(old)
 	lockPath := filepath.Join(dir, gatePairLockName)
-	for round := range 2 {
-		unlock, err := (gateCredentials{state}).lock()
-		if err != nil {
-			t.Fatalf("round %d: %v", round, err)
-		}
-		var st unix.Stat_t
-		if err := unix.Stat(lockPath, &st); err != nil || st.Mode&07777 != 0600 {
-			t.Fatalf("round %d: lock file %v %o", round, err, st.Mode)
-		}
-		unlock()
-		if err := os.Chmod(lockPath, 0400); err != nil {
-			t.Fatal(err)
-		}
+	chmodLock = func(int, uint32) error { return unix.EIO }
+	defer func() { chmodLock = unix.Fchmod }()
+	if _, err := (gateCredentials{state}).lock(); !errors.Is(err, unix.EIO) {
+		t.Fatalf("lock: %v", err)
+	}
+	if _, err := os.Lstat(lockPath); err == nil {
+		t.Fatal("a lock file that was never made usable is left under its name")
+	}
+	chmodLock = unix.Fchmod
+	unlock, err := (gateCredentials{state}).lock()
+	if err != nil {
+		t.Fatalf("the retry after an interrupted creation: %v", err)
+	}
+	unlock()
+	var st unix.Stat_t
+	if err := unix.Stat(lockPath, &st); err != nil || st.Mode&07777 != 0600 {
+		t.Fatalf("lock file %v %o", err, st.Mode)
+	}
+	again, err := (gateCredentials{state}).lock()
+	if err != nil {
+		t.Fatalf("second lock: %v", err)
+	}
+	again()
+}
+
+func TestTheLockIsStillHeldWhileTheCredentialFileIsBeingSaved(t *testing.T) {
+	state, dir := stateDir(t)
+	other, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	duringSave := pairStatus(255)
+	secondRedeemed := false
+	syncFile = func(f *os.File) error {
+		duringSave, _ = redeemAndKeep(t.Context(), gateCredentials{other}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+			secondRedeemed = true
+			return pairedNode{}, errors.New("x")
+		})
+		return f.Sync()
+	}
+	defer func() { syncFile = func(f *os.File) error { return f.Sync() } }()
+	status, _ := redeemAndKeep(t.Context(), gateCredentials{state}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+		return pairedNode{testCredential(), "amber moon river"}, nil
+	})
+	if status != pairPaired {
+		t.Fatalf("first: %d", status)
+	}
+	if duringSave != pairBusy || secondRedeemed {
+		t.Fatalf("a second redemption ran during the first one's save: status %d, redeemed %v", duringSave, secondRedeemed)
 	}
 }
 

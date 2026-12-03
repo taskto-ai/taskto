@@ -14,6 +14,7 @@ const gatePairLockName = ".pair.lock"
 var (
 	syncDirectory = unix.Fsync
 	syncFile      = func(f *os.File) error { return f.Sync() }
+	chmodLock     = unix.Fchmod
 )
 
 type gateCredentials struct{ state *os.File }
@@ -33,13 +34,43 @@ func (g gateCredentials) exists() (bool, error) {
 	return true, nil
 }
 
-func (g gateCredentials) lock() (func(), error) {
-	fd, err := unix.Openat(int(g.state.Fd()), gatePairLockName, unix.O_RDONLY|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return nil, err
+func (g gateCredentials) openLock() (int, error) {
+	return unix.Openat(int(g.state.Fd()), gatePairLockName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+}
+
+func (g gateCredentials) createLock() error {
+	dir := int(g.state.Fd())
+	var random [8]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return err
 	}
-	if err := unix.Fchmod(fd, 0600); err != nil {
-		_ = unix.Close(fd)
+	temp := ".lock-" + hex.EncodeToString(random[:])
+	fd, err := unix.Openat(dir, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Unlinkat(dir, temp, 0) }()
+	err = chmodLock(fd, 0600)
+	if closeErr := unix.Close(fd); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if err := unix.Linkat(dir, temp, dir, gatePairLockName, 0); err != nil && !errors.Is(err, unix.EEXIST) {
+		return err
+	}
+	return nil
+}
+
+func (g gateCredentials) lock() (func(), error) {
+	fd, err := g.openLock()
+	if errors.Is(err, unix.ENOENT) {
+		if err = g.createLock(); err == nil {
+			fd, err = g.openLock()
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
