@@ -252,7 +252,8 @@ upgrade or a rotation therefore costs the handoffs of the last few minutes: thos
 start again. A renewal of an existing connection is not lost: the instance keeps its refresh
 token and tries again.
 
-The container has no published port (only Caddy, on the project's network, reaches it), a
+The container has no published port. Caddy reaches the broker's listener over the project's network, and any
+container on that network can connect to the metrics port too, so attach only your monitor to it. The container has a
 read-only filesystem, no capabilities, `no-new-privileges`, no volume, and limits on memory
 and processes. The image declares no volume and holds no shell, so there is nothing writable
 to mount and nothing to log in to; to look inside it, run a second container on the project's
