@@ -6724,8 +6724,9 @@ install and the pairing command exist. Until then they are not found: `404`, and
 The management routes are the signed-in person's own (a session, not an access token: a request that
 carries a `Bearer` access token, with or without a cookie, is `403 token_refused` before the token is
 used), are CSRF-guarded like every state change, and act on that person's nodes only: another
-person's node, a removed node and a node that does not exist are all `404 not_found`, before the body
-is read or a password is checked.
+person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
+renaming say so before the body is read or a password is checked; the other routes check inside their
+write, after the body is read.
 
 **Asking again.** Making a code and confirming a computer are the two steps that decide whose computer
 may reach the person's agent, so each asks for the account's **current password again**, and for a
