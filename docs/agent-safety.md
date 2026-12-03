@@ -88,10 +88,9 @@ program asks the worker, and the worker asks the user:
 
 - **OpenCode** (not switched on yet) has no hook: it asks through ACP, and its own settings
   can switch that off, so the worker sets the rules in the CLI's environment, turns off
-  project settings, empties the settings the CLI user can write before each turn, and kills a
-  turn in which a tool of the kinds it checks completes with no recorded approval (after it
-  ran: it can't prevent that one, and it doesn't see other tools or failed ones)
-  ([cli-workers.md](cli-workers.md#how-opencodes-approvals-are-enforced)).
+  project settings and empties the settings the CLI user can write before each turn. That is
+  prevention only: nothing yet checks, after the fact, that a tool ran only with the owner's
+  approval ([cli-workers.md](cli-workers.md#how-opencodes-approvals-are-enforced)).
 - **Only Claude Code has a hook for "would ask"** (`PermissionRequest`). Codex's
   `PermissionRequest` fires only when its sandbox needs to escalate, which never happens in
   `container` mode, where its sandbox can't start. Grok Build has none. So for Codex and

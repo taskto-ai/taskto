@@ -143,7 +143,7 @@ func TestRealOpenCodeAsksWhateverTheCLIsOwnSettingsSay(t *testing.T) {
 				}
 				defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 				asked := 0
-				result, err := opencodeacp.Run(stdout, stdin, opencodeacp.Turn{Directory: work, Prompt: "Run the fixture task.", Enforce: true}, opencodeacp.Handler{
+				result, err := opencodeacp.Run(stdout, stdin, opencodeacp.Turn{Directory: work, Prompt: "Run the fixture task."}, opencodeacp.Handler{
 					Allow: func(tool opencodeacp.ToolCall) bool {
 						asked++
 						return approve

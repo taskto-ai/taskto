@@ -169,12 +169,13 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if settings != nil {
-		if err := settings.Verify(); err != nil {
-			return fmt.Errorf("checking OpenCode's settings: %w", err)
-		}
+	start := func() error {
+		return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
 	}
-	return execve(bin, append([]string{bin}, args...), env(req.CLI, req.Slot, dirs, req.Path, req.Overrides, req.Proxy, req.Tools, req.Permissions))
+	if settings == nil {
+		return start()
+	}
+	return settings.Exec(start)
 }
 
 func readLine(f *os.File, limit int) ([]byte, error) {

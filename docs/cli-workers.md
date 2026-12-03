@@ -128,74 +128,40 @@ top-level rules, from any source: with 2.4.1 and 2.4.3, a project `opencode.json
 agent chosen as the default, or an agent rule in the person's own global settings runs a shell
 command with no request at all (measured with a local synthetic model; a top-level `ask` in
 the inline settings alone doesn't hold). So the worker doesn't rely on what the CLI's settings
-say. Two layers, both the worker's:
+say. What it enforces now is **prevention**, and only that:
 
-1. **Prevention.** Every OpenCode process the helper starts gets, in an environment the CLI
-   can't change, `OPENCODE_CONFIG_CONTENT` with the rule `ask *` at the top level and for each
-   default agent (`allow *` for a conversation the owner set to `allow_all`), the switches
-   that turn off project settings (`OPENCODE_DISABLE_PROJECT_CONFIG`,
-   `OPENCODE_CONFIG_PROJECT_DISABLE`) and the Claude Code compatibility files
-   (`OPENCODE_DISABLE_CLAUDE_CODE`), and `OPENCODE_DISABLE_AUTOUPDATE`. The set is closed: an
-   operator override of `HOME`, `TMPDIR`, `XDG_*` or any `OPENCODE_*` variable (such as
-   `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or `OPENCODE_TEST_HOME`) is ignored for OpenCode.
-   Before each turn the helper also empties what the CLI user can write and OpenCode reads
-   settings from, the slot's `config/` directory and `$HOME/.opencode`. It does so holding an
-   exclusive lock on the slot's directory itself (a turn that can't get the lock within a few
-   seconds doesn't start), so two turns of one slot never clear and recreate `config/` at
-   once. The helper makes `config/` itself and refuses
-   anything already there (a directory, empty or not, or a link another command of the
-   account put there meanwhile), and it keeps the lock until it replaces itself with the CLI,
-   checking right before that the slot and home are still the directories the paths name and
-   that `config/` is still the empty directory it made. A link on the way, a directory it
-   can't clear or one that changed means the turn doesn't start. The
-   slot's `data/` (the credential), the conversation's own directory and every other CLI's
-   directories are left alone. The `taskto cli-approve` socket answers nothing for OpenCode,
-   which asks only through its own protocol.
-2. **Detection, independent of the settings.** The exchange reads the CLI's output in a
-   goroutine of its own, so it keeps reading while a question waits for the owner, and checks
-   each tool update the moment it is read. For each tool call the watch keeps the kind its
-   updates last named and one record for each permission request of the call. A request's
-   kind is fixed when the request is read: the kind the request names, or, if it names none,
-   the kind the call's updates had given by then. A later update never changes it. The
-   record turns into "allowed" only once the answer has been written, and is matched to the
-   request it answers by its call and its request id. A tool call is checked when its kind
-   (from the completing update, else the call's updates) or the kind of any of its requests
-   is `execute`, `edit`, `delete`, `move` or `fetch`. A checked call that reports `completed`
-   passes only if it has at least one request, every request of the call was allowed (a
-   second question that is still waiting or was denied counts against it), and one of them
-   was asked for the kind the call completes as. Anything else (never asked, still being
-   asked, denied, asked for another kind, a request that names no kind and none is known, or
-   a call id used a second time) ends the turn at once, even
-   while the owner is still deciding: the process group is killed immediately (also when a
-   stop or a timeout was already waiting out its grace period), the turn is `failed`
-   ("OpenCode ran a tool that changes something without the owner's approval") whatever a
-   concurrent stop or timeout says, nothing after that update is read, and taskto's tools stop
-   admitting that turn's calls. The conversation never receives the completion of that call,
-   but it may already have received its announcement as running. A permission request that
-   arrives before the session is known, a request id used twice for one call or longer than
-   64 bytes, more than 8 requests for one call, more than 4096 call ids (those named by
-   updates and by permission requests together), one over 256 bytes, or a stream that queues
-   more than 16 MiB while the exchange waits (each line counts as at least 64 bytes, and so
-   does each tool update read before the session is known) also fail the turn, as the
-   exchange can't check them. A kind is kept to its first 32 bytes.
+- Every OpenCode process the helper starts gets, in an environment the CLI can't change,
+  `OPENCODE_CONFIG_CONTENT` with the rule `ask *` at the top level and for each default agent
+  (`allow *` for a conversation the owner set to `allow_all`), the switches that turn off
+  project settings (`OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_CONFIG_PROJECT_DISABLE`) and
+  the Claude Code compatibility files (`OPENCODE_DISABLE_CLAUDE_CODE`), and
+  `OPENCODE_DISABLE_AUTOUPDATE`. The set is closed: an operator override of `HOME`, `TMPDIR`,
+  `XDG_*` or any `OPENCODE_*` variable (such as `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or
+  `OPENCODE_TEST_HOME`) is ignored for OpenCode.
+- Before each turn the helper empties what the CLI user can write and OpenCode reads settings
+  from, the slot's `config/` directory and `$HOME/.opencode`. It does so holding an exclusive
+  lock on the slot's directory itself (a turn that can't get the lock within a few seconds
+  doesn't start), so two turns of one slot never clear and recreate `config/` at once. The
+  helper makes `config/` itself, as a directory it keeps a handle on and takes its identity
+  from, and refuses anything already at that path (a directory, empty or not, or a link another
+  command of the account put there meanwhile). It holds the lock until it replaces itself
+  with the CLI (the descriptors close on that exec), checking right before that the slot and
+  home are still the directories the paths name and that `config/` is still the empty
+  directory it made. A link on the way, a directory it can't clear or one that changed means
+  the turn doesn't start. The slot's `data/` (the credential), the conversation's own
+  directory and every other CLI's directories are left alone.
 
 What this does not promise:
 
-- Detection can't undo the first such action: OpenCode reports a tool as running before it
-  asks and as completed after it ran. A completion the CLI had already written when the
-  owner's answer was recorded, but that the watch had not yet checked, can't be told from one
-  written after it: the watch's check is the boundary. A completion the watch checks before
-  the answer is recorded is taken for one that came without approval (the turn is stopped,
-  never let through). A reply the watch's stop overtakes after the worker last looked for it
-  can reach the CLI, which is killed at once. A call whose requests asked for different kinds
-  passes when all were allowed and one was asked for the kind it completes as. A call that is
-  not a checked kind (for example `read`) isn't stopped when its request was denied. It
-  doesn't see an effect whose tool then reports `failed` or nothing, nor `other` tools such
-  as taskto's MCP tools, which only the first layer covers.
+- **Nothing checks a tool call after the fact.** The worker doesn't yet watch whether a tool
+  ran without the owner's approval: a rule that is in force when the CLI starts is what stops
+  it, so a way around the settings that this page doesn't list would not be seen. A later step
+  adds that detection; until it does, treat the settings above as the whole guarantee.
 - A command the owner approves runs with the CLI user's authority. It can write the
-  directories above (a later turn empties them first), the slot's `data/` (OpenCode keeps its
-  sessions and saved approvals there, which taskto doesn't clear; taskto only ever selects
-  the one-time option), and the files another conversation of the same account uses.
+  directories above at any time, also after the CLI started (the next turn empties them first),
+  the slot's `data/` (OpenCode keeps its sessions and saved approvals there, which taskto
+  doesn't clear; taskto only ever selects the one-time option), and the files another
+  conversation of the same account uses.
 - Settings the machine's administrator installs for OpenCode (its system and managed
   directories) apply after the worker's, and are the operator's to trust.
 - The measurements are of the shell tool. File, fetch and MCP calls, a resumed session with a
@@ -208,8 +174,8 @@ What this does not promise:
 local synthetic model with allow-all agents in an `OPENCODE_CONFIG` file, in the project, in
 the slot and in the home, including a custom default agent, and checks that the request
 arrives and that the action happens only when the owner approves. It passed with 2.4.1 (the
-pin) and 2.4.3. Turns stay off until the next step: the worker still reports OpenCode as
-unavailable and `Start` refuses it.
+pin) and 2.4.3. Turns stay off: the worker still reports OpenCode as unavailable and `Start`
+refuses it.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
 format and supported session methods.
@@ -904,8 +870,8 @@ signed-in user only.
   no durable pending record, so a failure of that kind can lose the event, never the removal.
 - **Not a runnable engine.** `Worker.Available(opencode)` stays false and `Start` refuses
   OpenCode, with an account or without one; its accounts are left out of the switching queue
-  and its hops. Turns stay off until a later step switches them on; their approvals are enforced already
-  (see [above](#how-opencodes-approvals-are-enforced)). The worker looks for the `opencode` binary like the
+  and its hops. Turns stay off until a later step switches them on; the settings that make
+  OpenCode ask are enforced already (see [above](#how-opencodes-approvals-are-enforced)). The worker looks for the `opencode` binary like the
   others' (`GET /opencode/installed`), and the routes answer `503` without it.
 
 ## Usage limits
@@ -993,9 +959,10 @@ reset time, and the account shows it.
 OpenCode is pinned like the others (2.4.1, `deploy/cli-workers.json`), and what it is for
 today is account setup: a person connects an OpenCode API key, checks it and disconnects
 it in Settings ([account setup](#opencode-accounts)). **No conversation runs an OpenCode
-turn**: the engine stays off until it is switched on in a later step. The worker's own
-approval of the tool calls of the kinds listed above is now enforced independently of the CLI's settings
-([above](#how-opencodes-approvals-are-enforced)), but installing the binary doesn't turn turns on.
+turn**: the engine stays off until it is switched on in a later step. The settings that make
+OpenCode ask for every tool call are now enforced by the worker, independently of the CLI's
+own settings ([above](#how-opencodes-approvals-are-enforced)), and a check of tool calls after
+the fact is still to come; installing the binary doesn't turn turns on.
 
 - **Container mode:** nothing to do. The worker image installs the pinned OpenCode from
   the manifest, like the other CLIs: its sha256 is checked at build, the binary is

@@ -514,9 +514,6 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	defer cancelExchange()
 	var stopped stopReason
 	stopCh := make(chan stopReason, 1)
-	bypassCh := make(chan struct{})
-	var bypassOnce sync.Once
-	markBypass := func() { bypassOnce.Do(func() { close(bypassCh) }) }
 	exited := make(chan struct{})
 	stopperDone := make(chan struct{})
 	go func() {
@@ -532,8 +529,6 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		case <-timeout.C:
 			why = stopByTimeout
 		case why = <-stopCh:
-		case <-bypassCh:
-			why = stopBypass
 		}
 		select {
 		case <-exited:
@@ -542,18 +537,12 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		}
 		stopped = why
 		cancelExchange()
-		if why == stopBypass {
-			_ = signalGroup(pgid, sigKill)
-			return
-		}
 		_ = signalGroup(pgid, sigTerm)
 		grace := time.NewTimer(w.cfg.StopGrace)
 		defer grace.Stop()
 		select {
 		case <-exited:
 		case <-grace.C:
-			_ = signalGroup(pgid, sigKill)
-		case <-bypassCh:
 			_ = signalGroup(pgid, sigKill)
 		}
 	}()
@@ -574,16 +563,10 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	go func() {
 		defer close(linesDone)
 		if stdin != nil {
-			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit, markBypass)
+			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit)
 			_ = stdin.Close()
-			switch {
-			case t.bypassed.Load():
-				markBypass()
-			case acpDone.Status == StatusFailed || acpDone.Status == StatusLoginRequired:
-				select {
-				case stopCh <- stopProtocol:
-				default:
-				}
+			if acpDone.Status == StatusFailed || acpDone.Status == StatusLoginRequired {
+				stopCh <- stopProtocol
 			}
 			return
 		}
@@ -622,7 +605,15 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 
 	if stdin != nil {
 		acpDone.Exit = exitCode(waitErr)
-		return settleOpenCode(acpDone, t.bypassed.Load(), stopped, ctx.Err() != nil, waitErr != nil, w.cfg.TurnTimeout), false
+		switch {
+		case stopped == stopByTimeout:
+			acpDone.Status, acpDone.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", w.cfg.TurnTimeout)
+		case stopped == stopByUser || ctx.Err() != nil:
+			acpDone.Status, acpDone.Text = StatusStopped, "stopped"
+		case acpDone.Status == StatusOK && waitErr != nil:
+			acpDone.Status, acpDone.Text = StatusFailed, "OpenCode exited unsuccessfully"
+		}
+		return acpDone, false
 	}
 	if spec.CLI == Codex {
 		thread := session
@@ -690,7 +681,6 @@ const (
 	stopByTimeout
 	stopLogin
 	stopProtocol
-	stopBypass
 )
 
 func exitCode(err error) *int {

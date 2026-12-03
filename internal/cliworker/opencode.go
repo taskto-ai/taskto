@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
 
-func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event), onBypass func()) Event {
+func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, stdout io.Reader, stdin io.WriteCloser, header []byte, emit func(Event)) Event {
 	stopClosing := context.AfterFunc(ctx, func() { _ = stdin.Close() })
 	defer stopClosing()
 	if _, err := stdin.Write(header); err != nil {
@@ -20,7 +19,6 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		Directory: w.cfg.Layout.Home(t.acct.home).Conversation(spec.Conversation),
 		Model:     spec.Model,
 		Prompt:    spec.Prompt,
-		Enforce:   spec.Permissions != AllowAll,
 	}
 	if spec.Resume {
 		turn.Session = spec.Session
@@ -32,22 +30,9 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		}}
 	}
 	update := openCodeUpdates{emit: emit, tools: make(map[string]Tool)}
-	latch := func() {
-		if t != nil {
-			t.bypassed.Store(true)
-		}
-		if onBypass != nil {
-			onBypass()
-		}
-	}
 	result, err := opencodeacp.Run(stdout, stdin, turn, opencodeacp.Handler{
 		Session: func(id string) { emit(Event{Type: EventSession, Session: id}) },
 		Update:  update.handle,
-		Tripped: func(err error) {
-			if errors.Is(err, opencodeacp.ErrApprovalBypass) {
-				latch()
-			}
-		},
 		Allow: func(tool opencodeacp.ToolCall) bool {
 			if ctx.Err() != nil {
 				return false
@@ -64,12 +49,6 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 	case errors.Is(err, opencodeacp.ErrAuthRequired):
 		emit(Event{Type: EventLoginRequired, Text: err.Error()})
 		return Event{Status: StatusLoginRequired, Text: err.Error()}
-	case errors.Is(err, opencodeacp.ErrApprovalBypass):
-		if t != nil {
-			t.bypassed.Store(true)
-		}
-		slog.Error("cliworker: OpenCode ran a tool without the owner's approval", "turn", spec.ID)
-		return Event{Status: StatusFailed, Text: err.Error()}
 	case err != nil:
 		return Event{Status: StatusFailed, Text: cut(err.Error(), maxEventText)}
 	case result.StopReason == "cancelled":

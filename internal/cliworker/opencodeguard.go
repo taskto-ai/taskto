@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 	"taskto.ai/taskto/internal/lockfile"
 )
 
@@ -75,6 +75,7 @@ var (
 type resetPauses struct {
 	afterOpen  func()
 	afterClear func()
+	afterMake  func(name string)
 	contended  func()
 }
 
@@ -85,13 +86,26 @@ type settingsHold struct {
 	slot       *os.Root
 	home       *os.Root
 	lock       *os.File
-	config     os.FileInfo
+	config     *os.Root
 }
 
 func (h *settingsHold) Close() {
-	h.lock.Close()
+	if h.config != nil {
+		h.config.Close()
+	}
+	if h.lock != nil {
+		h.lock.Close()
+	}
 	h.slot.Close()
 	h.home.Close()
+}
+
+func (h *settingsHold) Exec(start func() error) error {
+	defer h.Close()
+	if err := h.Verify(); err != nil {
+		return fmt.Errorf("checking OpenCode's settings: %w", err)
+	}
+	return start()
 }
 
 func (h *settingsHold) Verify() error {
@@ -101,18 +115,29 @@ func (h *settingsHold) Verify() error {
 	if err := sameDirectory(h.layoutRoot, h.homePath, h.home); err != nil {
 		return err
 	}
-	named, err := h.slot.Lstat("config")
-	if err != nil {
+	if err := h.configIsNamed("config"); err != nil {
 		return err
 	}
-	if !os.SameFile(named, h.config) {
-		return errors.New("a settings directory that the cleanup did not make")
-	}
-	entries, err := fs.ReadDir(h.slot.FS(), "config")
+	entries, err := fs.ReadDir(h.config.FS(), ".")
 	if err == nil && len(entries) > 0 {
 		err = errors.New("a settings directory that is not empty")
 	}
 	return err
+}
+
+func (h *settingsHold) configIsNamed(name string) error {
+	named, err := h.slot.Lstat(name)
+	if err != nil {
+		return err
+	}
+	held, err := h.config.Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(named, held) {
+		return errors.New("a settings directory that the cleanup did not make")
+	}
+	return nil
 }
 
 func holdOpenCodeSettings(layoutRoot, slotPath, homePath string, pauses resetPauses) (*settingsHold, error) {
@@ -149,15 +174,35 @@ func (h *settingsHold) recreate(pauses resetPauses) error {
 	if pauses.afterClear != nil {
 		pauses.afterClear()
 	}
-	if err := h.slot.Mkdir("config", 0o700); err != nil {
-		return err
-	}
-	info, err := h.slot.Lstat("config")
-	h.config = info
-	if err != nil {
+	if err := h.makeConfig(pauses.afterMake); err != nil {
 		return err
 	}
 	return h.Verify()
+}
+
+func (h *settingsHold) makeConfig(afterMake func(name string)) error {
+	if _, err := h.slot.Lstat("config"); err == nil {
+		return errors.New("a settings directory that the cleanup did not make")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	staging := ".config-" + rand.Text()
+	if err := h.slot.Mkdir(staging, 0o700); err != nil {
+		return err
+	}
+	var err error
+	if h.config, err = h.slot.OpenRoot(staging); err == nil {
+		if afterMake != nil {
+			afterMake(staging)
+		}
+		if err = h.configIsNamed(staging); err == nil {
+			err = h.slot.Rename(staging, "config")
+		}
+	}
+	if err != nil {
+		_ = h.slot.Remove(staging)
+	}
+	return err
 }
 
 func lockSlot(slot *os.Root, contended func()) (*os.File, error) {
@@ -235,18 +280,4 @@ func clearBelow(root *os.Root, name string) error {
 		return err
 	}
 	return nil
-}
-
-func settleOpenCode(done Event, bypassed bool, stopped stopReason, cancelled, waitFailed bool, timeout time.Duration) Event {
-	switch {
-	case bypassed:
-		done.Status, done.Text = StatusFailed, opencodeacp.ErrApprovalBypass.Error()
-	case stopped == stopByTimeout:
-		done.Status, done.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", timeout)
-	case stopped == stopByUser || cancelled:
-		done.Status, done.Text = StatusStopped, "stopped"
-	case done.Status == StatusOK && waitFailed:
-		done.Status, done.Text = StatusFailed, "OpenCode exited unsuccessfully"
-	}
-	return done
 }
