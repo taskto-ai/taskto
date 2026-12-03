@@ -126,3 +126,64 @@ test('a withdrawal asked in one session is not sent by the next person who signs
   await new Promise((r) => setTimeout(r, 30))
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
 })
+
+test('the daily limit of a form shows what the server holds, saves a whole number in range once and reads it back', async () => {
+  const state = { cap: 500 }
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: () => ({ body: { public_links: 'on', public_form_daily_cap: state.cap, publications: [] } }),
+    'PATCH /api/workspaces/1': (call) => {
+      state.cap = (call.body as { public_form_daily_cap: number }).public_form_daily_cap
+      return { body: {} }
+    },
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  const save = screen.getByRole('button', { name: 'Save the limit' }) as HTMLButtonElement
+  expect(input.value).toBe('500')
+  expect(save.disabled).toBe(true)
+  for (const bad of ['0', '10001', '2.5', '']) {
+    fireEvent.change(input, { target: { value: bad } })
+    expect(save.disabled).toBe(true)
+  }
+  fireEvent.change(input, { target: { value: '25' } })
+  expect(save.disabled).toBe(false)
+  fireEvent.click(save)
+  fireEvent.click(save)
+  await waitFor(() => expect(reads(calls)).toBe(2))
+  expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ public_form_daily_cap: 25 }])
+  expect(input.value).toBe('25')
+})
+
+test('a refused daily limit shows the refusal and keeps what was typed', async () => {
+  fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', public_form_daily_cap: 500, publications: [] } },
+    'PATCH /api/workspaces/1': {
+      status: 400,
+      body: { error: 'x', code: 'public_form_cap_invalid', params: { min: 1, max: 10000 } },
+    },
+  })
+  render(<PublicLinksPanel workspace={1} />)
+  const input = (await screen.findByLabelText('Submissions a form takes a day')) as HTMLInputElement
+  fireEvent.change(input, { target: { value: '25' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  expect(await screen.findByText('The daily limit is a whole number from 1 to 10,000.')).toBeTruthy()
+  expect(input.value).toBe('25')
+})
+
+test('a daily limit answered after the session ended reads nothing', async () => {
+  beginSession(1)
+  let release: () => void = () => {}
+  const calls = fakeFetch({
+    [`GET ${LIST}`]: { body: { public_links: 'on', public_form_daily_cap: 500, publications: [] } },
+    'PATCH /api/workspaces/1': () => new Promise((resolve) => (release = () => resolve({ body: {} }))),
+  })
+  const { unmount } = render(<PublicLinksPanel workspace={1} />)
+  fireEvent.change(await screen.findByLabelText('Submissions a form takes a day'), { target: { value: '25' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limit' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  endSession()
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(reads(calls)).toBe(1)
+  unmount()
+})

@@ -74,8 +74,9 @@ type PublicationList struct {
 }
 
 type WorkspacePublications struct {
-	PublicLinks  string        `json:"public_links"`
-	Publications []Publication `json:"publications" apitypes:"nonnull"`
+	PublicLinks        string        `json:"public_links"`
+	PublicFormDailyCap int           `json:"public_form_daily_cap"`
+	Publications       []Publication `json:"publications" apitypes:"nonnull"`
 }
 
 type PublicPage struct {
@@ -482,5 +483,10 @@ func (s *Service) List(ctx context.Context, sp access.Space) (PublicationList, e
 
 func (s *Service) ListWorkspace(ctx context.Context, workspace int64) (WorkspacePublications, error) {
 	on, all, err := s.list(ctx, workspace, liveRows+sharedLive+` ORDER BY id`)
-	return WorkspacePublications{PublicLinks: on, Publications: all}, err
+	if err != nil {
+		return WorkspacePublications{}, err
+	}
+	out := WorkspacePublications{PublicLinks: on, Publications: all}
+	err = s.db.QueryRowContext(ctx, `SELECT public_form_daily_cap FROM workspaces WHERE id = ?`, workspace).Scan(&out.PublicFormDailyCap)
+	return out, err
 }

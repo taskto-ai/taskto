@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/notifications"
 )
 
 const (
@@ -24,7 +25,6 @@ const (
 	MaxFormBody    = 64 << 10
 	formClientHits = 10
 	formClientSpan = 10 * time.Minute
-	formDailyCap   = 500
 )
 
 var (
@@ -146,14 +146,21 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 		if sub.Website != "" {
 			return nil
 		}
-		var today int
-		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')`, appID, v.id).Scan(&today); err != nil {
+		var today, limit int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*), (SELECT public_form_daily_cap FROM workspaces WHERE id = ?) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')`, v.workspace, appID, v.id).Scan(&today, &limit); err != nil {
 			return err
 		}
-		if today >= formDailyCap {
+		if today >= limit {
 			return errFormLimit
 		}
-		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values))
+		if err = formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values)); err != nil {
+			return err
+		}
+		return notifications.Add(ctx, tx, notifications.Notice{
+			UserID: v.creator, WorkspaceID: v.workspace, Kind: notifications.KindPublicationForm,
+			Ref:       notifications.Ref{Space: v.space, App: appID, Publication: v.id},
+			DedupeKey: "form:" + strconv.FormatInt(v.id, 10) + ":" + time.Now().UTC().Format("2006010215"),
+		})
 	})
 }
 

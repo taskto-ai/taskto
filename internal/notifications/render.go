@@ -175,6 +175,31 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		return map[string]string{"app": text.App, "title": text.Title},
 			Target{Section: "apps", Item: strconv.FormatInt(text.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
+	case KindPublicationForm:
+		app := strconv.FormatInt(n.ref.App, 10)
+		var title string
+		err := r.s.db.QueryRowContext(ctx, `SELECT p.title FROM publications p
+			JOIN spaces s ON s.id = p.space_id AND s.generation = p.space_generation AND s.workspace_id = p.workspace_id AND s.archived_at IS NULL
+			WHERE p.id = ? AND p.kind = 'app_form' AND p.revoked_at IS NULL AND p.created_by = ?
+			AND p.workspace_id = ? AND p.space_id = ? AND substr(p.subject, 1, ?) = ?`,
+			n.ref.Publication, r.userID, n.workspaceID, n.ref.Space, len(app)+1, app+":").Scan(&title)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		sp, acc, name, err := r.access.AppNamed(ctx, r.userID, n.ref.Space, n.ref.App)
+		if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrAppNotFound) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		if !acc.View || sp.WorkspaceID != n.workspaceID {
+			return nil, Target{}, false, nil
+		}
+		return map[string]string{"title": title, "app": name}, Target{Section: "apps", Item: strconv.FormatInt(n.ref.Space, 10) + "-" + app}, true, nil
 	case KindAppEffectFailed, KindAppScheduleFailed:
 		sp, acc, name, err := r.access.AppNamed(ctx, r.userID, n.ref.Space, n.ref.App)
 		if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrAppNotFound) {

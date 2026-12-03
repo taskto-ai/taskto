@@ -58,16 +58,27 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	s.writeMe(w, r, http.StatusOK, u)
 }
 
+const (
+	MinPublicFormDailyCap = 1
+	MaxPublicFormDailyCap = 10000
+)
+
 var errNotAdmin = errors.New("auth: the caller is no longer an admin of the workspace")
 
 func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
 	var req struct {
-		Locale      *string `json:"locale"`
-		PublicLinks *string `json:"public_links"`
+		Locale             *string `json:"locale"`
+		PublicLinks        *string `json:"public_links"`
+		PublicFormDailyCap *int    `json:"public_form_daily_cap"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if c := req.PublicFormDailyCap; c != nil && (*c < MinPublicFormDailyCap || *c > MaxPublicFormDailyCap) {
+		writeError(w, http.StatusBadRequest, apierr.CodePublicFormCapInvalid, "the daily limit of a public form is a whole number in range",
+			apierr.Params{"min": MinPublicFormDailyCap, "max": MaxPublicFormDailyCap})
 		return
 	}
 	if req.Locale != nil && !ValidLocale(*req.Locale) {
@@ -78,7 +89,7 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
 		return
 	}
-	if req.Locale != nil || req.PublicLinks != nil {
+	if req.Locale != nil || req.PublicLinks != nil || req.PublicFormDailyCap != nil {
 		err := s.write(r.Context(), func(tx *sql.Tx) error {
 			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
 				return err
@@ -88,8 +99,8 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			} else if !member || role != RoleAdmin {
 				return errNotAdmin
 			}
-			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links) WHERE id = ?`,
-				req.Locale, req.PublicLinks, m.WorkspaceID); err != nil {
+			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
+				req.Locale, req.PublicLinks, req.PublicFormDailyCap, m.WorkspaceID); err != nil {
 				return err
 			}
 			details := audit.Details{"fields": []string{}}
@@ -99,6 +110,10 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			if req.PublicLinks != nil {
 				details["fields"] = append(details["fields"].([]string), "public_links")
 				details["enabled"] = *req.PublicLinks == "on"
+			}
+			if req.PublicFormDailyCap != nil {
+				details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
+				details["cap"] = *req.PublicFormDailyCap
 			}
 			return audit.Record(r.Context(), tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.WorkspaceUpdated,
 				TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: details})

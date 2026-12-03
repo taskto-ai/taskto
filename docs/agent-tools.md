@@ -138,6 +138,28 @@ check the space as `write_doc` does (the user's access, the conversation's works
 `403`), and change the knowledge base only through `internal/knowledge`. Unknown arguments are refused, by the sidecar's schemas and again by
 the server.
 
+### Building a public form
+
+When a person asks for "a public form" (a contact form, a quote request, a sign-up), the agent saves an app
+whose screen fits what a form may be ([publishing.md](publishing.md#forms); `apps.PublicForm` is the one place the rules are):
+
+- one screen that doesn't show a record (`record` left off), made only of layout (`Row`, `Column`, `Card`,
+  `Tabs`, `Modal`, `Divider`), `Text`, `Markdown`, `Icon`, inputs and one button; an input
+  (`TextField`, `MarkdownInput`, `CheckBox`, `ChoicePicker`, `Slider`, `DateTimeInput`) binds to a field
+  of the collection with a plain type (text, number, date, choice, yes/no; never a photo, signature,
+  location or barcode) through the draft state, `{"path": "/draft/<field>"}`, and nothing reads records: no
+  list, query, summary or other data binding;
+- every field of the collection that is required, or required under a rule, has an input, since a form
+  that can't set it could never be accepted;
+- exactly one `Button`, whose event runs an action of kind `insert` that is declared in the app, has no
+  effects (nothing runs as any user) and no `then` to another screen.
+
+It says what the form leaves out and that a person publishes the link from the app's publish panel,
+choosing who may open it: the agent has no tool to publish, unpublish or change a link, and the
+visitors' answers are records that `list_app_rows` and `query_app_rows` read as for any record. The person who publishes it is
+told in their inbox about new submissions, at most once an hour for each link; the daily limit of
+submissions is an admin's setting ([publishing.md](publishing.md#forms)), not something an app can set.
+
 ### Routine tools
 
 The routine management tools are the agent's side of [routines](api.md#routines) and have no other

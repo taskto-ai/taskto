@@ -1384,7 +1384,13 @@ export type PublicationUpdate = { access: string; password?: string | null }
 export type UnlockRequest = { password: string }
 export type PublicationCreated = { publication: Publication; url: string }
 export type PublicationList = { enabled: boolean; available: boolean; publications: Publication[] }
-export type WorkspacePublications = { public_links: 'on' | 'off'; publications: Publication[] }
+export type WorkspacePublications = {
+  public_links: 'on' | 'off'
+  public_form_daily_cap: number
+  publications: Publication[]
+}
+
+export const PUBLIC_FORM_DAILY_CAP = { min: 1, max: 10000 } as const
 export type PublicPage = { kind: string; title: string; content: string; updated_at: string }
 
 export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`

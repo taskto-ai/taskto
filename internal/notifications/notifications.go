@@ -35,6 +35,7 @@ const (
 	KindChanged             = "changed"
 	KindConversationMention = "conversation_mention"
 	KindConversationShared  = "conversation_shared"
+	KindPublicationForm     = "publication_form"
 )
 
 const (
@@ -59,6 +60,7 @@ type Ref struct {
 	Record              int64  `json:"record,omitempty"`
 	Reminder            string `json:"reminder,omitempty"`
 	Integration         int64  `json:"integration,omitempty"`
+	Publication         int64  `json:"publication,omitempty"`
 	Event               int64  `json:"event,omitempty"`
 	Message             int64  `json:"message,omitempty"`
 	Due                 string `json:"due,omitempty"`
@@ -78,7 +80,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationMention, KindRoutineFinished, KindRoutineFailed:
+	case KindCardAssigned, KindCardComment, KindCardMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindPublicationForm:
 	default:
 		return errUnknownKind
 	}

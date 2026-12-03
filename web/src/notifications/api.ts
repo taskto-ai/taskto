@@ -16,6 +16,7 @@ export type NotificationKind =
   | 'conversation_mention'
   | 'routine_finished'
   | 'routine_failed'
+  | 'publication_form'
   | 'changed'
 
 export type NotificationItem = {
