@@ -22,15 +22,21 @@ type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces'; node:
 function useSubmit() {
   const action = useAction()
   const inflight = useRef(false)
-  const submit = async (change: () => Promise<unknown>): Promise<boolean> => {
+  const submit = async (change: () => Promise<unknown>, forgotten?: (e: unknown) => boolean): Promise<boolean> => {
     if (inflight.current) return false
     inflight.current = true
     const mine = sameLogin()
+    let dropped = false
     const quietly = (e: unknown) => {
-      if (mine()) throw e
+      if (!mine()) return
+      if (forgotten?.(e)) {
+        dropped = true
+        return
+      }
+      throw e
     }
     try {
-      return (await action.run(() => change().catch(quietly))) && mine()
+      return (await action.run(() => change().catch(quietly))) && mine() && !dropped
     } finally {
       inflight.current = false
     }
@@ -394,9 +400,11 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
   const adds = asked || chosen.some((id) => !node.workspaces.includes(id))
   const latest = useRef(chosen)
   latest.current = chosen
-  const askedFor = (sent: number[]) => (e: unknown) => {
-    if (e instanceof ApiError && e.code === 'current_password_required' && latest.current === sent) setAsked(true)
-    throw e
+  const challengeFor = (sent: number[]) => (e: unknown) => {
+    if (!(e instanceof ApiError && e.code === 'current_password_required')) return false
+    if (latest.current !== sent) return true
+    setAsked(true)
+    return false
   }
   return (
     <FormDialog
@@ -409,8 +417,9 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
       onSubmit={async () => {
         const body = adds ? { workspaces: chosen, ...reauth.take() } : { workspaces: chosen }
         if (
-          await action.submit(() =>
-            api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }).catch(askedFor(chosen)),
+          await action.submit(
+            () => api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }),
+            challengeFor(chosen),
           )
         )
           onClose()

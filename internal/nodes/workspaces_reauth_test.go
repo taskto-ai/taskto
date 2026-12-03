@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -321,6 +322,7 @@ func TestTheLongestPasswordFitsAndAnOversizedBodyChangesNothing(t *testing.T) {
 func TestAddingSharesThePasswordBucketsWithCreatingAndConfirming(t *testing.T) {
 	f := newFixture(t)
 	n := f.granted(1)
+	pending := f.pair(1, "192.0.2.3:1")
 	rows := f.changeRows()
 	for range 5 {
 		if w := f.request("POST", "/api/me/nodes/pairing", `{"password":"wrong"}`, 1, owner); w.Code != 403 {
@@ -339,7 +341,41 @@ func TestAddingSharesThePasswordBucketsWithCreatingAndConfirming(t *testing.T) {
 	if w := f.put(1, n.NodeID, f.withPassword(1, 2)); w.Code != 429 {
 		t.Fatalf("a right password with the bucket full: %d", w.Code)
 	}
+	confirm := fmt.Sprintf(`{"password":%q,"workspaces":[1]}`, testPassword)
+	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", pending.NodeID), confirm, 1, owner); w.Code != 429 || codeOf(w) != "too_many_passwords" {
+		t.Fatalf("confirming with the bucket filled by creating and adding: %d %s", w.Code, w.Body)
+	}
 	f.unchanged(n.NodeID, []int64{1}, rows)
+}
+
+func TestARemovalBetweenTheOwnershipAndGrantReadsSpendsNoPasswordBudget(t *testing.T) {
+	f := newFixture(t)
+	n := f.granted(1)
+	rows := f.changeRows()
+	base := *f.s
+	var path string
+	if err := base.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	f.s.db = hooked(t, path, onceOnGrantRead(func() {
+		if err := base.Revoke(context.Background(), 1, n.NodeID); err != nil {
+			t.Error(err)
+		}
+	}))
+	if w := f.put(1, n.NodeID, `{"workspaces":[1,2],"password":"wrong"}`); w.Code != 404 {
+		t.Fatalf("an addition to a computer removed mid-request: %d %s", w.Code, w.Body)
+	}
+	for i := range 10 {
+		if w := f.request("POST", "/api/me/nodes/pairing", `{"password":"wrong"}`, 1, owner); w.Code != 403 {
+			t.Fatalf("wrong password %d after the removed computer: %d %s", i+1, w.Code, w.Body)
+		}
+	}
+	if got := f.count(`SELECT count(*) FROM node_workspaces WHERE node_id=?`, n.NodeID); got != 0 {
+		t.Fatalf("%d grants left", got)
+	}
+	if got := f.changeRows(); got < rows {
+		t.Fatal(got)
+	}
 }
 
 func TestTheWriteChecksAgainThatNothingIsAddedWhenThePasswordWasNotAsked(t *testing.T) {

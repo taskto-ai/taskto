@@ -549,6 +549,29 @@ test('a password challenge that arrives after the selection changed does not reo
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
   await act(async () => release())
-  await waitFor(() => expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(within(dialog).queryAllByRole('alert')).toEqual([])
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  expect(screen.queryByRole('dialog')).not.toBeNull()
+})
+
+test('a challenge received after the same account signed in again elsewhere leaves the password prompt hidden', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: () =>
+      new Promise((done) => {
+        release = () => done({ status: 400, body: { error: 'x', code: 'current_password_required' } })
+      }),
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryAllByRole('alert')).toEqual([])
   expect(within(dialog).queryByLabelText('Your password')).toBeNull()
 })

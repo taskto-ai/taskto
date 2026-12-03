@@ -218,24 +218,30 @@ func duplicated(workspaces []int64) bool {
 }
 
 func (s *Service) grantedTo(ctx context.Context, user, id int64) ([]int64, error) {
-	var confirmed int
-	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.id=? AND n.user_id=? AND n.identity=u.cli_identity AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL`, id, user).Scan(&confirmed); err != nil {
-		return nil, err
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? AND user_id=? ORDER BY workspace_id`, id, user)
+	rows, err := s.db.QueryContext(ctx, `SELECT nw.workspace_id FROM nodes n JOIN users u ON u.id=n.user_id LEFT JOIN node_workspaces nw ON nw.node_id=n.id AND nw.user_id=n.user_id WHERE n.id=? AND n.user_id=? AND n.identity=u.cli_identity AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL ORDER BY nw.workspace_id`, id, user)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	found := false
 	var granted []int64
 	for rows.Next() {
-		var ws int64
+		found = true
+		var ws sql.NullInt64
 		if err = rows.Scan(&ws); err != nil {
 			return nil, err
 		}
-		granted = append(granted, ws)
+		if ws.Valid {
+			granted = append(granted, ws.Int64)
+		}
 	}
-	return granted, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, sql.ErrNoRows
+	}
+	return granted, nil
 }
 
 func adds(granted, workspaces []int64) bool {
