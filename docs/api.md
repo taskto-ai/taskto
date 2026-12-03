@@ -6685,7 +6685,8 @@ owner's mode rules shared accounts out.
 A person's own computers, paired with their account ([paired-computers.md](paired-computers.md)).
 **A running server does not serve these routes yet**: the service is built and tested, and the
 server mounts it only when one is given to `server.New`; the binary gives none until the gate, its
-install and the pairing command exist. They answer `404` until then.
+install and the pairing command exist. Until then they are not found: `404`, and `405` for
+`POST /node/pair`, which the web app's catch-all answers.
 
 The management routes are the signed-in person's own (a session, not an access token, which gets
 `403 token_refused`), are CSRF-guarded like every state change, and act on that person's nodes only:
@@ -6716,16 +6717,18 @@ minutes is not listed. Never another person's, and never a credential.
 ### `POST /api/me/nodes/{node}/confirm`
 
 `{"workspaces": [1]}` confirms a pending node and grants it exactly those workspaces, each one the
-caller is a member of, all or nothing. `204`. A second confirm, an expired pending node or a
-duplicate id is `404`.
+caller is a member of, all or nothing. The body is a JSON object of at most 4 KiB: anything else,
+`null` included, is `400 invalid_json` and confirms nothing. `204`. A second confirm, an expired
+pending node or a duplicate id is `404`.
 
 ### `PUT /api/me/nodes/{node}/workspaces`
 
 `{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
-present: a missing or `null` `workspaces`, an unknown field and a body that is not an object are
-`400 invalid_json` and change nothing, while `[]` deliberately clears the set. A duplicate id, a
-workspace the caller is not a member of, a pending, removed or foreign node, a disabled account or one
-being deleted are `404`, and then nothing changed. Each workspace that was added or removed records
+present: a missing or `null` `workspaces`, an unknown field, a body over 4 KiB and a body that is not
+an object are `400 invalid_json` and change nothing, while `[]` deliberately clears the set. A
+duplicate id, a workspace the caller is not a member of (an id that is zero or negative included) and
+a pending, removed or foreign node are `404`, and then nothing changed. An account that is disabled or
+being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
 `node_workspaces_changed` in the same transaction; setting the same set again records nothing.
 `204`.
 
@@ -6737,7 +6740,9 @@ its workspaces are dropped. `204`. The node's id is never given again.
 ### `POST /node/pair`
 
 Outside `/api`, with no session and no cookie. The computer sends the code with its name, OS and
-version (`{"code", "name", "os", "version", "protocol", "arch"}`, at most 4 KiB) and gets, once, its
+version (`{"code", "name", "os", "version", "protocol", "arch"}`, a JSON object of at most 4 KiB: anything
+else is `400 invalid_json`; the name is 1 to 200 bytes, the OS and the version at most 100 bytes each)
+and gets, once, its
 node id, a 256-bit credential and a three-word check phrase:
 
 ```json
@@ -6747,9 +6752,10 @@ node id, a 256-bit credential and a three-word check phrase:
 The server keeps only keyed hashes of the code and of the credential. The reply is `no-store`. The
 node is **pending** until its owner confirms it in the web app: a pending node's credential is
 refused. A request that carries an `Origin` header (a browser, not a computer) is refused
-before it is counted. Every other request is counted per client address (per `/64` for IPv6), 10
-every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown, used or expired code,
-a disabled or being-deleted owner, a node name that holds the code) is the same `404 not_found`.
+before it is counted, even when the header is empty. Every other request is counted per client address
+(per `/64` for IPv6), 10 every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown,
+used or expired code, a disabled or being-deleted owner, a name, OS or version that holds the code, a
+name, OS or version past its limit) is the same `404 not_found`.
 
 ## Agent browser
 

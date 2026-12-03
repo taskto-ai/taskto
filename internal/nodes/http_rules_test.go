@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -99,7 +100,7 @@ func TestPutWorkspacesNeedsAnExplicitList(t *testing.T) {
 			t.Errorf("%s: %d", body, w.Code)
 		}
 	}
-	for _, body := range []string{`{"workspaces":[1,1]}`, `{"workspaces":[1,4]}`, `{"workspaces":[2,2]}`} {
+	for _, body := range []string{`{"workspaces":[1,1]}`, `{"workspaces":[1,4]}`, `{"workspaces":[2,2]}`, `{"workspaces":[0]}`, `{"workspaces":[-1]}`} {
 		if w := f.request("PUT", path, body, 1, "192.0.2.1:1"); w.Code != 404 {
 			t.Errorf("%s: %d", body, w.Code)
 		}
@@ -261,5 +262,41 @@ func TestAPairRequestFromABrowserIsRefusedBeforeItSpendsTheBucket(t *testing.T) 
 	code := f.code(1)
 	if w := f.request("POST", "/node/pair", fmt.Sprintf(`{"code":%q,"name":"laptop"}`, code), 0, "192.0.2.2:1"); w.Code != 201 {
 		t.Fatalf("a native request from the same address: %d", w.Code)
+	}
+}
+
+func TestABodyThatIsNotAnObjectIsRefusedEverywhere(t *testing.T) {
+	f := newFixture(t)
+	n := f.pair(1, "192.0.2.2:1")
+	confirm := fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID)
+	for _, body := range []string{`null`, ` null`, `[]`, `"x"`, `1`, `true`} {
+		if w := f.request("POST", confirm, body, 1, "192.0.2.1:1"); w.Code != 400 {
+			t.Errorf("confirm %s: %d", body, w.Code)
+		}
+	}
+	var confirmedAt sql.NullInt64
+	if err := f.s.db.QueryRow(`SELECT confirmed_at FROM nodes WHERE id=?`, n.NodeID).Scan(&confirmedAt); err != nil || confirmedAt.Valid {
+		t.Fatalf("a body that is not an object confirmed the node: %v %v", confirmedAt, err)
+	}
+	code := f.code(1)
+	for _, body := range []string{`null`, `[]`, `"x"`} {
+		if w := f.request("POST", "/node/pair", body, 0, "192.0.2.3:1"); w.Code != 400 {
+			t.Errorf("pair %s: %d", body, w.Code)
+		}
+	}
+	if w := f.request("POST", "/node/pair", fmt.Sprintf(`{"code":%q,"name":"laptop"}`, code), 0, "192.0.2.3:1"); w.Code != 201 {
+		t.Fatalf("a refused body spent the code: %d", w.Code)
+	}
+}
+
+func TestAnEmptyOriginHeaderIsStillABrowserRequest(t *testing.T) {
+	f := newFixture(t)
+	for i := 0; i < 15; i++ {
+		if w := f.request("POST", "/node/pair", `{"code":"x","name":"x"}`, 0, "192.0.2.50:1", "Origin", ""); w.Code != 404 {
+			t.Fatalf("request %d: %d", i, w.Code)
+		}
+	}
+	if w := f.request("POST", "/node/pair", `{"code":"x","name":"x"}`, 0, "192.0.2.50:1"); w.Code != 404 {
+		t.Fatalf("a refused browser request spent the bucket: %d", w.Code)
 	}
 }

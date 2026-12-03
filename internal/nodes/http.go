@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -116,7 +117,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("POST /node/pair", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "" {
+		if len(r.Header.Values("Origin")) > 0 {
 			nodeFail(w, ErrRefused)
 			return
 		}
@@ -162,7 +163,12 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 }
 
 func nodeDecode(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if trimmed := bytes.TrimSpace(body); err != nil || len(trimmed) == 0 || trimmed[0] != '{' {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")

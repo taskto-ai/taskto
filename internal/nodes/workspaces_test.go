@@ -373,9 +373,15 @@ func TestTheCodeCannotBeCopiedIntoTheNodesName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"my " + p.Code, strings.ToLower(p.Code)} {
-		if _, err = s.Redeem(t.Context(), p.Code, Metadata{Name: name}); !errors.Is(err, ErrRefused) {
-			t.Fatalf("%q: %v", name, err)
+	for _, value := range []string{"my " + p.Code, strings.ToLower(p.Code)} {
+		for field, m := range map[string]Metadata{
+			"name":    {Name: value},
+			"os":      {Name: "laptop", OS: value},
+			"version": {Name: "laptop", Version: value},
+		} {
+			if _, err = s.Redeem(t.Context(), p.Code, m); !errors.Is(err, ErrRefused) {
+				t.Fatalf("%s %q: %v", field, value, err)
+			}
 		}
 	}
 	if _, err = s.Redeem(t.Context(), p.Code, Metadata{Name: "laptop"}); err != nil {
@@ -405,5 +411,24 @@ func TestStoredHashesAreTheKeysMACs(t *testing.T) {
 	}
 	if string(stored) != string(s.key.MAC("node credential v1", []byte(n.Credential))) {
 		t.Fatal("the credential is not stored as the key's MAC")
+	}
+}
+
+func TestAnotherPersonCannotChangeANodeWhoseIdentityMatchesTheirs(t *testing.T) {
+	s, d := setup(t)
+	extraWorkspaces(t, d)
+	n := confirmed(t, s, 1, 1, 3)
+	mustExec(t, d, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, n.ID)
+	base := len(changes(t, d))
+	for _, ws := range [][]int64{{}, {1}, {4}, {1, 3}} {
+		if err := s.SetWorkspaces(t.Context(), 2, n.ID, ws); !errors.Is(err, ErrRefused) {
+			t.Errorf("%v: %v", ws, err)
+		}
+	}
+	if got := grants(t, d, n.ID); !slices.Equal(got, []int64{1, 3}) {
+		t.Fatalf("grants %v", got)
+	}
+	if len(changes(t, d)) != base {
+		t.Fatalf("a refused request was audited: %v", changes(t, d)[base:])
 	}
 }

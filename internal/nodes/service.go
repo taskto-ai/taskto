@@ -99,8 +99,10 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 	if len(code) != 39 || len(m.Name) == 0 || len(m.Name) > 200 || len(m.OS) > 100 || len(m.Version) > 100 || len(m.Address) > 255 {
 		return Pending{}, ErrRefused
 	}
-	if strings.Contains(strings.ToUpper(m.Name), strings.ToUpper(code)) {
-		return Pending{}, ErrRefused
+	for _, field := range []string{m.Name, m.OS, m.Version} {
+		if strings.Contains(strings.ToUpper(field), strings.ToUpper(code)) {
+			return Pending{}, ErrRefused
+		}
 	}
 	b, err := random(32)
 	if err != nil {
@@ -183,7 +185,7 @@ func (s *Service) Confirm(ctx context.Context, user, id int64, workspaces []int6
 func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
 	want := make(map[int64]bool, len(workspaces))
 	for _, ws := range workspaces {
-		if ws <= 0 || want[ws] {
+		if want[ws] {
 			return ErrRefused
 		}
 		want[ws] = true
