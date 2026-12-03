@@ -10,25 +10,45 @@ import (
 )
 
 func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string) error {
-	return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, home, startNodeLifecycle, prepareGateChild)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	listener, err := listenPairControl(pairControlDir, 0)
+	if err != nil {
+		return err
+	}
+	relay := &pairRelay{}
+	controlCtx, stopControl := context.WithCancel(ctx)
+	defer stopControl()
+	go servePairControl(controlCtx, listener, 0, relay.submit)
+	return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, home, startNodeLifecycle, prepareGateChild, relay)
 }
 
 func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string,
 	startNode func(context.Context, uint32, uint32, func(*os.File, int) (gateIdentity, error)) (nodeChild, error),
 	prepareGate func(context.Context, uint32, uint32, uint32, uint32, string, *os.File, int) (*exec.Cmd, error),
+	relay *pairRelay,
 ) error {
-	if ctx == nil || startNode == nil || prepareGate == nil {
+	if ctx == nil || startNode == nil || prepareGate == nil || relay == nil {
 		return errors.New("invalid pair lifecycle configuration")
 	}
+	pipes, err := newPairPipes()
+	if err != nil {
+		return err
+	}
+	defer relay.detach(pipes)
+	defer pipes.closeGateEnds()
 	var gate *exec.Cmd
 	node, err := startNode(ctx, nodeUID, nodeGID, func(socket *os.File, nodePID int) (gateIdentity, error) {
 		cmd, err := prepareGate(ctx, gateUID, gateGID, nodeUID, nodeGID, home, socket, nodePID)
 		if err != nil {
 			return gateIdentity{}, err
 		}
+		cmd.ExtraFiles = append(cmd.ExtraFiles, pipes.gateRequest, pipes.gateReply)
 		if err := cmd.Start(); err != nil {
 			return gateIdentity{}, fmt.Errorf("start gate: %w", err)
 		}
+		pipes.closeGateEnds()
 		gate = cmd
 		if err := socket.Close(); err != nil {
 			_ = cmd.Process.Kill()
@@ -63,6 +83,7 @@ func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uin
 		}
 		return errors.New("pair lifecycle did not start both children")
 	}
+	relay.attach(pipes)
 	type result struct {
 		gate bool
 		err  error
