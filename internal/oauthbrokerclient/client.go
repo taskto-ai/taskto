@@ -73,7 +73,7 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 		return Tokens{}, ErrUnavailable
 	}
 	switch status {
-	case http.StatusAccepted:
+	case http.StatusAccepted, http.StatusTooManyRequests:
 		return Tokens{}, ErrPending
 	case http.StatusBadRequest:
 		return Tokens{}, ErrExpired

@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,10 +29,8 @@ type Service struct {
 
 func New(db *sql.DB, key *serverkey.Key) *Service { return &Service{db: db, key: key, now: time.Now} }
 
-type Pairing struct {
-	Code      string
-	ExpiresAt time.Time
-}
+func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }
+
 type Pending struct {
 	ID                 int64
 	Credential, Phrase string
@@ -57,10 +57,10 @@ func active(ctx context.Context, tx *sql.Tx, user int64) (string, error) {
 	}
 	return identity, err
 }
-func (s *Service) Create(ctx context.Context, user int64) (Pairing, error) {
+func (s *Service) Create(ctx context.Context, user int64) (NodePairing, error) {
 	b, err := random(20)
 	if err != nil {
-		return Pairing{}, err
+		return NodePairing{}, err
 	}
 	raw := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
 	groups := make([]string, 0, 8)
@@ -89,16 +89,23 @@ func (s *Service) Create(ctx context.Context, user int64) (Pairing, error) {
 		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePairingCreated, TargetType: audit.TargetUser, Target: user})
 	})
 	if err != nil {
-		return Pairing{}, err
+		return NodePairing{}, err
 	}
-	return Pairing{code, expiry}, nil
+	return NodePairing{Code: code, ExpiresAt: expiry}, nil
 }
+
+var codeShape = regexp.MustCompile(`[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}`)
 
 var words = []string{"amber", "apple", "birch", "blue", "brisk", "cedar", "cloud", "coral", "dawn", "dune", "fern", "field", "flint", "forest", "frost", "gold", "green", "harbor", "hazel", "hill", "lake", "leaf", "maple", "moon", "north", "ocean", "pine", "river", "stone", "sun", "valley", "wind"}
 
 func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending, error) {
 	if len(code) != 39 || len(m.Name) == 0 || len(m.Name) > 200 || len(m.OS) > 100 || len(m.Version) > 100 || len(m.Address) > 255 {
 		return Pending{}, ErrRefused
+	}
+	for _, field := range []string{m.Name, m.OS, m.Version} {
+		if codeShape.MatchString(strings.ToUpper(field)) {
+			return Pending{}, ErrRefused
+		}
 	}
 	b, err := random(32)
 	if err != nil {
@@ -178,6 +185,82 @@ func (s *Service) Confirm(ctx context.Context, user, id int64, workspaces []int6
 		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id})
 	})
 }
+func (s *Service) SetWorkspaces(ctx context.Context, user, id int64, workspaces []int64) error {
+	want := make(map[int64]bool, len(workspaces))
+	for _, ws := range workspaces {
+		if want[ws] {
+			return ErrRefused
+		}
+		want[ws] = true
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		identity, err := active(ctx, tx, user)
+		if err != nil {
+			return err
+		}
+		var owned int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NOT NULL AND removed_at IS NULL`, id, user, identity).Scan(&owned); err != nil {
+			return err
+		}
+		if owned != 1 {
+			return ErrRefused
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM node_workspaces WHERE node_id=? ORDER BY workspace_id`, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		have := map[int64]bool{}
+		for rows.Next() {
+			var ws int64
+			if err = rows.Scan(&ws); err != nil {
+				return err
+			}
+			have[ws] = true
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		if err = rows.Close(); err != nil {
+			return err
+		}
+		for _, change := range []struct {
+			allowed bool
+			ids     map[int64]bool
+			other   map[int64]bool
+		}{{false, have, want}, {true, want, have}} {
+			ids := make([]int64, 0, len(change.ids))
+			for ws := range change.ids {
+				if !change.other[ws] {
+					ids = append(ids, ws)
+				}
+			}
+			slices.Sort(ids)
+			for _, ws := range ids {
+				query := `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`
+				args := []any{id, ws}
+				if change.allowed {
+					query = `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`
+					args = append(args, user)
+				}
+				result, err := tx.ExecContext(ctx, query, args...)
+				if err != nil {
+					return err
+				}
+				if n, err := result.RowsAffected(); err != nil {
+					return err
+				} else if n != 1 {
+					return ErrRefused
+				}
+				if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": change.allowed}}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Service) Revoke(ctx context.Context, user, id int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := active(ctx, tx, user); err != nil {

@@ -31,7 +31,10 @@ type Reservation struct {
 	l   *Limiter
 	key string
 	w   *window
+	at  time.Time
 }
+
+func (r Reservation) At() time.Time { return r.at }
 
 func (l *Limiter) Take(key string) (bool, time.Duration) {
 	_, ok, wait := l.Reserve(key)
@@ -55,7 +58,7 @@ func (l *Limiter) Reserve(key string) (Reservation, bool, time.Duration) {
 		return Reservation{}, false, w.ends.Sub(now)
 	}
 	w.count++
-	return Reservation{l: l, key: key, w: w}, true, 0
+	return Reservation{l: l, key: key, w: w, at: now}, true, 0
 }
 
 func (r Reservation) Give() {

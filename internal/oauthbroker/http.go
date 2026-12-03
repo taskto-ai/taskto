@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/oauthhandoff"
@@ -37,32 +38,121 @@ const (
 	refreshTotalLimit     = 1200
 	refreshWindow         = time.Minute
 	refreshConcurrency    = 16
+	upstreamPerAddress    = 4
 	refreshUpstreamBudget = 15 * time.Second
 	refreshResultLimit    = 32 << 10
+	startAddressLimit     = 30
+	StartTotalLimit       = 300
+	callbackAddressLimit  = 60
+	callbackTotalLimit    = 600
+	resultAddressLimit    = 240
+	resultTotalLimit      = 6000
 )
 
+func MinCapacity(lifetime time.Duration) int {
+	minutes := int((lifetime + refreshWindow - 1) / refreshWindow)
+	return StartTotalLimit * (max(minutes, 1) + 1)
+}
+
+type Options struct {
+	TrustedProxies []netip.Prefix
+	Now            func() time.Time
+}
+
+type gate struct {
+	byAddress *ratelimit.Limiter
+	total     *ratelimit.Limiter
+}
+
+func newGate(perAddress, total int, now func() time.Time) gate {
+	return gate{byAddress: ratelimit.New(perAddress, refreshWindow, now), total: ratelimit.New(total, refreshWindow, now)}
+}
+
+func (g gate) admit(key string) (time.Time, bool, time.Duration) {
+	held, ok, wait := g.total.Reserve("all")
+	if !ok {
+		return time.Time{}, false, wait
+	}
+	if ok, wait := g.byAddress.Take(key); !ok {
+		held.Give()
+		return time.Time{}, false, wait
+	}
+	return held.At(), true, 0
+}
+
+type upstream struct {
+	mu        sync.Mutex
+	used      int
+	byAddress map[string]int
+}
+
+func (u *upstream) acquire(key string) (release func(), ok bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.used >= refreshConcurrency || u.byAddress[key] >= upstreamPerAddress {
+		return nil, false
+	}
+	u.used++
+	u.byAddress[key]++
+	return func() {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.used--
+		if u.byAddress[key]--; u.byAddress[key] <= 0 {
+			delete(u.byAddress, key)
+		}
+	}, true
+}
+
 type Handler struct {
-	store       *oauthhandoff.Store
-	provider    Provider
-	refresher   Refresher
-	byAddress   *ratelimit.Limiter
-	total       *ratelimit.Limiter
-	refreshSlot chan struct{}
+	store        *oauthhandoff.Store
+	provider     Provider
+	refresher    Refresher
+	trusted      []netip.Prefix
+	refreshGate  gate
+	startGate    gate
+	callbackGate gate
+	resultGate   gate
+	upstream     *upstream
 }
 
 func New(store *oauthhandoff.Store, provider Provider) *Handler {
-	return newHandler(store, provider, time.Now)
+	return NewWithOptions(store, provider, Options{})
+}
+
+func NewWithOptions(store *oauthhandoff.Store, provider Provider, opts Options) *Handler {
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	h := newHandler(store, provider, now)
+	h.trusted = opts.TrustedProxies
+	return h
 }
 
 func newHandler(store *oauthhandoff.Store, provider Provider, now func() time.Time) *Handler {
-	h := &Handler{store: store, provider: provider}
+	h := &Handler{
+		store:        store,
+		provider:     provider,
+		startGate:    newGate(startAddressLimit, StartTotalLimit, now),
+		callbackGate: newGate(callbackAddressLimit, callbackTotalLimit, now),
+		resultGate:   newGate(resultAddressLimit, resultTotalLimit, now),
+		upstream:     &upstream{byAddress: map[string]int{}},
+	}
 	if r, ok := provider.(Refresher); ok {
 		h.refresher = r
-		h.byAddress = ratelimit.New(refreshAddressLimit, refreshWindow, now)
-		h.total = ratelimit.New(refreshTotalLimit, refreshWindow, now)
-		h.refreshSlot = make(chan struct{}, refreshConcurrency)
+		h.refreshGate = newGate(refreshAddressLimit, refreshTotalLimit, now)
 	}
 	return h
+}
+
+func (h *Handler) admitted(w http.ResponseWriter, g gate, key string) (time.Time, bool) {
+	at, ok, wait := g.admit(key)
+	if !ok {
+		tooMany(w, wait)
+		return time.Time{}, false
+	}
+	return at, true
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +174,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
+	admittedAt, ok := h.admitted(w, h.startGate, h.clientKey(r))
+	if !ok {
+		return
+	}
 	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
@@ -95,7 +189,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 	}
 	verifier := base64.RawURLEncoding.EncodeToString(raw[:])
 	sum := sha256.Sum256([]byte(verifier))
-	state, poll, err := h.store.Start(verifier)
+	state, poll, err := h.store.StartAt(verifier, admittedAt)
 	if err != nil {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
@@ -115,6 +209,10 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+	key := h.clientKey(r)
+	if _, ok := h.admitted(w, h.callbackGate, key); !ok {
+		return
+	}
 	if len(r.URL.RawQuery) > 8192 {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
@@ -124,6 +222,13 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
+	release, ok := h.upstream.acquire(key)
+	if !ok {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	defer release()
 	claim, verifier, err := h.store.Claim(q.Get("state"))
 	if err != nil {
 		http.Error(w, "invalid request", http.StatusBadRequest)
@@ -148,6 +253,9 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.admitted(w, h.resultGate, h.clientKey(r)); !ok {
+		return
+	}
 	if r.URL.RawQuery != "" {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
@@ -179,12 +287,8 @@ func (h *Handler) result(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
-	if ok, wait := h.byAddress.Take(clientKey(r)); !ok {
-		tooMany(w, wait)
-		return
-	}
-	if ok, wait := h.total.Take("all"); !ok {
-		tooMany(w, wait)
+	key := h.clientKey(r)
+	if _, ok := h.admitted(w, h.refreshGate, key); !ok {
 		return
 	}
 	if r.URL.RawQuery != "" {
@@ -209,14 +313,13 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	select {
-	case h.refreshSlot <- struct{}{}:
-		defer func() { <-h.refreshSlot }()
-	default:
+	release, ok := h.upstream.acquire(key)
+	if !ok {
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), refreshUpstreamBudget)
 	defer cancel()
 	data, err := h.refresher.Refresh(ctx, body.RefreshToken)
@@ -238,7 +341,7 @@ func tooMany(w http.ResponseWriter, wait time.Duration) {
 	http.Error(w, "too many requests", http.StatusTooManyRequests)
 }
 
-func clientKey(r *http.Request) string {
+func (h *Handler) clientKey(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -248,11 +351,41 @@ func clientKey(r *http.Request) string {
 		return host
 	}
 	addr = addr.WithZone("").Unmap()
+	if h.isTrusted(addr) {
+		addr = h.forwarded(r.Header.Values("X-Forwarded-For"), addr)
+	}
 	if addr.Is6() {
 		prefix, _ := addr.Prefix(64)
 		return prefix.String()
 	}
 	return addr.String()
+}
+
+func (h *Handler) isTrusted(addr netip.Addr) bool {
+	for _, p := range h.trusted {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *Handler) forwarded(fields []string, peer netip.Addr) netip.Addr {
+	for i := len(fields) - 1; i >= 0; i-- {
+		entries := strings.Split(fields[i], ",")
+		for j := len(entries) - 1; j >= 0; j-- {
+			entry := strings.TrimSpace(entries[j])
+			addr, err := netip.ParseAddr(entry)
+			if err != nil {
+				return peer
+			}
+			addr = addr.WithZone("").Unmap()
+			if !h.isTrusted(addr) {
+				return addr
+			}
+		}
+	}
+	return peer
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

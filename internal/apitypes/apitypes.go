@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/routines"
@@ -121,6 +122,10 @@ func Roots() []Root {
 		root[integrations.Registry]("IntegrationRegistry"),
 		root[integrations.ConnectStart]("IntegrationConnectStart"),
 		root[integrations.CheckResult]("IntegrationCheck"),
+
+		root[nodes.NodePairing]("NodePairing"),
+		root[nodes.NodeList]("NodeList"),
+		root[nodes.Node]("ComputerNode"),
 
 		root[skills.Skill]("Skill"),
 		root[skills.SkillList]("SkillList"),

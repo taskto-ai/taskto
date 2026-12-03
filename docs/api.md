@@ -421,10 +421,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_in_use` | 409 | Something still names the integration (an approval of an app): disable it instead. |
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
-| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or WhatsApp refused the message for good, for example outside its 24-hour service window (code 131047). Nothing reached the customer. |
+| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
 | `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
 | `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram, and replies there aren't supported yet. Nothing was sent. |
-| `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and replies to those aren't supported yet. Nothing was sent. |
+| `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and WhatsApp answered 4xx with error 131062 (it does not accept that ID for this message). Nothing was sent. |
+| `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -6704,6 +6705,83 @@ with a turn's token (`Authorization: Bearer` or `x-api-key`), and forwards it to
 `base_url` with the key. A token works for its turn alone, until the turn ends. It stops at once
 when its conversation is archived, its owner leaves the workspace, the account is removed, or the
 owner's mode rules shared accounts out.
+
+## Paired computers
+
+A person's own computers, paired with their account ([paired-computers.md](paired-computers.md)).
+**A running server does not serve these routes yet**: the service is built and tested, and the
+server mounts it only when one is given to `server.New`; the binary gives none until the gate, its
+install and the pairing command exist. Until then they are not found: `404`, and `405` for
+`POST /node/pair`, which the web app's catch-all answers.
+
+The management routes are the signed-in person's own (a session, not an access token, which gets
+`403 token_refused`), are CSRF-guarded like every state change, and act on that person's nodes only:
+another person's node, a removed node and a node that does not exist are all `404 not_found`.
+
+### `POST /api/me/nodes/pairing`
+
+Makes a one-time code: 160 random bits as eight groups of four base32 characters. It lasts 10 minutes,
+works once, and a person has at most three open (a fourth is `404 not_found`). The server keeps only a
+keyed hash of it, so this reply is the one time it is shown.
+
+```json
+{ "code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567", "expires_at": "2026-01-01T00:10:00Z" }
+```
+
+### `GET /api/me/nodes`
+
+The caller's nodes, read in one statement, so a node is never shown half confirmed: `confirmed`
+and `workspaces` always belong to the same state. A pending node that was not confirmed in 10
+minutes is not listed. Never another person's, and never a credential.
+
+```json
+{ "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
+  "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
+  "workspaces": [1, 4] }] }
+```
+
+### `POST /api/me/nodes/{node}/confirm`
+
+`{"workspaces": [1]}` confirms a pending node and grants it exactly those workspaces, each one the
+caller is a member of, all or nothing. The body is a JSON object of at most 4 KiB: anything else,
+`null` included, is `400 invalid_json` and confirms nothing. `204`. A second confirm, an expired
+pending node or a duplicate id is `404`.
+
+### `PUT /api/me/nodes/{node}/workspaces`
+
+`{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
+present: a missing or `null` `workspaces`, an unknown field, a body over 4 KiB and a body that is not
+an object are `400 invalid_json` and change nothing, while `[]` deliberately clears the set. A
+duplicate id, a workspace the caller is not a member of (an id that is zero or negative included) and
+a pending, removed or foreign node are `404`, and then nothing changed. An account that is disabled or
+being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
+`node_workspaces_changed` in the same transaction; setting the same set again records nothing.
+`204`.
+
+### `DELETE /api/me/nodes/{node}`
+
+Rejects a pending node or removes a confirmed one: its credential is refused from then on, and
+its workspaces are dropped. `204`. The node's id is never given again.
+
+### `POST /node/pair`
+
+Outside `/api`, with no session and no cookie. The computer sends the code with its name, OS and
+version (`{"code", "name", "os", "version", "protocol", "arch"}`, a JSON object of at most 4 KiB: anything
+else is `400 invalid_json`; the name is 1 to 200 bytes, the OS and the version at most 100 bytes each)
+and gets, once, its
+node id, a 256-bit credential and a three-word check phrase:
+
+```json
+{ "node_id": 3, "credential": "...", "phrase": "amber river stone" }
+```
+
+The server keeps only keyed hashes of the code and of the credential. The reply is `no-store`. The
+node is **pending** until its owner confirms it in the web app: a pending node's credential is
+refused. A request that carries an `Origin` header (a browser, not a computer) is refused
+before it is counted, even when the header is empty. Every other request is counted per client address
+(per `/64` for IPv6), 10 every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown,
+used or expired code, a disabled or being-deleted owner, a name, OS or version that holds a pairing code (any, in its eight-group shape), a
+name, OS or version past its limit) is the same `404 not_found`.
 
 ## Agent browser
 
