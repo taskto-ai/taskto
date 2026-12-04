@@ -150,6 +150,7 @@ type State struct {
 	Routed    bool       `json:"routed,omitempty"`
 	StopsAt   *time.Time `json:"stops_at,omitempty"`
 	Tabs      []Tab      `json:"tabs,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
 }
 
 func (m *Manager) Availability(context.Context) map[Kind]bool {

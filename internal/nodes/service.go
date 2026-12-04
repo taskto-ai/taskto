@@ -43,6 +43,7 @@ type Service struct {
 	upgradeWait time.Duration
 	upgrades    chan struct{}
 	step        func(string)
+	choices     choiceEpochs
 
 	mu     sync.Mutex
 	closed bool

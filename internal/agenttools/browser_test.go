@@ -10,13 +10,13 @@ import (
 
 type browserRecorder struct {
 	mu    sync.Mutex
-	calls []struct{ user, conversation int64 }
+	calls []struct{ workspace, user, conversation int64 }
 }
 
-func (b *browserRecorder) Call(_ context.Context, user, conversation int64, _ string, _ json.RawMessage) (any, error) {
+func (b *browserRecorder) Call(_ context.Context, workspace, user, conversation int64, _ string, _ json.RawMessage) (any, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.calls = append(b.calls, struct{ user, conversation int64 }{user, conversation})
+	b.calls = append(b.calls, struct{ workspace, user, conversation int64 }{workspace, user, conversation})
 	return map[string]string{"ok": "yes"}, nil
 }
 
@@ -30,7 +30,7 @@ func TestBrowserToolsActForTheConversationsOwner(t *testing.T) {
 	w.ok(w.aliceConv, "browser_open", map[string]any{"url": "https://example.com"})
 	w.ok(w.bobConv, "browser_tabs", map[string]any{})
 	w.ok(w.aliceConv2, "browser_snapshot", map[string]any{"tab": "T1"})
-	want := []struct{ user, conversation int64 }{{w.alice, w.aliceConv}, {w.bob, w.bobConv}, {w.alice, w.aliceConv2}}
+	want := []struct{ workspace, user, conversation int64 }{{w.one, w.alice, w.aliceConv}, {w.one, w.bob, w.bobConv}, {w.two, w.alice, w.aliceConv2}}
 	if len(rec.calls) != len(want) {
 		t.Fatalf("calls = %v", rec.calls)
 	}

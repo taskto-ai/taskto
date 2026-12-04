@@ -618,7 +618,7 @@ func TestAppCatalogRefusesAnExplicitInvalidTopicOnBothEndpoints(t *testing.T) {
 
 type notReadyBrowser struct{}
 
-func (notReadyBrowser) Call(context.Context, int64, int64, string, json.RawMessage) (any, error) {
+func (notReadyBrowser) Call(context.Context, int64, int64, int64, string, json.RawMessage) (any, error) {
 	return nil, &agenttools.Refusal{Status: http.StatusServiceUnavailable, Code: apierr.CodeCLIWorkerNotReady, Message: "the CLI worker isn't ready yet: try again in a moment"}
 }
 
