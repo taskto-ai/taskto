@@ -775,7 +775,10 @@ func TestADeliveryThatStartsAfterTheTunnelBeganToCloseSetsNoDeadlineAndWritesNot
 			time.Sleep(50 * time.Millisecond)
 			end(h, cancel, far)
 			select {
-			case <-carried:
+			case err := <-carried:
+				if err != nil {
+					t.Fatalf("the tunnel ended with an error: %v", err)
+				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("the tunnel did not end")
 			}
