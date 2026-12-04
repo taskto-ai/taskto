@@ -250,7 +250,13 @@ func TestAReplyAfterTheSelectionChangedIsDropped(t *testing.T) {
 				res, err := r.Do(context.Background(), cliowner.Account{User: 1}, snapshot)
 				done <- outcome{res, err}
 			}()
-			<-fake.entered
+			select {
+			case <-fake.entered:
+			case early := <-done:
+				t.Fatalf("the call ended before it reached the computer: %+v", early)
+			case <-time.After(10 * time.Second):
+				t.Fatal("the call never reached the computer")
+			}
 			move(t, s, d, a, b)
 			close(fake.proceed)
 			got := <-done

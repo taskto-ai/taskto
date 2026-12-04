@@ -926,7 +926,9 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   never shown (a fixed text per code). Limits: a call already running when access to a workspace is
   revoked on a tunnel that stays up ends only at its reply or its deadline, and its result is dropped; and
   the node's page errors (such as a page that did not load) reach the agent as a fixed "the browser
-  failed" text.
+  failed" text. All of this applies once the binary gives `agentbrowser.Service` the nodes service
+  (`WithNodes`); until then a saved choice reads as the server's browser, and nothing can have saved one
+  without the service's route.
 - **The person's own Chrome, a dedicated profile.** Installed Chrome or Chromium, found on the
   node (`--chrome <path>` to choose), headed, with a profile under `<state>/browser/profile`. Never
   the everyday profile by default; Chrome itself has begun to refuse its remote-debugging switches

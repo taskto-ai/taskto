@@ -7008,7 +7008,7 @@ server with more than one user, the status says why, and the other routes answer
   browser tools go to that computer through its tunnel and to nothing else: the server's browsers are
   never asked, and a computer that is offline (`browser_node_offline`), removed (`browser_node_gone`), no
   longer serving the conversation's workspace (`node_workspace_removed`) or no longer the person's choice
-  never falls back to them. The status contacts a computer only when it is online, once, and gives each
+  never falls back to them (this holds once the server is given the paired-computer service; without it a saved choice reads as the server). The status contacts a computer only when it is online, once, and gives each
   browser's `reason` (`no_chrome` or `no_display`, only for an unavailable browser; the status is
   `enabled: false` with `reason_code` `browser_no_display` or `browser_not_installed` when neither works).
   The live view answers `409 browser_on_computer` before anything else is done. When the server's own
