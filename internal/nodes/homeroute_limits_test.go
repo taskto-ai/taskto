@@ -82,10 +82,9 @@ func TestPrefaceSlotsAreBoundedPerUIDAndInAllAndReturn(t *testing.T) {
 
 func TestPrefaceSlotsAreBoundedInAll(t *testing.T) {
 	e := newHomeEnv(t, withPreface(time.Minute))
-	var held []net.Conn
 	for uid := uint32(10); uid < 10+homePrefaceSlots/homePrefaceUserSlots; uid++ {
 		for range homePrefaceUserSlots {
-			held = append(held, e.silent(uid))
+			e.silent(uid)
 		}
 	}
 	e.uid.Store(99)
