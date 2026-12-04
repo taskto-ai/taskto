@@ -928,9 +928,9 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   never shown (a fixed text per code). Limits: a call already running when access to a workspace is
   revoked on a tunnel that stays up ends only at its reply or its deadline, and its result is dropped; and
   the node's page errors (such as a page that did not load) reach the agent as a fixed "the browser
-  failed" text. All of this applies once the binary gives `agentbrowser.Service` the nodes service
-  (`WithNodes`); until then a saved choice reads as the server's browser, and nothing can have saved one
-  without the service's route.
+  failed" text. All of this applies when the operator has turned `-paired-computers` on: the binary then
+  gives `agentbrowser.Service` the nodes service (`WithNodes`) before the service is published to the
+  routes or the agent's tools; with it off no choice can be saved and the browser stays on the server.
 - **The person's own Chrome, a dedicated profile.** Installed Chrome or Chromium, found on the
   node (`--chrome <path>` to choose), headed, with a profile under `<state>/browser/profile`. Never
   the everyday profile by default; Chrome itself has begun to refuse its remote-debugging switches
@@ -1048,7 +1048,37 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 - `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
   program takes them and nothing the server says; an empty `--chrome=`, or `--chrome` given more than once, is refused. A build without the desktop browser refuses
   them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
-  node closes its browsers (bounded to 10 seconds).
+  node closes its browsers (bounded to 10 seconds; the browser's own TERM and KILL grace is 2
+  seconds, so forced cleanup fits inside the bound).
+- **Where the person's choice is kept.** The supervisor starts `node run` with no options, so the
+  node itself, which runs as the person, reads them from `browser.json` in its own state
+  directory, `~/.local/state/taskto/node` (the home is the account database's for the node's
+  user, never `$HOME`, which the supervisor's environment does not set; `.local` and `.local/state`
+  are real directories of the person that others cannot write, `taskto` and `node` are real
+  directories of the person with mode 0700, none a link). The file is read once at start, strictly:
+  a regular file of the person's with mode no wider than 0600, no link (a dangling one included),
+  at most 4 KiB, valid UTF-8, one object with only `chrome` (an absolute, clean path) and
+  `allow_lan` (`true` or `false`), exact key names, no duplicate keys, no `null`, no trailing data.
+  A missing file means the defaults; a damaged one stops the node with a message, it is never read as
+  absent. A flag on the command line wins for `chrome`; the filter's LAN switch is on when the flag
+  or the file says so. The supervisor reads none of it, and nothing the server sends reaches it. With
+  no `chrome` anywhere the node looks on its fixed `PATH` (`google-chrome`, `google-chrome-stable`,
+  `chromium`, `chromium-browser`) when it starts, and reports `no_chrome` when none is there, so a
+  Chrome installed later needs a node restart. The file is writable by the person's own processes,
+  so it keeps a remote adversary (the server) from lifting the filter, not a command already running
+  as the person.
+- **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
+  Chrome ends because the node holds the only write end of its DevTools pipe (nothing else is
+  inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process
+  also dies with its parent. The real-Chrome test `TestChromeEndsWhenTheNodeIsKilledWithSIGKILL`
+  kills a node running as an unprivileged user with Chrome's sandbox on and requires the recorded
+  process group to have no live member within 10 seconds, twice from the same profile. At the next
+  start the record and the sweep of an earlier run (`StopLeftovers`, and the downloads older than
+  7 days) run first; a failed sweep is logged and the start refuses by itself.
+- **Every start goes through the filter.** The node's Manager starts the filter before Chrome and
+  closes it with the browser, passes the four network flags the filter gives, connects the DevTools
+  pipe through the guard and installs it before the first use; the desktop host refuses a launch
+  whose flags are not exactly those four. Both kinds, personal and testing, are filtered.
 
 ## The home connection
 

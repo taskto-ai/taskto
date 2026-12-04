@@ -247,6 +247,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
 	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts)
 	defer stopBrowsers()
+	var pairedComputers *nodes.Service
+	if cfg.PairedComputers {
+		pairedComputers = nodes.New(sqlDB, key)
+		browsers.WithNodes(pairedComputers)
+	}
 
 	spaces := access.New(sqlDB, nil)
 	boardSvc := boards.New(sqlDB, spaces)
@@ -378,9 +383,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := routineSvc.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the routines: %w", err)
 	}
-	var pairedComputers *nodes.Service
-	if cfg.PairedComputers {
-		pairedComputers = nodes.New(sqlDB, key)
+	if pairedComputers != nil {
 		if err := pairedComputers.Attach(scheduler); err != nil {
 			return err
 		}

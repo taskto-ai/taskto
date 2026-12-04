@@ -195,7 +195,7 @@ func realXvfb(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(bin, "-displayfd", "3", "-nolisten", "tcp", "-screen", "0", "1280x800x24")
+	cmd := exec.Command(bin, "-ac", "-displayfd", "3", "-nolisten", "tcp", "-screen", "0", "1280x800x24")
 	cmd.ExtraFiles = []*os.File{w}
 	NewGroup(cmd)
 	if err := cmd.Start(); err != nil {

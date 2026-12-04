@@ -23,6 +23,9 @@ func runNodeGate(args []string) error {
 		if err != nil {
 			return err
 		}
+		if opts, err = withNodeBrowser(opts, nodes.NodeStateDir); err != nil {
+			return err
+		}
 		nodes.NodeVersion = version
 		return nodes.NodeEntryWith(opts)
 	}

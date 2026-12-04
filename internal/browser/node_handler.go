@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -54,7 +55,7 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 		}
 		out := map[Kind]State{}
 		for kind, st := range states {
-			st.Live, st.Reason = false, ""
+			st.Live, st.Reason, st.Tabs = false, "", capTabs(st.Tabs)
 			if !st.Available && reason != nil {
 				if why := reason(r.Context(), kind); why == "no_chrome" || why == "no_display" {
 					st.Reason = why
@@ -96,9 +97,27 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 			nodeFail(w, err)
 			return
 		}
+		res.Tabs = capTabs(res.Tabs)
 		reply(w, res)
 	}))
 	return onlyGetAndPost(mux), nil
+}
+
+func capTabs(tabs []Tab) []Tab {
+	if len(tabs) <= nodeMaxTabs {
+		return tabs
+	}
+	ordered := slices.Clone(tabs)
+	slices.SortStableFunc(ordered, func(a, b Tab) int {
+		switch {
+		case a.Agent && !b.Agent:
+			return -1
+		case b.Agent && !a.Agent:
+			return 1
+		}
+		return 0
+	})
+	return ordered[:nodeMaxTabs]
 }
 
 func onlyGetAndPost(next http.Handler) http.Handler {

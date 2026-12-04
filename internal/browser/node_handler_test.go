@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +28,7 @@ type nodeFake struct {
 	err      error
 	doStart  chan struct{}
 	doEnded  chan error
+	tabs     []Tab
 }
 
 func (f *nodeFake) record(name string, a cliowner.Account) {
@@ -72,6 +74,9 @@ func (f *nodeFake) Do(ctx context.Context, a cliowner.Account, act Action, _ ...
 		}
 		f.doEnded <- ctx.Err()
 		return Result{}, ctx.Err()
+	}
+	if f.tabs != nil {
+		return Result{Tabs: f.tabs}, f.err
 	}
 	return Result{Tabs: []Tab{}}, f.err
 }
@@ -410,5 +415,37 @@ func TestNodeBrowserNeedsAPinAndABrowser(t *testing.T) {
 	}
 	if _, err := NewNodeHandler(nil, cliowner.Account{User: 7, Identity: nodePinIdentity}, nil); err == nil {
 		t.Error("no browser")
+	}
+}
+
+func TestNodeBrowserCapsTheTabsItReports(t *testing.T) {
+	for _, n := range []int{0, 1, nodeMaxTabs, nodeMaxTabs + 1, 200} {
+		tabs := make([]Tab, n)
+		for i := range tabs {
+			tabs[i] = Tab{ID: fmt.Sprintf("t%d", i), Title: "page", URL: "https://example.test/", Agent: i >= n-3 && n > nodeMaxTabs}
+		}
+		f := &nodeFake{tabs: tabs, status: map[Kind]State{Personal: {Available: true, Running: true, Tabs: tabs}}}
+		srv := nodeServer(t, f, nil)
+		want := min(n, nodeMaxTabs)
+		_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
+		var states map[Kind]State
+		if err := json.Unmarshal([]byte(body), &states); err != nil || len(states[Personal].Tabs) != want {
+			t.Fatalf("%d tabs: status holds %d: %v", n, len(states[Personal].Tabs), err)
+		}
+		_, body = nodeCall(t, srv, "POST", "/browser/users/7/do", `{"op":"tabs","browser":"personal"}`, nil)
+		var res Result
+		if err := json.Unmarshal([]byte(body), &res); err != nil || len(res.Tabs) != want {
+			t.Fatalf("%d tabs: tabs holds %d: %v", n, len(res.Tabs), err)
+		}
+		if n > nodeMaxTabs {
+			for _, id := range []string{fmt.Sprintf("t%d", n-1), fmt.Sprintf("t%d", n-2), fmt.Sprintf("t%d", n-3)} {
+				if !slices.ContainsFunc(res.Tabs, func(tab Tab) bool { return tab.ID == id }) {
+					t.Errorf("%d tabs: the agent's tab %s was cut", n, id)
+				}
+			}
+			if res.Tabs[3].ID != "t0" {
+				t.Errorf("%d tabs: the order is not kept: %v", n, res.Tabs[3].ID)
+			}
+		}
 	}
 }

@@ -178,16 +178,22 @@ func TestNodeBrowserStatusSaysWhyAnUnavailableBrowserIs(t *testing.T) {
 }
 
 func TestOptionsReachTheFactoryOnlyFromTheFlags(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	for _, tc := range []struct {
 		chrome string
 		lan    bool
 	}{{"", false}, {"/opt/chrome/chrome", true}} {
 		probe := &factoryProbe{}
-		opts := NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Chrome: tc.chrome, AllowLAN: tc.lan, Browsers: probe.factory(&countedBrowsers{})}
+		opts := NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, State: "/state", Chrome: tc.chrome, AllowLAN: tc.lan, Browsers: probe.factory(&countedBrowsers{})}
 		link, _ := serveOptions(t, opts)
-		link.doWith(t, http.MethodPost, "/browser/users/7/start", `{"browser":"personal","allow_lan":true,"chrome":"/bin/sh"}`, map[string]string{"X-Taskto-Identity": nodeTestIdentity})
-		if probe.got.Chrome != tc.chrome || probe.got.AllowLAN != tc.lan || probe.got.Display == nil {
-			t.Errorf("%+v got %+v", tc, probe.got)
+		for _, body := range []string{`{"browser":"personal","allow_lan":true}`, `{"browser":"personal","chrome":"/bin/sh"}`} {
+			if status, _ := link.doWith(t, http.MethodPost, "/browser/users/7/start", body, map[string]string{"X-Taskto-Identity": nodeTestIdentity}); status != http.StatusBadRequest {
+				t.Errorf("%s: %d", body, status)
+			}
+		}
+		got := probe.got
+		if got.Host == nil || got.Host.Chrome != tc.chrome || got.Filter.AllowLAN != tc.lan || got.Host.Display == nil || got.Host.State != "/state" || !got.Host.Filtered {
+			t.Errorf("%+v got %+v", tc, got)
 		}
 	}
 }

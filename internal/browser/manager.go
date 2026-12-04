@@ -42,6 +42,7 @@ type Config struct {
 	Tick                    time.Duration
 	Allow                   func(a cliowner.Account) error
 	Fence                   func(ctx context.Context, a cliowner.Account, do func() error) error
+	Filter                  *FilterConfig
 }
 
 func (m *Manager) allowed(a cliowner.Account) error {
@@ -652,6 +653,17 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 
 func (m *Manager) start(ctx context.Context, s *session) error {
 	h, acct := m.cfg.Host, s.acct
+	spec := ProcSpec{Program: Chromium, Kind: s.key.kind, NoSandbox: m.cfg.NoSandbox}
+	var guard *Guard
+	if m.desk != nil && m.cfg.Filter != nil {
+		f, ferr := StartFilter(*m.cfg.Filter)
+		if ferr != nil {
+			return fmt.Errorf("starting the network filter: %w", ferr)
+		}
+		s.closers = append(s.closers, f)
+		guard = NewGuard(f)
+		spec.NetFlags = f.ChromeFlags()
+	}
 	display, port := 0, 0
 	var link *routeLink
 	if s.route != nil {
@@ -689,7 +701,8 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 		cmdW.Close()
 		return err
 	}
-	err = m.add(s, h, acct, ProcSpec{Program: Chromium, Kind: s.key.kind, Display: display, NoSandbox: m.cfg.NoSandbox, ProxyPort: port}, cmdR, outW)
+	spec.Display, spec.ProxyPort = display, port
+	err = m.add(s, h, acct, spec, cmdR, outW)
 	cmdR.Close()
 	outW.Close()
 	if err != nil {
@@ -699,7 +712,12 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	}
 	s.chromium = s.procs[len(s.procs)-1]
 	s.leader = s.waits[len(s.waits)-1]
-	c := newCDP(cmdW, outR)
+	var c *cdp
+	if guard != nil {
+		c = guard.Connect(cmdW, outR)
+	} else {
+		c = newCDP(cmdW, outR)
+	}
 	s.inst = newInstance(s.key.kind, c)
 	if link != nil {
 		if err := link.handOff(ctx, s.chromium.Process.Pid, s.routeExit()); err != nil {
@@ -708,6 +726,11 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	}
 	if err := c.Call(ctx, "", "Browser.getVersion", nil, nil); err != nil {
 		return fmt.Errorf("the browser didn't answer: %w", err)
+	}
+	if guard != nil {
+		if err := guard.Install(ctx); err != nil {
+			return fmt.Errorf("the network guard: %w", err)
+		}
 	}
 	if m.desk != nil {
 		return m.setDownloads(ctx, s)

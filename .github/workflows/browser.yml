@@ -1,7 +1,9 @@
 # The agent browser's tests against a real Chromium, Xvfb and x11vnc (docs/agent-browser.md), and
 # the filter in front of a person's own Chrome (docs/paired-computers.md): the proxy challenge in
-# every kind of tab, nothing leaving the browser but to the filter, and a failed setup leaving
-# nothing running. Each of those must pass, not skip: the job greps for it.
+# every kind of tab, nothing leaving the browser but to the filter, a failed setup leaving
+# nothing running, and a killed node leaving no Chrome (its helper runs as an unprivileged user
+# with Chrome's sandbox on, which Docker's default seccomp profile forbids, so the container runs
+# with seccomp unconfined). Each of those must pass, not skip: the job greps for it.
 # They install Debian's packages each run (a few hundred MB), so they run only when the
 # browser's code, the worker it runs in or this file change, and on demand. CI's main
 # workflow (ci.yml) runs the rest, the browser package's unit tests among them.
@@ -39,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Real browser tests as root
         run: |
-          tar -c --exclude=.git --exclude=node_modules . | docker run -i --rm -e CGO_ENABLED=0 \
+          tar -c --exclude=.git --exclude=node_modules . | docker run -i --rm --security-opt seccomp=unconfined -e CGO_ENABLED=0 \
             golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d \
             sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium xvfb x11vnc fonts-liberation libnss3-tools >/dev/null \
               && mkdir -p /w && tar -x -C /w && cd /w \
@@ -51,4 +53,6 @@ jobs:
                      && grep -q -- "--- PASS: TestRealChromeSendsNothingButToTheFilter" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeSendsNoUDPAndNoLANTrafficDirect" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeNothingRunsBeforeTheChallengeIsAnswered" /tmp/out \
+                     && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledWithSIGKILL" /tmp/out \
+                     && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledAsSoonAsItIsRecorded" /tmp/out \
                      && grep -q -- "--- PASS: TestIsolationBrowserRealChromiumRoutedThroughTheRelay" /tmp/out; }'
