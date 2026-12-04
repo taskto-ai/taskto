@@ -23,6 +23,7 @@ var clockBase = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 type pauser struct {
 	hit     chan struct{}
 	release chan struct{}
+	once    sync.Once
 }
 
 type envOptions struct {
@@ -72,13 +73,16 @@ func (e *tunnelEnv) advance(d time.Duration) { e.elapsed.Add(int64(d)) }
 func (e *tunnelEnv) pauseAt(name string) *pauser {
 	p := &pauser{hit: make(chan struct{}, 8), release: make(chan struct{})}
 	e.pauses.Store(name, p)
+	e.t.Cleanup(p.open)
 	return p
 }
 
 func (e *tunnelEnv) resume(name string, p *pauser) {
 	e.pauses.Delete(name)
-	close(p.release)
+	p.open()
 }
+
+func (p *pauser) open() { p.once.Do(func() { close(p.release) }) }
 
 func (p *pauser) wait(t *testing.T) {
 	t.Helper()

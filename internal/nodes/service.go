@@ -30,7 +30,6 @@ var (
 	ErrReauthRequired = errors.New("nodes: adding a workspace asks for the password again")
 )
 
-// Service has the pairing and tunnel routes once Routes mounts them. now and poll are replaceable by package tests.
 type Service struct {
 	db       *sql.DB
 	key      *serverkey.Key

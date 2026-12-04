@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -75,6 +76,25 @@ func TestConnectRefusesEveryoneButAConfirmedActiveNodeWithAWorkspace(t *testing.
 		{name: "not an object", body: `[1]`, status: 400, code: "invalid_json"},
 		{name: "another protocol", body: `{"protocol":2,"version":"1"}`, status: 426, code: "node_protocol"},
 		{name: "another protocol, unknown credential", credential: func(*tunnelEnv) string { return garbage }, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "another protocol, pending node", credential: func(e *tunnelEnv) string { return e.pair(1, "192.0.2.9:1").Credential }, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "another protocol, removed node", prepare: func(e *tunnelEnv) {
+			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
+				t.Fatal(err)
+			}
+		}, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "another protocol, disabled owner", prepare: func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+		}, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "another protocol, owner being deleted", prepare: func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `INSERT INTO account_deletions(user_id,requested_at,purge_at) VALUES(1,'2026-01-01T00:00:00Z','2026-02-01T00:00:00Z')`)
+		}, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "another protocol, no workspace", prepare: func(e *tunnelEnv) { mustExec(t, e.s.db, `DELETE FROM node_workspaces`) }, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "identity of another account", prepare: func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, e.node.NodeID)
+		}, status: 404},
+		{name: "another protocol, identity of another account", prepare: func(e *tunnelEnv) {
+			mustExec(t, e.s.db, `UPDATE nodes SET identity=(SELECT cli_identity FROM users WHERE id=2) WHERE id=?`, e.node.NodeID)
+		}, body: `{"protocol":2,"version":"1"}`, status: 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newTunnelEnv(t)
@@ -434,9 +454,20 @@ func TestRemovalFencesEveryEarlierAdmission(t *testing.T) {
 		p.wait(t)
 		revoke(e)
 		e.resume("keepalive", p)
-		eventually(t, "the registry to be empty", func() bool { return e.gone(e.node.NodeID) })
+		if err := e.s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !e.gone(e.node.NodeID) {
+			t.Fatal("the tunnel outlived the removal")
+		}
 		if got := *e.lastSeen(e.node.NodeID); got != before {
 			t.Fatalf("a keepalive after the removal wrote %d", got)
+		}
+		if err := e.s.touch(context.Background(), e.node.NodeID, 1, ""); !errors.Is(err, ErrRefused) {
+			t.Fatalf("a write for a removed node was not refused: %v", err)
+		}
+		if got := *e.lastSeen(e.node.NodeID); got != before {
+			t.Fatalf("a write for a removed node changed last_seen_at to %d", got)
 		}
 	})
 }
@@ -490,6 +521,13 @@ func TestARepliesThatIsNotAHealthAnswerDropsTheTunnel(t *testing.T) {
 		},
 		"failing status": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500); _, _ = io.WriteString(w, goodHealth) },
 		"other protocol": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"protocol":2}`) },
+		"missing fields": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"protocol":1}`) },
+		"null field": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":null,"os":"linux","arch":"amd64"}`)
+		},
+		"null protocol": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":null,"version":"1","os":"linux","arch":"amd64"}`)
+		},
 		"unknown field": func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, `{"protocol":1,"path":"/home"}`)
 		},
@@ -548,6 +586,44 @@ func TestAConnectionThatEndsOnItsOwnIsSeenWithoutTheRequestEnding(t *testing.T) 
 		t.Fatalf("%d %s", ticket.status, ticket.body)
 	}
 	_ = ctx
+}
+
+func (e *tunnelEnv) revoked(entry *Reservation) bool {
+	entry.registry.mu.Lock()
+	defer entry.registry.mu.Unlock()
+	return entry.revoked
+}
+
+func TestAWorkerEndingItsOwnTunnelIsNotARevocation(t *testing.T) {
+	e := newTunnelEnv(t)
+	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+	entry := e.s.reg.Current(e.node.NodeID)
+	if entry == nil {
+		t.Fatal("no tunnel")
+	}
+	_ = n.conn.Close()
+	eventually(t, "the registry to be empty", func() bool { return e.gone(e.node.NodeID) })
+	if e.revoked(entry) {
+		t.Fatal("a tunnel that ended on its own was taken for a revocation")
+	}
+}
+
+func TestAHeldUpgradeEndedByTheServerIsNotARevocation(t *testing.T) {
+	tracker := drain.New()
+	e := newTunnelEnv(t, envOptions{wrap: tracker.Handler, tweak: func(s *Service) { s.poll = time.Hour }})
+	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
+	entry := e.s.reg.Current(e.node.NodeID)
+	if entry == nil {
+		t.Fatal("no tunnel")
+	}
+	tracker.Stop()
+	if err := tracker.Wait(3 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the tunnel to end", func() bool { return e.gone(e.node.NodeID) && n.closed() })
+	if e.revoked(entry) {
+		t.Fatal("a held upgrade ended by the server was taken for a revocation")
+	}
 }
 
 type selfReleasingCloser struct{ entry *Reservation }

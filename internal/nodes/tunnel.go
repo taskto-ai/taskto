@@ -41,10 +41,22 @@ type TunnelTicket struct {
 }
 
 type nodeHealth struct {
-	Protocol int    `json:"protocol"`
-	Version  string `json:"version"`
-	OS       string `json:"os"`
-	Arch     string `json:"arch"`
+	Protocol *int    `json:"protocol"`
+	Version  *string `json:"version"`
+	OS       *string `json:"os"`
+	Arch     *string `json:"arch"`
+}
+
+func (h nodeHealth) valid() bool {
+	if h.Protocol == nil || *h.Protocol != nodeProtocol {
+		return false
+	}
+	for _, field := range []*string{h.Version, h.OS, h.Arch} {
+		if field == nil || len(*field) > 100 {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) at(name string) {
@@ -137,7 +149,7 @@ func fetchHealth(ctx context.Context, cc *http.ClientConn, wait time.Duration) e
 	if err := d.Decode(&h); err != nil {
 		return errBadHealth
 	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) || h.Protocol != nodeProtocol || len(h.Version) > 100 || len(h.OS) > 100 || len(h.Arch) > 100 {
+	if _, err := d.Token(); !errors.Is(err, io.EOF) || !h.valid() {
 		return errBadHealth
 	}
 	return nil
