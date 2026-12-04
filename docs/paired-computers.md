@@ -1041,6 +1041,28 @@ Settings and audited (`node_options_changed`).
   can't do this, since the manager ignores the protocol's events and a tab opened in the live view
   would show a sign-in box. The slice proves, with a test as another Unix user, that one person's
   relay refuses everyone else, and with a command of the same person that it refuses that too.
+- **Status of the server bridge.** The grants and the socket server are in `internal/nodes`
+  (`homeroute.go`, `homeroute_serve.go`) and **nothing issues a grant or serves the socket yet**:
+  the setting, the worker side of the relay and the listener's creation come in later slices.
+  A **grant** names a person, one node and the Unix user of the person's worker account; its secret
+  is 256 random bits that the server keeps only as a SHA-256, valid for 24 hours, one grant per
+  person. A connection to the socket sends a fixed preface (magic `TTHR`, version 1, the secret, the
+  port in network byte order, a host length and the host without brackets) and nothing else is read
+  until the server answers with one status byte: `0` open, `1` off (unknown or expired secret, the
+  wrong Unix user as the kernel reports it, the node no longer the person's, anything malformed),
+  `2` the node is offline, `3` the node refused the target, `4` busy, `5` failed. The status byte
+  answers a preface that was admitted: a connection that finds no free preface slot (64 in all, 8 for
+  each Unix user) or whose peer credentials cannot be read is closed before anything is read or
+  written, so the relay must treat a close with no status as a refusal. Before any work a
+  connection takes one of the preface slots and a stream counts against 32 per
+  person before the database is read. The node's row (the person's, confirmed, not removed, the
+  account not disabled or being deleted, the identity unchanged, at least one workspace) is read on
+  every stream and every five seconds while a grant has streams: a row that no longer qualifies ends
+  the grant for good, a database error only closes its streams, and a tunnel that drops closes them
+  and keeps the grant, so the next stream works on the replacement tunnel. Removing a node, a person's
+  `RevokeHome`, a replacement grant, the 24 hours and `Service.Close` each close every stream of the
+  grant and wait for them. The bridge writes and logs nothing durable: grants and counters (numbers
+  only) are in memory, and no host, address or secret is logged.
 - **What it exposes.** The person's public address is used for what a prompt-injectable browser
   does. Settings says so. What the proxy carries is the person's own browsing for their own agent:
   the node process sees hostnames and, for port 80, plaintext, while it relays them, and keeps none
