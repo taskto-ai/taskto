@@ -79,3 +79,18 @@ func TestTheNodeTakesAnUnfinishedPrivilegeCheckAsARefusal(t *testing.T) {
 		t.Fatalf("the check took %v of a 300ms budget", time.Since(began))
 	}
 }
+
+func TestTheNodeTakesAProbeThatRunsOutItsTimeAsARefusal(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a root process is refused first")
+	}
+	stubOnPath(t, "sudo", "exec sleep 20")
+	began := time.Now()
+	err := checkNodePrivileges()
+	if err == nil || !strings.Contains(err.Error(), "did not finish in time") {
+		t.Fatalf("two probes that each ran out their time: %v", err)
+	}
+	if time.Since(began) > 8*time.Second {
+		t.Fatalf("the check took %v", time.Since(began))
+	}
+}

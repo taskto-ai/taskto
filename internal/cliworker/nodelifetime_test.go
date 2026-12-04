@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,8 +129,9 @@ func TestNodeStopCauseIsNotOverwrittenByASuccessWrittenWhileStopping(t *testing.
 		t.Fatalf("a CLI that printed a result while it was stopped by the deadline ended %+v", done)
 	}
 	h2 := newNode(t, nil)
-	h2.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000, SucceedOnTerm: true})
+	d2 := h2.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000, SucceedOnTerm: true})
 	turn := h2.start(t, nspec("stopped", 1, cliworker.Claude, "x"))
+	callPID(t, d2, cliworker.Claude)
 	if over, err := h2.w.StopNode(nacct(1), "stopped"); err != nil || !over {
 		t.Fatalf("stop = %v, %v", over, err)
 	}
@@ -659,5 +661,91 @@ func TestNodeStopAllCancelsALoginToo(t *testing.T) {
 	}
 	if got := l.Info().State; got != cliworker.LoginCancelled {
 		t.Fatalf("login = %v", got)
+	}
+}
+
+func TestNodeConversationStaysReservedWhileAGroupSurvivesItsTurn(t *testing.T) {
+	h := newNode(t, nil)
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	turn := h.start(t, nspec("first", 1, cliworker.Claude, "x"))
+	callPID(t, d, cliworker.Claude)
+	defer cliworker.SetRecordWaitForTest(200 * time.Millisecond)()
+	var survives atomic.Bool
+	survives.Store(true)
+	defer cliworker.SetGroupExistsForTest(func(int) bool { return survives.Load() })()
+	if _, err := h.w.StopNode(nacct(1), "first"); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, turn, 20*time.Second)
+	if _, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x")); !errors.Is(err, cliworker.ErrTurnClash) {
+		t.Fatalf("a turn started beside a group that was not confirmed gone: %v", err)
+	}
+	survives.Store(false)
+	if _, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x")); err != nil {
+		t.Fatalf("the conversation stayed reserved after its group was gone: %v", err)
+	}
+}
+
+func TestNodeMissingSessionIsNotRetriedBesideASurvivingGroup(t *testing.T) {
+	h := newNode(t, nil)
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	defer cliworker.SetRecordWaitForTest(100 * time.Millisecond)()
+	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
+	s := nspec("retry", 1, cliworker.Claude, "x")
+	s.Resume, s.FallbackSession = true, "00000000-0000-4000-8000-0000000000ff"
+	done := last(waitDone(t, h.start(t, s), 30*time.Second))
+	if done.Status == cliworker.StatusOK || len(clitest.Calls(t, d.Config(cliworker.Claude))) != 1 {
+		t.Fatalf("done = %+v, calls %d", done, len(clitest.Calls(t, d.Config(cliworker.Claude))))
+	}
+}
+
+func TestNodeMissingSessionIsRetriedOnceTheGroupIsGone(t *testing.T) {
+	h := newNode(t, nil)
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	s := nspec("retry", 1, cliworker.Claude, "x")
+	s.Resume, s.FallbackSession = true, "00000000-0000-4000-8000-0000000000ff"
+	done := last(waitDone(t, h.start(t, s), 30*time.Second))
+	if done.Status != cliworker.StatusOK || len(clitest.Calls(t, d.Config(cliworker.Claude))) != 2 {
+		t.Fatalf("done = %+v, calls %d", done, len(clitest.Calls(t, d.Config(cliworker.Claude))))
+	}
+}
+
+func TestNodeStartWhoseTimePassesWhileItIsAdmittedIsRefused(t *testing.T) {
+	h := newNode(t, nil)
+	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	defer cliworker.SetStartPauseForTest(func() { time.Sleep(400 * time.Millisecond) })()
+	s := nspec("slow", 1, cliworker.Claude, "x")
+	s.TTLMillis = 150
+	if _, err := h.w.StartNode(s); err == nil {
+		t.Fatal("a start whose time passed during its admission was admitted")
+	}
+	if turns, _ := h.w.NodeTurnList(nacct(1)); len(turns) != 0 {
+		t.Fatalf("it started: %v", turns)
+	}
+}
+
+func TestNodeTurnThatEndsAsItsDeadlinePassesIsNotOK(t *testing.T) {
+	h := newNode(t, nil)
+	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	defer cliworker.SetExitPauseForTest(func() { time.Sleep(900 * time.Millisecond) })()
+	s := nspec("edge", 1, cliworker.Claude, "x")
+	s.TTLMillis = 600
+	if done := last(waitDone(t, h.start(t, s), 30*time.Second)); done.Status != cliworker.StatusFailed || !strings.Contains(done.Text, "ran longer than 600ms") {
+		t.Fatalf("a turn that finished after its deadline ended %+v", done)
+	}
+}
+
+func TestNodeConversationIsFreeOnceItsGroupWasConfirmedGoneEvenIfTheNumberIsReused(t *testing.T) {
+	h := newNode(t, nil)
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	turn := h.start(t, nspec("first", 1, cliworker.Claude, "x"))
+	callPID(t, d, cliworker.Claude)
+	if _, err := h.w.StopNode(nacct(1), "first"); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, turn, 20*time.Second)
+	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
+	if _, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x")); err != nil {
+		t.Fatalf("a group number that another group now holds kept the conversation reserved: %v", err)
 	}
 }

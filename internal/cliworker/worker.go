@@ -346,10 +346,13 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	}
 	if w.node != nil {
 		for _, other := range w.turns {
-			if other.spec.Conversation == spec.Conversation && !other.Over() {
+			if other.spec.Conversation == spec.Conversation && (!other.Over() || other.groupHeld()) {
 				return nil, false, ErrTurnClash
 			}
 		}
+	}
+	if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
+		return nil, false, badRequest{errors.New("the time to live has already passed")}
 	}
 	if opts.bind != nil {
 		if err := opts.bind(); err != nil {
@@ -513,7 +516,7 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 	defer w.release(t)
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
-	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) {
+	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && !t.groupHeld() {
 		t.emit(Event{Type: EventNotice, Text: "the CLI's session for this conversation was gone: starting a new one"})
 		spec.Resume, spec.Session = false, ""
 		if spec.CLI != Codex {
@@ -590,7 +593,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		}
 		defer os.Remove(record)
 	} else {
-		defer w.dropRecord(record, pgid)
+		defer w.dropRecord(t, record, pgid)
 	}
 
 	exchangeCtx, cancelExchange := context.WithCancel(ctx)
@@ -724,7 +727,13 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		}
 	}
 
+	if exitPauseForTest != nil {
+		exitPauseForTest()
+	}
 	why := stopped
+	if why == stopNone && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		why = stopByTimeout
+	}
 	shown := t.publicStderr(stderr.String())
 	code := exitCode(waitErr)
 	done := Event{Type: EventDone, Exit: code}

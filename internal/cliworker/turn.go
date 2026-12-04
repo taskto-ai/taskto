@@ -35,6 +35,7 @@ type Turn struct {
 	ttl      time.Duration
 	timed    bool
 	stopping bool
+	released bool
 }
 
 type turnOpts struct {
@@ -50,6 +51,19 @@ type turnOpts struct {
 func (t *Turn) setGroup(pgid int) {
 	t.mu.Lock()
 	t.pgid = pgid
+	t.mu.Unlock()
+}
+
+func (t *Turn) groupHeld() bool {
+	t.mu.Lock()
+	pgid, released := t.pgid, t.released
+	t.mu.Unlock()
+	return !released && pgid > 1 && groupExistsNow(pgid)
+}
+
+func (t *Turn) releaseGroup() {
+	t.mu.Lock()
+	t.released = true
 	t.mu.Unlock()
 }
 

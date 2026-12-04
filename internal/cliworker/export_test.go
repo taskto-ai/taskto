@@ -174,6 +174,11 @@ func (w *Worker) StartNodeAtForTest(ctx context.Context, arrived time.Time, spec
 	return w.startNodeAt(ctx, arrived, spec)
 }
 
+func SetExitPauseForTest(f func()) func() {
+	exitPauseForTest = f
+	return func() { exitPauseForTest = nil }
+}
+
 func SetRecordWaitForTest(d time.Duration) func() {
 	old := recordWait
 	recordWait = d

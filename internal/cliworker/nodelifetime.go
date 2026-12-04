@@ -68,12 +68,13 @@ func waitGroupGone(pgid int, limit time.Duration) bool {
 
 var groupExistsNow = groupExists
 
-func (w *Worker) dropRecord(record string, pgid int) {
+func (w *Worker) dropRecord(t *Turn, record string, pgid int) {
 	if record == "" {
 		return
 	}
 	if waitGroupGone(pgid, recordWait) {
 		_ = os.Remove(record)
+		t.releaseGroup()
 		return
 	}
 	slog.Error("cliworker: a CLI's process group outlived its turn; its record stays for the next start", "record", filepath.Base(record))

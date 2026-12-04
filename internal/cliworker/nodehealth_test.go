@@ -216,3 +216,18 @@ func TestNodeHealthProbesAreCachedAndRefreshedOnceAtATime(t *testing.T) {
 		t.Fatalf("a call after the cache expired ran the probe %d times in all", runs())
 	}
 }
+
+func TestNodeHealthAnUnsuccessfulProbeReportsNoVersion(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the helper refuses to run a program as root")
+	}
+	failing := script(t, "echo 1.2.3\nexit 1")
+	slow := script(t, "echo 1.2.3\nsleep 10")
+	w := healthNode(t, map[cliworker.CLI]string{cliworker.Claude: failing, cliworker.Codex: slow}, nil)
+	health, _ := w.NodeHealth()
+	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
+		if got := health.CLIs[cli]; !got.Found || got.Version != "" {
+			t.Errorf("%s = %+v", cli, got)
+		}
+	}
+}

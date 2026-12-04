@@ -81,7 +81,7 @@ func (w *Worker) probeVersion(cli CLI, bin string) string {
 	defer timeout.Stop()
 	err = cmd.Wait()
 	_ = signalGroup(cmd.Process.Pid, sigKill)
-	if err != nil && !errors.As(err, new(*exec.ExitError)) && !errors.Is(err, exec.ErrWaitDelay) {
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return ""
 	}
 	return versionOf(out.String())

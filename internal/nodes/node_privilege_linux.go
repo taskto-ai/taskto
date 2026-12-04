@@ -12,8 +12,6 @@ import (
 	"taskto.ai/taskto/internal/privcheck"
 )
 
-const nodePrivilegeCommand = 1500 * time.Millisecond
-
 var nodePrivilegeBudget = 4 * time.Second
 
 var errNodeRoot = errors.New("the paired computer's node must not run as root")
@@ -31,7 +29,7 @@ func checkNodePrivileges() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nodePrivilegeBudget)
 	defer cancel()
-	problems := privcheck.Process{Timeout: nodePrivilegeCommand}.Problems(ctx)
+	problems := privcheck.Process{Timeout: nodePrivilegeBudget}.Problems(ctx)
 	if ctx.Err() != nil {
 		problems = append(problems, "the check did not finish in time")
 	}

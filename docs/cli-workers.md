@@ -452,7 +452,8 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   then on every hook of it is denied, a pending question included. One conversation has one open
   turn: a start under another id for a conversation with an open turn is `turn_clash`, and the
   conversation is free again only once the turn's process group is confirmed gone (up to 5 s after
-  the kill), so the folder is never shared by two. When two running turns of one CLI have the hook's
+  the kill; a group that is still there then keeps the conversation reserved, and a missing-session
+  retry is not started beside it, for as long as the group exists), so the folder is never shared by two. When two running turns of one CLI have the hook's
   session string, the hook is denied instead of choosing one.
 - **What an earlier run left.** The helper itself publishes `<state>/cli/.worker/turn-<id>-<n>.pid`
   (`login-…` for a sign-in) as the last step before it execs the CLI: written whole to a temporary
@@ -480,7 +481,9 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   from the helper's `version` op (clean environment, a scratch home, refused as root, `no_new_privs`), 2 s each,
   in parallel, one refresh at a time and kept for 60 s; a slow or failing probe is `found: true` with no version. The
   server's tunnel check and the node's client both decode it strictly: all seven keys, no null, no
-  unknown key anywhere, `found` present for each CLI.
+  unknown key anywhere, `found` present for each CLI. A version is reported only from a probe that
+  exited successfully. A node of an earlier build, which sends the four-key reply, is refused at the
+  health check until it is updated: node and server ship from one build and are updated together.
 - A node turn retries a missing session only with the server's `fallback_session` (Claude and Grok)
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.

@@ -15,6 +15,8 @@ var startPauseForTest func()
 
 var reapPauseForTest func()
 
+var exitPauseForTest func()
+
 func expired(t *time.Timer) bool {
 	select {
 	case <-t.C:
@@ -81,9 +83,6 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 	}
 	ttl := time.Duration(spec.TTLMillis) * time.Millisecond
 	opts := turnOpts{fallback: spec.FallbackSession, deadline: arrived.Add(ttl), ttl: ttl}
-	if !opts.deadline.After(time.Now()) {
-		return false, badRequest{errors.New("the time to live has already passed")}
-	}
 	if _, running := w.Turn(spec.ID); !running {
 		f, dir, err := ns.openConversation(spec.Conversation)
 		if err != nil {
