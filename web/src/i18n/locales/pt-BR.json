@@ -4038,7 +4038,10 @@
       "unavailable": "Este servidor não consegue enviar o navegador por um computador agora. O operador pode não ter ativado isso, ou o worker do navegador não consegue.",
       "noComputer": "Nenhum dos seus computadores atende um espaço de trabalho. Pareie um em Configurações, em Computadores, e ele será oferecido aqui.",
       "cannotNow": "O navegador não consegue iniciar por {name} agora: este servidor não consegue, ou o taskto desse computador é antigo demais para oferecer a conexão de casa. Ele não inicia pelo endereço deste servidor no lugar.",
-      "targetOffline": "Esse computador não está conectado agora. Você pode escolhê-lo, mas o navegador não inicia até ele voltar."
+      "targetOffline": "Esse computador não está conectado agora. Você pode escolhê-lo, mas o navegador não inicia até ele voltar.",
+      "failed": "Não foi possível fazer a alteração. Verifique sua conexão e tente de novo.",
+      "computersFailed": "Não foi possível listar seus computadores, então nenhum pode ser oferecido aqui.",
+      "retry": "Tentar de novo"
     }
   },
   "home": {

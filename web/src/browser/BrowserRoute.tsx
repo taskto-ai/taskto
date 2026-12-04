@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, api, BROWSER, type BrowserRouteStatus, errorText, forAccount, type NodeList } from '../api'
+import { ApiError, api, BROWSER, type BrowserRouteStatus, codeText, forAccount, type NodeList } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { onSessionChange, sameLogin, sessionUser } from '../session'
@@ -19,12 +19,14 @@ export function BrowserRoute({
   onBusy,
   onRefresh,
   locked,
+  offOnly,
 }: {
   route: BrowserRouteStatus
   onChanged: () => void
   onBusy: (busy: boolean) => void
   onRefresh: () => void
   locked: boolean
+  offOnly: boolean
 }) {
   const t = useT()
   const nodes = useLoad(() => {
@@ -41,7 +43,7 @@ export function BrowserRoute({
   const inflight = useRef(false)
   const epoch = useRef(0)
   const chosen = route.state === 'direct' ? undefined : route.node_id
-  const listed = (nodes.data?.nodes ?? []).filter(offered)
+  const listed = (nodes.data?.nodes ?? []).filter(offered).filter((n) => !offOnly || n.id === chosen)
   const kept = chosen !== undefined && !listed.some((n) => n.id === chosen)
   const closed = route.state === 'direct' && !route.available
   const clear = reauth.clear
@@ -60,6 +62,11 @@ export function BrowserRoute({
     })
   }, [clear, onBusy])
 
+  const failure = (e: unknown) =>
+    e instanceof ApiError
+      ? codeText(e.code, e.params, t('errors.http', { status: String(e.status) }))
+      : t('browser.route.failed')
+
   const send = async (body: Record<string, unknown>) => {
     if (inflight.current) return
     inflight.current = true
@@ -73,7 +80,7 @@ export function BrowserRoute({
       await api(`${BROWSER}/route`, { method: 'PUT', body })
       if (live()) setTarget(null)
     } catch (e) {
-      if (live()) setError(errorText(e))
+      if (live()) setError(failure(e))
       if (live() && (!(e instanceof ApiError) || e.status >= 500)) onChanged()
       return
     } finally {
@@ -127,6 +134,18 @@ export function BrowserRoute({
           ))}
         </Select>
       </Field>
+      {nodes.error && (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" variant="ghost" onClick={nodes.reload}>
+              {t('browser.route.retry')}
+            </Button>
+          }
+        >
+          {t('browser.route.computersFailed')}
+        </Notice>
+      )}
       {route.state === 'routed' && <p className="ui-browser-note">{t('browser.route.routed', { name })}</p>}
       {route.state === 'offline' && <Notice tone="warning">{t('browser.route.offline', { name })}</Notice>}
       {route.state === 'gone' && <Notice tone="warning">{t('browser.route.gone')}</Notice>}
@@ -141,13 +160,13 @@ export function BrowserRoute({
           className="ui-browser-reauth"
           onSubmit={(e) => {
             e.preventDefault()
-            if (reauth.ready && !busy) confirm()
+            if (reauth.ready && !busy && !locked) confirm()
           }}
         >
           <p className="ui-browser-note">{t('browser.route.askAgain')}</p>
           {reauth.fields}
           <div className="ui-browser-actions">
-            <Button type="submit" size="sm" disabled={!reauth.ready || busy}>
+            <Button type="submit" size="sm" disabled={!reauth.ready || busy || locked}>
               {t('browser.route.confirm')}
             </Button>
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancel}>

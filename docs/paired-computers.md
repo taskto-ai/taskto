@@ -1130,7 +1130,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 
 A person whose sites only work from their home address can send the **server-side** agent browser's
 traffic out through their node. It is for conversations that still run on the server's worker: a
-browser on a node is already at home. It is **off by default**, per person, per person (one
+browser on a node is already at home. It is **off by default**, per person (one
 computer at most), set in the browser panel with the password again and audited (`browser_route_changed`).
 
 - **On the node:** the same forward proxy (`CONNECT` and plain `http://` requests) and the same
@@ -1199,7 +1199,7 @@ computer at most), set in the browser panel with the password again and audited 
   grant and wait for them. The bridge writes and logs nothing durable: grants and counters (numbers
   only) are in memory, and no host, address or secret is logged.
 - **What it exposes.** The person's public address is used for what a prompt-injectable browser
-  does. Settings says so. What the proxy carries is the person's own browsing for their own agent:
+  does. The browser panel says so beside the control. What the proxy carries is the person's own browsing for their own agent:
   the node process sees hostnames and, for port 80, plaintext, while it relays them, and keeps none
   of it beyond the counters above.
 - **In the web app.** The browser panel of a conversation has the control, beside the choice of where

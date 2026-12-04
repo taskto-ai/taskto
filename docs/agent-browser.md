@@ -331,7 +331,8 @@ which machine runs Chrome, and "The agent browser connects from" says whose addr
 browser's traffic leaves from. It is drawn only when the person's session reports `computers` and
 `GET /api/me/browser` carries `route` (the server serves the setting), and only while the browser runs on
 this server, or, to turn a saved choice off, whenever a computer is chosen; a browser on a computer
-is already at home.
+is already at home. In that case the list holds only "This server's address" and the saved computer, so
+the only change it can make is turning the route off.
 
 - Choosing a computer asks for the password again, and the second-step code when the account has one,
   and sends `PUT /api/me/browser/route` once with `node_id`, `password` and, only when typed, `code`;
@@ -343,10 +344,12 @@ is already at home.
   to use* it, not that it can't leave another way (see "Fail closed" above).
 - `route.state` is shown as it is: `routed` names the computer, `offline` and `gone` say the browser
   won't start and never starts from the server's address, and both can be turned off. When `available`
-  is false and the browser is not routed the choice is closed, with a line that says the server can't
+  is false and no route is saved (`direct`) the choice is closed, with a line that says the server can't
   do it; with no computer serving a workspace it says to pair one. A routed choice whose `available` is
   false says the browser can't start through it now (the server can't do it, or the computer's taskto
-  doesn't offer the home connection) and can still be turned off. A computer that is offline can be
+  doesn't offer the home connection) and can still be turned off. If the person's computers can't be
+  listed the control says so and offers to try again; a refusal is shown from its code, and an answer
+  with no known code, or none at all, from a plain translated line, never the server's text. A computer that is offline can be
   chosen, with a warning that the browser starts when it is back.
 - Each answer of the route has a translated text (`errors.<code>`): the password and second-step codes,
   `node_not_found`, `browser_route_unavailable`, `browser_route_node_gone`, `browser_route_node_offline`

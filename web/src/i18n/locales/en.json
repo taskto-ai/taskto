@@ -4011,7 +4011,10 @@
       "unavailable": "This server can't send the browser through a computer now. The operator may not have turned it on, or the browser's worker can't do it.",
       "noComputer": "None of your computers is serving a workspace. Pair one in Settings, under Computers, and it will be offered here.",
       "cannotNow": "The browser can't start through {name} now: this server can't do it, or that computer's taskto is too old to offer its home connection. It won't start from this server's address instead.",
-      "targetOffline": "That computer isn't connected now. You can choose it, but the browser won't start until it is back."
+      "targetOffline": "That computer isn't connected now. You can choose it, but the browser won't start until it is back.",
+      "failed": "The change couldn't be made. Check your connection and try again.",
+      "computersFailed": "Your computers couldn't be listed, so none can be offered here.",
+      "retry": "Try again"
     }
   },
   "home": {

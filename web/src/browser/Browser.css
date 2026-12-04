@@ -45,6 +45,11 @@
     color: var(--color-text-muted);
   }
 
+  .ui-browser-route .ui-browser-note,
+  .ui-browser-route .ui-notice-text {
+    overflow-wrap: anywhere;
+  }
+
   .ui-browser-start {
     display: flex;
     flex-wrap: wrap;

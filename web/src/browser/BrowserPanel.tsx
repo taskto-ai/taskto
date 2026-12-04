@@ -44,6 +44,7 @@ export function BrowserPanel({
   const personal = st?.browsers?.personal
   const onServer = where?.kind === 'server'
   const onComputer = where?.kind === 'computer'
+  const pinnedToComputer = computers && st?.location?.kind === 'computer'
   const personalReason = onComputer ? personal?.reason : undefined
   const noChromeHere =
     personalReason === 'no_chrome' && (st?.enabled === true || st?.reason_code === 'browser_not_installed')
@@ -94,9 +95,10 @@ export function BrowserPanel({
           }}
         />
       )}
-      {computers && st?.route && (where?.kind === 'server' || st.route.state !== 'direct') && (
+      {computers && st?.route && !status.error && (!pinnedToComputer || st.route.state !== 'direct') && (
         <BrowserRoute
           route={st.route}
+          offOnly={pinnedToComputer}
           onBusy={setLocating}
           onRefresh={status.reload}
           locked={locating}

@@ -3,9 +3,19 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { BrowserRouteStatus, BrowserState, BrowserStatus, ComputerNode, BrowserLocation as Location } from '../api'
+import {
+  api,
+  type BrowserRouteStatus,
+  type BrowserState,
+  type BrowserStatus,
+  type ComputerNode,
+  type BrowserLocation as Location,
+} from '../api'
+import { setPreferences } from '../i18n'
 import en from '../i18n/locales/en.json'
 import ptBR from '../i18n/locales/pt-BR.json'
+import { useLoad } from '../load'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
@@ -57,7 +67,7 @@ function Host({
   onInteractive,
   computers,
 }: {
-  loaded: { data: BrowserStatus | undefined; error: string | null; reload: () => void; loading: boolean }
+  loaded: { data: BrowserStatus | undefined; error: string | null; reload: () => void; loading?: boolean }
   onInteractive: (on: boolean) => void
   computers: boolean
 }) {
@@ -74,6 +84,11 @@ function Host({
       />
     </ComputersContext>
   )
+}
+
+function Loading() {
+  const loaded = useLoad(() => api<BrowserStatus>('/api/me/browser'), [])
+  return <Host loaded={loaded} computers={true} onInteractive={vi.fn()} />
 }
 
 function mount(data: BrowserStatus | undefined, computers = true) {
@@ -136,8 +151,21 @@ test('sits beside the location choice and shows with the browser on this server 
   expect(screen.queryByLabelText('The agent browser connects from')).toBeNull()
   elsewhere.unmount()
   mount(status(ROUTED, ON_COMPUTER))
-  await ready(3)
+  await ready(2)
   expect(selector().value).toBe('2')
+})
+
+test('with the browser on a computer, a saved route can only be turned off, never moved to another computer', async () => {
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/route': { body: status(DIRECT, ON_COMPUTER) } })
+  mount(status(ROUTED, ON_COMPUTER))
+  await ready(2)
+  expect(options()).toEqual(["This server's address", 'Studio Mac, your home connection'])
+  expect(screen.queryByRole('option', { name: 'Desk PC, your home connection' })).toBeNull()
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  expect(putCalls(calls)).toHaveLength(0)
+  choose('server')
+  await waitFor(() => expect(putCalls(calls)).toHaveLength(1))
+  expect(putCalls(calls)[0].body).toEqual({ node_id: null })
 })
 
 test('turning it on asks the password, sends it once, forgets it, and restarts the view', async () => {
@@ -164,6 +192,7 @@ test('turning it on asks the password, sends it once, forgets it, and restarts t
   fireEvent.click(submit)
   await waitFor(() => expect(putCalls(calls)).toHaveLength(1))
   expect(field('Your password').value).toBe('')
+  expect(field('Second-step code').value).toBe('')
   expect(selector().disabled).toBe(true)
   expect(putCalls(calls)[0]).toMatchObject({
     path: '/api/me/browser/route',
@@ -202,10 +231,12 @@ test('cancelling forgets what was typed, choosing the same computer asks nothing
   await ready(3)
   choose('3')
   fireEvent.change(field('Your password'), { target: { value: 'typed' } })
+  fireEvent.change(field('Second-step code'), { target: { value: '654321' } })
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByLabelText('Your password')).toBeNull()
   choose('3')
   expect(field('Your password').value).toBe('')
+  expect(field('Second-step code').value).toBe('')
   choose('2')
   expect(screen.queryByLabelText('Your password')).toBeNull()
   expect(putCalls(calls)).toHaveLength(0)
@@ -223,6 +254,127 @@ test('shows a routed browser and its computer by name, as text', async () => {
   ).toBeTruthy()
   expect(container.querySelector('img, strong')).toBeNull()
   expect(selector().value).toBe('2')
+})
+
+test('changing the choice while the step is open forgets what was typed, and backing out to the server sends nothing', async () => {
+  const calls = fakeFetch(nodesRoute())
+  mount(status(DIRECT))
+  await ready(3)
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'typed' } })
+  fireEvent.change(field('Second-step code'), { target: { value: '654321' } })
+  choose('2')
+  expect(field('Your password').value).toBe('')
+  expect(field('Second-step code').value).toBe('')
+  fireEvent.change(field('Your password'), { target: { value: 'typed again' } })
+  choose('server')
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  choose('3')
+  expect(field('Your password').value).toBe('')
+  expect(putCalls(calls)).toHaveLength(0)
+})
+
+test('a second turn-off while one is in flight sends nothing more', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/route': async () => {
+      await held
+      return { body: status(DIRECT) }
+    },
+  })
+  mount(status(ROUTED))
+  await ready(3)
+  choose('server')
+  await waitFor(() => expect(putCalls(calls)).toHaveLength(1))
+  choose('server')
+  choose('server')
+  expect(putCalls(calls)).toHaveLength(1)
+  await act(async () => {
+    release()
+    await held
+  })
+})
+
+test('the selector and an open step stay locked while the location is being changed', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/location': async () => {
+      await held
+      return { body: status(DIRECT, ON_COMPUTER) }
+    },
+    'PUT /api/me/browser/route': { body: status(ROUTED) },
+  })
+  mount(status(DIRECT))
+  await ready(3)
+  const where = screen.getByLabelText('The agent browser runs on')
+  await within(where).findByRole('option', { name: 'Studio Mac' })
+  choose('3')
+  fireEvent.change(where, { target: { value: '2' } })
+  const [locationPassword, routePassword] = screen.getAllByLabelText('Your password')
+  const locationForm = locationPassword.closest('form') as HTMLFormElement
+  const routeForm = routePassword.closest('form') as HTMLFormElement
+  fireEvent.change(locationPassword, { target: { value: 'first' } })
+  fireEvent.change(routePassword, { target: { value: 'second' } })
+  fireEvent.click(within(locationForm).getByRole('button', { name: 'Use this computer' }))
+  await waitFor(() => expect(putCalls(calls).map((c) => c.path)).toEqual(['/api/me/browser/location']))
+  expect(selector().disabled).toBe(true)
+  const routeSubmit = within(routeForm).getByRole('button', { name: 'Use this computer' }) as HTMLButtonElement
+  expect(routeSubmit.disabled).toBe(true)
+  fireEvent.submit(routeForm)
+  expect(putCalls(calls).map((c) => c.path)).toEqual(['/api/me/browser/location'])
+  await act(async () => {
+    release()
+    await held
+  })
+})
+
+test('a failed list of computers says so and can be tried again', async () => {
+  let count = 0
+  const calls = fakeFetch({
+    'GET /api/me/nodes': () => {
+      count += 1
+      return count === 2 ? { status: 500, body: { code: 'internal' } } : { body: { nodes: NODES, workspaces_off: [] } }
+    },
+  })
+  mount(status(DIRECT))
+  await screen.findByText("Your computers couldn't be listed, so none can be offered here.")
+  expect(options()).toEqual(["This server's address"])
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await ready(3)
+  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(3)
+  expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
+})
+
+test('a list of computers that arrives after the login changed offers none', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    'GET /api/me/nodes': async () => {
+      await held
+      return { body: { nodes: NODES, workspaces_off: [] } }
+    },
+  })
+  mount(status(DIRECT))
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes').length).toBeGreaterThan(0))
+  act(() => {
+    resetSession()
+    beginSession(2)
+  })
+  await act(async () => {
+    release()
+    await held
+  })
+  expect(options()).toEqual(["This server's address"])
 })
 
 const STATES: [string, BrowserRouteStatus, ComputerNode[], string, boolean][] = [
@@ -352,6 +504,119 @@ test('every code the route answers has a text in both languages, and so has each
     expect(portuguese[code], code).toBeTruthy()
   }
   expect(Object.keys(ptBR.browser.route).sort()).toEqual(Object.keys(en.browser.route).sort())
+})
+
+test('a refusal that needs no reload is not lost when the panel reads the status again', async () => {
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'GET /api/me/browser': { body: status(DIRECT) },
+    'PUT /api/me/browser/route': { status: 503, body: { code: 'browser_route_unavailable' } },
+  })
+  render(<Loading />)
+  await screen.findByLabelText('The agent browser connects from')
+  await ready(3)
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'nope' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Use this computer' }))
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/browser')).toHaveLength(2))
+  await act(async () => {})
+  expect(await screen.findByText(/If you were changing the setting/)).toBeTruthy()
+})
+
+test('an answer without a known code, or no answer at all, never shows the server text', async () => {
+  const answers: Array<() => { status: number; body: unknown }> = [
+    () => ({ status: 502, body: { error: 'raw gateway text' } }),
+    () => {
+      throw new TypeError('raw network text')
+    },
+  ]
+  for (const answer of answers) {
+    fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/route': answer })
+    const { unmount } = mount(status(DIRECT))
+    await ready(3)
+    choose('3')
+    fireEvent.change(field('Your password'), { target: { value: 'nope' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Use this computer' }))
+    await screen.findByRole('alert')
+    expect(screen.queryByText(/raw (gateway|network) text/)).toBeNull()
+    unmount()
+  }
+  expect(en.errors.http).toBeTruthy()
+})
+
+test('says each state in the language of the person', async () => {
+  await setPreferences({ user: 'pt-BR' })
+  try {
+    fakeFetch(nodesRoute())
+    mount(status({ state: 'gone', node_id: 9, available: true }))
+    expect(await screen.findByText(ptBR.browser.route.gone)).toBeTruthy()
+    expect(screen.getByText(ptBR.browser.route.label)).toBeTruthy()
+  } finally {
+    await setPreferences({ user: null })
+  }
+})
+
+test('a late refusal after the login changed shows nothing and reads nothing', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/route': async () => {
+      await held
+      return { status: 503, body: { code: 'browser_route_unavailable' } }
+    },
+  })
+  const { loaded } = mount(status(DIRECT))
+  await ready(3)
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'nope' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Use this computer' }))
+  await waitFor(() => expect(putCalls(calls)).toHaveLength(1))
+  act(() => {
+    resetSession()
+    beginSession(2)
+  })
+  release()
+  await act(async () => {
+    await held
+  })
+  expect(screen.queryByText(/If you were changing the setting/)).toBeNull()
+  expect(loaded.reload).not.toHaveBeenCalled()
+})
+
+test('an answer that comes after a newer login of the same account is not used, and the status is read again once', async () => {
+  const key = 'taskto:login'
+  const before = window.localStorage.getItem(key)
+  rememberLogin(1, 'first-login', 1)
+  try {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const calls = fakeFetch({
+      ...nodesRoute(),
+      'PUT /api/me/browser/route': async () => {
+        await held
+        return { body: status(DIRECT) }
+      },
+    })
+    const { loaded, onInteractive } = mount(status(ROUTED))
+    await ready(3)
+    choose('server')
+    await waitFor(() => expect(putCalls(calls)).toHaveLength(1))
+    expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
+    await act(async () => {
+      release()
+      await held
+    })
+    expect(onInteractive).not.toHaveBeenCalled()
+    expect(loaded.reload).toHaveBeenCalledTimes(1)
+  } finally {
+    if (before === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, before)
+  }
 })
 
 test('drops an answer after the login changed', async () => {
