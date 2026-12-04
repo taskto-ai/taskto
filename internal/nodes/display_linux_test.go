@@ -155,7 +155,7 @@ func TestDisplayDiscoveryTakesAConnectingSocket(t *testing.T) {
 		t.Fatal("a listening socket was refused")
 	}
 	entry, err := sys.lstat(path)
-	if err != nil || entry.mode&fs.ModeSocket == 0 || entry.uid != uint32(os.Getuid()) {
+	if err != nil || entry.mode&fs.ModeSocket == 0 || int(entry.uid) != os.Getuid() {
 		t.Fatalf("%+v, %v", entry, err)
 	}
 	listener.(*net.UnixListener).SetUnlinkOnClose(false)

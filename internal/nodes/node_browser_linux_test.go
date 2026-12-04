@@ -41,7 +41,6 @@ func (c *countedBrowsers) Status(context.Context, cliowner.Account) (map[browser
 
 type factoryProbe struct {
 	built, stopped atomic.Int32
-	spec           browser.Browsers
 	got            NodeBrowserSpec
 	stop           func()
 }
@@ -216,7 +215,7 @@ func TestBrowsersCloseWhenTheLinkEnds(t *testing.T) {
 		t.Fatal("stopped while serving")
 	}
 	_ = link.conn.Close()
-	waitEnded(t, link.ended)
+	_ = waitEnded(t, link.ended)
 	if probe.stopped.Load() != 1 {
 		t.Fatalf("stopped %d times", probe.stopped.Load())
 	}
@@ -226,7 +225,7 @@ func TestBrowsersCloseWhenTheNodeIsToldToStop(t *testing.T) {
 	probe := &factoryProbe{}
 	link, cancel := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{})})
 	cancel()
-	waitEnded(t, link.ended)
+	_ = waitEnded(t, link.ended)
 	if probe.stopped.Load() != 1 {
 		t.Fatalf("stopped %d times", probe.stopped.Load())
 	}
@@ -296,7 +295,7 @@ func TestBrowsersCloseOnSIGTERMWhenTheNodeWatchesSignals(t *testing.T) {
 	if err := unix.Kill(os.Getpid(), unix.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	waitEnded(t, link.ended)
+	_ = waitEnded(t, link.ended)
 	if probe.stopped.Load() != 1 {
 		t.Fatalf("stopped %d times", probe.stopped.Load())
 	}

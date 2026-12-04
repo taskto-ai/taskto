@@ -1,8 +1,10 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"io/fs"
+	"math"
 	"net"
 	"os"
 	"os/user"
@@ -106,7 +108,7 @@ func waylandEnv(sys displaySystem, runDir string, uid uint32) []string {
 }
 
 func displayNumber(name string) int {
-	n, err := strconv.Atoi(strings.TrimLeft(name, "wayland-X"))
+	n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimPrefix(name, "wayland-"), "X"))
 	if err != nil {
 		return 1 << 20
 	}
@@ -150,7 +152,10 @@ func (osDisplaySystem) names(dir string) ([]string, error) {
 }
 
 func (osDisplaySystem) accepts(path string) bool {
-	conn, err := net.DialTimeout("unix", path, 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "unix", path)
 	if err != nil {
 		return false
 	}
@@ -159,7 +164,7 @@ func (osDisplaySystem) accepts(path string) bool {
 }
 
 func DiscoverDisplay() ([]string, error) {
-	uid := uint32(os.Getuid())
+	uid := uint32(int64(os.Getuid()) & math.MaxUint32)
 	home := ""
 	if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
 		home = u.HomeDir
