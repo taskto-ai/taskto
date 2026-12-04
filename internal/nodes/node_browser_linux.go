@@ -33,6 +33,7 @@ type NodeOptions struct {
 	AllowLAN bool
 	Browsers NodeBrowserFactory
 	Display  func() ([]string, error)
+	Turns    http.Handler
 
 	watchSignals bool
 	stopLimit    time.Duration
@@ -59,7 +60,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI()))
+		return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.turnMounts()...)))
 	}
 	display := o.Display
 	if display == nil {
@@ -80,7 +81,18 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })))
+	return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
+}
+
+func (o NodeOptions) turnMounts() []nodeMount {
+	if o.Turns == nil {
+		return nil
+	}
+	return []nodeMount{func(mux *http.ServeMux) {
+		for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/"} {
+			mux.Handle(path, o.Turns)
+		}
+	}}
 }
 
 func serveUntil(ctx context.Context, link net.Conn, handler http.Handler) error {

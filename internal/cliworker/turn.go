@@ -3,6 +3,7 @@ package cliworker
 import (
 	"context"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -144,6 +145,10 @@ func (t *Turn) append(e Event) {
 	}
 	if t.work != nil {
 		e.Text = cut(e.Text, maxEventText)
+		var ok bool
+		if e, ok = nodeSafe(e); !ok {
+			return
+		}
 	}
 	switch {
 	case e.Type == EventText || e.Type == EventThinking || e.Type == EventTool || e.Type == EventNotice && t.work != nil:
@@ -161,6 +166,31 @@ func (t *Turn) append(e Event) {
 		t.size += n
 	}
 	t.push(e)
+}
+
+func nodeSafe(e Event) (Event, bool) {
+	switch {
+	case e.Type == EventSession:
+		return e, sessionPattern.MatchString(e.Session)
+	case e.Type == EventTool && e.Tool != nil:
+		c := *e.Tool
+		c.ID, c.Name, c.Status = cut(c.ID, maxToolField), cut(c.Name, maxToolField), cut(c.Status, maxToolField)
+		c.Input, c.Output = cut(c.Input, maxToolText), cut(c.Output, maxToolText)
+		e.Tool = &c
+	case e.Type == EventPermission && e.Permission != nil:
+		c := *e.Permission
+		c.ID, c.Tool = cut(c.ID, maxToolField), cut(c.Tool, maxToolField)
+		c.Input, c.Reason = cut(c.Input, maxToolText), cut(c.Reason, maxToolText)
+		e.Permission = &c
+	case e.Type == EventUsage:
+		e.Limits = slices.Clone(e.Limits)
+		for i, l := range e.Limits {
+			if l.ResetsAt != nil && (l.ResetsAt.Year() < 0 || l.ResetsAt.Year() > 9999) {
+				e.Limits[i].ResetsAt = nil
+			}
+		}
+	}
+	return e, true
 }
 
 func (t *Turn) push(e Event) {

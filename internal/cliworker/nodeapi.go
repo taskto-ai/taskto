@@ -10,22 +10,25 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
 	DefaultTurnTimeout = 30 * time.Minute
 	MaxTurnTTL         = 2 * time.Hour
 
-	NodeMaxHealthReply = 4 << 10
-	NodeMaxStartBody   = 3 << 19
-	NodeMaxSmallReply  = 64 << 10
-	NodeMaxSmallBody   = 16 << 10
-	NodeMaxEventsReply = 1 << 20
-	NodeMaxErrorReply  = 64 << 10
-	NodePageEvents     = 256
-	NodeMaxListed      = 64
-	NodeCallTimeout    = 30 * time.Second
-	NodePollTimeout    = 35 * time.Second
+	NodeMaxHealthReply  = 4 << 10
+	NodeMaxStartBody    = 3 << 19
+	NodeMaxSmallReply   = 64 << 10
+	NodeMaxSmallBody    = 16 << 10
+	NodeMaxEventsReply  = 1 << 20
+	NodeMaxErrorReply   = 64 << 10
+	NodePageEvents      = 256
+	NodePageBytes       = 768 << 10
+	NodePermissionBytes = 48 << 10
+	NodeMaxListed       = 64
+	NodeCallTimeout     = 30 * time.Second
+	NodePollTimeout     = 35 * time.Second
 
 	maxVersionText = 64
 	maxToolsToken  = 1024
@@ -162,6 +165,13 @@ func (t NodeToolsToken) Check() error {
 	return nil
 }
 
+type NodeAnswer struct {
+	User         int64  `json:"user"`
+	Conversation int64  `json:"conversation"`
+	ID           string `json:"id"`
+	Allow        *bool  `json:"allow"`
+}
+
 type NodePermissionList struct {
 	Requests []PermissionRequest `json:"requests"`
 }
@@ -178,6 +188,9 @@ func DecodeStrict(r io.Reader, limit int64, v any) error {
 }
 
 func decodeStrictBytes(data []byte, v any) error {
+	if !utf8.Valid(data) {
+		return fmt.Errorf("%w: it is not valid text", ErrBadReply)
+	}
 	if err := checkKeys(data, reflect.TypeOf(v)); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadReply, err)
 	}
