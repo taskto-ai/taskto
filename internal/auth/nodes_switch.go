@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"taskto.ai/taskto/internal/audit"
 )
@@ -13,6 +14,17 @@ const (
 )
 
 func validNodesSwitch(value string) bool { return value == nodesAllowed || value == nodesOff }
+
+func parseNodesSwitch(raw json.RawMessage) (*string, bool) {
+	if len(raw) == 0 {
+		return nil, true
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil || !validNodesSwitch(value) {
+		return nil, false
+	}
+	return &value, true
+}
 
 func dropNodes(ctx context.Context, tx *sql.Tx, workspace, admin int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT g.node_id, NOT EXISTS (SELECT 1 FROM node_workspaces o WHERE o.node_id = g.node_id AND o.workspace_id <> g.workspace_id)

@@ -236,6 +236,49 @@ func TestASetReadAsNoAdditionThatMeetsAnOffWorkspaceIsTheSwitchNotThePassword(t 
 	}
 }
 
+func TestASetReadAsNoAdditionIsRefusedForTheFirstWorkspaceThatCannotBeAddedWhateverComesBefore(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, f *fixture)
+		want  error
+	}{
+		{"an allowed workspace missing before an off one", func(t *testing.T, f *fixture) {
+			mustExec(t, f.raw, `UPDATE workspaces SET nodes='off' WHERE id=2`)
+		}, ErrNodesOff},
+		{"an allowed workspace missing before one the caller left", func(t *testing.T, f *fixture) {
+			mustExec(t, f.raw, `DELETE FROM memberships WHERE workspace_id=2 AND user_id=1`)
+		}, ErrRefused},
+		{"only allowed workspaces missing", func(t *testing.T, f *fixture) {}, ErrReauthRequired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			n := f.granted(1, 3)
+			mustExec(t, f.raw, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, n.NodeID)
+			tc.setup(t, f)
+			err := f.s.write(t.Context(), func(tx *sql.Tx) error {
+				return f.s.setWorkspacesIn(t.Context(), tx, 1, n.NodeID, []int64{1, 2, 3}, false)
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestANullSwitchIsRefusedLikeAnyOtherBadValue(t *testing.T) {
+	f := newFixture(t)
+	f.admin(1, 1)
+	before := len(switchEvents(t, f))
+	for _, body := range []string{`{"nodes":null}`, `{"nodes":""}`, `{"nodes":true}`} {
+		if got := f.request("PATCH", "/api/workspaces/1", body, 1, owner).Code; got != 400 {
+			t.Fatalf("%s = %d, want 400", body, got)
+		}
+	}
+	if len(switchEvents(t, f)) != before || f.nodesSetting(1) != "allowed" {
+		t.Fatal("a refused change was recorded or changed the setting")
+	}
+}
+
 func TestEndNodesClosesWhateverTheDatabaseSaysByThen(t *testing.T) {
 	e := newTunnelEnv(t)
 	node := e.node.NodeID

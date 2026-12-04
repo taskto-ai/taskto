@@ -209,16 +209,45 @@ func grant(ctx context.Context, tx *sql.Tx, node, workspace, user int64) error {
 	return refusedGrant(ctx, tx, workspace, user)
 }
 
-func refusedGrant(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
+type grantState int
+
+const (
+	grantAllowed grantState = iota
+	grantNotMember
+	grantOff
+)
+
+func (g grantState) refusal() error {
+	if g == grantOff {
+		return ErrNodesOff
+	}
+	return ErrRefused
+}
+
+func workspaceGrantState(ctx context.Context, tx *sql.Tx, workspace, user int64) (grantState, error) {
 	var off bool
 	err := tx.QueryRowContext(ctx, `SELECT w.nodes='off' FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_id=?`, workspace, user).Scan(&off)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !off) {
-		return ErrRefused
+	if errors.Is(err, sql.ErrNoRows) {
+		return grantNotMember, nil
 	}
+	if err != nil {
+		return grantAllowed, err
+	}
+	if off {
+		return grantOff, nil
+	}
+	return grantAllowed, nil
+}
+
+func refusedGrant(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
+	state, err := workspaceGrantState(ctx, tx, workspace, user)
 	if err != nil {
 		return err
 	}
-	return ErrNodesOff
+	if state == grantOff {
+		return ErrNodesOff
+	}
+	return ErrRefused
 }
 
 func validName(name string) (string, bool) {
@@ -349,13 +378,22 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 		return err
 	}
 	if !mayAdd {
+		asksForPassword := false
 		for _, ws := range slices.Sorted(maps.Keys(want)) {
 			if have[ws] {
 				continue
 			}
-			if err = refusedGrant(ctx, tx, ws, user); !errors.Is(err, ErrRefused) {
+			state, err := workspaceGrantState(ctx, tx, ws, user)
+			if err != nil {
 				return err
 			}
+			if state == grantAllowed {
+				asksForPassword = true
+				continue
+			}
+			return state.refusal()
+		}
+		if asksForPassword {
 			return ErrReauthRequired
 		}
 	}

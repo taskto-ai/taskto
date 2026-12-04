@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ComputerNode, Me, Workspace } from '../api'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { answer } from '../test/ui'
@@ -271,4 +272,43 @@ test('a refusal because computers were turned off meanwhile is shown and the lis
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
   expect(calls.filter((c) => c.method === 'PUT')[1]?.body).toEqual({ workspaces: [1] })
+})
+
+test('a question answered after the same account signed in again elsewhere sends nothing', async () => {
+  const calls = fakeFetch({ [LIST]: { body: { nodes: [], workspaces_off: [] } }, [PATCH]: { body: {} } })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  render(<ComputersSwitchPanel workspace={1} user={1} />)
+  fireEvent.click(await screen.findByRole('switch', { name: 'Allow members to use their own computers here' }))
+  const dialog = await screen.findByRole('alertdialog')
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }))
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+})
+
+test('a confirmation retried after the workspace was turned off does not send it', async () => {
+  let off: number[] = []
+  const calls = fakeFetch({
+    [LIST]: () => ({ body: { nodes: [node({ confirmed: false })], workspaces_off: off } }),
+    'POST /api/me/nodes/7/confirm': () => {
+      off = [2]
+      return { status: 409, body: { error: 'x', code: 'nodes_off' } }
+    },
+  })
+  render(<SettingsPage me={me()} workspace={home} tab="computers" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Studio laptop' }))
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  expect(await within(dialog).findByText(/turned computers off/)).toBeTruthy()
+  await waitFor(() => expect(reads(calls)).toBe(2))
+  await act(async () => {})
+  expect((within(dialog).getByRole('checkbox', { name: /Team/ }) as HTMLInputElement).disabled).toBe(true)
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
+  const retry = calls.filter((c) => c.method === 'POST')[1]
+  expect(retry?.body).toMatchObject({ workspaces: [] })
 })

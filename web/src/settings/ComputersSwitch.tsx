@@ -1,7 +1,7 @@
 import { api, forAccount, type NodeList, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameSession } from '../session'
+import { sameLogin } from '../session'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Switch } from '../ui/Switch'
 import { Alert, Loading, Section, useAction } from './parts'
@@ -13,7 +13,7 @@ export function ComputersSwitchPanel({ workspace, user }: { workspace: number; u
   const [confirmDialog, confirm] = useConfirm()
   const allowed = state.data ? !state.data.workspaces_off.includes(workspace) : false
   const set = async (on: boolean) => {
-    const same = sameSession()
+    const same = sameLogin()
     if (
       !on &&
       !(await confirm({
