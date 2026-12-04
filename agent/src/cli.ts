@@ -17,10 +17,15 @@ import { ToolAccess } from './taskto-tools.js'
 export const CLI_TOOL = 'cli_turn'
 
 const UNKNOWN_MODEL_REVISION = -1
-export const CLI_NAMES = ['claude', 'codex', 'grok'] as const
+export const CLI_NAMES = ['claude', 'codex', 'grok', 'opencode'] as const
 export type CliName = (typeof CLI_NAMES)[number]
 
-const PRODUCT: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build' }
+const PRODUCT: Record<CliName, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  grok: 'Grok Build',
+  opencode: 'OpenCode',
+}
 
 export type CliProviderConfig = {
   kind: 'cli'
@@ -608,7 +613,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
 
   const tool = defineTool({
     name: CLI_TOOL,
-    description: "Runs the user's input on their CLI worker (Claude Code, Codex or Grok Build)",
+    description: "Runs the user's input on their CLI worker (Claude Code, Codex, Grok Build or OpenCode)",
     parameters: obj({ cli: str(), model: str() }),
     replay: 'safe',
     execute: async (args, toolApi, context) => {

@@ -45,6 +45,13 @@ func runHandshakeFixture() {
 		if err := sendBytes(3, reply, time.Now().Add(5*time.Second)); err != nil {
 			os.Exit(6)
 		}
+		n, err := unix.Read(3, b[:])
+		switch {
+		case behaviour == "gate" && (err != nil || n != 1 || b[0] != nodeAuthByte):
+			os.Exit(7)
+		case behaviour != "gate" && n > 0:
+			os.Exit(8)
+		}
 	case "reflect":
 		if err := sendAuthByte(3, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
 			os.Exit(3)
@@ -101,7 +108,7 @@ func TestNodeHandshake(t *testing.T) {
 		name, behaviour, want string
 		edit                  func(*gateIdentity)
 	}{
-		{name: "matching gate", behaviour: "gate", want: "node runtime is not yet available"},
+		{name: "matching gate", behaviour: "gate", want: "the link to the gate closed"},
 		{name: "wrong pid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.PID++ }},
 		{name: "wrong uid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.UID++ }},
 		{name: "wrong gid", behaviour: "silence", want: "gate identity mismatch", edit: func(id *gateIdentity) { id.GID++ }},

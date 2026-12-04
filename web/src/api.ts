@@ -1086,7 +1086,9 @@ export type Consent = {
   given_at: string | null
 }
 
-export type CliName = 'claude' | 'codex' | 'grok'
+export type CliName = 'claude' | 'codex' | 'grok' | 'opencode'
+
+export type SharedCliName = Exclude<CliName, 'opencode'>
 
 export type CliLoginState = 'starting' | 'waiting' | 'connected' | 'failed' | 'expired' | 'cancelled'
 
@@ -1113,7 +1115,7 @@ export type CliLimit = {
 
 export type CliAccount = {
   id: string
-  cli: CliName | 'opencode'
+  cli: CliName
   slot: number
   label: string
   name: string
@@ -1205,9 +1207,15 @@ export function cliAccountTitle(a: CliAccount): string {
   return a.slot > 1 ? t('settings.cliAccounts.accountNumber', { name: a.name, number: a.slot }) : a.name
 }
 
-export const CLI_PRODUCTS: Record<CliName, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build' }
+export const CLI_PRODUCTS: Record<CliName, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  grok: 'Grok Build',
+  opencode: 'OpenCode',
+}
 
-export const isCliName = (v: unknown): v is CliName => v === 'claude' || v === 'codex' || v === 'grok'
+export const isCliName = (v: unknown): v is CliName =>
+  v === 'claude' || v === 'codex' || v === 'grok' || v === 'opencode'
 
 export function cliOfProvider(provider: string | undefined): CliName | null {
   const name = provider?.startsWith('cli-') ? provider.slice(4) : null

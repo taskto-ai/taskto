@@ -236,7 +236,7 @@ func TestRedeemAndKeepOrdersTheCheckTheCodeAndTheWrite(t *testing.T) {
 		wantRedeem bool
 		wantWrite  string
 	}{
-		"success":              {redeem: paired, status: pairPaired, wantRedeem: true, wantWrite: testCredential()},
+		"success":              {redeem: paired, status: pairPaired, wantRedeem: true, wantWrite: gateRecord{credential: testCredential(), server: testPairRequest().Server}.encode()},
 		"credential exists":    {store: fakeCredentials{has: true}, redeem: paired, status: pairAlreadyPaired},
 		"another pairing runs": {store: fakeCredentials{lockErr: errGatePairBusy}, redeem: paired, status: pairBusy},
 		"lock unavailable":     {store: fakeCredentials{lockErr: errors.New("x")}, redeem: paired, status: pairFailed},

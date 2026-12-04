@@ -117,9 +117,11 @@ approval flow and uses separate XDG roots for each OpenCode account slot.
 The database allows OpenCode as a personal account with a numbered slot.
 It preserves existing CLI sessions and switching queues and keeps the
 workspace-shared account types limited to Claude Code, Codex, and Grok Build.
-OpenCode remains unavailable through the public worker until its turns are switched on: the worker image and a local install can have the
-`opencode` binary for account setup (connect, check and disconnect in Settings), but no
-conversation runs a turn on it ([Installing OpenCode](#installing-opencode)).
+OpenCode is available through the worker when the `opencode` binary is there
+([Installing OpenCode](#installing-opencode)): a person with a connected OpenCode account
+can run a conversation on it, on the model OpenCode itself is set to use ("default"). Every
+tool call asks the owner, as for the other engines, and only the owner turns that off for one
+conversation.
 
 #### How OpenCode's approvals are enforced
 
@@ -141,6 +143,20 @@ Prevention:
   `OPENCODE_DISABLE_AUTOUPDATE`. The set is closed: an operator override of `HOME`, `TMPDIR`,
   `XDG_*` or any `OPENCODE_*` variable (such as `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or
   `OPENCODE_TEST_HOME`) is ignored for OpenCode.
+- On a turn that asks, the rules also deny OpenCode's `execute` tool (Code Mode, which runs
+  JavaScript and asks nothing for the code itself): it fails without running, and what it
+  would call (`fetch`, an MCP tool) is never reached. An `allow_all` turn has no deny rule.
+- Before each turn the helper deletes every saved approval of the slot: the rows of the
+  `permission` table in `data/opencode/opencode.db`, in one transaction, under the slot's lock
+  and before the CLI starts, so an "allow always" saved earlier can't make a later turn,
+  resumed or new, run a command with no question. Nothing else in the database is touched
+  (sessions, the credential). The delete must commit and a second read must find the table
+  empty; a database that can't be opened, a link or a non-regular file on the way to it or
+  among its `-wal`, `-shm` and `-journal` files, a delete that fails or leaves rows, or a
+  lock that isn't released within a few seconds means the turn doesn't start. A database or
+  a `permission` table that isn't there counts as nothing saved. Right before the CLI
+  starts, the helper checks again that the database is the same file and still holds no
+  approval.
 - Before each turn the helper empties what the CLI user can write and OpenCode reads settings
   from, the slot's `config/` directory and `$HOME/.opencode`. It does so holding an exclusive
   lock on the slot's directory itself (a turn that can't get the lock within a few seconds
@@ -203,9 +219,10 @@ What the watch does not promise:
 
 - The first unapproved action has already happened when it is seen.
 - The kind is what the CLI says it is: a call that never names one, and kind `other` (such as
-  MCP tools), are not watched, and a `failed` update isn't either. File, fetch and MCP tools,
-  a resumed session with a saved approval and Linux are not yet measured; they gate turning
-  turns on.
+  MCP tools), are not watched, and a `failed` update isn't either. Measured with 2.4.1 on
+  Linux (a container with no network, a non-root user and no capabilities): every file
+  (`write`, `edit`, `read`, `glob`, `grep`), fetch (`webfetch`, `websearch`), MCP and
+  subagent call asked before it acted, and a refusal meant no effect.
 - A completion the CLI wrote before it read the reply, but that the worker reads after the
   reply's write returned, can't be told from one written after it. Conversely a completion
   read before the worker took the boundary is refused, even from a CLI that finished a tool
@@ -223,9 +240,11 @@ What this does not promise:
 
 - A command the owner approves runs with the CLI user's authority. It can write the
   directories above at any time, also after the CLI started (the next turn empties them first),
-  the slot's `data/` (OpenCode keeps its sessions and saved approvals there, which taskto
-  doesn't clear; taskto only ever selects the one-time option), and the files another
-  conversation of the same account uses.
+  the slot's `data/` (OpenCode keeps its sessions and saved approvals there; taskto only ever
+  selects the one-time option and deletes the saved approvals before each turn, but a command
+  can write a row during a turn, and a later command that runs from it with no question has
+  already run when the approval watch stops the turn), and the files another conversation of
+  the same account uses.
 - **A command of the same account can change the folder the helper is making.** Between the
   helper making the staging folder and opening it, a command that account already runs can
   rename it and put another empty folder at its name, and the helper then publishes that
@@ -239,8 +258,9 @@ What this does not promise:
   the CLI starts anyway (the note above).
 - Settings the machine's administrator installs for OpenCode (its system and managed
   directories) apply after the worker's, and are the operator's to trust.
-- The measurements are of the shell tool. File, fetch and MCP calls, a resumed session with a
-  saved approval, and Linux are not yet measured; they gate turning turns on.
+- Settings and databases of other versions of OpenCode: the rules and the table name above
+  were measured with 2.4.1 (the pin) and 2.4.3; a version that keeps saved approvals
+  elsewhere isn't covered until it is measured.
 - The binary is root-owned only in the container image; in local mode it is whatever is on
   the `PATH`, and the claims above hold for the versions checked.
 
@@ -252,8 +272,10 @@ arrives and that the action happens only when the owner approves. It passed with
 pin) and 2.4.3. `TestRealOpenCodeThatRunsAToolWithoutAskingIsStoppedByTheWatch` runs it
 with allow rules of its own and without the worker's environment, so it runs the shell with no
 question, and checks that the watch ends that turn (and that without the watch it completes),
-with 2.4.3. Turns stay off: the worker still reports OpenCode as unavailable and `Start`
-refuses it.
+with 2.4.3. `TestRealOpenCodeRefusesExecuteAndAsksAgainAfterASavedApproval` (same variable)
+runs the real binary with the worker's settings: code in `execute` is refused on a turn that
+asks and runs on an `allow_all` turn, and a saved "allow always" row is deleted before the
+next turn, which then asks again, in a new session and in a resumed one.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
 format and supported session methods.
@@ -946,11 +968,18 @@ signed-in user only.
   finishes the removal and answers `204`, but when the slot had no row it may record no event:
   the retry finds nothing left to remove. The server keeps the evidence only in memory and writes
   no durable pending record, so a failure of that kind can lose the event, never the removal.
-- **Not a runnable engine.** `Worker.Available(opencode)` stays false and `Start` refuses
-  OpenCode, with an account or without one; its accounts are left out of the switching queue
-  and its hops. Turns stay off until a later step switches them on; the settings that make
-  OpenCode ask are enforced already (see [above](#how-opencodes-approvals-are-enforced)). The worker looks for the `opencode` binary like the
-  others' (`GET /opencode/installed`), and the routes answer `503` without it.
+- **A runnable engine, for its owner only.** `Worker.Available(opencode)` is true with the
+  binary, and a conversation runs a turn on a connected account of its owner (model
+  "default"; the server's turn route and `/cli/wait` accept `opencode`). The account is
+  never a workspace's shared account (`opencode` is refused when one is created and a shared
+  slot is refused by the worker and the helper), it is left out of the switching queue, and a
+  turn on it never switches to another engine, also after a stop or a sign-in request. OpenCode
+  names its session itself (as Codex does): a new turn has none, a later one resumes the
+  one the first reported. A turn the worker lost (a restart) is never sent again on its own:
+  the server refuses a `replay` of an OpenCode turn the worker no longer has, because the
+  prompt may already have been received; one the worker still has is reattached. The worker
+  looks for the `opencode` binary like the others' (`GET /opencode/installed`, and `opencode`
+  in `GET /available`), and the routes answer `503` without it.
 
 ## Usage limits
 
@@ -1035,12 +1064,11 @@ reset time, and the account shows it.
 ### Installing OpenCode
 
 OpenCode is pinned like the others (2.4.1, `deploy/cli-workers.json`), and what it is for
-today is account setup: a person connects an OpenCode API key, checks it and disconnects
-it in Settings ([account setup](#opencode-accounts)). **No conversation runs an OpenCode
-turn**: the engine stays off until it is switched on in a later step. The settings that make
-OpenCode ask for every tool call are now enforced by the worker, independently of the CLI's
-own settings ([above](#how-opencodes-approvals-are-enforced)), and a check of tool calls after
-the fact is still to come; installing the binary doesn't turn turns on.
+is account setup ([account setup](#opencode-accounts)) and conversations: with the binary
+installed, a person with a connected OpenCode account can choose OpenCode in a conversation.
+The worker makes OpenCode ask for every tool call, independently of the CLI's own settings,
+denies its `execute` tool on turns that ask, deletes its saved approvals before each turn and
+watches the stream ([above](#how-opencodes-approvals-are-enforced)).
 
 - **Container mode:** nothing to do. The worker image installs the pinned OpenCode from
   the manifest, like the other CLIs: its sha256 is checked at build, the binary is

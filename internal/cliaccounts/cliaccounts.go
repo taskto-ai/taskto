@@ -272,7 +272,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 		return nil
 	}
 	var out []providers.CLIProvider
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range cliworker.Binaries {
 		if !s.worker.Available(cli) {
 			continue
 		}
@@ -476,15 +476,16 @@ type row struct {
 	authMethod string
 	limits     sql.NullString
 	limitsAt   sql.NullString
+	createdAt  string
 }
 
-const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id`
+const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id, created_at`
 
 func scanRow(sc interface{ Scan(...any) error }) (row, error) {
 	var r row
 	var cli string
 	var slot, shared sql.NullInt64
-	err := sc.Scan(&r.id, &cli, &slot, &r.label, &r.state, &r.authMethod, &r.limits, &r.limitsAt, &shared)
+	err := sc.Scan(&r.id, &cli, &slot, &r.label, &r.state, &r.authMethod, &r.limits, &r.limitsAt, &shared, &r.createdAt)
 	r.ref = refOf(cliworker.CLI(cli), int(slot.Int64))
 	if shared.Valid {
 		r.ref.slot = sharedSlot(shared.Int64)

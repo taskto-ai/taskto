@@ -1,0 +1,52 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+)
+
+var errGateStopped = errors.New("gate stopped")
+
+func gateServe(peer net.Conn, metadata gateMetadata) error {
+	request, reply, err := claimGatePairPipes()
+	if err != nil {
+		_ = peer.Close()
+		return err
+	}
+	tunnel := gateTunnel{
+		load:   func() (gateRecord, recordState) { return loadGateRecord(metadata.GateUID, metadata.GateGID) },
+		dial:   productionTunnelEndpoint().dial,
+		sleep:  realSuperviseClock().sleep,
+		jitter: tunnelJitter,
+		report: func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node gate: %s\n", message) },
+		idle:   tunnelIdleLimit,
+	}
+	return serveGate(peer, request, reply, gatePairHandler(metadata), tunnel)
+}
+
+func serveGate(peer net.Conn, request io.ReadCloser, reply io.WriteCloser, handle pairHandler, tunnel gateTunnel) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pairEnd, tunnelEnd := make(chan error, 1), make(chan error, 1)
+	go func() { pairEnd <- servePairRequests(ctx, request, reply, handle) }()
+	go func() { tunnelEnd <- tunnel.run(ctx, peer) }()
+	var err error
+	tunnelRunning := false
+	select {
+	case err = <-pairEnd:
+		tunnelRunning = true
+	case err = <-tunnelEnd:
+	}
+	cancel()
+	_ = peer.Close()
+	_ = request.Close()
+	_ = reply.Close()
+	if tunnelRunning {
+		err = errors.Join(err, <-tunnelEnd)
+	}
+	return errors.Join(errGateStopped, err)
+}

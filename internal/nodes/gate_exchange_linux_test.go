@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func newExchangePair(t *testing.T, passcred bool) (gate, node int) {
 	return pair[0], pair[1]
 }
 
-func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
+func TestGateExchangeEndsOnlyAfterTheNodesAcknowledgement(t *testing.T) {
 	uid, gid := testIdentity()
 	if uid == 0 || gid == 0 {
 		t.Skip("fixture requires an unprivileged identity")
@@ -55,20 +56,23 @@ func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		end  func(t *testing.T, node int)
+		want string
 	}{
-		{"close", func(t *testing.T, node int) {
+		{"acknowledgement", func(t *testing.T, node int) {
+			if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(5*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+		{"close without it", func(t *testing.T, node int) {
 			if err := unix.Close(node); err != nil {
 				t.Fatal(err)
 			}
-		}},
-		{"shutdown of both directions with the descriptor still open", func(t *testing.T, node int) {
-			if err := unix.Shutdown(node, unix.SHUT_RDWR); err != nil {
+		}, "invalid node authentication message"},
+		{"the gate's own byte", func(t *testing.T, node int) {
+			if err := sendAuthByte(node, gateAuthByte, time.Now().Add(5*time.Second)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := unix.FcntlInt(uintptr(node), unix.F_GETFD, 0); err != nil {
-				t.Fatalf("the node's descriptor is not open: %v", err)
-			}
-		}},
+		}, "invalid node authentication message"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gate, node := newExchangePair(t, true)
@@ -103,55 +107,62 @@ func TestGateExchangeEndsOnlyAfterTheNodeHasClosed(t *testing.T) {
 			}
 			select {
 			case err := <-done:
-				t.Fatalf("gate ended before the node had closed its end: %v", err)
-			case <-time.After(300 * time.Millisecond):
-			}
-			if err := unix.Shutdown(node, unix.SHUT_WR); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case err := <-done:
-				t.Fatalf("gate ended on a half-close while the node still checks its reply: %v", err)
+				t.Fatalf("gate ended before the node acknowledged: %v", err)
 			case <-time.After(300 * time.Millisecond):
 			}
 			tc.end(t, node)
 			select {
 			case err := <-done:
-				if err != nil {
+				if tc.want == "" && err != nil {
 					t.Fatal(err)
 				}
+				if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+					t.Fatalf("got %v, want %s", err, tc.want)
+				}
 			case <-time.After(3 * time.Second):
-				t.Fatal("gate did not end after the node closed the connection")
+				t.Fatal("gate did not end")
 			}
 		})
 	}
 }
 
-func TestGateExchangeRefusesDataAndBoundsTheWait(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		send bool
-		want string
-	}{
-		{name: "node sends more", send: true, want: "unexpected data from the node"},
-		{name: "node never closes", want: "node did not finish the exchange"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			gate, node := newExchangePair(t, false)
-			if tc.send {
-				if err := sendAuthByte(node, nodeAuthByte, time.Now().Add(time.Second)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			start := time.Now()
-			err := awaitNodeClose(gate, time.Now().Add(150*time.Millisecond))
-			if err == nil || err.Error() != tc.want {
-				t.Fatalf("got %v, want %s", err, tc.want)
-			}
-			if time.Since(start) > 2*time.Second {
-				t.Fatal("wait was not bounded")
-			}
-		})
+func TestGateRefusesAnAcknowledgementFromAnotherProcess(t *testing.T) {
+	uid, gid := testIdentity()
+	if uid == 0 || gid == 0 {
+		t.Skip("fixture requires an unprivileged identity")
+	}
+	gate, node := newExchangePair(t, true)
+	cmd := exec.Command("/bin/sh", "-c", "printf '\\001' >&3")
+	dup, err := unix.FcntlInt(uintptr(node), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeEnd := os.NewFile(uintptr(dup), "node end")
+	cmd.ExtraFiles = []*os.File{nodeEnd}
+	runErr := cmd.Run()
+	_ = nodeEnd.Close()
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+	err = authenticateNodeMessage(gate, testPID(os.Getpid()), uid, gid, time.Now().Add(2*time.Second))
+	if err == nil || err.Error() != "node identity mismatch" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestGateExchangeBoundsTheWaitForTheAcknowledgement(t *testing.T) {
+	uid, gid := testIdentity()
+	if uid == 0 || gid == 0 {
+		t.Skip("fixture requires an unprivileged identity")
+	}
+	gate, _ := newExchangePair(t, true)
+	start := time.Now()
+	err := authenticateNodeMessage(gate, testPID(os.Getpid()), uid, gid, time.Now().Add(150*time.Millisecond))
+	if err == nil || err.Error() != "node authentication timed out" {
+		t.Fatalf("got %v", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatal("wait was not bounded")
 	}
 }
 
@@ -224,16 +235,20 @@ func TestGateWaitsAtLeastAsLongAsTheNodeDoes(t *testing.T) {
 	}
 }
 
-func TestGateExchangeRefusesAClosureAfterItsDeadline(t *testing.T) {
+func TestGateExchangeRefusesAnAcknowledgementAfterItsDeadline(t *testing.T) {
+	uid, gid := testIdentity()
+	if uid == 0 || gid == 0 {
+		t.Skip("fixture requires an unprivileged identity")
+	}
 	for range 30 {
-		gate, node := newExchangePair(t, false)
+		gate, node := newExchangePair(t, true)
 		deadline := time.Now().Add(20 * time.Millisecond)
 		go func() {
 			time.Sleep(time.Until(deadline) + 100*time.Microsecond)
-			_ = unix.Close(node)
+			_ = sendAuthByte(node, nodeAuthByte, time.Now().Add(time.Second))
 		}()
-		if err := awaitNodeClose(gate, deadline); err == nil {
-			t.Fatal("accepted a closure after the deadline")
+		if err := authenticateNodeMessage(gate, testPID(os.Getpid()), uid, gid, deadline); err == nil {
+			t.Fatal("accepted an acknowledgement after the deadline")
 		}
 	}
 }

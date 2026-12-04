@@ -2,11 +2,11 @@ import {
   api,
   CLI_PRODUCTS,
   CLI_SWITCHING,
-  type CliName,
   type CliSwitching,
   type QueueAccount,
   type QueueCli,
   type QueueModel,
+  type SharedCliName,
   ws,
 } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
@@ -142,7 +142,7 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
     next.splice(i + by, 0, a)
     save({ queue: next })
   }
-  const clis = [...new Set(available.map((a) => a.cli))] as CliName[]
+  const clis = [...new Set(available.map((a) => a.cli))].filter((cli): cli is SharedCliName => cli !== 'opencode')
   return (
     <Section title={t('settings.switching.title')} help={t('settings.switching.intro')}>
       <Panel padded className="settings-panel-body">

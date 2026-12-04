@@ -178,7 +178,7 @@ func redeemAndKeep(ctx context.Context, state credentialStore, req pairRequest, 
 	if err != nil {
 		return pairFailed, ""
 	}
-	switch err := state.write(node.credential); {
+	switch err := state.write(gateRecord{credential: node.credential, server: req.Server}.encode()); {
 	case errors.Is(err, errGateCredentialExists):
 		return pairAlreadyPaired, ""
 	case err != nil:
