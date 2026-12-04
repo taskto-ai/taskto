@@ -1033,7 +1033,7 @@ func TestALateMethodIsStoredAfterThePollSettled(t *testing.T) {
 		t.Fatal(err)
 	}
 	tgt, _ = e.svc.loginTarget(context.Background(), user, handle)
-	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt, true); err != nil {
+	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.rowOf(user, cliworker.Claude, 2); got.authMethod != "claude.ai" || got.node != a {
@@ -1058,7 +1058,7 @@ func TestDisconnectingEndsARowlessAttempt(t *testing.T) {
 	}
 	c.setState(cliworker.LoginConnected)
 	info, _, _ := tgt.api.LoginInfo(e.owner.id, handle.cli, handle.slot)
-	if err := e.svc.settleNode(context.Background(), e.owner.id, handle, info, tgt, false); err != nil {
+	if err := e.svc.settleNode(context.Background(), e.owner.id, handle, info, tgt); err != nil {
 		t.Fatal(err)
 	}
 	if e.hasRow(e.owner.id, cliworker.Claude, 2) {
@@ -1222,7 +1222,7 @@ func TestALateMethodNeedsTheComputerToStillServeAWorkspace(t *testing.T) {
 		return 0, "", false
 	}
 	c.mu.Unlock()
-	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt, true); err != nil {
+	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.rowOf(user, cliworker.Claude, 2); got.authMethod != "" {

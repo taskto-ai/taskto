@@ -37,6 +37,7 @@ type loginPin struct {
 	node    int64
 	row     pin
 	attempt int64
+	started time.Time
 }
 
 type loginTarget struct {
@@ -57,7 +58,18 @@ func (s *Service) targetFor(node int64) loginTarget {
 	return loginTarget{api: nodeLogins{s, node}, node: node}
 }
 
+func (s *Service) placeOf(ctx context.Context, user int64, a ref) (row, int64, error) {
+	known, found, err := s.load(ctx, user, a)
+	if err != nil || found {
+		return known, known.node, err
+	}
+	return known, s.pinOf(watchKey{user, a}).node, nil
+}
+
 func (s *Service) loginTarget(ctx context.Context, user int64, a ref) (loginTarget, error) {
+	if _, node, err := s.placeOf(ctx, user, a); err != nil || node == 0 {
+		return s.targetFor(0), err
+	}
 	unlock := s.lockAccount(watchKey{user, a})
 	defer unlock()
 	known, found, err := s.load(ctx, user, a)
@@ -83,33 +95,24 @@ func (s *Service) pinOf(key watchKey) loginPin {
 	return s.logins[key]
 }
 
-func (s *Service) placement(ctx context.Context, user int64, a ref) (row, bool, bool, error) {
-	key := watchKey{user, a}
-	unlock := s.lockAccount(key)
-	defer unlock()
-	known, found, err := s.load(ctx, user, a)
-	if err != nil || found {
-		return known, found, false, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, attempt := s.logins[key]
-	delete(s.logins, key)
-	return known, false, attempt, nil
-}
-
-const liveNodeFrom = `FROM nodes n JOIN users u ON u.id = n.user_id AND u.cli_identity = n.identity
-	WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL
+const liveNode = `n.confirmed_at IS NOT NULL AND n.removed_at IS NULL AND u.disabled_at IS NULL
+	AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id)
 	AND EXISTS (SELECT 1 FROM node_workspaces w WHERE w.node_id = n.id AND w.user_id = n.user_id)`
 
+const nodeJoin = `FROM nodes n JOIN users u ON u.id = n.user_id AND u.cli_identity = n.identity WHERE `
+
+const liveNodeFrom = nodeJoin + `n.id = ? AND n.user_id = ? AND ` + liveNode
+
+const rowOnLiveNode = `(node_id IS NULL OR EXISTS (SELECT 1 ` + nodeJoin + `n.id = cli_accounts.node_id AND n.user_id = cli_accounts.user_id AND ` + liveNode + `))`
+
 func (n nodeLogins) remote(ctx context.Context, user int64) (*cliworker.Remote, cliowner.Account, error) {
-	link, ok := n.s.nodes.(NodeLink)
-	if !ok {
-		return nil, cliowner.Account{}, ErrNodeOffline
-	}
 	identity, err := liveNodeIdentity(ctx, n.s.db, user, n.node)
 	if err != nil {
 		return nil, cliowner.Account{}, err
+	}
+	link, ok := n.s.nodes.(NodeLink)
+	if !ok {
+		return nil, cliowner.Account{}, ErrNodeOffline
 	}
 	remote, err := link.Remote(user, n.node)
 	if err != nil || remote == nil {
@@ -215,9 +218,19 @@ func (s *Service) nodeEnabled(w http.ResponseWriter) bool {
 	return true
 }
 
-func (s *Service) serverChecks(w http.ResponseWriter, r *http.Request, a ref) bool {
-	if !s.usable(w, r) {
+func (s *Service) allowed(w http.ResponseWriter, r *http.Request, node int64) bool {
+	if node != 0 {
+		return s.nodeEnabled(w)
+	}
+	return s.usable(w, r)
+}
+
+func (s *Service) admit(w http.ResponseWriter, r *http.Request, a ref, node int64) bool {
+	if !s.allowed(w, r, node) {
 		return false
+	}
+	if node != 0 {
+		return true
 	}
 	if ok, err := s.cliAvailable(a.cli); err != nil {
 		workerError(w, r, a, err)
@@ -228,13 +241,6 @@ func (s *Service) serverChecks(w http.ResponseWriter, r *http.Request, a ref) bo
 		return false
 	}
 	return true
-}
-
-func (s *Service) admit(w http.ResponseWriter, r *http.Request, a ref, node int64) bool {
-	if node == 0 {
-		return s.serverChecks(w, r, a)
-	}
-	return s.nodeEnabled(w)
 }
 
 func (s *Service) withLogin(h func(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget)) http.HandlerFunc {
@@ -258,23 +264,34 @@ func readLoginStart(w http.ResponseWriter, r *http.Request) (loginStartRequest, 
 	var req loginStartRequest
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return req, false
 	}
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return req, true
 	}
-	if err := cliworker.DecodeStrict(bytes.NewReader(data), maxBody, &req); err != nil || string(data) == "null" {
-		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
-		return req, false
-	}
-	return req, true
+	return req, cliworker.DecodeStrict(bytes.NewReader(data), maxBody, &req) == nil && string(data) != "null"
 }
 
 func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user int64, a ref) {
-	req, ok := readLoginStart(w, r)
-	if !ok {
+	req, valid := readLoginStart(w, r)
+	first, _, err := s.load(r.Context(), user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	dest := first.node
+	if valid && req.NodeID.set {
+		dest = 0
+		if req.NodeID.id != nil {
+			dest = max(*req.NodeID.id, 1)
+		}
+	}
+	if !s.admit(w, r, a, dest) {
+		return
+	}
+	if !valid {
+		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}
 	key := watchKey{user, a}
@@ -301,7 +318,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 		}
 		node = want
 	}
-	if !s.admit(w, r, a, node) {
+	if node != dest && !s.admit(w, r, a, node) {
 		return
 	}
 	t := s.targetFor(node)
@@ -323,22 +340,24 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 		workerError(w, r, a, err)
 		return
 	}
+	attempt := int64(0)
 	s.mu.Lock()
 	if node != 0 {
 		s.attempts++
-		s.logins[key] = loginPin{node: node, row: known.pin(), attempt: s.attempts}
+		attempt = s.attempts
+		s.logins[key] = loginPin{node: node, row: known.pin(), attempt: attempt, started: info.StartedAt}
 	} else {
 		delete(s.logins, key)
 	}
 	s.mu.Unlock()
-	s.watch(user, a)
+	s.watch(user, a, attempt)
 	writeJSON(w, http.StatusOK, info)
 }
 
 func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen loginPin, method string) (bool, error) {
 	key := watchKey{user, a}
 	node, target := seen.node, seen.row
-	if node == 0 || (seen.attempt != 0 && s.pinOf(key) != seen) {
+	if node == 0 || s.pinOf(key).attempt != seen.attempt {
 		return false, nil
 	}
 	var res sql.Result
@@ -367,15 +386,13 @@ func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen log
 	return n > 0, nil
 }
 
-func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliworker.LoginInfo, t loginTarget, status bool) error {
-	if info.State != cliworker.LoginConnected {
+func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliworker.LoginInfo, t loginTarget) error {
+	if info.State != cliworker.LoginConnected || (t.seen.attempt != 0 && !info.StartedAt.Equal(t.seen.started)) {
 		return nil
 	}
 	method := ""
-	if status {
-		if st, err := t.api.Status(ctx, user, a.cli, a.slot); err == nil && st.LoggedIn {
-			method = st.Method
-		}
+	if st, err := t.api.Status(ctx, user, a.cli, a.slot); err == nil && st.LoggedIn {
+		method = st.Method
 	}
 	key := watchKey{user, a}
 	unlock := s.lockAccount(key)
@@ -384,14 +401,7 @@ func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliwor
 	done := s.settled[key].Equal(info.StartedAt)
 	s.mu.Unlock()
 	if done {
-		if method == "" {
-			return nil
-		}
-		_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET auth_method = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-			WHERE user_id = ? AND cli = ? AND slot = ? AND node_id = ? AND state = 'connected' AND auth_method <> ?
-			AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
-			method, user, string(a.cli), a.number(), t.node, method, t.node, user)
-		return err
+		return nil
 	}
 	if applied, err := s.connectOnNode(ctx, user, a, t.seen, method); err != nil || !applied {
 		return err
@@ -410,21 +420,20 @@ func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Ac
 	s.mu.Unlock()
 	if recent && time.Since(at) < recentLogin {
 		if info, ok, err := nl.LoginInfo(user, a.cli, a.slot); err == nil && ok {
-			if err := s.settleNode(ctx, user, a, info, t, false); err != nil {
-				return Account{}, err
-			}
 			out.Login = &info
 		}
 	}
-	if r, ok, err := s.load(ctx, user, a); err != nil {
+	r, ok, err := s.load(ctx, user, a)
+	if err != nil {
 		return Account{}, err
-	} else if ok {
-		if r.node != node {
-			return s.account(ctx, user, a)
-		}
+	}
+	if r.pin() != t.seen.row {
+		return s.account(ctx, user, a)
+	}
+	if ok {
 		out = r.fill(out)
 	}
-	out, err := s.nodeView(ctx, user, out, node)
+	out, err = s.nodeView(ctx, user, out, node)
 	if err != nil {
 		return Account{}, err
 	}
@@ -434,20 +443,4 @@ func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Ac
 		}
 	}
 	return out, nil
-}
-
-func (s *Service) updateAdmitted(w http.ResponseWriter, r *http.Request, user int64, a ref, req updateRequest) bool {
-	known, _, err := s.load(r.Context(), user, a)
-	if err != nil {
-		serverError(w, r, err)
-		return false
-	}
-	node := known.node
-	if req.NodeID.set {
-		node = 0
-		if req.NodeID.id != nil {
-			node = max(*req.NodeID.id, 1)
-		}
-	}
-	return s.admit(w, r, a, node)
 }

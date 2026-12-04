@@ -53,7 +53,7 @@ func (s *Service) withHandle(h accountHandler) http.HandlerFunc {
 
 func (s *Service) withAccount(h accountHandler) http.HandlerFunc {
 	return s.withHandle(func(w http.ResponseWriter, r *http.Request, user int64, a ref) {
-		if s.serverChecks(w, r, a) {
+		if s.admit(w, r, a, 0) {
 			h(w, r, user, a)
 		}
 	})
@@ -66,44 +66,35 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 			otherwise(w, r)
 			return
 		}
-		known, found, attempt, err := s.placement(r.Context(), caller(r), a)
+		known, node, err := s.placeOf(r.Context(), caller(r), a)
 		if err != nil {
 			serverError(w, r, err)
 			return
 		}
-		if attempt {
-			if s.nodeEnabled(w) {
-				w.WriteHeader(http.StatusNoContent)
-			}
+		if node == 0 {
+			otherwise(w, r)
 			return
 		}
-		if found && known.node != 0 {
-			if !s.nodeEnabled(w) {
-				return
-			}
-			removed, err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a, known)
-			if err != nil {
-				serverError(w, r, err)
-				return
-			}
-			if removed {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
+		if !s.nodeEnabled(w) {
+			return
 		}
-		otherwise(w, r)
+		if err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a, known); err != nil {
+			serverError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func (s *Service) removePlaced(ctx context.Context, user int64, a ref, known row) (bool, error) {
-	unlock := s.lockAccount(watchKey{user, a})
+func (s *Service) removePlaced(ctx context.Context, user int64, a ref, known row) error {
+	key := watchKey{user, a}
+	unlock := s.lockAccount(key)
 	defer unlock()
-	res, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	s.mu.Lock()
+	delete(s.logins, key)
+	s.mu.Unlock()
+	_, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ? AND node_id IS NOT NULL`, known.id, known.generation)
+	return err
 }
 
 func (s *Service) usable(w http.ResponseWriter, r *http.Request) bool {
@@ -209,14 +200,11 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, user int64
 		writeError(w, http.StatusNotFound, apierr.CodeCLINoLogin, cliworker.ErrNoLogin.Error())
 		return
 	}
-	if t.node != 0 {
-		err = s.settleNode(r.Context(), user, a, info, t, false)
-	} else {
-		err = s.settle(r.Context(), user, info, false)
-	}
-	if err != nil {
-		serverError(w, r, err)
-		return
+	if t.node == 0 {
+		if err := s.settle(r.Context(), user, info, false); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, info)
 }
@@ -253,22 +241,21 @@ func (s *Service) handleCancel(w http.ResponseWriter, r *http.Request, user int6
 }
 
 func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
-	known, placed, err := s.load(r.Context(), user, a)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
+	key := watchKey{user, a}
+	before := s.settledAt(key)
 	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
 	if err != nil {
 		workerError(w, r, a, err)
 		return
 	}
-	unlock := s.lockAccount(watchKey{user, a})
+	unlock := s.lockAccount(key)
+	known, placed, err := s.load(r.Context(), user, a)
 	switch {
-	case !placed || known.node != t.node:
+	case err != nil:
+	case !placed || known.node != t.node || (t.node != 0 && known.pin() != t.seen.row):
 	case st.LoggedIn:
 		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)
-	default:
+	case t.node == 0 || s.settledAt(key).Equal(before):
 		err = s.setReconnect(r.Context(), known.pin())
 	}
 	unlock()
@@ -311,7 +298,17 @@ type updateRequest struct {
 
 var errNoNode = errors.New("no such computer")
 
+var errAnswered = errors.New("the request was answered")
+
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	first, _, err := s.load(r.Context(), user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !s.allowed(w, r, first.node) {
+		return
+	}
 	var req updateRequest
 	if err := cliworker.DecodeStrict(r.Body, maxBody, &req); err != nil {
 		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
@@ -329,11 +326,20 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 			return
 		}
 	}
-	if !s.updateAdmitted(w, r, user, a, req) {
+	dest := first.node
+	if req.NodeID.set {
+		dest = 0
+		if req.NodeID.id != nil {
+			dest = max(*req.NodeID.id, 1)
+		}
+	}
+	if !s.admit(w, r, a, dest) {
 		return
 	}
-	moved, err := s.update(r.Context(), user, a, req, label)
+	moved, err := s.update(r.Context(), user, a, req, label, func(node int64) bool { return node == dest || s.admit(w, r, a, node) })
 	switch {
+	case errors.Is(err, errAnswered):
+		return
 	case errors.Is(err, errNoNode):
 		writeError(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
 		return
@@ -364,12 +370,16 @@ func (s *Service) placedAccount(ctx context.Context, user int64, a ref) (Account
 		return out, err
 	}
 	if r.node != 0 {
-		return s.computerAccount(ctx, user, a, r.fill(out), s.targetFor(r.node))
+		t, err := s.loginTarget(ctx, user, a)
+		if err != nil {
+			return Account{}, err
+		}
+		return s.computerAccount(ctx, user, a, r.fill(out), t)
 	}
 	return s.nodeView(ctx, user, r.fill(out), r.node)
 }
 
-func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string) (bool, error) {
+func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string, admit func(int64) bool) (bool, error) {
 	unlock := s.lockAccount(watchKey{user, a})
 	defer unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -382,15 +392,20 @@ func (s *Service) update(ctx context.Context, user int64, a ref, req updateReque
 	if err != nil {
 		return false, err
 	}
-	moved := false
+	moved, target := false, known.node
 	if req.NodeID.set {
-		target := int64(0)
+		target = 0
 		if req.NodeID.id != nil {
 			target = *req.NodeID.id
 			if _, err := liveNodeIdentity(ctx, tx, user, target); err != nil {
 				return false, err
 			}
 		}
+	}
+	if !admit(target) {
+		return false, errAnswered
+	}
+	if req.NodeID.set {
 		moved = target != known.node
 		if moved {
 			var node any
@@ -417,7 +432,7 @@ func (s *Service) update(ctx context.Context, user int64, a ref, req updateReque
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	if moved {
+	if moved && target == 0 {
 		info, ok, _ := s.worker.LoginInfo(user, a.cli, a.slot)
 		s.forget(watchKey{user, a}, info, ok)
 	}
@@ -478,6 +493,8 @@ func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 		writeError(w, http.StatusBadRequest, apierr.CodeCLILoginCodeInvalid, err.Error(), apierr.Params{"max": maxLoginCode})
 	case errors.Is(err, cliworker.ErrNoCodeNeeded):
 		writeError(w, http.StatusConflict, apierr.CodeCLILoginNoCode, err.Error())
+	case errors.Is(err, cliworker.ErrNotOnComputer):
+		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotOnComputer, a.cli.Name()+" is not installed on your computer", apierr.Params{"cli": a.cli.Name()})
 	case errors.Is(err, cliworker.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINotInstalled, err.Error(), apierr.Params{"cli": a.cli.Name()})
 	case errors.Is(err, cliworker.ErrClosed):
