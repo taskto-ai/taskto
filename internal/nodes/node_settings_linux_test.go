@@ -276,3 +276,29 @@ func TestNodeStateDirRefusesLinksAndWideDirectories(t *testing.T) {
 		})
 	}
 }
+
+func TestTheSupervisorSideNeverTouchesThePersonsSettings(t *testing.T) {
+	files, err := filepath.Glob("supervis*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	more, _ := filepath.Glob("node_launch_linux.go")
+	files = append(files, more...)
+	if len(files) < 3 {
+		t.Fatalf("found only %v", files)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"browser.json", "nodeSettingsFile", "NodeStateDir", "LoadNodeBrowserSettings", "NodeBrowserSettings"} {
+			if strings.Contains(string(src), name) {
+				t.Errorf("%s names %s", file, name)
+			}
+		}
+	}
+}
