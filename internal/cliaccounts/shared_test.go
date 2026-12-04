@@ -352,7 +352,7 @@ func TestModeChoosesTheAccount(t *testing.T) {
 		t.Fatalf("shared mode: shared %d", turns(shared))
 	}
 	setMode("own")
-	if err := e.svc.setReconnect(t.Context(), e.accountID(e.other.id, cliworker.Grok)); err != nil {
+	if err := e.svc.setReconnect(t.Context(), e.pinOf(e.other.id, cliworker.Grok)); err != nil {
 		t.Fatal(err)
 	}
 	if d := done(e.turn(conv, turnBody{Turn: "t3", CLI: "grok", Model: "default", Prompt: "three"})); d.Status != cliworker.StatusLoginRequired {

@@ -500,7 +500,7 @@ func TestWaitWakesOnConnect(t *testing.T) {
 	e := newTurnEnv(t)
 	waitPoll, waitFor = time.Minute, time.Minute
 	e.owner.connect(cliworker.Claude)
-	if err := e.svc.setReconnect(context.Background(), e.accountID(e.owner.id, cliworker.Claude)); err != nil {
+	if err := e.svc.setReconnect(context.Background(), e.pinOf(e.owner.id, cliworker.Claude)); err != nil {
 		t.Fatal(err)
 	}
 	conv := e.conversation(e.owner)

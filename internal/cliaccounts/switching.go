@@ -188,7 +188,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 			if err != nil {
 				return nil, err
 			}
-			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.worker.Available(r.ref.cli) {
+			if r.state == Connected && r.node == 0 && r.ref.cli != cliworker.OpenCode && s.worker.Available(r.ref.cli) {
 				out = append(out, choice{row: r})
 			}
 		case e.shared != 0 && mode.usesShared() && unusable == "":
@@ -215,12 +215,12 @@ func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cl
 		return c, "", err
 	}
 	now := time.Now()
-	last, err := s.lastAccount(ctx, p.Conversation)
+	last, err := s.lastSession(ctx, p.Conversation)
 	if err != nil {
 		return c, "", err
 	}
 	for _, k := range cands {
-		if last != 0 && k.row.id == last && k.cli() == cli && k.key() != c.key() {
+		if last.account != 0 && k.row.id == last.account && k.cli() == cli && k.key() != c.key() {
 			if limited, _ := k.limited(now); !limited {
 				return k, "", nil
 			}

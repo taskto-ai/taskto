@@ -329,6 +329,8 @@ const (
 	CodeCLILoginNoCode         Code = "cli_login_no_code"
 	CodeCLILabelInvalid        Code = "cli_label_invalid"
 	CodeCLIAccountNotConnected Code = "cli_account_not_connected"
+	CodeCLIAccountOnComputer   Code = "cli_account_on_computer"
+	CodeCLINodeOffline         Code = "cli_node_offline"
 	CodeCLIOpenCodeKeyInvalid  Code = "cli_opencode_key_invalid"
 	CodeCLIOpenCodeUnconfirmed Code = "cli_opencode_import_unconfirmed"
 	CodeSharedAccountsOff      Code = "shared_accounts_off"

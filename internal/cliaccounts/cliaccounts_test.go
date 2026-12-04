@@ -449,7 +449,7 @@ func TestSetReconnectSticks(t *testing.T) {
 	e := newEnv(t, Local, nil)
 	owner, _ := e.setup()
 	owner.connect(cliworker.Codex)
-	if err := e.svc.setReconnect(context.Background(), e.accountID(owner.id, cliworker.Codex)); err != nil {
+	if err := e.svc.setReconnect(context.Background(), e.pinOf(owner.id, cliworker.Codex)); err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {
@@ -477,17 +477,17 @@ func TestRecordLimitsMergesByWindow(t *testing.T) {
 	owner, _ := e.setup()
 	ctx := context.Background()
 	pct := func(v float64) *float64 { return &v }
-	if err := e.svc.recordLimits(ctx, e.accountID(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(10)}}); err != nil {
+	if err := e.svc.recordLimits(ctx, e.pinOf(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(10)}}); err != nil {
 		t.Fatal(err)
 	}
 	if a := owner.account(cliworker.Claude); len(a.Limits) != 0 {
 		t.Fatalf("limits on a disconnected account: %+v", a)
 	}
 	owner.connect(cliworker.Claude)
-	if err := e.svc.recordLimits(ctx, e.accountID(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(10)}, {Window: "seven_day", UsedPercent: pct(3)}}); err != nil {
+	if err := e.svc.recordLimits(ctx, e.pinOf(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(10)}, {Window: "seven_day", UsedPercent: pct(3)}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.recordLimits(ctx, e.accountID(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(55), Status: "allowed_warning"}}); err != nil {
+	if err := e.svc.recordLimits(ctx, e.pinOf(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(55), Status: "allowed_warning"}}); err != nil {
 		t.Fatal(err)
 	}
 	a := owner.account(cliworker.Claude)
@@ -548,14 +548,14 @@ func TestDisconnectStopsALoginInProgress(t *testing.T) {
 	}
 }
 
-func (e *env) accountID(user int64, cli cliworker.CLI) int64 {
+func (e *env) pinOf(user int64, cli cliworker.CLI) pin {
 	e.t.Helper()
-	var id int64
-	err := e.db.QueryRow(`SELECT id FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = 1`, user, string(cli)).Scan(&id)
+	var at pin
+	err := e.db.QueryRow(`SELECT id, generation FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = 1`, user, string(cli)).Scan(&at.account, &at.generation)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		e.t.Fatal(err)
 	}
-	return id
+	return at
 }
 
 func (e *env) provide(provider string, models ...string) {

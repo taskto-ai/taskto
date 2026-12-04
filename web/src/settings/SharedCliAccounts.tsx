@@ -223,6 +223,9 @@ function SharedRow({
               limits: a.limits,
               limits_at: a.limits_at,
               login: null,
+              node_id: null,
+              node_name: '',
+              node_online: false,
             }}
           />
         </span>

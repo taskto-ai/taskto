@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/cliworker"
 )
@@ -21,11 +23,11 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	me := func(h http.HandlerFunc) http.Handler { return a.RequireUser(h) }
 	const base = "/api/me/cli-accounts"
 	mux.Handle("GET "+base, me(s.handleList))
-	mux.Handle("POST "+base+"/{account}/login", me(s.withAccount(s.handleStartLogin)))
-	mux.Handle("GET "+base+"/{account}/login", me(s.withAccount(s.handleLogin)))
-	mux.Handle("POST "+base+"/{account}/login/code", me(s.withAccount(s.handleCode)))
+	mux.Handle("POST "+base+"/{account}/login", me(s.withAccount(s.onServer(s.handleStartLogin))))
+	mux.Handle("GET "+base+"/{account}/login", me(s.withAccount(s.onServer(s.handleLogin))))
+	mux.Handle("POST "+base+"/{account}/login/code", me(s.withAccount(s.onServer(s.handleCode))))
 	mux.Handle("DELETE "+base+"/{account}/login", me(s.withAccount(s.handleCancel)))
-	mux.Handle("POST "+base+"/{account}/check", me(s.withAnyAccount(s.handleCheck, s.handleOpenCodeCheck)))
+	mux.Handle("POST "+base+"/{account}/check", me(s.withAnyAccount(s.onServer(s.handleCheck), s.handleOpenCodeCheck)))
 	mux.Handle("POST "+base+"/{account}/key", me(s.withOpenCode(s.handleOpenCodeKey)))
 	mux.Handle("PATCH "+base+"/{account}", me(s.withAccount(s.handleUpdate)))
 	mux.Handle("DELETE "+base+"/{account}", me(s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect)))
@@ -57,6 +59,21 @@ func (s *Service) withAccount(h accountHandler) http.HandlerFunc {
 			return
 		}
 		h(w, r, caller(r), a)
+	}
+}
+
+func (s *Service) onServer(h accountHandler) accountHandler {
+	return func(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+		known, ok, err := s.load(r.Context(), user, a)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if ok && known.node != 0 {
+			writeError(w, http.StatusConflict, apierr.CodeCLIAccountOnComputer, "this account runs on your computer: this server doesn't sign it in")
+			return
+		}
+		h(w, r, user, a)
 	}
 }
 
@@ -225,7 +242,7 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 		var known row
 		var ok bool
 		if known, ok, err = s.load(r.Context(), user, a); err == nil && ok {
-			err = s.setReconnect(r.Context(), known.id)
+			err = s.setReconnect(r.Context(), known.pin())
 		}
 	}
 	unlock()
@@ -243,30 +260,59 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 
 const maxLabel = 40
 
+type nodeChoice struct {
+	set bool
+	id  *int64
+}
+
+func (n *nodeChoice) UnmarshalJSON(b []byte) error {
+	n.set = true
+	if string(b) == "null" {
+		return nil
+	}
+	var id int64
+	if err := json.Unmarshal(b, &id); err != nil {
+		return err
+	}
+	n.id = &id
+	return nil
+}
+
+type updateRequest struct {
+	Label  *string    `json:"label"`
+	NodeID nodeChoice `json:"node_id"`
+}
+
+var errNoNode = errors.New("no such computer")
+
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int64, a ref) {
-	var req struct {
-		Label *string `json:"label"`
-	}
-	if !readJSON(w, r, &req) {
+	var req updateRequest
+	if err := cliworker.DecodeStrict(r.Body, maxBody, &req); err != nil {
+		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}
-	if req.Label == nil {
-		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: label is the only field")
+	if req.Label == nil && !req.NodeID.set {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change: label and node_id are the fields")
 		return
 	}
-	label := strings.TrimSpace(*req.Label)
-	if utf8.RuneCountInString(label) > maxLabel || strings.IndexFunc(label, unicode.IsControl) >= 0 {
-		writeError(w, http.StatusBadRequest, apierr.CodeCLILabelInvalid, "label: up to 40 characters, on one line", apierr.Params{"max": maxLabel})
-		return
+	label := ""
+	if req.Label != nil {
+		label = strings.TrimSpace(*req.Label)
+		if utf8.RuneCountInString(label) > maxLabel || strings.IndexFunc(label, unicode.IsControl) >= 0 {
+			writeError(w, http.StatusBadRequest, apierr.CodeCLILabelInvalid, "label: up to 40 characters, on one line", apierr.Params{"max": maxLabel})
+			return
+		}
 	}
-	res, err := s.db.ExecContext(r.Context(), `UPDATE cli_accounts SET label = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE user_id = ? AND cli = ? AND slot = ?`, label, user, string(a.cli), a.number())
-	if err != nil {
-		serverError(w, r, err)
+	err := s.update(r.Context(), user, a, req, label)
+	switch {
+	case errors.Is(err, errNoNode):
+		writeError(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
 		return
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	case errors.Is(err, sql.ErrNoRows):
 		writeError(w, http.StatusNotFound, apierr.CodeCLIAccountNotConnected, "this account isn't connected: connect it first")
+		return
+	case err != nil:
+		serverError(w, r, err)
 		return
 	}
 	acct, err := s.account(r.Context(), user, a)
@@ -277,8 +323,85 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 	writeJSON(w, http.StatusOK, acct)
 }
 
+func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string) error {
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	known, err := scanRow(tx.QueryRowContext(ctx, `SELECT `+rowColumns+` FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`,
+		user, string(a.cli), a.number()))
+	if err != nil {
+		return err
+	}
+	moved := false
+	if req.NodeID.set {
+		target := int64(0)
+		if req.NodeID.id != nil {
+			target = *req.NodeID.id
+			if err := ownsLiveNode(ctx, tx, user, target); err != nil {
+				return err
+			}
+		}
+		moved = target != known.node
+		if moved {
+			var node any
+			if target != 0 {
+				node = target
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE cli_accounts SET node_id = ?, state = 'reconnect', auth_method = '', limits = NULL, limits_at = NULL,
+				updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND generation = ?`, node, known.id, known.generation); err != nil {
+				return err
+			}
+			err := audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.CLIAccountLocationChanged, TargetType: audit.TargetUser, Target: user,
+				Details: audit.Details{"cli": string(a.cli), "slot": a.number(), "node": target != 0}})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if req.Label != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE cli_accounts SET label = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+			WHERE id = ?`, label, known.id); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func ownsLiveNode(ctx context.Context, tx *sql.Tx, user, node int64) error {
+	var ok int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM nodes n JOIN users u ON u.id = n.user_id AND u.cli_identity = n.identity
+		WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL
+		AND EXISTS (SELECT 1 FROM node_workspaces w WHERE w.node_id = n.id AND w.user_id = n.user_id)`, node, user).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errNoNode
+	}
+	return err
+}
+
 func (s *Service) handleDisconnect(w http.ResponseWriter, r *http.Request, user int64, a ref) {
 	ctx := context.WithoutCancel(r.Context())
+	known, placed, err := s.load(ctx, user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if placed && known.node != 0 {
+		unlock := s.lockAccount(watchKey{user, a})
+		defer unlock()
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation); err != nil {
+			serverError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.worker.Logout(ctx, user, a.cli, a.slot); err != nil {
 		workerError(w, r, a, err)
 		return
@@ -291,7 +414,12 @@ func (s *Service) handleDisconnect(w http.ResponseWriter, r *http.Request, user 
 	s.mu.Lock()
 	delete(s.started, key)
 	s.mu.Unlock()
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`, user, string(a.cli), a.number()); err != nil {
+	if placed {
+		_, err = s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
+	} else {
+		_, err = s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, user, string(a.cli), a.number())
+	}
+	if err != nil {
 		serverError(w, r, err)
 		return
 	}
@@ -301,6 +429,8 @@ func (s *Service) handleDisconnect(w http.ResponseWriter, r *http.Request, user 
 
 func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 	switch {
+	case errors.Is(err, ErrNodeOffline):
+		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLINodeOffline, err.Error())
 	case errors.Is(err, cliworker.ErrNoLogin):
 		writeError(w, http.StatusNotFound, apierr.CodeCLINoLogin, err.Error())
 	case errors.Is(err, cliworker.ErrBadCode):

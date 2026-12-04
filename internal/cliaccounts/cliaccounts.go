@@ -193,6 +193,8 @@ type Service struct {
 	skillIndex SkillIndex
 	gate       *conversations.Gate
 	skillsSent map[string]string
+	pins       map[string]pin
+	nodes      NodeDirectory
 }
 
 type watchKey struct {
@@ -253,7 +255,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}
@@ -463,9 +465,12 @@ type Account struct {
 	Available  bool                 `json:"available"`
 	State      State                `json:"state"`
 	AuthMethod string               `json:"auth_method"`
-	Limits     []cliworker.Limit    `json:"limits"`
+	Limits     []cliworker.Limit    `json:"limits" apitypes:"nonnull"`
 	LimitsAt   *string              `json:"limits_at"`
 	Login      *cliworker.LoginInfo `json:"login"`
+	NodeID     *int64               `json:"node_id"`
+	NodeName   string               `json:"node_name"`
+	NodeOnline bool                 `json:"node_online"`
 }
 
 type row struct {
@@ -477,20 +482,52 @@ type row struct {
 	limits     sql.NullString
 	limitsAt   sql.NullString
 	createdAt  string
+	node       int64
+	generation int64
 }
 
-const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id, created_at`
+type pin struct{ account, generation int64 }
+
+func (r row) pin() pin { return pin{r.id, r.generation} }
+
+type NodeDirectory interface {
+	Online(node int64) bool
+}
+
+func (s *Service) SetNodes(d NodeDirectory) { s.nodes = d }
+
+const rowColumns = `id, cli, slot, label, state, auth_method, limits, limits_at, shared_account_id, created_at, node_id, generation`
 
 func scanRow(sc interface{ Scan(...any) error }) (row, error) {
 	var r row
 	var cli string
-	var slot, shared sql.NullInt64
-	err := sc.Scan(&r.id, &cli, &slot, &r.label, &r.state, &r.authMethod, &r.limits, &r.limitsAt, &shared, &r.createdAt)
+	var slot, shared, node sql.NullInt64
+	err := sc.Scan(&r.id, &cli, &slot, &r.label, &r.state, &r.authMethod, &r.limits, &r.limitsAt, &shared, &r.createdAt, &node, &r.generation)
 	r.ref = refOf(cliworker.CLI(cli), int(slot.Int64))
+	r.node = node.Int64
 	if shared.Valid {
 		r.ref.slot = sharedSlot(shared.Int64)
 	}
 	return r, err
+}
+
+func (s *Service) nodeView(ctx context.Context, user int64, a Account, node int64) (Account, error) {
+	if node == 0 {
+		return a, nil
+	}
+	var id int64
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT n.id, n.name FROM nodes n JOIN users u ON u.id = n.user_id AND u.cli_identity = n.identity
+		WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL`, node, user).Scan(&id, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, nil
+	}
+	if err != nil {
+		return a, err
+	}
+	a.NodeID, a.NodeName = &id, name
+	a.NodeOnline = s.nodes != nil && s.nodes.Online(id)
+	return a, nil
 }
 
 func (s *Service) load(ctx context.Context, user int64, a ref) (row, bool, error) {
@@ -522,6 +559,11 @@ func (s *Service) own(ctx context.Context, user int64, cli cliworker.CLI) ([]row
 
 func (s *Service) account(ctx context.Context, user int64, a ref) (Account, error) {
 	out := Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
+	if placed, ok, err := s.load(ctx, user, a); err != nil {
+		return Account{}, err
+	} else if ok && placed.node != 0 {
+		return s.nodeView(ctx, user, placed.fill(out), placed.node)
+	}
 	if s.worker != nil && a.cli == cliworker.OpenCode {
 		available, err := s.openCodeInstalled()
 		if err != nil {
@@ -556,6 +598,9 @@ func (r row) fill(a Account) Account {
 	a.Label, a.State, a.AuthMethod = r.label, r.state, r.authMethod
 	if r.limits.Valid {
 		_ = json.Unmarshal([]byte(r.limits.String), &a.Limits)
+	}
+	if a.Limits == nil {
+		a.Limits = []cliworker.Limit{}
 	}
 	if r.limitsAt.Valid {
 		a.LimitsAt = &r.limitsAt.String
@@ -600,7 +645,7 @@ func (s *Service) setConnectedIfKnown(ctx context.Context, user int64, a ref, me
 	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE user_id = ? AND cli = ? AND slot = ?`, method, method, user, string(a.cli), a.number())
+		WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, method, method, user, string(a.cli), a.number())
 	if err == nil {
 		s.notifyChanged()
 	}
@@ -622,7 +667,7 @@ func (s *Service) notifyChanged() {
 
 func (s *Service) setMethod(ctx context.Context, user int64, a ref, method string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET auth_method = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE user_id = ? AND cli = ? AND slot = ? AND state = 'connected' AND auth_method <> ?`, method, user, string(a.cli), a.number(), method)
+		WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL AND state = 'connected' AND auth_method <> ?`, method, user, string(a.cli), a.number(), method)
 	return err
 }
 
@@ -661,7 +706,7 @@ func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, met
 			state = 'connected',
 			auth_method = CASE WHEN excluded.auth_method = '' THEN cli_accounts.auth_method ELSE excluded.auth_method END,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE cli_accounts.state <> 'connected' OR (excluded.auth_method <> '' AND cli_accounts.auth_method <> excluded.auth_method)`,
+		WHERE cli_accounts.node_id IS NULL AND (cli_accounts.state <> 'connected' OR (excluded.auth_method <> '' AND cli_accounts.auth_method <> excluded.auth_method))`,
 		user, string(a.cli), a.number(), method)
 	if err != nil {
 		return 0, err
@@ -670,28 +715,28 @@ func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, met
 	return n, nil
 }
 
-func (s *Service) setReconnect(ctx context.Context, id int64) error {
+func (s *Service) setReconnect(ctx context.Context, p pin) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'reconnect', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ? AND state = 'connected'`, id)
+		WHERE id = ? AND generation = ? AND state = 'connected'`, p.account, p.generation)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		slog.InfoContext(ctx, "cli account needs a new login", "account", id)
+		slog.InfoContext(ctx, "cli account needs a new login", "account", p.account)
 	}
 	return nil
 }
 
-func (s *Service) recordLimits(ctx context.Context, id int64, limits []cliworker.Limit) error {
-	return s.mergeLimits(ctx, "cli_accounts", id, limits)
+func (s *Service) recordLimits(ctx context.Context, p pin, limits []cliworker.Limit) error {
+	return s.mergeLimits(ctx, "cli_accounts", []any{p.account, p.generation}, limits)
 }
 
-func (s *Service) mergeLimits(ctx context.Context, table string, id int64, limits []cliworker.Limit) error {
+func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limits []cliworker.Limit) error {
 	if len(limits) == 0 {
 		return nil
 	}
-	read, write := `SELECT limits FROM cli_accounts WHERE id = ?`,
-		`UPDATE cli_accounts SET limits = ?, limits_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`
+	read, write := `SELECT limits FROM cli_accounts WHERE id = ? AND generation = ?`,
+		`UPDATE cli_accounts SET limits = ?, limits_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND generation = ?`
 	switch table {
 	case "cli_accounts":
 	case "cli_shared_accounts":
@@ -706,7 +751,7 @@ func (s *Service) mergeLimits(ctx context.Context, table string, id int64, limit
 	}
 	defer func() { _ = tx.Rollback() }()
 	var old sql.NullString
-	err = tx.QueryRowContext(ctx, read, id).Scan(&old)
+	err = tx.QueryRowContext(ctx, read, key...).Scan(&old)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -732,7 +777,7 @@ func (s *Service) mergeLimits(ctx context.Context, table string, id int64, limit
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, write, string(raw), id); err != nil {
+	if _, err := tx.ExecContext(ctx, write, append([]any{string(raw)}, key...)...); err != nil {
 		return err
 	}
 	return tx.Commit()

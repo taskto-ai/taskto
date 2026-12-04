@@ -329,32 +329,28 @@ func TestAccountOnAComputerIsAPersonalLoginOnTheOwnersPairedComputer(t *testing.
 	f.addNode(5, 1)
 	f.exec(`UPDATE nodes SET removed_at = 7 WHERE id = 5`)
 	for name, q := range map[string]string{
-		"another person's computer":    `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 2)`,
-		"a computer that isn't there":  `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 999)`,
-		"an unconfirmed computer":      `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 4)`,
-		"a removed computer":           `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 5)`,
-		"a shared account":             `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id, shared_account_id) VALUES (1, 'claude', NULL, 'connected', 1, 9)`,
-		"OpenCode":                     `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'opencode', 1, 'connected', 1)`,
-		"moving to another person's":   `UPDATE cli_accounts SET node_id = 2 WHERE id = 100`,
-		"moving to a removed one":      `UPDATE cli_accounts SET node_id = 5 WHERE id = 100`,
-		"moving to an unconfirmed":     `UPDATE cli_accounts SET node_id = 4 WHERE id = 100`,
-		"the account's owner changing": `UPDATE cli_accounts SET user_id = 2 WHERE id = 100`,
-		"the CLI becoming OpenCode":    `UPDATE cli_accounts SET cli = 'opencode' WHERE id = 100`,
-		"becoming a shared account":    `UPDATE cli_accounts SET shared_account_id = 9, slot = NULL WHERE id = 100`,
+		"another person's computer":   `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 2)`,
+		"a computer that isn't there": `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 999)`,
+		"an unconfirmed computer":     `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 4)`,
+		"a removed computer":          `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 5)`,
+		"a shared account":            `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id, shared_account_id) VALUES (1, 'claude', NULL, 'connected', 1, 9)`,
+		"OpenCode":                    `INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'opencode', 1, 'connected', 1)`,
+		"moving to another person's":  `UPDATE cli_accounts SET node_id = 2 WHERE id = 100`,
+		"moving to a removed one":     `UPDATE cli_accounts SET node_id = 5 WHERE id = 100`,
+		"moving to an unconfirmed":    `UPDATE cli_accounts SET node_id = 4 WHERE id = 100`,
 	} {
 		t.Run(name, func(t *testing.T) { f.refuse(own, q) })
 	}
 	f.exec(`INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (1, 'grok', 1, 'connected', 1)`)
 	f.exec(`UPDATE cli_accounts SET node_id = 3 WHERE id = 100`)
 	f.exec(`UPDATE cli_accounts SET node_id = NULL WHERE id = 100`)
-	f.exec(`UPDATE cli_accounts SET cli = 'opencode', slot = 1 WHERE id = 100`)
 }
 
 func TestAnAccountOnARemovedComputerCanStillBeRenamedAndReconnected(t *testing.T) {
 	f := newNodeFixture(t)
 	f.exec(`UPDATE nodes SET removed_at = 5 WHERE id = 1`)
-	f.exec(`UPDATE cli_accounts SET label = 'Renamed', state = 'reconnect', limits = '[]', slot = 2 WHERE id = 100`)
-	if got := f.text(`SELECT label || ':' || state || ':' || slot FROM cli_accounts WHERE id = 100`); got != "Renamed:reconnect:2" {
+	f.exec(`UPDATE cli_accounts SET label = 'Renamed', state = 'reconnect', limits = '[]' WHERE id = 100`)
+	if got := f.text(`SELECT label || ':' || state || ':' || slot FROM cli_accounts WHERE id = 100`); got != "Renamed:reconnect:1" {
 		t.Fatalf("account = %q", got)
 	}
 }

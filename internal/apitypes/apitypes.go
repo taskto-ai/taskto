@@ -71,6 +71,7 @@ func Roots() []Root {
 		root[conversations.ContinueModels]("ContinueModels"),
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
+		root[cliaccounts.Account]("CLIAccount"),
 		root[notifications.Item]("NotificationItem"),
 		root[notifications.List]("NotificationList"),
 
