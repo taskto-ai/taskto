@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/binary"
 	"errors"
@@ -23,11 +24,12 @@ const pinCompleteWithin = 20 * time.Second
 var errPinFrame = errors.New("the gate sent a pairing pin the node cannot use")
 
 func encodePinFrame(account cliowner.Account) []byte {
-	frame := make([]byte, 0, pinFrameLen)
-	frame = append(frame, pinMarker...)
-	frame = append(frame, pinVersion)
-	frame = binary.BigEndian.AppendUint64(frame, uint64(account.User))
-	return append(frame, account.Identity...)
+	frame := bytes.NewBuffer(make([]byte, 0, pinFrameLen))
+	frame.WriteString(pinMarker)
+	frame.WriteByte(pinVersion)
+	_ = binary.Write(frame, binary.BigEndian, account.User)
+	frame.WriteString(account.Identity)
+	return frame.Bytes()
 }
 
 func readPinFrame(c net.Conn, within time.Duration) (cliowner.Account, error) {
@@ -47,9 +49,8 @@ func readPinFrame(c net.Conn, within time.Duration) (cliowner.Account, error) {
 	if string(frame[:len(pinMarker)]) != pinMarker || frame[len(pinMarker)] != pinVersion {
 		return cliowner.Account{}, errPinFrame
 	}
-	user := binary.BigEndian.Uint64(frame[len(pinMarker)+1:])
-	account := cliowner.Account{User: int64(user), Identity: string(frame[len(pinMarker)+9:])}
-	if !account.Valid() {
+	account := cliowner.Account{Identity: string(frame[len(pinMarker)+9:])}
+	if binary.Read(bytes.NewReader(frame[len(pinMarker)+1:len(pinMarker)+9]), binary.BigEndian, &account.User) != nil || !account.Valid() {
 		return cliowner.Account{}, errPinFrame
 	}
 	return account, nil
