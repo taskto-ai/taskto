@@ -29,6 +29,9 @@ const node = (over: Partial<ComputerNode>): ComputerNode => ({
   created_at: '2026-12-03T10:00:00.000Z',
   confirmed: false,
   workspaces: [],
+  online: false,
+  last_seen_at: null,
+  last_address: null,
   ...over,
 })
 
@@ -72,7 +75,7 @@ test('the list tells waiting from paired, names the workspaces served and refres
   open()
   await screen.findByText('Studio laptop')
   expect(screen.getByText('Waiting for you')).toBeTruthy()
-  expect(screen.getByText('Paired')).toBeTruthy()
+  expect(screen.getByText('Offline')).toBeTruthy()
   expect(screen.getByText(/Serves Team/)).toBeTruthy()
   expect(screen.getByText(/Check phrase: amber moon pine/)).toBeTruthy()
   listed = []

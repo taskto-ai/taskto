@@ -600,8 +600,11 @@ export type ComputerNode = {
   created_at: string
   confirmed: boolean
   workspaces: number[]
+  online: boolean
+  last_seen_at: string | null
+  last_address: string | null
 }
-export type NodeList = { nodes: ComputerNode[] }
+export type NodeList = { nodes: ComputerNode[]; workspaces_off: number[] }
 export type NodePairing = { code: string; expires_at: string }
 export type NewDesk = { name: string; layout?: unknown }
 export type DeskRename = { version: number; name: string }
