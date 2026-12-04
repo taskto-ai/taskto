@@ -370,12 +370,11 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		return nil, errors.New("this turn is already running on another account")
 	}
 	t, attached, err := s.worker.StartTurn(spec)
+	s.finishStart(id, claim, attached, err)
 	if err != nil {
 		s.endTurn(id)
-		s.releasePin(id, claim)
 		return nil, err
 	}
-	s.settlePin(id, claim, at, attached)
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil
 }
@@ -845,40 +844,45 @@ func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Eve
 }
 
 type pinClaim struct {
-	prior pin
-	had   bool
-	live  bool
+	prior    pin
+	had      bool
+	live     bool
+	replaced bool
 }
 
 func (s *Service) claimPin(id string, at pin) pinClaim {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prior, had := s.pins[id]
-	if !had {
+	_, ended := s.pinEnds[id]
+	switch {
+	case !had:
 		s.pins[id] = at
 		return pinClaim{}
+	case !ended:
+		return pinClaim{prior: prior, had: true, live: true}
 	}
-	_, ended := s.pinEnds[id]
-	return pinClaim{prior: prior, had: true, live: !ended}
-}
-
-func (s *Service) releasePin(id string, c pinClaim) {
-	if c.had {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.pins, id)
-}
-
-func (s *Service) settlePin(id string, c pinClaim, at pin, attached bool) {
-	if !c.had || attached {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.pins[id] = at
 	delete(s.pinEnds, id)
+	return pinClaim{prior: prior, had: true, replaced: prior != at}
+}
+
+func (s *Service) finishStart(id string, c pinClaim, attached bool, err error) {
+	if c.live {
+		return
+	}
+	clash := errors.Is(err, cliworker.ErrTurnClash)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case c.replaced && (attached || clash):
+		s.pins[id] = c.prior
+		s.pinEnds[id] = time.Now()
+	case !c.had && clash:
+		delete(s.pins, id)
+	case err != nil:
+		s.pinEnds[id] = time.Now()
+	}
 }
 
 func (s *Service) retirePin(id string) {

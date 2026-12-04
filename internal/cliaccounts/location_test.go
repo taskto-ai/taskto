@@ -44,6 +44,8 @@ type hookWorker struct {
 	unavailable  bool
 	loginErr     error
 	attached     bool
+	lostReply    bool
+	onStart      func()
 }
 
 func (h *hookWorker) setInfo(info *cliworker.LoginInfo) {
@@ -132,7 +134,13 @@ func (h *hookWorker) StartTurn(spec cliworker.TurnSpec) (Turn, bool, error) {
 	if h.startErr != nil {
 		return nil, false, h.startErr
 	}
+	if h.onStart != nil {
+		h.onStart()
+	}
 	turn, attached, err := h.userWorker.StartTurn(spec)
+	if h.lostReply && err == nil {
+		return nil, false, errors.New("the reply was lost")
+	}
 	return turn, attached || h.attached, err
 }
 
@@ -1120,8 +1128,66 @@ func TestAStartThatFailsKeepsThePinOfTheTurnAlreadyRunning(t *testing.T) {
 	e.svc.mu.Lock()
 	_, ok = e.svc.pins[other]
 	e.svc.mu.Unlock()
+	if !ok {
+		t.Fatal("a start that failed on an unknown outcome dropped the pin of a turn the worker may have started")
+	}
+	h.startErr = fmt.Errorf("refused: %w", cliworker.ErrTurnClash)
+	third := fmt.Sprintf("c%d-t3", conv)
+	if _, err := e.svc.start(ctx, p, req, third, choice{row: first}, ""); err == nil {
+		t.Fatal("the start did not fail")
+	}
+	e.svc.mu.Lock()
+	_, ok = e.svc.pins[third]
+	e.svc.mu.Unlock()
 	if ok {
-		t.Fatal("a start that failed left the pin it wrote")
+		t.Fatal("a start the worker refused as a clash left the pin it wrote")
+	}
+}
+
+func TestALostStartReplyKeepsThePinOfTheTurnTheWorkerStarted(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	first := e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	conv := e.conversation(e.owner)
+	id := fmt.Sprintf("c%d-t1", conv)
+	h := e.hooked()
+	h.lostReply = true
+	p := e.principal(e.owner.id, e.ws, conv)
+	req := turnRequest{Turn: "t1", CLI: cliworker.Claude, Model: "default", Prompt: "hello"}
+	if _, err := e.svc.start(ctx, p, req, id, choice{row: first}, ""); err == nil {
+		t.Fatal("the lost reply was not an error")
+	}
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	if got := e.svc.turnPin(ctx, e.owner.id, cliworker.TurnSpec{ID: id, User: e.owner.id, CLI: cliworker.Claude, Conversation: conv}); got != first.pin() {
+		t.Fatalf("a turn the worker started whose start reply was lost took the placement %+v", got)
+	}
+}
+
+func TestAReplacementStartInstallsItsPinBeforeTheWorkerCanPublishTheTurn(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	a := e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	b := e.addAccount(e.owner.id, cliworker.Claude, 2, "connected")
+	conv := e.conversation(e.owner)
+	id := fmt.Sprintf("c%d-t1", conv)
+	e.svc.mu.Lock()
+	e.svc.pins[id] = a.pin()
+	e.svc.mu.Unlock()
+	e.svc.retirePin(id)
+	h := e.hooked()
+	seen := make(chan pin, 1)
+	h.onStart = func() {
+		seen <- e.svc.turnPin(ctx, e.owner.id, cliworker.TurnSpec{ID: id, User: e.owner.id, CLI: cliworker.Claude, Conversation: conv})
+	}
+	p := e.principal(e.owner.id, e.ws, conv)
+	req := turnRequest{Turn: "t1", CLI: cliworker.Claude, Model: "default", Prompt: "hello"}
+	if _, err := e.svc.start(ctx, p, req, id, choice{row: b}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-seen; got != b.pin() {
+		t.Fatalf("while the worker started the replacement turn the pin was %+v, not the new placement's", got)
 	}
 }
 
