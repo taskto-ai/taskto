@@ -193,3 +193,16 @@ func TestAnOpenedFileThatIsNotARegularPrivateFileOfThisUserIsRefused(t *testing.
 		t.Error("a regular private file of this user was refused")
 	}
 }
+
+func TestASymbolicLinkToAValidFileIsRefusedWhateverTheOpenFlags(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "real.json"), []byte(`{"allow_lan": true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.json", filepath.Join(dir, homeConnectionFile)); err != nil {
+		t.Fatal(err)
+	}
+	if settings, err := loadHomeConnectionSettings(dir); err == nil {
+		t.Fatalf("a symbolic link to a valid file was read as %+v", settings)
+	}
+}
