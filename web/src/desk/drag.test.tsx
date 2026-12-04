@@ -411,6 +411,33 @@ test('a page already in a pane moves with moveBefore, so an embedded document is
   expect(moved).toContain(page)
 })
 
+test('moving the last tab of a pane keeps its page when moveBefore refuses a node that left the document', async () => {
+  const proto: { moveBefore?: unknown } = Element.prototype
+  Object.defineProperty(proto, 'moveBefore', {
+    configurable: true,
+    value(this: Element, node: Node, child: Node | null) {
+      if (!node.isConnected || !this.isConnected) throw new DOMException('not connected', 'HierarchyRequestError')
+      this.insertBefore(node, child)
+    },
+  })
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await mount(lone)
+    const dt = grab('Boards')
+    aim(wrapper('Conversations'), 'dragOver', dt)
+    aim(wrapper('Conversations'), 'drop', dt)
+    await frame()
+    expect(panes()).toHaveLength(1)
+    const page = screen.getByText('boards')
+    expect(page.isConnected).toBe(true)
+    expect(page.closest('.desk-panel')).toBe(panes()[0].querySelector('.desk-panel'))
+    expect(errors).not.toHaveBeenCalled()
+  } finally {
+    delete proto.moveBefore
+    errors.mockRestore()
+  }
+})
+
 test('a move between panes asks the pages’ guards first and waits for their answer', async () => {
   guards.ask = vi.fn()
   const calls = await mount(pair)

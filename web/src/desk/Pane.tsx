@@ -200,7 +200,8 @@ export function DeskPages({
 function placePage(slot: HTMLElement, el: HTMLElement) {
   if (el.parentElement === slot) return
   const parent = slot as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
-  if (el.parentElement !== null && typeof parent.moveBefore === 'function') parent.moveBefore(el, null)
+  const movable = el.isConnected && slot.isConnected && el.getRootNode() === slot.getRootNode()
+  if (movable && typeof parent.moveBefore === 'function') parent.moveBefore(el, null)
   else slot.appendChild(el)
 }
 
