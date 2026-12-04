@@ -233,7 +233,9 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 	slog.InfoContext(r.Context(), "browser started", "user", user, "browser", kind)
 	st, err := s.statusOf(r.Context(), user, true, &rt)
 	if err == nil {
-		err = s.withRoute(r.Context(), user, &st)
+		if rerr := s.withRoute(r.Context(), user, &st); rerr != nil {
+			slog.WarnContext(r.Context(), "agent browser: the route's status after a start failed", "err", rerr)
+		}
 	}
 	if err != nil && rt.computer {
 		slog.WarnContext(r.Context(), "agent browser: status after a start failed", "err", err)

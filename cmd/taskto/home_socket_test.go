@@ -218,6 +218,23 @@ func TestTheWorkersControlSocketCannotTakeTheHomeConnectionsPlace(t *testing.T) 
 	}
 }
 
+func TestAControlSocketReachedThroughALinkToTheProxyDirectoryCannotTakeTheHomeConnectionsPlace(t *testing.T) {
+	dir := shortDir(t)
+	real := filepath.Join(dir, "proxy")
+	madeDir(t, real)
+	alias := filepath.Join(dir, "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	proxy := filepath.Join(real, "proxy.sock")
+	if err := checkWorkerSockets(filepath.Join(alias, "home.sock"), proxy); err == nil {
+		t.Fatal("the control socket was accepted at the home connection's place through a link")
+	}
+	if err := checkWorkerSockets(filepath.Join(alias, "worker.sock"), proxy); err != nil {
+		t.Fatalf("a control socket of another name through the link: %v", err)
+	}
+}
+
 func TestStoppingTheServerEndsAHalfOpenHomeConnectionWhileARequestIsStillInItsGrace(t *testing.T) {
 	dir := filepath.Join(shortDir(t), "proxy")
 	madeDir(t, dir)
@@ -242,10 +259,13 @@ func TestStoppingTheServerEndsAHalfOpenHomeConnectionWhileARequestIsStillInItsGr
 		t.Fatal(err)
 	}
 
-	admitted := make(chan struct{})
+	admitted, release := make(chan struct{}), make(chan struct{})
 	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: inflight.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(admitted)
-		<-r.Context().Done()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
 	}))}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -259,19 +279,30 @@ func TestStoppingTheServerEndsAHalfOpenHomeConnectionWhileARequestIsStillInItsGr
 	}()
 	<-admitted
 
-	const grace, wait = 300 * time.Millisecond, 2 * time.Second
-	serverErr, computersErr := stopServing(inflight, srv, svc, grace, wait)
-	if serverErr != nil || computersErr != nil {
-		t.Fatalf("stopping: %v %v", serverErr, computersErr)
+	const grace, wait = 30 * time.Second, 30 * time.Second
+	stopped := make(chan [2]error, 1)
+	go func() {
+		serverErr, computersErr := stopServing(inflight, srv, svc, grace, wait)
+		stopped <- [2]error{serverErr, computersErr}
+	}()
+	_ = half.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, readErr := half.Read(make([]byte, 1))
+	select {
+	case <-stopped:
+		t.Fatal("the shutdown was already over, so the request wasn't in its grace")
+	default:
+	}
+	if readErr == nil || errors.Is(readErr, os.ErrDeadlineExceeded) {
+		t.Fatalf("the half-open connection stayed open while a request was in its grace: %v", readErr)
+	}
+	close(release)
+	if errs := <-stopped; errs[0] != nil || errs[1] != nil {
+		t.Fatalf("stopping: %v %v", errs[0], errs[1])
 	}
 	select {
 	case <-loop:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the home socket's loop kept running")
-	}
-	_ = half.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, err := half.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("the half-open connection survived: %v", err)
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the socket stayed: %v", err)

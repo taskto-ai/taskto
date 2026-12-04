@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +221,76 @@ func TestACheckForRoutingNeedsAServingBridgeAndACapableOnlineComputer(t *testing
 	e.s.home.mu.Unlock()
 	if e.s.HomeReady() {
 		t.Fatal("a closing service is ready")
+	}
+}
+
+func healthyWithHomeConnection() http.Handler {
+	next := healthy()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(HomeConnectionHeader, "1")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func TestATunnelsHealthReplyDecidesWhatItsReservationReports(t *testing.T) {
+	for name, tc := range map[string]struct {
+		handler http.Handler
+		want    bool
+	}{
+		"a node that sends the header": {healthyWithHomeConnection(), true},
+		"a node that sends no header":  {healthy(), false},
+		"a node whose header is not 1": {http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(HomeConnectionHeader, "true")
+			healthy().ServeHTTP(w, r)
+		}), false},
+		"a node with the header repeated": {http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add(HomeConnectionHeader, "1")
+			w.Header().Add(HomeConnectionHeader, "1")
+			healthy().ServeHTTP(w, r)
+		}), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTunnelEnv(t)
+			node := e.node.NodeID
+			e.upHealthy(1, node, e.node.Credential, tc.handler)
+			online, home := e.s.reg.HomeRoute(1, node)
+			if !online || home != tc.want {
+				t.Fatalf("online %v, reports the home connection %v, want %v", online, home, tc.want)
+			}
+		})
+	}
+}
+
+func TestOnlineAndCapableNeverComeFromTwoDifferentMomentsOfTheReservation(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	e.s.reg.mu.Lock()
+	entry := e.s.reg.entries[node]
+	e.s.reg.mu.Unlock()
+	stop := make(chan struct{})
+	flipped := make(chan struct{})
+	go func() {
+		defer close(flipped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			e.s.reg.mu.Lock()
+			entry.closing = !entry.closing
+			e.s.reg.mu.Unlock()
+			runtime.Gosched()
+		}
+	}()
+	defer func() {
+		close(stop)
+		<-flipped
+	}()
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
+		if online, home := e.s.reg.HomeRoute(1, node); online != home {
+			t.Fatalf("online %v and capable %v were read at different moments", online, home)
+		}
 	}
 }

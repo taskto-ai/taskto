@@ -185,3 +185,26 @@ func TestTheHomeConnectionUsesTheIdentityTheNodeWasPairedWith(t *testing.T) {
 		t.Errorf("no state directory: %v %v", h, err)
 	}
 }
+
+func TestAMountedHomeConnectionIsMountedBesideTheBrowserWhenTheNodeServesOne(t *testing.T) {
+	probe := &factoryProbe{}
+	opts := mountedOptions(homeStateDir(t, ""))
+	opts.Browsers = probe.factory(&countedBrowsers{personal: true, testing: true})
+	opts.Display = func() ([]string, error) { return nil, nil }
+	link, _ := serveOptions(t, opts)
+	if status, header := healthHeader(t, link, pairedIdentity); status != http.StatusOK || header != "1" {
+		t.Errorf("health: %d %q", status, header)
+	}
+	if probe.built.Load() != 1 {
+		t.Fatal("the node's browser was not built, so this is not the branch that serves one")
+	}
+	if status, _ := link.connect(t, "a..b:443", pairedIdentity); status != http.StatusBadRequest {
+		t.Errorf("a bad target with the identity: %d, want the handler's 400", status)
+	}
+	if status, _ := link.connect(t, "a..b:443", map[string]string{IdentityHeader: otherNodeTestIdentity}); status != http.StatusNotFound {
+		t.Errorf("another identity: %d", status)
+	}
+	if status, body := link.doWith(t, http.MethodGet, "/browser/users/7", "", pairedIdentity); status != http.StatusOK || !strings.Contains(body, `"personal"`) {
+		t.Errorf("the browser's own route: %d %s", status, body)
+	}
+}

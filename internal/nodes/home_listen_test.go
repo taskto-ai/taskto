@@ -71,7 +71,8 @@ func TestTheHomeSocketNeedsItsDirectoryToExistAndAnAbsolutePath(t *testing.T) {
 	if _, err := ListenHomeSocket(filepath.Join(shortTempDir(t), "missing", "home.sock")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing directory: %v", err)
 	}
-	for _, path := range []string{"home.sock", "./home.sock", filepath.Join(socketDir(t, 0o711), "..", "x", "home.sock")} {
+	dir := socketDir(t, 0o711)
+	for _, path := range []string{"home.sock", "./home.sock", filepath.Join(socketDir(t, 0o711), "..", "x", "home.sock"), dir + "/./home.sock", dir + "//home.sock", dir + "/sub/../home.sock"} {
 		if _, err := ListenHomeSocket(path); err == nil {
 			t.Errorf("%q was accepted", path)
 		}

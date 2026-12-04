@@ -88,6 +88,9 @@ type routeFake struct {
 
 	stopHold    chan struct{}
 	stopEntered chan struct{}
+
+	onUID      func()
+	afterStart func()
 }
 
 func newRouteFake(log *eventLog) *routeFake {
@@ -95,6 +98,9 @@ func newRouteFake(log *eventLog) *routeFake {
 }
 
 func (f *routeFake) RouteUID(context.Context, cliowner.Account) (int, error) {
+	if f.onUID != nil {
+		f.onUID()
+	}
 	f.mu2.Lock()
 	defer f.mu2.Unlock()
 	f.uidCalls++
@@ -146,7 +152,11 @@ func (f *routeFake) Start(ctx context.Context, a cliowner.Account, kind browser.
 	f.mu2.Lock()
 	defer f.mu2.Unlock()
 	f.log.add(fmt.Sprintf("start-personal routed=%v", secretOf(opts) != nil))
-	return f.admit(a.User, opts, true)
+	err := f.admit(a.User, opts, true)
+	if f.afterStart != nil {
+		f.afterStart()
+	}
+	return err
 }
 
 func (f *routeFake) Do(ctx context.Context, a cliowner.Account, act browser.Action, opts ...browser.StartOption) (browser.Result, error) {
@@ -1477,5 +1487,41 @@ func TestTheStatusSaysWhetherTheChosenRouteCanBeUsed(t *testing.T) {
 	rec := r.start(r.owner)
 	if st := decode[Status](t, rec); rec.Code != http.StatusOK || st.Route == nil || st.Route.State != browser.RouteRouted || st.Route.NodeID != n {
 		t.Fatalf("the start's own answer: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAComputerThatLosesTheHomeConnectionWhileEnablingIsRefusedAndNothingChanges(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	routedStart(t, r)
+	r.rf.onUID = func() {
+		r.rn.mu.Lock()
+		r.rn.home = false
+		r.rn.mu.Unlock()
+	}
+	if rec := r.enable(r.owner, n); rec.Code != http.StatusServiceUnavailable || codeOf(t, rec) != "browser_route_unavailable" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if r.routeRows() != 0 || r.routeEvents() != 0 {
+		t.Fatal("a choice was saved for a computer that stopped reporting the home connection")
+	}
+	if _, running := r.rf.running(r.owner.id); !running {
+		t.Fatal("the direct browser was stopped for a choice that wasn't made")
+	}
+}
+
+func TestADirectStartStaysSuccessfulWhenReadingTheRouteForItsReplyFails(t *testing.T) {
+	r := newRouteEnv(t, true)
+	r.rf.afterStart = func() {
+		r.rn.mu.Lock()
+		r.rn.readErr = errors.New("a transient read error")
+		r.rn.mu.Unlock()
+	}
+	rec := r.start(r.owner)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if _, running := r.rf.running(r.owner.id); !running {
+		t.Fatal("the browser did not start")
 	}
 }

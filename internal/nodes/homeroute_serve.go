@@ -113,6 +113,22 @@ func (m *homeRoute) takePreface(uid uint32) bool {
 	return true
 }
 
+func (m *homeRoute) holdPending(conn net.Conn) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return false
+	}
+	m.pending[conn] = struct{}{}
+	return true
+}
+
+func (m *homeRoute) dropPending(conn net.Conn) {
+	m.mu.Lock()
+	delete(m.pending, conn)
+	m.mu.Unlock()
+}
+
 func (m *homeRoute) givePreface(uid uint32) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -216,7 +232,17 @@ func (s *Service) startHomeConn(inflight *drain.Tracker, conn net.Conn) {
 		return
 	}
 	var once sync.Once
-	give := func() { once.Do(func() { m.givePreface(uid) }) }
+	give := func() {
+		once.Do(func() {
+			m.givePreface(uid)
+			m.dropPending(conn)
+		})
+	}
+	if !m.holdPending(conn) {
+		give()
+		_ = conn.Close()
+		return
+	}
 	cctx, leave, ok := inflight.Enter()
 	if !ok || !s.admit() {
 		if ok {

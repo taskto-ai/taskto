@@ -69,3 +69,26 @@ func TestCLIWorkerRefusesToStartOnAnImageWithASetgidProgram(t *testing.T) {
 		t.Fatalf("a setgid opencode in the image: %v", err)
 	}
 }
+
+func TestTheCLIWorkerRefusesAControlSocketInTheHomeConnectionsPlaceBeforeAnythingElse(t *testing.T) {
+	old := workerImageRoot
+	workerImageRoot = filepath.Join(shortDir(t), "no-such-root")
+	t.Cleanup(func() { workerImageRoot = old })
+	dir := shortDir(t)
+	real := filepath.Join(dir, "proxy")
+	madeDir(t, real)
+	alias := filepath.Join(dir, "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	for name, control := range map[string]string{
+		"the same directory":     filepath.Join(real, "home.sock"),
+		"through a link to it":   filepath.Join(alias, "home.sock"),
+		"spelled with a dot dot": filepath.Join(real, "..", "proxy", "home.sock"),
+	} {
+		err := runCLIWorker([]string{"-socket", control, "-proxy-socket", filepath.Join(real, "proxy.sock")}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "home connection's socket") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

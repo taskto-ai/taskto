@@ -285,6 +285,9 @@ func (r *routed) enable(ctx context.Context, a cliowner.Account, node int64, rea
 		return false, err
 	}
 	done, err := reauth(func(ctx context.Context, tx *sql.Tx, user int64) error {
+		if err := r.routes.CanRoute(user, node); err != nil {
+			return err
+		}
 		return r.routes.ChooseBrowserRoute(ctx, tx, user, node)
 	})
 	if err != nil || !done {

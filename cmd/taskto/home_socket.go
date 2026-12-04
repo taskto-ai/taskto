@@ -54,8 +54,16 @@ func serveHomeSocket(ctx context.Context, path string, svc *nodes.Service, infli
 	}
 }
 
+func resolvedSocketPath(path string) string {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(dir, filepath.Base(path))
+}
+
 func checkWorkerSockets(control, proxy string) error {
-	if proxy != "" && filepath.Clean(control) == filepath.Join(filepath.Dir(proxy), config.HomeSocketName) {
+	if proxy != "" && resolvedSocketPath(control) == resolvedSocketPath(filepath.Join(filepath.Dir(proxy), config.HomeSocketName)) {
 		return fmt.Errorf("-socket can't be %s: that is the name of the home connection's socket beside -proxy-socket", config.HomeSocketName)
 	}
 	return nil
