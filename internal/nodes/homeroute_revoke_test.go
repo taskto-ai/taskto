@@ -181,10 +181,7 @@ func TestPermanentLossEndsOpenStreamsWithinTheRecheck(t *testing.T) {
 	}
 }
 
-func TestADatabaseErrorOrAStalledReadClosesStreamsAndOpensNone(t *testing.T) {
-	e := newHomeEnv(t, withRowWait(300*time.Millisecond))
-	e.s.home.recheck = 10 * time.Millisecond
-	var mode atomic.Int32
+func (e *homeEnv) rowMode(mode *atomic.Int32) {
 	e.s.home.row = func(ctx context.Context, n, u int64) (string, error) {
 		switch mode.Load() {
 		case 1:
@@ -195,11 +192,28 @@ func TestADatabaseErrorOrAStalledReadClosesStreamsAndOpensNone(t *testing.T) {
 		}
 		return e.identity(u), nil
 	}
-	g, node, rs := e.routed(1)
+}
+
+func TestAStalledRecheckClosesTheStreamsOfTheGrant(t *testing.T) {
+	e := newHomeEnv(t, withRowWait(300*time.Millisecond))
+	e.s.home.recheck = 10 * time.Millisecond
+	var mode atomic.Int32
+	e.rowMode(&mode)
+	_, _, rs := e.routed(1)
 	mode.Store(2)
 	if !ended(t, rs.browser) {
 		t.Fatal("a stalled recheck left the stream open")
 	}
+}
+
+func TestADatabaseErrorOrAStalledReadOpensNoStreamAndKeepsTheGrant(t *testing.T) {
+	e := newHomeEnv(t, withRowWait(300*time.Millisecond))
+	var mode atomic.Int32
+	e.rowMode(&mode)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	mode.Store(2)
 	if _, status := e.openOrigin(g.Secret); status != int(homeStatusFailed) {
 		t.Fatalf("a stalled admission: %d", status)
 	}
@@ -211,7 +225,6 @@ func TestADatabaseErrorOrAStalledReadClosesStreamsAndOpensNone(t *testing.T) {
 	if _, status := e.openOrigin(g.Secret); status != 0 {
 		t.Fatalf("the grant did not survive a database error: %d", status)
 	}
-	_ = node
 }
 
 func TestATunnelThatDropsClosesStreamsKeepsTheGrantAndAReplacementWorks(t *testing.T) {
