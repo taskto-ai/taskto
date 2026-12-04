@@ -178,6 +178,15 @@ func TestAnInstallWithoutABirthTimeIsRefusedAndWritesNothing(t *testing.T) {
 	if err := f.verify(); !errors.Is(err, errAccountReplaced) {
 		t.Fatalf("a launch on a filesystem that stopped reporting the birth time: %v", err)
 	}
+	setupBase := filepath.Join(f.dir, "setup")
+	setupMetadata := filepath.Join(setupBase, "etc", "node", "supervisor.json")
+	setupGate := filepath.Join(setupBase, "var", "node-gate")
+	if err := setupInstallerAt("person", f.passwd, setupMetadata, setupGate); !errors.Is(err, errNoBirthTime) {
+		t.Fatalf("a setup on a filesystem with no birth time: %v", err)
+	}
+	if _, err := os.Lstat(setupBase); !os.IsNotExist(err) {
+		t.Fatalf("a refused setup wrote state: %v", err)
+	}
 }
 
 func TestEveryLifecycleIsVerifiedBeforeAnythingStarts(t *testing.T) {
