@@ -1,0 +1,112 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliowner"
+)
+
+const nodeStopLimit = 10 * time.Second
+
+var errNodeBrowserHost = errors.New("--chrome and --allow-lan need a build that has the desktop browser")
+
+type NodeBrowserSpec struct {
+	Chrome   string
+	AllowLAN bool
+	Display  func() ([]string, error)
+}
+
+type NodeBrowserFactory func(NodeBrowserSpec) (browser.Browsers, func(), error)
+
+type NodeOptions struct {
+	Account  cliowner.Account
+	Chrome   string
+	AllowLAN bool
+	Browsers NodeBrowserFactory
+	Display  func() ([]string, error)
+
+	watchSignals bool
+}
+
+func ValidNodeChrome(path string) error {
+	if path == "" {
+		return nil
+	}
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
+		return errors.New("--chrome takes an absolute, clean path")
+	}
+	return nil
+}
+
+func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
+	if o.watchSignals {
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+	}
+	if o.Browsers == nil || !o.Account.Valid() {
+		if o.Chrome != "" || o.AllowLAN {
+			_ = link.Close()
+			return errNodeBrowserHost
+		}
+		return serveUntil(ctx, link, nodeWorkerAPI())
+	}
+	display := o.Display
+	if display == nil {
+		display = DiscoverDisplay
+	}
+	b, stop, err := o.Browsers(NodeBrowserSpec{Chrome: o.Chrome, AllowLAN: o.AllowLAN, Display: display})
+	if err != nil {
+		_ = link.Close()
+		return err
+	}
+	defer runStopHook(stop, time.After(nodeStopLimit))
+	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display))
+	if err != nil {
+		_ = link.Close()
+		return err
+	}
+	return serveUntil(ctx, link, nodeWorkerAPI(func(mux *http.ServeMux) { mux.Handle("/browser/", handler) }))
+}
+
+func serveUntil(ctx context.Context, link net.Conn, handler http.Handler) error {
+	end := context.AfterFunc(ctx, func() { _ = link.Close() })
+	defer end()
+	return serveNodeLink(link, handler)
+}
+
+func nodeReason(b browser.Browsers, display func() ([]string, error)) func(browser.Kind) string {
+	return func(kind browser.Kind) string {
+		if kind == browser.Testing || !b.Availability(context.Background())[browser.Testing] {
+			return "no_chrome"
+		}
+		if _, err := display(); err != nil {
+			return "no_display"
+		}
+		return ""
+	}
+}
+
+func runStopHook(stop func(), wait <-chan time.Time) {
+	if stop == nil {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		stop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-wait:
+	}
+}

@@ -18,9 +18,13 @@ import (
 var gateEntry = nodes.GateEntry
 
 func runNodeGate(args []string) error {
-	if len(args) == 1 && args[0] == "run" {
+	if len(args) > 0 && args[0] == "run" {
+		opts, err := parseNodeRun(args[1:])
+		if err != nil {
+			return err
+		}
 		nodes.NodeVersion = version
-		return nodes.NodeEntry()
+		return nodes.NodeEntryWith(opts)
 	}
 	if len(args) == 1 && args[0] == "supervise" {
 		return runNodeSupervise(nodes.SupervisorEntry)
@@ -39,6 +43,20 @@ func runNodeGate(args []string) error {
 	}
 	nodes.GateVersion = version
 	return gateEntry()
+}
+
+func parseNodeRun(args []string) (nodes.NodeOptions, error) {
+	flags := flag.NewFlagSet("node run", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	chrome := flags.String("chrome", "", "the Chrome to drive")
+	lan := flags.Bool("allow-lan", false, "let the browser reach private addresses")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return nodes.NodeOptions{}, errors.New("usage: taskto node run [--chrome <path>] [--allow-lan]")
+	}
+	if err := nodes.ValidNodeChrome(*chrome); err != nil {
+		return nodes.NodeOptions{}, err
+	}
+	return nodes.NodeOptions{Chrome: *chrome, AllowLAN: *lan}, nil
 }
 
 func runNodeSupervise(entry func(context.Context) error) error {

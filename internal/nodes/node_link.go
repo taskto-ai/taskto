@@ -26,8 +26,13 @@ type nodeHealth struct {
 	Arch     string `json:"arch"`
 }
 
-func nodeWorkerAPI() http.Handler {
+type nodeMount func(mux *http.ServeMux)
+
+func nodeWorkerAPI(mounts ...nodeMount) http.Handler {
 	mux := http.NewServeMux()
+	for _, mount := range mounts {
+		mount(mux)
+	}
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
