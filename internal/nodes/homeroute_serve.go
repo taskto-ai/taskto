@@ -53,10 +53,9 @@ func (st *homeSession) announce(res *Reservation) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	code := homeStatusOK
-	switch {
-	case st.aborted:
+	if st.aborted {
 		code = homeStatusOff
-	case !res.Open():
+	} else if !res.Open() {
 		code = homeStatusOffline
 	}
 	homeReply(st.conn, code)
