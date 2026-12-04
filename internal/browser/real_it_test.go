@@ -189,7 +189,7 @@ func TestRealTestingBrowser(t *testing.T) {
 
 	signIn(t, m, 1, Testing, site.URL)
 
-	s, err := m.session(ctx, acct(1), Testing, false)
+	s, err := m.session(ctx, acct(1), Testing, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

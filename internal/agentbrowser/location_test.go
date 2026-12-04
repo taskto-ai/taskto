@@ -701,9 +701,9 @@ type commitsWhileOpening struct {
 	during func()
 }
 
-func (c commitsWhileOpening) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWriteCloser, error) {
+func (c commitsWhileOpening) OpenLive(ctx context.Context, a cliowner.Account, opts ...browser.StartOption) (io.ReadWriteCloser, error) {
 	c.during()
-	return c.Browsers.OpenLive(ctx, a)
+	return c.Browsers.OpenLive(ctx, a, opts...)
 }
 
 func TestALiveViewIsRefusedWhenTheChoiceMovesWhileTheConnectionOpens(t *testing.T) {

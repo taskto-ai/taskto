@@ -1032,10 +1032,15 @@ Settings and audited (`node_options_changed`).
   user in the worker container shares its loopback, which is why the live view's VNC is on a Unix
   socket and not a port ([agent-browser.md](agent-browser.md#processes-and-the-os-boundary)). A
   loopback port that Chromium can use would be reachable by every other user's CLI, and through it
-  their home connection. So the relay authenticates each connection as that user's browser
-  (Chromium can answer a proxy `407` over the DevTools Protocol the manager already speaks, with a
-  secret made per browser start), and the slice proves, with a test as another Unix user, that
-  one person's relay refuses everyone else.
+  their home connection. So the relay authenticates each connection as that user's browser,
+  and it does so by what the kernel knows, not by a proxy sign-in: after it reads a connection's
+  first request it finds the connecting socket in `/proc/net/tcp`, and serves it only if the socket
+  is established, belongs to the relay's own Unix user and is held only by processes of the
+  browser's own session (Chromium is started as the leader of a session of its own, so no other
+  command of the same person can join it). A proxy sign-in answered over the DevTools Protocol
+  can't do this, since the manager ignores the protocol's events and a tab opened in the live view
+  would show a sign-in box. The slice proves, with a test as another Unix user, that one person's
+  relay refuses everyone else, and with a command of the same person that it refuses that too.
 - **What it exposes.** The person's public address is used for what a prompt-injectable browser
   does. Settings says so. What the proxy carries is the person's own browsing for their own agent:
   the node process sees hostnames and, for port 80, plaintext, while it relays them, and keeps none
