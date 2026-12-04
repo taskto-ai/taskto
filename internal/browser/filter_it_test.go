@@ -330,10 +330,14 @@ func (r *realRun) eval(session, expr string) string {
 		Result struct {
 			Value json.RawMessage `json:"value"`
 		} `json:"result"`
+		ExceptionDetails json.RawMessage `json:"exceptionDetails"`
 	}
 	err := r.c.Call(ctx, session, "Runtime.evaluate", map[string]any{"expression": expr, "awaitPromise": true, "returnByValue": true, "userGesture": true}, &out)
 	if err != nil {
 		r.t.Fatal(err)
+	}
+	if out.ExceptionDetails != nil {
+		r.t.Fatalf("the probe threw: %s", out.ExceptionDetails)
 	}
 	var s string
 	if json.Unmarshal(out.Result.Value, &s) != nil {
@@ -495,13 +499,20 @@ func assertSecretIsInNoProcess(t *testing.T, r *realRun) {
 		if len(fields) < 3 || fields[2] != strconv.Itoa(pgid) {
 			continue
 		}
+		read := 0
 		for _, name := range []string{"cmdline", "environ"} {
 			data, err := os.ReadFile(filepath.Join("/proc", e.Name(), name))
-			if err == nil && strings.Contains(string(data), r.f.secret) {
+			if err != nil {
+				continue
+			}
+			read++
+			if strings.Contains(string(data), r.f.secret) {
 				t.Errorf("the filter's secret is in /proc/%d/%s", pid, name)
 			}
 		}
-		checked++
+		if read == 2 {
+			checked++
+		}
 	}
 	if checked == 0 {
 		t.Fatal("no Chrome process was found in its group")

@@ -808,7 +808,8 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   stops WebRTC sending UDP (STUN) itself; and a host resolver rule that makes Chrome resolve no name
   of its own. With one explicit proxy Chrome has no direct fallback, so when the filter is down
   requests fail. A real-Chrome test shows that listeners on loopback and on the machine's own address
-  receive nothing, TCP or UDP, while the filter is up and after it is closed. The WebRTC flag is
+  receive nothing, TCP or UDP, while the filter is up, and the loopback test repeats its probes
+  after the filter is closed. The WebRTC flag is
   `--webrtc-ip-handling-policy`: Chromium also has a `--force-webrtc-ip-handling-policy` switch, and
   with it Chrome still sent STUN packets straight to a listener (the real test failed without the
   other). The host resolver rule has no effect a test can observe without capturing DNS; it stays as
@@ -824,8 +825,9 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   authentication event only for requests that `Fetch` intercepts (an empty pattern list is refused,
   and a pattern that matches nothing gets no event), so every request of a guarded target is paused
   for an instant and continued: the guard continues each one, off the DevTools read loop through a
-  bounded queue, and a queue that overflows, a step that fails or a challenge that is not accepted
-  closes the DevTools pipe (Chrome ends with it) and the filter's open tunnels. At start the guard
+  bounded queue, and a queue that overflows, a step that fails (a continuation included) or a
+  warm-up that is not accepted closes the DevTools pipe (Chrome ends with it) and the filter's open
+  tunnels; a challenge that does not come from the filter is only cancelled and the guard goes on. At start the guard
   opens a background tab on the filter's own address, which answers `200` once the secret is given;
   Chrome then keeps the credentials and sends them with every request of every context, which is
   what covers a service worker's own requests, a tab made with a URL and a window handed to the

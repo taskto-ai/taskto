@@ -40,9 +40,9 @@ type Guard struct {
 	secret string
 	c      atomic.Pointer[cdp]
 
-	paused   atomic.Int64
-	released atomic.Int64
-	answers  atomic.Int64
+	paused  atomic.Int64
+	pending atomic.Int64
+	answers atomic.Int64
 
 	mu       sync.Mutex
 	answered map[string]map[string]struct{}
@@ -68,7 +68,7 @@ func (g *Guard) Connect(w io.WriteCloser, r io.Reader) *cdp {
 	return c
 }
 
-func (g *Guard) Pending() int64 { return g.paused.Load() - g.released.Load() }
+func (g *Guard) Pending() int64 { return g.pending.Load() }
 
 func (g *Guard) Err() error {
 	g.mu.Lock()
@@ -280,8 +280,9 @@ func (g *Guard) release(ev cdpEvent) {
 		return
 	}
 	g.paused.Add(1)
+	g.pending.Add(1)
 	err := g.step(g.c.Load(), ev.Session, "Fetch.continueRequest", map[string]any{"requestId": p.RequestID}, false)
 	if g.continued(err, "Fetch.continueRequest") {
-		g.released.Add(1)
+		g.pending.Add(-1)
 	}
 }

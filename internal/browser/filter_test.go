@@ -162,8 +162,11 @@ func sendToFilter(t *testing.T, f *Filter, request string) *proxied {
 		t.Fatalf("no answer to %q: %v", strings.SplitN(request, "\r\n", 2)[0], err)
 	}
 	p := &proxied{status: resp.StatusCode, header: resp.Header, conn: conn, br: br}
-	if method != http.MethodConnect {
-		body, _ := io.ReadAll(resp.Body)
+	if method != http.MethodConnect || resp.StatusCode >= 300 {
+		body, err := io.ReadAll(resp.Body)
+		if err != nil && !isReset(err) {
+			t.Fatalf("the body of the answer: %v", err)
+		}
 		p.body = string(body)
 	}
 	_ = resp.Body.Close()
@@ -686,5 +689,94 @@ func TestFilterAnswersItsOwnAddressWithoutDialling(t *testing.T) {
 				t.Fatalf("a tunnel to the filter itself: %d", p.status)
 			}
 		})
+	}
+}
+
+func rawOrigin(t *testing.T, serve func(conn net.Conn)) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				serve(c)
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+func askFilter(t *testing.T, f *Filter, request string) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", f.Addr(), 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatal(err)
+	}
+	return conn, bufio.NewReader(conn)
+}
+
+func TestFilterDoesNotCompleteATruncatedResponse(t *testing.T) {
+	port := rawOrigin(t, func(c net.Conn) {
+		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n")
+	})
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}})
+	_, br := askFilter(t, f, getRequest(fmt.Sprintf("http://127.0.0.1:%d/", port), f.credentials()))
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodGet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if _, err := io.ReadAll(resp.Body); err == nil {
+		t.Fatal("a response the origin cut short reached the browser as complete")
+	}
+}
+
+func TestFilterEndsAResponseThatStalls(t *testing.T) {
+	port := rawOrigin(t, func(c net.Conn) {
+		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhello")
+		time.Sleep(10 * time.Second)
+	})
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}, idle: 200 * time.Millisecond})
+	_, br := askFilter(t, f, getRequest(fmt.Sprintf("http://127.0.0.1:%d/", port), f.credentials()))
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodGet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	start := time.Now()
+	if _, err := io.ReadAll(resp.Body); err == nil {
+		t.Fatal("a stalled response was delivered as complete")
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("a stalled response held the connection for %v", time.Since(start))
+	}
+}
+
+func TestFilterEndsAnUploadThatStalls(t *testing.T) {
+	port := rawOrigin(t, func(c net.Conn) { _, _ = io.Copy(io.Discard, c) })
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}, idle: 200 * time.Millisecond})
+	target := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	conn, br := askFilter(t, f, "POST "+target+" HTTP/1.1\r\nHost: x\r\n"+proxyHeader(f.credentials())+"Content-Length: 100\r\n\r\nabcde")
+	start := time.Now()
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodPost})
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+	_ = conn.Close()
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("a stalled upload held the connection for %v (%v)", time.Since(start), err)
 	}
 }

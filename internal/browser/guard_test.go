@@ -382,13 +382,16 @@ func TestGuardFailureClosesTheBrowserAndTheTunnels(t *testing.T) {
 		t.Fatalf("the target was resumed without Fetch: %v", got)
 	}
 	_ = tunnel.conn.SetDeadline(time.Now().Add(3 * time.Second))
-	if _, err := tunnel.br.ReadByte(); err == nil {
-		t.Fatal("an open tunnel survived the failed setup")
+	if _, err := tunnel.br.ReadByte(); !errors.Is(err, io.EOF) && !isReset(err) {
+		t.Fatalf("an open tunnel survived the failed setup: %v", err)
 	}
-	if conn, err := net.DialTimeout("tcp", f.Addr(), time.Second); err == nil {
-		_ = conn.Close()
-		t.Fatal("the filter still listens after a failed setup")
-	}
+	eventually(t, "the filter to stop listening", func() bool {
+		conn, err := net.DialTimeout("tcp", f.Addr(), 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err != nil
+	})
 }
 
 func TestGuardToleratesWorkersWithoutFetch(t *testing.T) {

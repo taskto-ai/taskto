@@ -289,7 +289,17 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	out := r.Clone(r.Context())
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	rc := http.NewResponseController(w)
+	stalled := time.AfterFunc(f.idle, func() {
+		cancel()
+		_ = rc.SetReadDeadline(time.Now())
+	})
+	defer stalled.Stop()
+	progress := func() { stalled.Reset(f.idle) }
+	out := r.Clone(ctx)
+	out.Body = &progressBody{ReadCloser: r.Body, progress: progress}
 	out.RequestURI = ""
 	out.URL = &url.URL{Scheme: "http", Host: r.URL.Host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
 	stripHopByHop(out.Header)
@@ -304,20 +314,37 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 		w.Header()[name] = values
 	}
 	w.WriteHeader(resp.StatusCode)
-	rc := http.NewResponseController(w)
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := resp.Body.Read(buf)
 		if n > 0 {
+			progress()
+			_ = rc.SetWriteDeadline(time.Now().Add(f.idle))
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				return
 			}
 			_ = rc.Flush()
 		}
-		if err != nil {
+		if errors.Is(err, io.EOF) {
 			return
 		}
+		if err != nil {
+			panic(http.ErrAbortHandler)
+		}
 	}
+}
+
+type progressBody struct {
+	io.ReadCloser
+	progress func()
+}
+
+func (b *progressBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.progress()
+	}
+	return n, err
 }
 
 type limitListener struct {
