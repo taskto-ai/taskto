@@ -180,7 +180,10 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	for _, p := range earlier {
 		<-p.drained
 	}
-	if m.grantEnded(g) {
+	m.mu.Lock()
+	ended := g.ended
+	m.mu.Unlock()
+	if ended {
 		return HomeGrant{}, ErrRefused
 	}
 	return out, nil
@@ -213,12 +216,6 @@ func (s *Service) watchHome(ctx context.Context, g *homeGrant) {
 			m.abortStreams(g)
 		}
 	}
-}
-
-func (m *homeRoute) grantEnded(g *homeGrant) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return g.ended
 }
 
 func (m *homeRoute) hasStreams(g *homeGrant) bool {
@@ -288,6 +285,7 @@ func (m *homeRoute) revoke(match func(*homeGrant) bool) {
 	m.mu.Lock()
 	m.epoch++
 	var found []*homeGrant
+	var streams []*homeSession
 	for g := range m.retiring {
 		if match(g) {
 			found = append(found, g)
@@ -296,11 +294,8 @@ func (m *homeRoute) revoke(match func(*homeGrant) bool) {
 	for _, g := range m.grants {
 		if match(g) {
 			found = append(found, g)
+			streams = append(streams, m.endLocked(g)...)
 		}
-	}
-	var streams []*homeSession
-	for _, g := range found {
-		streams = append(streams, m.endLocked(g)...)
 	}
 	m.mu.Unlock()
 	abortAll(streams)

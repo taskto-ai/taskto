@@ -49,17 +49,18 @@ func (st *homeSession) abort() {
 	_ = st.conn.Close()
 }
 
-func (st *homeSession) announce(res *Reservation) byte {
+func (st *homeSession) announce(res *Reservation) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.aborted {
-		return homeStatusOff
+	code := homeStatusOK
+	switch {
+	case st.aborted:
+		code = homeStatusOff
+	case !res.Open():
+		code = homeStatusOffline
 	}
-	if !res.Open() {
-		return homeStatusOffline
-	}
-	homeReply(st.conn, homeStatusOK)
-	return homeStatusOK
+	homeReply(st.conn, code)
+	return code == homeStatusOK
 }
 
 func (st *homeSession) isAborted() bool {
@@ -287,8 +288,7 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 		return
 	}
 	s.at("home-opened")
-	if code := st.announce(res); code != homeStatusOK {
-		homeReply(conn, code)
+	if !st.announce(res) {
 		return
 	}
 	s.relayHome(st, res, body)
