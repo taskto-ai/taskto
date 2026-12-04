@@ -4,6 +4,7 @@ package cliaccounts
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -509,5 +510,157 @@ func TestAServerAttemptDoesNotFollowTheSlotToAComputer(t *testing.T) {
 	}
 	if c.count(http.MethodGet, "/logins/") != polls {
 		t.Fatal("a server sign-in's watch polled the computer")
+	}
+}
+
+func TestAQueuedDisconnectDoesNotDeleteAPlacementThatReplacedIt(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	_, a := e.onComputer("claude", 1)
+	_, b := e.computer(e.owner.id)
+	h := e.hooked()
+	h.unavailable = true
+	unlock := e.svc.lockAccount(watchKey{e.owner.id, ref{cli: cliworker.Claude}})
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.owner.do(http.MethodDelete, base+"/claude", nil) }()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET node_id = ? WHERE user_id = ?`, b, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	<-done
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.node != b || got.node == a {
+		t.Fatalf("a disconnect that found the account on one computer removed its replacement: %+v", got)
+	}
+}
+
+func TestAServerLoginCannotRecreateAnAccountDisconnectedOnAComputer(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	h := e.hooked()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	started := time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC)
+	waiting := cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginWaiting, NeedsCode: true, StartedAt: started}
+	h.afterStart = &waiting
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+	_, node := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude", nil), http.StatusNoContent)
+	done := waiting
+	done.State = cliworker.LoginConnected
+	h.setInfo(&done)
+	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	if e.hasRow(e.owner.id, cliworker.Claude, 1) {
+		t.Fatal("a server login that began before the move recreated the disconnected account")
+	}
+}
+
+func TestADelayedPositiveCheckKeepsTheMethodOfANewerLogin(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	c, _ := e.onComputer("claude", 1)
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+	var begun atomic.Bool
+	c.mu.Lock()
+	c.override = func(call nodeCall) (int, string, bool) {
+		if strings.HasPrefix(call.path, "/status/") && begun.CompareAndSwap(false, true) {
+			c.setState(cliworker.LoginConnected)
+			e.tick(e.owner.id, mustHandle("claude"))
+			return 200, `{"logged_in":true,"method":"earlier"}`, true
+		}
+		return 0, "", false
+	}
+	c.mu.Unlock()
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/check", nil), http.StatusOK)
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.authMethod != "claude.ai" {
+		t.Fatalf("a positive status that began before a login settled replaced its method: %+v", got)
+	}
+}
+
+type blockedBody struct{ release chan struct{} }
+
+func (b blockedBody) Read([]byte) (int, error) {
+	<-b.release
+	return 0, io.EOF
+}
+
+func TestAStartOnAnExistingAccountOrWithNoBodyAnswersItsGateWithoutReadingAny(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tune   func(e *turnEnv, h *hookWorker)
+		status int
+	}{
+		"the CLI is missing":        {func(_ *turnEnv, h *hookWorker) { h.unavailable = true }, http.StatusServiceUnavailable},
+		"workers off":               {func(e *turnEnv, _ *hookWorker) { e.svc.mode = Off }, http.StatusConflict},
+		"local mode with two users": {func(e *turnEnv, _ *hookWorker) { e.svc.mode = Local }, http.StatusConflict},
+	} {
+		for kind, existing := range map[string]bool{"an existing account": true, "a new slot with no body": false} {
+			t.Run(name+"/"+kind, func(t *testing.T) {
+				e := newTurnEnv(t)
+				h := e.hooked()
+				if existing {
+					e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+				}
+				tc.tune(e, h)
+				release := make(chan struct{})
+				defer close(release)
+				var body io.Reader = blockedBody{release}
+				if !existing {
+					body = http.NoBody
+				}
+				r := httptest.NewRequest(http.MethodPost, base+"/claude/login", body)
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Sec-Fetch-Site", "same-origin")
+				r.AddCookie(e.owner.cookie)
+				out := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					rec := httptest.NewRecorder()
+					e.h.ServeHTTP(rec, r)
+					out <- rec
+				}()
+				select {
+				case rec := <-out:
+					expect(t, rec, tc.status)
+				case <-time.After(2 * time.Second):
+					t.Fatal("the start read its body before answering its gate")
+				}
+			})
+		}
+	}
+}
+
+func TestAComputersAccountNamingTheServerIsAConflictNotTheServersGate(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.onComputer("claude", 1)
+	h := e.hooked()
+	h.unavailable = true
+	rec := e.owner.do(http.MethodPost, base+"/claude/login", map[string]any{"node_id": nil})
+	expect(t, rec, http.StatusConflict)
+	if got := errorCode(t, rec); got != string(apierr.CodeCLIAccountElsewhere) {
+		t.Fatalf("code = %s", got)
+	}
+}
+
+func TestMovingToAComputerNeedsNoServerOneUserRule(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	_, node := e.computer(e.owner.id)
+	e.svc.mode = Local
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.node != node {
+		t.Fatalf("row = %+v", got)
+	}
+}
+
+func TestAListDoesNotAttachTheLoginOfAnEarlierGeneration(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	_, a := e.onComputer("claude", 1)
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": a, "label": "fresh"}), http.StatusOK)
+	acct := e.owner.account(cliworker.Claude)
+	if acct.Label != "fresh" || acct.Login != nil {
+		t.Fatalf("the list attached the earlier generation's sign-in: %+v", acct)
 	}
 }

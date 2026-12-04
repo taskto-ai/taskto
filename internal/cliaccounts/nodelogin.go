@@ -218,6 +218,11 @@ func (s *Service) nodeEnabled(w http.ResponseWriter) bool {
 	return true
 }
 
+func (s *Service) serverUsable(ctx context.Context, cli cliworker.CLI) bool {
+	available, err := s.cliAvailable(cli)
+	return s.Usable(ctx) == nil && err == nil && available
+}
+
 func (s *Service) allowed(w http.ResponseWriter, r *http.Request, node int64) bool {
 	if node != 0 {
 		return s.nodeEnabled(w)
@@ -274,12 +279,15 @@ func readLoginStart(w http.ResponseWriter, r *http.Request) (loginStartRequest, 
 }
 
 func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user int64, a ref) {
-	req, valid := readLoginStart(w, r)
-	first, _, err := s.load(r.Context(), user, a)
+	first, found, err := s.load(r.Context(), user, a)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	if found && !s.admit(w, r, a, first.node) {
+		return
+	}
+	req, valid := readLoginStart(w, r)
 	dest := first.node
 	if valid && req.NodeID.set {
 		dest = 0
@@ -287,7 +295,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 			dest = max(*req.NodeID.id, 1)
 		}
 	}
-	if !s.admit(w, r, a, dest) {
+	if !found && !s.admit(w, r, a, dest) {
 		return
 	}
 	if !valid {
@@ -418,7 +426,7 @@ func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Ac
 	s.mu.Lock()
 	at, recent := s.started[watchKey{user, a}]
 	s.mu.Unlock()
-	if recent && time.Since(at) < recentLogin {
+	if recent && time.Since(at) < recentLogin && t.seen.attempt != 0 {
 		if info, ok, err := nl.LoginInfo(user, a.cli, a.slot); err == nil && ok {
 			out.Login = &info
 		}

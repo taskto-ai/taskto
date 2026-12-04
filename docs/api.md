@@ -6591,7 +6591,10 @@ ignored) and refuses a reply that is for another account, malformed or too large
 this route asks this server's worker, its installed CLIs or its single-user rule for a
 sign-in on a computer. `login/code`, `DELETE login` and `check` below go to the place the
 account runs, or to the computer a sign-in for a new slot began on. A body of `null` is
-`400`; an empty body or `{}` leaves the place to the account.
+`400`; an empty body or `{}` leaves the place to the account. For an account that exists, the
+server's own gates (`409` when CLI workers are off or have no one-user boundary, `503` when its
+CLI is missing) answer before the body is read; for a slot with no account yet the body is read
+first, since it may name a computer.
 
 A sign-in is settled only for the attempt it was read for, and only a reply whose start time is that of the start the computer answered: a later start, a move, a
 disconnect or the account's removal makes a late result change nothing, and the write

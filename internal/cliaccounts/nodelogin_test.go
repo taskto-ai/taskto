@@ -965,35 +965,52 @@ func TestALateServerReplyDoesNotTakeOverANodeAttempt(t *testing.T) {
 	}
 }
 
-func TestASettleNeedsTheComputerToStillServeAWorkspace(t *testing.T) {
-	for name, existing := range map[string]bool{"a new slot": false, "an existing account": true} {
-		t.Run(name, func(t *testing.T) {
-			e := newTurnEnv(t)
-			e.quiet()
-			c, a := e.computer(e.owner.id)
-			handle := "claude-2"
-			if existing {
-				e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
-				expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
-				handle = "claude"
-				expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
-			} else {
-				expect(t, e.startOn(e.owner, handle, a), http.StatusOK)
-			}
-			movesDuringPoll(t, c, func() {
-				if _, err := e.db.Exec(`DELETE FROM node_workspaces WHERE node_id = ?`, a); err != nil {
-					t.Fatal(err)
+func TestASettleNeedsTheComputerAndItsOwnerToStillBeLiveAtTheWrite(t *testing.T) {
+	for name, lose := range map[string]func(e *turnEnv, node int64) error{
+		"the last workspace grant removed": func(e *turnEnv, node int64) error {
+			_, err := e.db.Exec(`DELETE FROM node_workspaces WHERE node_id = ?`, node)
+			return err
+		},
+		"an account deletion requested": func(e *turnEnv, _ int64) error {
+			_, err := e.db.Exec(`INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (?, '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')`, e.owner.id)
+			return err
+		},
+	} {
+		for kind, existing := range map[string]bool{"a new slot": false, "an existing account": true} {
+			t.Run(name+"/"+kind, func(t *testing.T) {
+				e := newTurnEnv(t)
+				e.quiet()
+				c, a := e.computer(e.owner.id)
+				handle := "claude-2"
+				if existing {
+					e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+					expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
+					handle = "claude"
+					expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
+				} else {
+					expect(t, e.startOn(e.owner, handle, a), http.StatusOK)
+				}
+				c.mu.Lock()
+				c.state = cliworker.LoginConnected
+				c.override = func(call nodeCall) (int, string, bool) {
+					if strings.HasPrefix(call.path, "/status/") {
+						if err := lose(e, a); err != nil {
+							t.Error(err)
+						}
+					}
+					return 0, "", false
+				}
+				c.mu.Unlock()
+				e.tick(e.owner.id, mustHandle(handle))
+				if existing {
+					if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Reconnect {
+						t.Fatalf("a computer that stopped being live connected an account: %+v", got)
+					}
+				} else if e.hasRow(e.owner.id, cliworker.Claude, 2) {
+					t.Fatal("a computer that stopped being live made a row")
 				}
 			})
-			expect(t, e.owner.do(http.MethodGet, base+"/"+handle+"/login", nil), http.StatusOK)
-			if existing {
-				if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Reconnect {
-					t.Fatalf("a computer with no workspace connected an account: %+v", got)
-				}
-			} else if e.hasRow(e.owner.id, cliworker.Claude, 2) {
-				t.Fatal("a computer with no workspace made a row")
-			}
-		})
+		}
 	}
 }
 

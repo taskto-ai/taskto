@@ -66,7 +66,7 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 			otherwise(w, r)
 			return
 		}
-		_, node, err := s.placeOf(r.Context(), caller(r), a)
+		known, node, err := s.placeOf(r.Context(), caller(r), a)
 		if err != nil {
 			serverError(w, r, err)
 			return
@@ -78,7 +78,7 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 		if !s.nodeEnabled(w) {
 			return
 		}
-		removed, err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a)
+		removed, err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a, known)
 		if err != nil {
 			serverError(w, r, err)
 			return
@@ -91,26 +91,23 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 	}
 }
 
-func (s *Service) removePlaced(ctx context.Context, user int64, a ref) (bool, error) {
+func (s *Service) removePlaced(ctx context.Context, user int64, a ref, known row) (bool, error) {
 	key := watchKey{user, a}
 	unlock := s.lockAccount(key)
 	defer unlock()
-	known, found, err := s.load(ctx, user, a)
-	if err != nil {
-		return false, err
-	}
 	s.mu.Lock()
 	delete(s.logins, key)
 	s.mu.Unlock()
-	if !found {
-		return true, nil
+	query, args := `DELETE FROM cli_accounts WHERE id = ? AND generation = ? AND node_id IS NOT NULL`, []any{known.id, known.generation}
+	if known.id == 0 {
+		query, args = `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NOT NULL`, []any{user, string(a.cli), a.number()}
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ? AND node_id IS NOT NULL`, known.id, known.generation)
+	res, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n > 0, err
+	return n > 0 || known.id == 0, err
 }
 
 func (s *Service) usable(w http.ResponseWriter, r *http.Request) bool {
@@ -271,10 +268,10 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 	}
 	unlock := s.lockAccount(key)
 	switch {
-	case !placed || known.node != t.node || (t.node != 0 && known.pin() != t.seen.row):
+	case !placed || known.node != t.node || (t.node != 0 && (known.pin() != t.seen.row || !s.settledAt(key).Equal(before))):
 	case st.LoggedIn:
 		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)
-	case t.node == 0 || s.settledAt(key).Equal(before):
+	default:
 		err = s.setReconnect(r.Context(), known.pin())
 	}
 	unlock()
@@ -325,11 +322,19 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 		serverError(w, r, err)
 		return
 	}
-	if !s.allowed(w, r, first.node) {
+	var req updateRequest
+	decodeErr := cliworker.DecodeStrict(r.Body, maxBody, &req)
+	dest := first.node
+	if decodeErr == nil && req.NodeID.set {
+		dest = 0
+		if req.NodeID.id != nil {
+			dest = max(*req.NodeID.id, 1)
+		}
+	}
+	if !s.allowed(w, r, dest) {
 		return
 	}
-	var req updateRequest
-	if err := cliworker.DecodeStrict(r.Body, maxBody, &req); err != nil {
+	if decodeErr != nil {
 		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}
@@ -343,13 +348,6 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 		if utf8.RuneCountInString(label) > maxLabel || strings.IndexFunc(label, unicode.IsControl) >= 0 {
 			writeError(w, http.StatusBadRequest, apierr.CodeCLILabelInvalid, "label: up to 40 characters, on one line", apierr.Params{"max": maxLabel})
 			return
-		}
-	}
-	dest := first.node
-	if req.NodeID.set {
-		dest = 0
-		if req.NodeID.id != nil {
-			dest = max(*req.NodeID.id, 1)
 		}
 	}
 	if !s.admit(w, r, a, dest) {
@@ -451,7 +449,7 @@ func (s *Service) update(ctx context.Context, user int64, a ref, req updateReque
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	if moved && target == 0 {
+	if moved && (target == 0 || known.node == 0 && s.serverUsable(ctx, a.cli)) {
 		info, ok, _ := s.worker.LoginInfo(user, a.cli, a.slot)
 		s.forget(watchKey{user, a}, info, ok)
 	}
