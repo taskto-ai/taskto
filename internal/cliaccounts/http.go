@@ -96,7 +96,9 @@ func (s *Service) removePlaced(ctx context.Context, user int64, a ref, known row
 	unlock := s.lockAccount(key)
 	defer unlock()
 	s.mu.Lock()
-	delete(s.logins, key)
+	if known.id == 0 || s.logins[key].row == known.pin() {
+		delete(s.logins, key)
+	}
 	s.mu.Unlock()
 	query, args := `DELETE FROM cli_accounts WHERE id = ? AND generation = ? AND node_id IS NOT NULL`, []any{known.id, known.generation}
 	if known.id == 0 {

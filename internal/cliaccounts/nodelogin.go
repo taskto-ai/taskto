@@ -219,8 +219,11 @@ func (s *Service) nodeEnabled(w http.ResponseWriter) bool {
 }
 
 func (s *Service) serverUsable(ctx context.Context, cli cliworker.CLI) bool {
+	if s.Usable(ctx) != nil {
+		return false
+	}
 	available, err := s.cliAvailable(cli)
-	return s.Usable(ctx) == nil && err == nil && available
+	return err == nil && available
 }
 
 func (s *Service) allowed(w http.ResponseWriter, r *http.Request, node int64) bool {
@@ -284,6 +287,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 		serverError(w, r, err)
 		return
 	}
+	admitted := first.node
 	if found && !s.admit(w, r, a, first.node) {
 		return
 	}
@@ -295,8 +299,11 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 			dest = max(*req.NodeID.id, 1)
 		}
 	}
-	if !found && !s.admit(w, r, a, dest) {
-		return
+	if !found {
+		if !s.admit(w, r, a, dest) {
+			return
+		}
+		admitted = dest
 	}
 	if !valid {
 		writeError(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
@@ -326,7 +333,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 		}
 		node = want
 	}
-	if node != dest && !s.admit(w, r, a, node) {
+	if node != admitted && !s.admit(w, r, a, node) {
 		return
 	}
 	t := s.targetFor(node)

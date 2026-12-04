@@ -664,3 +664,75 @@ func TestAListDoesNotAttachTheLoginOfAnEarlierGeneration(t *testing.T) {
 		t.Fatalf("the list attached the earlier generation's sign-in: %+v", acct)
 	}
 }
+
+func TestAStaleDisconnectKeepsTheSignInOfThePlacementThatReplacedIt(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	e.onComputer("claude", 1)
+	_, b := e.computer(e.owner.id)
+	h := e.hooked()
+	h.unavailable = true
+	key := watchKey{e.owner.id, ref{cli: cliworker.Claude}}
+	unlock := e.svc.lockAccount(key)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.owner.do(http.MethodDelete, base+"/claude", nil) }()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET node_id = ? WHERE user_id = ?`, b, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	moved := e.rowOf(e.owner.id, cliworker.Claude, 1)
+	e.svc.mu.Lock()
+	e.svc.attempts++
+	e.svc.logins[key] = loginPin{node: b, row: moved.pin(), attempt: e.svc.attempts}
+	e.svc.mu.Unlock()
+	unlock()
+	<-done
+	if got := e.svc.pinOf(key); got.attempt == 0 || got.row != moved.pin() {
+		t.Fatalf("a disconnect that found the account on another computer ended the sign-in of its replacement: %+v", got)
+	}
+}
+
+func TestAStartThatLosesItsAccountWhileReadingItsBodyIsGatedForTheServer(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	h := e.hooked()
+	e.onComputer("claude", 1)
+	e.svc.mode = Local
+	asked := h.calls.Load()
+	release := make(chan struct{})
+	r := httptest.NewRequest(http.MethodPost, base+"/claude/login", blockedBody{release})
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.AddCookie(e.owner.cookie)
+	out := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, r)
+		out <- rec
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := e.db.Exec(`DELETE FROM cli_accounts WHERE user_id = ?`, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	rec := <-out
+	expect(t, rec, http.StatusConflict)
+	if got := errorCode(t, rec); got != string(apierr.CodeCLIWorkersNoBoundary) {
+		t.Fatalf("code = %s", got)
+	}
+	if h.calls.Load() != asked {
+		t.Fatalf("the server's worker started a sign-in that its one-user rule refuses: %d", h.calls.Load()-asked)
+	}
+}
+
+func TestAMoveToAComputerFromAnUnusableServerNeverAsksTheServersWorker(t *testing.T) {
+	e := newTurnEnv(t)
+	h := e.hooked()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	_, node := e.computer(e.owner.id)
+	e.svc.mode = Local
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	if h.checked.Load() != 0 || h.calls.Load() != 0 {
+		t.Fatalf("the server's worker was asked %d times for its CLI and %d times for a login", h.checked.Load(), h.calls.Load())
+	}
+}

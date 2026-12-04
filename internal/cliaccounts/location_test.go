@@ -29,6 +29,7 @@ type hookWorker struct {
 	userWorker
 	onLogout func()
 	calls    atomic.Int32
+	checked  atomic.Int32
 	turns    atomic.Int32
 	specs    chan cliworker.TurnSpec
 	hold     chan struct{}
@@ -55,6 +56,7 @@ func (h *hookWorker) setInfo(info *cliworker.LoginInfo) {
 }
 
 func (h *hookWorker) availability(cli cliworker.CLI) (bool, error) {
+	h.checked.Add(1)
 	if h.unavailable {
 		return false, nil
 	}
