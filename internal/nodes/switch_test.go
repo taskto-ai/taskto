@@ -307,6 +307,30 @@ func TestANullSwitchIsRefusedLikeAnyOtherBadValue(t *testing.T) {
 	}
 }
 
+func TestTheListIsReadWhileAnotherWriteHoldsTheDatabase(t *testing.T) {
+	f := newFixture(t)
+	f.granted(1)
+	tx, err := f.raw.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), `UPDATE workspaces SET nodes='off' WHERE id=2`); err != nil {
+		t.Fatal(err)
+	}
+	w := f.request("GET", "/api/me/nodes", "", 1, owner)
+	if w.Code != 200 {
+		t.Fatalf("GET = %d %s", w.Code, w.Body)
+	}
+	var l NodeList
+	if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Nodes) != 1 || len(l.WorkspacesOff) != 0 {
+		t.Fatalf("the list shows %d computers and %v off, want the committed state", len(l.Nodes), l.WorkspacesOff)
+	}
+}
+
 func TestEndNodesClosesWhateverTheDatabaseSaysByThen(t *testing.T) {
 	e := newTunnelEnv(t)
 	node := e.node.NodeID
