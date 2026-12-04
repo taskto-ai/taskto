@@ -879,16 +879,31 @@ func TestRouteProcInspectionStopsPartWayThroughALargeWalk(t *testing.T) {
 		p.process(t, pid, 4000, 4000, 1, 2, 3, 4, 5, 6, 7, 8)
 	}
 	p.process(t, 9000, 4000, 4000, 777)
-	peers := routePeers{proc: p.root, uid: 1000}
-	if err := peers.heldOnlyBy(777, 4000, time.Now().Add(time.Minute)); err != nil {
-		t.Fatalf("with time to finish: %v", err)
+	fifo := filepath.Join(p.root, "9000", "stat")
+	if err := os.Remove(fifo); err != nil {
+		t.Fatal(err)
 	}
-	start := time.Now()
-	if err := peers.heldOnlyBy(777, 4000, time.Now().Add(time.Millisecond)); err == nil {
-		t.Error("a walk that outlived its budget accepted")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if time.Since(start) > time.Second {
-		t.Errorf("the walk went on for %s", time.Since(start))
+	release := func() {
+		if f, err := os.OpenFile(fifo, os.O_RDWR, 0); err == nil {
+			f.Close()
+		}
+	}
+	t.Cleanup(release)
+	done := make(chan error, 1)
+	go func() {
+		done <- routePeers{proc: p.root, uid: 1000}.heldOnlyBy(777, 4000, time.Now().Add(time.Millisecond))
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a walk that outlived its budget accepted")
+		}
+	case <-time.After(3 * time.Second):
+		release()
+		t.Error("the walk went on to the last process after its budget ran out")
 	}
 }
 
