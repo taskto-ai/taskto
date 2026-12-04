@@ -152,9 +152,13 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			return
 		}
 		if adds(granted, *req.Workspaces) {
-			ok, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) error {
-				return s.setWorkspacesIn(ctx, tx, user, id, *req.Workspaces, true)
-			})
+			ok, err := accounts.ReauthenticateWhen(w, r, req.Password, req.Code,
+				func(ctx context.Context, tx *sql.Tx, user int64) (bool, error) {
+					return s.addsIn(ctx, tx, user, id, *req.Workspaces)
+				},
+				func(ctx context.Context, tx *sql.Tx, user int64) error {
+					return s.setWorkspacesIn(ctx, tx, user, id, *req.Workspaces, true)
+				})
 			if err != nil {
 				nodeFail(w, err)
 				return

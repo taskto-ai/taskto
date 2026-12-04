@@ -455,9 +455,9 @@ carry exactly one `X-Taskto-Identity` value equal to the pin (compared in consta
 anything is routed or read. The server sets the header on every request it makes through
 `Service.Client` from the row's identity, its health probes included, and the client exposes only
 `RoundTrip`. A record of the older two-line shape, or any record that does not parse, is unknown: the
-gate dials nothing until `taskto node uninstall`. **Known limit:** Go's HTTP server answers `OPTIONS *`
-itself, ahead of the node's handler, with an empty `200` that carries nothing; closing that needs the
-node's HTTP/2 server replaced.
+gate dials nothing until `taskto node uninstall`. `OPTIONS *` is behind the same check: the node's
+server has Go's general `OPTIONS *` answer switched off (`DisableGeneralOptionsHandler`), so it reaches
+the identity check like every request and is a `404` without the identity.
 
 **Node to server** (HTTPS, outside the tunnel, all sent by the gate): `POST /node/pair`,
 `POST /node/connect`, `GET /node/tunnel` (the upgrade) and `POST /node/mcp` with the approval polls
@@ -1275,8 +1275,10 @@ Each is one pull request. This note is the first.
    lock), Settings → Computers with the consent text, `docs/api.md` and `docs/install.md` (the
    reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. Built so
    far on `main`: the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
-   health probe, the replace rule, the five-second re-read, `Service.Close`), unmounted in
-   `cmd/taskto` until the node's side stands beside them (`doctor` is built). **This
+   health probe, the replace rule, the five-second re-read, `Service.Close`), mounted in
+   `cmd/taskto` behind the operator's switch `-paired-computers` (off by default; `Service.Close` runs at
+   shutdown at the same time as the HTTP drain, and a Close that does not return in time keeps the data
+   directory locked); `doctor` is built. **This
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
@@ -1296,8 +1298,17 @@ Each is one pull request. This note is the first.
    a computer's revoke deleting its accounts, and sessions, usage and login state that belong to
    one placement of an account (its generation), so an event of the placement an account left
    changes nothing of the one it has now. Until turns run on a node, an account on a computer is
-   never picked, queued or started on the server's worker, and the server's own login routes
-   refuse it. A computer's row deleted for good (the purge of its person) takes its turn rows
+   never picked, queued or started on the server's worker. **Signing in on a computer, server
+   side** (`POST …/login` with `node_id`, then the poll, code, cancel and `check` routes): the
+   place of a sign-in is the account's `node_id`, or, for a slot with no account yet, the
+   computer pinned in memory when it began; it goes through `cliaccounts.NodeLink` (nothing in
+   `cmd/taskto` sets it, so no computer is reachable yet), to the routes of the worker's login
+   API with the paired identity in the header, and never to the server's worker, its installed
+   CLIs or its one-user rule. The computer's reply is checked against the account asked for, its
+   `url_trusted` is replaced by the server's own, and a late result is written only for the
+   account and generation the sign-in began on. The node's side of these routes is not built
+   yet. A CLI's availability for a computer's account is the computer's own `/health`, kept for a
+   minute. A computer's row deleted for good (the purge of its person) takes its turn rows
    with it; a computer that is only revoked keeps its turns, ended as `revoked`, with their stop
    still owed.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
@@ -1443,8 +1454,8 @@ thirty and starts over after a run of a minute, whenever either ends; a signal e
 kills both. Between two runs no gate is attached, so a request is answered "not running".
 The node stays up after the compatibility exchange (see [The link between the gate and the
 node](#the-link-between-the-gate-and-the-node)), so a running system keeps the gate until either
-ends. `/node/pair` is not mounted by the server yet, so nothing can pair a computer end to end
-on `main`.
+ends. The server serves `/node/pair` and the rest only when its operator turns paired computers on
+([install.md](install.md#paired-computers)), so pairing a computer end to end needs that switch.
 
 ### The link between the gate and the node
 

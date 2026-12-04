@@ -67,3 +67,20 @@ func onceOnGrantRead(do func()) func(string) {
 		}
 	}
 }
+
+func afterTheGrantReadBeforeTheWrite(do func()) func(string) {
+	var mu sync.Mutex
+	seen, done := false, false
+	return func(query string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.Contains(query, "node_workspaces") {
+			seen = true
+			return
+		}
+		if seen && !done && strings.Contains(query, "FROM users WHERE email") {
+			done = true
+			do()
+		}
+	}
+}

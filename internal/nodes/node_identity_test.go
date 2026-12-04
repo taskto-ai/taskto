@@ -210,3 +210,41 @@ func TestAWorkerWithNoValidPinnedAccountServesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionsAsteriskOverTheLinkIsBehindTheIdentityLikeEveryRequest(t *testing.T) {
+	a, b := tcpPair(t)
+	go func() { _ = serveNodeWithPin(b) }()
+	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
+		t.Fatal(err)
+	}
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return a, nil }}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cc, err := tr.NewClientConn(ctx, "http", "node:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name     string
+		identity string
+		want     int
+	}{
+		{"no identity", "", http.StatusNotFound},
+		{"another identity", strings.Repeat("fedcba98", 4), http.StatusNotFound},
+		{"the paired one", testAccount.Identity, http.StatusBadRequest},
+	} {
+		name := c.name
+		req, _ := http.NewRequestWithContext(ctx, http.MethodOptions, "http://node", nil)
+		req.URL.Path = "*"
+		if c.identity != "" {
+			req.Header.Set(IdentityHeader, c.identity)
+		}
+		resp, err := cc.RoundTrip(req)
+		if err != nil || resp.StatusCode != c.want {
+			t.Fatalf("%s: %v %v", name, resp, err)
+		}
+		_ = resp.Body.Close()
+	}
+}

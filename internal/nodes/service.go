@@ -234,8 +234,21 @@ func duplicated(workspaces []int64) bool {
 	return false
 }
 
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 func (s *Service) grantedTo(ctx context.Context, user, id int64) ([]int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT nw.workspace_id FROM nodes n JOIN users u ON u.id=n.user_id LEFT JOIN node_workspaces nw ON nw.node_id=n.id AND nw.user_id=n.user_id WHERE n.id=? AND n.user_id=? AND n.identity=u.cli_identity AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL ORDER BY nw.workspace_id`, id, user)
+	return grantedIn(ctx, s.db, user, id)
+}
+
+func (s *Service) addsIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64) (bool, error) {
+	granted, err := grantedIn(ctx, tx, user, id)
+	return adds(granted, workspaces), err
+}
+
+func grantedIn(ctx context.Context, q querier, user, id int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT nw.workspace_id FROM nodes n JOIN users u ON u.id=n.user_id LEFT JOIN node_workspaces nw ON nw.node_id=n.id AND nw.user_id=n.user_id WHERE n.id=? AND n.user_id=? AND n.identity=u.cli_identity AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL ORDER BY nw.workspace_id`, id, user)
 	if err != nil {
 		return nil, err
 	}

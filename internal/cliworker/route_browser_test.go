@@ -166,9 +166,37 @@ func hostAddress(t *testing.T) string {
 	return ""
 }
 
+var disposableMarkers = []string{"/.dockerenv", "/run/.containerenv"}
+
+func disposableEnvironment(markers []string) bool {
+	for _, marker := range markers {
+		if _, err := os.Stat(marker); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func requireDisposableEnvironment(t *testing.T) {
+	t.Helper()
+	if !disposableEnvironment(disposableMarkers) {
+		t.Skip("this test rewrites the system's resolver file: run it in a disposable container")
+	}
+}
+
 func pointResolverAt(t *testing.T, resolver string) {
 	t.Helper()
-	const path = "/etc/resolv.conf"
+	requireDisposableEnvironment(t)
+	if !pointResolverFileAt(t, "/etc/resolv.conf", resolver, disposableMarkers) {
+		t.Fatal("the resolver file was not changed")
+	}
+}
+
+func pointResolverFileAt(t *testing.T, path, resolver string, markers []string) bool {
+	t.Helper()
+	if !disposableEnvironment(markers) {
+		return false
+	}
 	old, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("no resolver file to point at the probe: %v", err)
@@ -176,7 +204,42 @@ func pointResolverAt(t *testing.T, resolver string) {
 	if err := os.WriteFile(path, []byte("nameserver "+resolver+"\n"), 0o644); err != nil {
 		t.Fatalf("the resolver file can't be changed here: %v", err)
 	}
-	t.Cleanup(func() { _ = os.WriteFile(path, old, 0o644) })
+	t.Cleanup(func() {
+		if err := os.WriteFile(path, old, 0o644); err != nil {
+			t.Errorf("the resolver file was not restored: %v", err)
+		}
+	})
+	return true
+}
+
+func TestIsolationTheResolverFileIsLeftAloneOutsideADisposableEnvironment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resolv.conf")
+	const original = "nameserver 192.0.2.1\n"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if pointResolverFileAt(t, path, "127.0.0.1", []string{filepath.Join(t.TempDir(), "no-such-marker")}) || read() != original {
+		t.Fatalf("the resolver file was changed outside a disposable environment: %q", read())
+	}
+	marker := filepath.Join(t.TempDir(), "marker")
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("inside", func(t *testing.T) {
+		if !pointResolverFileAt(t, path, "127.0.0.1", []string{marker}) || read() != "nameserver 127.0.0.1\n" {
+			t.Fatalf("the control did not change the file: %q", read())
+		}
+	})
+	if read() != original {
+		t.Errorf("the resolver file was not restored: %q", read())
+	}
 }
 
 func testAuthority(t *testing.T, host string) (caPEM []byte, cert tls.Certificate) {
@@ -240,13 +303,14 @@ func trustAuthority(t *testing.T, rh *routeHarness, home string, caPEM []byte) {
 const t9Page = `<!doctype html><title>through the relay</title><script>
 const pc = new RTCPeerConnection({iceServers: [{urls: 'stun:%s:%d'}]});
 pc.createDataChannel('x');
-pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') document.title = 'gathered'; };
-pc.createOffer().then(o => pc.setLocalDescription(o));
-setTimeout(() => { document.title = 'gathered'; }, 4000);
+const gathered = () => { document.title = 'gathered'; };
+pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') gathered(); };
+pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => { if (!pc.localDescription || pc.localDescription.type !== 'offer') { throw new Error('the offer was not applied'); } document.title = 'offered'; setTimeout(gathered, 4000); }).catch(() => { document.title = 'failed'; });
 </script>`
 
 func TestIsolationBrowserRealChromiumRoutedThroughTheRelay(t *testing.T) {
 	bins := browserBins(t)
+	requireDisposableEnvironment(t)
 	rh := newRouteHarness(t)
 	resolver := newUDPProbe(t, "127.0.0.1:53")
 	stun := newUDPProbe(t, "0.0.0.0:0")
@@ -311,7 +375,7 @@ func TestIsolationBrowserRealChromiumRoutedThroughTheRelay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opening the page through the relay: %v", err)
 	}
-	if res.Tab == nil || (res.Tab.Title != "through the relay" && res.Tab.Title != "gathered") {
+	if res.Tab == nil || (res.Tab.Title != "through the relay" && res.Tab.Title != "offered" && res.Tab.Title != "gathered") {
 		t.Errorf("the page opened as %+v", res.Tab)
 	}
 	if prefaces(t9Host, 443) == 0 {
@@ -332,6 +396,9 @@ func TestIsolationBrowserRealChromiumRoutedThroughTheRelay(t *testing.T) {
 			return false
 		}
 		for _, tab := range tabs.Tabs {
+			if tab.Title == "failed" {
+				t.Fatal("the page's WebRTC offer could not be made")
+			}
 			if tab.Title == "gathered" {
 				return true
 			}

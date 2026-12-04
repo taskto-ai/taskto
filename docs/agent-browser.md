@@ -278,9 +278,9 @@ per routed browser start. It is the only process that reads what the page-driven
 - **`home.sock` is the server's.** The worker takes its path from the directory of `-proxy-socket`,
   and the route is unavailable unless that directory and the socket are owned by the server's user,
   the socket is a socket (not a link), and the directory isn't writable by group or others.
-- **Who may use it.** The relay accepts only a connection of Chromium's own Unix session. After it
-  has read the head (so a closed-and-reused port can't be credited to Chromium), it looks up the
-  connecting socket by its own inode in `/proc/net/tcp`, then the reverse entry, both ESTABLISHED,
+- **Who may use it.** The relay accepts only a connection of Chromium's own Unix session. Before it
+  reads a byte of the head (so a peer that isn't Chromium holds one of the 64 slots for no longer than
+  the check, never for the head's 5 s), it looks up the connecting socket by its own inode in `/proc/net/tcp`, then the reverse entry, both ESTABLISHED,
   owned by the relay's uid, and then every process that holds that socket must be in the session the
   manager named (`Setsid`: the worker starts a routed Chromium as the leader of its own Unix session,
   so a command of the same person can't join it). A table or a process it can't read, a socket nobody
@@ -294,7 +294,8 @@ per routed browser start. It is the only process that reads what the page-driven
   then copies both ways, passing half-closes on, closing both sides when either ends or when nothing
   moves for 5 minutes. At most 64 connections are open at once.
 - **The real-Chromium test** (`TestIsolationBrowserRealChromiumRoutedThroughTheRelay`, in the CI job
-  of the real browser, with a resolver and a UDP listener it points the machine at, loopback
+  of the real browser, with a resolver and a UDP listener it points the container's resolver file at (it skips outside a
+  container, so a direct run never rewrites a machine's), loopback
   listeners, and its own test authority in the person's NSS database): an https page through the
   relay loads, the origin sees only the node's connection, the loopback names and ports go to the relay
   and are refused there, a listening origin gets nothing direct, no datagram of the page's WebRTC
