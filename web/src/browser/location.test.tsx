@@ -62,8 +62,14 @@ const ON = (id: number, name: string, extra: Partial<Location> = {}): Location =
 
 type Props = { workspace?: number; load?: () => Promise<RFBConstructor> }
 
-function mount(data: BrowserStatus | undefined, computers = true, props: Props = {}, loading = false) {
-  const loaded = { data, error: null, reload: vi.fn(), loading }
+function mount(
+  data: BrowserStatus | undefined,
+  computers = true,
+  props: Props = {},
+  loading = false,
+  error: string | null = null,
+) {
+  const loaded = { data, error, reload: vi.fn(), loading }
   const onInteractive = vi.fn()
   const view = render(
     <ComputersContext value={computers}>
@@ -185,6 +191,28 @@ test.each(STATUSES)('shows each status of a computer: %s', async (_, data, text)
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(loaded.reload).toHaveBeenCalledTimes(1)
   }
+})
+
+test('a failed re-read leaves the location unknown, never the stale server view, and can be retried', async () => {
+  fakeFetch(nodesRoute())
+  const load = vi.fn(never)
+  const { loaded } = mount(status(SERVER), true, { load }, false, 'the server did not answer')
+  expect(screen.getByText('the server did not answer')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  await act(async () => {})
+  expect(load).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(loaded.reload).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  ['running', RUNNING],
+  ['stopped', STOPPED],
+])('Refresh stays beside an available computer that is %s', async (_, personal) => {
+  fakeFetch(nodesRoute())
+  const { loaded } = mount(status(ON(2, 'Studio Mac'), personal))
+  fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }))
+  expect(loaded.reload).toHaveBeenCalledTimes(1)
 })
 
 test('the operator switch wins over a computer that is offline', async () => {

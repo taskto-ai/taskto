@@ -98,7 +98,7 @@ export function BrowserPanel({
       {st?.enabled && !personal?.available && !personalReason && where !== null && (
         <p className="ui-browser-note">{t('browser.notInstalled')}</p>
       )}
-      {computers && where?.kind === 'computer' && (!st?.enabled || !personal?.available) && (
+      {computers && (where?.kind === 'computer' || (where === null && status.error)) && (
         <div className="ui-browser-actions">
           <Button size="sm" variant="ghost" onClick={status.reload}>
             {t('browser.location.refresh')}
