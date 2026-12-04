@@ -209,6 +209,7 @@ func indirect(t reflect.Type) reflect.Type {
 }
 
 func exactFields(t reflect.Type, into map[string]reflect.Type) {
+	promoted := map[string]reflect.Type{}
 	for i := range t.NumField() {
 		f := t.Field(i)
 		tag := f.Tag.Get("json")
@@ -216,12 +217,17 @@ func exactFields(t reflect.Type, into map[string]reflect.Type) {
 		switch {
 		case tag == "-":
 		case f.Anonymous && name == "" && indirect(f.Type).Kind() == reflect.Struct:
-			exactFields(indirect(f.Type), into)
+			exactFields(indirect(f.Type), promoted)
 		case !f.IsExported():
 		case name == "":
 			into[f.Name] = f.Type
 		default:
 			into[name] = f.Type
+		}
+	}
+	for name, ft := range promoted {
+		if _, own := into[name]; !own {
+			into[name] = ft
 		}
 	}
 }

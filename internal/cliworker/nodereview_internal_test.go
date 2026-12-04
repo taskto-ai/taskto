@@ -32,14 +32,15 @@ func TestAMalformedReplyNeverCarriesTheNodesWords(t *testing.T) {
 		status int
 		body   string
 	}{
-		"error body, unknown key":      {500, `{"node_chosen_marker":"x"}`},
-		"error body, duplicate key":    {500, `{"NODE_CHOSEN_MARKER":1,"node_chosen_marker":2}`},
-		"error body, case variant":     {500, `{"ERROR_node_chosen_marker":1}`},
-		"success body, unknown key":    {200, `{"node_chosen_marker":"x"}`},
-		"success body, duplicate key":  {200, `{"node_chosen_marker":1,"NODE_CHOSEN_MARKER":2}`},
-		"success body, nested unknown": {200, `{"clis":{"claude":{"node_chosen_marker":1}}}`},
-		"success body, bad syntax":     {200, `{"version":node_chosen_marker}`},
-		"error body, bad syntax":       {500, `{"error":node_chosen_marker}`},
+		"error body, unknown key":         {500, `{"node_chosen_marker":"x"}`},
+		"error body, duplicate key":       {500, `{"NODE_CHOSEN_MARKER":1,"node_chosen_marker":2}`},
+		"error body, case variant":        {500, `{"ERROR_node_chosen_marker":1}`},
+		"success body, unknown key":       {200, `{"node_chosen_marker":"x"}`},
+		"success body, duplicate key":     {200, `{"node_chosen_marker":1,"NODE_CHOSEN_MARKER":2}`},
+		"success body, nested unknown":    {200, `{"clis":{"claude":{"node_chosen_marker":1}}}`},
+		"success body, duplicate map key": {200, `{"clis":{"NODE_CHOSEN_MARKER":{"found":true},"node_chosen_marker":{"found":true}}}`},
+		"success body, bad syntax":        {200, `{"version":node_chosen_marker}`},
+		"error body, bad syntax":          {500, `{"error":node_chosen_marker}`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -270,5 +271,41 @@ func TestPollersReadingThePageTogetherCountItOnce(t *testing.T) {
 	wg.Wait()
 	if g.events != 3 || g.text != 2 || g.Dropped() != 1 {
 		t.Fatalf("counted %d events %d bytes %d dropped", g.events, g.text, g.Dropped())
+	}
+}
+
+func TestAnExactFieldNameIsRequiredInsideAnEventsArray(t *testing.T) {
+	c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		writeJSON(rw, 200, `{"events":[{"Seq":1,"type":"text","text":"a"}],"done":false}`)
+	}))
+	if events, _, err := c.NodeEvents(context.Background(), nodeAccount(), "t1", 0, newGuard(Claude)); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("events = %+v err = %v", events, err)
+	}
+}
+
+type shadowInner struct {
+	Label string `json:"label"`
+}
+
+type shadowPromoted struct {
+	Note string `json:"note"`
+}
+
+type shadowBase struct {
+	Value shadowPromoted `json:"value"`
+}
+
+type shadowReply struct {
+	Value shadowInner `json:"value"`
+	shadowBase
+}
+
+func TestAnOuterFieldShadowsAnEmbeddedOneAsGoDecodesIt(t *testing.T) {
+	var out shadowReply
+	if err := DecodeStrict(strings.NewReader(`{"value":{"label":"fine"}}`), 1<<10, &out); err != nil || out.Value.Label != "fine" {
+		t.Fatalf("out = %+v err = %v", out, err)
+	}
+	if err := DecodeStrict(strings.NewReader(`{"value":{"note":"x"}}`), 1<<10, &out); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("the shadowed field's own names: %v", err)
 	}
 }
