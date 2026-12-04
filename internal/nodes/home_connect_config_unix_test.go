@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func writeHomeFile(t *testing.T, dir, content string, mode os.FileMode) {
@@ -112,8 +113,18 @@ func TestTheHomeConnectionFileMustBeARegularPrivateFileOfThisUser(t *testing.T) 
 	if err := syscall.Mkfifo(filepath.Join(dir, homeConnectionFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadHomeConnectionSettings(dir); err == nil {
-		t.Error("a named pipe was accepted")
+	loaded := make(chan error, 1)
+	go func() {
+		_, err := loadHomeConnectionSettings(dir)
+		loaded <- err
+	}()
+	select {
+	case err := <-loaded:
+		if err == nil {
+			t.Error("a named pipe was accepted")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a named pipe blocked the start")
 	}
 	if _, err := loadHomeConnectionSettings(filepath.Join(dir, "missing")); err == nil {
 		t.Error("a missing state directory was read as an empty one")

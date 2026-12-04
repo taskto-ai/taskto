@@ -782,10 +782,13 @@ type watchedBody struct {
 	io.ReadCloser
 	closed  atomic.Bool
 	reading atomic.Int32
+	entered chan struct{}
+	once    sync.Once
 }
 
 func (b *watchedBody) Read(p []byte) (int, error) {
 	b.reading.Add(1)
+	b.once.Do(func() { close(b.entered) })
 	defer b.reading.Add(-1)
 	n, err := b.ReadCloser.Read(p)
 	if b.closed.Load() {
@@ -804,8 +807,10 @@ func TestWhenTheSiteEndsBothCopiesEndAndAreJoinedBeforeTheHandlerReturns(t *test
 	h := newTestHome(t, homeConnectionSettings{}, origin)
 	type outcome struct{ closed, reading bool }
 	returned := make(chan outcome, 1)
+	made := make(chan *watchedBody, 1)
 	link := startHomeLink(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := &watchedBody{ReadCloser: r.Body}
+		body := &watchedBody{ReadCloser: r.Body, entered: make(chan struct{})}
+		made <- body
 		r.Body = body
 		h.ServeHTTP(w, r)
 		returned <- outcome{closed: body.closed.Load(), reading: body.reading.Load() != 0}
@@ -815,6 +820,16 @@ func TestWhenTheSiteEndsBothCopiesEndAndAreJoinedBeforeTheHandlerReturns(t *test
 		t.Fatalf("status %d", stream.status)
 	}
 	conn := origin.next(t)
+	select {
+	case body := <-made:
+		select {
+		case <-body.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the upload copy never started reading")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler never ran")
+	}
 	_ = conn.Close()
 	select {
 	case got := <-returned:

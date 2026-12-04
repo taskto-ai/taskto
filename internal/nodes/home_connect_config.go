@@ -55,12 +55,12 @@ func loadHomeConnectionSettings(stateDir string) (homeConnectionSettings, error)
 	if errors.Is(err, fs.ErrNotExist) {
 		return homeConnectionSettings{}, nil
 	}
-	if err != nil || !link.Mode().IsRegular() {
+	if err != nil || link.Mode()&fs.ModeSymlink != 0 {
 		return homeConnectionSettings{}, errors.New("the home connection file must be a regular file of this user, with mode 0600")
 	}
-	file, err := root.OpenFile(homeConnectionFile, os.O_RDONLY, 0)
+	file, err := root.OpenFile(homeConnectionFile, homeConnectionOpenFlags, 0)
 	if err != nil {
-		return homeConnectionSettings{}, errors.New("the home connection file cannot be opened")
+		return homeConnectionSettings{}, errors.New("the home connection file must be a regular file of this user, with mode 0600")
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
