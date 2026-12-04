@@ -1,0 +1,232 @@
+package browser
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	maxRunDir         = 57
+	maxPreferences    = 8 << 20
+	downloadRetention = 7 * 24 * time.Hour
+)
+
+var processUID = os.Getuid
+
+func DesktopPaths(state string) Paths {
+	p := HomePaths(state)
+	if len(p.Short) > maxRunDir {
+		p.Short = filepath.Join(os.TempDir(), "taskto-"+strconv.Itoa(processUID()))
+	}
+	return p
+}
+
+func privateDir(root *os.Root, rel string) error {
+	parts := strings.Split(rel, "/")
+	for i := range parts {
+		sub := strings.Join(parts[:i+1], "/")
+		fi, err := root.Lstat(sub)
+		if errors.Is(err, fs.ErrNotExist) {
+			if err = root.Mkdir(sub, 0o700); err != nil {
+				return err
+			}
+			fi, err = root.Lstat(sub)
+		}
+		if err != nil {
+			return err
+		}
+		uid, known := ownerOf(fi)
+		if !fi.IsDir() || fi.Mode().Perm() != 0o700 || !known || int(uid) != processUID() {
+			return fmt.Errorf("%s is not a private directory of this user", sub)
+		}
+	}
+	return nil
+}
+
+func openPrivate(parent, rel string) (*os.Root, error) {
+	base, err := os.OpenRoot(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer base.Close()
+	if err := privateDir(base, rel); err != nil {
+		return nil, err
+	}
+	return base.OpenRoot(rel)
+}
+
+func (d *DesktopHost) openState(kind Kind) (*os.Root, Paths, error) {
+	p := DesktopPaths(d.State)
+	if err := ensureOwnedDir(d.State); err != nil {
+		return nil, p, err
+	}
+	state, err := os.OpenRoot(d.State)
+	if err != nil {
+		return nil, p, err
+	}
+	defer state.Close()
+	if err := privateDir(state, "browser"); err != nil {
+		return nil, p, err
+	}
+	if filepath.Dir(p.Short) == d.State {
+		err = privateDir(state, filepath.Base(p.Short))
+	} else {
+		var run *os.Root
+		if run, err = openPrivate(filepath.Dir(p.Short), filepath.Base(p.Short)); err == nil {
+			run.Close()
+		}
+	}
+	if err != nil {
+		return nil, p, err
+	}
+	br, err := state.OpenRoot("browser")
+	if err != nil {
+		return nil, p, err
+	}
+	dirs := []string{"home", "downloads", "downloads/" + string(kind)}
+	if kind == Personal {
+		dirs = append(dirs, "profile", "profile/Default")
+	}
+	for _, rel := range dirs {
+		if err := privateDir(br, rel); err != nil {
+			br.Close()
+			return nil, p, err
+		}
+	}
+	return br, p, nil
+}
+
+func ensureOwnedDir(dir string) error {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if uid, known := ownerOf(fi); !fi.IsDir() || !known || int(uid) != processUID() {
+		return fmt.Errorf("%s is not a directory of this user", dir)
+	}
+	return nil
+}
+
+func atomicWrite(root *os.Root, rel string, data []byte) error {
+	tmp := rel + ".tmp"
+	if err := root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	if err := root.Rename(tmp, rel); err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	dir, err := root.Open(filepath.Dir(rel))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
+func readRegular(root *os.Root, rel string, limit int64) ([]byte, bool, error) {
+	fi, err := root.Lstat(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, true, fmt.Errorf("%s is not a regular file", rel)
+	}
+	if fi.Size() > limit {
+		return nil, true, nil
+	}
+	b, err := root.ReadFile(rel)
+	return b, true, err
+}
+
+func setPreference(prefs map[string]any, value any, keys ...string) {
+	for _, k := range keys[:len(keys)-1] {
+		next, ok := prefs[k].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			prefs[k] = next
+		}
+		prefs = next
+	}
+	prefs[keys[len(keys)-1]] = value
+}
+
+func writePreferences(profile *os.Root) error {
+	prefs := map[string]any{}
+	raw, _, err := readRegular(profile, "Default/Preferences", maxPreferences)
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(raw, &prefs) != nil || prefs == nil {
+		prefs = map[string]any{}
+	}
+	setPreference(prefs, false, "credentials_enable_service")
+	setPreference(prefs, false, "profile", "password_manager_enabled")
+	setPreference(prefs, false, "autofill", "profile_enabled")
+	setPreference(prefs, false, "autofill", "credit_card_enabled")
+	out, err := json.Marshal(prefs)
+	if err != nil {
+		return err
+	}
+	return atomicWrite(profile, "Default/Preferences", out)
+}
+
+func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
+	br, p, err := d.openState(kind)
+	if err != nil {
+		return "", err
+	}
+	br.Close()
+	return filepath.Join(p.Root, "downloads", string(kind)), nil
+}
+
+func (d *DesktopHost) SweepDownloads(now time.Time) error {
+	for _, kind := range []Kind{Personal, Testing} {
+		br, _, err := d.openState(kind)
+		if err != nil {
+			return err
+		}
+		dir, err := br.OpenRoot("downloads/" + string(kind))
+		br.Close()
+		if err != nil {
+			return err
+		}
+		entries, err := fs.ReadDir(dir.FS(), ".")
+		for _, e := range entries {
+			fi, lerr := dir.Lstat(e.Name())
+			if lerr == nil && fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > downloadRetention {
+				err = errors.Join(err, dir.Remove(e.Name()))
+			}
+		}
+		dir.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

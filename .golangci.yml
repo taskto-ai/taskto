@@ -200,6 +200,10 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), argv\[0\], argv\[1:\]\.\.\.\)'
+      - path: '^internal/browser/desktop\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), argv\[0\], argv\[1:\]\.\.\.\)'
       - path: '^internal/cliworker/opencodereal_test\.go$'
         linters: [gosec]
         text: 'G702'

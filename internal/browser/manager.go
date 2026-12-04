@@ -24,9 +24,17 @@ type Host interface {
 	Purge(a cliowner.Account) error
 }
 
+type desktopHost interface {
+	Host
+	CanShow() bool
+	DownloadDir(kind Kind) (string, error)
+}
+
 type Config struct {
 	Host                    Host
 	Idle                    time.Duration
+	PersonalIdle            time.Duration
+	Now                     func() time.Time
 	Max                     int
 	NoSandbox               bool
 	StartTimeout, StopGrace time.Duration
@@ -43,7 +51,8 @@ func (m *Manager) allowed(a cliowner.Account) error {
 }
 
 type Manager struct {
-	cfg Config
+	cfg  Config
+	desk desktopHost
 
 	mu        sync.Mutex
 	sessions  map[key]*session
@@ -92,16 +101,37 @@ func NewManager(cfg Config) *Manager {
 	if cfg.Tick <= 0 {
 		cfg.Tick = 15 * time.Second
 	}
-	m := &Manager{cfg: cfg, sessions: map[key]*session{}, stopping: map[key][]*session{}, forgotten: map[string]time.Time{}, stopTick: make(chan struct{})}
+	desk, _ := cfg.Host.(desktopHost)
+	if desk != nil && cfg.PersonalIdle <= 0 {
+		cfg.PersonalIdle = DesktopPersonalIdle
+	}
+	m := &Manager{cfg: cfg, desk: desk, sessions: map[key]*session{}, stopping: map[key][]*session{}, forgotten: map[string]time.Time{}, stopTick: make(chan struct{})}
 	m.wg.Add(1)
 	go m.idleLoop()
 	return m
+}
+
+func (m *Manager) now() time.Time {
+	if m.cfg.Now != nil {
+		return m.cfg.Now()
+	}
+	return time.Now()
+}
+
+func (m *Manager) idleFor(kind Kind) time.Duration {
+	if kind == Personal && m.cfg.PersonalIdle > 0 {
+		return m.cfg.PersonalIdle
+	}
+	return m.cfg.Idle
 }
 
 func (m *Manager) Available(kind Kind) bool {
 	h := m.cfg.Host
 	if h == nil || h.Bin(Chromium) == "" {
 		return false
+	}
+	if m.desk != nil {
+		return kind == Testing || m.desk.CanShow()
 	}
 	return kind == Testing || (h.Bin(Xvfb) != "" && h.Bin(X11vnc) != "")
 }
@@ -131,7 +161,7 @@ func (m *Manager) Status(ctx context.Context, a cliowner.Account) (map[Kind]Stat
 		if s != nil && !s.ending && isClosed(s.ready) && s.err == nil {
 			st.Running, st.Live, inst = true, s.live > 0, s.inst
 			if s.live == 0 {
-				at := s.lastUse.Add(m.cfg.Idle)
+				at := s.lastUse.Add(m.idleFor(kind))
 				st.StopsAt = &at
 			}
 		}
@@ -288,7 +318,7 @@ func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWrit
 		return nil, ErrTooManyLive
 	}
 	s.live++
-	s.lastUse = time.Now()
+	s.lastUse = m.now()
 	m.mu.Unlock()
 	conn, err := m.cfg.Host.DialVNC(ctx, a)
 	if err != nil {
@@ -302,7 +332,7 @@ func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWrit
 		m.mu.Lock()
 		s.live--
 		delete(s.conns, lc)
-		s.lastUse = time.Now()
+		s.lastUse = m.now()
 		m.mu.Unlock()
 	}
 	m.mu.Lock()
@@ -352,7 +382,7 @@ func (m *Manager) Close() {
 
 func (m *Manager) touch(s *session) {
 	m.mu.Lock()
-	s.lastUse = time.Now()
+	s.lastUse = m.now()
 	m.mu.Unlock()
 }
 
@@ -388,7 +418,7 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 			m.mu.Unlock()
 			return nil, ErrBusy
 		}
-		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), lastUse: time.Now()}
+		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), lastUse: m.now()}
 		m.sessions[k] = s
 		prev := append([]*session(nil), m.stopping[k]...)
 		m.wg.Add(1)
@@ -397,7 +427,7 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 			m.launch(s, prev)
 		}()
 	}
-	s.lastUse = time.Now()
+	s.lastUse = m.now()
 	m.mu.Unlock()
 	select {
 	case <-s.ready:
@@ -456,15 +486,19 @@ func (m *Manager) idleLoop() {
 		select {
 		case <-m.stopTick:
 			return
-		case now := <-t.C:
-			m.mu.Lock()
-			for _, s := range m.sessions {
-				if s.live == 0 && isClosed(s.ready) && now.Sub(s.lastUse) >= m.cfg.Idle {
-					slog.Info("browser: stopping an idle browser", "user", s.acct.User, "browser", s.key.kind)
-					m.endLocked(s)
-				}
-			}
-			m.mu.Unlock()
+		case <-t.C:
+			m.sweep(m.now())
+		}
+	}
+}
+
+func (m *Manager) sweep(now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.live == 0 && isClosed(s.ready) && now.Sub(s.lastUse) >= m.idleFor(s.key.kind) {
+			slog.Info("browser: stopping an idle browser", "user", s.acct.User, "browser", s.key.kind)
+			m.endLocked(s)
 		}
 	}
 }
@@ -514,7 +548,7 @@ func (m *Manager) launch(s *session, prev []*session) {
 func (m *Manager) start(ctx context.Context, s *session) error {
 	h, acct := m.cfg.Host, s.acct
 	display := 0
-	if s.key.kind == Personal {
+	if s.key.kind == Personal && m.desk == nil {
 		r, w, err := os.Pipe()
 		if err != nil {
 			return err
@@ -555,10 +589,25 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	if err := c.Call(ctx, "", "Browser.getVersion", nil, nil); err != nil {
 		return fmt.Errorf("the browser didn't answer: %w", err)
 	}
+	if m.desk != nil {
+		return m.setDownloads(ctx, s)
+	}
 	if s.key.kind == Personal {
 		if err := m.add(s, h, acct, ProcSpec{Program: X11vnc, Kind: Personal, Display: display}); err != nil {
 			return fmt.Errorf("starting x11vnc: %w", err)
 		}
+	}
+	return nil
+}
+
+func (m *Manager) setDownloads(ctx context.Context, s *session) error {
+	dir, err := m.desk.DownloadDir(s.key.kind)
+	if err != nil {
+		return fmt.Errorf("the downloads' folder: %w", err)
+	}
+	params := map[string]any{"behavior": "allow", "downloadPath": dir}
+	if err := s.inst.cdp.Call(ctx, "", "Browser.setDownloadBehavior", params, nil); err != nil {
+		return fmt.Errorf("setting the downloads' folder: %w", err)
 	}
 	return nil
 }

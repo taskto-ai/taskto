@@ -101,6 +101,9 @@ func readMessage(br *bufio.Reader) ([]byte, error) {
 }
 
 func (c *cdp) Call(ctx context.Context, session, method string, params, out any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err

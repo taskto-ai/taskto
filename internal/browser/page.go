@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -52,7 +53,39 @@ type targetInfo struct {
 func (b *instance) tab(t targetInfo) Tab {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return Tab{ID: t.TargetID, Title: t.Title, URL: t.URL, Agent: b.agent[t.TargetID]}
+	tab := Tab{ID: t.TargetID, Title: t.Title, URL: t.URL, Agent: b.agent[t.TargetID]}
+	if !webURL(t.URL) {
+		tab.Title, tab.URL = "", schemeOf(t.URL)
+	}
+	return tab
+}
+
+func schemeOf(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Scheme != "" {
+		return strings.ToLower(u.Scheme) + ":"
+	}
+	return "about:"
+}
+
+func webURL(raw string) bool {
+	if raw == "" || raw == "about:blank" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https"))
+}
+
+func (b *instance) requireWeb(ctx context.Context, tab string) error {
+	var out struct {
+		TargetInfo targetInfo `json:"targetInfo"`
+	}
+	if err := b.cdp.Call(ctx, "", "Target.getTargetInfo", map[string]any{"targetId": tab}, &out); err != nil {
+		return noTab(err)
+	}
+	if !webURL(out.TargetInfo.URL) {
+		return ErrNoTab
+	}
+	return nil
 }
 
 func (b *instance) do(ctx context.Context, a Action) (Result, error) {
@@ -64,6 +97,11 @@ func (b *instance) do(ctx context.Context, a Action) (Result, error) {
 		return b.open(ctx, a.URL)
 	case OpClose:
 		return Result{}, b.close(ctx, a.Tab)
+	}
+	if a.Op != OpNavigate {
+		if err := b.requireWeb(ctx, a.Tab); err != nil {
+			return Result{}, err
+		}
 	}
 	session, err := b.attach(ctx, a.Tab)
 	if err != nil {
