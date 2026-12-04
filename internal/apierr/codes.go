@@ -289,6 +289,9 @@ const (
 	CodeBrowserAccountClosing Code = "browser_account_closing"
 	CodeBrowserOnComputer     Code = "browser_on_computer"
 	CodeBrowserNodeGone       Code = "browser_node_gone"
+	CodeBrowserNodeOffline    Code = "browser_node_offline"
+	CodeBrowserNoDisplay      Code = "browser_no_display"
+	CodeBrowserLocationMoved  Code = "browser_location_changed"
 
 	CodeBrowserRouteUnavailable Code = "browser_route_unavailable"
 	CodeBrowserRouteNodeGone    Code = "browser_route_node_gone"

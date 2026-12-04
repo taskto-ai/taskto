@@ -84,12 +84,12 @@ func TestASavedRouteKeepsTheBrowserFromStartingDirectWhateverTheOperatorsSwitche
 	svc, _, stop := startBrowsers(cfg, cli, sqlDB)
 	t.Cleanup(stop)
 	open := json.RawMessage(`{"url":"https://example.com"}`)
-	_, err = svc.Call(ctx, 1, 1, "browser_open", open)
+	_, err = svc.Call(ctx, 1, 1, 1, "browser_open", open)
 	var refused *agenttools.Refusal
 	if !errors.As(err, &refused) || refused.Code != apierr.CodeBrowserRouteUnavailable {
 		t.Fatalf("a person with a saved route: %v", err)
 	}
-	_, err = svc.Call(ctx, 2, 1, "browser_open", open)
+	_, err = svc.Call(ctx, 1, 2, 1, "browser_open", open)
 	if !errors.As(err, &refused) || refused.Code != apierr.CodeCLIWorkerNotReady {
 		t.Fatalf("a person with no route reaches the worker, which is down here: %v", err)
 	}

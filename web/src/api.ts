@@ -1462,6 +1462,7 @@ export type BrowserState = {
   stops_at?: string
   routed?: boolean
   tabs?: BrowserTab[]
+  reason?: string
 }
 export type BrowserLocation = {
   kind: string

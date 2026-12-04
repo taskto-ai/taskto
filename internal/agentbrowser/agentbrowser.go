@@ -30,6 +30,7 @@ type Service struct {
 	account func(ctx context.Context, user int64) (cliowner.Account, error)
 	locs    Locations
 	rt      *routed
+	comps   Computers
 }
 
 func New(b browser.Browsers, usable func(ctx context.Context, user int64) error, account func(ctx context.Context, user int64) (cliowner.Account, error)) *Service {
@@ -106,7 +107,17 @@ func unusable(err error) apierr.Code {
 }
 
 func (s *Service) status(ctx context.Context, user int64) (Status, error) {
+	return s.statusOf(ctx, user, true, nil)
+}
+
+func (s *Service) statusOf(ctx context.Context, user int64, contact bool, started *route) (Status, error) {
 	out := Status{Browsers: map[browser.Kind]browser.State{}}
+	if started != nil {
+		if s.locs != nil {
+			out.Location = &started.loc
+		}
+		return s.statusFrom(ctx, user, *started, out)
+	}
 	if s.locs != nil {
 		loc, err := s.locs.BrowserLocation(ctx, user)
 		if err != nil {
@@ -114,31 +125,35 @@ func (s *Service) status(ctx context.Context, user int64) (Status, error) {
 		}
 		out.Location = &loc
 	}
+	onComputer := out.Location != nil && out.Location.Kind == browser.OnComputer
 	why := s.usableHere(ctx, user)
-	if why == nil && out.Location != nil {
-		why = computerRefusal(*out.Location)
+	if onComputer && s.comps != nil && errors.Is(why, cliaccounts.ErrNoBoundary) {
+		why = nil
 	}
 	var e *apierr.Error
 	if errors.As(why, &e) && e.Status >= http.StatusInternalServerError {
 		return out, why
 	}
+	if why == nil && onComputer {
+		why = s.computerWhy(*out.Location)
+	}
 	if why != nil {
 		out.Reason, out.ReasonCode = why.Error(), unusable(why)
 		return out, nil
 	}
-	acct, err := s.acct(ctx, user)
+	if onComputer && !contact {
+		out.Enabled = true
+		return out, nil
+	}
+	rt, err := s.statusRoute(ctx, user, out.Location)
+	if err != nil && onComputer {
+		out.ReasonCode, out.Reason = reasonOf(err)
+		return out, nil
+	}
 	if err != nil {
 		return out, err
 	}
-	st, err := s.b.Status(ctx, acct)
-	if err != nil {
-		return out, err
-	}
-	out.Enabled, out.Browsers = true, st
-	if !st[browser.Personal].Available && !st[browser.Testing].Available {
-		out.Enabled, out.Reason, out.ReasonCode = false, "the browser isn't installed on the CLI worker", apierr.CodeBrowserNotInstalled
-	}
-	return out, nil
+	return s.statusFrom(ctx, user, rt, out)
 }
 
 func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +161,10 @@ func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.withRoute(r.Context(), caller(r), &st)
 	}
+	s.writeStatus(w, r, st, err)
+}
+
+func (s *Service) writeStatus(w http.ResponseWriter, r *http.Request, st Status, err error) {
 	var e *apierr.Error
 	if errors.As(err, &e) {
 		apierr.WriteError(w, e)
@@ -193,42 +212,49 @@ func readKind(w http.ResponseWriter, r *http.Request) (browser.Kind, bool) {
 }
 
 func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
-	if !s.usableOr409(w, r) {
+	user := caller(r)
+	rt, err := s.target(r.Context(), user, 0)
+	if err != nil {
+		s.refuse(w, r, err)
 		return
 	}
 	kind, ok := readKind(w, r)
 	if !ok {
 		return
 	}
-	user := caller(r)
-	acct, err := s.acct(r.Context(), user)
-	if err != nil {
-		browserError(w, r, err)
+	if rt, err = s.bound(r.Context(), user, rt); err != nil {
+		s.refuse(w, r, err)
 		return
 	}
-	if err := s.b.Start(r.Context(), acct, kind); err != nil {
-		browserError(w, r, err)
+	if err := rt.b.Start(r.Context(), rt.acct, kind); err != nil {
+		s.refuse(w, r, err)
 		return
 	}
 	slog.InfoContext(r.Context(), "browser started", "user", user, "browser", kind)
-	s.handleStatus(w, r)
+	st, err := s.statusOf(r.Context(), user, true, &rt)
+	if err != nil && rt.computer {
+		slog.WarnContext(r.Context(), "agent browser: status after a start failed", "err", err)
+		st.Enabled, st.Reason, st.ReasonCode, err = false, "the agent browser can't be used now", apierr.CodeBrowserUnusable, nil
+	}
+	s.writeStatus(w, r, st, err)
 }
 
 func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) {
-	if !s.usableOr409(w, r) {
+	rt, err := s.target(r.Context(), caller(r), 0)
+	if err != nil {
+		s.refuse(w, r, err)
 		return
 	}
 	kind, ok := readKind(w, r)
 	if !ok {
 		return
 	}
-	acct, err := s.acct(r.Context(), caller(r))
-	if err != nil {
-		browserError(w, r, err)
+	if rt, err = s.bound(r.Context(), caller(r), rt); err != nil {
+		s.refuse(w, r, err)
 		return
 	}
-	if err := s.b.Stop(r.Context(), acct, kind); err != nil {
-		browserError(w, r, err)
+	if err = s.released(r.Context(), caller(r), rt, rt.b.Stop(r.Context(), rt.acct, kind)); err != nil {
+		s.refuse(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -360,6 +386,14 @@ func browserError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusServiceUnavailable, apierr.CodeBrowserShuttingDown, err.Error())
 	case errors.Is(err, browser.ErrAccountClosing), errors.Is(err, cliworker.ErrForgotten):
 		writeError(w, http.StatusConflict, apierr.CodeBrowserAccountClosing, err.Error())
+	case errors.Is(err, browser.ErrNodeOffline):
+		writeError(w, http.StatusServiceUnavailable, apierr.CodeBrowserNodeOffline, err.Error())
+	case errors.Is(err, browser.ErrNoDisplay):
+		writeError(w, http.StatusConflict, apierr.CodeBrowserNoDisplay, err.Error())
+	case errors.Is(err, browser.ErrNodeUnavailable):
+		writeError(w, http.StatusServiceUnavailable, apierr.CodeBrowserNotInstalled, err.Error())
+	case errors.Is(err, browser.ErrNodeFailed):
+		writeError(w, http.StatusBadGateway, apierr.CodeBrowserUnusable, err.Error())
 	case errors.Is(err, browser.ErrUnreachable):
 		writeError(w, http.StatusServiceUnavailable, apierr.CodeCLIWorkerNotReady, cliaccounts.ErrNotReady.Error())
 	default:

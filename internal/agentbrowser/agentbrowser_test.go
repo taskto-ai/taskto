@@ -275,7 +275,7 @@ func TestOff(t *testing.T) {
 	}
 	expect(t, owner.do(http.MethodPost, base+"/start", map[string]string{"browser": "personal"}), http.StatusConflict)
 	expect(t, owner.do(http.MethodGet, base+"/live", nil), http.StatusConflict)
-	if _, err := e.svc.Call(context.Background(), owner.id, 1, "browser_open", json.RawMessage(`{"url":"https://example.com"}`)); !refusedWith(err, http.StatusConflict, "off") {
+	if _, err := e.svc.Call(context.Background(), 1, owner.id, 1, "browser_open", json.RawMessage(`{"url":"https://example.com"}`)); !refusedWith(err, http.StatusConflict, "off") {
 		t.Fatalf("a tool with the browser off: %v", err)
 	}
 }
@@ -572,7 +572,7 @@ func TestTools(t *testing.T) {
 	s := New(f, nil, testAccount)
 	ctx := context.Background()
 	call := func(name, args string) (map[string]any, error) {
-		out, err := s.Call(ctx, 7, 3, name, json.RawMessage(args))
+		out, err := s.Call(ctx, 1, 7, 3, name, json.RawMessage(args))
 		if err != nil {
 			return nil, err
 		}
@@ -713,7 +713,7 @@ func TestNotReadyKeepsItsCode(t *testing.T) {
 			t.Errorf("readiness was asked for user %d, not the caller %d", user, owner.id)
 		}
 	}
-	if _, err := New(e.b, func(context.Context, int64) error { return notReady }, testAccount).Call(context.Background(), owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusServiceUnavailable, "isn't ready") {
+	if _, err := New(e.b, func(context.Context, int64) error { return notReady }, testAccount).Call(context.Background(), 1, owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusServiceUnavailable, "isn't ready") {
 		t.Errorf("a tool while the worker isn't ready: %v", err)
 	}
 	if len(e.b.actions) != 0 || len(e.b.running) != 0 {
@@ -738,14 +738,14 @@ func TestAnUnreachableWorkerIsNotReady(t *testing.T) {
 			t.Errorf("%s %s = %d %s, want 503 %s", r.method, r.path, rec.Code, rec.Body.String(), apierr.CodeCLIWorkerNotReady)
 		}
 	}
-	_, err := New(f, nil, testAccount).Call(context.Background(), owner.id, 1, "browser_tabs", json.RawMessage(`{}`))
+	_, err := New(f, nil, testAccount).Call(context.Background(), 1, owner.id, 1, "browser_tabs", json.RawMessage(`{}`))
 	var refused *agenttools.Refusal
 	if !errors.As(err, &refused) || refused.Status != http.StatusServiceUnavailable || refused.Code != apierr.CodeCLIWorkerNotReady {
 		t.Errorf("a tool with the worker unreachable: %#v", err)
 	}
 	if _, err := New(e.b, func(context.Context, int64) error {
 		return apierr.New(http.StatusServiceUnavailable, apierr.CodeCLIWorkerNotReady, "not ready")
-	}, testAccount).Call(context.Background(), owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !errors.As(err, &refused) || refused.Code != apierr.CodeCLIWorkerNotReady {
+	}, testAccount).Call(context.Background(), 1, owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !errors.As(err, &refused) || refused.Code != apierr.CodeCLIWorkerNotReady {
 		t.Errorf("a tool before the worker is ready keeps no code: %#v", err)
 	}
 }

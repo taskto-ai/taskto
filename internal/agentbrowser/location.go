@@ -66,7 +66,7 @@ func (s *Service) endLiveOnComputer(ctx context.Context, end context.CancelFunc,
 }
 
 func (s *Service) writeChanged(w http.ResponseWriter, r *http.Request) {
-	st, err := s.status(r.Context(), caller(r))
+	st, err := s.statusOf(r.Context(), caller(r), false, nil)
 	if err != nil {
 		slog.WarnContext(r.Context(), "agent browser: status after a location change failed", "err", err)
 		st.Enabled, st.Reason, st.ReasonCode = false, "the agent browser can't be used now", apierr.CodeBrowserUnusable

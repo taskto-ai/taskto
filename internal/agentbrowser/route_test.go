@@ -381,7 +381,7 @@ func (r *routeEnv) start(c *client) *httptest.ResponseRecorder {
 }
 
 func (r *routeEnv) tool(user int64, name, args string) (any, error) {
-	return r.svc.Call(context.Background(), user, 1, name, json.RawMessage(args))
+	return r.svc.Call(context.Background(), r.ws, user, 1, name, json.RawMessage(args))
 }
 
 func routedStart(t *testing.T, r *routeEnv) {

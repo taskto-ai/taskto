@@ -300,7 +300,7 @@ func TestAnotherUserCannotChooseMyComputer(t *testing.T) {
 	if st := decode[Status](t, l.member.do(http.MethodGet, base, nil)); st.Location.Kind != browser.OnServer || !st.Enabled {
 		t.Fatalf("the member's status %+v", st)
 	}
-	if _, err := l.svc.Call(context.Background(), l.member.id, 1, "browser_open", json.RawMessage(`{"url":"https://example.com"}`)); err != nil {
+	if _, err := l.svc.Call(context.Background(), 1, l.member.id, 1, "browser_open", json.RawMessage(`{"url":"https://example.com"}`)); err != nil {
 		t.Fatalf("the member's tool: %v", err)
 	}
 	if st := decode[Status](t, l.owner.do(http.MethodGet, base, nil)); st.Location.Kind != browser.OnServer {
@@ -333,7 +333,7 @@ func TestAComputerChoiceNeverFallsBackToTheServer(t *testing.T) {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
 	for tool, args := range map[string]string{"browser_tabs": `{}`, "browser_open": `{"url":"https://example.com"}`, "browser_snapshot": `{"tab":"T1"}`, "browser_help": `{"tab":"T1","reason":"login","message":"sign in"}`} {
-		_, err := l.svc.Call(context.Background(), l.owner.id, 1, tool, json.RawMessage(args))
+		_, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, tool, json.RawMessage(args))
 		if refusalCode(err) != apierr.CodeBrowserOnComputer {
 			t.Errorf("%s: %v", tool, err)
 		}
@@ -347,7 +347,7 @@ func TestLocationIsReadOnEveryCall(t *testing.T) {
 	l := newLocEnv(t)
 	n := l.node(l.owner.id, l.ws)
 	call := func() error {
-		_, err := l.svc.Call(context.Background(), l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`))
+		_, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`))
 		return err
 	}
 	if err := call(); err != nil {
@@ -382,7 +382,7 @@ func TestStatusWithAGoneNodeStillShowsTheChoice(t *testing.T) {
 	if st.Enabled || st.ReasonCode != apierr.CodeBrowserNodeGone || st.Location == nil || st.Location.Kind != browser.OnComputer || !st.Location.Gone || st.Location.Online {
 		t.Fatalf("status %+v", st)
 	}
-	if _, err := l.svc.Call(context.Background(), l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); refusalCode(err) != apierr.CodeBrowserNodeGone {
+	if _, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); refusalCode(err) != apierr.CodeBrowserNodeGone {
 		t.Fatalf("a tool: %v", err)
 	}
 	rec := l.owner.do(http.MethodPost, base+"/start", map[string]string{})
@@ -547,7 +547,7 @@ func TestAnUnusableChoiceIsNeverTheServer(t *testing.T) {
 					t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 				}
 			}
-			if _, err := l.svc.Call(context.Background(), l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); refusalCode(err) != c.code {
+			if _, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); refusalCode(err) != c.code {
 				t.Errorf("a tool: %v", err)
 			}
 			if l.serverTouched() {
@@ -577,7 +577,7 @@ func TestAFailedLocationReadIsNeverTheServer(t *testing.T) {
 	if rec := l.owner.do(http.MethodGet, base+"/live", nil); rec.Code != http.StatusInternalServerError {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
-	if _, err := l.svc.Call(context.Background(), l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusInternalServerError, "") {
+	if _, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusInternalServerError, "") {
 		t.Errorf("a tool: %v", err)
 	}
 	if l.serverTouched() {
@@ -691,7 +691,7 @@ func TestTheOperatorsSwitchComesBeforeAComputerChoice(t *testing.T) {
 	if rec := l.owner.do(http.MethodGet, base+"/live", nil); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_off" {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
-	if _, err := l.svc.Call(context.Background(), l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusConflict, "") || refusalCode(err) != apierr.CodeBrowserOff {
+	if _, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusConflict, "") || refusalCode(err) != apierr.CodeBrowserOff {
 		t.Errorf("a tool: %v (code %q)", err, refusalCode(err))
 	}
 }

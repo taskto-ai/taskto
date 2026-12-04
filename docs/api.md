@@ -400,6 +400,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_route_unavailable` | 503 | The agent browser can't be sent through the person's computer here (local mode, a worker that can't route, or no route to it); nothing was changed, and a person who chose a computer never gets a browser that connects directly. |
 | `browser_route_node_gone` | 409 | The computer the agent browser is set to browse through was removed or no longer qualifies. The choice is kept and the browser doesn't start until the person chooses this server or another computer. |
 | `browser_route_node_offline` | 503 | The computer the agent browser browses through isn't connected, so the browser doesn't start. |
+| `browser_node_offline` | 503 | The computer the agent browser runs on isn't connected, or didn't answer in time. Nothing falls back to the server's browser and nothing is retried; for a tool that changes the page the answer says the action may or may not have happened, unless the call never reached the computer (its tunnel was lost while it waited for a free slot), which says nothing of the kind. |
+| `browser_no_display` | 409 | The personal browser can't open on the computer because nobody is signed in to its desktop (the testing browser still works). |
+| `browser_location_changed` | 409 | The choice of where the browser runs changed while a call was in flight: its result is dropped. If the computer's access to the workspace was removed instead, the call ends with `node_workspace_removed`, and if its tunnel was replaced or closed, with `browser_node_offline`. |
 | `provider_not_found` | 404 | No such provider account of the workspace's, or of the caller's own. |
 | `provider_name_invalid` | 400 | A provider account's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`. |
 | `provider_name_taken` | 409 | An account with this name exists. |
@@ -7048,12 +7051,22 @@ server with more than one user, the status says why, and the other routes answer
   or `{"kind": "computer", "node_id": 3, "name": "desk", "online": false}` for a computer the person
   chose. `gone` (sent only when true) is true once that computer was removed or no longer belongs to the person's
   account; the choice is kept, the status is `enabled: false` with `reason_code` `browser_node_gone`, and
-  nothing moves to the server. While a computer is chosen the status never contacts it and never reads
-  the server's browsers: `enabled` is false with `reason_code` `browser_on_computer`, and `start`,
-  `stop`, `live` and the agent's browser tools answer `409 browser_on_computer`, except that when the
-  server's own `-browser` is off the operator's switch comes first and they answer `browser_off`, with
-  `location` still in the status. The choice is read from the database on every call, once per status
-  reply, and again before a live view opens.
+  nothing moves to the server. While a computer is chosen, `start`, `stop`, the status and the agent's
+  browser tools go to that computer through its tunnel and to nothing else: the server's browsers are
+  never asked, and a computer that is offline (`browser_node_offline`), removed (`browser_node_gone`), no
+  longer serving the conversation's workspace (`node_workspace_removed`) or no longer the person's choice
+  never falls back to them (this holds once the server is given the paired-computer service; without it a saved choice reads as the server). The status contacts a computer only when it is online, once, and gives each
+  browser's `reason` (`no_chrome` or `no_display`, only for an unavailable browser; the status is
+  `enabled: false` with `reason_code` `browser_no_display` or `browser_not_installed` when neither works).
+  The live view answers `409 browser_on_computer` before anything else is done. When the server's own
+  `-browser` is off the operator's switch comes first and they answer `browser_off`. The choice is read
+  from the database on every call, and again before the call is sent and when its reply arrives: a reply
+  that arrives after the choice changed is dropped (`browser_location_changed`), after the computer's access
+  to the workspace was removed (`node_workspace_removed`), or after its tunnel was replaced or closed
+  (`browser_node_offline`). A call that waits for a free slot of the tunnel is checked again just before its body is sent, and when the
+  selection changed meanwhile it is not acted on and ends with the code of the change (the status, which has no body, is
+  only read, and its reply is dropped the same way). A computer's replies are checked (one JSON value, known fields, at most 64
+  tabs, text cleaned, a non-web tab shown by its scheme only) and its error text is never passed on.
 
 ### `PUT /api/me/browser/location`
 
@@ -7071,8 +7084,8 @@ missing key, a fraction, a string, trailing data, or a `password` or `code` with
   the password is looked at, and the check is made again inside the transaction that writes the choice.
 - Choosing the server asks nothing and never contacts the computer it leaves, which may be offline or
   removed.
-- The reply is the status, as `GET` gives it. Choosing the computer that is already chosen changes and
-  records nothing and asks nothing.
+- The reply is the status, as `GET` gives it, except that it never contacts the computer (`browsers` is
+  empty). Choosing the computer that is already chosen changes and records nothing and asks nothing.
 - The change is audited as `browser_location_changed` in the same transaction, with the computer it
   concerns (the new one, or the one left) as the `node` target and `on_computer` yes or no.
 - Removing a computer never moves the choice back to the server: it stays, and the status says `gone`.
