@@ -265,10 +265,10 @@ func TestRealConnections(t *testing.T) {
 	}
 
 	d := &Dialer{Policy: MustParse("public")}
-	if err := d.control("tcp4", "127.0.0.1:80", nil); !errors.Is(err, ErrRefused) {
+	if err := controlFor(d.Policy.CheckAddr)("tcp4", "127.0.0.1:80", nil); !errors.Is(err, ErrRefused) {
 		t.Errorf("control(127.0.0.1) = %v; want a refusal", err)
 	}
-	if err := d.control("tcp4", "8.8.8.8:443", nil); err != nil {
+	if err := controlFor(d.Policy.CheckAddr)("tcp4", "8.8.8.8:443", nil); err != nil {
 		t.Errorf("control(8.8.8.8) = %v", err)
 	}
 }

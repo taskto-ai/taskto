@@ -46,6 +46,20 @@ linters:
         linters: [gosec]
         text: 'G112'
         source: 'return &http\.Server\{'
+      # The display discovery looks at fixed places under the person's own runtime directory and
+      # the X11 socket directory, names matched by a pattern: nothing from a request reaches the path.
+      - path: '^internal/nodes/display_linux\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: 'info, err := os\.Lstat\(path\)'
+      - path: '^internal/nodes/display_linux\.go$'
+        linters: [gosec]
+        text: 'G704'
+        source: 'conn, err := dialer\.DialContext\(ctx, "unix", path\)'
+      - path: '^internal/nodes/display_linux\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'file, err := os\.OpenFile\(path, os\.O_RDONLY\|syscall\.O_NOFOLLOW, 0\)'
       # Made-up credentials, error codes, a MAC purpose and an environment variable name, not secrets.
       - path: '^cmd/taskto/backup_it_test\.go$'
         linters: [gosec]

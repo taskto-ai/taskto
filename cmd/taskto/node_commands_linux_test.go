@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -121,5 +122,41 @@ func TestAFailedNodeCommandExitsWithAnErrorStatus(t *testing.T) {
 func TestTheNodeCommandRoutesDoctorToItsEntry(t *testing.T) {
 	if err := runNodeGate([]string{"doctor", "extra"}); err == nil || err.Error() != "usage: taskto node doctor [--server <url>]" {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestNodeRunTakesOnlyTheBrowserFlags(t *testing.T) {
+	got, err := parseNodeRun(nil)
+	if err != nil || got.Chrome != "" || got.AllowLAN {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	got, err = parseNodeRun([]string{"--chrome", "/opt/chrome/chrome", "--allow-lan"})
+	if err != nil || got.Chrome != "/opt/chrome/chrome" || !got.AllowLAN {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for _, bad := range [][]string{
+		{"extra"},
+		{"--chrome"},
+		{"--chrome="},
+		{"--chrome", ""},
+		{"--chrome=", "--allow-lan"},
+		{"--chrome=", "--chrome", "/opt/chrome/chrome"},
+		{"--chrome", "/opt/chrome/chrome", "--chrome="},
+		{"--chrome", "/opt/a", "--chrome", "/opt/b"},
+		{"--chrome", "chrome"},
+		{"--chrome", "/opt/../chrome"},
+		{"--chrome", "/opt/chrome/"},
+		{"--chrome", "/opt/chrome\x00x"},
+		{"--unknown"},
+		{"--user", "x"},
+		{"--allow-lan=maybe"},
+		{"--allow-lan", "extra"},
+	} {
+		if _, err := parseNodeRun(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if err := runNodeGate([]string{"run", "--chrome", "relative"}); err == nil || !strings.Contains(err.Error(), "absolute") {
+		t.Errorf("run with a relative path: %v", err)
 	}
 }
