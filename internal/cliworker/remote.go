@@ -340,7 +340,7 @@ func reply(rw http.ResponseWriter, v any) {
 	_ = json.NewEncoder(rw).Encode(v)
 }
 
-func refuse(rw http.ResponseWriter, err error) {
+func refusalOf(err error) (int, string) {
 	status, code := http.StatusBadRequest, "invalid"
 	for name, sentinel := range remoteErrors {
 		if errors.Is(err, ErrIncomplete) && name != "incomplete" {
@@ -348,20 +348,14 @@ func refuse(rw http.ResponseWriter, err error) {
 		}
 		if errors.Is(err, sentinel) {
 			code = name
-			switch {
-			case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
-				status = http.StatusBadGateway
-			case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
-				status = http.StatusServiceUnavailable
-			case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission):
-				status = http.StatusNotFound
-			case errors.Is(sentinel, ErrForgotten):
-				status = http.StatusGone
-			case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
-				status = http.StatusConflict
-			}
+			status = sentinelStatus(sentinel)
 		}
 	}
+	return status, code
+}
+
+func refuse(rw http.ResponseWriter, err error) {
+	status, code := refusalOf(err)
 	var bad badRequest
 	if code == "invalid" && !errors.As(err, &bad) {
 		status, code = http.StatusInternalServerError, "failed"
@@ -370,6 +364,22 @@ func refuse(rw http.ResponseWriter, err error) {
 	rw.Header().Set("Content-Type", "application/json")
 	rw.WriteHeader(status)
 	_ = json.NewEncoder(rw).Encode(map[string]string{"error": err.Error(), "code": code})
+}
+
+func sentinelStatus(sentinel error) int {
+	switch {
+	case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
+		return http.StatusBadGateway
+	case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
+		return http.StatusServiceUnavailable
+	case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission):
+		return http.StatusNotFound
+	case errors.Is(sentinel, ErrForgotten):
+		return http.StatusGone
+	case errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
+		return http.StatusConflict
+	}
+	return http.StatusBadRequest
 }
 
 type badRequest struct{ error }
@@ -422,6 +432,7 @@ func (c *Remote) origin() string {
 type replyLimit struct {
 	bytes   int64
 	timeout time.Duration
+	status  int
 }
 
 var defaultLimit = replyLimit{bytes: NodeMaxSmallReply, timeout: NodeCallTimeout}

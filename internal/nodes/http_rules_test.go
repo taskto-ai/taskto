@@ -18,10 +18,11 @@ import (
 )
 
 type fixture struct {
-	t       *testing.T
-	s       *Service
-	h       http.Handler
-	request func(method, path, body string, user int, remote string, headers ...string) *httptest.ResponseRecorder
+	t        *testing.T
+	s        *Service
+	h        http.Handler
+	accounts *auth.Service
+	request  func(method, path, body string, user int, remote string, headers ...string) *httptest.ResponseRecorder
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -35,9 +36,10 @@ func newFixture(t *testing.T) *fixture {
 	extraWorkspaces(t, d)
 	accounts := auth.New(d, authOptions(s))
 	mux := http.NewServeMux()
+	accounts.Routes(mux)
 	s.Routes(mux, accounts)
 	h := accounts.ClientAddr(mux)
-	f := &fixture{t: t, s: s, h: h}
+	f := &fixture{t: t, s: s, h: h, accounts: accounts}
 	f.request = func(method, path, body string, user int, remote string, headers ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "https://taskto.example"+path, strings.NewReader(body))

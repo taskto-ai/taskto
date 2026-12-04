@@ -174,6 +174,7 @@ func (f *fakeServer) probe(conn net.Conn) {
 		return
 	}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://node/health", nil)
+	req.Header.Set(IdentityHeader, testAccount.Identity)
 	resp, err := client.RoundTrip(req)
 	if err != nil {
 		f.probes <- probeResult{err: err}
@@ -196,7 +197,7 @@ func (f *fakeServer) waitProbe() probeResult {
 }
 
 func (f *fakeServer) record0() gateRecord {
-	return gateRecord{credential: f.credential, server: f.server.URL}
+	return gateRecord{credential: f.credential, server: f.server.URL, account: testAccount}
 }
 
 type sleeps struct {
@@ -273,8 +274,15 @@ func (g *gateRun) start() {
 
 func (g *gateRun) serveNode() chan error {
 	ended := make(chan error, 1)
-	go func() { ended <- serveNodeLink(g.node, nodeWorkerAPI()) }()
+	go func() { ended <- serveNodeWithPin(g.node) }()
 	return ended
+}
+
+func (g *gateRun) takePin(t *testing.T) {
+	t.Helper()
+	if account, err := readPinFrame(g.node, pinCompleteWithin); err != nil || account != testAccount {
+		t.Fatalf("the pin the node received: %+v %v", account, err)
+	}
 }
 
 func (g *gateRun) waitEnd(t *testing.T) error {
@@ -412,7 +420,7 @@ func TestAnUnusableRecordIsNeverDialedAndAHeldGateConnectsOnceItIsPaired(t *test
 		if state == recordPaired {
 			return f.record0(), recordPaired
 		}
-		return gateRecord{credential: f.credential, server: f.server.URL}, state
+		return gateRecord{credential: f.credential, server: f.server.URL, account: testAccount}, state
 	}
 	set := func(s recordState) { mu.Lock(); state = s; mu.Unlock() }
 	g := startGate(t, load, tunnelIdleLimit, productionTunnelEndpoint())
@@ -469,7 +477,7 @@ func TestAValidTicketAnsweredWithAnyStatusButCreatedIsRefused(t *testing.T) {
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, `{"ticket":"`+ticket+`"}`)
 		}))
-		got, err := registerTunnel(t.Context(), pairLoopbackClient, gateRecord{credential: testCredential(), server: server.URL})
+		got, err := registerTunnel(t.Context(), pairLoopbackClient, gateRecord{credential: testCredential(), server: server.URL, account: testAccount})
 		server.Close()
 		if got != "" || !errors.Is(err, errTunnelRefused) {
 			t.Fatalf("status %d: %q %v", status, got, err)
@@ -523,6 +531,7 @@ func TestATunnelThatCarriesNothingIsDroppedAfterTheIdleLimitAndBothSidesEnd(t *t
 		t.Fatalf("the idle drop: %v after %v", err, time.Since(start))
 	}
 	_ = g.node.SetReadDeadline(time.Now().Add(3 * time.Second))
+	g.takePin(t)
 	if _, err := g.node.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Fatalf("the node's end of the link was left open: %v", err)
 	}
@@ -543,6 +552,7 @@ func TestWhicheverDirectionEndsFirstClosesBothTransports(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 		_ = g.node.SetReadDeadline(time.Now().Add(3 * time.Second))
+		g.takePin(t)
 		if _, err := g.node.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 			t.Fatalf("the node's end was left open: %v", err)
 		}
@@ -571,7 +581,7 @@ func TestWhicheverDirectionEndsFirstClosesBothTransports(t *testing.T) {
 func TestTheGateDialsNothingForAnAddressItMustNotUse(t *testing.T) {
 	f := newFakeServer(t, false)
 	for _, server := range []string{"http://taskto.example", "http://10.0.0.5", "ftp://127.0.0.1", "https://user@127.0.0.1", f.server.URL + "/path", ""} {
-		conn, err := productionTunnelEndpoint().dial(t.Context(), gateRecord{credential: f.credential, server: server})
+		conn, err := productionTunnelEndpoint().dial(t.Context(), gateRecord{credential: f.credential, server: server, account: testAccount})
 		if conn != nil || !errors.Is(err, errGateRecord) {
 			t.Fatalf("%q: %v %v", server, conn, err)
 		}
@@ -639,7 +649,7 @@ func TestTheUpgradeIsRefusedWithoutARedirectOrAnythingButSwitchingProtocols(t *t
 				}
 			}))
 			defer server.Close()
-			conn, err := productionTunnelEndpoint().dial(t.Context(), gateRecord{credential: testCredential(), server: server.URL})
+			conn, err := productionTunnelEndpoint().dial(t.Context(), gateRecord{credential: testCredential(), server: server.URL, account: testAccount})
 			if conn != nil || !errors.Is(err, errTunnelRefused) || followed {
 				t.Fatalf("%v %v followed %v", conn, err, followed)
 			}

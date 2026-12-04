@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 func testPairCode() string { return strings.TrimSuffix(strings.Repeat("ABC2-", 8), "-") }
@@ -200,7 +202,7 @@ func TestPairFrameHeaderWithoutABodyIsNotACleanEnd(t *testing.T) {
 
 func TestAnAddressTheGateCouldNotKeepIsRefusedBeforeTheCodeIsSpent(t *testing.T) {
 	prefix := "https://taskto.example:"
-	longest := gateRecordLimit - pairCredentialLength - 2
+	longest := gateRecordLimit - pairCredentialLength - 2 - gateRecordAccountBytes
 	padded := func(length int) string {
 		return prefix + strings.Repeat("0", length-len(prefix)-len("443")) + "443"
 	}
@@ -209,7 +211,7 @@ func TestAnAddressTheGateCouldNotKeepIsRefusedBeforeTheCodeIsSpent(t *testing.T)
 	if err := fits.validate(); err != nil {
 		t.Fatalf("the longest address that fits a record was refused: %v", err)
 	}
-	record := gateRecord{credential: testCredential(), server: fits.Server}
+	record := gateRecord{credential: testCredential(), server: fits.Server, account: cliowner.Account{User: 1<<63 - 1, Identity: testAccount.Identity}}
 	if _, err := parseGateRecord([]byte(record.encode())); err != nil {
 		t.Fatalf("an accepted address made a record the gate refuses: %v", err)
 	}

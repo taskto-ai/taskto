@@ -39,26 +39,31 @@ func TestSignInURLTrusted(t *testing.T) {
 }
 
 func TestANodeLoginReplyIsCheckedAgainstTheAccountAsked(t *testing.T) {
-	ok := LoginInfo{CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x"}
-	if err := ok.CheckNode(Claude, "2"); err != nil {
+	waiting := func(mutate func(*LoginInfo)) LoginInfo {
+		i := LoginInfo{CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x"}
+		mutate(&i)
+		return i
+	}
+	if err := waiting(func(*LoginInfo) {}).CheckNode(Claude, "2"); err != nil {
 		t.Fatal(err)
 	}
 	for name, info := range map[string]LoginInfo{
-		"another slot":                   {CLI: Claude, Slot: "3", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
-		"no slot":                        {CLI: Claude, State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
-		"another CLI":                    {CLI: Codex, Slot: "2", State: LoginWaiting, StartedAt: time.Now()},
-		"no start time":                  {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true},
-		"empty state":                    {CLI: Claude, Slot: "2", NeedsCode: true, StartedAt: time.Now()},
-		"unknown state":                  {CLI: Claude, Slot: "2", State: "done", NeedsCode: true, StartedAt: time.Now()},
-		"long link":                      {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/" + strings.Repeat("a", nodeMaxLoginURL)},
-		"long code":                      {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), Code: strings.Repeat("A", nodeMaxLoginCode+1)},
-		"long message":                   {CLI: Claude, Slot: "2", State: LoginFailed, NeedsCode: true, StartedAt: time.Now(), Message: strings.Repeat("a", nodeMaxLoginMessage+1)},
-		"http link":                      {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "http://claude.ai/x"},
-		"broken link":                    {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/%zz"},
-		"no host":                        {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https:///x"},
-		"a waiting sign-in with no link": {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now()},
-		"a space":                        {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x y"},
-		"a tab":                          {CLI: Claude, Slot: "2", State: LoginWaiting, NeedsCode: true, StartedAt: time.Now(), URL: "https://claude.ai/x\ty"},
+		"another slot":                   waiting(func(i *LoginInfo) { i.Slot = "3" }),
+		"no slot":                        waiting(func(i *LoginInfo) { i.Slot = "" }),
+		"another CLI":                    waiting(func(i *LoginInfo) { i.CLI = Codex }),
+		"no start time":                  waiting(func(i *LoginInfo) { i.StartedAt = time.Time{} }),
+		"empty state":                    waiting(func(i *LoginInfo) { i.State = "" }),
+		"unknown state":                  waiting(func(i *LoginInfo) { i.State = "done" }),
+		"no code form for Claude":        waiting(func(i *LoginInfo) { i.NeedsCode = false }),
+		"long link":                      waiting(func(i *LoginInfo) { i.URL = "https://claude.ai/" + strings.Repeat("a", nodeMaxLoginURL) }),
+		"long code":                      waiting(func(i *LoginInfo) { i.Code = strings.Repeat("A", nodeMaxLoginCode+1) }),
+		"long message":                   waiting(func(i *LoginInfo) { i.State, i.Message = LoginFailed, strings.Repeat("a", nodeMaxLoginMessage+1) }),
+		"http link":                      waiting(func(i *LoginInfo) { i.URL = "http://claude.ai/x" }),
+		"broken link":                    waiting(func(i *LoginInfo) { i.URL = "https://claude.ai/%zz" }),
+		"no host":                        waiting(func(i *LoginInfo) { i.URL = "https:///x" }),
+		"a waiting sign-in with no link": waiting(func(i *LoginInfo) { i.URL = "" }),
+		"a space":                        waiting(func(i *LoginInfo) { i.URL = "https://claude.ai/x y" }),
+		"a tab":                          waiting(func(i *LoginInfo) { i.URL = "https://claude.ai/x\ty" }),
 	} {
 		if err := info.CheckNode(Claude, "2"); err == nil {
 			t.Errorf("%s was accepted", name)

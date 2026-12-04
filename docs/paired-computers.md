@@ -441,6 +441,23 @@ has one person and no homes to give out. Every request still carries the account
 (`X-Taskto-Identity`), and the node refuses one that is not the identity it was paired with, so a
 routing bug on the server can never point a node at another person's account.
 
+**Where the identity comes from.** From the pairing reply only (`user_id` and `identity`,
+[api.md](api.md#post-nodepair)): the gate keeps them as the third and fourth line of its record, the
+credential and the server's address being the first two, and after it has dialed the tunnel and before
+any tunnel byte it writes one fixed 51-byte frame on the link to the node (`taskto-pin`, a version
+byte, the user number as eight bytes, the identity as 32). The node reads it after its
+acknowledgement, through the same credential-checked reader as the rest of the link, and then
+serves HTTP/2 on the same stream: it checks the first byte with no timer (an idle node waits for the
+gate's tunnel) and the other 50 within 20 seconds, and a frame with another marker or version, a user
+of zero or a malformed identity ends the node. The node answers `404` to every request that does not
+carry exactly one `X-Taskto-Identity` value equal to the pin (compared in constant time), before
+anything is routed or read. The server sets the header on every request it makes through
+`Service.Client` from the row's identity, its health probes included, and the client exposes only
+`RoundTrip`. A record of the older two-line shape, or any record that does not parse, is unknown: the
+gate dials nothing until `taskto node uninstall`. **Known limit:** Go's HTTP server answers `OPTIONS *`
+itself, ahead of the node's handler, with an empty `200` that carries nothing; closing that needs the
+node's HTTP/2 server replaced.
+
 **Node to server** (HTTPS, outside the tunnel, all sent by the gate): `POST /node/pair`,
 `POST /node/connect`, `GET /node/tunnel` (the upgrade) and `POST /node/mcp` with the approval polls
 under it. Nothing else. A node calls no `/api` route.
@@ -515,6 +532,22 @@ views' `endLive` does, is left for the slice that mounts the routes. A transport
 node hangs up, an HTTP/2 error, a missed ping) ends the reservation at once, and `Service.Close`
 refuses new connects, closes every reservation and waits for the ones in flight.
 
+**Ending the tunnel when the account is lost.** `internal/auth` tells the nodes service after the
+commit, never before and never for a refused change, when an account is disabled or a deletion is
+requested (`auth.OnAccountEnded`: every tunnel of that person ends, whatever the database says by the
+time the hook runs, so an account that was enabled again at once still loses them and its computers
+reconnect), and when a person leaves or is removed from a workspace (`auth.OnMembershipRemoved`). A
+person who takes a workspace off a computer in Settings does the same by `PUT
+/api/me/nodes/{node}/workspaces`. The membership events and that route make the service read each of
+that person's tunnels again from the database (`Service.Recheck`) and close the ones whose
+node no longer serves any workspace, whose owner is disabled or being deleted or whose row is gone;
+a read that fails closes the tunnel too, since a failed read gives no evidence of access. A
+password change, a sign-in or a refused request calls nothing. These ends are at once; the five-second
+read stays as the backstop. What is **not** covered: an access lost and given back between the commit and
+the hook's read, for a membership or a grant (the account events end the tunnel anyway), and a
+`POST /node/connect` or `GET /node/tunnel` authenticated just before a loss, which the conditional write
+after the reservation and the join's registry checks already fence.
+
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an
 admin removes them from it), then in the same transaction that ends the membership, as the
@@ -531,6 +564,13 @@ The tunnel closes only when the node's list becomes empty: the node stays confir
 the tunnel and refuses the next `POST /node/connect` with `node_no_workspaces` until the person
 chooses a workspace again. The admins' switch of A turning off is the same: A's turns stop, B's go
 on. The tests are named under [Testing](#testing).
+
+**The upgrade's write deadline.** The 101 reply of `GET /node/tunnel` is written with a 15 second
+deadline on the hijacked connection, which is cleared once the reply is written and before the
+connection joins its slot. A client that does not read it, a deadline that cannot be set or cleared, a
+reservation that ends and a server that drains each end the attempt with the socket closed, its upgrade
+slot released and the ticket left usable until its own deadline. A peer that never reads can still have
+the 101 accepted by its TCP buffer.
 
 **What the server cannot do.** It cannot reach into a computer that is offline or gone. So:
 
@@ -801,7 +841,7 @@ The server parses a node's events and replies as it would a stranger's:
   dropped.
 
 The contract and the strict client are in `internal/cliworker` and are not called by anything yet
-(a node worker, the schema and the routes come in later slices):
+(the server's side comes in later slices):
 
 - `nodeapi.go` has every request and reply type of the node's worker API once, for both sides, and
   the caps (`NodeMax…`). `NodeTurnSpec` has no `proxy`, `boot`, `installation`, `tools` or working
@@ -1239,7 +1279,7 @@ Each is one pull request. This note is the first.
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, and the node's worker mode (`cliworker.Config.Node`, [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet; the node's routes, the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet (`/health` with the CLI versions and the boot id comes with the slice that builds the worker in the binary); the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
@@ -1486,8 +1526,9 @@ order, each safe to repeat:
    until the account and its group are removed. After a partial install, run
    `sudo taskto node uninstall`, then the two commands it prints (see uninstall below), then
    `sudo taskto node install` again; a re-run alone is refused once the account exists;
-3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
-   keeps a credential that is already there);
+3. the recorded accounts, with the witness of the person's home, and the gate's state directory
+   (`internal-node-setup`'s work, which keeps a credential that is already there; it stops
+   when the home's filesystem reports no birth time);
 4. the root-owned copy of the running program (the executable file the install itself runs, not
    whatever now has its name) at `/usr/local/libexec/taskto/taskto`, written
    from the open file as a temporary file that is synced and renamed (every directory above it
@@ -1536,6 +1577,25 @@ server: do that in Settings.
 `taskto node supervise` is the service's command and is not for people. A control socket that
 stops serving ends the supervisor with an error, so the service manager starts it again.
 
+**Account continuity.** The install records the person's login and a witness of their home
+directory (its inode and birth time, from `statx`, and on Btrfs the subvolume, read from the
+filesystem id that `fstatfs` reports, which holds the subvolume's number and keeps its value across a
+remount, so a snapshot of the home in another subvolume, which keeps the inode and birth time, is not the same
+home; the device number is not recorded, because some filesystems give a different one after a remount) in `/etc/taskto/node/accounts.json`,
+beside `supervisor.json`, and refuses a computer whose filesystem does not report a birth time. Before
+**every** start of the gate and the node, not only the supervisor's first, the supervisor reads the
+trusted `/etc/passwd` again and starts neither unless the person's login still has the recorded user
+and group numbers and home, the home is the same directory (the witness, read on the descriptor of
+the symlink-free path that is checked for ownership) and the gate's login `taskto-node` still has the
+recorded numbers. A refusal says to run `sudo taskto node uninstall`, then install and pair again, which
+also removes the credential. What this proves and what it does not: an account that was deleted and made
+again with a new home, or at other numbers, is refused. An account made again with the same login,
+numbers and home directory kept is **not** told from the original (Linux has no per-account
+generation to read), and neither is a changed shell. The credential's file stays owned by the old
+numeric gate user: before reassigning that number, stop the service and run `sudo taskto node
+uninstall`, and remove the computer in Settings if the number was reassigned with the state in place.
+An installation made before this check has no `accounts.json` and is refused until it is reinstalled.
+
 ### `taskto node doctor [--server <url>]`
 
 A read-only check of this computer, for the person to run when a paired computer does not
@@ -1578,9 +1638,7 @@ doctor can read, and the gate's last message is in the service's log
 (`journalctl -u taskto-node`). A status the gate publishes is a later slice.
 
 **Not done yet:** a status the gate publishes for doctor (the last tunnel state, the server it
-holds); a supervisor that launches only from accounts that still
-match the records (a person replaced at the old numbers, the gate account replaced at the same
-name); a test that drives the installed supervisor's real gate and node together (the gate
+holds); a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before
 readiness while another process of its user tries to attach); one image for a whole lifecycle;
 a way to upgrade in place (today an upgrade is an uninstall, the two commands above and an

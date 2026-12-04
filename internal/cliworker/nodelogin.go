@@ -59,6 +59,19 @@ func (i LoginInfo) CheckNode(cli CLI, slot Slot) error {
 	return nil
 }
 
+var ErrNotOnComputer = errors.New("the computer does not have this CLI")
+
+func loginLimit(status int) replyLimit {
+	return replyLimit{bytes: NodeMaxSmallReply, timeout: NodeCallTimeout, status: status}
+}
+
+func notOnComputer(err error) error {
+	if errors.Is(err, ErrUnavailable) {
+		return ErrNotOnComputer
+	}
+	return err
+}
+
 func (c *Remote) checkLoginTarget(cli CLI, slot Slot) error {
 	if !c.strict {
 		return ErrNotNodeStart
@@ -74,8 +87,8 @@ func (c *Remote) nodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slo
 		return LoginInfo{}, err
 	}
 	var info LoginInfo
-	if err := c.doLimit(ctx, a, method, path, in, &info, defaultLimit, NodeMaxSmallBody); err != nil {
-		return LoginInfo{}, err
+	if err := c.doLimit(ctx, a, method, path, in, &info, loginLimit(http.StatusOK), NodeMaxSmallBody); err != nil {
+		return LoginInfo{}, notOnComputer(err)
 	}
 	if err := info.CheckNode(cli, slot); err != nil {
 		return LoginInfo{}, fmt.Errorf("%w: %w", ErrBadReply, err)
@@ -88,7 +101,7 @@ func (c *Remote) nodeAck(ctx context.Context, a cliowner.Account, cli CLI, slot 
 	if err := c.checkLoginTarget(cli, slot); err != nil {
 		return err
 	}
-	return c.doLimit(ctx, a, method, path, in, nil, defaultLimit, NodeMaxSmallBody)
+	return notOnComputer(c.doLimit(ctx, a, method, path, in, nil, loginLimit(http.StatusNoContent), NodeMaxSmallBody))
 }
 
 func (c *Remote) NodeStartLogin(ctx context.Context, a cliowner.Account, cli CLI, slot Slot) (LoginInfo, error) {
@@ -116,8 +129,8 @@ func (c *Remote) NodeStatus(ctx context.Context, a cliowner.Account, cli CLI, sl
 		return AuthStatus{}, err
 	}
 	var st NodeStatusReply
-	if err := c.doLimit(ctx, a, http.MethodGet, accountPath("/status/", a.User, cli, slot, ""), nil, &st, defaultLimit, 0); err != nil {
-		return AuthStatus{}, err
+	if err := c.doLimit(ctx, a, http.MethodGet, accountPath("/status/", a.User, cli, slot, ""), nil, &st, loginLimit(http.StatusOK), 0); err != nil {
+		return AuthStatus{}, notOnComputer(err)
 	}
 	if st.LoggedIn == nil || len(st.Method) > nodeMaxLoginMethod {
 		return AuthStatus{}, fmt.Errorf("%w: a status that is not one", ErrBadReply)

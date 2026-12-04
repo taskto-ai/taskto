@@ -508,6 +508,9 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	failed := func(format string, args ...any) (Event, bool) {
 		msg := fmt.Sprintf(format, args...)
 		slog.Error("cliworker: a turn could not start", "turn", spec.ID, "cli", spec.CLI, "err", msg)
+		if t.work != nil {
+			return Event{Type: EventDone, Status: StatusFailed, Text: "the CLI could not start"}, false
+		}
 		return Event{Type: EventDone, Status: StatusFailed, Text: "the CLI could not start: " + msg}, false
 	}
 	if !turnIDPattern.MatchString(spec.ID) {
@@ -683,6 +686,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	}
 
 	why := stopped
+	shown := t.publicStderr(stderr.String())
 	code := exitCode(waitErr)
 	done := Event{Type: EventDone, Exit: code}
 	completed := code != nil && *code == 0 && p.failed == "" && (p.result || (spec.CLI == Codex && p.answer != ""))
@@ -695,16 +699,16 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		done.Status, done.Text = StatusStopped, "stopped"
 	case why == stopByTimeout:
 		done.Status, done.Text = StatusFailed, fmt.Sprintf("the CLI ran longer than %s and was stopped", w.cfg.TurnTimeout)
-	case p.failed != "" && (code == nil || *code != 0) && authFailure.MatchString(stderr.String()):
+	case p.failed != "" && (code == nil || *code != 0) && authFailure.MatchString(shown):
 		done.Status, done.Text = StatusLoginRequired, spec.CLI.Name()+" needs you to sign in again"
-		t.emit(Event{Type: EventLoginRequired, Text: cut(stderr.String(), maxToolText)})
+		t.emit(Event{Type: EventLoginRequired, Text: cut(shown, maxToolText)})
 	case p.failed != "":
 		done.Status, done.Text = StatusFailed, cut(p.failed, maxEventText)
 	case code == nil || *code != 0:
-		done.Status, done.Text = StatusFailed, failureText(spec.CLI, code, stderr.String())
-		if authFailure.MatchString(stderr.String()) {
+		done.Status, done.Text = StatusFailed, failureText(spec.CLI, code, shown)
+		if authFailure.MatchString(shown) {
 			done.Status, done.Text = StatusLoginRequired, spec.CLI.Name()+" needs you to sign in again"
-			t.emit(Event{Type: EventLoginRequired, Text: cut(stderr.String(), maxToolText)})
+			t.emit(Event{Type: EventLoginRequired, Text: cut(shown, maxToolText)})
 		}
 	case spec.CLI != Codex && !p.result:
 		done.Status, done.Text = StatusFailed, "the CLI ended without a result"
@@ -751,6 +755,13 @@ func exitCode(err error) *int {
 		return &c
 	}
 	return nil
+}
+
+func (t *Turn) publicStderr(s string) string {
+	if t.work != nil && strings.Contains(s, "cli-helper:") {
+		return ""
+	}
+	return s
 }
 
 func failureText(cli CLI, code *int, stderr string) string {

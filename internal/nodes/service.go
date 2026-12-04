@@ -31,17 +31,18 @@ var (
 )
 
 type Service struct {
-	db       *sql.DB
-	key      *serverkey.Key
-	now      func() time.Time
-	sched    *schedule.Service
-	reg      *Registry
-	home     *homeRoute
-	poll     time.Duration
-	health   time.Duration
-	touchGap time.Duration
-	upgrades chan struct{}
-	step     func(string)
+	db          *sql.DB
+	key         *serverkey.Key
+	now         func() time.Time
+	sched       *schedule.Service
+	reg         *Registry
+	home        *homeRoute
+	poll        time.Duration
+	health      time.Duration
+	touchGap    time.Duration
+	upgradeWait time.Duration
+	upgrades    chan struct{}
+	step        func(string)
 
 	mu     sync.Mutex
 	closed bool
@@ -49,14 +50,16 @@ type Service struct {
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service {
-	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgrades: make(chan struct{}, maxUpgrades)}
+	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgradeWait: tunnelUpgradeWait, upgrades: make(chan struct{}, maxUpgrades)}
 }
 
 func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }
 
 type Pending struct {
 	ID                 int64
+	User               int64
 	Credential, Phrase string
+	Identity           string
 }
 type Metadata struct{ Name, OS, Version, Address string }
 
@@ -141,11 +144,10 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 		return Pending{}, err
 	}
 	phrase := fmt.Sprintf("%s %s %s", words[int(p[0])%len(words)], words[int(p[1])%len(words)], words[int(p[2])%len(words)])
-	var id int64
+	var id, user int64
+	var identity string
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		now := s.now().UnixMilli()
-		var user int64
-		var identity string
 		err := tx.QueryRowContext(ctx, `UPDATE node_pairings SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=node_pairings.user_id AND u.cli_identity=node_pairings.identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id)) RETURNING user_id,identity`, now, s.key.MAC("node pairing code v1", []byte(code)), now).Scan(&user, &identity)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRefused
@@ -165,7 +167,7 @@ func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending,
 	if err != nil {
 		return Pending{}, err
 	}
-	return Pending{id, credential, phrase}, nil
+	return Pending{ID: id, User: user, Credential: credential, Phrase: phrase, Identity: identity}, nil
 }
 
 func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, workspaces []int64) error {

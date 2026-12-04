@@ -38,7 +38,7 @@ func writeRecordFile(t *testing.T, dir, data string, mode os.FileMode) {
 }
 
 func TestAnAbsentRecordIsUnpairedAndAnyOtherUnusableOneIsUnknown(t *testing.T) {
-	good := gateRecord{credential: testCredential(), server: "https://taskto.example"}
+	good := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
 	for name, tc := range map[string]struct {
 		prepare func(t *testing.T, dir string)
 		want    recordState
@@ -89,7 +89,7 @@ func TestAnAbsentRecordIsUnpairedAndAnyOtherUnusableOneIsUnknown(t *testing.T) {
 
 func TestTheRecordIsReadOnlyUnderThePairingLock(t *testing.T) {
 	state, dir, uid, gid := unprivilegedState(t)
-	good := gateRecord{credential: testCredential(), server: "https://taskto.example"}
+	good := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
 	writeRecordFile(t, dir, good.encode(), 0600)
 	other, err := os.Open(dir)
 	if err != nil {
@@ -131,7 +131,7 @@ func TestAWriterWhoseDirectorySyncFailsIsNeverSeenByTheReader(t *testing.T) {
 	done := make(chan pairStatus, 1)
 	go func() {
 		status, _ := redeemAndKeep(context.Background(), gateCredentials{other}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
-			return pairedNode{testCredential(), "amber moon river"}, nil
+			return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 		})
 		done <- status
 	}()
@@ -162,7 +162,7 @@ func TestARecordWhoseDirectoryEntryWasNeverSyncedIsNotUsedByTheNextGate(t *testi
 	syncDirectory = func(int) error { return unix.EIO }
 	unlinkCredential = func(int) error { return unix.EIO }
 	status, _ := redeemAndKeep(context.Background(), gateCredentials{other}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
-		return pairedNode{testCredential(), "amber moon river"}, nil
+		return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 	})
 	if status != pairFailed {
 		t.Fatalf("status %d", status)

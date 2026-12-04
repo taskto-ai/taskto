@@ -6,8 +6,8 @@ import (
 )
 
 func TestTheGateRecordIsTheCredentialAndTheServerAndNothingElse(t *testing.T) {
-	good := gateRecord{credential: testCredential(), server: "https://taskto.example"}
-	loopback := gateRecord{credential: testCredential(), server: "http://127.0.0.1:8080"}
+	good := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
+	loopback := gateRecord{credential: testCredential(), server: "http://127.0.0.1:8080", account: testAccount}
 	for name, tc := range map[string]struct {
 		data string
 		want gateRecord
@@ -18,8 +18,17 @@ func TestTheGateRecordIsTheCredentialAndTheServerAndNothingElse(t *testing.T) {
 		"empty":                  {"", gateRecord{}, false},
 		"credential only":        {testCredential() + "\n", gateRecord{}, false},
 		"credential without end": {testCredential(), gateRecord{}, false},
-		"three lines":            {good.encode() + "x\n", gateRecord{}, false},
-		"blank third line":       {good.encode() + "\n", gateRecord{}, false},
+		"five lines":             {good.encode() + "x\n", gateRecord{}, false},
+		"blank fifth line":       {good.encode() + "\n", gateRecord{}, false},
+		"the old two lines":      {testCredential() + "\nhttps://taskto.example\n", gateRecord{}, false},
+		"no identity line":       {testCredential() + "\nhttps://taskto.example\n7\n", gateRecord{}, false},
+		"zero user":              {testCredential() + "\nhttps://taskto.example\n0\n" + testAccount.Identity + "\n", gateRecord{}, false},
+		"negative user":          {testCredential() + "\nhttps://taskto.example\n-7\n" + testAccount.Identity + "\n", gateRecord{}, false},
+		"user with a plus":       {testCredential() + "\nhttps://taskto.example\n+7\n" + testAccount.Identity + "\n", gateRecord{}, false},
+		"user with a leading 0":  {testCredential() + "\nhttps://taskto.example\n07\n" + testAccount.Identity + "\n", gateRecord{}, false},
+		"user out of range":      {testCredential() + "\nhttps://taskto.example\n9223372036854775808\n" + testAccount.Identity + "\n", gateRecord{}, false},
+		"identity in capitals":   {testCredential() + "\nhttps://taskto.example\n7\n" + strings.ToUpper(testAccount.Identity) + "\n", gateRecord{}, false},
+		"short identity":         {testCredential() + "\nhttps://taskto.example\n7\n" + testAccount.Identity[1:] + "\n", gateRecord{}, false},
 		"no final newline":       {testCredential() + "\nhttps://taskto.example", gateRecord{}, false},
 		"carriage returns":       {testCredential() + "\r\nhttps://taskto.example\r\n", gateRecord{}, false},
 		"short credential":       {testCredential()[1:] + "\nhttps://taskto.example\n", gateRecord{}, false},

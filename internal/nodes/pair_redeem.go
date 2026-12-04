@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -47,6 +48,7 @@ type credentialStore interface {
 type pairedNode struct {
 	credential string
 	phrase     string
+	account    cliowner.Account
 }
 
 func redeemPairing(ctx context.Context, req pairRequest) (pairedNode, error) {
@@ -100,13 +102,14 @@ func decodePairReply(r io.Reader) (pairedNode, error) {
 	}
 	var nodeID int64
 	var credential, phrase string
-	if json.Unmarshal(fields["node_id"], &nodeID) != nil || json.Unmarshal(fields["credential"], &credential) != nil || json.Unmarshal(fields["phrase"], &phrase) != nil {
+	var account cliowner.Account
+	if json.Unmarshal(fields["node_id"], &nodeID) != nil || json.Unmarshal(fields["credential"], &credential) != nil || json.Unmarshal(fields["phrase"], &phrase) != nil || json.Unmarshal(fields["user_id"], &account.User) != nil || json.Unmarshal(fields["identity"], &account.Identity) != nil {
 		return pairedNode{}, errPairReply
 	}
-	if nodeID <= 0 || !validPairCredential(credential) || !validPairPhrase(phrase) {
+	if nodeID <= 0 || !validPairCredential(credential) || !validPairPhrase(phrase) || !account.Valid() {
 		return pairedNode{}, errPairReply
 	}
-	return pairedNode{credential, phrase}, nil
+	return pairedNode{credential: credential, phrase: phrase, account: account}, nil
 }
 
 func readPairReplyFields(data []byte) (map[string]json.RawMessage, bool) {
@@ -136,7 +139,7 @@ func readPairReplyFields(data []byte) (map[string]json.RawMessage, bool) {
 	if _, err := d.Token(); err != io.EOF {
 		return nil, false
 	}
-	return fields, len(fields) == 3
+	return fields, len(fields) == 5
 }
 
 func validPairCredential(credential string) bool {
@@ -178,7 +181,7 @@ func redeemAndKeep(ctx context.Context, state credentialStore, req pairRequest, 
 	if err != nil {
 		return pairFailed, ""
 	}
-	switch err := state.write(gateRecord{credential: node.credential, server: req.Server}.encode()); {
+	switch err := state.write(gateRecord{credential: node.credential, server: req.Server, account: node.account}.encode()); {
 	case errors.Is(err, errGateCredentialExists):
 		return pairAlreadyPaired, ""
 	case err != nil:

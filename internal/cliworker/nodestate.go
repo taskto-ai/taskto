@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -61,8 +62,31 @@ type tombKey struct {
 	id   string
 }
 
+type nodeLock struct {
+	once sync.Once
+	ch   chan struct{}
+}
+
+func (l *nodeLock) gate() chan struct{} {
+	l.once.Do(func() { l.ch = make(chan struct{}, 1) })
+	return l.ch
+}
+
+func (l *nodeLock) Lock() { l.gate() <- struct{}{} }
+
+func (l *nodeLock) Unlock() { <-l.gate() }
+
+func (l *nodeLock) LockContext(ctx context.Context) error {
+	select {
+	case l.gate() <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 type nodeState struct {
-	mu       sync.Mutex
+	mu       nodeLock
 	state    string
 	root     *os.Root
 	realWork string

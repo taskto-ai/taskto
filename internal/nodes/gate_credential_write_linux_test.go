@@ -203,7 +203,7 @@ func TestACredentialThatCannotBeRemovedAfterAFailedSyncStaysAndBlocksTheNextPair
 	defer restoreCredentialSeams()
 	store := gateCredentials{state}
 	status, phrase := redeemAndKeep(t.Context(), store, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
-		return pairedNode{testCredential(), "amber moon river"}, nil
+		return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 	})
 	if status != pairFailed || phrase != "" {
 		t.Fatalf("status %d %q", status, phrase)
@@ -298,7 +298,7 @@ func TestTheLockIsHeldFromTheCheckThroughTheSave(t *testing.T) {
 		status, _ := redeemAndKeep(t.Context(), gateCredentials{state}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
 			close(inServer)
 			<-release
-			return pairedNode{testCredential(), "amber moon river"}, nil
+			return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 		})
 		done <- status
 	}()
@@ -365,7 +365,7 @@ func TestTheLockIsStillHeldWhileTheCredentialFileIsBeingSaved(t *testing.T) {
 	}
 	defer func() { syncFile = func(f *os.File) error { return f.Sync() } }()
 	status, _ := redeemAndKeep(t.Context(), gateCredentials{state}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
-		return pairedNode{testCredential(), "amber moon river"}, nil
+		return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 	})
 	if status != pairPaired {
 		t.Fatalf("first: %d", status)
@@ -408,7 +408,7 @@ func TestTwoRequestsMakingTheFirstLockAtOnceLeaveOneBusyAndNoneFailed(t *testing
 		go func() {
 			status, _ := redeemAndKeep(t.Context(), gateCredentials{state}, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
 				<-release
-				return pairedNode{testCredential(), "amber moon river"}, nil
+				return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 			})
 			results <- status
 		}()
