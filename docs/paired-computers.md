@@ -583,6 +583,52 @@ send the conversation to another machine and another login without the person ch
 switching on ([account-switching.md](account-switching.md#automatic-switching)) it moves to the next
 account in the queue like any stopped account.
 
+**The schema (migration `0120_node_cli_turns.sql`; nothing reads it yet).** `cli_accounts.node_id`
+is NULL for this server and a node's ID for that computer. It is `ON DELETE CASCADE`, never
+`SET NULL`, because NULL means "this server": a deleted node row must not turn a computer's account
+into a server account (`TestAComputerRowDeletedTakesItsAccountsNeverTurnsThemIntoServerAccounts`).
+A trigger keeps the node the account owner's own, confirmed and not removed, and the account a
+personal login for a CLI that runs there (`TestAccountOnAComputerIsAPersonalLoginOnTheOwnersPairedComputer`);
+it fires only when the owner, CLI, shared account or node changes, so an account on a removed
+computer can still be renamed or reconnected (`TestAnAccountOnARemovedComputerCanStillBeRenamedAndReconnected`).
+Marking a node removed does not delete its accounts in the schema; deleting them in the revoke's own
+transaction is the server's step in a later slice. `cli_accounts.generation` is a number no account
+has twice, given at insert and again whenever the node changes, from a counter that is never lowered
+and that names the account it last drew for, so a slot deleted and made again, a move from the server
+to a computer and back, and a number drawn for an account that is gone are all different placements
+and never reused (`TestAccountGenerationIsNeverGivenTwice`, `TestAccountGenerationGuards`,
+`TestAGenerationDrawnForAnAccountThatIsGoneIsNeverGivenToAnother`); a turn pins the account's ID,
+owner and generation. `cli_sessions.generation` is the account's generation of the session, kept
+when a caller writes it and defaulted from the account when it does not
+(`TestNodeCLITurnsMigrationKeepsExistingAccountsWorking`, `TestASessionKeepsTheGenerationItWasWrittenWith`).
+`node_turns` is the server's record of what a computer runs: a row is the server's to write before
+the start request leaves, and the database refuses to change it afterwards except to end it, so a
+computer's word can change none of it; the code of the later slices has to write the row first and
+decide which of a node's replies may touch it. Its deadline is written once and a row only ever ends
+(`TestNodeTurnOnlyEnds`, `TestAnExistingExecutionCanNotBeReplacedByARowWithALaterDeadline`,
+`TestAReplacementAttemptIsAllowedOnceForALostOneWithTheOriginalDeadline`). It is admitted only while
+the computer, its owner, the granted workspace, the membership and the owner's own unarchived
+conversation are all live, and only for the placement the turn was pinned to, account owner
+included (`TestNodeTurnIsAdmittedOnlyWhileTheOwnerMayRunItOnTheirComputer`,
+`TestNodeTurnRunsOnlyOnThePlacementItWasPinnedTo`), at most three at once per computer
+(`TestAComputerRunsAtMostThreeTurnsAtOnce`). Removing a computer, taking a workspace from it, ending
+a membership, disabling the owner, requesting their deletion and archiving or deleting the
+conversation end its turns in the same transaction, and an ended turn is never reopened, not by
+enabling the account or restoring the conversation
+(`TestNodeTurnsEndInTheTransactionThatTakesAwayTheRight`, `TestEndedNodeTurnsStayEndedWhenAccessComesBack`,
+`TestNodeTurnEndsWhenItsConversationIsArchivedAndStaysEndedWhenRestored`,
+`TestWritesThatTakeNothingAwayLeaveTurnsOpen`). Removing or moving an account does not end its open
+turns here; that is a step of a later slice. The view `node_turn_live` is that one predicate for the
+open turns (`TestNodeTurnLiveIsTheOpenTurnsThatAreStillAdmissible`,
+`TestNodeTurnLiveIsNotForAComputerThatChangedOwner`); a caller adds the time, since a trigger cannot
+read an injected clock. The columns' kinds and bounds are checked by
+`TestNodeTurnColumnsRefuseNullAndTheWrongKind` and `TestNodeTurnTextBoundsAreInclusive`; the
+`NOT NULL` of the columns that the admission, pin and deadline triggers compare (attempt, node, user,
+workspace, conversation, account, generation, CLI and slot) and the uniqueness of `execution` (its primary key, and
+the unique `(turn_id, attempt)`) are also implied by those triggers and by the execution-name check, so
+those tests check that a row with such a value is refused, not that each of those clauses refuses it
+alone. The primary key's refusal of a NULL `execution` is its own guard and has its own case.
+
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the
 container worker's remote. The existing `cliworker.Remote` cannot be used on a node as it is: it
