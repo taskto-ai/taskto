@@ -3,6 +3,7 @@ package privcheck
 import (
 	"os"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,7 +30,7 @@ func accountNames() []string {
 }
 
 func doasPasswordless(conf string, names []string) bool {
-	raw, err := os.ReadFile(conf)
+	raw, err := os.ReadFile(filepath.Clean(conf))
 	if err != nil {
 		return false
 	}
