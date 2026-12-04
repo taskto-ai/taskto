@@ -249,7 +249,7 @@ func TestAccountGenerationIsNeverGivenTwice(t *testing.T) {
 	g1 := f.generation(100)
 	f.exec(`UPDATE cli_accounts SET node_id = 1 WHERE id = 100`)
 	g2 := f.generation(100)
-	if !(g0 < g1 && g1 < g2) {
+	if g0 >= g1 || g1 >= g2 {
 		t.Fatalf("server to computer and back gave %d, %d, %d: want three increasing values", g0, g1, g2)
 	}
 	f.exec(`UPDATE cli_accounts SET label = 'x', state = 'reconnect', limits = '[]' WHERE id = 100`)
