@@ -29,6 +29,7 @@ export function BrowserPanel({
 }) {
   const t = useT()
   const [busy, setBusy] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const st = status.data
   const computers = useComputers()
@@ -37,6 +38,9 @@ export function BrowserPanel({
   const onServer = where?.kind === 'server'
   const onComputer = where?.kind === 'computer'
   const personalReason = onComputer ? personal?.reason : undefined
+  const noChromeHere =
+    personalReason === 'no_chrome' && (st?.enabled === true || st?.reason_code === 'browser_not_installed')
+  const mayAct = !busy && !locating
   const act = async (what: 'start' | 'stop') => {
     setBusy(true)
     setError(null)
@@ -58,22 +62,23 @@ export function BrowserPanel({
           {t('browser.yours')}
         </Heading>
         {personal?.running && onServer && (
-          <Button size="sm" variant="ghost" onClick={() => onInteractive(!interactive)}>
+          <Button size="sm" variant="ghost" disabled={locating} onClick={() => onInteractive(!interactive)}>
             {interactive ? t('browser.justWatch') : t('browser.takeOver')}
           </Button>
         )}
         {personal?.running && (onServer || onComputer) && (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act('stop')}>
+          <Button size="sm" variant="ghost" disabled={!mayAct} onClick={() => act('stop')}>
             {t('browser.stop')}
           </Button>
         )}
         <IconButton icon="close" size="sm" label={t('browser.close')} onClick={onClose} />
       </div>
       {(error ?? status.error) && <Notice tone="danger">{error ?? status.error}</Notice>}
-      {computers && (
+      {computers && st?.location && (
         <BrowserLocation
           status={st}
           workspace={workspace}
+          onBusy={setLocating}
           onChanged={() => {
             onInteractive(false)
             status.reload()
@@ -83,7 +88,7 @@ export function BrowserPanel({
       {computers && where === null && !status.error && (
         <p className="ui-browser-note">{t('browser.location.checking')}</p>
       )}
-      {st && !st.enabled && (computers ? where !== null : true) && (
+      {st && !st.enabled && !noChromeHere && (computers ? where !== null : true) && (
         <p className="ui-browser-note">
           {st.reason &&
             codeText(st.reason_code, undefined, computers ? t('browser.location.statusUnknown') : st.reason)}
@@ -92,9 +97,7 @@ export function BrowserPanel({
       {st?.enabled && onComputer && personalReason === 'no_display' && (
         <p className="ui-browser-note">{codeText('browser_no_display', undefined, '')}</p>
       )}
-      {st?.enabled && onComputer && personalReason === 'no_chrome' && (
-        <p className="ui-browser-note">{t('browser.location.noChrome')}</p>
-      )}
+      {onComputer && noChromeHere && <p className="ui-browser-note">{t('browser.location.noChrome')}</p>}
       {st?.enabled && !personal?.available && !personalReason && where !== null && (
         <p className="ui-browser-note">{t('browser.notInstalled')}</p>
       )}
@@ -108,7 +111,7 @@ export function BrowserPanel({
       {st?.enabled && personal?.available && !personal.running && where !== null && (
         <div className="ui-browser-start">
           <p className="ui-browser-note">{t('browser.notRunning')}</p>
-          <Button size="sm" disabled={busy} onClick={() => act('start')}>
+          <Button size="sm" disabled={!mayAct} onClick={() => act('start')}>
             {t('browser.start')}
           </Button>
         </div>

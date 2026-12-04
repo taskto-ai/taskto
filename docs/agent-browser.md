@@ -118,7 +118,7 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 
 - **Computer mode** (a person's own paired computer, behind the operator's `-paired-computers`).
   Each person chooses where their agent browser runs: this server (the modes above), or one of their
-  own confirmed computers (Settings, or the browser panel of a conversation). The choice is read from
+  own confirmed computers (in the browser panel of a conversation). The choice is read from
   the database on every call; choosing a computer asks for the password again (and the second-step
   code), choosing the server asks nothing. The browser then runs on that computer as its own
   Chrome, headed on the person's screen, with a dedicated profile that keeps its logins on that

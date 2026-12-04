@@ -12,8 +12,9 @@ export function whereOf(
   computers: boolean,
 ): Where {
   if (!computers) return { kind: 'server' }
-  const location = status.data?.location
-  if (!location || status.loading || status.error) return null
+  if (status.loading || status.error || !status.data) return null
+  const location = status.data.location
+  if (!location) return { kind: 'server' }
   if (location.kind !== 'computer') return { kind: 'server' }
   return { kind: 'computer', name: location.name, online: location.online, gone: location.gone === true }
 }

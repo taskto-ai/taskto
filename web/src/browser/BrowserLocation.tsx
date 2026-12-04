@@ -27,17 +27,19 @@ export function BrowserLocation({
   status,
   workspace,
   onChanged,
+  onBusy,
 }: {
   status: BrowserStatus | undefined
   workspace?: number
   onChanged: () => void
+  onBusy: (busy: boolean) => void
 }) {
   const t = useT()
   const nodes = useLoad(() => {
     const mine = sameLogin()
     const user = sessionUser()
     return api<NodeList>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then((r) =>
-      mine() ? r.nodes : [],
+      mine() ? r : { nodes: [], workspaces_off: [] },
     )
   }, [])
   const reauth = useReauth()
@@ -45,9 +47,10 @@ export function BrowserLocation({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inflight = useRef(false)
+  const epoch = useRef(0)
   const location = status?.location
   const chosen = location?.kind === 'computer' ? location.node_id : undefined
-  const listed = (nodes.data ?? []).filter(offered)
+  const listed = (nodes.data?.nodes ?? []).filter(offered)
   const kept = chosen !== undefined && !listed.some((n) => n.id === chosen)
   const clear = reauth.clear
 
@@ -55,35 +58,46 @@ export function BrowserLocation({
     const mine = sameLogin()
     return onSessionChange(() => {
       if (mine()) return
+      epoch.current += 1
+      inflight.current = false
+      setBusy(false)
       setTarget(null)
       setError(null)
       clear()
     })
   }, [clear])
 
+  useEffect(() => {
+    onBusy(busy)
+    return () => onBusy(false)
+  }, [busy, onBusy])
+
   const send = async (body: Record<string, unknown>) => {
     if (inflight.current) return
     inflight.current = true
-    const mine = sameLogin()
+    const run = epoch.current
+    const live = () => run === epoch.current
     setBusy(true)
     setError(null)
     try {
       await api(`${BROWSER}/location`, { method: 'PUT', body })
-      if (mine()) setTarget(null)
+      if (live()) setTarget(null)
     } catch (e) {
-      if (mine()) setError(errorText(e))
-      if (mine() && (!(e instanceof ApiError) || e.status >= 500)) onChanged()
+      if (live()) setError(errorText(e))
+      if (live() && (!(e instanceof ApiError) || e.status >= 500)) onChanged()
       return
     } finally {
-      inflight.current = false
-      if (mine()) setBusy(false)
+      if (live()) {
+        inflight.current = false
+        setBusy(false)
+      }
     }
-    if (mine()) onChanged()
+    if (live()) onChanged()
   }
 
   const choose = (value: string) => {
     setError(null)
-    clear()
+    if (target !== null) clear()
     if (value === SERVER) {
       setTarget(null)
       if (chosen !== undefined) send({ node_id: null })
@@ -104,8 +118,9 @@ export function BrowserLocation({
     clear()
   }
 
-  const here = nodes.data?.find((n) => n.id === chosen)
+  const here = nodes.data?.nodes.find((n) => n.id === chosen)
   const otherWorkspace = here !== undefined && workspace !== undefined && !here.workspaces.includes(workspace)
+  const workspaceOff = workspace !== undefined && nodes.data?.workspaces_off.includes(workspace) === true
   const value = target !== null ? String(target) : chosen === undefined ? SERVER : String(chosen)
   return (
     <div className="ui-browser-location">
@@ -142,7 +157,11 @@ export function BrowserLocation({
         </form>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
-      {otherWorkspace && <Notice tone="warning">{t('browser.location.otherWorkspace')}</Notice>}
+      {otherWorkspace && (
+        <Notice tone="warning">
+          {t(workspaceOff ? 'browser.location.workspaceOff' : 'browser.location.otherWorkspace')}
+        </Notice>
+      )}
     </div>
   )
 }

@@ -14,6 +14,9 @@ const TITLE = {
   two_factor: 'browser.help.two_factor',
 } as const
 
+const sameWhere = (a: Where, b: Where) =>
+  a !== null && b !== null && a.kind === b.kind && (a.kind === 'server' || (b.kind === 'computer' && a.name === b.name))
+
 export const doneMessage = () => translate('browser.help.doneMessage')
 export const notNowMessage = () => translate('browser.help.notNowMessage')
 
@@ -23,7 +26,7 @@ export function HelpCard({
   canTakeOver,
   onTakeOver,
   onAnswered,
-  where = { kind: 'server' },
+  where: current = { kind: 'server' },
 }: {
   help: HelpRequest
   conversation: string
@@ -35,6 +38,9 @@ export function HelpCard({
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [origin, setOrigin] = useState<Where>(null)
+  if (origin === null && current !== null) setOrigin(current)
+  const where = sameWhere(origin, current) ? current : null
   const answer = async (content: string) => {
     setBusy(true)
     setError(null)

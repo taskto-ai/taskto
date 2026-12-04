@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BrowserState, BrowserStatus, ComputerNode, BrowserLocation as Location } from '../api'
+import { EXPECTED_USER_HEADER } from '../api'
 import en from '../i18n/locales/en.json'
 import ptBR from '../i18n/locales/pt-BR.json'
 import { beginSession, resetSession } from '../session'
@@ -120,7 +121,7 @@ test('the server location keeps the live view', async () => {
 test('an unknown or loading location mounts nothing of the live view', async () => {
   fakeFetch(nodesRoute())
   const load = vi.fn(never)
-  const unknown = mount(status(undefined), true, { load })
+  const unknown = mount(undefined, true, { load })
   expect(screen.getByText('Checking where the browser runs…')).toBeTruthy()
   unknown.unmount()
   mount(status(SERVER), true, { load }, true)
@@ -160,6 +161,19 @@ const STATUSES: [string, BrowserStatus, string][] = [
   [
     'no chrome',
     status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_chrome' }),
+    "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+  ],
+  [
+    'no chrome on either browser',
+    status(
+      ON(2, 'Studio Mac'),
+      { available: false, running: false, live: false, reason: 'no_chrome' },
+      {
+        enabled: false,
+        reason: 'x',
+        reason_code: 'browser_not_installed',
+      },
+    ),
     "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
   ],
   [
@@ -220,7 +234,7 @@ test.each([
 
 test('the operator switch wins over a computer that is offline', async () => {
   fakeFetch(nodesRoute())
-  mount(STATUSES[4][1])
+  mount(STATUSES[5][1])
   expect(await screen.findByText('The agent browser is off on this server.')).toBeTruthy()
   expect(screen.queryByText(/isn't connected/)).toBeNull()
 })
@@ -234,8 +248,6 @@ test('shows the computer name as text', async () => {
   expect(option.textContent).toBe(name)
   expect(container.querySelector('img, strong')).toBeNull()
 })
-
-import { within } from '@testing-library/react'
 
 test('offers only confirmed computers that serve a workspace, and keeps a saved choice that is not offered', async () => {
   fakeFetch(
@@ -350,6 +362,16 @@ test('cancelling forgets what was typed, and choosing the same computer asks not
   expect(calls.some((c) => c.method === 'PUT')).toBe(false)
 })
 
+test('moving from one computer to another forgets what was typed for the first', async () => {
+  fakeFetch(nodesRoute())
+  mount(status(SERVER))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('2')
+  fireEvent.change(field('Your password'), { target: { value: 'typed for the first' } })
+  choose('3')
+  expect(field('Your password').value).toBe('')
+})
+
 test('going back to the server while choosing a computer closes the step and sends nothing', async () => {
   const calls = fakeFetch(nodesRoute())
   const { loaded } = mount(status(SERVER))
@@ -409,7 +431,7 @@ test('drops a failed location answer after the login changed too', async () => {
     ...nodesRoute(),
     'PUT /api/me/browser/location': async () => {
       await held
-      return { status: 503, body: { error: 'x' } }
+      return { status: 503, body: { error: 'the held failure', code: 'wrong_password' } }
     },
   })
   const { loaded } = mount(status(ON(2, 'Studio Mac')))
@@ -425,14 +447,37 @@ test('drops a failed location answer after the login changed too', async () => {
     await held
   })
   expect(loaded.reload).not.toHaveBeenCalled()
-  expect(screen.queryByText(/x/, { selector: '[role=alert]' })).toBeNull()
+  expect(screen.queryByText('The current password is wrong.')).toBeNull()
 })
 
 test('the nodes list names the login that asked', async () => {
   const calls = fakeFetch(nodesRoute())
   mount(status(SERVER))
   await waitFor(() => expect(calls.some((c) => c.path === '/api/me/nodes')).toBe(true))
-  expect(calls.find((c) => c.path === '/api/me/nodes')).toBeDefined()
+  expect(calls.find((c) => c.path === '/api/me/nodes')?.headers[EXPECTED_USER_HEADER.toLowerCase()]).toBe('1')
+})
+
+test('a nodes list that answers after the login changed offers nothing', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  fakeFetch({
+    'GET /api/me/nodes': async () => {
+      await held
+      return { body: { nodes: NODES, workspaces_off: [] } }
+    },
+  })
+  mount(status(SERVER))
+  act(() => {
+    resetSession()
+    beginSession(2)
+  })
+  release()
+  await act(async () => {
+    await held
+  })
+  expect(within(selector()).getAllByRole('option')).toHaveLength(1)
 })
 
 const help = { reason: 'login', message: '<b>Sign in</b> **now**' }
@@ -472,6 +517,149 @@ test('the help card gives neutral directions while the location is unknown, and 
   expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
 })
 
+const holdTwo = () => {
+  const releases: (() => void)[] = []
+  const answers = [0, 1].map(
+    () =>
+      new Promise<void>((resolve) => {
+        releases.push(resolve)
+      }),
+  )
+  let n = 0
+  const route = async () => {
+    await answers[Math.min(n++, 1)]
+    return { body: status(SERVER) }
+  }
+  return { releases, route, answers }
+}
+
+const newLogin = () =>
+  act(() => {
+    resetSession()
+    beginSession(2)
+  })
+
+test('a second move while the first is pending sends nothing more', async () => {
+  const held = holdTwo()
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+  mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  choose('server')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+  held.releases.forEach((r) => {
+    r()
+  })
+  await act(async () => {
+    await held.answers[0]
+  })
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+})
+
+test('an answer from before the login changed does not close a newer step', async () => {
+  const held = holdTwo()
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+  mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  newLogin()
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'typed' } })
+  held.releases[0]()
+  await act(async () => {
+    await held.answers[0]
+  })
+  expect(field('Your password').value).toBe('typed')
+})
+
+test('an answer from before the login changed does not free a newer request', async () => {
+  const held = holdTwo()
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+  mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+  newLogin()
+  expect(selector().disabled).toBe(false)
+  choose('server')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+  held.releases[0]()
+  await act(async () => {
+    await held.answers[0]
+  })
+  expect(selector().disabled).toBe(true)
+  choose('server')
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
+})
+
+test('Start and Stop wait for a pending move, so they never act on the other computer', async () => {
+  const held = holdTwo()
+  fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+  mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false)
+  choose('server')
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true))
+  held.releases[0]()
+  await act(async () => {
+    await held.answers[0]
+  })
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false))
+  cleanup()
+  const stopped = holdTwo()
+  fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': stopped.route })
+  mount(status(ON(2, 'Studio Mac'), STOPPED))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Start the browser' }) as HTMLButtonElement).disabled).toBe(true),
+  )
+})
+
+test('a server without a location keeps today’s panel: live view, no chooser, nothing asked', async () => {
+  const calls = fakeFetch(nodesRoute())
+  const load = vi.fn(never)
+  mount(status(undefined), true, { load })
+  await screen.findByRole('button', { name: 'Take over' })
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+  expect(screen.queryByLabelText('The agent browser runs on')).toBeNull()
+  expect(screen.queryByText('Checking where the browser runs…')).toBeNull()
+  expect(calls.filter((c) => c.path === '/api/me/nodes' || c.method === 'PUT')).toHaveLength(0)
+})
+
+test('the workspace warning does not send a person to a setting an admin turned off', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node(2, 'Studio Mac', { workspaces: [9] })], workspaces_off: [1] } },
+  })
+  mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
+  expect(await screen.findByText(/turned off computers for this workspace/)).toBeTruthy()
+  expect(screen.queryByText(/Add the workspace to the computer/)).toBeNull()
+})
+
+test('a pending help card does not follow the browser to another place', () => {
+  const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }
+  const mac = { kind: 'computer', name: 'Mac', online: true, gone: false } as const
+  const view = render(<HelpCard {...props} where={mac} />)
+  expect(screen.getByText('Look at the browser window on Mac, then press Done.')).toBeTruthy()
+  view.rerender(<HelpCard {...props} where={{ kind: 'server' }} />)
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  expect(screen.getByText('Look at the browser where it runs, then press Done.')).toBeTruthy()
+  view.rerender(<HelpCard {...props} where={{ ...mac, name: 'Desk' }} />)
+  expect(screen.queryByText(/Desk/)).toBeNull()
+  view.rerender(<HelpCard {...props} where={mac} />)
+  expect(screen.getByText('Look at the browser window on Mac, then press Done.')).toBeTruthy()
+})
+
+test('a help card that started on the server keeps Take over on the server', () => {
+  const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }
+  const view = render(<HelpCard {...props} where={{ kind: 'server' }} />)
+  view.rerender(<HelpCard {...props} where={null} />)
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  view.rerender(<HelpCard {...props} where={{ kind: 'server' }} />)
+  expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
+})
+
 const keys = (o: Record<string, unknown>, prefix = ''): string[] =>
   Object.entries(o).flatMap(([k, v]) =>
     typeof v === 'object' && v !== null ? keys(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`],
@@ -481,4 +669,17 @@ test('every string of the browser location has a Portuguese translation', () => 
   const have = new Set(keys(ptBR.browser))
   const missing = keys({ location: en.browser.location, help: en.browser.help }).filter((k) => !have.has(k))
   expect(missing).toEqual([])
+  const used = [
+    'errors.browser_node_offline',
+    'errors.browser_node_gone',
+    'errors.browser_no_display',
+    'errors.browser_off',
+    'errors.browser_not_installed',
+    'errors.wrong_password',
+    'settings.computers.password',
+    'settings.computers.code',
+    'settings.computers.codeHint',
+  ]
+  const haveAll = new Set(keys(ptBR))
+  expect(used.filter((k) => !haveAll.has(k))).toEqual([])
 })

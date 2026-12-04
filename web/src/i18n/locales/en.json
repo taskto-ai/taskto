@@ -3991,6 +3991,7 @@
       "filter": "A computer's browser can't open that computer's local network or private addresses. A public address that your network routes into a private one isn't recognised. The browser's logins stay on that computer.",
       "noChrome": "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
       "otherWorkspace": "That computer doesn't serve this conversation's workspace, so the agent can't use it here. Add the workspace to the computer in Settings, or choose another.",
+      "workspaceOff": "An admin turned off computers for this workspace, so that computer can't be used here. Choose another place.",
       "refresh": "Refresh",
       "checking": "Checking where the browser runs…",
       "statusUnknown": "The browser's state can't be shown now."

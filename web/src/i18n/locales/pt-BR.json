@@ -4018,6 +4018,7 @@
       "filter": "O navegador de um computador não abre a rede local nem os endereços privados desse computador. Um endereço público que a sua rede encaminha para uma rede privada não é reconhecido. Os logins do navegador ficam nesse computador.",
       "noChrome": "O Chrome ou o Chromium não está instalado nesse computador. Instale-o lá e atualize.",
       "otherWorkspace": "Esse computador não atende o espaço de trabalho desta conversa, então o agente não pode usá-lo aqui. Adicione o espaço de trabalho ao computador em Configurações, ou escolha outro.",
+      "workspaceOff": "Um administrador desativou os computadores neste espaço de trabalho, então esse computador não pode ser usado aqui. Escolha outro lugar.",
       "refresh": "Atualizar",
       "checking": "Verificando onde o navegador roda…",
       "statusUnknown": "O estado do navegador não pode ser mostrado agora."
