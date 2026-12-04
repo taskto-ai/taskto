@@ -624,9 +624,10 @@ open turns (`TestNodeTurnLiveIsTheOpenTurnsThatAreStillAdmissible`,
 read an injected clock. The columns' kinds and bounds are checked by
 `TestNodeTurnColumnsRefuseNullAndTheWrongKind` and `TestNodeTurnTextBoundsAreInclusive`; the
 `NOT NULL` of the columns that the admission, pin and deadline triggers compare (attempt, node, user,
-workspace, conversation, account, generation, CLI and slot), the primary key of `execution` and the unique
-`(turn_id, attempt)` are also implied by those triggers and by the execution-name check, so those
-tests check that a row with such a value is refused, not that each of those clauses refuses it alone.
+workspace, conversation, account, generation, CLI and slot) and the uniqueness of `execution` (its primary key, and
+the unique `(turn_id, attempt)`) are also implied by those triggers and by the execution-name check, so
+those tests check that a row with such a value is refused, not that each of those clauses refuses it
+alone. The primary key's refusal of a NULL `execution` is its own guard and has its own case.
 
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the

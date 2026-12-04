@@ -801,7 +801,7 @@ func TestNodeTurnEndsWhenItsConversationIsArchivedAndStaysEndedWhenRestored(t *t
 	}
 	f.mustInsert(f.turn("other", 3, 1, 1, 13, 101, "codex"))
 	f.exec(`UPDATE conversations SET archived_at = 'now' WHERE id = 10`)
-	if got := f.text(`SELECT group_concat(execution) FROM node_turns WHERE end_kind = 'revoked'`); got != "a,b,c" {
+	if got := f.text(`SELECT group_concat(execution) FROM (SELECT execution FROM node_turns WHERE end_kind = 'revoked' ORDER BY execution)`); got != "a,b,c" {
 		t.Fatalf("revoked turns = %q, want a,b,c", got)
 	}
 	f.mustInsert(f.turn("d", 1, 1, 2, 12, 100, "claude"))
@@ -858,6 +858,11 @@ func TestNodeTurnsGoWithTheirComputerAndOwner(t *testing.T) {
 	}
 }
 
+var turnColumns = []string{
+	"execution", "turn_id", "attempt", "node_id", "user_id", "workspace_id", "conversation_id", "account_id",
+	"generation", "cli", "slot", "node_boot", "started_at", "deadline_at", "start_unknown", "tools_nonce", "tools_seq",
+}
+
 func (f *nodeFixture) insertWith(r turnRow, over map[string]any) error {
 	values := map[string]any{
 		"execution": r.execution, "turn_id": r.turnID, "attempt": r.attempt, "node_id": r.node, "user_id": r.user,
@@ -868,15 +873,13 @@ func (f *nodeFixture) insertWith(r turnRow, over map[string]any) error {
 	for k, v := range over {
 		values[k] = v
 	}
-	cols := make([]string, 0, len(values))
-	marks := make([]string, 0, len(values))
-	args := make([]any, 0, len(values))
-	for k, v := range values {
-		cols = append(cols, k)
-		marks = append(marks, "?")
-		args = append(args, v)
+	args := make([]any, len(turnColumns))
+	for i, c := range turnColumns {
+		args[i] = values[c]
 	}
-	_, err := f.db.ExecContext(f.ctx, `INSERT INTO node_turns (`+strings.Join(cols, ", ")+`) VALUES (`+strings.Join(marks, ", ")+`)`, args...)
+	_, err := f.db.ExecContext(f.ctx, `INSERT INTO node_turns (execution, turn_id, attempt, node_id, user_id, workspace_id, conversation_id, account_id,
+		generation, cli, slot, node_boot, started_at, deadline_at, start_unknown, tools_nonce, tools_seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...)
 	return err
 }
 
@@ -894,10 +897,7 @@ func (f *nodeFixture) insertWithAndEnd(r turnRow, over map[string]any) {
 
 func TestNodeTurnColumnsRefuseNullAndTheWrongKind(t *testing.T) {
 	f := newNodeFixture(t)
-	for _, col := range []string{
-		"execution", "turn_id", "attempt", "node_id", "user_id", "workspace_id", "conversation_id", "account_id",
-		"generation", "cli", "slot", "node_boot", "started_at", "deadline_at", "start_unknown", "tools_nonce", "tools_seq",
-	} {
+	for _, col := range turnColumns {
 		t.Run(col, func(t *testing.T) {
 			if err := f.insertWith(f.turn("n", 1, 1, 1, 10, 100, "claude"), map[string]any{col: nil}); err == nil {
 				t.Fatalf("a turn with no %s was accepted", col)
