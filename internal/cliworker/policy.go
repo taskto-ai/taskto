@@ -70,7 +70,7 @@ func (p reach) inside(path string) bool {
 	if path == "" {
 		return true
 	}
-	if strings.HasPrefix(path, "~") {
+	if strings.HasPrefix(path, "~") || p.resolve && slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "..") {
 		return false
 	}
 	if !filepath.IsAbs(path) {
@@ -117,6 +117,11 @@ var readOnlyPrograms = map[string][]string{
 	"find": {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"},
 }
 
+var linkFollowing = map[string][]string{
+	"tree": {"-l"},
+	"diff": {"-r", "--recursive"},
+}
+
 func followsLinks(arg string) bool {
 	switch arg {
 	case "--dereference-recursive", "--dereference", "--follow", "-follow":
@@ -133,6 +138,9 @@ func readOnlyCommandIn(command string, p reach) bool {
 	denied, ok := readOnlyPrograms[words[0]]
 	if !ok {
 		return false
+	}
+	if p.resolve {
+		denied = append(slices.Clone(denied), linkFollowing[words[0]]...)
 	}
 	args := words[1:]
 	for _, a := range args {

@@ -37,13 +37,13 @@ func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
 	if err := spec.Check(); err != nil || !a.Valid() {
 		return false, badRequest{errors.New("invalid turn")}
 	}
-	if w.cfg.Bins[spec.CLI] == "" {
-		return false, ErrUnavailable
-	}
 	ns.mu.Lock()
 	defer ns.mu.Unlock()
 	if err := ns.access(a); err != nil && !errors.Is(err, errUnbound) {
 		return false, err
+	}
+	if w.cfg.Bins[spec.CLI] == "" {
+		return false, ErrUnavailable
 	}
 	if ns.stoppedBefore(tombKey{spec.User, spec.ID}) {
 		return false, ErrStopped
@@ -60,18 +60,21 @@ func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
 	if ts.Permissions == AllowAll && !ns.allow {
 		ts.Permissions, opts.notice = Ask, downgradeNotice
 	}
-	if err := ns.bind(a); err != nil {
-		closeFile(opts)
-		return false, err
-	}
 	if pause := startPauseForTest; pause != nil {
 		pause()
 	}
-	_, attached, err := w.startWith(ts, opts)
+	t, attached, err := w.startWith(ts, opts)
 	if err != nil || attached {
 		closeFile(opts)
 	}
-	return attached, err
+	if err != nil {
+		return false, err
+	}
+	if err := ns.bind(a); err != nil {
+		t.stop()
+		return false, err
+	}
+	return attached, nil
 }
 
 func closeFile(o turnOpts) {
@@ -113,14 +116,24 @@ func (w *Worker) reaped(t *Turn) bool {
 	}
 	tick := time.NewTicker(25 * time.Millisecond)
 	defer tick.Stop()
-	for groupLiveNow(t.group()) {
+	group, probe := t.group(), groupLiveNow
+	for {
+		live := make(chan bool, 1)
+		go func() { live <- probe(group) }()
+		select {
+		case l := <-live:
+			if !l {
+				return true
+			}
+		case <-limit.C:
+			return false
+		}
 		select {
 		case <-tick.C:
 		case <-limit.C:
 			return false
 		}
 	}
-	return true
 }
 
 func (w *Worker) NodeTurnOf(a cliowner.Account, id string) (*Turn, error) {

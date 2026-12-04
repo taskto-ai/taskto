@@ -397,8 +397,12 @@ are a later slice).
   folder owns the worker's one lock, so a second worker on the same state is refused.
 - It serves one account. The first start that passes every admission check (a known CLI, an
   openable working folder) stores the account's user number and identity in `<state>/identity`,
-  created exclusively and synced to disk; every later start, read, stop and answer for another
-  user number or identity is `unknown_account`. A damaged file refuses everything. Until the
+  created exclusively and synced to disk (every state file is written whole to a temporary file and
+  linked into place, so a crash leaves it complete or absent), then marked by `<state>/paired`; the
+  account is stored only once the turn has been admitted. Every later start, read, stop and answer
+  for another user number or identity is `unknown_account`, and the account is checked before the
+  CLI. A damaged file refuses everything, and so does a state that has lost its identity file (the
+  marker is still there) or its pairing id (an identity is still there). Until the
   server's pairing carries the expected account to the worker, "first" is the trust the node
   gives its server.
 - A turn starts only through `StartNode`, from a `NodeTurnSpec` (the container worker's start is
@@ -407,8 +411,9 @@ are a later slice).
   computer, so two pairings of one folder don't share files. The folder is made and opened through an
   `os.Root`, checked to be a plain directory of this pairing, and handed to the helper as an open
   descriptor that it `fchdir`s into and closes before the CLI starts, so a link put in its place
-  afterwards moves nothing. The read-only auto-approval of a turn checks symlinks, the shell's
-  working directory and the CLIs' link-following flags, and gives up (it asks) once the folder is no
+  afterwards moves nothing. The read-only auto-approval of a turn checks symlinks (a path with a `..`
+  is never approved, since the kernel steps back from a link's target), the shell's
+  working directory and the CLIs' link-following flags (`tree -l` and `diff -r` among them), and gives up (it asks) once the folder is no
   longer the held one.
 - `allow_all` runs as `ask` with a notice unless the person turned "never ask" on at that computer.
   taskto's own tools (`mcp__taskto__*`, `taskto__*` and Grok's `use_tool` of one) are answered by the

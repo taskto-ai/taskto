@@ -108,13 +108,20 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 		} else {
 			ns.bound = &p
 		}
-	case !errors.Is(err, fs.ErrNotExist):
+	case !errors.Is(err, fs.ErrNotExist) || present(ns.pairedFile()):
 		ns.broken = true
 	}
 	return ns, nil
 }
 
 func (ns *nodeState) identityFile() string { return filepath.Join(ns.state, "identity") }
+
+func (ns *nodeState) pairedFile() string { return filepath.Join(ns.state, "paired") }
+
+func present(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
 
 func (ns *nodeState) loadPairing() (string, error) {
 	path := filepath.Join(ns.state, "pairing-id")
@@ -127,6 +134,9 @@ func (ns *nodeState) loadPairing() (string, error) {
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
+	}
+	if present(ns.identityFile()) || present(ns.pairedFile()) {
+		return "", ErrNodeState
 	}
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
@@ -143,15 +153,20 @@ func (ns *nodeState) loadPairing() (string, error) {
 }
 
 func createExclusive(path string, data []byte) error {
-	f, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	path = filepath.Clean(path)
+	f, err := os.CreateTemp(filepath.Dir(path), ".new-*")
 	if err != nil {
 		return err
 	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
 	_, werr := f.Write(data)
 	serr := errors.Join(f.Sync(), fault("filesync", path))
 	cerr := f.Close()
 	if err := errors.Join(werr, serr, cerr); err != nil {
-		_ = os.Remove(path)
+		return err
+	}
+	if err := os.Link(tmp, path); err != nil {
 		return err
 	}
 	if err := syncDir(filepath.Dir(path)); err != nil {
@@ -183,6 +198,10 @@ func (ns *nodeState) bind(a cliowner.Account) error {
 		return err
 	}
 	if err := createExclusive(ns.identityFile(), raw); err != nil {
+		return err
+	}
+	if err := createExclusive(ns.pairedFile(), nil); err != nil {
+		_ = os.Remove(ns.identityFile())
 		return err
 	}
 	ns.bound = &p

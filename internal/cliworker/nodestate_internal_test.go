@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -310,5 +312,118 @@ func TestNodeRefusalsHaveTheirCodesAndStatuses(t *testing.T) {
 		if got, ok := remoteErrors[want.code]; !ok || !errors.Is(got, err) {
 			t.Errorf("the client does not know code %q", want.code)
 		}
+	}
+}
+
+func TestNodeLosingOneStateFileRefusesInsteadOfUnpairing(t *testing.T) {
+	for _, lost := range []string{"identity", "pairing-id"} {
+		t.Run(lost, func(t *testing.T) {
+			state, work := t.TempDir(), t.TempDir()
+			ns := openState(t, state, work)
+			if err := ns.bind(nodeAcct(1)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(state, lost)); err != nil {
+				t.Fatal(err)
+			}
+			again, err := openNodeState(NodeMode{StateDir: state, WorkDir: work})
+			if err == nil {
+				defer again.root.Close()
+				err = again.access(nodeAcct(2))
+			}
+			if !errors.Is(err, ErrNodeState) {
+				t.Fatalf("after losing %s: %v", lost, err)
+			}
+		})
+	}
+}
+
+func TestNodeAnUnpairedStateReopensUnpaired(t *testing.T) {
+	state, work := t.TempDir(), t.TempDir()
+	first := openState(t, state, work)
+	again := openState(t, state, work)
+	if again.pairing != first.pairing || !errors.Is(again.access(nodeAcct(1)), errUnbound) {
+		t.Fatalf("pairing %q then %q, access %v", first.pairing, again.pairing, again.access(nodeAcct(1)))
+	}
+}
+
+func TestNodeStateFilesAppearWhole(t *testing.T) {
+	state, work := t.TempDir(), t.TempDir()
+	ns := openState(t, state, work)
+	var seen []string
+	faultForTest = func(op, path string) error {
+		if op == "filesync" {
+			_, err := os.Lstat(path)
+			seen = append(seen, path+" "+strconv.FormatBool(err == nil))
+		}
+		return nil
+	}
+	t.Cleanup(func() { faultForTest = nil })
+	if err := ns.bind(nodeAcct(1)); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) == 0 {
+		t.Fatal("no file was synced")
+	}
+	for _, s := range seen {
+		if !strings.HasSuffix(s, " false") {
+			t.Fatalf("a file was visible at its final path before it was synced: %s", s)
+		}
+	}
+	entries, err := os.ReadDir(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".new-") {
+			t.Fatalf("a temporary file stayed: %s", e.Name())
+		}
+	}
+}
+
+func TestNodeWorkerCapsTurnsAtThreeWhateverTheConfigSays(t *testing.T) {
+	cfg := Config{Bins: map[CLI]string{}, MaxTurns: 10, MaxTurnsPerUser: 10}
+	cfg.Node = &NodeMode{StateDir: t.TempDir(), WorkDir: t.TempDir()}
+	w, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if w.cfg.MaxTurns != nodeMaxTurns || w.cfg.MaxTurnsPerUser != nodeMaxTurns {
+		t.Fatalf("caps = %d and %d", w.cfg.MaxTurns, w.cfg.MaxTurnsPerUser)
+	}
+}
+
+func newBoundedTurn() *Turn {
+	return &Turn{work: &os.File{}, cancel: func() {}, changed: make(chan struct{}), ended: make(chan struct{})}
+}
+
+func TestNodeTurnNoticesAreCutToWhatTheServerAccepts(t *testing.T) {
+	turn := newBoundedTurn()
+	turn.emit(Event{Type: EventNotice, Text: strings.Repeat("r", maxEventText+22)})
+	events, _, _ := turn.Events(0)
+	if len(events) != 1 || len(events[0].Text) > maxEventText {
+		t.Fatalf("events = %d, first %d bytes", len(events), len(events[0].Text))
+	}
+	guard := NewNodeEventGuard(Claude, "", "", time.Now)
+	if _, err := guard.Page(0, NodeEventsPage{Events: events}); err != nil {
+		t.Fatalf("the server's guard refuses the page: %v", err)
+	}
+}
+
+func TestNodePermissionEventsStayWithinTheTurnsEventLimit(t *testing.T) {
+	turn := newBoundedTurn()
+	for range NodeMaxTurnEvents - 2 {
+		turn.emit(Event{Type: EventUsage})
+	}
+	p := &pending{req: PermissionRequest{ID: "p1", Tool: "Bash"}, answer: make(chan bool, 1)}
+	if !turn.addPending(p) {
+		t.Fatal("the question was refused")
+	}
+	turn.removePending(p, true, "")
+	turn.finish(Event{Status: StatusOK})
+	events, done, _ := turn.Events(0)
+	if !done || len(events) > NodeMaxTurnEvents || events[len(events)-1].Type != EventDone {
+		t.Fatalf("%d events, done %v", len(events), done)
 	}
 }

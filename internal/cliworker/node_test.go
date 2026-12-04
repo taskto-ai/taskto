@@ -165,13 +165,13 @@ func TestNodeTurnRunsInThePairingsFolderAndKeepsTheDescriptorFromTheCLI(t *testi
 func TestNodeBindsTheFirstAccountThatPassesAdmission(t *testing.T) {
 	h := newNode(t, func(_ *cliworker.NodeMode, c *cliworker.Config) { delete(c.Bins, cliworker.Codex) })
 	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
-	if _, err := h.w.StartNode(nspec("a", 2, cliworker.OpenCode, "x")); err == nil {
-		t.Fatal("OpenCode ran on a paired computer")
-	}
 	if _, err := h.w.StartNode(nspec("b", 2, cliworker.Codex, "x")); !errors.Is(err, cliworker.ErrUnavailable) {
 		t.Fatalf("a missing CLI: %v", err)
 	}
 	h.run(t, nspec("c", 1, cliworker.Claude, "mine"))
+	if _, err := h.w.StartNode(nspec("g", 2, cliworker.Codex, "x")); !errors.Is(err, cliworker.ErrUnknownAccount) {
+		t.Fatalf("a second account asking for a missing CLI: %v", err)
+	}
 	if _, err := h.w.StartNode(nspec("d", 2, cliworker.Claude, "theirs")); !errors.Is(err, cliworker.ErrUnknownAccount) {
 		t.Fatalf("a second account: %v", err)
 	}
@@ -212,6 +212,37 @@ func TestNodeFailedAdmissionLeavesTheNodeUnpaired(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(t, nspec("b", 1, cliworker.Claude, "mine"))
+}
+
+func TestNodeRefusedStartAfterAdmissionLeavesTheNodeUnpaired(t *testing.T) {
+	h := newNode(t, nil)
+	h.dirs(t, 2, cliworker.Claude, clitest.Scenario{})
+	h.w.SetAllocateHookForTest(func() error { return errors.New("disk") })
+	if _, err := h.w.StartNode(nspec("a", 1, cliworker.Claude, "x")); err == nil {
+		t.Fatal("a turn started although its account could not be made")
+	}
+	h.w.SetAllocateHookForTest(nil)
+	if _, err := os.Stat(filepath.Join(h.state, "identity")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a refused first start paired the node: %v", err)
+	}
+	h.run(t, nspec("b", 2, cliworker.Claude, "mine"))
+}
+
+func TestNodeOpenCodeNeverRunsOnAPairedComputer(t *testing.T) {
+	h := newNode(t, func(_ *cliworker.NodeMode, c *cliworker.Config) {
+		c.Bins[cliworker.OpenCode] = c.Bins[cliworker.Claude]
+	})
+	spec := nspec("a", 1, cliworker.OpenCode, "x")
+	spec.Session = ""
+	if err := spec.Check(); err == nil || !strings.Contains(err.Error(), "does not run on a paired computer") {
+		t.Fatalf("Check = %v", err)
+	}
+	if _, err := h.w.StartNode(spec); err == nil {
+		t.Fatal("OpenCode ran on a paired computer")
+	}
+	if _, err := os.Stat(filepath.Join(h.state, "identity")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a refused OpenCode start paired the node: %v", err)
+	}
 }
 
 func TestNodeReadsSeeOnlyThePairedAccountsTurns(t *testing.T) {
@@ -298,17 +329,26 @@ func TestNodeStateOwnsTheLockAndTheTurnLimit(t *testing.T) {
 		w.Close()
 		t.Fatal("two workers share one state folder")
 	}
-	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
-	var turns []*cliworker.Turn
-	for i := range 4 {
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	long := func(i int) *cliworker.Turn {
 		s := nspec(fmt.Sprintf("long%d", i), 1, cliworker.Claude, "x")
 		s.Conversation = int64(10 + i)
 		s.Session = fmt.Sprintf("00000000-0000-4000-8000-%012d", 5000+i)
-		turns = append(turns, h.start(t, s))
+		return h.start(t, s)
+	}
+	for i := range 3 {
+		long(i)
 	}
 	deadline := time.Now().Add(20 * time.Second)
+	for len(clitest.Calls(t, d.Config(cliworker.Claude))) < 3 {
+		if time.Now().After(deadline) {
+			t.Fatal("the first three turns did not all start")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	fourth := long(3)
 	for {
-		events, _, _ := turns[3].Events(0)
+		events, _, _ := fourth.Events(0)
 		if len(events) > 0 && events[0].Type == cliworker.EventNotice && strings.Contains(events[0].Text, "waiting") {
 			break
 		}
@@ -463,13 +503,23 @@ func TestNodeReadOnlyPolicyFollowsLinksAndTheWorkingDirectory(t *testing.T) {
 		{"a file that does not exist yet", "Bash", `{"command":"cat new.txt"}`, true},
 		{"a new file behind a link", "Bash", `{"command":"cat out/new.txt"}`, false},
 		{"a path under a file", "Bash", `{"command":"cat x.txt/y"}`, false},
+		{"a parent step behind a link", "Bash", `{"command":"cat out/../x.txt"}`, false},
+		{"an absolute parent step behind a link", "Read", `{"file_path":"` + root + "/out/../x.txt" + `"}`, false},
+		{"a parent step in the working directory", "Bash", `{"command":"cat x.txt","workdir":"out/.."}`, false},
+		{"a tree that follows links", "Bash", `{"command":"tree -l"}`, false},
+		{"a plain tree", "Bash", `{"command":"tree sub"}`, true},
+		{"a recursive diff", "Bash", `{"command":"diff -r sub x.txt"}`, false},
+		{"a recursive diff by name", "Bash", `{"command":"diff --recursive sub x.txt"}`, false},
+		{"a clustered recursive diff", "Bash", `{"command":"diff -ru sub x.txt"}`, false},
+		{"a plain diff", "Bash", `{"command":"diff x.txt new.txt"}`, true},
+		{"a long listing", "Bash", `{"command":"ls -l"}`, true},
 	}
 	for _, c := range cases {
 		if got := cliworker.ReadOnlyResolvedForTest(c.tool, []byte(c.input), root); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	for _, command := range []string{"grep -R inside .", "cat sub/x.txt", "cat out/secret.txt"} {
+	for _, command := range []string{"grep -R inside .", "cat sub/x.txt", "cat out/secret.txt", "tree -l", "diff -r sub x.txt"} {
 		if !cliworker.ReadOnlyForTest("Bash", json.RawMessage(`{"command":"`+command+`"}`), root) {
 			t.Errorf("the container worker's policy changed for %q", command)
 		}
@@ -523,6 +573,31 @@ func TestNodeHookDeclinesAutoApprovalWhenTheFolderIsNoLongerTheHeldOne(t *testin
 		if outcome, asked := run(t, swap); !strings.HasPrefix(outcome, "denied") || !asked {
 			t.Fatalf("a folder swapped for %s: %q, asked %v", swap, outcome, asked)
 		}
+	}
+}
+
+func TestNodeHookDeclinesAReadThroughALinkOutOfTheHeldFolder(t *testing.T) {
+	h := newNode(t, nil)
+	outside := realPath(t, t.TempDir())
+	if err := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(h.work, h.pairing(t), "c7")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(folder, "out")); err != nil {
+		t.Fatal(err)
+	}
+	cat := &clitest.ToolUse{Name: "Bash", Input: map[string]any{"command": "cat out/secret.txt"}}
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{Tool: cat})
+	turn := h.start(t, nspec("t", 1, cliworker.Codex, "go"))
+	q := nodeQuestion(t, h, 1)
+	if err := h.w.NodeAnswerQuestion(nacct(1), 7, q.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if outcome := toolOutcome(last(waitDone(t, turn, 30*time.Second)).Text); !strings.HasPrefix(outcome, "denied") {
+		t.Fatalf("a read through a link out of the folder: %q", outcome)
 	}
 }
 
@@ -636,12 +711,17 @@ func TestNodeStopReapsAndRemembersStopsOfUnknownTurns(t *testing.T) {
 		}
 	}
 	waitForCalls()
-	var asked atomic.Int32
-	restore := cliworker.SetGroupLiveForTest(func(int) bool { return asked.Add(1) < 4 })
+	var asked, wrongGroup atomic.Int32
+	restore := cliworker.SetGroupLiveForTest(func(g int) bool {
+		if g <= 1 || g != turn.GroupForTest() {
+			wrongGroup.Add(1)
+		}
+		return asked.Add(1) < 4
+	})
 	over, err := h.w.StopNode(nacct(1), "long")
 	restore()
-	if err != nil || !over || asked.Load() < 4 || !turn.Over() {
-		t.Fatalf("stop = %v, %v after %d group probes", over, err, asked.Load())
+	if err != nil || !over || asked.Load() < 4 || !turn.Over() || wrongGroup.Load() != 0 {
+		t.Fatalf("stop = %v, %v after %d group probes, %d of the wrong group", over, err, asked.Load(), wrongGroup.Load())
 	}
 	if over, err := h.w.StopNode(nacct(1), "long"); err != nil || !over {
 		t.Fatalf("a second stop: %v, %v", over, err)
@@ -700,9 +780,36 @@ func TestNodeStopWaitsForTheTurnToEnd(t *testing.T) {
 	for len(clitest.Calls(t, d.Config(cliworker.Claude))) == 0 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	defer cliworker.SetGroupLiveForTest(func(int) bool { return false })()
+	defer cliworker.SetNodeStopWaitForTest(3 * time.Second)()
+	defer cliworker.SetGroupLiveForTest(func(g int) bool { return g <= 1 || g != turn.GroupForTest() })()
 	if over, err := h.w.StopNode(nacct(1), "slowexit"); err != nil || !over || !turn.Over() {
 		t.Fatalf("stop = %v, %v, turn over = %v", over, err, turn.Over())
+	}
+}
+
+func TestNodeStopAnswersAtItsDeadlineWhateverTheProbeIsDoing(t *testing.T) {
+	h := newNode(t, nil)
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	h.start(t, nspec("slowprobe", 1, cliworker.Claude, "x"))
+	for len(clitest.Calls(t, d.Config(cliworker.Claude))) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer cliworker.SetNodeStopWaitForTest(100 * time.Millisecond)()
+	release := make(chan struct{})
+	defer cliworker.SetGroupLiveForTest(func(int) bool { <-release; return false })()
+	defer close(release)
+	result := make(chan bool, 1)
+	go func() {
+		over, err := h.w.StopNode(nacct(1), "slowprobe")
+		result <- err == nil && over
+	}()
+	select {
+	case over := <-result:
+		if over {
+			t.Fatal("a stop whose probe never came back said it was over")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a stop waited for a probe that never came back")
 	}
 }
 

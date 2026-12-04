@@ -133,9 +133,16 @@ func (t *Turn) emit(e Event) {
 	t.append(e)
 }
 
+func (t *Turn) room() bool {
+	return t.work == nil || len(t.events) < NodeMaxTurnEvents-1
+}
+
 func (t *Turn) append(e Event) {
-	if t.work != nil && len(t.events) >= NodeMaxTurnEvents-1 {
+	if !t.room() {
 		return
+	}
+	if t.work != nil {
+		e.Text = cut(e.Text, maxEventText)
 	}
 	switch e.Type {
 	case EventText, EventThinking, EventTool:
