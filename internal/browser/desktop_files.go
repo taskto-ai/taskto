@@ -248,10 +248,24 @@ func removeUnchanged(dir *os.Root, name string, seen fs.FileInfo) error {
 	if err == nil && os.SameFile(seen, now) && seen.ModTime().Equal(now.ModTime()) {
 		return dir.Remove(held)
 	}
-	if _, taken := dir.Lstat(name); errors.Is(taken, fs.ErrNotExist) {
-		return errors.Join(err, dir.Rename(held, name))
+	return errors.Join(err, putBack(dir, held, name))
+}
+
+func putBack(dir *os.Root, held, name string) error {
+	for i := 0; i < 8; i++ {
+		target := name
+		if i > 0 {
+			target = fmt.Sprintf("%s.restored-%d", name, i)
+		}
+		err := dir.Link(held, target)
+		if err == nil {
+			return dir.Remove(held)
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
 	}
-	return err
+	return fmt.Errorf("could not put %s back", name)
 }
 
 func (d *DesktopHost) SweepDownloads(now time.Time) error {

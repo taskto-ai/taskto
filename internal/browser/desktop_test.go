@@ -1177,3 +1177,51 @@ func TestThePreferencesFileIsReadWithItsLimit(t *testing.T) {
 		t.Fatalf("a file at the limit: %d %v", len(b), err)
 	}
 }
+
+func TestAFileThatTakesTheNameWhileAReplacementIsPutBackIsNotOverwritten(t *testing.T) {
+	h, _ := desktopFixture(t)
+	p := DesktopPaths(h.State)
+	if _, err := h.DownloadDir(Personal); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(p.Root, "downloads", "personal")
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	name := filepath.Join(folder, "report.pdf")
+	if err := os.WriteFile(name, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(name, old, old); err != nil {
+		t.Fatal(err)
+	}
+	betweenListingAndRemoval = func(dir *os.Root, entry string) {
+		if err := dir.WriteFile(entry+".in", []byte("replacement"), 0o600); err != nil {
+			t.Error(err)
+		}
+		if err := dir.Rename(entry+".in", entry); err != nil {
+			t.Error(err)
+		}
+	}
+	afterHold = func(dir *os.Root, entry string) {
+		if err := dir.WriteFile(entry, []byte("latecomer"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() {
+		betweenListingAndRemoval = func(*os.Root, string) {}
+		afterHold = func(*os.Root, string) {}
+	})
+	if err := h.SweepDownloads(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	betweenListingAndRemoval = func(*os.Root, string) {}
+	afterHold = func(*os.Root, string) {}
+	if b, _ := os.ReadFile(name); string(b) != "latecomer" {
+		t.Fatalf("the file that took the name was overwritten: %q", b)
+	}
+	if b, err := os.ReadFile(name + ".restored-1"); err != nil || string(b) != "replacement" {
+		t.Fatalf("the replacement was not put back beside it: %q %v", b, err)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 2 {
+		t.Fatalf("the folder holds %d entries, want the two files", len(entries))
+	}
+}
