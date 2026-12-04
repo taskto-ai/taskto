@@ -15,10 +15,11 @@ import (
 func stateDir(t *testing.T) (*os.File, string) {
 	t.Helper()
 	dir := t.TempDir()
-	state, err := os.Open(dir)
+	fd, err := unix.Open(dir, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	state := os.NewFile(uintptr(fd), "gate state")
 	t.Cleanup(func() { _ = state.Close() })
 	return state, dir
 }

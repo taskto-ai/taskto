@@ -170,7 +170,7 @@ func TestARecordWhoseDirectoryEntryWasNeverSyncedIsNotUsedByTheNextGate(t *testi
 	if _, err := os.Stat(filepath.Join(dir, gateCredentialName)); err != nil {
 		t.Fatalf("the record did not survive the writer's end: %v", err)
 	}
-	if record, got := readGateRecord(state, uid, gid); got == recordPaired || record != (gateRecord{}) {
+	if record, got := readGateRecord(state, uid, gid); got != recordBusy || record != (gateRecord{}) {
 		t.Fatalf("a restarted gate used a record whose directory entry was never synced: state %d, %+v", got, record)
 	}
 	syncDirectory = unix.Fsync

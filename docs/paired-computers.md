@@ -1171,9 +1171,8 @@ dials nothing and accepts no pairing (it says so once in its log), and only
 `sudo taskto node uninstall` clears it. The gate reads the file only under the pairing lock and
 syncs the directory before it trusts what it read, so it never uses a record whose directory
 entry may not be on disk, even after a restart that cut the writer short (until the sync
-succeeds the gate waits like a held gate). The server address is limited so that the whole
-record fits the gate's size limit (979 bytes), and a longer one is refused before the pairing
-code is spent.
+succeeds the gate waits like a held gate). The whole record may be 1,024 bytes, so the server
+address is limited to 979 bytes, and a longer one is refused before the pairing code is spent.
 
 The gate then connects as the design above says: `POST /node/connect` and, with the ticket,
 `GET /node/tunnel`, through `internal/egress` (public and loopback addresses for `https`,

@@ -32,7 +32,7 @@ func readGateRecord(state *os.File, uid, gid uint32) (gateRecord, recordState) {
 	if !exists {
 		return gateRecord{}, recordUnpaired
 	}
-	if syncDirectory(int(state.Fd())) != nil {
+	if credentials.syncEntries() != nil {
 		return gateRecord{}, recordBusy
 	}
 	file, err := openGateCredential(state, uid, gid)

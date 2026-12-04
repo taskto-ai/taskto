@@ -13,20 +13,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type slowClosingConn struct {
+type heldConn struct {
 	net.Conn
+	hold    chan struct{}
 	reading atomic.Int32
 }
 
-func (c *slowClosingConn) Read(p []byte) (int, error) {
+func (c *heldConn) Read(p []byte) (int, error) {
 	c.reading.Add(1)
 	defer c.reading.Add(-1)
-	return c.Conn.Read(p)
-}
-
-func (c *slowClosingConn) Close() error {
-	time.Sleep(100 * time.Millisecond)
-	return c.Conn.Close()
+	n, err := c.Conn.Read(p)
+	if err != nil {
+		<-c.hold
+	}
+	return n, err
 }
 
 type discardCloser struct{}
@@ -39,8 +39,9 @@ func TestTheGateWaitsForTheForwardingCopiesWhenThePairingPipesEndFirst(t *testin
 	tunnelNear, tunnelFar := net.Pipe()
 	peerNear, peerFar := net.Pipe()
 	defer func() { _ = tunnelFar.Close(); _ = peerFar.Close() }()
-	tunnel := &slowClosingConn{Conn: tunnelNear}
-	peer := &slowClosingConn{Conn: peerNear}
+	hold := make(chan struct{})
+	tunnel := &heldConn{Conn: tunnelNear, hold: hold}
+	peer := &heldConn{Conn: peerNear, hold: hold}
 	dialed := make(chan struct{})
 	requestRead, requestWrite := io.Pipe()
 	done := make(chan error, 1)
@@ -65,11 +66,17 @@ func TestTheGateWaitsForTheForwardingCopiesWhenThePairingPipesEndFirst(t *testin
 	_ = requestWrite.Close()
 	select {
 	case err := <-done:
+		t.Fatalf("the gate returned (%v) while the copies were still running: tunnel %d, node %d", err, tunnel.reading.Load(), peer.reading.Load())
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(hold)
+	select {
+	case err := <-done:
 		if !errors.Is(err, errGateStopped) {
 			t.Fatalf("got %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("the gate did not end")
+		t.Fatal("the gate did not end once the copies ended")
 	}
 	if tunnel.reading.Load() != 0 || peer.reading.Load() != 0 {
 		t.Fatalf("the gate returned while a copy still ran: tunnel %d, node %d", tunnel.reading.Load(), peer.reading.Load())
