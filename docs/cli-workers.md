@@ -388,6 +388,39 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
   Code keeps its login in the macOS Keychain rather than in `CLAUDE_CONFIG_DIR`, so on macOS
   the login is the Keychain item of the server's user (see [Open questions](#open-questions)).
 
+A paired computer's worker is a fourth way to build the same worker, `cliworker.Config.Node`
+(code only for now: nothing in the binary builds or mounts it yet, and the routes that serve it
+are a later slice).
+
+- It runs as the computer's own OS user, never as root and never with `UnsafePrivileged`, with no
+  Unix user per account. Its homes and the CLIs' logins are under `<state>/cli/`, and the state
+  folder owns the worker's one lock, so a second worker on the same state is refused.
+- It serves one account. The first start that passes every admission check (a known CLI, an
+  openable working folder) stores the account's user number and identity in `<state>/identity`,
+  created exclusively and synced to disk; every later start, read, stop and answer for another
+  user number or identity is `unknown_account`. A damaged file refuses everything. Until the
+  server's pairing carries the expected account to the worker, "first" is the trust the node
+  gives its server.
+- A turn starts only through `StartNode`, from a `NodeTurnSpec` (the container worker's start is
+  refused). The working folder is never in the spec: it is `<chosen folder>/<pairing id>/c<conversation>`,
+  where the pairing id is 16 random hex characters in `<state>/pairing-id` that never leave the
+  computer, so two pairings of one folder don't share files. The folder is made and opened through an
+  `os.Root`, checked to be a plain directory of this pairing, and handed to the helper as an open
+  descriptor that it `fchdir`s into and closes before the CLI starts, so a link put in its place
+  afterwards moves nothing. The read-only auto-approval of a turn checks symlinks, the shell's
+  working directory and the CLIs' link-following flags, and gives up (it asks) once the folder is no
+  longer the held one.
+- `allow_all` runs as `ask` with a notice unless the person turned "never ask" on at that computer.
+  taskto's own tools (`mcp__taskto__*`, `taskto__*` and Grok's `use_tool` of one) are answered by the
+  hook at once, since the server asks the owner for them; every other tool and command is asked as
+  usual.
+- At most three turns run at once. A start for a turn id that was stopped while the node did not
+  know it is refused `stopped` for 15 minutes (held in memory, at most 1024). A stop answers
+  `over: true` only after the turn's own process group is gone, or `false` after ten seconds.
+- A node turn retries a missing session only with the server's `fallback_session` (Claude and Grok)
+  or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
+  its events to 20 000, so the server's strict client accepts what the worker made.
+
 ### The worker's network
 
 A CLI, a command it runs and the agent browser can be steered by text someone else wrote, so

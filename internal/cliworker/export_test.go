@@ -125,3 +125,44 @@ func (w *Worker) SetArrivedHookForTest(f func(boot string)) { w.arrivedHookForTe
 func (w *Worker) SetRetiredHookForTest(f func(identity string)) { w.retiredHookForTest = f }
 
 func (w *Worker) SetDetachHookForTest(f func() error) { w.detachHookForTest = f }
+
+func (w *Worker) NodeHomeForTest(user int64) int64 {
+	acct, err := w.resolve(cliowner.Account{User: user, Identity: IdentityForTest(user)}, true)
+	if err != nil {
+		panic(err)
+	}
+	return acct.home
+}
+
+func SetNodeStopWaitForTest(d time.Duration) func() {
+	old := nodeStopWait
+	nodeStopWait = d
+	return func() { nodeStopWait = old }
+}
+
+func SetGroupLiveForTest(f func(int) bool) func() {
+	old := groupLiveNow
+	groupLiveNow = f
+	return func() { groupLiveNow = old }
+}
+
+func (t *Turn) GroupForTest() int { return t.group() }
+
+func (t *Turn) WorkClosedForTest() bool {
+	if t.work == nil {
+		return false
+	}
+	_, err := t.work.Stat()
+	return err != nil
+}
+
+func SetStartPauseForTest(f func()) func() {
+	startPauseForTest = f
+	return func() { startPauseForTest = nil }
+}
+
+func ReadOnlyResolvedForTest(tool string, input []byte, dir string) bool {
+	return readOnlyIn(tool, input, reach{root: dir, base: dir, resolve: true})
+}
+
+var TasktoCallForTest = tasktoCall

@@ -2,6 +2,8 @@ package cliworker
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +20,17 @@ var readOnlyTools = map[string][]string{
 
 var shellTools = []string{"bash", "shell", "exec_command", "local_shell"}
 
+type reach struct {
+	root    string
+	base    string
+	resolve bool
+}
+
 func readOnly(tool string, input json.RawMessage, dir string) bool {
+	return readOnlyIn(tool, input, reach{root: dir, base: dir})
+}
+
+func readOnlyIn(tool string, input json.RawMessage, p reach) bool {
 	name := strings.ToLower(tool)
 	var fields map[string]any
 	if len(input) > 0 && json.Unmarshal(input, &fields) != nil {
@@ -28,7 +40,7 @@ func readOnly(tool string, input json.RawMessage, dir string) bool {
 		for _, key := range paths {
 			if v, ok := fields[key]; ok {
 				s, isString := v.(string)
-				if !isString || !inside(s, dir) {
+				if !isString || !p.inside(s) {
 					return false
 				}
 			}
@@ -39,15 +51,22 @@ func readOnly(tool string, input json.RawMessage, dir string) bool {
 		return false
 	}
 	if wd, ok := fields["workdir"]; ok {
-		if s, isString := wd.(string); !isString || !inside(s, dir) {
+		s, isString := wd.(string)
+		if !isString || !p.inside(s) {
 			return false
+		}
+		if p.resolve && s != "" {
+			p.base = filepath.Join(p.base, s)
+			if filepath.IsAbs(s) {
+				p.base = s
+			}
 		}
 	}
 	command, ok := fields["command"].(string)
-	return ok && readOnlyCommand(command, dir)
+	return ok && readOnlyCommandIn(command, p)
 }
 
-func inside(path, dir string) bool {
+func (p reach) inside(path string) bool {
 	if path == "" {
 		return true
 	}
@@ -55,10 +74,36 @@ func inside(path, dir string) bool {
 		return false
 	}
 	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
+		path = filepath.Join(p.base, path)
 	}
+	if !within(path, p.root) {
+		return false
+	}
+	if !p.resolve {
+		return true
+	}
+	real, err := resolveExisting(filepath.Clean(path))
+	return err == nil && within(real, p.root)
+}
+
+func within(path, dir string) bool {
 	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+}
+
+func resolveExisting(path string) (string, error) {
+	rest := ""
+	for {
+		real, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			return filepath.Join(real, rest), nil
+		}
+		parent := filepath.Dir(path)
+		if !errors.Is(err, fs.ErrNotExist) || parent == path {
+			return "", err
+		}
+		rest, path = filepath.Join(filepath.Base(path), rest), parent
+	}
 }
 
 var readOnlyPrograms = map[string][]string{
@@ -72,7 +117,15 @@ var readOnlyPrograms = map[string][]string{
 	"find": {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"},
 }
 
-func readOnlyCommand(command, dir string) bool {
+func followsLinks(arg string) bool {
+	switch arg {
+	case "--dereference-recursive", "--dereference", "--follow", "-follow":
+		return true
+	}
+	return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsAny(arg[1:], "RLH")
+}
+
+func readOnlyCommandIn(command string, p reach) bool {
 	words, ok := splitWords(command)
 	if !ok || len(words) == 0 {
 		return false
@@ -84,16 +137,16 @@ func readOnlyCommand(command, dir string) bool {
 	args := words[1:]
 	for _, a := range args {
 		flag, _, _ := strings.Cut(a, "=")
-		if slices.Contains(denied, flag) || deniedInCluster(a, denied) {
+		if slices.Contains(denied, flag) || deniedInCluster(a, denied) || p.resolve && followsLinks(flag) {
 			return false
 		}
 		if strings.HasPrefix(a, "-") {
-			if _, v, found := strings.Cut(a, "="); found && !inside(v, dir) {
+			if _, v, found := strings.Cut(a, "="); found && !p.inside(v) {
 				return false
 			}
 			continue
 		}
-		if !inside(a, dir) {
+		if !p.inside(a) {
 			return false
 		}
 	}

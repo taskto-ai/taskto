@@ -33,6 +33,7 @@ type Config struct {
 	AdoptLegacy      bool
 	OneServer        bool
 	UnsafePrivileged bool
+	Node             *NodeMode
 
 	MaxTurns, MaxTurnsPerUser int
 	TurnTimeout               time.Duration
@@ -87,6 +88,7 @@ type Worker struct {
 	allocateHookForTest  func() error
 	adoptHookForTest     func() error
 	browsers             Browsers
+	node                 *nodeState
 
 	approvals     net.Listener
 	approveSocket string
@@ -102,6 +104,17 @@ var (
 func New(cfg Config) (*Worker, error) {
 	if !supported {
 		return nil, errUnsupported
+	}
+	if cfg.Node != nil {
+		if cfg.Isolation != nil || cfg.UnsafePrivileged {
+			return nil, errors.New("cliworker: a paired computer's worker runs as its own user and never privileged")
+		}
+		if !filepath.IsAbs(cfg.Node.StateDir) {
+			return nil, errors.New("cliworker: a paired computer's state folder must be an absolute path")
+		}
+		cfg.Layout = Layout{Root: filepath.Join(cfg.Node.StateDir, "cli")}
+		cfg.AdoptLegacy, cfg.OneServer = false, true
+		cfg.MaxTurns, cfg.MaxTurnsPerUser = nodeMaxTurns, nodeMaxTurns
 	}
 	if cfg.Layout.Root == "" || !filepath.IsAbs(cfg.Layout.Root) {
 		return nil, errors.New("cliworker: the layout's root must be an absolute path")
@@ -180,6 +193,14 @@ func New(cfg Config) (*Worker, error) {
 	if err := w.sweep(); err != nil {
 		w.closeVolume()
 		return nil, err
+	}
+	if cfg.Node != nil {
+		ns, err := openNodeState(*cfg.Node)
+		if err != nil {
+			w.closeVolume()
+			return nil, err
+		}
+		w.node = ns
 	}
 	if err := w.listenApprovals(); err != nil {
 		w.closeVolume()
@@ -272,6 +293,9 @@ func parseRecord(s string) (pid int, start string, ok bool) {
 }
 
 func (w *Worker) Start(spec TurnSpec) (t *Turn, attached bool, err error) {
+	if w.node != nil {
+		return nil, false, ErrNotNode
+	}
 	if err := spec.check(); err != nil {
 		return nil, false, err
 	}
@@ -279,6 +303,10 @@ func (w *Worker) Start(spec TurnSpec) (t *Turn, attached bool, err error) {
 }
 
 func (w *Worker) start(spec TurnSpec) (t *Turn, attached bool, err error) {
+	return w.startWith(spec, turnOpts{})
+}
+
+func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool, err error) {
 	bin := w.cfg.Bins[spec.CLI]
 	if bin == "" {
 		return nil, false, ErrUnavailable
@@ -295,6 +323,9 @@ func (w *Worker) start(spec TurnSpec) (t *Turn, attached bool, err error) {
 	if err := w.admissible(acct, spec.CLI, spec.Slot); err != nil {
 		return nil, false, err
 	}
+	if _, ok := w.turns[spec.ID]; !ok && w.node != nil && opts.work == nil {
+		return nil, false, errNodeDir
+	}
 	if old, ok := w.turns[spec.ID]; ok {
 		if old.acct.id != acct.id || old.spec.User != spec.User || old.spec.CLI != spec.CLI || old.spec.Slot != spec.Slot || old.spec.Conversation != spec.Conversation {
 			return nil, false, ErrTurnClash
@@ -302,7 +333,10 @@ func (w *Worker) start(spec TurnSpec) (t *Turn, attached bool, err error) {
 		return old, true, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t = &Turn{spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{})}
+	t = &Turn{spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback}
+	if opts.notice != "" {
+		t.push(Event{Type: EventNotice, Text: opts.notice})
+	}
 	w.turns[spec.ID] = t
 	w.wg.Add(1)
 	go func() {
@@ -440,6 +474,7 @@ func (w *Worker) sessionNamed() {
 }
 
 func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
+	defer t.closeWork()
 	if err := w.acquire(ctx, t); err != nil {
 		t.finish(Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"})
 		return
@@ -447,16 +482,19 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 	defer w.release(t)
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
-	if missing && ctx.Err() == nil {
+	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) {
 		t.emit(Event{Type: EventNotice, Text: "the CLI's session for this conversation was gone: starting a new one"})
 		spec.Resume, spec.Session = false, ""
 		if spec.CLI != Codex {
-			spec.Session = newUUID()
+			spec.Session = t.freshSession()
 		}
 		if spec.FreshPrompt != "" {
 			spec.Prompt = spec.FreshPrompt
 		}
 		done, _ = w.runCLI(ctx, t, bin, spec)
+	}
+	if t.work != nil {
+		done.Text = cut(done.Text, maxEventText)
 	}
 	t.finish(done)
 }
@@ -471,11 +509,18 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		return failed("invalid turn ID")
 	}
 	c := turnCommand(spec)
-	cmd, header, err := w.helperCommand(t.acct, helperRequest{
+	req := helperRequest{
 		Op: "exec", CLI: spec.CLI, Slot: spec.Slot, Proxy: spec.Proxy, Tools: spec.Tools, Bin: bin, Args: c.args, Conversation: spec.Conversation, PromptFile: c.promptFile, Permissions: spec.Permissions,
-	})
+	}
+	if t.work != nil {
+		req.Conversation, req.HeldDir = 0, true
+	}
+	cmd, header, err := w.helperCommand(t.acct, req)
 	if err != nil {
 		return failed("%v", err)
+	}
+	if t.work != nil {
+		cmd.ExtraFiles = []*os.File{t.work}
 	}
 	var stdin io.WriteCloser
 	if spec.CLI == openCode {
@@ -498,6 +543,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		return failed("%v", err)
 	}
 	pgid := cmd.Process.Pid
+	t.setGroup(pgid)
 	defer w.trackGroup(pgid, t.acct.id, spec.CLI, spec.Slot)()
 	record := filepath.Join(w.stateDir(), spec.ID+".pid")
 	if start, err := startTime(pgid); err == nil {
@@ -551,6 +597,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 				session = e.Session
 			}
 			t.addSession(e.Session)
+			t.markReported()
 			w.sessionNamed()
 		}
 		t.emit(e)
