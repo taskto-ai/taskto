@@ -231,7 +231,7 @@ func TestNodeBrowserBodiesAreStrict(t *testing.T) {
 		"open without a url":  {"do", `{"op":"open","browser":"testing"}`},
 	} {
 		status, body := nodeCall(t, srv, "POST", "/browser/users/7/"+tc.path, tc.body, nil)
-		if status != http.StatusBadRequest || !strings.Contains(body, `"code":"invalid"`) {
+		if status != http.StatusBadRequest || !strings.Contains(body, `"code":"invalid"`) || strings.Contains(body, "eval") {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}

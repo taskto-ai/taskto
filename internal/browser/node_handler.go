@@ -123,7 +123,7 @@ func decodeNode(w http.ResponseWriter, r *http.Request, v any) bool {
 func nodeFail(w http.ResponseWriter, err error) {
 	var bad *BadAction
 	if errors.As(err, &bad) {
-		nodeRefuse(w, http.StatusBadRequest, "invalid", bad.Error())
+		nodeRefuse(w, http.StatusBadRequest, "invalid", "invalid request")
 		return
 	}
 	for _, name := range nodeErrorOrder {

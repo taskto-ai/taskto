@@ -14,6 +14,33 @@ import (
 type fakeDisplay struct {
 	entries map[string]displayEntry
 	live    map[string]bool
+	content map[string][]byte
+}
+
+func cookieEntry(family int, number, name string) []byte {
+	field := func(b string) []byte { return append([]byte{byte(len(b) >> 8), byte(len(b))}, b...) }
+	out := []byte{byte(family >> 8), byte(family)}
+	for _, f := range []string{"host", number, name, "0123456789abcdef"} {
+		out = append(out, field(f)...)
+	}
+	return out
+}
+
+func (f fakeDisplay) read(path string) ([]byte, error) {
+	if data, ok := f.content[path]; ok {
+		return data, nil
+	}
+	return cookieEntry(256, "", "MIT-MAGIC-COOKIE-1"), nil
+}
+
+func (f fakeDisplay) withContent(path string, data []byte) fakeDisplay {
+	content := map[string][]byte{}
+	for k, v := range f.content {
+		content[k] = v
+	}
+	content[path] = data
+	f.content = content
+	return f
 }
 
 func (f fakeDisplay) lstat(path string) (displayEntry, error) {
@@ -61,7 +88,7 @@ func (f fakeDisplay) with(path string, mode fs.FileMode, uid uint32, live bool) 
 		liveNow[k] = v
 	}
 	liveNow[path] = live
-	return fakeDisplay{entries: entries, live: liveNow}
+	return fakeDisplay{entries: entries, live: liveNow, content: f.content}
 }
 
 func withX11(f fakeDisplay) fakeDisplay {
@@ -136,6 +163,35 @@ func TestDisplayDiscoveryRefusesForeignAndStaleSockets(t *testing.T) {
 	}
 	if _, err := discoverDisplay(x11(sessionFiles()), fakePlaces, fakeUID+1); !errors.Is(err, ErrNoDisplay) {
 		t.Errorf("another person's session: %v", err)
+	}
+}
+
+func TestDisplayDiscoveryPairsTheSocketWithTheCookiesDisplay(t *testing.T) {
+	const gdm = "/run/user/1000/gdm/Xauthority"
+	base := withX11(sessionFiles()).
+		with("/run/user/1000/gdm", fs.ModeDir|0o700, fakeUID, false).
+		with(gdm, 0o600, fakeUID, false).
+		with("/tmp/.X11-unix/X0", fs.ModeSocket|0o777, fakeRoot, true).
+		with("/tmp/.X11-unix/X1", fs.ModeSocket|0o777, fakeRoot, true)
+	got, err := discoverDisplay(base.withContent(gdm, cookieEntry(256, "1", "MIT-MAGIC-COOKIE-1")), fakePlaces, fakeUID)
+	if err != nil || !slices.Equal(got, []string{"DISPLAY=:1", "XAUTHORITY=" + gdm}) {
+		t.Errorf("a cookie for :1 with sockets :0 and :1: %v, %v", got, err)
+	}
+	both := append(cookieEntry(256, "5", "MIT-MAGIC-COOKIE-1"), cookieEntry(65535, "0", "MIT-MAGIC-COOKIE-1")...)
+	if got, err := discoverDisplay(base.withContent(gdm, both), fakePlaces, fakeUID); err != nil || got[0] != "DISPLAY=:0" {
+		t.Errorf("a cookie with several entries: %v, %v", got, err)
+	}
+	for name, data := range map[string][]byte{
+		"a cookie for another display": cookieEntry(256, "5", "MIT-MAGIC-COOKIE-1"),
+		"another authorization name":   cookieEntry(256, "", "XDM-AUTHORIZATION-1"),
+		"another family":               cookieEntry(0, "", "MIT-MAGIC-COOKIE-1"),
+		"a truncated cookie":           cookieEntry(256, "", "MIT-MAGIC-COOKIE-1")[:12],
+		"an empty cookie":              nil,
+		"a field longer than the file": {1, 0, 0xff, 0xff, 'a'},
+	} {
+		if got, err := discoverDisplay(base.withContent(gdm, data), fakePlaces, fakeUID); !errors.Is(err, ErrNoDisplay) {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
 	}
 }
 

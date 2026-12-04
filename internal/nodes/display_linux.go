@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"math"
 	"net"
@@ -33,6 +34,7 @@ type displaySystem interface {
 	lstat(path string) (displayEntry, error)
 	names(dir string) ([]string, error)
 	accepts(path string) bool
+	read(path string) ([]byte, error)
 }
 
 type displayPlaces struct {
@@ -53,7 +55,6 @@ func discoverDisplay(sys displaySystem, places displayPlaces, uid uint32) ([]str
 	if !stickyDir(sys, places.x11, places.root) {
 		return nil, ErrNoDisplay
 	}
-	cookie := ""
 	var candidates []string
 	if runOwned {
 		candidates = append(candidates, filepath.Join(runDir, "gdm", "Xauthority"))
@@ -69,14 +70,13 @@ func discoverDisplay(sys displaySystem, places displayPlaces, uid uint32) ([]str
 	if places.home != "" {
 		candidates = append(candidates, filepath.Join(places.home, ".Xauthority"))
 	}
+	cookies := map[string][]byte{}
 	for _, path := range candidates {
 		if e, err := sys.lstat(path); err == nil && e.mode.IsRegular() && e.uid == uid && e.mode.Perm()&0o022 == 0 {
-			cookie = path
-			break
+			if data, err := sys.read(path); err == nil {
+				cookies[path] = data
+			}
 		}
-	}
-	if cookie == "" {
-		return nil, ErrNoDisplay
 	}
 	names, err := sys.names(places.x11)
 	if err != nil {
@@ -85,11 +85,53 @@ func discoverDisplay(sys displaySystem, places displayPlaces, uid uint32) ([]str
 	slices.SortFunc(names, func(a, b string) int { return displayNumber(a) - displayNumber(b) })
 	for _, name := range names {
 		path := filepath.Join(places.x11, name)
-		if e, err := sys.lstat(path); x11Socket.MatchString(name) && err == nil && e.mode&fs.ModeSocket != 0 && e.mode&fs.ModeSymlink == 0 && (e.uid == uid || e.uid == places.root) && sys.accepts(path) {
-			return []string{"DISPLAY=:" + name[1:], "XAUTHORITY=" + cookie}, nil
+		if e, err := sys.lstat(path); !x11Socket.MatchString(name) || err != nil || e.mode&fs.ModeSocket == 0 || e.mode&fs.ModeSymlink != 0 || (e.uid != uid && e.uid != places.root) || !sys.accepts(path) {
+			continue
+		}
+		for _, cookie := range candidates {
+			if data, ok := cookies[cookie]; ok && cookieCovers(data, name[1:]) {
+				return []string{"DISPLAY=:" + name[1:], "XAUTHORITY=" + cookie}, nil
+			}
 		}
 	}
 	return nil, ErrNoDisplay
+}
+
+func cookieCovers(data []byte, number string) bool {
+	next := func() ([]byte, bool) {
+		if len(data) < 2 {
+			return nil, false
+		}
+		n := int(data[0])<<8 | int(data[1])
+		if len(data) < 2+n {
+			return nil, false
+		}
+		field := data[2 : 2+n]
+		data = data[2+n:]
+		return field, true
+	}
+	for len(data) >= 2 {
+		family := int(data[0])<<8 | int(data[1])
+		data = data[2:]
+		if _, ok := next(); !ok {
+			return false
+		}
+		num, ok := next()
+		if !ok {
+			return false
+		}
+		name, ok := next()
+		if !ok {
+			return false
+		}
+		if _, ok := next(); !ok {
+			return false
+		}
+		if (family == 256 || family == 65535) && string(name) == "MIT-MAGIC-COOKIE-1" && (len(num) == 0 || string(num) == number) {
+			return true
+		}
+	}
+	return false
 }
 
 func waylandEnv(sys displaySystem, runDir string, uid uint32) []string {
@@ -149,6 +191,15 @@ func (osDisplaySystem) names(dir string) ([]string, error) {
 		out = append(out, e.Name())
 	}
 	return out, nil
+}
+
+func (osDisplaySystem) read(path string) ([]byte, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	return io.ReadAll(io.LimitReader(file, 64<<10))
 }
 
 func (osDisplaySystem) accepts(path string) bool {

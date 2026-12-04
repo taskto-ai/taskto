@@ -202,7 +202,7 @@ func TestNodeBrowserOptionsNeedAHost(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		_ = gate.SetReadDeadline(time.Now().Add(2 * time.Second))
-		if _, err := gate.Read(make([]byte, 1)); err == nil {
+		if _, err := gate.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 			t.Errorf("%s: the link is still open", name)
 		}
 	}
@@ -304,5 +304,23 @@ func TestBrowsersCloseOnSIGTERMWhenTheNodeWatchesSignals(t *testing.T) {
 func TestNodeEntryWatchesSignalsOnlyWhileServing(t *testing.T) {
 	if (NodeOptions{}).watchSignals {
 		t.Fatal("a zero options value watches signals")
+	}
+}
+
+func TestTheStopLimitStartsWhenTheLinkEnds(t *testing.T) {
+	old := nodeStopLimit
+	nodeStopLimit = 300 * time.Millisecond
+	t.Cleanup(func() { nodeStopLimit = old })
+	var finished atomic.Bool
+	probe := &factoryProbe{stop: func() {
+		time.Sleep(100 * time.Millisecond)
+		finished.Store(true)
+	}}
+	link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{})})
+	time.Sleep(500 * time.Millisecond)
+	_ = link.conn.Close()
+	_ = waitEnded(t, link.ended)
+	if !finished.Load() {
+		t.Fatal("the node left before its browsers were closed, as the limit had run while it served")
 	}
 }

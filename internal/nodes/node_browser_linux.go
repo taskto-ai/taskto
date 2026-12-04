@@ -15,7 +15,7 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
-const nodeStopLimit = 10 * time.Second
+var nodeStopLimit = 10 * time.Second
 
 var errNodeBrowserHost = errors.New("--chrome and --allow-lan need a build that has the desktop browser")
 
@@ -69,7 +69,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	defer runStopHook(stop, time.After(nodeStopLimit))
+	defer func() { runStopHook(stop, time.After(nodeStopLimit)) }()
 	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display))
 	if err != nil {
 		_ = link.Close()
