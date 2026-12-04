@@ -201,6 +201,10 @@ type Service struct {
 	attempts   int64
 	begun      map[watchKey]begin
 	clock      func() time.Time
+
+	beforeNodeSend func()
+	afterNodePage  func()
+	afterReread    func(done bool)
 }
 
 type watchKey struct {
@@ -281,7 +285,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 	}
 	var out []providers.CLIProvider
 	for _, cli := range cliworker.Binaries {
-		if !s.worker.Available(cli) {
+		if !s.worker.Available(cli) && s.nodes == nil {
 			continue
 		}
 		p := providers.CLIProvider{CLI: string(cli), Name: cli.Name()}

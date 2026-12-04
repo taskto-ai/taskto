@@ -159,24 +159,33 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	fail := func(status cliworker.Status, msg string) {
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
 	}
+	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
+	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req.CLI, id) }
+	serverOK := true
 	if err := s.Usable(r.Context()); err != nil {
-		if errors.Is(err, ErrOff) || errors.Is(err, ErrNoBoundary) {
-			fail(cliworker.StatusFailed, err.Error())
+		if !errors.Is(err, ErrNoBoundary) || !onComputer() {
+			if errors.Is(err, ErrOff) || errors.Is(err, ErrNoBoundary) {
+				fail(cliworker.StatusFailed, err.Error())
+				return
+			}
+			serverError(w, r, err)
 			return
 		}
-		serverError(w, r, err)
-		return
+		serverOK = false
 	}
-	if ok, err := s.cliAvailable(req.CLI); err != nil {
-		workerError(w, r, ref{cli: req.CLI}, err)
-		return
-	} else if !ok {
-		fail(cliworker.StatusFailed, req.CLI.Name()+" is not installed on this server")
-		return
+	if ok, err := s.cliAvailable(req.CLI); serverOK && (err != nil || !ok) {
+		if !onComputer() {
+			if err != nil {
+				workerError(w, r, ref{cli: req.CLI}, err)
+				return
+			}
+			fail(cliworker.StatusFailed, req.CLI.Name()+" is not installed on this server")
+			return
+		}
+		serverOK = false
 	}
-	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
 
-	t, found, err := s.worker.FindTurn(p.User, id)
+	t, found, err := s.placed().FindTurn(r.Context(), p.User, id, serverOK)
 	if err != nil {
 		workerError(w, r, ref{cli: req.CLI}, err)
 		return
@@ -227,6 +236,14 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			"check before you repeat anything. Continue the task:\n\n"
 	}
 	t, err = s.start(r.Context(), p, req, id, c, note)
+	if errors.Is(err, errTurnStopped) {
+		fail(cliworker.StatusStopped, "")
+		return
+	}
+	if errors.Is(err, ErrNodeOffline) || errors.Is(err, errNodeGone) || errors.Is(err, errNodeRefused) {
+		fail(cliworker.StatusFailed, err.Error())
+		return
+	}
 	if err != nil && !out.started && outage(err) {
 		workerError(w, r, ref{cli: req.CLI}, err)
 		return
@@ -242,7 +259,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	if notice != "" {
 		next, wrote, err := s.switchModel(r.Context(), p, req.CLI, c.cli(), rev)
 		if err != nil {
-			_ = s.worker.StopTurn(p.User, id)
+			_ = s.placed().StopTurn(r.Context(), p.User, id)
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
 		}
@@ -253,6 +270,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
 	s.chain(r.Context(), out, p, req, id, t, rev, false, true)
+}
+
+func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec) (Turn, bool, error) {
+	if err := s.Usable(ctx); err != nil {
+		return nil, false, err
+	}
+	if _, found, err := s.nodeRowOf(ctx, p.User, id); err != nil || found {
+		return nil, false, errors.New("this turn is already running on a computer")
+	}
+	return s.worker.StartTurn(spec)
 }
 
 func (s *Service) start(ctx context.Context, p conversations.Principal, req turnRequest, id string, c choice, note string) (Turn, error) {
@@ -272,8 +299,10 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if req.Model != "default" && cli == req.CLI {
 		spec.Model = req.Model
 	}
-	if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
-		return nil, err
+	if acct.node == 0 {
+		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
+			return nil, err
+		}
 	}
 	if c.shared != nil {
 		a, err := s.Account(ctx, p.User)
@@ -369,7 +398,13 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if claim.live && claim.prior != at {
 		return nil, errors.New("this turn is already running on another account")
 	}
-	t, attached, err := s.worker.StartTurn(spec)
+	var t Turn
+	var attached bool
+	if acct.node != 0 {
+		t, attached, err = s.startOnNode(ctx, p, c, id, spec)
+	} else {
+		t, attached, err = s.startOnServer(ctx, p, id, spec)
+	}
 	s.finishStart(id, claim, attached, err)
 	if err != nil {
 		s.endTurn(id)
@@ -419,13 +454,21 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			return
 		}
 		nextID := chainID(id, n+1)
-		next, found, _ := s.worker.FindTurn(p.User, nextID)
+		next, found, nextErr := s.placed().FindTurn(ctx, p.User, nextID, s.Usable(ctx) == nil)
+		if errors.Is(nextErr, ErrNodeOffline) || errors.Is(nextErr, errNodeRow) {
+			text := ErrNodeOffline.Error()
+			if errors.Is(nextErr, errNodeRow) {
+				text = errNodeRow.Error()
+			}
+			out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: text})
+			return
+		}
 		notice := s.switchNotice(nextID)
 		if found {
 			recorded, written := s.revisionAfter(ctx, p, nextID, rev)
 			if !written && t.Spec().CLI != next.Spec().CLI {
 				if err := s.modelUnchanged(ctx, p, t.Spec().CLI, next.Spec().CLI, rev); err != nil {
-					_ = s.worker.StopTurn(p.User, nextID)
+					_ = s.placed().StopTurn(ctx, p.User, nextID)
 					out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: modelRefusal(err)})
 					return
 				}
@@ -433,7 +476,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			rev = recorded
 			ownsModel = ownsModel || written
 		}
-		if !found && !req.Pinned {
+		if !found && !req.Pinned && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
@@ -618,7 +661,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	if mayHop || ownsModel {
 		written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
 		if err != nil {
-			_ = s.worker.StopTurn(p.User, nextID)
+			_ = s.placed().StopTurn(ctx, p.User, nextID)
 			slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
 			return nil, ""
 		}
@@ -628,7 +671,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		}
 	}
 	if s.isStopped(id) {
-		_ = s.worker.StopTurn(p.User, nextID)
+		_ = s.placed().StopTurn(ctx, p.User, nextID)
 	}
 	notice := fmt.Sprintf("%s %s: continuing on %s", from, why, next.title())
 	s.mu.Lock()
@@ -726,7 +769,9 @@ func (s *Service) pick(ctx context.Context, p conversations.Principal, cli cliwo
 			return choice{}, "", err
 		}
 	}
-	own = slices.DeleteFunc(own, func(r row) bool { return r.node != 0 })
+	own = slices.DeleteFunc(own, func(r row) bool {
+		return r.node != 0 && (!s.placeable(ctx, p.User, p.Workspace, r.node) || !s.computerHas(ctx, p.User, r.node, r.ref.cli))
+	})
 	if err := s.byQueue(ctx, p.User, own, shared); err != nil {
 		return choice{}, "", err
 	}
@@ -788,18 +833,23 @@ func (d decision) allows(cli cliworker.CLI, model string) bool {
 }
 
 func (s *Service) RunnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice) ([]providers.ModelChoice, error) {
-	switch err := s.Usable(ctx); {
-	case errors.Is(err, ErrOff), errors.Is(err, ErrNoBoundary):
+	usable := s.Usable(ctx)
+	switch {
+	case errors.Is(usable, ErrOff), errors.Is(usable, ErrNoBoundary) && s.nodes == nil:
 		return nil, nil
-	case err != nil:
-		return nil, err
+	case usable != nil && !errors.Is(usable, ErrNoBoundary):
+		return nil, usable
 	}
-	if s.worker == nil || !s.worker.Available(cli) {
+	if s.worker == nil {
 		return nil, nil
 	}
+	onServer := usable == nil && s.worker.Available(cli)
 	d, err := s.decide(ctx, p, cli)
 	if err != nil || d.refusal != "" || d.login {
 		return nil, err
+	}
+	if !onServer && (d.c.shared != nil || d.c.row.node == 0) {
+		return nil, nil
 	}
 	var kept []providers.ModelChoice
 	for _, m := range models {
@@ -909,6 +959,9 @@ func (s *Service) turnPin(ctx context.Context, user int64, spec cliworker.TurnSp
 	}
 	acct, found, err := s.accountOf(ctx, user, spec)
 	if err != nil || !found || acct.node != 0 {
+		if row, ok, err := s.nodeRowOf(ctx, user, spec.ID); err == nil && ok {
+			return row.pin()
+		}
 		return pin{}
 	}
 	return acct.pin()
@@ -995,7 +1048,19 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
 	s.markStopped(id)
 	for n := 0; n <= maxSwitches; n++ {
-		t, ok, err := s.worker.FindTurn(p.User, chainID(id, n))
+		seg := chainID(id, n)
+		if row, found, err := s.nodeRowOf(r.Context(), p.User, seg); err != nil {
+			serverError(w, r, err)
+			return
+		} else if found {
+			if err := s.stopNodeRow(r.Context(), row); err != nil {
+				serverError(w, r, err)
+				return
+			}
+			slog.InfoContext(r.Context(), "cli turn stopped", "conversation", p.Conversation, "turn", seg)
+			continue
+		}
+		t, ok, err := s.worker.FindTurn(p.User, seg)
 		if err != nil {
 			workerError(w, r, ref{}, err)
 			return
@@ -1004,7 +1069,7 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 			continue
 		}
 		if t.Spec().User == p.User && t.Spec().Conversation == p.Conversation {
-			if err := s.worker.StopTurn(p.User, chainID(id, n)); err != nil {
+			if err := s.placed().StopTurn(r.Context(), p.User, chainID(id, n)); err != nil {
 				workerError(w, r, ref{}, err)
 				return
 			}
@@ -1185,18 +1250,4 @@ func (s *Service) conversationPermissions(ctx context.Context, conversation int6
 		return cliworker.AllowAll, nil
 	}
 	return cliworker.Ask, nil
-}
-
-func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
-	if s.worker == nil {
-		return nil, nil
-	}
-	return s.worker.Permissions(ctx, user, conversation)
-}
-
-func (s *Service) Answer(ctx context.Context, user, conversation int64, id string, allow bool) error {
-	if s.worker == nil {
-		return cliworker.ErrNoPermission
-	}
-	return s.worker.Answer(ctx, user, conversation, id, allow)
 }
