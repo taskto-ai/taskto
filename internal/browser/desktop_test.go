@@ -711,10 +711,21 @@ func TestOtherHostsKeepTheShortIdleForPersonal(t *testing.T) {
 
 func TestCancelledStartLeavesAUsableBrowser(t *testing.T) {
 	h, m := desktopFixture(t)
+	root := DesktopPaths(h.State).Root
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	hold := filepath.Join(root, "hold")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := m.Start(ctx, acct(1), Testing); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a cancelled start: %v", err)
+	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -901,5 +912,51 @@ func TestIdleTimeRunsFromTheEndOfTheAction(t *testing.T) {
 	st, _ := m.Status(ctx, acct(1))
 	if at, want := st[Personal].StopsAt, c.now().Add(DesktopPersonalIdle); at == nil || !at.Equal(want) {
 		t.Fatalf("the personal browser stops at %v, want %v: 30 minutes after the action ended", at, want)
+	}
+}
+
+func TestPrivateDirToleratesAConcurrentCreate(t *testing.T) {
+	for round := 0; round < 20; round++ {
+		root, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := make(chan error, 16)
+		for i := 0; i < cap(errs); i++ {
+			go func() { errs <- privateDir(root, "browser/home") }()
+		}
+		for i := 0; i < cap(errs); i++ {
+			if err := <-errs; err != nil {
+				t.Fatalf("round %d: %v", round, err)
+			}
+		}
+		_ = root.Close()
+	}
+}
+
+func TestTheDownloadSweepGoesOnPastAFolderItCannotOpen(t *testing.T) {
+	h, _ := desktopFixture(t)
+	p := DesktopPaths(h.State)
+	for _, kind := range []Kind{Personal, Testing} {
+		if _, err := h.DownloadDir(kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	stale := filepath.Join(p.Root, "downloads", "testing", "old.zip")
+	if err := os.WriteFile(stale, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(p.Root, "downloads", "personal"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SweepDownloads(time.Now()); err == nil {
+		t.Fatal("a loose folder was not reported")
+	}
+	if _, err := os.Lstat(stale); err == nil {
+		t.Fatal("the testing folder was left unswept")
 	}
 }

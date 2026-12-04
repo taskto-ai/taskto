@@ -38,7 +38,7 @@ func privateDir(root *os.Root, rel string) error {
 		sub := strings.Join(parts[:i+1], "/")
 		fi, err := root.Lstat(sub)
 		if errors.Is(err, fs.ErrNotExist) {
-			if err = root.Mkdir(sub, 0o700); err != nil {
+			if err = root.Mkdir(sub, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
 			}
 			fi, err = root.Lstat(sub)
@@ -234,27 +234,30 @@ func removeUnchanged(dir *os.Root, name string, seen fs.FileInfo) error {
 }
 
 func (d *DesktopHost) SweepDownloads(now time.Time) error {
+	var failed error
 	for _, kind := range []Kind{Personal, Testing} {
-		br, _, err := d.openState(kind)
-		if err != nil {
-			return err
-		}
-		dir, err := br.OpenRoot("downloads/" + string(kind))
-		br.Close()
-		if err != nil {
-			return err
-		}
-		entries, err := fs.ReadDir(dir.FS(), ".")
-		for _, e := range entries {
-			fi, lerr := dir.Lstat(e.Name())
-			if lerr == nil && fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > downloadRetention {
-				err = errors.Join(err, removeUnchanged(dir, e.Name(), fi))
-			}
-		}
-		dir.Close()
-		if err != nil {
-			return err
+		failed = errors.Join(failed, d.sweepDownloads(kind, now))
+	}
+	return failed
+}
+
+func (d *DesktopHost) sweepDownloads(kind Kind, now time.Time) error {
+	br, _, err := d.openState(kind)
+	if err != nil {
+		return err
+	}
+	dir, err := br.OpenRoot("downloads/" + string(kind))
+	br.Close()
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	for _, e := range entries {
+		fi, lerr := dir.Lstat(e.Name())
+		if lerr == nil && fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > downloadRetention {
+			err = errors.Join(err, removeUnchanged(dir, e.Name(), fi))
 		}
 	}
-	return nil
+	return err
 }

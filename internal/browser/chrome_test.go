@@ -54,8 +54,8 @@ func TestChromeLookupRefusesUntrustedPaths(t *testing.T) {
 		t.Fatalf("a trusted Chrome named by --chrome: %q, %v", got, err)
 	}
 
+	writeProgram(t, filepath.Join(other, "bin", "chromium"), "#!/bin/sh\n", 0o755)
 	t.Run("relative", func(t *testing.T) {
-		writeProgram(t, filepath.Join(other, "bin", "chromium"), "#!/bin/sh\n", 0o755)
 		for _, explicit := range []string{"google-chrome", "bin/chromium", "./bin/chromium"} {
 			if got, err := FindChrome(explicit, ""); err == nil {
 				t.Errorf("a relative --chrome %q was accepted as %q", explicit, got)
@@ -71,8 +71,8 @@ func TestChromeLookupRefusesUntrustedPaths(t *testing.T) {
 		if _, err := FindChrome("", filepath.Join(other, "bin")); !errors.Is(err, ErrNoChrome) {
 			t.Errorf("a Chrome under the working directory was found by PATH: %v", err)
 		}
-		if _, err := FindChrome(filepath.Join(other, "bin", "chromium"), ""); err == nil {
-			t.Error("a Chrome under the working directory was accepted as --chrome")
+		if _, err := FindChrome(filepath.Join(other, "bin", "chromium"), ""); err == nil || !strings.Contains(err.Error(), "working directory") {
+			t.Errorf("a Chrome under the working directory was accepted as --chrome, or refused for another reason: %v", err)
 		}
 	})
 	t.Run("a link into the working directory", func(t *testing.T) {
