@@ -95,6 +95,9 @@ type routeHead struct {
 
 func (s *routeServer) handle(conn *net.TCPConn) {
 	defer conn.Close()
+	if s.peers.authorize(conn, s.group) != nil {
+		return
+	}
 	head, ok := s.readHead(conn)
 	if !ok {
 		return
@@ -121,9 +124,6 @@ func (s *routeServer) readHead(conn *net.TCPConn) (routeHead, bool) {
 	br := bufio.NewReaderSize(&io.LimitedReader{R: conn, N: routeHeadLimit}, routeHeadLimit)
 	req, err := http.ReadRequest(br)
 	if err != nil || br.Buffered() != 0 || len(req.TransferEncoding) != 0 || len(req.Header["Content-Length"]) != 0 || len(req.Header["Upgrade"]) != 0 {
-		return routeHead{}, false
-	}
-	if s.peers.authorize(conn, s.group) != nil {
 		return routeHead{}, false
 	}
 	if req.Method != http.MethodConnect {
