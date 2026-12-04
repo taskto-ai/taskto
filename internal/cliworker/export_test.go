@@ -209,3 +209,28 @@ func SetNodePollWaitForTest(d time.Duration) func() {
 	nodePollWait = d
 	return func() { nodePollWait = old }
 }
+
+func (w *Worker) InstallationForTest() string {
+	w.bootsMu.Lock()
+	defer w.bootsMu.Unlock()
+	return w.installation
+}
+
+func (l *Login) HoldCodeWriteForTest() func() {
+	l.wmu.Lock()
+	return l.wmu.Unlock
+}
+
+func (l *Login) AttemptForTest() int64 { return l.attempt() }
+
+func SetLoginClockForTest(f func() time.Time) func() {
+	old := loginClock
+	loginClock = f
+	return func() { loginClock = old }
+}
+
+func (l *Login) CloseInputForTest() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_ = l.stdin.Close()
+}

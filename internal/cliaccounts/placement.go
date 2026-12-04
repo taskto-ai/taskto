@@ -62,7 +62,7 @@ func (s *Service) stopNodeRow(ctx context.Context, row nodeRow) error {
 }
 
 func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c choice, id string, spec cliworker.TurnSpec) (Turn, bool, error) {
-	remote, acct, err := nodeLogins{s, c.row.node}.remote(ctx, p.User)
+	remote, acct, err := nodeLogins{s: s, node: c.row.node}.remote(ctx, p.User)
 	if errors.Is(err, errNoNode) {
 		return nil, false, errNodeGone
 	}
@@ -127,7 +127,7 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 		known[q.ID] = true
 	}
 	for _, row := range open {
-		remote, acct, err := nodeLogins{s, row.node}.remote(ctx, user)
+		remote, acct, err := nodeLogins{s: s, node: row.node}.remote(ctx, user)
 		if err != nil {
 			continue
 		}
@@ -159,7 +159,7 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 		return nerr
 	}
 	for _, row := range open {
-		remote, acct, rerr := nodeLogins{s, row.node}.remote(ctx, user)
+		remote, acct, rerr := nodeLogins{s: s, node: row.node}.remote(ctx, user)
 		if rerr != nil {
 			if errors.Is(err, cliworker.ErrNoPermission) && !errors.Is(rerr, errNoNode) {
 				err = rerr
@@ -201,6 +201,6 @@ func (s *Service) computerHas(ctx context.Context, user, node int64, cli cliwork
 	if !s.nodeOnline(node) {
 		return true
 	}
-	has, err := nodeLogins{s, node}.available(ctx, user, cli)
+	has, err := nodeLogins{s: s, node: node}.available(ctx, user, cli)
 	return err != nil || has
 }

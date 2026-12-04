@@ -202,7 +202,7 @@ func TestLogout(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, e := range entries {
-				if !slices.Contains([]string{"config.toml", "settings.json", "hooks.json"}, e.Name()) {
+				if !slices.Contains([]string{"config.toml", "settings.json", "hooks.json", "auth.jsonl"}, e.Name()) {
 					t.Errorf("the config directory wasn't emptied: %s is left", e.Name())
 				}
 			}
@@ -277,4 +277,30 @@ func TestStderrWarningsAreNotAnswers(t *testing.T) {
 			t.Error("no limits")
 		}
 	})
+}
+
+func TestAContainerWorkersLoginsAndStatusRunsLeaveNoNodeRecords(t *testing.T) {
+	h := newHarness(t, nil)
+	h.introduce(t, 1, 2)
+	l, err := h.w.StartLogin(acct(1), cliworker.Claude, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.w.Status(context.Background(), acct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.w.SubmitLoginCode(acct(1), cliworker.Claude, "", clitest.GoodCode); err != nil {
+		t.Fatal(err)
+	}
+	waitLogin(t, l)
+	if err := h.w.Logout(context.Background(), acct(1), cliworker.Claude, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(h.layout.Root, ".worker", "login-*"))
+	if err != nil || len(files) != 0 {
+		t.Fatalf("records %v, %v", files, err)
+	}
+	if info := l.Info(); info.Message != "" && strings.Contains(info.Message, "cli-helper") {
+		t.Fatalf("message %q", info.Message)
+	}
 }

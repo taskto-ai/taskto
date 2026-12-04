@@ -89,12 +89,17 @@ func TestNodeRoutesAreClosedAndEveryMethodIsAnswered(t *testing.T) {
 	h := newNode(t, nil)
 	n := newNodeAPI(t, h)
 	served := map[string]string{
-		"/turns":              "GET, POST",
-		"/turns/x":            "GET",
-		"/turns/x/events":     "GET",
-		"/turns/x/stop":       "POST",
-		"/permissions":        "GET",
-		"/permissions/answer": "POST",
+		"/turns":                "GET, POST",
+		"/turns/x":              "GET",
+		"/turns/x/events":       "GET",
+		"/turns/x/stop":         "POST",
+		"/permissions":          "GET",
+		"/permissions/answer":   "POST",
+		"/logins":               "POST",
+		"/logins/1/claude":      "DELETE, GET",
+		"/logins/1/claude/code": "POST",
+		"/status/1/claude":      "GET",
+		"/logout":               "POST",
 	}
 	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 	for path, allow := range served {
@@ -117,7 +122,7 @@ func TestNodeRoutesAreClosedAndEveryMethodIsAnswered(t *testing.T) {
 	}
 	for _, path := range []string{
 		"/", "/health", "/turns/", "//turns", "/turns//events", "/turns/x/events/", "/turns//", "/turns/x/tools-token",
-		"/turns/x/y/z", "/logins", "/logins/1/claude", "/status/1/claude", "/available", "/forget", "/reconcile",
+		"/turns/x/y/z", "/logins/0/claude", "/logins/01/claude", "/logins/+1/claude", "/logins/1/opencode", "/logins/1/claude/x", "/logins/1/claude/code/", "/logins//claude", "/logins/1/%63laude/%2F", "/status/1/claude/code", "/status", "/logins/", "/logout/", "/available", "/forget", "/reconcile",
 		"/permissions/", "/permissions/x", "/permissions/answer/", "/browser/users/1", "turns",
 	} {
 		for _, method := range []string{"GET", "POST", "HEAD", "PUT", "DELETE"} {
