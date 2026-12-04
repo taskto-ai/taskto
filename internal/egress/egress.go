@@ -180,13 +180,37 @@ func (e *RefusedError) APIError(field string) *apierr.Error {
 
 type Resolver func(ctx context.Context, network, host string) ([]netip.Addr, error)
 
+type addrCheck func(host string, addr netip.Addr) error
+
+func (p Policy) checkFor(host string) addrCheck {
+	if !p.restricted || !p.AllowsHost(host) {
+		return p.CheckAddr
+	}
+	if p.exclusions == nil {
+		return nil
+	}
+	return p.checkExclusions
+}
+
+func (p Policy) checkExclusions(host string, addr netip.Addr) error {
+	addr = addr.Unmap().WithZone("")
+	if reason := p.excluded(addr); reason != "" {
+		return &RefusedError{Host: host, Addr: addr, Reason: reason}
+	}
+	return nil
+}
+
 func (p Policy) Check(ctx context.Context, host string, resolve Resolver) error {
-	if !p.checks() || (p.restricted && p.AllowsHost(host)) {
+	if !p.checks() {
+		return nil
+	}
+	check := p.checkFor(host)
+	if check == nil {
 		return nil
 	}
 	host = strings.Trim(host, "[]")
 	if addr, err := netip.ParseAddr(host); err == nil {
-		return p.CheckAddr(host, addr)
+		return check(host, addr)
 	}
 	if resolve == nil {
 		resolve = net.DefaultResolver.LookupNetIP
@@ -197,7 +221,7 @@ func (p Policy) Check(ctx context.Context, host string, resolve Resolver) error 
 	}
 	var refused error
 	for _, addr := range addrs {
-		err := p.CheckAddr(host, addr)
+		err := check(host, addr)
 		if err == nil {
 			return nil
 		}
@@ -215,14 +239,15 @@ type Dialer struct {
 
 func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	if !d.Policy.checks() {
-		return d.connect(ctx, network, address, false)
+		return d.connect(ctx, network, address, nil)
 	}
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
-	if d.Policy.restricted && d.Policy.AllowsHost(host) {
-		return d.connect(ctx, network, address, false)
+	check := d.Policy.checkFor(host)
+	if check == nil {
+		return d.connect(ctx, network, address, nil)
 	}
 	var addrs []netip.Addr
 	if addr, err := netip.ParseAddr(host); err == nil {
@@ -245,11 +270,11 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	}
 	var refused, failed error
 	for _, addr := range addrs {
-		if err := d.Policy.CheckAddr(host, addr); err != nil {
+		if err := check(host, addr); err != nil {
 			refused = cmp.Or(refused, err)
 			continue
 		}
-		conn, err := d.connect(ctx, network, net.JoinHostPort(addr.Unmap().String(), port), true)
+		conn, err := d.connect(ctx, network, net.JoinHostPort(addr.Unmap().String(), port), check)
 		if err == nil {
 			return conn, nil
 		}
@@ -267,23 +292,25 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	return nil, fmt.Errorf("egress: no addresses for %s", host)
 }
 
-func (d *Dialer) connect(ctx context.Context, network, address string, checked bool) (net.Conn, error) {
+func (d *Dialer) connect(ctx context.Context, network, address string, check addrCheck) (net.Conn, error) {
 	if d.dial != nil {
 		return d.dial(ctx, network, address)
 	}
 	nd := &net.Dialer{Timeout: cmp.Or(d.Timeout, 30*time.Second), KeepAlive: 30 * time.Second}
-	if checked {
-		nd.Control = d.control
+	if check != nil {
+		nd.Control = controlFor(check)
 	}
 	return nd.DialContext(ctx, network, address)
 }
 
-func (d *Dialer) control(_, address string, _ syscall.RawConn) error {
-	ap, err := netip.ParseAddrPort(address)
-	if err != nil {
-		return fmt.Errorf("egress: unexpected address %q", address)
+func controlFor(check addrCheck) func(network, address string, c syscall.RawConn) error {
+	return func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil {
+			return fmt.Errorf("egress: unexpected address %q", address)
+		}
+		return check(ap.Addr().String(), ap.Addr())
 	}
-	return d.Policy.CheckAddr(ap.Addr().String(), ap.Addr())
 }
 
 func (p Policy) Client(timeout time.Duration) *http.Client {

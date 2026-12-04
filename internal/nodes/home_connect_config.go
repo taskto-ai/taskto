@@ -41,6 +41,10 @@ func (s homeConnectionSettings) portSet() ([]int, error) {
 	return ports, nil
 }
 
+func homeConnectionFileOK(info fs.FileInfo) bool {
+	return info.Mode().IsRegular() && info.Mode().Perm()&^homeConnectionMode == 0 && ownedByThisUser(info)
+}
+
 func loadHomeConnectionSettings(stateDir string) (homeConnectionSettings, error) {
 	root, err := os.OpenRoot(stateDir)
 	if err != nil {
@@ -60,12 +64,15 @@ func loadHomeConnectionSettings(stateDir string) (homeConnectionSettings, error)
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&^homeConnectionMode != 0 || !ownedByThisUser(info) {
+	if err != nil || !homeConnectionFileOK(info) {
 		return homeConnectionSettings{}, errors.New("the home connection file must be a regular file of this user, with mode 0600")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, homeConnectionMaxBytes+1))
 	if err != nil || len(data) > homeConnectionMaxBytes {
 		return homeConnectionSettings{}, errors.New("the home connection file cannot be read or is too large")
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		return homeConnectionSettings{}, errors.New("the home connection file is not valid")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()

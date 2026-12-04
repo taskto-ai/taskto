@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -67,6 +68,8 @@ func TestADamagedHomeConnectionFileIsRefusedNeverTreatedAsFresh(t *testing.T) {
 		"duplicate port":   `{"allow_ports": [8080, 8080]}`,
 		"too many ports":   `{"allow_ports": [` + strings.Join(tooMany, ",") + `]}`,
 		"too large":        `{"allow_lan": true}` + strings.Repeat(" ", homeConnectionMaxBytes),
+		"null":             `null`,
+		"null padded":      " \n null \n",
 		"an array":         `[]`,
 		"a string":         `"allow_lan"`,
 	} {
@@ -123,5 +126,57 @@ func TestAHomeConnectionFileOfAnotherUserIsRefused(t *testing.T) {
 	}
 	if _, err := loadHomeConnectionSettings(dir); err == nil {
 		t.Fatal("a file of another user was accepted")
+	}
+}
+
+func TestTheHomeConnectionFileIsReadOnlyUpToItsLimit(t *testing.T) {
+	dir := t.TempDir()
+	writeHomeFile(t, dir, `{}`, 0o600)
+	if err := os.Truncate(filepath.Join(dir, homeConnectionFile), 256<<20); err != nil {
+		t.Skip("no sparse files here")
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if _, err := loadHomeConnectionSettings(dir); err == nil {
+		t.Fatal("a file far over the limit was accepted")
+	}
+	runtime.ReadMemStats(&after)
+	if grown := after.TotalAlloc - before.TotalAlloc; grown > 8<<20 {
+		t.Fatalf("reading a file over the limit allocated %d bytes", grown)
+	}
+}
+
+func TestAnOpenedFileThatIsNotARegularPrivateFileOfThisUserIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	directory := filepath.Join(dir, "directory")
+	if err := os.Mkdir(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(directory, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pipe := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	regular := filepath.Join(dir, "regular")
+	if err := os.WriteFile(regular, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"a directory": directory, "a named pipe": pipe} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if homeConnectionFileOK(info) {
+			t.Errorf("%s of mode 0600 owned by this user was accepted", name)
+		}
+	}
+	info, err := os.Stat(regular)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !homeConnectionFileOK(info) {
+		t.Error("a regular private file of this user was refused")
 	}
 }

@@ -234,6 +234,7 @@ func (h *homeConnection) relay(w http.ResponseWriter, r *http.Request, conn net.
 	}
 	timer := h.clock.afterFunc(h.idle, closeBoth)
 	defer timer.Stop()
+	defer context.AfterFunc(r.Context(), closeBoth)()
 	touch := func() { timer.Reset(h.idle) }
 	upDone := make(chan struct{})
 	go func() {

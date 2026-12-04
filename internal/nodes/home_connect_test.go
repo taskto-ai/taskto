@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,10 +24,11 @@ import (
 const homeTestIdentity = "paired-identity"
 
 type fakeHomeTimer struct {
-	clock *fakeHomeClock
-	at    time.Time
-	f     func()
-	live  bool
+	clock  *fakeHomeClock
+	at     time.Time
+	f      func()
+	live   bool
+	resets int
 }
 
 func (t *fakeHomeTimer) Reset(d time.Duration) bool {
@@ -35,6 +37,7 @@ func (t *fakeHomeTimer) Reset(d time.Duration) bool {
 	was := t.live
 	t.at = t.clock.now.Add(d)
 	t.live = true
+	t.resets++
 	return was
 }
 
@@ -71,6 +74,16 @@ func (c *fakeHomeClock) clock() homeClock {
 			return t
 		},
 	}
+}
+
+func (c *fakeHomeClock) resets() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	total := 0
+	for _, t := range c.timers {
+		total += t.resets
+	}
+	return total
 }
 
 func (c *fakeHomeClock) advance(d time.Duration) {
@@ -518,27 +531,27 @@ func TestTheThirtyThirdConcurrentStreamIsRefusedAndCounted(t *testing.T) {
 	h := newTestHome(t, homeConnectionSettings{}, origin)
 	link := startHomeLink(t, h)
 	var streams []homeStream
-	for range homeMaxStreams {
+	for range 32 {
 		stream := link.connect(t, origin.target(), nil)
 		if stream.status != http.StatusOK {
 			t.Fatalf("status %d", stream.status)
 		}
 		streams = append(streams, stream)
 	}
-	if got := h.counterSnapshot().Open; got != homeMaxStreams {
+	if got := h.counterSnapshot().Open; got != 32 {
 		t.Fatalf("open %d", got)
 	}
 	if over := link.connect(t, origin.target(), nil); over.status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d, want 503", over.status)
 	}
 	snap := h.counterSnapshot()
-	if snap.RefusedLimit != 1 || snap.Open != homeMaxStreams {
+	if snap.RefusedLimit != 1 || snap.Open != 32 {
 		t.Fatalf("counters %+v", snap)
 	}
 	_ = streams[0].send.Close()
 	first := origin.next(t)
 	_ = first.Close()
-	waitFor(t, "a slot to free", func() bool { return h.counterSnapshot().Open < homeMaxStreams })
+	waitFor(t, "a slot to free", func() bool { return h.counterSnapshot().Open < 32 })
 	if again := link.connect(t, origin.target(), nil); again.status != http.StatusOK {
 		t.Fatalf("after a slot freed: %d", again.status)
 	}
@@ -548,7 +561,7 @@ func TestTheNewStreamRateIsABucketOfFortyRefilledTwentyPerSecond(t *testing.T) {
 	clock := newFakeHomeClock()
 	var b homeBucket
 	now := clock.clock().now
-	for i := range homeRateBurst {
+	for i := range 40 {
 		if !b.take(now()) {
 			t.Fatalf("take %d refused inside the burst", i)
 		}
@@ -561,7 +574,7 @@ func TestTheNewStreamRateIsABucketOfFortyRefilledTwentyPerSecond(t *testing.T) {
 		t.Fatal("one token should have refilled in 50 ms, and only one")
 	}
 	clock.advance(time.Hour)
-	for i := range homeRateBurst {
+	for i := range 40 {
 		if !b.take(now()) {
 			t.Fatalf("take %d after a long rest refused", i)
 		}
@@ -584,7 +597,7 @@ func TestTheHandlerRefusesStreamsOverTheRateWithoutDialling(t *testing.T) {
 		return nil, errors.New("no")
 	}
 	link := startHomeLink(t, h)
-	for range homeRateBurst {
+	for range 40 {
 		if stream := link.connect(t, "example.com:443", nil); stream.status != http.StatusBadGateway {
 			t.Fatalf("status %d", stream.status)
 		}
@@ -594,7 +607,7 @@ func TestTheHandlerRefusesStreamsOverTheRateWithoutDialling(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if lookups != homeRateBurst || h.counterSnapshot().RefusedLimit != 1 {
+	if lookups != 40 || h.counterSnapshot().RefusedLimit != 1 {
 		t.Fatalf("lookups %d, counters %+v", lookups, h.counterSnapshot())
 	}
 }
@@ -607,7 +620,7 @@ func TestAnIdleStreamIsClosedAfterFiveMinutesAndTrafficKeepsItOpen(t *testing.T)
 	link := startHomeLink(t, h)
 	stream := link.connect(t, origin.target(), nil)
 	conn := origin.next(t)
-	for range 3 {
+	for i := range 3 {
 		clock.advance(homeIdleTimeout - time.Second)
 		if _, err := stream.send.Write([]byte("x")); err != nil {
 			t.Fatal(err)
@@ -615,6 +628,15 @@ func TestAnIdleStreamIsClosedAfterFiveMinutesAndTrafficKeepsItOpen(t *testing.T)
 		if got := readN(t, conn, 1); got != "x" {
 			t.Fatalf("read %q", got)
 		}
+		waitFor(t, "the upload to reset the idle timer", func() bool { return clock.resets() == 2*i+1 })
+		clock.advance(homeIdleTimeout - time.Second)
+		if _, err := conn.Write([]byte("y")); err != nil {
+			t.Fatal(err)
+		}
+		if got := readN(t, stream.body, 1); got != "y" {
+			t.Fatalf("read %q", got)
+		}
+		waitFor(t, "the download to reset the idle timer", func() bool { return clock.resets() == 2*i+2 })
 	}
 	clock.advance(homeIdleTimeout)
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -632,6 +654,9 @@ func TestAStalledResolverEndsAtTheDialTimeout(t *testing.T) {
 		t.Fatal("the documented limits changed")
 	}
 	h := newTestHome(t, homeConnectionSettings{}, nil)
+	if h.dialTimeout != 15*time.Second {
+		t.Fatalf("the dial limit of a new handler is %v", h.dialTimeout)
+	}
 	h.dialTimeout = 150 * time.Millisecond
 	h.dialer.Resolve = func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
 		<-ctx.Done()
@@ -739,4 +764,73 @@ func TestTheHomeConnectionKeepsOnlyCounters(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != homeConnectionFile {
 		t.Fatalf("the state directory changed: %v %v", entries, err)
 	}
+}
+
+type watchedBody struct {
+	io.ReadCloser
+	closed  atomic.Bool
+	reading atomic.Int32
+}
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	b.reading.Add(1)
+	defer b.reading.Add(-1)
+	n, err := b.ReadCloser.Read(p)
+	if b.closed.Load() {
+		time.Sleep(200 * time.Millisecond)
+	}
+	return n, err
+}
+
+func (b *watchedBody) Close() error {
+	b.closed.Store(true)
+	return b.ReadCloser.Close()
+}
+
+func TestWhenTheSiteEndsBothCopiesEndAndAreJoinedBeforeTheHandlerReturns(t *testing.T) {
+	origin := startHomeOrigin(t)
+	h := newTestHome(t, homeConnectionSettings{}, origin)
+	type outcome struct{ closed, reading bool }
+	returned := make(chan outcome, 1)
+	link := startHomeLink(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := &watchedBody{ReadCloser: r.Body}
+		r.Body = body
+		h.ServeHTTP(w, r)
+		returned <- outcome{closed: body.closed.Load(), reading: body.reading.Load() != 0}
+	}))
+	stream := link.connect(t, origin.target(), nil)
+	if stream.status != http.StatusOK {
+		t.Fatalf("status %d", stream.status)
+	}
+	conn := origin.next(t)
+	_ = conn.Close()
+	select {
+	case got := <-returned:
+		if !got.closed {
+			t.Error("the request body was not closed")
+		}
+		if got.reading {
+			t.Error("the handler returned while the upload copy was still running")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler did not return after the site closed")
+	}
+}
+
+func TestADroppedTunnelAfterTheClientFinishedSendingClosesTheSite(t *testing.T) {
+	origin := startHomeOrigin(t)
+	h := newTestHome(t, homeConnectionSettings{}, origin)
+	link := startHomeLink(t, h)
+	stream := link.connect(t, origin.target(), nil)
+	if stream.status != http.StatusOK {
+		t.Fatalf("status %d", stream.status)
+	}
+	conn := origin.next(t)
+	_ = stream.send.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, err := conn.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("the origin should see the end of the client's side: %d %v", n, err)
+	}
+	_ = link.gate.Close()
+	waitFor(t, "the stream to be counted closed after the tunnel dropped", func() bool { return h.counterSnapshot().Open == 0 })
 }
