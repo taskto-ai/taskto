@@ -1131,14 +1131,33 @@ func TestKillIsNotSentWhenTheGroupLosesItsIdentityDuringTheGrace(t *testing.T) {
 }
 
 func TestReplacingAHeldLockFileDoesNotLetASecondHostSweep(t *testing.T) {
-	for name, content := range map[string][]byte{"an empty file": nil, "a copy of the bytes": []byte("copied from a backup")} {
+	for _, copied := range []bool{false, true} {
+		name := "an empty file"
+		if copied {
+			name = "a copy of the held file's bytes"
+		}
 		t.Run(name, func(t *testing.T) {
 			h, m := procHost(t)
+			base, err := h.openBase()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := base.WriteFile("personal.lock", []byte("contents of the lock file"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			base.Close()
 			if err := m.Start(context.Background(), acct(1), Personal); err != nil {
 				t.Fatal(err)
 			}
 			pid := readLaunch(t, h, Personal).Pid
 			lock := filepath.Join(DesktopPaths(h.State).Root, "personal.lock")
+			var content []byte
+			if copied {
+				var err error
+				if content, err = os.ReadFile(lock); err != nil || len(content) == 0 {
+					t.Fatalf("the held lock file's bytes: %q, %v", content, err)
+				}
+			}
 			if err := os.Remove(lock); err != nil {
 				t.Fatal(err)
 			}
@@ -1419,8 +1438,9 @@ func TestTheLaunchedBrowserHoldsNoDescriptorOfTheLock(t *testing.T) {
 }
 
 func TestElevatedCredentialsRefuseEveryEntryPoint(t *testing.T) {
+	configured := runningAsRoot
 	h, _ := procHost(t)
-	setSeam(t, &runningAsRoot, elevatedNow)
+	setSeam(t, &runningAsRoot, configured)
 	run := spawnEarlierRun(t, false)
 	signals := recordSignals(t)
 	putRecord(t, h, Testing, recordOf(t, h, Testing, run.leader))
