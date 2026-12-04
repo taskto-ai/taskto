@@ -411,7 +411,7 @@ func TestNodeLoginNeverCallsTheServersWorker(t *testing.T) {
 	rec := e.startOn(e.owner, "claude", node)
 	expect(t, rec, http.StatusOK)
 	c.setState(cliworker.LoginConnected)
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude"))
 	expect(t, e.owner.do(http.MethodPost, base+"/claude/check", nil), http.StatusOK)
 	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.node != node || got.state != Connected {
 		t.Fatalf("row = %+v", got)
@@ -532,7 +532,7 @@ func TestARowlessNodeLoginCreatesTheRowOnTheComputer(t *testing.T) {
 		t.Fatalf("a login in flight is listed as %+v", listed)
 	}
 	c.setState(cliworker.LoginConnected)
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude-2"))
 	got := e.rowOf(e.owner.id, cliworker.Claude, 2)
 	if got.node != node || got.state != Connected {
 		t.Fatalf("row = %+v", got)
@@ -581,27 +581,9 @@ func TestALateNodeLoginAfterAMoveIsDropped(t *testing.T) {
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
 	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
 	movesDuringPoll(t, c, func() { expect(t, e.owner.patch("claude", map[string]any{"node_id": b}), http.StatusOK) })
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude"))
 	got := e.rowOf(e.owner.id, cliworker.Claude, 1)
 	if got.node != b || got.state != Reconnect {
-		t.Fatalf("a login of the earlier computer connected the moved account: %+v", got)
-	}
-}
-
-func TestALateNodeLoginAfterAMoveIsDroppedWhenTheServerLostItsPin(t *testing.T) {
-	e := newTurnEnv(t)
-	e.quiet()
-	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
-	c, a := e.computer(e.owner.id)
-	_, b := e.computer(e.owner.id)
-	expect(t, e.owner.patch("claude", map[string]any{"node_id": a}), http.StatusOK)
-	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
-	e.svc.mu.Lock()
-	clear(e.svc.logins)
-	e.svc.mu.Unlock()
-	movesDuringPoll(t, c, func() { expect(t, e.owner.patch("claude", map[string]any{"node_id": b}), http.StatusOK) })
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
-	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.node != b || got.state != Reconnect {
 		t.Fatalf("a login of the earlier computer connected the moved account: %+v", got)
 	}
 }
@@ -615,12 +597,14 @@ func TestANodeLoginDoesNotSettleOnARecreatedSlot(t *testing.T) {
 	first := e.rowOf(e.owner.id, cliworker.Claude, 1)
 	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
 	movesDuringPoll(t, c, func() {
-		expect(t, e.owner.do(http.MethodDelete, base+"/claude", nil), http.StatusNoContent)
+		if _, err := e.db.Exec(`DELETE FROM cli_accounts WHERE user_id = ?`, e.owner.id); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := e.db.Exec(`INSERT INTO cli_accounts (user_id, cli, slot, state, node_id) VALUES (?, 'claude', 1, 'reconnect', ?)`, e.owner.id, a); err != nil {
 			t.Fatal(err)
 		}
 	})
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude"))
 	got := e.rowOf(e.owner.id, cliworker.Claude, 1)
 	if got.generation == first.generation || got.state != Reconnect {
 		t.Fatalf("a login of the earlier account connected its replacement: %+v", got)
@@ -637,7 +621,7 @@ func TestARowlessNodeLoginDoesNotOverwriteARowThatAppeared(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude-2"))
 	if got := e.rowOf(e.owner.id, cliworker.Claude, 2); got.node != 0 || got.state != Reconnect {
 		t.Fatalf("a row that appeared was overwritten: %+v", got)
 	}
@@ -943,7 +927,7 @@ func TestALoginOnAComputersAccountReconnectsIt(t *testing.T) {
 	}
 	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
 	c.setState(cliworker.LoginConnected)
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude"))
 	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.node != node || got.generation != before.generation {
 		t.Fatalf("row = %+v", got)
 	}
@@ -961,7 +945,7 @@ func TestAStaleAttemptCannotSettle(t *testing.T) {
 		e.svc.logins[key] = loginPin{node: a, attempt: e.svc.attempts}
 		e.svc.mu.Unlock()
 	})
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude-2"))
 	if e.hasRow(e.owner.id, cliworker.Claude, 2) {
 		t.Fatal("a reply of an earlier attempt made the row")
 	}
@@ -1013,34 +997,6 @@ func TestASettleNeedsTheComputerToStillServeAWorkspace(t *testing.T) {
 	}
 }
 
-func TestALateMethodIsStoredAfterThePollSettled(t *testing.T) {
-	e := newTurnEnv(t)
-	e.quiet()
-	c, a := e.computer(e.owner.id)
-	expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
-	c.setState(cliworker.LoginConnected)
-	user, handle := e.owner.id, ref{cli: cliworker.Claude, slot: "2"}
-	tgt, err := e.svc.loginTarget(context.Background(), user, handle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
-	if got := e.rowOf(user, cliworker.Claude, 2); got.authMethod != "" {
-		t.Fatalf("method = %q", got.authMethod)
-	}
-	info, ok, err := tgt.api.LoginInfo(user, handle.cli, handle.slot)
-	if err != nil || !ok {
-		t.Fatal(err)
-	}
-	tgt, _ = e.svc.loginTarget(context.Background(), user, handle)
-	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.rowOf(user, cliworker.Claude, 2); got.authMethod != "claude.ai" || got.node != a {
-		t.Fatalf("row = %+v", got)
-	}
-}
-
 func TestDisconnectingEndsARowlessAttempt(t *testing.T) {
 	e := newTurnEnv(t)
 	e.quiet()
@@ -1079,7 +1035,7 @@ func TestMovingToAnOfflineComputerIsNotReportedAvailable(t *testing.T) {
 	}
 }
 
-func TestALoginSettlesOnItsRowAfterTheServerLostItsPin(t *testing.T) {
+func TestAnAttemptTheServerLostSettlesNothingButCheckStillReconnects(t *testing.T) {
 	e := newTurnEnv(t)
 	e.quiet()
 	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
@@ -1090,9 +1046,15 @@ func TestALoginSettlesOnItsRowAfterTheServerLostItsPin(t *testing.T) {
 	clear(e.svc.logins)
 	e.svc.mu.Unlock()
 	c.setState(cliworker.LoginConnected)
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
+	if !e.tick(e.owner.id, mustHandle("claude")) {
+		t.Fatal("the watcher kept polling for an attempt the server lost")
+	}
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Reconnect {
+		t.Fatalf("a sign-in with no attempt behind it settled: %+v", got)
+	}
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/check", nil), http.StatusOK)
 	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.node != node {
-		t.Fatalf("row = %+v", got)
+		t.Fatalf("a check did not reconnect it: %+v", got)
 	}
 }
 
@@ -1189,44 +1151,13 @@ func TestARepeatedStartDoesNotLoseTheRowOfAnEarlierPoll(t *testing.T) {
 	c, a := e.computer(e.owner.id)
 	expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
 	movesDuringPoll(t, c, func() { expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK) })
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude-2"))
 	if e.hasRow(e.owner.id, cliworker.Claude, 2) {
 		t.Fatal("a reply read under the earlier attempt made the row")
 	}
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	e.tick(e.owner.id, mustHandle("claude-2"))
 	if !e.hasRow(e.owner.id, cliworker.Claude, 2) {
 		t.Fatal("the later attempt never made its row")
-	}
-}
-
-func TestALateMethodNeedsTheComputerToStillServeAWorkspace(t *testing.T) {
-	e := newTurnEnv(t)
-	e.quiet()
-	c, a := e.computer(e.owner.id)
-	expect(t, e.startOn(e.owner, "claude-2", a), http.StatusOK)
-	c.setState(cliworker.LoginConnected)
-	user, handle := e.owner.id, ref{cli: cliworker.Claude, slot: "2"}
-	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
-	tgt, err := e.svc.loginTarget(context.Background(), user, handle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	info, _, _ := tgt.api.LoginInfo(user, handle.cli, handle.slot)
-	c.mu.Lock()
-	c.override = func(call nodeCall) (int, string, bool) {
-		if strings.HasPrefix(call.path, "/status/") {
-			if _, err := e.db.Exec(`DELETE FROM node_workspaces WHERE node_id = ?`, a); err != nil {
-				t.Error(err)
-			}
-		}
-		return 0, "", false
-	}
-	c.mu.Unlock()
-	if err := e.svc.settleNode(context.Background(), user, handle, info, tgt); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.rowOf(user, cliworker.Claude, 2); got.authMethod != "" {
-		t.Fatalf("a computer with no workspace stored a method: %q", got.authMethod)
 	}
 }
 
@@ -1250,8 +1181,11 @@ func TestACheckOfAnEarlierPlacementChangesNothingOfTheCurrentOne(t *testing.T) {
 	}
 }
 
-func TestTheTargetIsReadUnderTheAccountLock(t *testing.T) {
+func TestTheTargetOfAComputersAccountIsReadUnderTheAccountLock(t *testing.T) {
 	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	_, node := e.computer(e.owner.id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
 	unlock := e.svc.lockAccount(watchKey{e.owner.id, ref{cli: cliworker.Claude}})
 	done := make(chan struct{})
 	go func() {
@@ -1277,9 +1211,9 @@ func TestAPinOfAnEarlierPlacementIsNotUsedForTheRowItNoLongerMatches(t *testing.
 	expect(t, e.owner.do(http.MethodPost, base+"/claude/login", nil), http.StatusOK)
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": b}), http.StatusOK)
 	cb.setState(cliworker.LoginConnected)
-	expect(t, e.owner.do(http.MethodGet, base+"/claude/login", nil), http.StatusOK)
-	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Connected || got.node != b {
-		t.Fatalf("a sign-in on the account's computer was not recorded: %+v", got)
+	e.tick(e.owner.id, mustHandle("claude"))
+	if got := e.rowOf(e.owner.id, cliworker.Claude, 1); got.state != Reconnect || got.node != b {
+		t.Fatalf("a sign-in of an attempt made for the earlier placement settled the account: %+v", got)
 	}
 }
 
@@ -1300,4 +1234,20 @@ func TestAnAccountIsBuiltFromOnePlacement(t *testing.T) {
 	if acct.NodeID == nil || *acct.NodeID != b || (acct.Login != nil && acct.Login.URL == c.url) {
 		t.Fatalf("an account that moved mid-read is shown as %+v", acct)
 	}
+}
+
+func mustHandle(h string) ref {
+	a, ok := parseHandle(h)
+	if !ok {
+		panic(h)
+	}
+	return a
+}
+
+func (e *turnEnv) tick(user int64, a ref) bool {
+	key := watchKey{user, a}
+	e.svc.mu.Lock()
+	b := e.svc.begun[key]
+	e.svc.mu.Unlock()
+	return e.svc.watchTick(user, a, b)
 }

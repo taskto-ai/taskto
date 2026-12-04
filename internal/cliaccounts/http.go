@@ -66,7 +66,7 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 			otherwise(w, r)
 			return
 		}
-		known, node, err := s.placeOf(r.Context(), caller(r), a)
+		_, node, err := s.placeOf(r.Context(), caller(r), a)
 		if err != nil {
 			serverError(w, r, err)
 			return
@@ -78,23 +78,39 @@ func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc
 		if !s.nodeEnabled(w) {
 			return
 		}
-		if err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a, known); err != nil {
+		removed, err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a)
+		if err != nil {
 			serverError(w, r, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		if removed {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		otherwise(w, r)
 	}
 }
 
-func (s *Service) removePlaced(ctx context.Context, user int64, a ref, known row) error {
+func (s *Service) removePlaced(ctx context.Context, user int64, a ref) (bool, error) {
 	key := watchKey{user, a}
 	unlock := s.lockAccount(key)
 	defer unlock()
+	known, found, err := s.load(ctx, user, a)
+	if err != nil {
+		return false, err
+	}
 	s.mu.Lock()
 	delete(s.logins, key)
 	s.mu.Unlock()
-	_, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ? AND node_id IS NOT NULL`, known.id, known.generation)
-	return err
+	if !found {
+		return true, nil
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ? AND node_id IS NOT NULL`, known.id, known.generation)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (s *Service) usable(w http.ResponseWriter, r *http.Request) bool {
@@ -242,6 +258,11 @@ func (s *Service) handleCancel(w http.ResponseWriter, r *http.Request, user int6
 
 func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
 	key := watchKey{user, a}
+	known, placed, err := s.load(r.Context(), user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	before := s.settledAt(key)
 	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
 	if err != nil {
@@ -249,9 +270,7 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 		return
 	}
 	unlock := s.lockAccount(key)
-	known, placed, err := s.load(r.Context(), user, a)
 	switch {
-	case err != nil:
 	case !placed || known.node != t.node || (t.node != 0 && known.pin() != t.seen.row):
 	case st.LoggedIn:
 		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)

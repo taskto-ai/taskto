@@ -6579,8 +6579,10 @@ computers instead of this server (a number, or `null` for this server; exact fie
 duplicate, case variant or unknown field is `400 invalid_json`). An account that already exists signs in where it
 runs: a body naming another place is `409 cli_account_elsewhere` (move it first with `PATCH`),
 a computer that isn't the caller's own, live one is `404 not_found`, and a computer without the
-CLI is `503 cli_not_on_computer`. A sign-in for a slot with no account yet creates it on that
-computer when it connects, only if no account has appeared for the slot meanwhile; for an
+CLI, whether the server's cached health or the computer's own answer says so, is
+`503 cli_not_on_computer`; a computer that was removed is `404` even when it is not connected. A sign-in for a slot with no account yet creates it on that
+computer when it connects (the server's watcher records it; a `GET` of the login or of the list
+never writes), only if no account has appeared for the slot meanwhile; for an
 account that exists, only if it is still the one the sign-in began on (a move or a new account
 in its place drops a late result). The sign-in runs on the computer; the server reads its
 progress through the computer's connection (`503 cli_node_offline` when it is down), takes
@@ -6591,10 +6593,10 @@ sign-in on a computer. `login/code`, `DELETE login` and `check` below go to the 
 account runs, or to the computer a sign-in for a new slot began on. A body of `null` is
 `400`; an empty body or `{}` leaves the place to the account.
 
-A sign-in is settled only for the attempt it was read for: a later start, a move, a
+A sign-in is settled only for the attempt it was read for, and only a reply whose start time is that of the start the computer answered: a later start, a move, a
 disconnect or the account's removal makes a late result change nothing, and the write
-requires the computer to still be the person's own, confirmed, not removed and serving a
-workspace. A follow-up (`login/code`, cancel, `check`) acts on the place the account has when
+requires the computer to still be its owner's, confirmed, not removed, serving a workspace, with an active owner;
+the same holds for what `check` writes. A follow-up (`login/code`, cancel, `check`) acts on the place the account has when
 it arrives, not on the screen it came from. A sign-in started on a computer is not tracked
 if the computer's reply to the start is lost; starting again returns the one in progress.
 The computer's CLI list is read from its `/health` and kept for a minute, so a computer that

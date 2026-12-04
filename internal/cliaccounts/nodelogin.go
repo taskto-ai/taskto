@@ -81,7 +81,7 @@ func (s *Service) loginTarget(ctx context.Context, user int64, a ref) (loginTarg
 	switch {
 	case !found:
 		node = seen.node
-	case seen.attempt == 0 || seen.node != known.node || seen.row != known.pin():
+	case seen.row != known.pin():
 		seen = loginPin{node: known.node, row: known.pin()}
 	}
 	t := s.targetFor(node)
@@ -370,8 +370,8 @@ func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen log
 		res, err = s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 			auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-			WHERE id = ? AND generation = ? AND node_id = ? AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
-			method, method, target.account, target.generation, node, node, user)
+			WHERE generation = ? AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
+			method, method, target.generation, node, user)
 	}
 	if err != nil {
 		return false, err
