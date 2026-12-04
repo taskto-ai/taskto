@@ -3951,7 +3951,9 @@
       "done": "Done",
       "notNow": "Not now",
       "doneMessage": "Done: I've finished that in the browser. Take a new snapshot and carry on.",
-      "notNowMessage": "Not now: I won't do that in the browser now. Carry on without it, or stop."
+      "notNowMessage": "Not now: I won't do that in the browser now. Carry on without it, or stop.",
+      "lookAt": "Look at the browser window on {name}, then press Done.",
+      "lookWhere": "Look at the browser where it runs, then press Done."
     },
     "live": {
       "loading": "Loading the live view…",
@@ -3961,6 +3963,21 @@
       "reconnect": "Reconnect",
       "yours": "The browser, under your control",
       "watching": "The browser, as the agent works"
+    },
+    "location": {
+      "label": "The agent browser runs on",
+      "server": "This server",
+      "unknownComputer": "A computer that is no longer available",
+      "askAgain": "Running the browser on a computer changes what the agent can reach, so enter your password again, and your second-step code if you use one.",
+      "confirm": "Use this computer",
+      "cancel": "Cancel",
+      "running": "Running on {name}",
+      "filter": "A computer's browser can't open that computer's local network or private addresses. A public address that your network routes into a private one isn't recognised. The browser's logins stay on that computer.",
+      "noChrome": "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+      "otherWorkspace": "That computer doesn't serve this conversation's workspace, so the agent can't use it here. Add the workspace to the computer in Settings, or choose another.",
+      "refresh": "Refresh",
+      "checking": "Checking where the browser runs…",
+      "statusUnknown": "The browser's state can't be shown now."
     }
   },
   "home": {

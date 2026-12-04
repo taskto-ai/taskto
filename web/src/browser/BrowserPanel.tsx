@@ -6,7 +6,9 @@ import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
+import { BrowserLocation } from './BrowserLocation'
 import './Browser.css'
+import { useComputers, whereOf } from './computers'
 import { LiveView } from './LiveView'
 import type { RFBConstructor } from './novnc'
 
@@ -16,7 +18,9 @@ export function BrowserPanel({
   onInteractive,
   onClose,
   load,
+  workspace,
 }: {
+  workspace?: number
   status: Loaded<BrowserStatus>
   interactive: boolean
   onInteractive: (on: boolean) => void
@@ -27,7 +31,12 @@ export function BrowserPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const st = status.data
+  const computers = useComputers()
+  const where = whereOf(status, computers)
   const personal = st?.browsers?.personal
+  const onServer = where?.kind === 'server'
+  const onComputer = where?.kind === 'computer'
+  const personalReason = onComputer ? personal?.reason : undefined
   const act = async (what: 'start' | 'stop') => {
     setBusy(true)
     setError(null)
@@ -48,24 +57,55 @@ export function BrowserPanel({
         <Heading level={3} size="subsection" className="ui-browser-title">
           {t('browser.yours')}
         </Heading>
-        {personal?.running && (
-          <>
-            <Button size="sm" variant="ghost" onClick={() => onInteractive(!interactive)}>
-              {interactive ? t('browser.justWatch') : t('browser.takeOver')}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => act('stop')}>
-              {t('browser.stop')}
-            </Button>
-          </>
+        {personal?.running && onServer && (
+          <Button size="sm" variant="ghost" onClick={() => onInteractive(!interactive)}>
+            {interactive ? t('browser.justWatch') : t('browser.takeOver')}
+          </Button>
+        )}
+        {personal?.running && (onServer || onComputer) && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act('stop')}>
+            {t('browser.stop')}
+          </Button>
         )}
         <IconButton icon="close" size="sm" label={t('browser.close')} onClick={onClose} />
       </div>
       {(error ?? status.error) && <Notice tone="danger">{error ?? status.error}</Notice>}
-      {st && !st.enabled && (
-        <p className="ui-browser-note">{st.reason && codeText(st.reason_code, undefined, st.reason)}</p>
+      {computers && (
+        <BrowserLocation
+          status={st}
+          workspace={workspace}
+          onChanged={() => {
+            onInteractive(false)
+            status.reload()
+          }}
+        />
       )}
-      {st?.enabled && !personal?.available && <p className="ui-browser-note">{t('browser.notInstalled')}</p>}
-      {st?.enabled && personal?.available && !personal.running && (
+      {computers && where === null && !status.error && (
+        <p className="ui-browser-note">{t('browser.location.checking')}</p>
+      )}
+      {st && !st.enabled && (computers ? where !== null : true) && (
+        <p className="ui-browser-note">
+          {st.reason &&
+            codeText(st.reason_code, undefined, computers ? t('browser.location.statusUnknown') : st.reason)}
+        </p>
+      )}
+      {st?.enabled && onComputer && personalReason === 'no_display' && (
+        <p className="ui-browser-note">{codeText('browser_no_display', undefined, '')}</p>
+      )}
+      {st?.enabled && onComputer && personalReason === 'no_chrome' && (
+        <p className="ui-browser-note">{t('browser.location.noChrome')}</p>
+      )}
+      {st?.enabled && !personal?.available && !personalReason && where !== null && (
+        <p className="ui-browser-note">{t('browser.notInstalled')}</p>
+      )}
+      {computers && where?.kind === 'computer' && (!st?.enabled || !personal?.available) && (
+        <div className="ui-browser-actions">
+          <Button size="sm" variant="ghost" onClick={status.reload}>
+            {t('browser.location.refresh')}
+          </Button>
+        </div>
+      )}
+      {st?.enabled && personal?.available && !personal.running && where !== null && (
         <div className="ui-browser-start">
           <p className="ui-browser-note">{t('browser.notRunning')}</p>
           <Button size="sm" disabled={busy} onClick={() => act('start')}>
@@ -73,7 +113,12 @@ export function BrowserPanel({
           </Button>
         </div>
       )}
-      {personal?.running && (
+      {personal?.running && onComputer && (
+        <p className="ui-browser-note">
+          {t('browser.location.running', { name: where.name ?? t('browser.location.unknownComputer') })}
+        </p>
+      )}
+      {personal?.running && onServer && (
         <>
           {interactive && <Notice tone="neutral">{t('browser.youHaveIt')}</Notice>}
           <LiveView interactive={interactive} load={load} onClosed={status.reload} />

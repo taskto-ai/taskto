@@ -3978,7 +3978,9 @@
       "done": "Pronto",
       "notNow": "Agora não",
       "doneMessage": "Pronto: terminei isso no navegador. Faça um novo snapshot da página e continue.",
-      "notNowMessage": "Agora não: não vou fazer isso no navegador agora. Continue sem isso, ou pare."
+      "notNowMessage": "Agora não: não vou fazer isso no navegador agora. Continue sem isso, ou pare.",
+      "lookAt": "Olhe a janela do navegador em {name} e depois toque em Pronto.",
+      "lookWhere": "Olhe o navegador onde ele roda e depois toque em Pronto."
     },
     "live": {
       "loading": "Carregando a visualização ao vivo…",
@@ -3988,6 +3990,21 @@
       "reconnect": "Reconectar",
       "yours": "O navegador, sob seu controle",
       "watching": "O navegador, enquanto o agente trabalha"
+    },
+    "location": {
+      "label": "O navegador do agente roda em",
+      "server": "Este servidor",
+      "unknownComputer": "Um computador que não está mais disponível",
+      "askAgain": "Rodar o navegador em um computador muda o que o agente alcança, então digite sua senha de novo, e o código da segunda etapa se você usa um.",
+      "confirm": "Usar este computador",
+      "cancel": "Cancelar",
+      "running": "Rodando em {name}",
+      "filter": "O navegador de um computador não abre a rede local nem os endereços privados desse computador. Um endereço público que a sua rede encaminha para uma rede privada não é reconhecido. Os logins do navegador ficam nesse computador.",
+      "noChrome": "O Chrome ou o Chromium não está instalado nesse computador. Instale-o lá e atualize.",
+      "otherWorkspace": "Esse computador não atende o espaço de trabalho desta conversa, então o agente não pode usá-lo aqui. Adicione o espaço de trabalho ao computador em Configurações, ou escolha outro.",
+      "refresh": "Atualizar",
+      "checking": "Verificando onde o navegador roda…",
+      "statusUnknown": "O estado do navegador não pode ser mostrado agora."
     }
   },
   "home": {

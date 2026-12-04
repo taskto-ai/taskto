@@ -44,7 +44,7 @@ function useSubmit() {
   return { busy: action.busy, error: action.error, submit }
 }
 
-function useReauth() {
+export function useReauth() {
   const t = useT()
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')

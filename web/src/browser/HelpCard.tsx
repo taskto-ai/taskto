@@ -4,6 +4,7 @@ import { t as translate, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import './Browser.css'
+import type { Where } from './computers'
 
 export type HelpRequest = { reason: string; message: string }
 
@@ -22,9 +23,11 @@ export function HelpCard({
   canTakeOver,
   onTakeOver,
   onAnswered,
+  where = { kind: 'server' },
 }: {
   help: HelpRequest
   conversation: string
+  where?: Where
   canTakeOver: boolean
   onTakeOver: () => void
   onAnswered: () => void
@@ -53,9 +56,17 @@ export function HelpCard({
       >
         <p className="ui-browser-help-said">{help.message}</p>
         <div className="ui-browser-actions">
-          <Button size="sm" icon="browser" disabled={!canTakeOver} onClick={onTakeOver}>
-            {t('browser.takeOver')}
-          </Button>
+          {where?.kind === 'server' ? (
+            <Button size="sm" icon="browser" disabled={!canTakeOver} onClick={onTakeOver}>
+              {t('browser.takeOver')}
+            </Button>
+          ) : (
+            <p className="ui-browser-note">
+              {where
+                ? t('browser.help.lookAt', { name: where.name ?? t('browser.location.unknownComputer') })
+                : t('browser.help.lookWhere')}
+            </p>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(doneMessage())}>
             {t('browser.help.done')}
           </Button>

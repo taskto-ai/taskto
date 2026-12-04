@@ -21,6 +21,7 @@ import {
 } from './auth/AuthScreens'
 import { ServerUnreachable } from './auth/ServerUnreachable'
 import { SigningOut } from './auth/SigningOut'
+import { ComputersContext } from './browser/computers'
 import { setPreferences, t as translate } from './i18n'
 import { leavePush } from './notifications/push'
 import { useOpenFromWorker } from './notifications/usePushSync'
@@ -594,7 +595,7 @@ export function App() {
       if (foreign) return foreignGuard(session.me)
       const me = session.me
       return (
-        <>
+        <ComputersContext value={me.computers === true}>
           <Shell
             me={me}
             onLogout={() => logOut({ user: me.user.id, session: me.session ?? '', next: { state: 'login' } })}
@@ -603,7 +604,7 @@ export function App() {
             }
           />
           {leavingGuard}
-        </>
+        </ComputersContext>
       )
     }
   }

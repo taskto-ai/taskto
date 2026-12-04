@@ -1,0 +1,453 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { BrowserState, BrowserStatus, ComputerNode, BrowserLocation as Location } from '../api'
+import en from '../i18n/locales/en.json'
+import ptBR from '../i18n/locales/pt-BR.json'
+import { beginSession, resetSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import { BrowserPanel } from './BrowserPanel'
+import { ComputersContext } from './computers'
+import { doneMessage, HelpCard } from './HelpCard'
+import type { RFBConstructor } from './novnc'
+
+beforeEach(() => {
+  resetSession()
+  beginSession(1)
+})
+afterEach(() => {
+  cleanup()
+  resetSession()
+  vi.unstubAllGlobals()
+})
+
+const node = (id: number, name: string, over: Partial<ComputerNode> = {}): ComputerNode => ({
+  id,
+  name,
+  os: 'linux',
+  version: '1',
+  address: '',
+  phrase: 'amber',
+  created_at: '2026-12-01T10:00:00.000Z',
+  confirmed: true,
+  workspaces: [1],
+  ...over,
+})
+
+const NODES = [node(2, 'Studio Mac'), node(3, 'Desk PC')]
+
+const RUNNING = { available: true, running: true, live: false, tabs: [] }
+const STOPPED = { available: true, running: false, live: false }
+
+const status = (
+  location: Location | undefined,
+  personal: BrowserState = RUNNING,
+  over: Partial<BrowserStatus> = {},
+): BrowserStatus => ({
+  enabled: true,
+  browsers: { personal, testing: STOPPED },
+  ...(location ? { location } : {}),
+  ...over,
+})
+
+const SERVER: Location = { kind: 'server', online: false }
+const ON = (id: number, name: string, extra: Partial<Location> = {}): Location => ({
+  kind: 'computer',
+  node_id: id,
+  name,
+  online: true,
+  ...extra,
+})
+
+type Props = { workspace?: number; load?: () => Promise<RFBConstructor> }
+
+function mount(data: BrowserStatus | undefined, computers = true, props: Props = {}, loading = false) {
+  const loaded = { data, error: null, reload: vi.fn(), loading }
+  const onInteractive = vi.fn()
+  const view = render(
+    <ComputersContext value={computers}>
+      <BrowserPanel status={loaded} interactive={false} onInteractive={onInteractive} onClose={vi.fn()} {...props} />
+    </ComputersContext>,
+  )
+  return { loaded, onInteractive, ...view }
+}
+
+const nodesRoute = (nodes: ComputerNode[] = NODES) => ({ 'GET /api/me/nodes': { body: { nodes } } })
+const selector = () => screen.getByLabelText('The agent browser runs on') as HTMLSelectElement
+const choose = (value: string) => fireEvent.change(selector(), { target: { value } })
+const never = () => Promise.reject(new Error('the live view was loaded'))
+
+test('hides the location part without computers, and asks the nodes nothing', async () => {
+  const calls = fakeFetch(nodesRoute())
+  mount(status(undefined), false)
+  expect(screen.queryByLabelText('The agent browser runs on')).toBeNull()
+  await act(async () => {})
+  expect(calls.filter((c) => c.path === '/api/me/nodes')).toHaveLength(0)
+  expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
+})
+
+test('shows the computer and hides the live view', async () => {
+  fakeFetch(nodesRoute())
+  const load = vi.fn(never)
+  const { container } = mount(status(ON(2, 'Studio Mac')), true, { load })
+  expect(await screen.findByText('Running on Studio Mac')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
+  expect(container.querySelector('.ui-browser-live')).toBeNull()
+  expect(load).not.toHaveBeenCalled()
+  expect(selector().value).toBe('2')
+})
+
+test('the server location keeps the live view', async () => {
+  fakeFetch(nodesRoute())
+  const load = vi.fn(never)
+  mount(status(SERVER), true, { load })
+  await screen.findByRole('button', { name: 'Take over' })
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+  expect(selector().value).toBe('server')
+})
+
+test('an unknown or loading location mounts nothing of the live view', async () => {
+  fakeFetch(nodesRoute())
+  const load = vi.fn(never)
+  const unknown = mount(status(undefined), true, { load })
+  expect(screen.getByText('Checking where the browser runs…')).toBeTruthy()
+  unknown.unmount()
+  mount(status(SERVER), true, { load }, true)
+  expect(screen.getByText('Checking where the browser runs…')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Start the browser' })).toBeNull()
+  await act(async () => {})
+  expect(load).not.toHaveBeenCalled()
+})
+
+const STATUSES: [string, BrowserStatus, string][] = [
+  [
+    'offline',
+    status(ON(2, 'Studio Mac', { online: false }), STOPPED, {
+      enabled: false,
+      reason: 'x',
+      reason_code: 'browser_node_offline',
+      browsers: {},
+    }),
+    "Your computer isn't connected. Check that it is on and online, then try again.",
+  ],
+  [
+    'gone',
+    status({ kind: 'computer', node_id: 2, online: false, gone: true }, STOPPED, {
+      enabled: false,
+      reason: 'x',
+      reason_code: 'browser_node_gone',
+      browsers: {},
+    }),
+    'The computer your agent browser ran on was removed. Choose where it runs again.',
+  ],
+  [
+    'no display',
+    status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_display' }),
+    'Nobody is signed in to the desktop on your computer, so the browser has no screen to open on. Sign in there and try again.',
+  ],
+  [
+    'no chrome',
+    status(ON(2, 'Studio Mac'), { available: false, running: false, live: false, reason: 'no_chrome' }),
+    "Chrome or Chromium isn't installed on that computer. Install it there, then refresh.",
+  ],
+  [
+    'operator off',
+    status(ON(2, 'Studio Mac', { online: false }), STOPPED, {
+      enabled: false,
+      reason: 'x',
+      reason_code: 'browser_off',
+      browsers: {},
+    }),
+    'The agent browser is off on this server.',
+  ],
+  [
+    'an unknown code',
+    status(ON(2, 'Studio Mac'), STOPPED, {
+      enabled: false,
+      reason: 'raw server text',
+      reason_code: 'new_code',
+      browsers: {},
+    }),
+    "The browser's state can't be shown now.",
+  ],
+  ['not running', status(ON(2, 'Studio Mac'), STOPPED), "It isn't running: it starts when the agent needs it, or now."],
+]
+
+test.each(STATUSES)('shows each status of a computer: %s', async (_, data, text) => {
+  fakeFetch(nodesRoute())
+  const { loaded } = mount(data)
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(screen.queryByText('raw server text')).toBeNull()
+  if (data.enabled === false || data.browsers?.personal?.available === false) {
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(loaded.reload).toHaveBeenCalledTimes(1)
+  }
+})
+
+test('the operator switch wins over a computer that is offline', async () => {
+  fakeFetch(nodesRoute())
+  mount(STATUSES[4][1])
+  expect(await screen.findByText('The agent browser is off on this server.')).toBeTruthy()
+  expect(screen.queryByText(/isn't connected/)).toBeNull()
+})
+
+test('shows the computer name as text', async () => {
+  const name = '<img src=x onerror=alert(1)> **Mac**'
+  fakeFetch(nodesRoute([node(2, name)]))
+  const { container } = mount(status(ON(2, name)))
+  expect(await screen.findByText(`Running on ${name}`)).toBeTruthy()
+  const option = within(selector()).getByRole('option', { name })
+  expect(option.textContent).toBe(name)
+  expect(container.querySelector('img, strong')).toBeNull()
+})
+
+import { within } from '@testing-library/react'
+
+test('offers only confirmed computers that serve a workspace, and keeps a saved choice that is not offered', async () => {
+  fakeFetch(
+    nodesRoute([
+      node(2, 'Studio Mac'),
+      node(3, 'No workspace', { workspaces: [] }),
+      node(4, 'Not confirmed', { confirmed: false }),
+      node(5, 'Elsewhere', { workspaces: [9] }),
+    ]),
+  )
+  mount(status(SERVER), true, { workspace: 1 })
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  expect(
+    within(selector())
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual(['This server', 'Studio Mac', 'Elsewhere'])
+  cleanup()
+  fakeFetch(nodesRoute([node(2, 'Studio Mac')]))
+  mount(status({ kind: 'computer', node_id: 99, online: false, gone: true }, STOPPED, { enabled: false, browsers: {} }))
+  await waitFor(() => expect(selector().value).toBe('99'))
+  expect(within(selector()).getByRole('option', { name: 'A computer that is no longer available' })).toBeTruthy()
+})
+
+test('says when the chosen computer does not serve this conversation’s workspace', async () => {
+  fakeFetch(nodesRoute([node(2, 'Studio Mac', { workspaces: [9] })]))
+  mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
+  expect(await screen.findByText(/doesn't serve this conversation's workspace/)).toBeTruthy()
+  cleanup()
+  fakeFetch(nodesRoute([node(2, 'Studio Mac', { workspaces: [1] })]))
+  mount(status(ON(2, 'Studio Mac')), true, { workspace: 1 })
+  await screen.findByText('Running on Studio Mac')
+  expect(screen.queryByText(/doesn't serve this conversation's workspace/)).toBeNull()
+})
+
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+
+test('asks the password before moving to a computer, sends it once, and forgets it', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/location': async () => {
+      await held
+      return { body: { enabled: true, browsers: {}, location: ON(3, 'Desk PC') } }
+    },
+  })
+  const { loaded, onInteractive } = mount(status(SERVER))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('3')
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  const submit = screen.getByRole('button', { name: 'Use this computer' }) as HTMLButtonElement
+  expect(submit.disabled).toBe(true)
+  fireEvent.change(field('Your password'), { target: { value: 'correct horse' } })
+  fireEvent.change(field('Second-step code'), { target: { value: ' 123456 ' } })
+  fireEvent.click(submit)
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(field('Your password').value).toBe('')
+  expect(field('Second-step code').value).toBe('')
+  expect(selector().disabled).toBe(true)
+  expect(calls.find((c) => c.method === 'PUT')).toMatchObject({
+    path: '/api/me/browser/location',
+    body: { node_id: 3, password: 'correct horse', code: '123456' },
+  })
+  release()
+  await waitFor(() => expect(loaded.reload).toHaveBeenCalledTimes(1))
+  expect(onInteractive).toHaveBeenCalledWith(false)
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+})
+
+test('a password alone is enough when there is no second step, and then no code is sent', async () => {
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': { body: status(SERVER) } })
+  mount(status(SERVER))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('2')
+  fireEvent.change(field('Your password'), { target: { value: 'pw' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Use this computer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ node_id: 2, password: 'pw' })
+})
+
+test('a refused password keeps the old choice and shows the translated code', async () => {
+  fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/location': { status: 403, body: { error: 'wrong', code: 'wrong_password' } },
+  })
+  const { loaded } = mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'nope' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Use this computer' }))
+  expect(await screen.findByText('The current password is wrong.')).toBeTruthy()
+  expect(field('Your password').value).toBe('')
+  expect(loaded.reload).not.toHaveBeenCalled()
+  cleanup()
+})
+
+test('cancelling forgets what was typed, and choosing the same computer asks nothing', async () => {
+  const calls = fakeFetch(nodesRoute())
+  mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'typed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  choose('3')
+  expect(field('Your password').value).toBe('')
+  choose('2')
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+})
+
+test('going back to the server while choosing a computer closes the step and sends nothing', async () => {
+  const calls = fakeFetch(nodesRoute())
+  const { loaded } = mount(status(SERVER))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('3')
+  fireEvent.change(field('Your password'), { target: { value: 'typed' } })
+  choose('server')
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  expect(loaded.reload).not.toHaveBeenCalled()
+})
+
+test('moving back to the server asks nothing and sends exactly a null', async () => {
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': { body: status(SERVER) } })
+  const { loaded } = mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() => expect(loaded.reload).toHaveBeenCalledTimes(1))
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ node_id: null })
+})
+
+test('drops a location answer after the login changed', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/location': async () => {
+      await held
+      return { body: status(SERVER) }
+    },
+  })
+  const { loaded, onInteractive } = mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  act(() => {
+    resetSession()
+    beginSession(2)
+  })
+  release()
+  await act(async () => {
+    await held
+  })
+  expect(loaded.reload).not.toHaveBeenCalled()
+  expect(onInteractive).not.toHaveBeenCalled()
+})
+
+test('drops a failed location answer after the login changed too', async () => {
+  let fail: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    fail = resolve
+  })
+  const calls = fakeFetch({
+    ...nodesRoute(),
+    'PUT /api/me/browser/location': async () => {
+      await held
+      return { status: 503, body: { error: 'x' } }
+    },
+  })
+  const { loaded } = mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  act(() => {
+    resetSession()
+    beginSession(2)
+  })
+  fail()
+  await act(async () => {
+    await held
+  })
+  expect(loaded.reload).not.toHaveBeenCalled()
+  expect(screen.queryByText(/x/, { selector: '[role=alert]' })).toBeNull()
+})
+
+test('the nodes list names the login that asked', async () => {
+  const calls = fakeFetch(nodesRoute())
+  mount(status(SERVER))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/me/nodes')).toBe(true))
+  expect(calls.find((c) => c.path === '/api/me/nodes')).toBeDefined()
+})
+
+const help = { reason: 'login', message: '<b>Sign in</b> **now**' }
+
+test('the help card for a computer says to look at it and never offers the live view', async () => {
+  const calls = fakeFetch({ 'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: {} } })
+  const { container } = render(
+    <HelpCard
+      help={help}
+      conversation="/api/workspaces/1/conversations/7"
+      where={{ kind: 'computer', name: '<i>Mac</i>', online: true, gone: false }}
+      canTakeOver={false}
+      onTakeOver={vi.fn()}
+      onAnswered={vi.fn()}
+    />,
+  )
+  expect(screen.getByText('Look at the browser window on <i>Mac</i>, then press Done.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy()
+  expect(container.querySelector('i, b, strong')).toBeNull()
+  expect(screen.getByText(help.message).textContent).toBe(help.message)
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    content: doneMessage(),
+    request_id: expect.any(String),
+  })
+})
+
+test('the help card gives neutral directions while the location is unknown, and Take over only on the server', () => {
+  const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }
+  const unknown = render(<HelpCard {...props} where={null} />)
+  expect(screen.getByText('Look at the browser where it runs, then press Done.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+  unknown.unmount()
+  render(<HelpCard {...props} where={{ kind: 'server' }} />)
+  expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
+})
+
+const keys = (o: Record<string, unknown>, prefix = ''): string[] =>
+  Object.entries(o).flatMap(([k, v]) =>
+    typeof v === 'object' && v !== null ? keys(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`],
+  )
+
+test('every string of the browser location has a Portuguese translation', () => {
+  const have = new Set(keys(ptBR.browser))
+  const missing = keys({ location: en.browser.location, help: en.browser.help }).filter((k) => !have.has(k))
+  expect(missing).toEqual([])
+})
