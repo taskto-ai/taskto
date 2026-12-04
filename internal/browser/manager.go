@@ -89,6 +89,7 @@ type session struct {
 	conns      map[*liveConn]struct{}
 	ending     bool
 	ended      chan struct{}
+	gone       chan struct{}
 }
 
 func NewManager(cfg Config) *Manager {
@@ -358,8 +359,19 @@ func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account, opts ...Star
 	s.live++
 	s.lastUse = m.now()
 	m.mu.Unlock()
-	conn, err := m.cfg.Host.DialVNC(ctx, a)
+	dialCtx, cancelDial := context.WithCancel(ctx)
+	dialed := make(chan struct{})
+	go func() {
+		select {
+		case <-s.gone:
+			cancelDial()
+		case <-dialed:
+		}
+	}()
+	conn, err := m.cfg.Host.DialVNC(dialCtx, a)
+	close(dialed)
 	if err != nil {
+		cancelDial()
 		m.mu.Lock()
 		s.live--
 		m.mu.Unlock()
@@ -367,6 +379,7 @@ func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account, opts ...Star
 	}
 	lc := &liveConn{ReadWriteCloser: conn}
 	lc.release = func() {
+		cancelDial()
 		m.mu.Lock()
 		s.live--
 		delete(s.conns, lc)
@@ -471,7 +484,7 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 			m.mu.Unlock()
 			return nil, ErrBusy
 		}
-		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), lastUse: m.now(), route: want}
+		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), gone: make(chan struct{}), lastUse: m.now(), route: want}
 		var startCtx context.Context
 		startCtx, s.cancel = context.WithTimeout(context.Background(), m.cfg.StartTimeout)
 		m.sessions[k] = s
@@ -490,13 +503,23 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		return nil, ctx.Err()
 	}
 	m.mu.Lock()
-	superseded := s.superseded
+	superseded, ending := s.superseded, s.ending
 	m.mu.Unlock()
 	if superseded {
 		return nil, ErrRouteChanged
 	}
 	if s.err != nil {
+		if s.route != nil {
+			select {
+			case <-s.ended:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 		return nil, s.err
+	}
+	if s.route != nil && ending {
+		return nil, ErrNotRunning
 	}
 	return s, nil
 }
@@ -521,6 +544,7 @@ func (m *Manager) endLocked(s *session) {
 		return
 	}
 	s.ending = true
+	close(s.gone)
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -583,6 +607,9 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 	if err == nil {
 		err = m.start(ctx, s)
 	}
+	if err == nil && isClosed(s.routeExit()) {
+		err = errors.New("the route exited")
+	}
 	if err != nil {
 		slog.Warn("browser: could not start", "user", s.acct.User, "browser", s.key.kind, "err", err)
 		s.err = fmt.Errorf("the browser could not start: %w", err)
@@ -617,7 +644,8 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	if s.route != nil {
 		var err error
 		if link, err = m.startRoute(s); err != nil {
-			return fmt.Errorf("starting the route: %w", err)
+			slog.Warn("browser: the route could not start", "user", acct.User, "err", err)
+			return errRouteSetup
 		}
 		defer link.close()
 		port = link.port
@@ -733,6 +761,16 @@ func readLineWithin(ctx context.Context, r *os.File, exited <-chan struct{}) (in
 
 func (m *Manager) stop(s *session) {
 	defer close(s.ended)
+	m.mu.Lock()
+	conns := make([]*liveConn, 0, len(s.conns))
+	for c := range s.conns {
+		conns = append(conns, c)
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+	whole := m.desk != nil || s.route != nil
 	if s.inst != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		_ = s.inst.cdp.Call(ctx, "", "Browser.close", nil, nil)
@@ -744,7 +782,7 @@ func (m *Manager) stop(s *session) {
 		if s.procs[i] == s.chromium {
 			wait = m.cfg.StopGrace / 2
 		}
-		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, m.desk != nil)
+		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, whole)
 	}
 	for _, c := range s.closers {
 		_ = c.Close()

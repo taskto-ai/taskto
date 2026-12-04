@@ -54,6 +54,9 @@ func fakeChromium(logPath string) {
 		}
 	}
 	logf("start")
+	if os.Getenv("TASKTO_FAKE_CHILD") != "" {
+		_ = exec.Command("sleep", "60").Start()
+	}
 	in, out := os.NewFile(3, "devtools-in"), os.NewFile(4, "devtools-out")
 	br := bufio.NewReader(in)
 	shutdown := func() {

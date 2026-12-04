@@ -87,9 +87,17 @@ func NewHandler(m *Manager) http.Handler {
 		}
 		return req.Browser, true
 	}
-	mux.HandleFunc("POST /browser/users/{user}/start", user(func(w http.ResponseWriter, r *http.Request, id cliowner.Account) {
+	both := func(method, rest string, h func(w http.ResponseWriter, r *http.Request, a cliowner.Account, routed bool)) {
+		mux.HandleFunc(method+" /browser/users/{user}"+rest, user(func(w http.ResponseWriter, r *http.Request, a cliowner.Account) {
+			h(w, r, a, false)
+		}))
+		mux.HandleFunc(method+" /browser/users/{user}"+routedSegment+rest, user(func(w http.ResponseWriter, r *http.Request, a cliowner.Account) {
+			h(w, r, a, true)
+		}))
+	}
+	both("POST", "/start", func(w http.ResponseWriter, r *http.Request, id cliowner.Account, routed bool) {
 		kind, ok := kindOf(w, r)
-		opts, optsOK := routeOptions(w, r)
+		opts, optsOK := routeOptions(w, r, routed)
 		if !ok || !optsOK {
 			return
 		}
@@ -98,7 +106,7 @@ func NewHandler(m *Manager) http.Handler {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-	}))
+	})
 	mux.HandleFunc("GET /browser/route", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]bool{"route": m.RouteAvailable()})
 	})
@@ -126,12 +134,12 @@ func NewHandler(m *Manager) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("POST /browser/users/{user}/do", user(func(w http.ResponseWriter, r *http.Request, id cliowner.Account) {
+	both("POST", "/do", func(w http.ResponseWriter, r *http.Request, id cliowner.Account, routed bool) {
 		var a Action
 		if !decode(w, r, &a) {
 			return
 		}
-		opts, ok := routeOptions(w, r)
+		opts, ok := routeOptions(w, r, routed)
 		if !ok {
 			return
 		}
@@ -141,13 +149,13 @@ func NewHandler(m *Manager) http.Handler {
 			return
 		}
 		reply(w, res)
-	}))
-	mux.HandleFunc("GET /browser/users/{user}/live", user(func(w http.ResponseWriter, r *http.Request, id cliowner.Account) {
+	})
+	both("GET", "/live", func(w http.ResponseWriter, r *http.Request, id cliowner.Account, routed bool) {
 		if !strings.EqualFold(r.Header.Get("Upgrade"), upgradeProtocol) || !headerHasToken(r.Header, "Connection", "upgrade") {
 			refuse(w, badf("the live view needs Connection: Upgrade and Upgrade: %s", upgradeProtocol))
 			return
 		}
-		opts, ok := routeOptions(w, r)
+		opts, ok := routeOptions(w, r, routed)
 		if !ok {
 			return
 		}
@@ -174,7 +182,7 @@ func NewHandler(m *Manager) http.Handler {
 			io.Reader
 			io.Writer
 		}{buf.Reader, conn})
-	}))
+	})
 	return mux
 }
 
@@ -241,10 +249,18 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-func routeOptions(w http.ResponseWriter, r *http.Request) ([]StartOption, bool) {
+func routeOptions(w http.ResponseWriter, r *http.Request, routed bool) ([]StartOption, bool) {
 	values := r.Header.Values(routeHeader)
-	if len(values) == 0 {
+	if !routed {
+		if len(values) != 0 {
+			refuse(w, badf("invalid route"))
+			return nil, false
+		}
 		return nil, true
+	}
+	if len(values) == 0 {
+		refuse(w, badf("invalid route"))
+		return nil, false
 	}
 	secret, err := base64.StdEncoding.Strict().DecodeString(values[0])
 	if len(values) != 1 || err != nil {
@@ -276,6 +292,7 @@ const (
 	bootHeader         = "X-Taskto-Boot"
 	installationHeader = "X-Taskto-Installation"
 	routeHeader        = "X-Taskto-Route"
+	routedSegment      = "/routed"
 )
 
 func (c *Remote) do(ctx context.Context, a cliowner.Account, method, path string, in, out any) error {
@@ -300,6 +317,9 @@ func (c *Remote) doWith(ctx context.Context, a cliowner.Account, method, path st
 		}
 		body = bytes.NewReader(b)
 	}
+	if want != nil {
+		path = routedPath(path)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://cli-worker"+path, body)
 	if err != nil {
 		return err
@@ -314,6 +334,9 @@ func (c *Remote) doWith(ctx context.Context, a cliowner.Account, method, path st
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer res.Body.Close()
+	if want != nil && res.StatusCode == http.StatusNotFound {
+		return ErrRouteUnavailable
+	}
 	if res.StatusCode >= 300 {
 		return remoteError(res)
 	}
@@ -354,6 +377,11 @@ func remoteError(res *http.Response) error {
 
 func userPath(user int64, rest string) string {
 	return "/browser/users/" + strconv.FormatInt(user, 10) + rest
+}
+
+func routedPath(path string) string {
+	i := strings.LastIndex(path, "/")
+	return path[:i] + routedSegment + path[i:]
 }
 
 func setAccount(req *http.Request, a cliowner.Account) {
@@ -449,7 +477,11 @@ func (c *Remote) OpenLive(ctx context.Context, a cliowner.Account, opts ...Start
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://cli-worker"+userPath(a.User, "/live"), nil)
+	livePath := userPath(a.User, "/live")
+	if want != nil {
+		livePath = routedPath(livePath)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://cli-worker"+livePath, nil)
 	if err != nil {
 		conn.Close()
 		return nil, err
@@ -476,6 +508,9 @@ func (c *Remote) OpenLive(ctx context.Context, a cliowner.Account, opts ...Start
 	if res.StatusCode != http.StatusSwitchingProtocols {
 		defer res.Body.Close()
 		conn.Close()
+		if want != nil && res.StatusCode == http.StatusNotFound {
+			return nil, ErrRouteUnavailable
+		}
 		return nil, remoteError(res)
 	}
 	if !stop() {

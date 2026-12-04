@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -55,8 +56,14 @@ func fakeRoute(logPath string) {
 
 type routeFake struct {
 	fakeHost
-	mode string
-	uid  int
+	mode      string
+	uid       int
+	failRoute error
+	child     bool
+	delayVNC  time.Duration
+	vncAt     chan struct{}
+	vncOnce   sync.Once
+	dial      func(ctx context.Context) (io.ReadWriteCloser, error)
 
 	mu    sync.Mutex
 	specs []ProcSpec
@@ -69,7 +76,23 @@ func newRouteFake(t *testing.T, mode string) *routeFake {
 
 func (h *routeFake) RouteUID(cliowner.Account) (int, error) { return h.uid, nil }
 
+func (h *routeFake) DialVNC(ctx context.Context, a cliowner.Account) (io.ReadWriteCloser, error) {
+	if h.dial != nil {
+		return h.dial(ctx)
+	}
+	return h.fakeHost.DialVNC(ctx, a)
+}
+
 func (h *routeFake) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (*exec.Cmd, error) {
+	if spec.Program == Route && h.failRoute != nil {
+		return nil, h.failRoute
+	}
+	if spec.Program == X11vnc && h.vncAt != nil {
+		h.vncOnce.Do(func() { close(h.vncAt) })
+	}
+	if spec.Program == X11vnc && h.delayVNC > 0 {
+		time.Sleep(h.delayVNC)
+	}
 	h.mu.Lock()
 	h.specs = append(h.specs, spec)
 	h.mu.Unlock()
@@ -86,6 +109,9 @@ func (h *routeFake) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (
 		}
 	}
 	cmd.Env = append(os.Environ(), "TASKTO_FAKE_PROGRAM="+string(spec.Program), "TASKTO_FAKE_LOG="+h.log, "TASKTO_FAKE_ROUTE_MODE="+mode)
+	if h.child {
+		cmd.Env = append(cmd.Env, "TASKTO_FAKE_CHILD=1")
+	}
 	cmd.ExtraFiles = extra
 	NewGroup(cmd)
 	return cmd, cmd.Start()
@@ -309,14 +335,13 @@ func TestRoutedStartFailsClosed(t *testing.T) {
 			if err == nil {
 				t.Fatal("the browser started")
 			}
-			if err := m.Stop(context.Background(), acct(1), Personal); err != nil {
-				t.Fatal(err)
-			}
 			st, _ := m.Status(context.Background(), acct(1))
 			if st[Personal].Running {
 				t.Error("running")
 			}
-			waitFor(t, "every process to exit", func() bool { return h.count(t, "exit") == h.count(t, "start") })
+			if h.count(t, "exit") != h.count(t, "start") {
+				t.Errorf("Start returned with a browser still running: %v", h.logLines(t))
+			}
 		})
 	}
 	t.Run("a host that cannot route", func(t *testing.T) {
@@ -342,6 +367,19 @@ func TestRoutedStartFailsClosed(t *testing.T) {
 	})
 }
 
+func killRelay(t *testing.T, h *routeFake) {
+	t.Helper()
+	var pid int
+	for _, l := range h.logLines(t) {
+		if v, ok := strings.CutPrefix(l, "route "); ok {
+			pid, _ = strconv.Atoi(v)
+		}
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTheSessionEndsWithItsRelay(t *testing.T) {
 	h := newRouteFake(t, "")
 	m := NewManager(Config{Host: h})
@@ -355,15 +393,7 @@ func TestTheSessionEndsWithItsRelay(t *testing.T) {
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("the fake has no live view: %v", err)
 	}
-	var pid int
-	for _, l := range h.logLines(t) {
-		if v, ok := strings.CutPrefix(l, "route "); ok {
-			pid, _ = strconv.Atoi(v)
-		}
-	}
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
-		t.Fatal(err)
-	}
+	killRelay(t, h)
 	waitFor(t, "the session to end", func() bool {
 		st, _ := m.Status(ctx, acct(1))
 		return !st[Personal].Running
@@ -528,8 +558,16 @@ func TestTheRouteTravelsToTheWorker(t *testing.T) {
 	}
 
 	id := account.Identity
-	head := "POST /browser/users/1/start HTTP/1.1\r\nHost: x\r\nX-Taskto-Identity: " + id + "\r\nContent-Type: application/json\r\nConnection: close\r\n"
+	head := "POST /browser/users/1/routed/start HTTP/1.1\r\nHost: x\r\nX-Taskto-Identity: " + id + "\r\nContent-Type: application/json\r\nConnection: close\r\n"
+	plain := strings.Replace(head, "/routed", "", 1)
 	body := `{"browser":"personal"}`
+	secretHeader := "X-Taskto-Route: " + base64.StdEncoding.EncodeToString(secretOf(9)) + "\r\n"
+	if got := rawRequest(t, sock, plain+secretHeader+"Content-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body); !strings.HasPrefix(got, "400") {
+		t.Errorf("a route header on the plain path: %s", got)
+	}
+	if got := rawRequest(t, sock, head+"Content-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body); !strings.HasPrefix(got, "400") {
+		t.Errorf("the routed path with no route header: %s", got)
+	}
 	if got := rawRequest(t, sock, head+"X-Taskto-Route: not-base64\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body); !strings.HasPrefix(got, "400") {
 		t.Errorf("a bad route header: %s", got)
 	}
@@ -542,7 +580,7 @@ func TestTheRouteTravelsToTheWorker(t *testing.T) {
 		}
 	}
 	two := body + `{"browser":"testing"}`
-	if got := rawRequest(t, sock, head+"Content-Length: "+strconv.Itoa(len(two))+"\r\n\r\n"+two); !strings.HasPrefix(got, "400") {
+	if got := rawRequest(t, sock, plain+"Content-Length: "+strconv.Itoa(len(two))+"\r\n\r\n"+two); !strings.HasPrefix(got, "400") {
 		t.Errorf("two JSON values: %s", got)
 	}
 }
@@ -645,7 +683,7 @@ func TestAnOlderWorkerIsNeverAskedToRoute(t *testing.T) {
 
 func TestAReplacedRouteReportsTheChangeEvenWhenItsStartFailed(t *testing.T) {
 	h := newRouteFake(t, "noack-first")
-	m := NewManager(Config{Host: h, StartTimeout: 1500 * time.Millisecond})
+	m := NewManager(Config{Host: h, StartTimeout: 8 * time.Second})
 	t.Cleanup(m.Close)
 	ctx := context.Background()
 	first := make(chan error, 1)
@@ -689,4 +727,214 @@ func readLog(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestAMalformedRouteHeaderOfFullLengthStartsNoBrowser(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	_, sock := serveRouteRemote(t, m)
+	body := `{"browser":"personal"}`
+	padded := base64.StdEncoding.EncodeToString(secretOf(9)) + "="
+	if decoded, err := base64.StdEncoding.Strict().DecodeString(padded); err == nil || len(decoded) != RouteSecretSize {
+		t.Fatalf("the fixture must decode to %d bytes with an error: %d, %v", RouteSecretSize, len(decoded), err)
+	}
+	request := "POST /browser/users/1/routed/start HTTP/1.1\r\nHost: x\r\nX-Taskto-Identity: " + acct(1).Identity + "\r\nContent-Type: application/json\r\nConnection: close\r\nX-Taskto-Route: " + padded + "\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n" + body
+	if got := rawRequest(t, sock, request); !strings.HasPrefix(got, "400") {
+		t.Errorf("a malformed route header: %s", got)
+	}
+	if len(h.programs()) != 0 {
+		t.Errorf("started %v", h.programs())
+	}
+}
+
+func TestEndingARoutedSessionClosesItsLiveViews(t *testing.T) {
+	h := newRouteFake(t, "")
+	h.vnc = func(c io.ReadWriteCloser) {
+		_, _ = io.Copy(io.Discard, c)
+		c.Close()
+	}
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	live, err := m.OpenLive(ctx, acct(1), WithRoute(secretOf(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := make(chan struct{})
+	go func() {
+		_, _ = live.Read(make([]byte, 1))
+		close(read)
+	}()
+	killRelay(t, h)
+	select {
+	case <-read:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the live view stayed open after its session ended")
+	}
+}
+
+func TestEndingARoutedSessionCancelsAPendingLiveDial(t *testing.T) {
+	h := newRouteFake(t, "")
+	dialing := make(chan struct{})
+	h.dial = func(ctx context.Context) (io.ReadWriteCloser, error) {
+		close(dialing)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	opened := make(chan error, 1)
+	go func() {
+		_, err := m.OpenLive(ctx, acct(1), WithRoute(secretOf(1)))
+		opened <- err
+	}()
+	<-dialing
+	killRelay(t, h)
+	select {
+	case err := <-opened:
+		if err == nil {
+			t.Error("a live view of an ended session")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the dial of an ended session was not cancelled")
+	}
+}
+
+func TestARelayThatDiesDuringStartupFailsTheStart(t *testing.T) {
+	h := newRouteFake(t, "")
+	h.delayVNC = 800 * time.Millisecond
+	h.vncAt = make(chan struct{})
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	go func() {
+		<-h.vncAt
+		killRelay(t, h)
+	}()
+	if err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1))); err == nil {
+		t.Fatal("the browser started with its relay gone")
+	}
+	st, _ := m.Status(context.Background(), acct(1))
+	if st[Personal].Running {
+		t.Error("running")
+	}
+}
+
+func TestAStopDuringARoutedStartIsNotASuccess(t *testing.T) {
+	h := newRouteFake(t, "")
+	h.delayVNC = 800 * time.Millisecond
+	h.vncAt = make(chan struct{})
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	started := make(chan error, 1)
+	go func() { started <- m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))) }()
+	<-h.vncAt
+	if err := m.Stop(ctx, acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-started; err == nil {
+		t.Error("a start that was stopped reported success")
+	}
+}
+
+func TestARoutedStartKeepsNoChromiumChildBehind(t *testing.T) {
+	h := newRouteFake(t, "")
+	h.child = true
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	var chromium int
+	for _, l := range h.logLines(t) {
+		if v, ok := strings.CutPrefix(l, "start "); ok {
+			chromium, _ = strconv.Atoi(v)
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-chromium, syscall.SIGKILL) })
+	port := h.specs[2].ProxyPort
+	if err := m.Stop(ctx, acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	if groupStateOf(chromium) != groupGone {
+		t.Error("a process of Chromium's group outlived the session")
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(port))
+	if err != nil {
+		t.Fatalf("the port is held: %v", err)
+	}
+	ln.Close()
+}
+
+func TestARouteSetupFailureCarriesNoDetail(t *testing.T) {
+	const marker = "relay-start-detail.invalid"
+	h := newRouteFake(t, "")
+	h.failRoute = errors.New("dial " + marker)
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+	if err == nil {
+		t.Fatal("the browser started")
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Errorf("the error carries the host's text: %v", err)
+	}
+	if !errors.Is(err, errRouteSetup) {
+		t.Errorf("not the closed error: %v", err)
+	}
+}
+
+func TestAWorkerReplacedByAnOlderOneIsNeverSentARoutedRequest(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	dir, err := os.MkdirTemp("", "rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "w.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := http.NewServeMux()
+	for _, path := range []string{"POST /browser/users/{user}/start", "POST /browser/users/{user}/do", "GET /browser/users/{user}/live"} {
+		older.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			seen = append(seen, r.URL.Path)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+	older.HandleFunc("GET /browser/route", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"route":true}`)
+	})
+	srv := &http.Server{Handler: older, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	c := NewRemote(sock)
+	ctx := context.Background()
+	if err := c.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("start: %v", err)
+	}
+	if _, err := c.Do(ctx, acct(1), Action{Op: OpTabs, Browser: Personal}, WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("do: %v", err)
+	}
+	if _, err := c.OpenLive(ctx, acct(1), WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("live: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 0 {
+		t.Errorf("an older worker was sent %v", seen)
+	}
 }

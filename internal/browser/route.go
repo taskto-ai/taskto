@@ -19,6 +19,7 @@ const RouteSecretSize = 32
 var (
 	ErrRouteUnavailable = errors.New("routing the browser through a paired computer isn't available here")
 	ErrRouteChanged     = errors.New("the browser runs with another route: start it again")
+	errRouteSetup       = errors.New("the route could not start")
 )
 
 type StartOption func(*startOptions)

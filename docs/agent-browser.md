@@ -187,10 +187,11 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 ## Routing through a paired computer
 
 `browser.Manager` can start the personal browser with a route: `Start`, `Do` and `OpenLive` take
-`browser.WithRoute(secret)` (32 bytes), and a worker's routes take it as the `X-Taskto-Route`
-header (base64). Nothing sets one yet: no host except the CLI worker's can route (`routeHost`, which
-`LocalHost` and the desktop host are not), and the CLI worker's own part is a later change, so a
-routed start is refused with `route_unavailable` until it lands. What the manager keeps:
+`browser.WithRoute(secret)` (32 bytes), and a worker takes it as the `X-Taskto-Route` header
+(base64) on routes of their own, `/browser/users/{user}/routed/start`, `…/routed/do` and
+`…/routed/live`: the plain routes refuse the header and the routed ones require it. Nothing sets
+one yet: no host except the CLI worker's can route (`routeHost`, which `LocalHost` and the desktop
+host are not), and the CLI worker's own part is a later change, so a routed start is refused with `route_unavailable` until it lands. What the manager keeps:
 
 - Only the personal browser routes; a route on the testing browser is a bad request.
 - A route is the secret's SHA-256 on the session. A request whose route differs from the running
@@ -202,13 +203,18 @@ routed start is refused with `route_unavailable` until it lands. What the manage
   process can bind the port Chromium trusts when the relay dies. Chromium gets
   `--proxy-server`, `--proxy-bypass-list=<-loopback>`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
   and a resolver rule that leaves the proxy as its only way to a name. The relay is told Chromium's
-  process group, must confirm it before the session is ready, and the session ends (Chromium and live
-  views with it) when the relay exits. A start that can't do all of this fails; it never starts the
-  browser without the route.
+  process group, must confirm it before the session is ready, and the session ends when the relay
+  exits: its live views are closed, a live view still dialling is cancelled, and Chromium's whole
+  process group is stopped before the port is released. A start that can't do all of this fails,
+  and it returns only after everything it started has stopped, so it never leaves a browser without
+  the route; a start whose relay died or that was stopped while it ran is a failure too. The errors
+  of the route's setup are closed (`the route could not start`); the detail goes to the server's log.
 - The secret reaches the relay only through the host (`ProcSpec.Route`, which is never in the
   helper's JSON), and is cleared from the manager once the relay has it.
 - A worker says whether it can route (`GET /browser/route`), and the server's `Remote` asks before it
-  sends a routed request, so a worker that doesn't know the header is never sent one.
+  sends a routed request, so a worker that doesn't know the header is never sent one; a routed
+  request also goes to a path an older worker doesn't have, so a worker replaced after the question
+  answers `404`, which is `route_unavailable`, and never runs the request as a direct one.
   `GET /browser/users/{user}/route` gives the Unix user the relay runs as.
 
 ## Deleting an account
