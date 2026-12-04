@@ -462,6 +462,21 @@ func TestAnUnusableRecordIsNeverDialedAndAHeldGateConnectsOnceItIsPaired(t *test
 	}
 }
 
+func TestAValidTicketAnsweredWithAnyStatusButCreatedIsRefused(t *testing.T) {
+	ticket := strings.Repeat("a", tunnelTicketLength)
+	for _, status := range []int{http.StatusOK, http.StatusAccepted, http.StatusNoContent} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"ticket":"`+ticket+`"}`)
+		}))
+		got, err := registerTunnel(t.Context(), pairLoopbackClient, gateRecord{credential: testCredential(), server: server.URL})
+		server.Close()
+		if got != "" || !errors.Is(err, errTunnelRefused) {
+			t.Fatalf("status %d: %q %v", status, got, err)
+		}
+	}
+}
+
 func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 	ticket := strings.Repeat("a", tunnelTicketLength)
 	for name, body := range map[string]string{
