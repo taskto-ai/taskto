@@ -384,11 +384,15 @@ func saturatedTunnel(t *testing.T) (*Service, *sql.DB, int64, *slotHolder, chan 
 		t.Fatal(err)
 	}
 	h := &slotHolder{tunnelBrowsers: &tunnelBrowsers{}, release: make(chan struct{})}
-	t.Cleanup(h.free)
+	var running sync.WaitGroup
+	t.Cleanup(func() {
+		h.free()
+		running.Wait()
+	})
 	joinBrowserTunnel(t, s, d, 1, a, h)
 	holders := remoteOf(t, s, 1, 3, a)
 	for range nodeMaxStreams {
-		go func() { _, _ = holders.Do(context.Background(), cliowner.Account{User: 1}, snapshot) }()
+		running.Go(func() { _, _ = holders.Do(context.Background(), cliowner.Account{User: 1}, snapshot) })
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for h.active.Load() < nodeMaxStreams {
@@ -399,10 +403,10 @@ func saturatedTunnel(t *testing.T) (*Service, *sql.DB, int64, *slotHolder, chan 
 	}
 	waiting := make(chan error, 1)
 	r := remoteOf(t, s, 1, 1, a)
-	go func() {
+	running.Go(func() {
 		_, err := r.Do(context.Background(), cliowner.Account{User: 1}, snapshot)
 		waiting <- err
-	}()
+	})
 	time.Sleep(300 * time.Millisecond)
 	select {
 	case err := <-waiting:
@@ -422,8 +426,8 @@ func TestACallThatWaitedForASlotIsCheckedAgainBeforeItIsSent(t *testing.T) {
 	if !errors.As(err, &w) || w.Sent || !errors.As(err, &coded) || coded.Code != apierr.CodeNodeWorkspaceRemoved {
 		t.Fatalf("a call that waited: %v", err)
 	}
-	if calls, _ := h.seen(); calls != nodeMaxStreams {
-		t.Errorf("the computer took %d calls, want only the %d that held the slots", calls, nodeMaxStreams)
+	if entered := h.active.Load(); entered != nodeMaxStreams {
+		t.Errorf("the computer took %d calls, want only the %d that held the slots", entered, nodeMaxStreams)
 	}
 }
 
@@ -437,7 +441,7 @@ func TestACallThatLostTheTunnelWhileItWaitedForASlotWasNeverSent(t *testing.T) {
 	if !errors.As(err, &w) || w.Sent || !errors.Is(err, browser.ErrNodeOffline) {
 		t.Fatalf("a call that lost the tunnel while it waited: %v", err)
 	}
-	if calls, _ := h.seen(); calls > nodeMaxStreams {
-		t.Errorf("the computer took %d calls", calls)
+	if entered := h.active.Load(); entered > nodeMaxStreams {
+		t.Errorf("the computer took %d calls", entered)
 	}
 }
