@@ -177,6 +177,8 @@ func (r *relay) handOff(t *testing.T, group int) {
 	}
 }
 
+const routeClientScript = `trap '' PIPE; read port; { exec 3<>/dev/tcp/127.0.0.1/$port; } 2>/dev/null || { echo CONNECT_FAILED; exit; }; printf 'CONNECT secret-host.invalid:443 HTTP/1.1\r\nHost: x\r\n\r\n' >&3 2>/dev/null || { echo WRITE_FAILED; exit; }; line=; read -t "${ROUTE_CLIENT_WAIT:-8}" -u 3 line; rc=$?; if [ $rc -eq 0 ]; then echo "$line"; elif [ $rc -gt 128 ]; then echo TIMEOUT; elif [ -n "$line" ]; then echo "PARTIAL:$line"; else echo EOF; fi`
+
 type client struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
@@ -185,8 +187,7 @@ type client struct {
 
 func (rh *routeHarness) client(t *testing.T, user int64, newSession bool) *client {
 	t.Helper()
-	script := `trap '' PIPE; read port; { exec 3<>/dev/tcp/127.0.0.1/$port; } 2>/dev/null || { echo CONNECT_FAILED; exit; }; printf 'CONNECT secret-host.invalid:443 HTTP/1.1\r\nHost: x\r\n\r\n' >&3 2>/dev/null || { echo WRITE_FAILED; exit; }; read -t 8 -u 3 line; rc=$?; if [ $rc -eq 0 ]; then echo "$line"; elif [ $rc -gt 128 ]; then echo TIMEOUT; else echo EOF; fi`
-	cmd := exec.Command("bash", "-c", script)
+	cmd := exec.Command("bash", "-c", routeClientScript)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: newSession, Setpgid: !newSession, Credential: rh.credential(t, user)}
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -213,6 +214,80 @@ func (c *client) connect(t *testing.T, port int) string {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(line)
+}
+
+func readRequest(c net.Conn) {
+	br := bufio.NewReader(c)
+	for range 3 {
+		if _, err := br.ReadString('\n'); err != nil {
+			return
+		}
+	}
+}
+
+func runRouteClientScript(t *testing.T, port int) string {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", routeClientScript)
+	cmd.Env = append(os.Environ(), "ROUTE_CLIENT_WAIT=1")
+	cmd.Stdin = strings.NewReader(strconv.Itoa(port) + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("the client script: %v", err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestIsolationTheRouteClientScriptTellsARefusalFromSilenceAndPartialReplies(t *testing.T) {
+	dead, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadPort := dead.Addr().(*net.TCPAddr).Port
+	dead.Close()
+	for name, tc := range map[string]struct {
+		behave func(net.Conn, <-chan struct{})
+		port   int
+		want   string
+	}{
+		"nothing listens": {nil, deadPort, "CONNECT_FAILED"},
+		"silence":         {func(c net.Conn, stop <-chan struct{}) { <-stop }, 0, "TIMEOUT"},
+		"an empty close":  {func(c net.Conn, _ <-chan struct{}) { readRequest(c) }, 0, "EOF"},
+		"a partial reply": {func(c net.Conn, _ <-chan struct{}) {
+			readRequest(c)
+			_, _ = io.WriteString(c, "HTTP/1.1 403")
+		}, 0, "PARTIAL:HTTP/1.1 403"},
+		"a full reply": {func(c net.Conn, _ <-chan struct{}) {
+			readRequest(c)
+			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\n")
+		}, 0, "HTTP/1.1 403 Forbidden"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			port := tc.port
+			if tc.behave != nil {
+				ln, err := net.Listen("tcp4", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				port = ln.Addr().(*net.TCPAddr).Port
+				stop := make(chan struct{})
+				var wg sync.WaitGroup
+				t.Cleanup(func() { close(stop); ln.Close(); wg.Wait() })
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					c, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					defer c.Close()
+					tc.behave(c, stop)
+				}()
+			}
+			if got := runRouteClientScript(t, port); got != tc.want {
+				t.Errorf("the client reported %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func refusedByTheRelay(got string) bool { return got == "EOF" || got == "WRITE_FAILED" }

@@ -334,8 +334,8 @@ func TestRouteAuthorizesBeforeTheHeadWithTheGroupItWasGiven(t *testing.T) {
 	var seen atomic.Int64
 	var calls atomic.Int64
 	asked := authorizerFunc(func(c *net.TCPConn, group int) error {
-		calls.Add(1)
 		seen.Store(int64(group))
+		calls.Add(1)
 		return nil
 	})
 	_, addr := routeTo(t, home, asked, func(s *routeServer) { s.group = 4242 })
@@ -398,6 +398,27 @@ func TestRouteAnIdleStrangerDoesNotHoldASlotAndTheBrowserIsStillServed(t *testin
 	if got := exchange2(t, addr, "CONNECT example.com:443 HTTP/1.1\r\n\r\n", home); !strings.HasPrefix(got, "HTTP/1.1 200") {
 		t.Errorf("the browser got %q", got)
 	}
+}
+
+func TestRouteAnAuthorizedPeerThatClosesRightAfterItsRequestLeavesNothingOpen(t *testing.T) {
+	home := newFakeHome(t, homewire.StatusOK)
+	srv, addr := routeTo(t, home, allowAll)
+	conn, err := net.Dial("tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
+	conn.Close()
+	select {
+	case up := <-home.conns:
+		_ = up.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if n, err := up.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
+			t.Errorf("the upstream of a browser that left was told %d bytes, %v", n, err)
+		}
+		up.Close()
+	case <-time.After(500 * time.Millisecond):
+	}
+	waitUntil(t, func() bool { return len(srv.slots) == 0 })
 }
 
 func TestRouteCarriesBytesBothWaysAndHalfCloses(t *testing.T) {

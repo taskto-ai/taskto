@@ -166,20 +166,37 @@ func hostAddress(t *testing.T) string {
 	return ""
 }
 
-func requireDisposableEnvironment(t *testing.T) {
-	t.Helper()
-	for _, marker := range []string{"/.dockerenv", "/run/.containerenv"} {
+var disposableMarkers = []string{"/.dockerenv", "/run/.containerenv"}
+
+func disposableEnvironment(markers []string) bool {
+	for _, marker := range markers {
 		if _, err := os.Stat(marker); err == nil {
-			return
+			return true
 		}
 	}
-	t.Skip("this test rewrites the system's resolver file: run it in a disposable container")
+	return false
+}
+
+func requireDisposableEnvironment(t *testing.T) {
+	t.Helper()
+	if !disposableEnvironment(disposableMarkers) {
+		t.Skip("this test rewrites the system's resolver file: run it in a disposable container")
+	}
 }
 
 func pointResolverAt(t *testing.T, resolver string) {
 	t.Helper()
 	requireDisposableEnvironment(t)
-	const path = "/etc/resolv.conf"
+	if !pointResolverFileAt(t, "/etc/resolv.conf", resolver, disposableMarkers) {
+		t.Fatal("the resolver file was not changed")
+	}
+}
+
+func pointResolverFileAt(t *testing.T, path, resolver string, markers []string) bool {
+	t.Helper()
+	if !disposableEnvironment(markers) {
+		return false
+	}
 	old, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("no resolver file to point at the probe: %v", err)
@@ -192,6 +209,37 @@ func pointResolverAt(t *testing.T, resolver string) {
 			t.Errorf("the resolver file was not restored: %v", err)
 		}
 	})
+	return true
+}
+
+func TestIsolationTheResolverFileIsLeftAloneOutsideADisposableEnvironment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resolv.conf")
+	const original = "nameserver 192.0.2.1\n"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if pointResolverFileAt(t, path, "127.0.0.1", []string{filepath.Join(t.TempDir(), "no-such-marker")}) || read() != original {
+		t.Fatalf("the resolver file was changed outside a disposable environment: %q", read())
+	}
+	marker := filepath.Join(t.TempDir(), "marker")
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("inside", func(t *testing.T) {
+		if !pointResolverFileAt(t, path, "127.0.0.1", []string{marker}) || read() != "nameserver 127.0.0.1\n" {
+			t.Fatalf("the control did not change the file: %q", read())
+		}
+	})
+	if read() != original {
+		t.Errorf("the resolver file was not restored: %q", read())
+	}
 }
 
 func testAuthority(t *testing.T, host string) (caPEM []byte, cert tls.Certificate) {
@@ -257,7 +305,7 @@ const pc = new RTCPeerConnection({iceServers: [{urls: 'stun:%s:%d'}]});
 pc.createDataChannel('x');
 const gathered = () => { document.title = 'gathered'; };
 pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') gathered(); };
-pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => { document.title = 'offered'; setTimeout(gathered, 4000); }).catch(() => { document.title = 'failed'; });
+pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => { if (!pc.localDescription || pc.localDescription.type !== 'offer') { throw new Error('the offer was not applied'); } document.title = 'offered'; setTimeout(gathered, 4000); }).catch(() => { document.title = 'failed'; });
 </script>`
 
 func TestIsolationBrowserRealChromiumRoutedThroughTheRelay(t *testing.T) {
