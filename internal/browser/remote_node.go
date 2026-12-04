@@ -67,6 +67,8 @@ func checkNodeKeys(data []byte) bool {
 			return false
 		}
 		switch tok {
+		case nil:
+			return false
 		case json.Delim('{'):
 			seen := map[string]bool{}
 			for dec.More() {
@@ -260,7 +262,11 @@ func (c *NodeRemote) unavailable(ctx context.Context, a cliowner.Account, kind K
 	if !errors.Is(err, ErrNodeUnavailable) {
 		return err
 	}
-	if st, serr := c.Status(ctx, a); serr == nil && st[kind].Reason == "no_display" {
+	st, serr := c.Status(ctx, a)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case serr == nil && st[kind].Reason == "no_display":
 		return ErrNoDisplay
 	}
 	return err
@@ -290,19 +296,31 @@ func (c *NodeRemote) Do(ctx context.Context, a cliowner.Account, act Action, opt
 	if err := noRoute(opts); err != nil {
 		return Result{}, err
 	}
-	var res Result
+	var res nodeResult
 	if err := c.call(ctx, http.MethodPost, userPath(a.User, "/do"), act, http.StatusOK, &res); err != nil {
 		return Result{}, c.unavailable(ctx, a, act.Browser, err)
 	}
 	return checkNodeResult(act, res)
 }
 
-func checkNodeResult(act Action, res Result) (Result, error) {
+type nodeResult struct {
+	Tabs     *[]Tab  `json:"tabs"`
+	Tab      *Tab    `json:"tab"`
+	Snapshot *string `json:"snapshot"`
+}
+
+func checkNodeResult(act Action, res nodeResult) (Result, error) {
 	tabOp := act.Op != OpTabs && act.Op != OpSnapshot && act.Op != OpClose
-	if (res.Tab != nil) != tabOp || (res.Tabs != nil && act.Op != OpTabs) || (res.Snapshot != "" && act.Op != OpSnapshot) || len(res.Snapshot) > nodeMaxSnapshot {
+	if (res.Tab != nil) != tabOp || (res.Tabs != nil && act.Op != OpTabs) || (res.Snapshot != nil && act.Op != OpSnapshot) {
 		return Result{}, ErrNodeFailed
 	}
-	out := Result{Snapshot: res.Snapshot}
+	out := Result{}
+	if res.Snapshot != nil {
+		if len(*res.Snapshot) > nodeMaxSnapshot {
+			return Result{}, ErrNodeFailed
+		}
+		out.Snapshot = *res.Snapshot
+	}
 	if res.Tab != nil {
 		tab, ok := cleanTab(*res.Tab)
 		if !ok || (act.Op != OpOpen && tab.ID != act.Tab) {
@@ -312,7 +330,11 @@ func checkNodeResult(act Action, res Result) (Result, error) {
 	}
 	if act.Op == OpTabs {
 		var ok bool
-		if out.Tabs, ok = cleanTabs(res.Tabs); !ok {
+		var tabs []Tab
+		if res.Tabs != nil {
+			tabs = *res.Tabs
+		}
+		if out.Tabs, ok = cleanTabs(tabs); !ok {
 			return Result{}, ErrNodeFailed
 		}
 	}

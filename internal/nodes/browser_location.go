@@ -147,6 +147,9 @@ func (t checkedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.check(req.Context()); err != nil {
 		return nil, &browser.Withdrawn{Err: err}
 	}
+	if err := t.to.conn.Reserve(); err != nil {
+		return nil, err
+	}
 	res, err := t.to.RoundTrip(req)
 	if err != nil {
 		return nil, err

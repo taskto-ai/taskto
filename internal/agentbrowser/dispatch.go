@@ -30,10 +30,13 @@ type notUsable struct{ error }
 
 func (n notUsable) Unwrap() error { return n.error }
 
+var onServer = browser.Location{Kind: browser.OnServer}
+
 type route struct {
 	b        browser.Browsers
 	acct     cliowner.Account
 	computer bool
+	loc      browser.Location
 }
 
 func (s *Service) nodeErr(ctx context.Context, err error) error {
@@ -49,7 +52,7 @@ func (s *Service) serverRoute(ctx context.Context, user int64) (route, error) {
 	if err != nil {
 		return route{}, err
 	}
-	return route{b: s.b, acct: acct}, nil
+	return route{b: s.b, acct: acct, loc: onServer}, nil
 }
 
 func (s *Service) statusRoute(ctx context.Context, user int64, loc *browser.Location) (route, error) {
@@ -76,7 +79,7 @@ func (s *Service) target(ctx context.Context, user, workspace int64) (route, err
 		if err := s.Usable(ctx, user); err != nil {
 			return route{}, notUsable{err}
 		}
-		return s.serverRoute(ctx, user)
+		return route{b: s.b, loc: onServer}, nil
 	}
 	comp, chosen, nodeErr := s.comps.BrowserNode(ctx, user, workspace)
 	why := s.usableHere(ctx, user)
@@ -90,14 +93,7 @@ func (s *Service) target(ctx context.Context, user, workspace int64) (route, err
 		return route{}, s.nodeErr(ctx, nodeErr)
 	}
 	if !chosen {
-		rt, err := s.serverRoute(ctx, user)
-		if err != nil {
-			return route{}, err
-		}
-		if err := s.stillServer(ctx, user); err != nil {
-			return route{}, err
-		}
-		return rt, nil
+		return route{b: s.b, loc: onServer}, nil
 	}
 	if !comp.Online {
 		return route{}, errOffline
@@ -106,7 +102,19 @@ func (s *Service) target(ctx context.Context, user, workspace int64) (route, err
 	if err != nil {
 		return route{}, s.nodeErr(ctx, err)
 	}
-	return route{b: remote, acct: cliowner.Account{User: user}, computer: true}, nil
+	loc := browser.Location{Kind: browser.OnComputer, NodeID: comp.ID, Name: comp.Name, Online: true}
+	return route{b: remote, acct: cliowner.Account{User: user}, computer: true, loc: loc}, nil
+}
+
+func (s *Service) bound(ctx context.Context, user int64, rt route) (route, error) {
+	if rt.computer {
+		return rt, nil
+	}
+	rt, err := s.serverRoute(ctx, user)
+	if err == nil && s.comps != nil {
+		err = s.stillServer(ctx, user)
+	}
+	return rt, err
 }
 
 func (s *Service) released(ctx context.Context, user int64, rt route, err error) error {
@@ -151,7 +159,11 @@ func (s *Service) computerWhy(loc browser.Location) error {
 }
 
 func (s *Service) statusFrom(ctx context.Context, user int64, rt route, out Status) (Status, error) {
-	st, err := rt.b.Status(ctx, rt.acct)
+	err := s.released(ctx, user, rt, nil)
+	var st map[browser.Kind]browser.State
+	if err == nil {
+		st, err = rt.b.Status(ctx, rt.acct)
+	}
 	if err == nil {
 		err = s.released(ctx, user, rt, nil)
 	}

@@ -307,3 +307,38 @@ func TestTheSameTunnelIsTheOneThatAnswers(t *testing.T) {
 		t.Fatalf("a closing tunnel: %v", err)
 	}
 }
+
+func TestACallWaitingForATunnelSlotIsNeverSentAfterTheGrantWentAway(t *testing.T) {
+	s, d := setup(t)
+	a := confirmed(t, s, 1, 1, 3).ID
+	if err := choose(t, s, 1, a); err != nil {
+		t.Fatal(err)
+	}
+	fake := &tunnelBrowsers{}
+	joinBrowserTunnel(t, s, d, 1, a, fake)
+	client := s.reg.Client(1, a)
+	held := 0
+	for client.conn.Reserve() == nil {
+		held++
+	}
+	r := remoteOf(t, s, 1, 1, a)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Do(context.Background(), cliowner.Account{User: 1}, snapshot)
+		done <- err
+	}()
+	time.Sleep(300 * time.Millisecond)
+	mustExec(t, d, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=1`, a)
+	client.conn.Release()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("the call went through")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call is still waiting")
+	}
+	if calls, _ := fake.seen(); calls != 0 {
+		t.Errorf("the computer was asked %d times after the grant went away (%d slots were held)", calls, held)
+	}
+}

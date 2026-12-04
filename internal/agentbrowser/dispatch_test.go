@@ -253,7 +253,7 @@ func TestOutcomeUnknownWordingIsOnPageChangingToolsOnly(t *testing.T) {
 			if !errors.As(err, &r) {
 				t.Fatalf("%s: %v", tool, err)
 			}
-			if has := strings.Contains(r.Message, "may or may not have happened"); has != changesPages[tool] {
+			if has := strings.Contains(r.Message, "may or may not have happened"); has != (tool != "browser_tabs" && tool != "browser_snapshot") {
 				t.Errorf("%s with %v: %q", tool, failure, r.Message)
 			}
 			if errors.Is(failure, browser.ErrNodeOffline) && r.Code != apierr.CodeBrowserNodeOffline {
