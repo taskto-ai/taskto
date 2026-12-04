@@ -714,6 +714,19 @@ func rawOrigin(t *testing.T, serve func(conn net.Conn)) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
+func readRequestHead(c net.Conn) bool {
+	br := bufio.NewReader(c)
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			return false
+		}
+		if line == "\r\n" {
+			return true
+		}
+	}
+}
+
 func askFilter(t *testing.T, f *Filter, request string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	conn, err := net.DialTimeout("tcp", f.Addr(), 3*time.Second)
@@ -730,6 +743,9 @@ func askFilter(t *testing.T, f *Filter, request string) (net.Conn, *bufio.Reader
 
 func TestFilterDoesNotCompleteATruncatedResponse(t *testing.T) {
 	port := rawOrigin(t, func(c net.Conn) {
+		if !readRequestHead(c) {
+			return
+		}
 		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n")
 	})
 	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}})
@@ -739,6 +755,9 @@ func TestFilterDoesNotCompleteATruncatedResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("the response reached the browser as %d", resp.StatusCode)
+	}
 	if _, err := io.ReadAll(resp.Body); err == nil {
 		t.Fatal("a response the origin cut short reached the browser as complete")
 	}
@@ -746,6 +765,9 @@ func TestFilterDoesNotCompleteATruncatedResponse(t *testing.T) {
 
 func TestFilterEndsAResponseThatStalls(t *testing.T) {
 	port := rawOrigin(t, func(c net.Conn) {
+		if !readRequestHead(c) {
+			return
+		}
 		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhello")
 		time.Sleep(10 * time.Second)
 	})
@@ -756,6 +778,9 @@ func TestFilterEndsAResponseThatStalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("the response reached the browser as %d", resp.StatusCode)
+	}
 	start := time.Now()
 	if _, err := io.ReadAll(resp.Body); err == nil {
 		t.Fatal("a stalled response was delivered as complete")
