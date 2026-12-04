@@ -34,9 +34,11 @@ type NodeOptions struct {
 	Browsers NodeBrowserFactory
 	Display  func() ([]string, error)
 	Turns    http.Handler
+	Link     func(*NodeLink)
 
 	watchSignals bool
 	stopLimit    time.Duration
+	linkLimits   linkLimits
 }
 
 func ValidNodeChrome(path string) error {
@@ -60,7 +62,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.turnMounts()...)))
+		return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.turnMounts()...)))
 	}
 	display := o.Display
 	if display == nil {
@@ -81,7 +83,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
+	return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {
@@ -95,10 +97,8 @@ func (o NodeOptions) turnMounts() []nodeMount {
 	}}
 }
 
-func serveUntil(ctx context.Context, link net.Conn, handler http.Handler) error {
-	end := context.AfterFunc(ctx, func() { _ = link.Close() })
-	defer end()
-	return serveNodeLink(link, handler)
+func (o NodeOptions) serveTunnels(ctx context.Context, link net.Conn, handler http.Handler) error {
+	return serveNodeTunnels(ctx, link, handler, o.Link, o.linkLimits)
 }
 
 func nodeReason(b browser.Browsers, display func() ([]string, error)) func(context.Context, browser.Kind) string {

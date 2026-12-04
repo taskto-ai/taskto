@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"time"
 )
 
 var errGateStopped = errors.New("gate stopped")
@@ -24,6 +25,7 @@ func gateServe(peer net.Conn, metadata gateMetadata) error {
 		jitter: tunnelJitter,
 		report: func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node gate: %s\n", message) },
 		idle:   tunnelIdleLimit,
+		now:    time.Now,
 	}
 	return serveGate(peer, request, reply, gatePairHandler(metadata), tunnel)
 }

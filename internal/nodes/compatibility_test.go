@@ -34,7 +34,8 @@ func TestCompatibilityRefuses(t *testing.T) {
 		frame []byte
 	}{
 		{"wrong role", gateCompatibility},
-		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 2)},
+		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 3)},
+		{"the unframed wire's version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 1)},
 		{"truncated", nodeCompatibility[:3]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,5 +88,30 @@ func TestCompatibilityNodeRejectsReply(t *testing.T) {
 	}
 	if _, err := node.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("expected a closed stream: %v", err)
+	}
+}
+
+func TestTheNodeRefusesAGateFrameOfAnotherVersion(t *testing.T) {
+	for name, frame := range map[string][]byte{
+		"the unframed wire's version": append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 1),
+		"a later version":             append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 3),
+	} {
+		t.Run(name, func(t *testing.T) {
+			peer, node := net.Pipe()
+			defer peer.Close()
+			result := make(chan error, 1)
+			go func() { result <- exchangeCompatibility(node, true, time.Now().Add(time.Second)) }()
+			buf := make([]byte, len(nodeCompatibility))
+			if _, err := io.ReadFull(peer, buf); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := peer.Write(frame); err != nil {
+				t.Fatal(err)
+			}
+			var timeout net.Error
+			if err := <-result; err == nil || (errors.As(err, &timeout) && timeout.Timeout()) {
+				t.Fatalf("expected frame rejection before the deadline: %v", err)
+			}
+		})
 	}
 }

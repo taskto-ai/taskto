@@ -13,12 +13,16 @@ import (
 )
 
 func serveNodeWithPin(conn net.Conn) error {
+	return serveNodeWithPinHook(conn, nil, linkLimits{}, nodeWorkerAPI())
+}
+
+func serveNodeWithPinHook(conn net.Conn, hook func(*NodeLink), limits linkLimits, api http.Handler) error {
 	account, err := readPinFrame(conn, pinCompleteWithin)
 	if err != nil {
 		_ = conn.Close()
 		return err
 	}
-	return serveNodeLink(conn, requireIdentity(account, nodeWorkerAPI()))
+	return serveNodeTunnels(context.Background(), conn, requireIdentity(account, api), hook, limits)
 }
 
 func writeSlowly(c net.Conn, data []byte, gap time.Duration) {
@@ -105,15 +109,16 @@ func TestThePinMayBeLateAndSlowButOnceStartedItMustFinish(t *testing.T) {
 	})
 }
 
-func TestThePinIsFollowedDirectlyByTheServersHTTP2(t *testing.T) {
+func TestThePinIsFollowedDirectlyByTheGatesFrames(t *testing.T) {
 	a, b := tcpPair(t)
 	go func() { _ = serveNodeWithPin(b) }()
 	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
 		t.Fatal(err)
 	}
+	framed := newGateHarness(t, a).tunnel(1)
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
-	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return a, nil }}
+	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return framed, nil }}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	cc, err := tr.NewClientConn(ctx, "http", "node:80")
@@ -173,9 +178,10 @@ func TestTheNodesWorkerIsBehindTheIdentityOverTheLink(t *testing.T) {
 	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
 		t.Fatal(err)
 	}
+	framed := newGateHarness(t, a).tunnel(1)
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
-	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return a, nil }}
+	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return framed, nil }}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	cc, err := tr.NewClientConn(ctx, "http", "node:80")
@@ -217,9 +223,10 @@ func TestOptionsAsteriskOverTheLinkIsBehindTheIdentityLikeEveryRequest(t *testin
 	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
 		t.Fatal(err)
 	}
+	framed := newGateHarness(t, a).tunnel(1)
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
-	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return a, nil }}
+	tr := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return framed, nil }}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	cc, err := tr.NewClientConn(ctx, "http", "node:80")
