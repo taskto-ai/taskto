@@ -18,9 +18,13 @@ import (
 var gateEntry = nodes.GateEntry
 
 func runNodeGate(args []string) error {
-	if len(args) == 1 && args[0] == "run" {
+	if len(args) > 0 && args[0] == "run" {
+		opts, err := parseNodeRun(args[1:])
+		if err != nil {
+			return err
+		}
 		nodes.NodeVersion = version
-		return nodes.NodeEntry()
+		return nodes.NodeEntryWith(opts)
 	}
 	if len(args) == 1 && args[0] == "supervise" {
 		return runNodeSupervise(nodes.SupervisorEntry)
@@ -31,6 +35,9 @@ func runNodeGate(args []string) error {
 	if len(args) == 1 && args[0] == "uninstall" {
 		return nodes.Uninstall()
 	}
+	if len(args) > 0 && args[0] == "doctor" {
+		return runNodeDoctor(args[1:], os.Stdout, nodes.Doctor)
+	}
 	if len(args) > 0 && args[0] == "pair" {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.Pair)
 	}
@@ -39,6 +46,40 @@ func runNodeGate(args []string) error {
 	}
 	nodes.GateVersion = version
 	return gateEntry()
+}
+
+func parseNodeRun(args []string) (nodes.NodeOptions, error) {
+	flags := flag.NewFlagSet("node run", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var chromes chromePaths
+	flags.Var(&chromes, "chrome", "the Chrome to drive")
+	lan := flags.Bool("allow-lan", false, "let the browser reach private addresses")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return nodes.NodeOptions{}, errors.New("usage: taskto node run [--chrome <path>] [--allow-lan]")
+	}
+	if len(chromes) > 1 {
+		return nodes.NodeOptions{}, errors.New("--chrome is given once")
+	}
+	chrome := ""
+	for _, given := range chromes {
+		if given == "" {
+			return nodes.NodeOptions{}, errors.New("--chrome takes an absolute, clean path")
+		}
+		if err := nodes.ValidNodeChrome(given); err != nil {
+			return nodes.NodeOptions{}, err
+		}
+		chrome = given
+	}
+	return nodes.NodeOptions{Chrome: chrome, AllowLAN: *lan}, nil
+}
+
+type chromePaths []string
+
+func (c *chromePaths) String() string { return strings.Join(*c, ",") }
+
+func (c *chromePaths) Set(value string) error {
+	*c = append(*c, value)
+	return nil
 }
 
 func runNodeSupervise(entry func(context.Context) error) error {
@@ -58,6 +99,16 @@ func runNodeInstall(args []string, install func(login string) error) error {
 		return errors.New("usage: sudo taskto node install [--user <login>]")
 	}
 	return install(*user)
+}
+
+func runNodeDoctor(args []string, stdout io.Writer, doctor func(server string, out io.Writer) error) error {
+	flags := flag.NewFlagSet("node doctor", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	server := flags.String("server", "", "the server's address")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return errors.New("usage: taskto node doctor [--server <url>]")
+	}
+	return doctor(*server, stdout)
 }
 
 func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {

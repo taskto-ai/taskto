@@ -1,0 +1,154 @@
+package browser
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"taskto.ai/taskto/internal/cliowner"
+)
+
+const nodeBodyLimit = 1 << 20
+
+var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab"}
+
+type NodeState struct {
+	State
+	Reason string `json:"reason,omitempty"`
+}
+
+func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Context, Kind) string) (http.Handler, error) {
+	if b == nil || !pin.Valid() {
+		return nil, errors.New("a node's browser needs a browser and the paired account")
+	}
+	pin = cliowner.Account{User: pin.User, Identity: pin.Identity}
+	mux := http.NewServeMux()
+	paired := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			id, err := strconv.ParseInt(r.PathValue("user"), 10, 64)
+			sent := r.Header.Values(identityHeader)
+			if err != nil || id != pin.User || len(sent) != 1 || subtle.ConstantTimeCompare([]byte(sent[0]), []byte(pin.Identity)) != 1 {
+				nodeRefuse(w, http.StatusNotFound, "invalid", "invalid account")
+				return
+			}
+			h(w, r)
+		}
+	}
+	kindOf := func(w http.ResponseWriter, r *http.Request) (Kind, bool) {
+		var req struct {
+			Browser Kind `json:"browser"`
+		}
+		if !decodeNode(w, r, &req) {
+			return "", false
+		}
+		if !req.Browser.Valid() {
+			nodeRefuse(w, http.StatusBadRequest, "invalid", "invalid browser")
+			return "", false
+		}
+		return req.Browser, true
+	}
+	mux.HandleFunc("GET /browser/users/{user}", paired(func(w http.ResponseWriter, r *http.Request) {
+		states, err := b.Status(r.Context(), pin)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		out := map[Kind]NodeState{}
+		for kind, st := range states {
+			st.Live = false
+			ns := NodeState{State: st}
+			if !st.Available && reason != nil {
+				if why := reason(r.Context(), kind); why == "no_chrome" || why == "no_display" {
+					ns.Reason = why
+				}
+			}
+			out[kind] = ns
+		}
+		reply(w, out)
+	}))
+	mux.HandleFunc("POST /browser/users/{user}/start", paired(func(w http.ResponseWriter, r *http.Request) {
+		if kind, ok := kindOf(w, r); ok {
+			if err := b.Start(r.Context(), pin, kind); err != nil {
+				nodeFail(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	mux.HandleFunc("POST /browser/users/{user}/stop", paired(func(w http.ResponseWriter, r *http.Request) {
+		if kind, ok := kindOf(w, r); ok {
+			if err := b.Stop(r.Context(), pin, kind); err != nil {
+				nodeFail(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	mux.HandleFunc("POST /browser/users/{user}/do", paired(func(w http.ResponseWriter, r *http.Request) {
+		var a Action
+		if !decodeNode(w, r, &a) {
+			return
+		}
+		if err := a.Check(); err != nil {
+			nodeFail(w, err)
+			return
+		}
+		res, err := b.Do(r.Context(), pin, a)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		reply(w, res)
+	}))
+	return onlyGetAndPost(mux), nil
+}
+
+func onlyGetAndPost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.Header().Set("Allow", "GET, POST")
+			nodeRefuse(w, http.StatusMethodNotAllowed, "invalid", "invalid request")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func decodeNode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, nodeBodyLimit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		nodeRefuse(w, http.StatusBadRequest, "invalid", "invalid body")
+		return false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		nodeRefuse(w, http.StatusBadRequest, "invalid", "invalid body")
+		return false
+	}
+	return true
+}
+
+func nodeFail(w http.ResponseWriter, err error) {
+	var bad *BadAction
+	if errors.As(err, &bad) {
+		nodeRefuse(w, http.StatusBadRequest, "invalid", "invalid request")
+		return
+	}
+	for _, name := range nodeErrorOrder {
+		if errors.Is(err, remoteErrors[name]) {
+			nodeRefuse(w, http.StatusConflict, name, remoteErrors[name].Error())
+			return
+		}
+	}
+	nodeRefuse(w, http.StatusInternalServerError, "failed", "the browser failed")
+}
+
+func nodeRefuse(w http.ResponseWriter, status int, code, text string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": text, "code": code})
+}

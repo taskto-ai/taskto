@@ -38,6 +38,7 @@ type Scenario struct {
 	Expired          bool      `json:"expired,omitempty"`
 	RateLimits       bool      `json:"rate_limits,omitempty"`
 	ExtraUsageEvents int       `json:"extra_usage_events,omitempty"`
+	ReportThenFail   bool      `json:"report_then_fail,omitempty"`
 	Warn             string    `json:"warn,omitempty"`
 	Fail             string    `json:"fail,omitempty"`
 	Garbage          bool      `json:"garbage,omitempty"`
@@ -350,6 +351,15 @@ func probe(p string) string {
 			}
 		}
 		return "ok unknown"
+	case "dirfds":
+		var open []string
+		for fd := 3; fd < 64; fd++ {
+			var st syscall.Stat_t
+			if syscall.Fstat(fd, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
+				open = append(open, fmt.Sprint(fd))
+			}
+		}
+		return "ok " + strings.Join(open, ",")
 	case "self":
 		cwd, _ := os.Getwd()
 		return "ok " + strings.Join(append(append(os.Environ(), os.Args...), cwd), " ")
@@ -543,6 +553,9 @@ func (f *fake) codexExec(args []string) int {
 	if resumeID != "" {
 		var err error
 		if prompts, err = f.session(resumeID, false); err != nil {
+			if f.scenario.ReportThenFail {
+				f.emit(map[string]any{"type": "thread.started", "thread_id": resumeID})
+			}
 			fmt.Fprintln(os.Stderr, "Error: "+err.Error())
 			return 1
 		}

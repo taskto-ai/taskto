@@ -27,7 +27,7 @@ export function BrowserPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const st = status.data
-  const personal = st?.browsers.personal
+  const personal = st?.browsers?.personal
   const act = async (what: 'start' | 'stop') => {
     setBusy(true)
     setError(null)

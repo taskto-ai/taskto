@@ -107,6 +107,8 @@ const (
 	NodeRemoved           = "node_removed"
 	NodeWorkspacesChanged = "node_workspaces_changed"
 
+	BrowserLocationChanged = "browser_location_changed"
+
 	PublicationAccessChanged = "publication_access_changed"
 	PublicationCreated       = "publication_created"
 	PublicationUpdated       = "publication_updated"

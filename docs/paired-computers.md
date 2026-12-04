@@ -196,7 +196,7 @@ that a supervisor started for it. A node is four kinds of process under **three 
   gate, because the gate has no socket, and can't become the node, because only the supervisor
   starts one. This is the idea of container mode's per-user Unix users, applied to the one secret
   that outlives a turn instead of to the CLIs.
-- **The node checks it.** At start, and in `taskto node doctor`, `taskto node run` refuses to run
+- **The node checks it.** At start, `taskto node run` refuses to run
   unless it holds the inherited socketpair (a node started by hand has none and exits), the gate's
   process runs as another account than its own, the credential's path can't be opened by it, it is
   not root, and it holds no group of the gate's. That checks the setup; it is not a defence against
@@ -317,6 +317,7 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
+| `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
 
 A new target type `node` joins `audit.TargetUser` and the others, with its creation time from the
 `nodes` table, and each action gets its label in the web app's two languages. The admins' switch
@@ -431,7 +432,7 @@ like the worker's `decodeBody`):
 | `POST /turns/{id}/tools-token` | a new server turn token for the relay, after the server re-attached the turn |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker |
-| `/browser/users/{user}/{start,stop,do,forget}` and `GET /browser/users/{user}` | the browser's routes, without `live` |
+| `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
 
 The container worker's installation machinery (`/forget`, `/reconcile`, `/authority`, the boots
@@ -950,6 +951,46 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   answered, but a service worker's requests fail (closed, never open) until the next start.
 - **Downloads** go to a folder under the state directory.
 
+**The node's side of the routes.** `internal/browser/node_handler.go` is the handler the node mounts
+on the tunnel's server only (never on another listener), under `/browser/`, next to `GET /health`:
+
+- Exactly four routes: `GET /browser/users/{user}` and `POST` `start`, `stop` and `do`. `available`,
+  `live` and `forget` are not served (`404`): availability is in the status, there is nothing to
+  stream, and removal does not erase the computer.
+- Each request must carry the paired user's number and the paired account's identity
+  (`X-Taskto-Identity`, one value); anything else is `404 invalid account`, answered before the
+  body is read and before the manager is called. The manager is always called with the paired
+  account, never one built from a request, and the server's boot and installation headers are not
+  read. Where the node learns that account is the pairing's, in a later step; until the node is
+  given one it serves no browser route.
+- Only `GET` and `POST` reach the routes: any other method, `HEAD` included, is `405` and calls
+  nothing.
+- A body is one JSON value and then its end, at most 1 MiB, with unknown fields refused: a start
+  with `allow_lan` is a `400`, so nothing the server sends can lift the filter.
+- An error is `{"error","code"}` with a code of the closed list (`unavailable`, `busy`,
+  `not_running`, `no_tab`, `stale_ref`, `not_agent_tab`, `closed`, `too_many_live`, `invalid`);
+  anything else is `500 failed` with fixed text, so no path or process text leaves the node. A
+  status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`).
+- **Display discovery** (`internal/nodes/display_linux.go`, run at each personal start; the node's
+  environment has no `DISPLAY`): Wayland first, from a socket `wayland-<n>` of the person's in
+  `/run/user/<uid>`, which must be a real directory, theirs, mode 0700; then X11, only if
+  `/tmp/.X11-unix` is root's with the sticky bit, the socket `X<n>` is the person's or root's, and
+  an `Xauthority` file (`$XDG_RUNTIME_DIR/gdm/Xauthority`, `.mutter-Xwaylandauth.*`,
+  `~/.Xauthority`) is the person's own regular file, not writable by others, and read without
+  following a link at its end or in any directory below the runtime directory or home, and
+  checked again on the open file (regular, the person's, not writable by others). The cookie is
+  the first record of the file that an X client on this computer would pick for the display (the
+  same host name or any host, the display's number or none, `MIT-MAGIC-COOKIE-1`, 1 to 256 bytes).
+  The socket and the cookie are taken together only when the X server, whose owner is the person
+  or root as the kernel reports it on the connection before anything is sent, answers the
+  connection setup with that cookie by a complete success reply, so a stale socket, or a cookie
+  left from another login, is not taken. Nothing found is
+  `no_display`: there is no headless fallback for the personal browser.
+- `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
+  program takes them and nothing the server says; an empty `--chrome=`, or `--chrome` given more than once, is refused. A build without the desktop browser refuses
+  them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
+  node closes its browsers (bounded to 10 seconds).
+
 ## The home connection
 
 A person whose sites only work from their home address can send the **server-side** agent browser's
@@ -1167,11 +1208,11 @@ Each is one pull request. This note is the first.
    reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. Built so
    far on `main`: the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
    health probe, the replace rule, the five-second re-read, `Service.Close`), unmounted in
-   `cmd/taskto` until `doctor` and the node's side stand beside them. **This
+   `cmd/taskto` until the node's side stands beside them (`doctor` is built). **This
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node:** an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, and the node's worker mode (`cliworker.Config.Node`, [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet; the node's routes, the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
@@ -1459,7 +1500,49 @@ server: do that in Settings.
 `taskto node supervise` is the service's command and is not for people. A control socket that
 stops serving ends the supervisor with an error, so the service manager starts it again.
 
-**Not done yet:** `taskto node doctor`; a supervisor that launches only from accounts that still
+### `taskto node doctor [--server <url>]`
+
+A read-only check of this computer, for the person to run when a paired computer does not
+behave. It changes nothing, takes no secret's content and prints one fixed line per check:
+`ok`, `failed`, `needs-root` or `not-checked`, then the check's name and what it means, and for
+a failed check the one next step (for a unit with a drop-in, removing the drop-in directory first; the install, which on a computer installed before is an
+uninstall, the two commands it prints and an install, and then pairing again; `sudo systemctl
+enable --now taskto-node`; pairing; or a look in the service's log). A line never holds a path of the person's, an account number, the server's address or
+anything read from a file; a check that fails says the same words whatever the cause. It exits
+with an error when any check failed.
+
+It runs as anyone. The checks that need no privilege are: systemd runs (its runtime directory is
+there and the computer's first process is `systemd`, so a container that only sees the host's
+directory fails); the kernel is Linux 5.11
+or later; the protected handoff policy (Yama `ptrace_scope` of 1 or more) is on; the installed
+program is a regular file of root's that nobody else can write, under directories that are root's
+and nobody else can write, and has the running program's bytes; the service file is exactly the
+one this version writes and has no drop-in directory (`taskto-node.service.d`) in any of
+systemd's unit directories, the attached ones included (so a unit that confines the node's home, or starts something else,
+is reported; a drop-in that sits under another name, or a unit of the same name earlier on
+systemd's path, is not looked for); the `taskto-node` account exists, is not root and is not the account running doctor;
+and the service is enabled and running. Run with `sudo`, it also checks what only root can look
+at: the recorded accounts are valid and match the accounts now (the gate's numbers, and the
+person's numbers and home; an account replaced by another with the same numbers and name is not
+told apart); the gate's state directory is the gate account's and
+private; the gate holds a credential, in that directory (a computer that is not paired yet
+fails here, so the exit status is not zero until it is); and the supervisor answers on its
+control socket: doctor connects, sends nothing and says `ok` only when the supervisor accepted
+the connection and closed it, which a stalled supervisor does not do. Without
+`sudo` those four lines say `needs-root` and are never `ok`. The state directory and the
+credential are checked by their owner, mode, link count and size alone: doctor never opens the
+credential, so a damaged one is the gate's to refuse, and no part of it is read.
+
+The server's address is kept in the same file as the credential, so doctor does not read it:
+with `--server <url>` it asks the address you give for `GET /healthz`, through the same egress
+rules and clients the gate uses (HTTPS to a public address, or HTTP to this computer; no
+redirect is followed, nothing is sent but the request, no credential), and without it that line
+says `not-checked`. The last tunnel state is `not-checked` always: the gate keeps no state that
+doctor can read, and the gate's last message is in the service's log
+(`journalctl -u taskto-node`). A status the gate publishes is a later slice.
+
+**Not done yet:** a status the gate publishes for doctor (the last tunnel state, the server it
+holds); a supervisor that launches only from accounts that still
 match the records (a person replaced at the old numbers, the gate account replaced at the same
 name); a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before

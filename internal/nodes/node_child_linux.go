@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -83,28 +84,47 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect
 	return socket, identity, nil
 }
 
-func NodeEntry() error {
+func NodeEntry() error { return NodeEntryWith(NodeOptions{}) }
+
+type nodeAccept func(socketFD, readinessFD, identityFD int, protect func() error, beforeReady func()) (*os.File, *os.File, error)
+
+type nodeRun func(ctx context.Context, opts NodeOptions, socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error
+
+func NodeEntryWith(opts NodeOptions) error {
+	return enterNode(inheritedNodeChild.accept, runNodeEntryWith, opts)
+}
+
+func enterNode(accept nodeAccept, run nodeRun, opts NodeOptions) error {
 	var deadline time.Time
-	socket, identity, err := inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
+	socket, identity, err := accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
 		deadline = time.Now().Add(nodeHandshakeTimeout)
 	})
 	if err != nil {
 		return err
 	}
-	return runNodeEntry(socket, identity, currentIdentity, deadline)
+	opts.watchSignals = true
+	return run(context.Background(), opts, socket, identity, currentIdentity, deadline)
 }
 
 func runNodeEntry(socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {
+	return runNodeEntryWith(context.Background(), NodeOptions{}, socket, identity, own, deadline)
+}
+
+func runNodeEntryWith(ctx context.Context, opts NodeOptions, socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {
 	id, err := own()
 	if err != nil {
 		_ = socket.Close()
 		_ = identity.Close()
 		return err
 	}
-	return runNodeHandshake(socket, identity, id, deadline)
+	return runNodeHandshakeWith(ctx, opts, socket, identity, id, deadline)
 }
 
 func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time.Time) error {
+	return runNodeHandshakeWith(context.Background(), NodeOptions{}, socket, identity, own, deadline)
+}
+
+func runNodeHandshakeWith(ctx context.Context, opts NodeOptions, socket, identity *os.File, own gateIdentity, deadline time.Time) error {
 	defer func() { _ = socket.Close() }()
 	defer func() { _ = identity.Close() }()
 	gate, err := readGateIdentity(int(identity.Fd()), deadline)
@@ -134,7 +154,7 @@ func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time
 	if err != nil {
 		return err
 	}
-	return serveNodeLink(link, nodeWorkerAPI())
+	return opts.serve(ctx, link)
 }
 
 func currentIdentity() (gateIdentity, error) {
