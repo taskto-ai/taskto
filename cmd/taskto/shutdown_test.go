@@ -78,3 +78,22 @@ func TestWaitingForThePairedComputersIsUntilTheDeadlineAndNoLonger(t *testing.T)
 		t.Fatalf("waited %s for a 100 ms deadline", took)
 	}
 }
+
+func TestTheCloseHookIsTakenBeforeTheClosingGoroutineStarts(t *testing.T) {
+	oldClose := closeComputers
+	ran := make(chan struct{})
+	closeComputers = func(*nodes.Service) error {
+		close(ran)
+		return nil
+	}
+	done := startClosingComputers(new(nodes.Service))
+	closeComputers = oldClose
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ran:
+	default:
+		t.Fatal("the goroutine ran the hook that was in place when it started, not the one it was started with")
+	}
+}

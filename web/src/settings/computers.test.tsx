@@ -726,3 +726,46 @@ test('a refusal that comes after the login changed is not shown to the next logi
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.queryAllByRole('alert')).toEqual([])
 })
+
+function changeLoginRightAfterTheNextClick() {
+  document.addEventListener('click', () => rememberLogin(1, 'second-login', Date.now() + 1000), { once: true })
+}
+
+for (const [word, confirmed] of [
+  ['Remove', true],
+  ['Reject', false],
+] as const) {
+  test(`a ${word.toLowerCase()} question whose login changed between the click and the listener still goes away`, async () => {
+    const calls = fakeFetch({
+      'GET /api/me/nodes': { body: { nodes: [node({ confirmed })] } },
+      'DELETE /api/me/nodes/7': { status: 204 },
+    })
+    beginSession(1)
+    rememberLogin(1, 'first-login')
+    open()
+    const button = await screen.findByRole('button', { name: `${word} Studio laptop` })
+    changeLoginRightAfterTheNextClick()
+    fireEvent.click(button)
+    await screen.findByRole('alertdialog')
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage'))
+    })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(0)
+  })
+}
+
+test('a rename dialog whose login changed between the click and the listener still goes away', async () => {
+  fakeFetch({ 'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } } })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  open()
+  const button = await screen.findByRole('button', { name: 'Rename Studio laptop' })
+  changeLoginRightAfterTheNextClick()
+  fireEvent.click(button)
+  await screen.findByRole('dialog')
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage'))
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

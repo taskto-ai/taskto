@@ -58,7 +58,8 @@ func startClosingComputers(svc *nodes.Service) <-chan error {
 		done <- nil
 		return done
 	}
-	go func() { done <- closeComputers(svc) }()
+	closer := closeComputers
+	go func() { done <- closer(svc) }()
 	return done
 }
 
