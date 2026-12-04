@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,11 +34,22 @@ type hookWorker struct {
 	hold     chan struct{}
 	startErr error
 
-	info        *cliworker.LoginInfo
-	status      *cliworker.AuthStatus
-	onStatus    func()
-	unavailable bool
-	loginErr    error
+	infoMu       sync.Mutex
+	info         *cliworker.LoginInfo
+	afterStart   *cliworker.LoginInfo
+	startHold    chan struct{}
+	startEntered chan struct{}
+	status       *cliworker.AuthStatus
+	onStatus     func()
+	unavailable  bool
+	loginErr     error
+	attached     bool
+}
+
+func (h *hookWorker) setInfo(info *cliworker.LoginInfo) {
+	h.infoMu.Lock()
+	defer h.infoMu.Unlock()
+	h.info = info
 }
 
 func (h *hookWorker) availability(cli cliworker.CLI) (bool, error) {
@@ -51,6 +63,16 @@ func (h *hookWorker) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Sl
 	if cli == cliworker.Claude {
 		h.calls.Add(1)
 	}
+	if h.startEntered != nil {
+		close(h.startEntered)
+	}
+	if h.startHold != nil {
+		<-h.startHold
+	}
+	if h.afterStart != nil {
+		h.setInfo(h.afterStart)
+		return *h.afterStart, nil
+	}
 	return h.userWorker.StartLogin(user, cli, slot)
 }
 
@@ -60,6 +82,8 @@ func (h *hookWorker) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slo
 		if h.loginErr != nil {
 			return cliworker.LoginInfo{}, false, h.loginErr
 		}
+		h.infoMu.Lock()
+		defer h.infoMu.Unlock()
 		if h.info != nil {
 			return *h.info, true, nil
 		}
@@ -108,7 +132,8 @@ func (h *hookWorker) StartTurn(spec cliworker.TurnSpec) (Turn, bool, error) {
 	if h.startErr != nil {
 		return nil, false, h.startErr
 	}
-	return h.userWorker.StartTurn(spec)
+	turn, attached, err := h.userWorker.StartTurn(spec)
+	return turn, attached || h.attached, err
 }
 
 func (e *env) hooked() *hookWorker {
@@ -835,7 +860,7 @@ func TestACompletedServerTurnKeepsItsPinWhileTheWorkerRetainsIt(t *testing.T) {
 	e.svc.mu.Lock()
 	e.svc.pins[spec.ID] = first.pin()
 	e.svc.mu.Unlock()
-	e.svc.endTurn(spec.ID)
+	e.svc.retirePin(spec.ID)
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
 	if got := e.svc.turnPin(ctx, e.owner.id, spec); got != first.pin() {
@@ -844,7 +869,7 @@ func TestACompletedServerTurnKeepsItsPinWhileTheWorkerRetainsIt(t *testing.T) {
 	e.svc.mu.Lock()
 	e.svc.pinEnds[spec.ID] = time.Now().Add(-2 * pinRetention)
 	e.svc.mu.Unlock()
-	e.svc.endTurn("c0-other")
+	e.svc.retirePin("c0-other")
 	e.svc.mu.Lock()
 	_, kept := e.svc.pins[spec.ID]
 	e.svc.mu.Unlock()
@@ -876,7 +901,7 @@ func TestAMoveDoesNotLetALoginOfTheEarlierPlacementSettleLater(t *testing.T) {
 	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
 	node := e.addNode(e.owner.id, e.ws, "Laptop")
 	h := e.hooked()
-	h.info = &cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginConnected, StartedAt: time.Now()}
+	h.setInfo(&cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginConnected, StartedAt: time.Now()})
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
 	rec := e.owner.patch("claude", map[string]any{"node_id": nil})
 	expect(t, rec, http.StatusOK)
@@ -889,7 +914,7 @@ func TestAMoveDoesNotLetALoginOfTheEarlierPlacementSettleLater(t *testing.T) {
 	}
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
 	expect(t, e.owner.do(http.MethodDelete, base+"/claude", nil), http.StatusNoContent)
-	if err := e.svc.settle(ctx, e.owner.id, *h.info, false); err != nil {
+	if err := e.svc.settle(ctx, e.owner.id, cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginConnected, StartedAt: h.info.StartedAt}, false); err != nil {
 		t.Fatal(err)
 	}
 	if e.hasRow(e.owner.id, cliworker.Claude, 1) {
@@ -984,5 +1009,156 @@ func TestAConversationDoesNotResumeAnOlderAccountAfterTheLatestOneMoved(t *testi
 	spec := run()
 	if spec.Resume || spec.Session == "on-a" || !strings.Contains(spec.Prompt, "earlier") {
 		t.Fatalf("A was resumed without what ran on B: %+v", spec)
+	}
+}
+
+func TestAMoveWaitsForALoginBeingStartedOnTheServer(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "reconnect")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	h := e.hooked()
+	login := cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginStarting, StartedAt: time.Now()}
+	h.startHold, h.startEntered, h.afterStart = make(chan struct{}), make(chan struct{}), &login
+	started := make(chan *httptest.ResponseRecorder, 1)
+	go func() { started <- e.owner.do(http.MethodPost, base+"/claude/login", map[string]any{}) }()
+	<-h.startEntered
+	moved := make(chan *httptest.ResponseRecorder, 1)
+	go func() { moved <- e.owner.patch("claude", map[string]any{"node_id": node}) }()
+	select {
+	case <-moved:
+		t.Fatal("a move finished while the server's worker was starting a login on the account")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(h.startHold)
+	expect(t, <-started, http.StatusOK)
+	expect(t, <-moved, http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	done := login
+	done.State = cliworker.LoginConnected
+	h.setInfo(&done)
+	time.Sleep(300 * time.Millisecond)
+	expect(t, e.owner.do(http.MethodGet, base, nil), http.StatusOK)
+	if now := e.rowOf(e.owner.id, cliworker.Claude, 1); now.state != Reconnect || now.node != 0 {
+		t.Fatalf("a login started before the account moved away and back connected the new placement: %+v", now)
+	}
+}
+
+func TestADeleteThatFoundTheAccountOnAComputerDoesNotRemoveItOnTheServer(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	h := e.hooked()
+	h.unavailable = true
+	unlock := e.svc.lockAccount(watchKey{e.owner.id, ref{cli: cliworker.Claude}})
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- e.owner.do(http.MethodDelete, base+"/claude", nil) }()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET node_id = NULL WHERE user_id = ?`, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	expect(t, <-deleted, http.StatusServiceUnavailable)
+	if !e.hasRow(e.owner.id, cliworker.Claude, 1) {
+		t.Fatal("a delete that found the account on a computer removed it after it moved to the server")
+	}
+}
+
+func TestASecondStartOfARunningTurnDoesNotReplaceItsPin(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	first := e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	conv := e.conversation(e.owner)
+	id := fmt.Sprintf("c%d-t1", conv)
+	e.svc.mu.Lock()
+	e.svc.pins[id] = first.pin()
+	e.svc.mu.Unlock()
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	h := e.hooked()
+	p := e.principal(e.owner.id, e.ws, conv)
+	req := turnRequest{Turn: "t1", CLI: cliworker.Claude, Model: "default", Prompt: "hello"}
+	if _, err := e.svc.start(ctx, p, req, id, choice{row: e.rowOf(e.owner.id, cliworker.Claude, 1)}, ""); err == nil {
+		t.Fatal("a second start of a running turn on another placement was allowed")
+	}
+	if h.turns.Load() != 0 {
+		t.Fatal("the worker was asked to start a turn that is already running")
+	}
+	if got := e.svc.turnPin(ctx, e.owner.id, cliworker.TurnSpec{ID: id, User: e.owner.id, CLI: cliworker.Claude, Conversation: conv}); got != first.pin() {
+		t.Fatalf("the running turn's pin became %+v", got)
+	}
+}
+
+func TestAStartThatFailsKeepsThePinOfTheTurnAlreadyRunning(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	first := e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	conv := e.conversation(e.owner)
+	id := fmt.Sprintf("c%d-t1", conv)
+	e.svc.mu.Lock()
+	e.svc.pins[id] = first.pin()
+	e.svc.mu.Unlock()
+	h := e.hooked()
+	h.startErr = errors.New("clash")
+	p := e.principal(e.owner.id, e.ws, conv)
+	req := turnRequest{Turn: "t1", CLI: cliworker.Claude, Model: "default", Prompt: "hello"}
+	if _, err := e.svc.start(ctx, p, req, id, choice{row: first}, ""); err == nil {
+		t.Fatal("the start did not fail")
+	}
+	e.svc.mu.Lock()
+	got, ok := e.svc.pins[id]
+	e.svc.mu.Unlock()
+	if !ok || got != first.pin() {
+		t.Fatalf("a failed second start removed or replaced the running turn's pin: %+v %v", got, ok)
+	}
+	h.startErr = errors.New("nothing running")
+	other := fmt.Sprintf("c%d-t2", conv)
+	if _, err := e.svc.start(ctx, p, req, other, choice{row: first}, ""); err == nil {
+		t.Fatal("the start did not fail")
+	}
+	e.svc.mu.Lock()
+	_, ok = e.svc.pins[other]
+	e.svc.mu.Unlock()
+	if ok {
+		t.Fatal("a start that failed left the pin it wrote")
+	}
+}
+
+func TestAStartThatAttachesToAFinishedTurnKeepsThePinItRanOn(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	first := e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	conv := e.conversation(e.owner)
+	id := fmt.Sprintf("c%d-t1", conv)
+	e.svc.mu.Lock()
+	e.svc.pins[id] = first.pin()
+	e.svc.mu.Unlock()
+	e.svc.retirePin(id)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	h := e.hooked()
+	h.attached = true
+	p := e.principal(e.owner.id, e.ws, conv)
+	req := turnRequest{Turn: "t1", CLI: cliworker.Claude, Model: "default", Prompt: "hello"}
+	now := e.rowOf(e.owner.id, cliworker.Claude, 1)
+	if _, err := e.svc.start(ctx, p, req, id, choice{row: now}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.svc.turnPin(ctx, e.owner.id, cliworker.TurnSpec{ID: id, User: e.owner.id, CLI: cliworker.Claude, Conversation: conv}); got != first.pin() {
+		t.Fatalf("a start that attached to a turn that ran on %+v took the pin %+v", first.pin(), got)
+	}
+	h.attached = false
+	other := fmt.Sprintf("c%d-t2", conv)
+	e.svc.mu.Lock()
+	e.svc.pins[other] = first.pin()
+	e.svc.mu.Unlock()
+	e.svc.retirePin(other)
+	if _, err := e.svc.start(ctx, p, req, other, choice{row: now}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.svc.turnPin(ctx, e.owner.id, cliworker.TurnSpec{ID: other, User: e.owner.id, CLI: cliworker.Claude, Conversation: conv}); got != now.pin() {
+		t.Fatalf("a new turn under an id whose old turn the worker forgot kept the old pin %+v", got)
 	}
 }

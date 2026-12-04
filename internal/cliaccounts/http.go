@@ -30,7 +30,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{account}/check", me(s.withAnyAccount(s.onServer(s.handleCheck), s.handleOpenCodeCheck)))
 	mux.Handle("POST "+base+"/{account}/key", me(s.withOpenCode(s.handleOpenCodeKey)))
 	mux.Handle("PATCH "+base+"/{account}", me(s.withAccount(s.handleUpdate)))
-	mux.Handle("DELETE "+base+"/{account}", me(s.withPlacedAccount(s.handleDisconnect, s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect))))
+	mux.Handle("DELETE "+base+"/{account}", me(s.withPlacedAccount(s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect))))
 }
 
 func caller(r *http.Request) int64 {
@@ -62,7 +62,7 @@ func (s *Service) withAccount(h accountHandler) http.HandlerFunc {
 	}
 }
 
-func (s *Service) withPlacedAccount(h accountHandler, otherwise http.HandlerFunc) http.HandlerFunc {
+func (s *Service) withPlacedAccount(otherwise http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, ok := parseHandle(r.PathValue("account"))
 		if !ok {
@@ -78,11 +78,29 @@ func (s *Service) withPlacedAccount(h accountHandler, otherwise http.HandlerFunc
 			return
 		}
 		if found && known.node != 0 {
-			h(w, r, caller(r), a)
-			return
+			removed, err := s.removePlaced(context.WithoutCancel(r.Context()), caller(r), a, known)
+			if err != nil {
+				serverError(w, r, err)
+				return
+			}
+			if removed {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 		}
 		otherwise(w, r)
 	}
+}
+
+func (s *Service) removePlaced(ctx context.Context, user int64, a ref, known row) (bool, error) {
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
+	res, err := s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (s *Service) onServer(h accountHandler) accountHandler {
@@ -194,6 +212,15 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 }
 
 func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	unlock := s.lockAccount(watchKey{user, a})
+	defer unlock()
+	if known, ok, err := s.load(r.Context(), user, a); err != nil {
+		serverError(w, r, err)
+		return
+	} else if ok && known.node != 0 {
+		writeError(w, http.StatusConflict, apierr.CodeCLIAccountOnComputer, "this account runs on your computer: this server doesn't sign it in")
+		return
+	}
 	info, err := s.worker.StartLogin(user, a.cli, a.slot)
 	if err != nil {
 		workerError(w, r, a, err)

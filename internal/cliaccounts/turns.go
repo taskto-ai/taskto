@@ -365,15 +365,17 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			return nil, errors.New("the OpenCode account was disconnected")
 		}
 	}
-	s.mu.Lock()
-	s.pins[id] = at
-	delete(s.pinEnds, id)
-	s.mu.Unlock()
-	t, _, err := s.worker.StartTurn(spec)
+	claim := s.claimPin(id, at)
+	if claim.live && claim.prior != at {
+		return nil, errors.New("this turn is already running on another account")
+	}
+	t, attached, err := s.worker.StartTurn(spec)
 	if err != nil {
 		s.endTurn(id)
+		s.releasePin(id, claim)
 		return nil, err
 	}
+	s.settlePin(id, claim, at, attached)
 	slog.InfoContext(ctx, "cli turn started", "turn", id, "conversation", p.Conversation, "user", p.User, "account", c.key(), "resume", spec.Resume)
 	return t, nil
 }
@@ -834,11 +836,64 @@ func sharedView(e cliworker.Event) cliworker.Event {
 func (s *Service) seen(spec cliworker.TurnSpec, e cliworker.Event) cliworker.Event {
 	if e.Type == cliworker.EventDone {
 		s.endTurn(spec.ID)
+		s.retirePin(spec.ID)
 	}
 	if !spec.Slot.Shared() {
 		return e
 	}
 	return sharedView(e)
+}
+
+type pinClaim struct {
+	prior pin
+	had   bool
+	live  bool
+}
+
+func (s *Service) claimPin(id string, at pin) pinClaim {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prior, had := s.pins[id]
+	if !had {
+		s.pins[id] = at
+		return pinClaim{}
+	}
+	_, ended := s.pinEnds[id]
+	return pinClaim{prior: prior, had: true, live: !ended}
+}
+
+func (s *Service) releasePin(id string, c pinClaim) {
+	if c.had {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.pins, id)
+}
+
+func (s *Service) settlePin(id string, c pinClaim, at pin, attached bool) {
+	if !c.had || attached {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pins[id] = at
+	delete(s.pinEnds, id)
+}
+
+func (s *Service) retirePin(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if _, ok := s.pins[id]; ok {
+		s.pinEnds[id] = now
+	}
+	for turn, at := range s.pinEnds {
+		if now.Sub(at) > pinRetention {
+			delete(s.pinEnds, turn)
+			delete(s.pins, turn)
+		}
+	}
 }
 
 func (s *Service) turnPin(ctx context.Context, user int64, spec cliworker.TurnSpec) pin {
