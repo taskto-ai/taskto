@@ -431,7 +431,7 @@ like the worker's `decodeBody`):
 | `POST /turns/{id}/tools-token` | a new server turn token for the relay, after the server re-attached the turn |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker |
-| `/browser/users/{user}/{start,stop,do,forget}` and `GET /browser/users/{user}` | the browser's routes, without `live` |
+| `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
 | `CONNECT host:port` | the home connection, when it is on |
 
 The container worker's installation machinery (`/forget`, `/reconcile`, `/authority`, the boots
@@ -949,6 +949,46 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   network service restarts, the cached credentials are gone: pages are challenged again and
   answered, but a service worker's requests fail (closed, never open) until the next start.
 - **Downloads** go to a folder under the state directory.
+
+**The node's side of the routes.** `internal/browser/node_handler.go` is the handler the node mounts
+on the tunnel's server only (never on another listener), under `/browser/`, next to `GET /health`:
+
+- Exactly four routes: `GET /browser/users/{user}` and `POST` `start`, `stop` and `do`. `available`,
+  `live` and `forget` are not served (`404`): availability is in the status, there is nothing to
+  stream, and removal does not erase the computer.
+- Each request must carry the paired user's number and the paired account's identity
+  (`X-Taskto-Identity`, one value); anything else is `404 invalid account`, answered before the
+  body is read and before the manager is called. The manager is always called with the paired
+  account, never one built from a request, and the server's boot and installation headers are not
+  read. Where the node learns that account is the pairing's, in a later step; until the node is
+  given one it serves no browser route.
+- Only `GET` and `POST` reach the routes: any other method, `HEAD` included, is `405` and calls
+  nothing.
+- A body is one JSON value and then its end, at most 1 MiB, with unknown fields refused: a start
+  with `allow_lan` is a `400`, so nothing the server sends can lift the filter.
+- An error is `{"error","code"}` with a code of the closed list (`unavailable`, `busy`,
+  `not_running`, `no_tab`, `stale_ref`, `not_agent_tab`, `closed`, `too_many_live`, `invalid`);
+  anything else is `500 failed` with fixed text, so no path or process text leaves the node. A
+  status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`).
+- **Display discovery** (`internal/nodes/display_linux.go`, run at each personal start; the node's
+  environment has no `DISPLAY`): Wayland first, from a socket `wayland-<n>` of the person's in
+  `/run/user/<uid>`, which must be a real directory, theirs, mode 0700; then X11, only if
+  `/tmp/.X11-unix` is root's with the sticky bit, the socket `X<n>` is the person's or root's, and
+  an `Xauthority` file (`$XDG_RUNTIME_DIR/gdm/Xauthority`, `.mutter-Xwaylandauth.*`,
+  `~/.Xauthority`) is the person's own regular file, not writable by others, and read without
+  following a link at its end or in any directory below the runtime directory or home, and
+  checked again on the open file (regular, the person's, not writable by others). The cookie is
+  the first record of the file that an X client on this computer would pick for the display (the
+  same host name or any host, the display's number or none, `MIT-MAGIC-COOKIE-1`, 1 to 256 bytes).
+  The socket and the cookie are taken together only when the X server, whose owner is the person
+  or root as the kernel reports it on the connection before anything is sent, answers the
+  connection setup with that cookie by a complete success reply, so a stale socket, or a cookie
+  left from another login, is not taken. Nothing found is
+  `no_display`: there is no headless fallback for the personal browser.
+- `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
+  program takes them and nothing the server says; an empty `--chrome=`, or `--chrome` given more than once, is refused. A build without the desktop browser refuses
+  them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
+  node closes its browsers (bounded to 10 seconds).
 
 ## The home connection
 
