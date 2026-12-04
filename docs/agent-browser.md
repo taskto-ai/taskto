@@ -116,8 +116,22 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
     Chromium or Chrome binary.
   - The sandbox stays on, so a server running as root can't start Chromium in this mode.
 
-- **Desktop host** (`browser.DesktopHost`, for a browser on a person's own computer; nothing
-  uses it yet, see [paired-computers.md](paired-computers.md#the-browser-on-a-node)). It runs one
+- **Computer mode** (a person's own paired computer, behind the operator's `-paired-computers`).
+  Each person chooses where their agent browser runs: this server (the modes above), or one of their
+  own confirmed computers (in the browser panel of a conversation). The choice is read from
+  the database on every call; choosing a computer asks for the password again (and the second-step
+  code), choosing the server asks nothing. The browser then runs on that computer as its own
+  Chrome, headed on the person's screen, with a dedicated profile that keeps its logins on that
+  computer, behind a filter that refuses that computer's local network and private addresses (a public
+  address that the network routes into a private one isn't recognised). There is no live view: the
+  panel says "Running on" the computer, the hand-over card says to look at its window, and the
+  tools' notes (`browser_help`, the sign-in note) say the page was raised in the browser window on
+  the person's own computer; no note names the computer. An offline, removed or display-less
+  computer is answered with its own code (`browser_node_offline`, `browser_node_gone`,
+  `browser_no_display`), and nothing falls back to the server's browser. How it works and what it
+  trusts is in [paired-computers.md](paired-computers.md#the-browser-on-a-node).
+- **Desktop host** (`browser.DesktopHost`, the node's browser on a person's own computer; see
+  [paired-computers.md](paired-computers.md#the-browser-on-a-node)). It runs one
   Chrome or Chromium, found by `browser.FindChrome` (an absolute path that, after links, is not
   under the working directory, not writable by group or others, and owned by root or the user;
   the host checks it again before each launch and each version probe), with the sandbox on and no
@@ -134,7 +148,10 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   stops 30 minutes after the last agent action, the testing one after 5. A tab whose page is not
   `http`, `https` or `about:blank` (browser-internal pages, `file:`) is refused by `browser_snapshot`,
   `browser_click`, `browser_type`, `browser_press` and `browser_help`, on every host, and
-  `browser_tabs` lists it by its scheme alone.
+  `browser_tabs` lists it by its scheme alone. The snapshot script reads the page's own scheme again (a tab that moved to such a page after
+  the check is answered as no tab, nothing is read), a click cancelled after the button was pressed
+  releases it, and the search for an installed Chrome says why a candidate was refused (a program
+  others can change, a folder it can't read) instead of only that none was found.
 
   **Process records and leftovers.** Each browser kind has a record in the state directory's
   `browser` folder, `personal.pid` or `testing.pid` (the process group, the leader's start time, the
@@ -274,9 +291,10 @@ admission:
 - A grant the server refuses because of another person's revocation in the same instant is issued
   again (a bounded number of times) while the person's computer still qualifies, and is "gone" only when
   its row doesn't.
-- The computer's own side (mounting the `CONNECT` handler) and the socket the worker reaches are later
-  slices; until both are on the setting can't work, and a routed browser would fail rather than connect
-  directly.
+- The route works only where two things are on: the server serves the home connection socket (the
+  operator's switches) and the chosen computer has switched the home connection on its own
+  side (it mounts the `CONNECT` handler and reports it). Where either is missing, enabling is refused
+  with `browser_route_unavailable` or a routed browser's connections fail; none connects directly.
 
 ### The relay in the worker
 
@@ -322,6 +340,38 @@ per routed browser start. It is the only process that reads what the page-driven
   before it confirms to the manager and the start fails. Valid browsing that the check can't
   attribute to Chromium fails at the relay; nothing falls back to a direct connection.
 
+### In the web app
+
+The control is in the browser panel of a conversation, under the choice of where the browser runs
+(`web/src/browser/BrowserRoute.tsx`), so the two read as one place: "The agent browser runs on" says
+which machine runs Chrome, and "The agent browser connects from" says whose address the server-side
+browser's traffic leaves from. It is drawn only when the person's session reports `computers` and
+`GET /api/me/browser` carries `route` (the server serves the setting), and only while the browser runs on
+this server, or, to turn a saved choice off, whenever a computer is chosen; a browser on a computer
+is already at home. In that case the list holds only "This server's address" and the saved computer, so
+the only change it can make is turning the route off.
+
+- Choosing a computer asks for the password again, and the second-step code when the account has one,
+  and sends `PUT /api/me/browser/route` once with `node_id`, `password` and, only when typed, `code`;
+  what was typed is cleared as it is sent. Choosing "This server's address" sends `{"node_id": null}`
+  and asks nothing. Choosing the computer already chosen sends nothing. The panel then reads the status
+  again and leaves the take-over view, since the server stops the browser when the setting changes.
+- It says what the computer sees (the host and port of every site; a port it allows can carry plain
+  text; its local network is refused unless allowed on that computer), and that the browser is *set
+  to use* it, not that it can't leave another way (see "Fail closed" above).
+- `route.state` is shown as it is: `routed` names the computer, `offline` and `gone` say the browser
+  won't start and never starts from the server's address, and both can be turned off. When `available`
+  is false and no route is saved (`direct`) the choice is closed, with a line that says the server can't
+  do it; with no computer serving a workspace it says to pair one. A routed choice whose `available` is
+  false says the browser can't start through it now (the server can't do it, or the computer's taskto
+  doesn't offer the home connection) and can still be turned off. If the person's computers can't be
+  listed the control says so and offers to try again; a refusal is shown from its code, and an answer
+  with no known code, or none at all, from a plain translated line, never the server's text. A computer that is offline can be
+  chosen, with a warning that the browser starts when it is back.
+- Each answer of the route has a translated text (`errors.<code>`): the password and second-step codes,
+  `node_not_found`, `browser_route_unavailable`, `browser_route_node_gone`, `browser_route_node_offline`
+  and `browser_busy`. A computer's name is shown as text, never as markup.
+
 ## Deleting an account
 
 The purge of a deleted account ([install.md](install.md#privacy-and-account-deletion)) has a step for
@@ -360,15 +410,15 @@ They are in `internal/agenttools/tools.json`, run by `internal/agentbrowser`, an
 
 | Tool | What it does |
 |---|---|
-| `browser_tabs` | The open tabs: id, title, URL, and whether the agent opened it |
+| `browser_tabs` | The open tabs: id, title, URL, and whether the agent opened it. A tab whose page is not `http`, `https` or `about:blank` is listed by its scheme alone |
 | `browser_open` | Opens a URL in a new tab, starting the browser if needed (`browser`: `personal` or `testing`) |
-| `browser_navigate` | Loads a URL in a tab |
-| `browser_snapshot` | The page as text: title, URL, visible text, and interactive elements with refs. A page with a password field, in the personal browser, comes with a note to call `browser_help` |
-| `browser_click` | Clicks the element with a ref (real mouse events at its centre) |
-| `browser_type` | Types text into the element with a ref, optionally pressing Enter |
-| `browser_press` | Presses a key (Enter, Tab, Escape, arrows, Backspace) |
+| `browser_navigate` | Loads a URL in a tab. It may move a tab of the person's that shows a browser-internal page to a web address |
+| `browser_snapshot` | The page as text: title, URL, visible text, and interactive elements with refs. A page with a password field, in the personal browser, comes with a note to call `browser_help`. Refused on a tab whose page is not `http`, `https` or `about:blank` |
+| `browser_click` | Clicks the element with a ref (real mouse events at its centre). Same refusal on a non-web tab |
+| `browser_type` | Types text into the element with a ref, optionally pressing Enter. Same refusal on a non-web tab |
+| `browser_press` | Presses a key (Enter, Tab, Escape, arrows, Backspace). Same refusal on a non-web tab |
 | `browser_close` | Closes a tab the agent opened. The user's own tabs are left alone |
-| `browser_help` | Asks the user to take over (login, captcha, 2FA) and brings the tab to the front |
+| `browser_help` | Asks the user to take over (login, captcha, 2FA) and brings the tab to the front. Same refusal on a non-web tab. On a computer the note says the page was raised in the browser window there, and there is no live view |
 
 - **Refs** live in a CDP isolated world, out of the page scripts' reach. They are the last
   snapshot's. A ref from before a navigation is refused with "take a new snapshot".
@@ -481,7 +531,8 @@ Chromium is used rather than Google Chrome:
    - cross-user tests and docs.
 5. The web app:
    - the live view with noVNC;
-   - the browser panel in a conversation;
+   - the browser panel in a conversation, with its choice of where the browser runs and the control
+     for routing it through a paired computer;
    - the help card.
 
 ## Open questions

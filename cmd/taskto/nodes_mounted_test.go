@@ -244,7 +244,7 @@ func joinTunnel(t *testing.T, addr string, p pairedOnServer, ticket string) *liv
 		default:
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64"}`)
+		_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`)
 	})}
 	go func() {
 		_ = srv.Serve(&oneConn{conn: conn, done: live.stopped})

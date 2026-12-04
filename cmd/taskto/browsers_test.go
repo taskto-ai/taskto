@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
@@ -54,7 +55,7 @@ func TestABrowserPurgeWorksWithCLIWorkersOff(t *testing.T) {
 	cli := cliaccounts.New(nil, cliaccounts.Off, nil)
 	t.Cleanup(cli.Close)
 	cfg := config.Config{Browser: true, DataDir: t.TempDir()}
-	_, purge, stop := startBrowsers(cfg, cli, nil, nil)
+	_, purge, stop := startBrowsers(cfg, cli, nil, nil, nil)
 	t.Cleanup(stop)
 	identity := strings.Repeat("cd", 16)
 	if err := purge.Forget(cliowner.With(context.Background(), identity), 7); err != nil {
@@ -84,7 +85,7 @@ func TestASavedRouteKeepsTheBrowserFromStartingDirectWhateverTheOperatorsSwitche
 	cli := cliaccounts.New(sqlDB, cliaccounts.Container, nil)
 	t.Cleanup(cli.Close)
 	cfg := config.Config{Browser: true, DataDir: t.TempDir(), CLIWorkerSocket: filepath.Join(t.TempDir(), "none.sock")}
-	svc, _, stop := startBrowsers(cfg, cli, sqlDB, nil)
+	svc, _, stop := startBrowsers(cfg, cli, sqlDB, nil, nil)
 	t.Cleanup(stop)
 	open := json.RawMessage(`{"url":"https://example.com"}`)
 	_, err = svc.Call(ctx, 1, 1, 1, "browser_open", open)
@@ -139,7 +140,7 @@ func TestWithPairedComputersOnTheRoutesTakeTheGuardsPlaceAndOffKeepsTheGuard(t *
 	open := json.RawMessage(`{"url":"https://example.com"}`)
 	var refused *agenttools.Refusal
 
-	on, _, stopOn := startBrowsers(cfg, cli, sqlDB, paired)
+	on, _, stopOn := startBrowsers(cfg, cli, sqlDB, paired, paired)
 	t.Cleanup(stopOn)
 	if _, err := on.Call(ctx, 1, 1, 1, "browser_open", open); !errors.As(err, &refused) || refused.Code != apierr.CodeBrowserRouteNodeGone {
 		t.Fatalf("with the routes wired, a saved route to a computer that has gone: %v", err)
@@ -148,7 +149,7 @@ func TestWithPairedComputersOnTheRoutesTakeTheGuardsPlaceAndOffKeepsTheGuard(t *
 		t.Fatalf("with the routes wired, a person with no route is untouched: %v", err)
 	}
 
-	off, _, stopOff := startBrowsers(cfg, cli, sqlDB, nil)
+	off, _, stopOff := startBrowsers(cfg, cli, sqlDB, nil, nil)
 	t.Cleanup(stopOff)
 	if _, err := off.Call(ctx, 1, 1, 1, "browser_open", open); !errors.As(err, &refused) || refused.Code != apierr.CodeBrowserRouteUnavailable {
 		t.Fatalf("with paired computers off, a saved route is still kept: %v", err)
@@ -161,11 +162,54 @@ func TestPairedComputersDoNotSwitchABrowserThatIsOffOn(t *testing.T) {
 	cli := cliaccounts.New(sqlDB, cliaccounts.Container, nil)
 	t.Cleanup(cli.Close)
 	cfg := config.Config{DataDir: t.TempDir(), CLIWorkerSocket: filepath.Join(t.TempDir(), "none.sock")}
-	svc, _, stop := startBrowsers(cfg, cli, sqlDB, paired)
+	svc, _, stop := startBrowsers(cfg, cli, sqlDB, paired, paired)
 	t.Cleanup(stop)
 	_, err := svc.Call(ctx, 1, 1, 1, "browser_open", json.RawMessage(`{"url":"https://example.com"}`))
 	var refused *agenttools.Refusal
 	if err == nil || (errors.As(err, &refused) && (refused.Code == apierr.CodeBrowserRouteNodeGone || refused.Code == apierr.CodeBrowserRouteUnavailable)) {
 		t.Fatalf("a browser that is off: %v", err)
+	}
+}
+
+type askedComputers struct{ asked int }
+
+func (a *askedComputers) BrowserLocation(context.Context, int64) (browser.Location, error) {
+	return browser.Location{}, nil
+}
+func (a *askedComputers) CheckBrowserComputer(context.Context, int64, int64) error { return nil }
+func (a *askedComputers) ChooseBrowserComputer(context.Context, *sql.Tx, int64, int64) error {
+	return nil
+}
+func (a *askedComputers) ChooseBrowserServer(context.Context, int64) error { return nil }
+func (a *askedComputers) BrowserNode(context.Context, int64, int64) (browser.Computer, bool, error) {
+	a.asked++
+	return browser.Computer{ID: 3, Name: "desk"}, true, nil
+}
+func (a *askedComputers) BrowserRemote(context.Context, int64, int64, int64) (browser.Browsers, error) {
+	return nil, nil
+}
+
+var _ agentbrowser.Computers = (*askedComputers)(nil)
+
+func TestTheBrowserServiceHasTheComputersWhenStartBrowsersReturnsIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		computers agentbrowser.Computers
+		asked     int
+	}{
+		"computers on":  {computers: &askedComputers{}, asked: 1},
+		"computers off": {asked: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cli := cliaccounts.New(nil, cliaccounts.Off, nil)
+			t.Cleanup(cli.Close)
+			svc, _, stop := startBrowsers(config.Config{DataDir: t.TempDir()}, cli, nil, tc.computers, nil)
+			t.Cleanup(stop)
+			if _, err := svc.Call(context.Background(), 1, 1, 1, "browser_tabs", json.RawMessage(`{}`)); err == nil {
+				t.Fatal("a tool call with no browser succeeded")
+			}
+			if got, _ := tc.computers.(*askedComputers); got != nil && got.asked != tc.asked {
+				t.Errorf("the service asked the computers %d times, want %d", got.asked, tc.asked)
+			}
+		})
 	}
 }

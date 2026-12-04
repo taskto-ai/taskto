@@ -45,31 +45,43 @@ func homeConnectionFileOK(info fs.FileInfo) bool {
 	return info.Mode().IsRegular() && info.Mode().Perm()&^homeConnectionMode == 0 && ownedByThisUser(info)
 }
 
-func loadHomeConnectionSettings(stateDir string) (homeConnectionSettings, error) {
+func readStateFile(stateDir, name, what string, maxBytes int) ([]byte, bool, error) {
+	notOK := fmt.Errorf("%s must be a regular file of this user, with mode 0600", what)
 	root, err := os.OpenRoot(stateDir)
 	if err != nil {
-		return homeConnectionSettings{}, err
+		return nil, false, err
 	}
 	defer func() { _ = root.Close() }()
-	file, err := root.OpenFile(homeConnectionFile, homeConnectionOpenFlags, 0)
+	file, err := root.OpenFile(name, homeConnectionOpenFlags, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		return homeConnectionSettings{}, nil
+		if _, present := root.Lstat(name); present == nil {
+			return nil, false, notOK
+		}
+		return nil, false, nil
 	}
 	if err != nil {
-		return homeConnectionSettings{}, errors.New("the home connection file must be a regular file of this user, with mode 0600")
+		return nil, false, notOK
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil || !homeConnectionFileOK(info) {
-		return homeConnectionSettings{}, errors.New("the home connection file must be a regular file of this user, with mode 0600")
+		return nil, false, notOK
 	}
-	link, err := root.Lstat(homeConnectionFile)
+	link, err := root.Lstat(name)
 	if err != nil || link.Mode()&fs.ModeSymlink != 0 || !os.SameFile(info, link) {
-		return homeConnectionSettings{}, errors.New("the home connection file must be a regular file of this user, with mode 0600")
+		return nil, false, notOK
 	}
-	data, err := io.ReadAll(io.LimitReader(file, homeConnectionMaxBytes+1))
-	if err != nil || len(data) > homeConnectionMaxBytes {
-		return homeConnectionSettings{}, errors.New("the home connection file cannot be read or is too large")
+	data, err := io.ReadAll(io.LimitReader(file, int64(maxBytes)+1))
+	if err != nil || len(data) > maxBytes {
+		return nil, false, fmt.Errorf("%s cannot be read or is too large", what)
+	}
+	return data, true, nil
+}
+
+func loadHomeConnectionSettings(stateDir string) (homeConnectionSettings, error) {
+	data, found, err := readStateFile(stateDir, homeConnectionFile, "the home connection file", homeConnectionMaxBytes)
+	if err != nil || !found {
+		return homeConnectionSettings{}, err
 	}
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
 		return homeConnectionSettings{}, errors.New("the home connection file is not valid")

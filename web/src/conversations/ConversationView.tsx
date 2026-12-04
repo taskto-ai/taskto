@@ -12,6 +12,7 @@ import {
   ws,
 } from '../api'
 import { BrowserPanel } from '../browser/BrowserPanel'
+import { useComputers, whereOf } from '../browser/computers'
 import { HelpCard } from '../browser/HelpCard'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -205,9 +206,12 @@ export function ConversationView({
   const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName))
 
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
+  const computers = useComputers()
+  const where = whereOf(browser, computers)
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [browserOpen, setBrowserOpen] = useState(false)
   const [takeOver, setTakeOver] = useState(false)
+  const [locating, setLocating] = useState(false)
   const help = readOnly ? null : pendingHelp(messages)
   const helpChanged = useChanged(JSON.stringify([help?.message ?? null, running]))
   if (helpChanged && help) browser.reload()
@@ -231,7 +235,7 @@ export function ConversationView({
           url={base}
           onChanged={changed}
           buildHref={buildHref}
-          browserEnabled={Boolean(browser.data?.enabled) && !readOnly}
+          browserEnabled={(Boolean(browser.data?.enabled) || computers) && !readOnly}
           browserOpen={browserOpen}
           onToggleBrowser={() => {
             setBrowserOpen(!browserOpen)
@@ -290,6 +294,7 @@ export function ConversationView({
               help={help}
               conversation={base}
               canTakeOver={Boolean(browser.data?.enabled)}
+              where={where}
               onTakeOver={() => {
                 setBrowserOpen(true)
                 setTakeOver(true)
@@ -303,6 +308,9 @@ export function ConversationView({
           )}
           {browserOpen && !readOnly && (
             <BrowserPanel
+              workspace={workspace}
+              locating={locating}
+              onLocating={setLocating}
               status={browser}
               interactive={takeOver}
               onInteractive={setTakeOver}

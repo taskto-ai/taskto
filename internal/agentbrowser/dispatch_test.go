@@ -217,23 +217,57 @@ func TestBrowserToolRefusedInAWorkspaceTheComputerDoesNotServe(t *testing.T) {
 	}
 }
 
+func toolNotes(t *testing.T, call func(tool, args string) (any, error)) (help, signIn string) {
+	t.Helper()
+	out, err := call("browser_help", `{"tab":"T1","reason":"login","message":"sign in"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	help = out.(map[string]any)["note"].(string)
+	out, err = call("browser_snapshot", `{"tab":"login"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn = out.(map[string]any)["note"].(string)
+	return help, signIn
+}
+
 func TestToolNotesNameTheComputerNotTheLiveView(t *testing.T) {
 	d := newDispatchEnv(t)
 	d.comp.set(d.owner.id, browser.Personal, true)
-	out, err := d.call("browser_help", `{"tab":"T1","reason":"login","message":"sign in"}`)
-	if err != nil {
+	const name = "Zephyrine's Studio Mac"
+	if _, err := d.db.Exec(`UPDATE nodes SET name=? WHERE id=?`, name, d.node); err != nil {
 		t.Fatal(err)
 	}
-	note := out.(map[string]any)["note"].(string)
-	if strings.Contains(note, "live view") || strings.Contains(note, "laptop") {
-		t.Errorf("help note: %s", note)
+	help, signIn := toolNotes(t, d.call)
+	if !strings.Contains(help, "raised in the browser window on their own computer") || !strings.Contains(help, "there is no live view") || strings.Contains(help, "take over the browser") {
+		t.Errorf("help note: %s", help)
 	}
-	out, err = d.call("browser_snapshot", `{"tab":"login"}`)
-	if err != nil {
-		t.Fatal(err)
+	if !strings.Contains(signIn, "in the browser window on their own computer") || strings.Contains(signIn, "in the browser.") {
+		t.Errorf("sign-in note: %s", signIn)
 	}
-	if n := out.(map[string]any)["note"].(string); strings.Contains(n, "live view") {
-		t.Errorf("sign-in note: %s", n)
+	for _, note := range []string{help, signIn} {
+		for _, name := range []string{"laptop", "Zephyrine", name} {
+			if strings.Contains(note, name) {
+				t.Errorf("the computer's name %q is in %q", name, note)
+			}
+		}
+	}
+}
+
+func TestToolNotesForTheServerAreUnchanged(t *testing.T) {
+	d := newDispatchEnv(t)
+	help, signIn := toolNotes(t, func(tool, args string) (any, error) {
+		return d.svc.Call(context.Background(), d.ws, d.member.id, 1, tool, json.RawMessage(args))
+	})
+	const wantHelp = "The user now sees your message and is asked to take over the browser. End your turn now, " +
+		"saying in one short sentence what they need to do. They will reply when they are done, " +
+		"or that they won't do it now; then take a new snapshot before you go on."
+	const wantSignIn = "This page asks for a password. Don't ask the user for it in the chat, and don't " +
+		"submit the form: if you need to be signed in, call browser_help (reason login) so they sign in " +
+		"themselves in the browser."
+	if help != wantHelp || signIn != wantSignIn {
+		t.Errorf("help %q, sign-in %q", help, signIn)
 	}
 }
 

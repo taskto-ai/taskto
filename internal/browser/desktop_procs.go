@@ -57,6 +57,7 @@ type launch struct {
 	root *os.Root
 	id   string
 	pgid int
+	life *os.File
 }
 
 func recordName(kind Kind) string { return string(kind) + ".pid" }
@@ -258,11 +259,24 @@ func (d *DesktopHost) acquire(kind Kind) (*launch, error) {
 	return l, nil
 }
 
+func (d *DesktopHost) LeaderGone(kind Kind, pgid int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if l := d.held[kind]; l != nil && l.pgid == pgid && l.life != nil {
+		l.life.Close()
+		l.life = nil
+	}
+}
+
 func (d *DesktopHost) release(kind Kind) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if l := d.held[kind]; l != nil {
 		delete(d.held, kind)
+		if l.life != nil {
+			l.life.Close()
+			l.life = nil
+		}
 		l.lock.Close()
 		l.root.Close()
 	}
@@ -392,12 +406,18 @@ func clearProfileLocks(root *os.Root, dir string) error {
 	return nil
 }
 
-func gateScript(fd int) string {
-	return fmt.Sprintf(`read -r _ <&%[1]d || exit 1; exec %[1]d<&-; exec /usr/bin/env -i "$@"`, fd)
+var watcherLag string
+
+func gateScript(gateFD, lifeFD int) string {
+	var closes strings.Builder
+	for fd := 3; fd < gateFD; fd++ {
+		fmt.Fprintf(&closes, "exec %d<&-; ", fd)
+	}
+	return fmt.Sprintf(`read -r _ <&%[1]d || exit 1; exec %[1]d<&-; trap '' TERM; ( %[4]s%[3]swhile read -r _; do :; done <&%[2]d; kill -9 0 ) & trap - TERM; exec %[2]d<&-; exec /usr/bin/env -i "$@"`, gateFD, lifeFD, closes.String(), watcherLag)
 }
 
-func gatedCommand(gateFD int, env, argv []string) []string {
-	shell := append([]string{"/bin/sh", "-c", gateScript(gateFD), "sh"}, env...)
+func gatedCommand(gateFD, lifeFD int, env, argv []string) []string {
+	shell := append([]string{"/bin/sh", "-c", gateScript(gateFD, lifeFD), "sh"}, env...)
 	return append(shell, argv...)
 }
 
@@ -407,22 +427,31 @@ func (d *DesktopHost) run(l *launch, kind Kind, p Paths, argv, env []string, ext
 		return nil, err
 	}
 	defer gateW.Close()
-	shell := gatedCommand(3+len(extra), env, argv)
+	lifeR, lifeW, err := os.Pipe()
+	if err != nil {
+		gateR.Close()
+		return nil, err
+	}
+	shell := gatedCommand(3+len(extra), 4+len(extra), env, argv)
 	cmd := exec.CommandContext(context.Background(), shell[0], shell[1:]...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	cmd.Dir = p.Home()
-	cmd.ExtraFiles = append(append([]*os.File(nil), extra...), gateR)
+	cmd.ExtraFiles = append(append([]*os.File(nil), extra...), gateR, lifeR)
 	NewSession(cmd)
 	err = cmd.Start()
 	gateR.Close()
+	lifeR.Close()
 	if err != nil {
+		lifeW.Close()
 		return nil, err
 	}
 	if err := d.publish(l, kind, cmd.Process.Pid, gateW); err != nil {
+		lifeW.Close()
 		_ = signalGroup(cmd.Process.Pid, sigKill)
 		_ = cmd.Wait()
 		return nil, err
 	}
+	l.life = lifeW
 	return cmd, nil
 }
 

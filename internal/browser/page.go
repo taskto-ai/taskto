@@ -25,8 +25,9 @@ func HasPasswordField(snapshot string) bool { return passwordField.MatchString(s
 const maxSnapshot = 40 << 10
 
 const (
-	loadWait   = 15 * time.Second
-	settleWait = 300 * time.Millisecond
+	loadWait         = 15 * time.Second
+	settleWait       = 300 * time.Millisecond
+	mouseReleaseWait = 2 * time.Second
 )
 
 type instance struct {
@@ -363,14 +364,17 @@ func (b *instance) snapshot(ctx context.Context, tab, session string) (string, e
 	if err != nil {
 		return "", err
 	}
-	var text string
+	var text *string
 	if err := json.Unmarshal(v, &text); err != nil {
 		return "", fmt.Errorf("the snapshot: %w", err)
+	}
+	if text == nil {
+		return "", ErrNoTab
 	}
 	b.mu.Lock()
 	b.worlds[tab] = world.ExecutionContextID
 	b.mu.Unlock()
-	return cutText(text, maxSnapshot), nil
+	return cutText(*text, maxSnapshot), nil
 }
 
 func (b *instance) inWorld(ctx context.Context, tab, session, expr string) (json.RawMessage, error) {
@@ -410,17 +414,28 @@ func (b *instance) click(ctx context.Context, tab, session, ref string) error {
 	if err := json.Unmarshal(v, &at); err != nil || at == nil {
 		return ErrStaleRef
 	}
-	for _, ev := range []map[string]any{
+	release := map[string]any{"type": "mouseReleased", "x": at.X, "y": at.Y, "button": "left", "buttons": 0, "clickCount": 1}
+	for i, ev := range []map[string]any{
 		{"type": "mouseMoved", "x": at.X, "y": at.Y},
 		{"type": "mousePressed", "x": at.X, "y": at.Y, "button": "left", "buttons": 1, "clickCount": 1},
-		{"type": "mouseReleased", "x": at.X, "y": at.Y, "button": "left", "buttons": 0, "clickCount": 1},
+		release,
 	} {
 		if err := b.cdp.Call(ctx, session, "Input.dispatchMouseEvent", ev, nil); err != nil {
+			var unanswered *unansweredError
+			if i == 2 || (i == 1 && errors.As(err, &unanswered)) {
+				b.releaseMouse(session, release)
+			}
 			return err
 		}
 	}
 	b.dropWorldIfNavigated(ctx, tab, session)
 	return nil
+}
+
+func (b *instance) releaseMouse(session string, release map[string]any) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), mouseReleaseWait)
+	defer cancel()
+	_ = b.cdp.Call(ctx, session, "Input.dispatchMouseEvent", release, nil)
 }
 
 func (b *instance) dropWorldIfNavigated(ctx context.Context, tab, session string) {

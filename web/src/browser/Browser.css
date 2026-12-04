@@ -45,11 +45,23 @@
     color: var(--color-text-muted);
   }
 
+  .ui-browser-route .ui-browser-note,
+  .ui-browser-route .ui-notice-text {
+    overflow-wrap: anywhere;
+  }
+
   .ui-browser-start {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
+  }
+
+  .ui-browser-location,
+  .ui-browser-route,
+  .ui-browser-reauth {
+    display: grid;
+    gap: var(--space-2);
   }
 
   .ui-browser-live {

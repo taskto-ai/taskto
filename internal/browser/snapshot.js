@@ -2,6 +2,8 @@
   const MAX = 48000
   const refs = new Map()
   let next = 0
+  const web = () => location.protocol === 'http:' || location.protocol === 'https:' || location.href === 'about:blank'
+  if (!web()) return null
   const live = (ref) => {
     const el = refs.get(ref)
     return el?.isConnected ? el : null
