@@ -544,6 +544,125 @@ test('an answer without a known code, or no answer at all, never shows the serve
   expect(en.errors.http).toBeTruthy()
 })
 
+test.each([
+  ['direct', DIRECT],
+  ['routed', ROUTED],
+])(
+  'a step opened for a computer is dropped, and locked meanwhile, when the browser moves to a computer (%s)',
+  async (_, route) => {
+    let current = status(route, SERVER)
+    let gate: Promise<void> = Promise.resolve()
+    const calls = fakeFetch({
+      ...nodesRoute(),
+      'GET /api/me/browser': async () => {
+        await gate
+        return { body: current }
+      },
+      'PUT /api/me/browser/location': (call) => {
+        current = status(route, (call.body as { node_id: number | null }).node_id === null ? SERVER : ON_COMPUTER)
+        return { body: current }
+      },
+      'PUT /api/me/browser/route': { body: status(ROUTED, ON_COMPUTER) },
+    })
+    render(<Loading />)
+    await ready(3)
+    const where = screen.getByLabelText('The agent browser runs on')
+    await within(where).findByRole('option', { name: 'Studio Mac' })
+    choose('3')
+    fireEvent.change(where, { target: { value: '2' } })
+    const [locationPassword, routePassword] = screen.getAllByLabelText('Your password')
+    const locationForm = locationPassword.closest('form') as HTMLFormElement
+    const routeForm = routePassword.closest('form') as HTMLFormElement
+    fireEvent.change(locationPassword, { target: { value: 'first' } })
+    fireEvent.change(routePassword, { target: { value: 'second' } })
+    let release: () => void = () => {}
+    gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    fireEvent.click(within(locationForm).getByRole('button', { name: 'Use this computer' }))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/browser')).toHaveLength(2))
+    const submit = within(routeForm).getByRole('button', { name: 'Use this computer' }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    fireEvent.submit(routeForm)
+    expect(putCalls(calls).map((c) => c.path)).toEqual(['/api/me/browser/location'])
+    await act(async () => release())
+    await waitFor(() => expect(screen.queryByLabelText('Your password')).toBeNull())
+    expect(putCalls(calls).map((c) => c.path)).toEqual(['/api/me/browser/location'])
+    if (route.state === 'routed') {
+      expect(options()).toEqual(["This server's address", 'Studio Mac, your home connection'])
+      expect(selector().value).toBe('2')
+    }
+    fireEvent.change(where, { target: { value: 'server' } })
+    await ready(3)
+    expect(screen.queryByLabelText('Your password')).toBeNull()
+    choose('3')
+    expect(field('Your password').value).toBe('')
+    expect(field('Second-step code').value).toBe('')
+  },
+)
+
+test('a failed list of computers that comes after a newer login of the same account shows nothing', async () => {
+  const key = 'taskto:login'
+  const before = window.localStorage.getItem(key)
+  rememberLogin(1, 'first-login', 1)
+  try {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const calls = fakeFetch({
+      'GET /api/me/nodes': async () => {
+        await held
+        return { status: 500, body: { code: 'internal' } }
+      },
+    })
+    mount(status(DIRECT))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes').length).toBeGreaterThan(0))
+    expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
+    await act(async () => {
+      release()
+      await held
+    })
+    await act(async () => {})
+    expect(screen.queryByText("Your computers couldn't be listed, so none can be offered here.")).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  } finally {
+    if (before === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, before)
+  }
+})
+
+const PT_STATES: [string, BrowserRouteStatus, ComputerNode[], keyof typeof ptBR.browser.route, boolean][] = [
+  ['routed', ROUTED, NODES, 'routed', false],
+  ['offline', { state: 'offline', node_id: 2, name: 'Studio Mac', available: true }, NODES, 'offline', false],
+  ['unavailable', { state: 'direct', available: false }, NODES, 'unavailable', false],
+  ['no computer serving', DIRECT, [node(4, 'No workspace', { workspaces: [] })], 'noComputer', false],
+  ['a chosen computer that cannot do it', { ...ROUTED, available: false }, NODES, 'cannotNow', false],
+  [
+    'a target that is offline',
+    DIRECT,
+    [node(2, 'Studio Mac', { online: false }), node(3, 'Desk PC')],
+    'targetOffline',
+    true,
+  ],
+]
+
+test.each(PT_STATES)('says the %s state in Portuguese', async (_, route, nodes, key, pick) => {
+  await setPreferences({ user: 'pt-BR' })
+  try {
+    fakeFetch(nodesRoute(nodes))
+    mount(status(route))
+    const chooser = (await screen.findByLabelText(ptBR.browser.route.label)) as HTMLSelectElement
+    if (pick) {
+      await waitFor(() => expect(within(chooser).getAllByRole('option')).toHaveLength(3))
+      fireEvent.change(chooser, { target: { value: '2' } })
+    }
+    expect(await screen.findByText(ptBR.browser.route[key].replace('{name}', 'Studio Mac'))).toBeTruthy()
+  } finally {
+    await setPreferences({ user: null })
+  }
+})
+
 test('says each state in the language of the person', async () => {
   await setPreferences({ user: 'pt-BR' })
   try {

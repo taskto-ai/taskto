@@ -101,7 +101,7 @@ export function BrowserPanel({
           offOnly={pinnedToComputer}
           onBusy={setLocating}
           onRefresh={status.reload}
-          locked={locating}
+          locked={locating || status.loading === true}
           onChanged={() => {
             onInteractive(false)
             status.reload()

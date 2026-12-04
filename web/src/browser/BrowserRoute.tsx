@@ -32,8 +32,13 @@ export function BrowserRoute({
   const nodes = useLoad(() => {
     const mine = sameLogin()
     const user = sessionUser()
-    return api<NodeList>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then((r) =>
-      mine() ? r : { nodes: [], workspaces_off: [] },
+    const none = { nodes: [], workspaces_off: [] }
+    return api<NodeList>('/api/me/nodes', user === null ? {} : { headers: forAccount(user) }).then(
+      (r) => (mine() ? r : none),
+      (e: unknown) => {
+        if (mine()) throw e
+        return none
+      },
     )
   }, [])
   const reauth = useReauth()
@@ -47,6 +52,14 @@ export function BrowserRoute({
   const kept = chosen !== undefined && !listed.some((n) => n.id === chosen)
   const closed = route.state === 'direct' && !route.available
   const clear = reauth.clear
+  const picked = target === null ? undefined : listed.find((n) => n.id === target)
+  const dropped = target !== null && picked === undefined && nodes.data !== undefined
+
+  useEffect(() => {
+    if (!dropped) return
+    setTarget(null)
+    clear()
+  }, [dropped, clear])
 
   useEffect(() => {
     const mine = sameLogin()
@@ -118,7 +131,6 @@ export function BrowserRoute({
   }
 
   const name = route.name ?? t('browser.route.unknownComputer')
-  const picked = target === null ? undefined : listed.find((n) => n.id === target)
   const value = target !== null ? String(target) : chosen === undefined ? SERVER : String(chosen)
   const nothingServing = route.state === 'direct' && nodes.data !== undefined && listed.length === 0
   return (
