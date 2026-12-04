@@ -2411,6 +2411,24 @@
         "turnsOn": "Conversations can run on this account: choose OpenCode in the model picker. It asks you before every action, unless you allow everything for that conversation.",
         "disconnectQuestion": "Disconnect {name}? This deletes the imported key and everything OpenCode kept in this account on the server."
       },
+      "place": {
+        "label": "Runs on",
+        "hint": "Where this account's CLI runs and keeps its sign-in.",
+        "server": "This server",
+        "gone": "A computer that is no longer paired",
+        "goneNotice": "The computer this account ran on isn't paired any more. Choose where it runs again.",
+        "online": "{name} is online",
+        "offline": "{name} is offline",
+        "offlineHelp": "Turn it on and let it connect to sign in, check or run conversations here.",
+        "refresh": "Check again",
+        "notInstalled": "This CLI isn't installed on {name}.",
+        "moveQuestion": "Run {name} on {place}?",
+        "moveBody": "The sign-in is on the other machine, so you will need to sign in again there. Conversations start new sessions.",
+        "moveConfirm": "Yes, move it",
+        "disconnectQuestion": "Disconnect {name}? This removes the account here and deletes its sessions. The sign-in stays on {computer}.",
+        "ownSubscription": "The CLI runs on your own subscription, and its sign-in stays on {name}.",
+        "signingInOn": "The sign-in runs on {name}. Keep it on and connected until you finish."
+      },
       "ownLogin": "Each account must be your own login. Providers' plans assume individual use: extra accounts to get around a plan's limits may break its terms.",
       "state": {
         "connected": "Connected",
