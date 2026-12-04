@@ -25,8 +25,9 @@ import (
 func shortState(t *testing.T) string {
 	t.Helper()
 	if os.Getuid() == 0 {
+		saved := runningAsRoot
 		runningAsRoot = func() bool { return false }
-		t.Cleanup(func() { runningAsRoot = func() bool { return os.Getuid() == 0 } })
+		t.Cleanup(func() { runningAsRoot = saved })
 	}
 	dir, err := os.MkdirTemp("/tmp", "d")
 	if err != nil {
@@ -42,6 +43,7 @@ func fakeDisplay() ([]string, error) {
 
 func asUser(t *testing.T, m *Manager, uid int) {
 	t.Helper()
+	savedRoot := runningAsRoot
 	processUID = func() int { return uid }
 	runningAsRoot = func() bool { return uid == 0 }
 	t.Cleanup(func() {
@@ -49,7 +51,7 @@ func asUser(t *testing.T, m *Manager, uid int) {
 			m.Close()
 		}
 		processUID = os.Getuid
-		runningAsRoot = func() bool { return os.Getuid() == 0 }
+		runningAsRoot = savedRoot
 	})
 }
 

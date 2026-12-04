@@ -3,8 +3,6 @@ package browser
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,10 +52,10 @@ type procRecord struct {
 }
 
 type launch struct {
-	lock  *os.File
-	root  *os.Root
-	token string
-	pgid  int
+	lock *os.File
+	root *os.Root
+	id   string
+	pgid int
 }
 
 func recordName(kind Kind) string { return string(kind) + ".pid" }
@@ -80,17 +78,17 @@ func decodeRecord(raw []byte) (procRecord, bool) {
 	var rec procRecord
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&rec) != nil || hasDuplicateKey(raw) {
+	if dec.Decode(&rec) != nil || hasAmbiguousKey(raw) {
 		return rec, false
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return rec, false
 	}
-	ok := rec.PGID > 1 && rec.PGID <= maxPID && rec.Start != "" && rec.Boot != "" && validToken(rec.Lock)
+	ok := rec.PGID > 1 && rec.PGID <= maxPID && rec.Start != "" && rec.Boot != "" && validFileID(rec.Lock)
 	return rec, ok
 }
 
-func hasDuplicateKey(raw []byte) bool {
+func hasAmbiguousKey(raw []byte) bool {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if _, err := dec.Token(); err != nil {
 		return false
@@ -99,7 +97,7 @@ func hasDuplicateKey(raw []byte) bool {
 	for dec.More() {
 		key, err := dec.Token()
 		name, isName := key.(string)
-		if err != nil || !isName || seen[name] {
+		if err != nil || !isName || seen[name] || !recordFields[name] {
 			return true
 		}
 		seen[name] = true
@@ -111,34 +109,16 @@ func hasDuplicateKey(raw []byte) bool {
 	return false
 }
 
-const tokenSize = 32
+var recordFields = map[string]bool{"pgid": true, "start": true, "boot": true, "profile": true, "lock": true}
 
-func validToken(s string) bool {
-	b, err := hex.DecodeString(s)
-	return err == nil && len(b) == tokenSize/2 && len(s) == tokenSize
-}
-
-func lockToken(f *os.File) (string, error) {
-	buf := make([]byte, tokenSize+1)
-	n, err := f.ReadAt(buf, 0)
-	if err != nil && err != io.EOF {
-		return "", err
+func validFileID(s string) bool {
+	dev, ino, ok := strings.Cut(s, ":")
+	if !ok {
+		return false
 	}
-	if token := string(buf[:n]); validToken(token) {
-		return token, nil
-	}
-	raw := make([]byte, tokenSize/2)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	token := hex.EncodeToString(raw)
-	if err := f.Truncate(0); err != nil {
-		return "", err
-	}
-	if _, err := f.WriteAt([]byte(token), 0); err != nil {
-		return "", err
-	}
-	return token, nil
+	_, derr := strconv.ParseInt(dev, 10, 64)
+	_, ierr := strconv.ParseUint(ino, 10, 64)
+	return derr == nil && ierr == nil
 }
 
 func readRecord(root *os.Root, kind Kind) (procRecord, bool, error) {
@@ -243,6 +223,9 @@ func (r procRecord) reap(grace time.Duration) error {
 func (d *DesktopHost) acquire(kind Kind) (*launch, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.held[kind] != nil {
+		return nil, ErrBrowserInUse
+	}
 	root, err := d.openBase()
 	if err != nil {
 		return nil, err
@@ -266,13 +249,7 @@ func (d *DesktopHost) acquire(kind Kind) (*launch, error) {
 		root.Close()
 		return nil, fmt.Errorf("%s was replaced while it was locked", name)
 	}
-	token, err := lockToken(f)
-	if err != nil {
-		f.Close()
-		root.Close()
-		return nil, err
-	}
-	l := &launch{lock: f, root: root, token: token}
+	l := &launch{lock: f, root: root, id: fileID(held)}
 	if d.held == nil {
 		d.held = map[Kind]*launch{}
 	}
@@ -319,7 +296,7 @@ func (d *DesktopHost) sweep(l *launch, kind Kind) error {
 	case verdictUnknown:
 		return fmt.Errorf("%w: its state can't be read", ErrLeftoverUnverified)
 	case verdictOurs:
-		if rec.Lock != l.token {
+		if rec.Lock != l.id {
 			return ErrLockReplaced
 		}
 		if err := rec.reap(d.grace()); err != nil {
@@ -457,7 +434,7 @@ func (d *DesktopHost) publish(l *launch, kind Kind, pgid int, gate *os.File) err
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(procRecord{PGID: pgid, Start: start, Boot: boot, Profile: d.profileOf(kind), Lock: l.token})
+	b, err := json.Marshal(procRecord{PGID: pgid, Start: start, Boot: boot, Profile: d.profileOf(kind), Lock: l.id})
 	if err != nil {
 		return err
 	}

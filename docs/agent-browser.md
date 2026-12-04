@@ -138,14 +138,17 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 
   **Process records and leftovers.** Each browser kind has a record in the state directory's
   `browser` folder, `personal.pid` or `testing.pid` (the process group, the leader's start time, the
-  boot id, the profile path and the token of the lock file; written through a temporary file, synced
+  boot id, the profile path and the identity of the lock file (device and inode); written through a temporary file, synced
   and renamed, and read back strictly: anything else than one small regular file with those five
   fields, each once, is a damaged record and refuses the start, nothing is signalled), and an
   exclusive lock, `personal.lock` or `testing.lock`, that the host holds while the browser runs and
-  that the system drops when the process dies; the lock file holds a random token, and the record
-  carries the same one, so a lock file that was replaced while a browser still runs is noticed: a
-  recorded group that is still the recorded one is then not signalled and the start is refused
-  (`ErrLockReplaced`), the person stops it or removes the record. Chrome never runs before its record is on disk: it starts as a shell that waits for a
+  that the system drops when the process dies; the record carries the identity of the lock file it
+  was published under, and the running host keeps that file open, so no other file can have it:
+  a lock file that was replaced while a browser still runs, even by a copy of the same bytes, is
+  noticed. A recorded group that is still the recorded one is then not signalled and the start is
+  refused (`ErrLockReplaced`); the person stops it or removes the record. A host also refuses a
+  second claim of a kind it holds, so a refused call never replaces its bookkeeping. Record keys
+  must be exactly the five names, each once. Chrome never runs before its record is on disk: it starts as a shell that waits for a
   byte on a private pipe, and only then replaces itself with Chrome (same process, same start time,
   environment cleared to the closed list), so a node that dies first leaves nothing running. The
   launch is in its own session, so no other process of the node can join its group. Before each

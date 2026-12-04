@@ -28,7 +28,11 @@ var (
 
 func elevatedCredentials(uid, euid int) bool { return uid == 0 || euid == 0 || uid != euid }
 
-var runningAsRoot = func() bool { return elevatedCredentials(os.Getuid(), os.Geteuid()) }
+var credentialIDs = func() (int, int) { return os.Getuid(), os.Geteuid() }
+
+func elevatedNow() bool { return elevatedCredentials(credentialIDs()) }
+
+var runningAsRoot = elevatedNow
 
 var displayVariables = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"}
 
