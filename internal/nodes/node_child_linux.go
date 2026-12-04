@@ -127,7 +127,14 @@ func runNodeHandshake(socket, identity *os.File, own gateIdentity, deadline time
 	if err := receiveFrame("gate", fd, gateCompatibility, gate.PID, gate.UID, gate.GID, deadline); err != nil {
 		return err
 	}
-	return errors.New("node runtime is not yet available")
+	if err := sendAuthByte(fd, nodeAuthByte, deadline); err != nil {
+		return fmt.Errorf("send node acknowledgement: %w", err)
+	}
+	link, err := newPeerConn(socket, gate.PID, gate.UID, gate.GID)
+	if err != nil {
+		return err
+	}
+	return serveNodeLink(link, nodeWorkerAPI())
 }
 
 func currentIdentity() (gateIdentity, error) {

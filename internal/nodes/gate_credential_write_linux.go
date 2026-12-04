@@ -128,6 +128,15 @@ func (g gateCredentials) write(credential string) error {
 	return nil
 }
 
+func (g gateCredentials) syncEntries() error {
+	fd, err := unix.Openat(int(g.state.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return syncDirectory(fd)
+}
+
 func (g gateCredentials) retract(syncFD int) error {
 	if err := unlinkCredential(int(g.state.Fd())); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err

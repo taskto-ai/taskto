@@ -197,3 +197,30 @@ func TestPairFrameHeaderWithoutABodyIsNotACleanEnd(t *testing.T) {
 		t.Errorf("a header followed by the end of the stream: %v", err)
 	}
 }
+
+func TestAnAddressTheGateCouldNotKeepIsRefusedBeforeTheCodeIsSpent(t *testing.T) {
+	prefix := "https://taskto.example:"
+	longest := gateRecordLimit - pairCredentialLength - 2
+	padded := func(length int) string {
+		return prefix + strings.Repeat("0", length-len(prefix)-len("443")) + "443"
+	}
+	fits := testPairRequest()
+	fits.Server = padded(longest)
+	if err := fits.validate(); err != nil {
+		t.Fatalf("the longest address that fits a record was refused: %v", err)
+	}
+	record := gateRecord{credential: testCredential(), server: fits.Server}
+	if _, err := parseGateRecord([]byte(record.encode())); err != nil {
+		t.Fatalf("an accepted address made a record the gate refuses: %v", err)
+	}
+	for _, length := range []int{longest + 1, 1100, pairRequestLimit - 200} {
+		r := testPairRequest()
+		r.Server = padded(length)
+		if err := r.validate(); err == nil {
+			t.Errorf("an address of %d bytes was accepted", length)
+		}
+		if _, err := encodePairRequest(r); err == nil {
+			t.Errorf("a request with an address of %d bytes was encoded", length)
+		}
+	}
+}
