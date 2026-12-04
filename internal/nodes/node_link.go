@@ -95,10 +95,11 @@ func newNodeLinkServer(handler http.Handler, onClosed func()) *http.Server {
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	return &http.Server{
-		Protocols:      protocols,
-		Handler:        handler,
-		MaxHeaderBytes: nodeMaxHeaderBytes,
-		HTTP2:          &http.HTTP2Config{MaxConcurrentStreams: nodeMaxStreams},
+		Protocols:                    protocols,
+		Handler:                      handler,
+		DisableGeneralOptionsHandler: true,
+		MaxHeaderBytes:               nodeMaxHeaderBytes,
+		HTTP2:                        &http.HTTP2Config{MaxConcurrentStreams: nodeMaxStreams},
 		ConnState: func(_ net.Conn, state http.ConnState) {
 			if state == http.StateClosed {
 				onClosed()

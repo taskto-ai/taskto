@@ -15,6 +15,10 @@ type codesRefused struct{ wait time.Duration }
 func (codesRefused) Error() string { return "too many wrong codes" }
 
 func (s *Service) Reauthenticate(w http.ResponseWriter, r *http.Request, password, code string, act func(ctx context.Context, tx *sql.Tx, userID int64) error) (bool, error) {
+	return s.ReauthenticateWhen(w, r, password, code, func(context.Context, *sql.Tx, int64) (bool, error) { return true, nil }, act)
+}
+
+func (s *Service) ReauthenticateWhen(w http.ResponseWriter, r *http.Request, password, code string, needsCode func(ctx context.Context, tx *sql.Tx, userID int64) (bool, error), act func(ctx context.Context, tx *sql.Tx, userID int64) error) (bool, error) {
 	if _, bearer := BearerToken(r); bearer {
 		writeError(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
 		return false, nil
@@ -48,11 +52,16 @@ func (s *Service) Reauthenticate(w http.ResponseWriter, r *http.Request, passwor
 		if _, err := s.callerSession(ctx, tx, u.ID, token); err != nil {
 			return err
 		}
+		needed, err := needsCode(ctx, tx, u.ID)
+		if err != nil {
+			actErr = err
+			return err
+		}
 		on, err := s.twoFactorOn(ctx, tx, u.ID)
 		if err != nil {
 			return err
 		}
-		if on {
+		if on && needed {
 			ok, wait := takeAll(limits)
 			if !ok {
 				return codesRefused{wait}

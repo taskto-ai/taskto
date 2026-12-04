@@ -22,24 +22,36 @@ type fixture struct {
 	s        *Service
 	h        http.Handler
 	accounts *auth.Service
+	raw      *sql.DB
 	request  func(method, path, body string, user int, remote string, headers ...string) *httptest.ResponseRecorder
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { return newFixtureHooked(t, nil) }
+
+func newFixtureHooked(t *testing.T, before func(string)) *fixture {
 	t.Helper()
 	s, d := setup(t)
+	raw := d
 	for i := 1; i <= 2; i++ {
 		token := fmt.Sprintf("session%d", i)
 		sum := sha256.Sum256([]byte(token))
 		mustExec(t, d, `INSERT INTO sessions(token_hash,user_id,expires_at,public_id) VALUES(?,?,?,?)`, hex.EncodeToString(sum[:]), i, "2099-01-01T00:00:00Z", fmt.Sprintf("id%d", i))
 	}
 	extraWorkspaces(t, d)
+	if before != nil {
+		var path string
+		if err := d.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path); err != nil {
+			t.Fatal(err)
+		}
+		d = hooked(t, path, before)
+		s.db = d
+	}
 	accounts := auth.New(d, authOptions(s))
 	mux := http.NewServeMux()
 	accounts.Routes(mux)
 	s.Routes(mux, accounts)
 	h := accounts.ClientAddr(mux)
-	f := &fixture{t: t, s: s, h: h, accounts: accounts}
+	f := &fixture{t: t, s: s, h: h, accounts: accounts, raw: raw}
 	f.request = func(method, path, body string, user int, remote string, headers ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "https://taskto.example"+path, strings.NewReader(body))

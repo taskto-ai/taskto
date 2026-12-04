@@ -728,3 +728,46 @@ func TestTheLocalVoiceIsOffUntilTheOperatorTurnsItOn(t *testing.T) {
 		t.Fatal("a voice nothing ships was accepted")
 	}
 }
+
+func TestPairedComputers(t *testing.T) {
+	cfg, err := Load(nil, env(nil), io.Discard)
+	if err != nil || cfg.PairedComputers {
+		t.Fatalf("default: %v %v", cfg.PairedComputers, err)
+	}
+	cfg, err = Load([]string{"-paired-computers"}, env(nil), io.Discard)
+	if err != nil || !cfg.PairedComputers {
+		t.Fatalf("flag: %v %v", cfg.PairedComputers, err)
+	}
+	cfg, err = Load(nil, env(map[string]string{"TASKTO_PAIRED_COMPUTERS": "true"}), io.Discard)
+	if err != nil || !cfg.PairedComputers {
+		t.Fatalf("env: %v %v", cfg.PairedComputers, err)
+	}
+	cfg, err = Load([]string{"-paired-computers=false"}, env(map[string]string{"TASKTO_PAIRED_COMPUTERS": "true"}), io.Discard)
+	if err != nil || cfg.PairedComputers {
+		t.Fatalf("flag over env: %v %v", cfg.PairedComputers, err)
+	}
+	if _, err := Load(nil, env(map[string]string{"TASKTO_PAIRED_COMPUTERS": "maybe"}), io.Discard); err == nil {
+		t.Fatal("a bad value was accepted")
+	}
+}
+
+func TestPairedComputersFromTheConfigFile(t *testing.T) {
+	file := writeConfig(t, `paired_computers = true`)
+	if got := load(t, []string{"-config", file}, nil); !got.PairedComputers {
+		t.Fatal("the file's paired_computers = true was not read")
+	}
+	if got := load(t, []string{"-config", file}, map[string]string{"TASKTO_PAIRED_COMPUTERS": "false"}); got.PairedComputers {
+		t.Fatal("env false did not win over the file")
+	}
+	if got := load(t, []string{"-config", file, "-paired-computers=false"}, nil); got.PairedComputers {
+		t.Fatal("the flag false did not win over the file")
+	}
+	if got := load(t, []string{"-config", writeConfig(t, `paired_computers = false`)}, map[string]string{"TASKTO_PAIRED_COMPUTERS": "true"}); !got.PairedComputers {
+		t.Fatal("env true did not win over the file's false")
+	}
+	for _, bad := range []string{`paired_computers = 1`, `paired_computers = "yes"`} {
+		if _, err := Load([]string{"-config", writeConfig(t, bad)}, env(nil), io.Discard); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}

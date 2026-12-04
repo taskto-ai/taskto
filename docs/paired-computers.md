@@ -454,9 +454,9 @@ carry exactly one `X-Taskto-Identity` value equal to the pin (compared in consta
 anything is routed or read. The server sets the header on every request it makes through
 `Service.Client` from the row's identity, its health probes included, and the client exposes only
 `RoundTrip`. A record of the older two-line shape, or any record that does not parse, is unknown: the
-gate dials nothing until `taskto node uninstall`. **Known limit:** Go's HTTP server answers `OPTIONS *`
-itself, ahead of the node's handler, with an empty `200` that carries nothing; closing that needs the
-node's HTTP/2 server replaced.
+gate dials nothing until `taskto node uninstall`. `OPTIONS *` is behind the same check: the node's
+server has Go's general `OPTIONS *` answer switched off (`DisableGeneralOptionsHandler`), so it reaches
+the identity check like every request and is a `404` without the identity.
 
 **Node to server** (HTTPS, outside the tunnel, all sent by the gate): `POST /node/pair`,
 `POST /node/connect`, `GET /node/tunnel` (the upgrade) and `POST /node/mcp` with the approval polls
@@ -1274,8 +1274,10 @@ Each is one pull request. This note is the first.
    lock), Settings → Computers with the consent text, `docs/api.md` and `docs/install.md` (the
    reverse proxy's WebSocket line, the gate's install). Nothing is routed to a node yet. Built so
    far on `main`: the registry and `Service`'s tunnel (`POST /node/connect`, `GET /node/tunnel`, the
-   health probe, the replace rule, the five-second re-read, `Service.Close`), unmounted in
-   `cmd/taskto` until the node's side stands beside them (`doctor` is built). **This
+   health probe, the replace rule, the five-second re-read, `Service.Close`), mounted in
+   `cmd/taskto` behind the operator's switch `-paired-computers` (off by default; `Service.Close` runs at
+   shutdown at the same time as the HTTP drain, and a Close that does not return in time keeps the data
+   directory locked); `doctor` is built. **This
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
@@ -1451,8 +1453,8 @@ thirty and starts over after a run of a minute, whenever either ends; a signal e
 kills both. Between two runs no gate is attached, so a request is answered "not running".
 The node stays up after the compatibility exchange (see [The link between the gate and the
 node](#the-link-between-the-gate-and-the-node)), so a running system keeps the gate until either
-ends. `/node/pair` is not mounted by the server yet, so nothing can pair a computer end to end
-on `main`.
+ends. The server serves `/node/pair` and the rest only when its operator turns paired computers on
+([install.md](install.md#paired-computers)), so pairing a computer end to end needs that switch.
 
 ### The link between the gate and the node
 
