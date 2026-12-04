@@ -723,3 +723,28 @@ return c.join('|')})()`, lan, udp.LocalAddr().(*net.UDPAddr).Port, lan, tcp.Addr
 		t.Fatalf("the machine's own address saw %d UDP packets and %d TCP connections from Chrome", udpPackets.Load(), tcpAccepted.Load())
 	}
 }
+
+func TestRealSnapshotScriptRefusesANonWebPage(t *testing.T) {
+	realChromium(t)
+	s := newRealSites(t)
+	r := startReal(t, s, realOptions{})
+	if err := r.install(); err != nil {
+		t.Fatal(err)
+	}
+	_, session := r.blank()
+	if got := r.eval(session, snapshotJS); !strings.HasPrefix(got, "Title:") {
+		t.Fatalf("about:blank: %q", got)
+	}
+	if text := r.navigate(session, "data:text/html,<title>kept</title><p>private</p>"); text != "" {
+		t.Fatalf("the data page: %s", text)
+	}
+	if got := r.eval(session, snapshotJS); got != "" {
+		t.Fatalf("a data: page was read: %q", got)
+	}
+	if text := r.navigate(session, s.httpURL("/plain?from=snapshot")); text != "" {
+		t.Fatalf("the web page: %s", text)
+	}
+	if got := r.eval(session, snapshotJS); !strings.HasPrefix(got, "Title:") || !strings.Contains(got, "URL: http://a.test:") {
+		t.Fatalf("a web page: %q", got)
+	}
+}

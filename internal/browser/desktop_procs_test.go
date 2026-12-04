@@ -1519,3 +1519,24 @@ func TestATestingLinkToThePersonalProfileDoesNotRemoveItsFiles(t *testing.T) {
 		t.Fatalf("a file of the personal profile was removed: %v", err)
 	}
 }
+
+func TestCleanDoesNotNeedTheDownloadFolders(t *testing.T) {
+	h, m := desktopFixture(t)
+	_ = m
+	root := DesktopPaths(h.State).Root
+	if err := os.MkdirAll(filepath.Join(root, "testing", "Default"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "testing", "Default", "Cookies"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/", filepath.Join(root, "downloads")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Clean(acct(1)); err != nil {
+		t.Fatalf("Clean: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "testing")); err == nil {
+		t.Error("the testing profile was kept")
+	}
+}

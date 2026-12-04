@@ -247,3 +247,74 @@ func TestATabThatBecomesNonWebBeforeTheAttachIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func clickFixture(t *testing.T, log *callLog, onMethod func(string)) *instance {
+	t.Helper()
+	c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		if onMethod != nil {
+			onMethod(method)
+		}
+		if method == "Runtime.evaluate" {
+			return map[string]any{"result": map[string]any{"type": "object", "value": map[string]any{"X": 10, "Y": 20}}}, nil
+		}
+		return map[string]any{}, nil
+	})
+	b := newInstance(Personal, c)
+	b.worlds["T1"] = 5
+	return b
+}
+
+func TestACancelledClickReleasesThePressedButton(t *testing.T) {
+	log := &callLog{}
+	ctx := &flagContext{Context: context.Background()}
+	var presses atomic.Int32
+	b := clickFixture(t, log, func(method string) {
+		if method == "Input.dispatchMouseEvent" && presses.Add(1) == 2 {
+			ctx.cancelled.Store(true)
+		}
+	})
+	if err := b.click(ctx, "T1", "s1", "e1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("click: %v", err)
+	}
+	if n := log.count("Input.dispatchMouseEvent"); n != 3 {
+		t.Fatalf("%d mouse events: want move, press, release", n)
+	}
+}
+
+func TestAClickThatNeverPressedReleasesNothing(t *testing.T) {
+	log := &callLog{}
+	ctx := &flagContext{Context: context.Background()}
+	b := clickFixture(t, log, func(method string) {
+		if method == "Input.dispatchMouseEvent" {
+			ctx.cancelled.Store(true)
+		}
+	})
+	if err := b.click(ctx, "T1", "s1", "e1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("click: %v", err)
+	}
+	if n := log.count("Input.dispatchMouseEvent"); n != 1 {
+		t.Fatalf("%d mouse events after a cancellation before the press", n)
+	}
+}
+
+func TestASnapshotThatTheScriptRefusesIsNoTab(t *testing.T) {
+	c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		switch method {
+		case "Page.getFrameTree":
+			return map[string]any{"frameTree": map[string]any{"frame": map[string]any{"id": "F"}}}, nil
+		case "Page.createIsolatedWorld":
+			return map[string]any{"executionContextId": 7}, nil
+		case "Runtime.evaluate":
+			return map[string]any{"result": map[string]any{"type": "object", "subtype": "null", "value": nil}}, nil
+		}
+		return map[string]any{}, nil
+	})
+	b := newInstance(Personal, c)
+	if _, err := b.snapshot(context.Background(), "T1", "s1"); !errors.Is(err, ErrNoTab) {
+		t.Fatalf("a null snapshot: %v", err)
+	}
+	if _, ok := b.worlds["T1"]; ok {
+		t.Error("the refused page's world was kept")
+	}
+}
