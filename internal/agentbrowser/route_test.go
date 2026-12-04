@@ -1318,3 +1318,29 @@ func TestACanceledStopThatWaitedBehindAnAdmissionLeavesTheNextStartRouted(t *tes
 		t.Fatalf("a later stop: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestASwitchThatSavedTheChoiceSaysSoEvenWhenTheBrowserStatusCannotBeRead(t *testing.T) {
+	r := newRouteEnv(t, true)
+	a := r.node(r.owner.id, r.ws)
+	b := r.node(r.owner.id, r.ws)
+	if rec := r.enable(r.owner, a); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	routedStart(t, r)
+	r.mustExec(`UPDATE nodes SET removed_at=1 WHERE id=?`, a)
+	r.rf.stopErr = errors.New("the worker went away")
+	r.rf.mu.Lock()
+	r.rf.down = true
+	r.rf.mu.Unlock()
+	rec := r.enable(r.owner, b)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	route, _ := decode[map[string]any](t, rec)["route"].(map[string]any)
+	if route == nil || route["node_id"] != float64(b) {
+		t.Fatalf("the reply does not carry the saved route: %s", rec.Body)
+	}
+	if r.count(`SELECT count(*) FROM browser_routes WHERE node_id=?`, b) != 1 {
+		t.Fatal("the new choice is not saved")
+	}
+}

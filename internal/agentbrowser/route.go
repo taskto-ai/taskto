@@ -423,8 +423,8 @@ func routeError(w http.ResponseWriter, r *http.Request, err error) {
 
 func (s *Service) writeRouteChanged(w http.ResponseWriter, r *http.Request) {
 	st, err := s.status(r.Context(), caller(r))
-	if err == nil {
-		err = s.withRoute(r.Context(), caller(r), &st)
+	if rerr := s.withRoute(r.Context(), caller(r), &st); err == nil {
+		err = rerr
 	}
 	if err != nil {
 		slog.WarnContext(r.Context(), "agent browser: status after a route change failed", "err", err)
