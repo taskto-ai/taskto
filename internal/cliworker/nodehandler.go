@@ -159,8 +159,8 @@ func (s *nodeServer) queryAccount(r *http.Request, extra ...string) (cliowner.Ac
 	for _, k := range extra {
 		allowed[k] = true
 	}
-	for k := range q {
-		if !allowed[k] {
+	for k, v := range q {
+		if !allowed[k] || len(v) != 1 {
 			return cliowner.Account{}, nil, errInvalidAccount
 		}
 	}

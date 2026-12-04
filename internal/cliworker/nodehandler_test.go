@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1061,4 +1062,106 @@ func TestNodeOtherNumberWithThePairedIdentityIsRefusedOnAFreshWorker(t *testing.
 		t.Fatalf("the owner's first start: %v", err)
 	}
 	waitDone(t, mustTurn(t, h, "o"), 30*time.Second)
+}
+
+func TestNodeStartCancelledDuringTheFirstPairingLaunchesNothing(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	gone, stop := context.WithCancel(t.Context())
+	restore := cliworker.SetFaultForTest(func(op, path string) error {
+		if op == "filesync" && filepath.Base(path) == "identity" {
+			stop()
+		}
+		return nil
+	})
+	defer restore()
+	rec := httptest.NewRecorder()
+	n.handler.ServeHTTP(rec, startRequest(t, gone, nspec("late", 1, cliworker.Codex, "go")))
+	if rec.Body.Len() != 0 {
+		t.Errorf("a cancelled start wrote %q", rec.Body.String())
+	}
+	if _, err := h.w.NodeTurnOf(nacct(1), "late"); err == nil {
+		t.Fatal("a start cancelled while the first pairing was written launched a turn")
+	}
+}
+
+func TestNodeStartCancelledBeforeItLocksOpensNoFolder(t *testing.T) {
+	h := newNode(t, nil)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	gone, stop := context.WithCancel(t.Context())
+	stop()
+	for i := 0; i < 20; i++ {
+		if _, err := h.w.StartNodeContext(gone, nspec("late", 1, cliworker.Codex, "go")); err == nil {
+			t.Fatal("a cancelled start was accepted")
+		}
+	}
+	entries, err := os.ReadDir(h.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("a cancelled start opened a folder in the work directory: %v", entries)
+	}
+}
+
+func TestNodeCancelledWaitersLeaveNothingQueuedOnThePairingLock(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	h.run(t, nspec("t", 1, cliworker.Codex, "go"))
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once atomic.Bool
+	var unblock sync.Once
+	defer unblock.Do(func() { close(release) })
+	restore := cliworker.SetStartPauseForTest(func() {
+		if once.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	})
+	defer restore()
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		_, _ = h.w.StartNode(nspec("held", 1, cliworker.Codex, "go"))
+	}()
+	<-entered
+	before := runtime.NumGoroutine()
+	for i := 0; i < 12; i++ {
+		gone, stop := context.WithCancel(t.Context())
+		req := httptest.NewRequest("GET", "/x", nil).WithContext(gone)
+		req.URL.Path, req.URL.RawQuery = "/turns/t/events", "user=1&after=0"
+		req.Header.Set("X-Taskto-Identity", cliworker.IdentityForTest(1))
+		done := make(chan struct{})
+		go func() {
+			n.handler.ServeHTTP(httptest.NewRecorder(), req)
+			close(done)
+		}()
+		time.Sleep(5 * time.Millisecond)
+		stop()
+		<-done
+	}
+	time.Sleep(100 * time.Millisecond)
+	if after := runtime.NumGoroutine(); after > before+2 {
+		t.Fatalf("cancelled requests left goroutines queued on the pairing lock: %d before, %d after", before, after)
+	}
+	unblock.Do(func() { close(release) })
+	<-held
+}
+
+func TestNodeRepeatedKeysAreInvalidWhateverTheAccount(t *testing.T) {
+	n := newNodeAPI(t, newNode(t, nil))
+	a := startWaiting(t, n)
+	mine := a.Identity
+	for _, user := range []string{"1", "2"} {
+		for name, rec := range map[string]*httptest.ResponseRecorder{
+			"events":    n.do("GET", "/turns/t/events", "user="+user+"&after=0&after=0", nil, mine),
+			"questions": n.do("GET", "/permissions", "user="+user+"&conversation=7&conversation=7", nil, mine),
+		} {
+			if rec.Code != 400 || errorCode(t, rec) != "invalid" {
+				t.Errorf("%s with a repeated key under user %s: %d %s", name, user, rec.Code, rec.Body.String())
+			}
+		}
+	}
 }

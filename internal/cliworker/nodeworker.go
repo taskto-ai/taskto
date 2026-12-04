@@ -28,27 +28,6 @@ var errNoTurn = errors.New("unknown turn")
 
 const downgradeNotice = "this computer asks before it acts, whatever the conversation allows, until its owner turns that off here"
 
-func (s *nodeState) lockContext(ctx context.Context) error {
-	if s.mu.TryLock() {
-		return nil
-	}
-	got := make(chan struct{})
-	go func() {
-		s.mu.Lock()
-		close(got)
-	}()
-	select {
-	case <-got:
-		return nil
-	case <-ctx.Done():
-		go func() {
-			<-got
-			s.mu.Unlock()
-		}()
-		return ctx.Err()
-	}
-}
-
 func (w *Worker) nodeAccess(a cliowner.Account) error {
 	return w.nodeAccessContext(context.Background(), a)
 }
@@ -60,7 +39,7 @@ func (w *Worker) nodeAccessContext(ctx context.Context, a cliowner.Account) erro
 	if !a.Valid() {
 		return badRequest{errors.New("invalid account")}
 	}
-	if err := w.node.lockContext(ctx); err != nil {
+	if err := w.node.mu.LockContext(ctx); err != nil {
 		return err
 	}
 	defer w.node.mu.Unlock()
@@ -80,7 +59,7 @@ func (w *Worker) StartNodeContext(ctx context.Context, spec NodeTurnSpec) (bool,
 	if err := spec.Check(); err != nil || !a.Valid() {
 		return false, badRequest{errors.New("invalid turn")}
 	}
-	if err := ns.lockContext(ctx); err != nil {
+	if err := ns.mu.LockContext(ctx); err != nil {
 		return false, err
 	}
 	defer ns.mu.Unlock()
@@ -115,7 +94,12 @@ func (w *Worker) StartNodeContext(ctx context.Context, spec NodeTurnSpec) (bool,
 		closeFile(opts)
 		return false, err
 	}
-	opts.bind = func() error { return ns.bind(a) }
+	opts.bind = func() error {
+		if err := ns.bind(a); err != nil {
+			return err
+		}
+		return ctx.Err()
+	}
 	_, attached, err := w.startWith(ts, opts)
 	if err != nil || attached {
 		closeFile(opts)
