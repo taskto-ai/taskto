@@ -12,6 +12,12 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 )
 
+func statusLimit(status int) replyLimit {
+	l := defaultLimit
+	l.status = status
+	return l
+}
+
 type cutIsUnreachable struct{ r io.Reader }
 
 func (b cutIsUnreachable) Read(p []byte) (int, error) {
@@ -51,8 +57,11 @@ func (c *Remote) strictReply(res *http.Response, limit replyLimit, out any) erro
 }
 
 func (c *Remote) NodeHealth(ctx context.Context) (NodeHealth, error) {
+	if !c.strict {
+		return NodeHealth{}, ErrNotStrictRemote
+	}
 	var h NodeHealth
-	err := c.doLimit(ctx, cliowner.Account{}, http.MethodGet, "/health", nil, &h, replyLimit{bytes: NodeMaxHealthReply, timeout: NodeCallTimeout}, 0)
+	err := c.doLimit(ctx, cliowner.Account{}, http.MethodGet, "/health", nil, &h, replyLimit{bytes: NodeMaxHealthReply, timeout: NodeCallTimeout, status: http.StatusOK}, 0)
 	if err == nil {
 		if cerr := h.Check(); cerr != nil {
 			return NodeHealth{}, fmt.Errorf("%w: %w", ErrBadReply, cerr)
@@ -62,12 +71,15 @@ func (c *Remote) NodeHealth(ctx context.Context) (NodeHealth, error) {
 }
 
 func (c *Remote) StartNodeTurn(ctx context.Context, spec NodeTurnSpec) (bool, error) {
+	if !c.strict {
+		return false, ErrNotStrictRemote
+	}
 	if err := spec.Check(); err != nil {
 		return false, err
 	}
 	var out NodeStartReply
 	acct := cliowner.Account{User: spec.User, Identity: spec.Identity}
-	if err := c.doLimit(ctx, acct, http.MethodPost, "/turns", spec, &out, defaultLimit, NodeMaxStartBody); err != nil {
+	if err := c.doLimit(ctx, acct, http.MethodPost, "/turns", spec, &out, statusLimit(http.StatusOK), NodeMaxStartBody); err != nil {
 		return false, err
 	}
 	if out.Attached == nil {
@@ -77,9 +89,12 @@ func (c *Remote) StartNodeTurn(ctx context.Context, spec NodeTurnSpec) (bool, er
 }
 
 func (c *Remote) NodeTurns(ctx context.Context, a cliowner.Account) ([]NodeTurnSummary, error) {
+	if !c.strict {
+		return nil, ErrNotStrictRemote
+	}
 	var out NodeTurnList
 	path := "/turns?user=" + strconv.FormatInt(a.User, 10)
-	if err := c.doLimit(ctx, a, http.MethodGet, path, nil, &out, defaultLimit, 0); err != nil {
+	if err := c.doLimit(ctx, a, http.MethodGet, path, nil, &out, statusLimit(http.StatusOK), 0); err != nil {
 		return nil, err
 	}
 	if len(out.Turns) > NodeMaxListed {
@@ -94,8 +109,11 @@ func (c *Remote) NodeTurns(ctx context.Context, a cliowner.Account) ([]NodeTurnS
 }
 
 func (c *Remote) NodeTurn(ctx context.Context, a cliowner.Account, id string) (NodeTurnInfo, error) {
+	if !c.strict {
+		return NodeTurnInfo{}, ErrNotStrictRemote
+	}
 	var out NodeTurnInfo
-	if err := c.doLimit(ctx, a, http.MethodGet, turnPath(a, id, ""), nil, &out, defaultLimit, 0); err != nil {
+	if err := c.doLimit(ctx, a, http.MethodGet, turnPath(a, id, ""), nil, &out, statusLimit(http.StatusOK), 0); err != nil {
 		return NodeTurnInfo{}, err
 	}
 	if out.ID != id || out.User != a.User || out.Conversation <= 0 || !out.CLI.Valid() {
@@ -105,21 +123,36 @@ func (c *Remote) NodeTurn(ctx context.Context, a cliowner.Account, id string) (N
 }
 
 func (c *Remote) NodeEvents(ctx context.Context, a cliowner.Account, id string, after int, guard *NodeEventGuard) ([]Event, bool, error) {
+	events, done, _, err := c.NodeEventsUpTo(ctx, a, id, after, guard)
+	return events, done, err
+}
+
+func (c *Remote) NodeEventsUpTo(ctx context.Context, a cliowner.Account, id string, after int, guard *NodeEventGuard) ([]Event, bool, int, error) {
+	if !c.strict {
+		return nil, false, after, ErrNotStrictRemote
+	}
 	var page NodeEventsPage
 	path := turnPath(a, id, "/events") + "&after=" + strconv.Itoa(after)
-	if err := c.doLimit(ctx, a, http.MethodGet, path, nil, &page, replyLimit{bytes: NodeMaxEventsReply, timeout: NodePollTimeout}, 0); err != nil {
-		return nil, false, err
+	if err := c.doLimit(ctx, a, http.MethodGet, path, nil, &page, replyLimit{bytes: NodeMaxEventsReply, timeout: NodePollTimeout, status: http.StatusOK}, 0); err != nil {
+		return nil, false, after, err
 	}
 	events, err := guard.Page(after, page)
 	if err != nil {
-		return nil, false, err
+		return nil, false, after, err
 	}
-	return events, page.Done, nil
+	upTo := after
+	if n := len(page.Events); n > 0 {
+		upTo = page.Events[n-1].Seq
+	}
+	return events, page.Done, upTo, nil
 }
 
 func (c *Remote) StopNodeTurn(ctx context.Context, a cliowner.Account, id string) (bool, error) {
+	if !c.strict {
+		return false, ErrNotStrictRemote
+	}
 	var out NodeStopReply
-	if err := c.doLimit(ctx, a, http.MethodPost, turnPath(a, id, "/stop"), nil, &out, defaultLimit, 0); err != nil {
+	if err := c.doLimit(ctx, a, http.MethodPost, turnPath(a, id, "/stop"), nil, &out, statusLimit(http.StatusOK), 0); err != nil {
 		return false, err
 	}
 	if out.Over == nil {
@@ -129,20 +162,33 @@ func (c *Remote) StopNodeTurn(ctx context.Context, a cliowner.Account, id string
 }
 
 func (c *Remote) SwapToolsToken(ctx context.Context, a cliowner.Account, id string, t NodeToolsToken) error {
+	if !c.strict {
+		return ErrNotStrictRemote
+	}
 	if err := t.Check(); err != nil {
 		return err
 	}
 	path := "/turns/" + url.PathEscape(id) + "/tools-token?user=" + strconv.FormatInt(a.User, 10)
-	return c.doLimit(ctx, a, http.MethodPost, path, t, nil, defaultLimit, NodeMaxSmallBody)
+	return c.doLimit(ctx, a, http.MethodPost, path, t, nil, statusLimit(http.StatusNoContent), NodeMaxSmallBody)
 }
 
 func (c *Remote) NodePermissions(ctx context.Context, a cliowner.Account, conversation int64) ([]PermissionRequest, error) {
+	if !c.strict {
+		return nil, ErrNotStrictRemote
+	}
 	var out NodePermissionList
 	q := url.Values{"user": {strconv.FormatInt(a.User, 10)}, "conversation": {strconv.FormatInt(conversation, 10)}}
-	if err := c.doLimit(ctx, a, http.MethodGet, "/permissions?"+q.Encode(), nil, &out, defaultLimit, 0); err != nil {
+	if err := c.doLimit(ctx, a, http.MethodGet, "/permissions?"+q.Encode(), nil, &out, statusLimit(http.StatusOK), 0); err != nil {
 		return nil, err
 	}
 	return CleanNodePermissions(out.Requests)
+}
+
+func (c *Remote) NodeAnswer(ctx context.Context, a cliowner.Account, conversation int64, id string, allow bool) error {
+	if !c.strict {
+		return ErrNotStrictRemote
+	}
+	return c.doLimit(ctx, a, http.MethodPost, "/permissions/answer", NodeAnswer{User: a.User, Conversation: conversation, ID: id, Allow: &allow}, nil, statusLimit(http.StatusNoContent), NodeMaxSmallBody)
 }
 
 func refuseBody(r io.Reader) error {

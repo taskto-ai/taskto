@@ -190,6 +190,13 @@ turns on. The turn ends with the limit's message, as before.
 - **At the start of a turn**, the conversation stays on the account it last ran on, if that is
   allowed, connected and not limited. Otherwise it takes the first queue entry for the
   conversation's CLI that is, and otherwise the first entry that is, of any CLI.
+- **A computer that is offline** counts like an account at its limit: if the account the turn would
+  start on runs on the person's computer and that computer has no connection, the turn moves to the
+  next entry that can run, with the notice "<account> is offline: this turn runs on <next>", and a
+  computer that is offline or lacks the CLI is never a candidate for a later hop
+  (`TestSwitchingMovesPastAnOfflineComputer`, `TestOnlyAnOnlineComputerWithTheCLIIsACandidate`). With
+  switching off nothing moves and the turn fails with the computer's own text; it never runs on the
+  server instead ([paired-computers.md](paired-computers.md#the-cli-turn-on-a-node)).
 - **When the account stops** in the middle of a turn, the turn goes on with the next entry that
   can run. An account stops when:
   - the CLI reports a limit as `rejected` (Claude Code's `rate_limit_event`, its limit message;

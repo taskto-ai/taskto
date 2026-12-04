@@ -188,7 +188,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 			if err != nil {
 				return nil, err
 			}
-			if r.state == Connected && r.node == 0 && r.ref.cli != cliworker.OpenCode && s.worker.Available(r.ref.cli) {
+			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.candidateOn(ctx, p, r) {
 				out = append(out, choice{row: r})
 			}
 		case e.shared != 0 && mode.usesShared() && unusable == "":
@@ -227,7 +227,8 @@ func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cl
 		}
 	}
 	limited, until := c.limited(now)
-	if !limited {
+	down := c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)
+	if !limited && !down {
 		return c, "", nil
 	}
 	pickFrom := func(sameCLI bool) (choice, bool) {
@@ -248,7 +249,18 @@ func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cl
 	if !ok {
 		return c, "", nil
 	}
-	return next, fmt.Sprintf("%s is at its usage limit%s: this turn runs on %s", c.title(), untilText(until), next.title()), nil
+	why := fmt.Sprintf("%s is at its usage limit%s", c.title(), untilText(until))
+	if !limited {
+		why = c.title() + " is offline"
+	}
+	return next, fmt.Sprintf("%s: this turn runs on %s", why, next.title()), nil
+}
+
+func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r row) bool {
+	if r.node == 0 {
+		return s.Usable(ctx) == nil && s.worker.Available(r.ref.cli)
+	}
+	return s.nodeOnline(r.node) && s.placeable(ctx, p.User, p.Workspace, r.node) && s.computerHas(ctx, p.User, r.node, r.ref.cli)
 }
 
 func (s *Service) nextChoice(ctx context.Context, p conversations.Principal, tried map[string]bool) (choice, bool, error) {

@@ -646,7 +646,7 @@ send the conversation to another machine and another login without the person ch
 switching on ([account-switching.md](account-switching.md#automatic-switching)) it moves to the next
 account in the queue like any stopped account.
 
-**The schema (migration `0120_node_cli_turns.sql`; nothing reads it yet).** `cli_accounts.node_id`
+**The schema (migration `0120_node_cli_turns.sql`).** `cli_accounts.node_id`
 is NULL for this server and a node's ID for that computer. It is `ON DELETE CASCADE`, never
 `SET NULL`, because NULL means "this server": a deleted node row must not turn a computer's account
 into a server account (`TestAComputerRowDeletedTakesItsAccountsNeverTurnsThemIntoServerAccounts`).
@@ -691,6 +691,69 @@ workspace, conversation, account, generation, CLI and slot) and the uniqueness o
 the unique `(turn_id, attempt)`) are also implied by those triggers and by the execution-name check, so
 those tests check that a row with such a value is refused, not that each of those clauses refuses it
 alone. The primary key's refusal of a NULL `execution` is its own guard and has its own case.
+
+**Turns on a computer, server side (built; reachable only once a node directory is set, and nothing in
+`cmd/taskto` sets one yet).** A conversation's turn on a computer account runs on that computer and
+nowhere else:
+
+- `pick` keeps a computer's account only if the computer is the caller's own live one and serves the
+  conversation's workspace, and its own `/health` does not say the CLI is missing; an offline
+  computer is still picked, so the turn fails plainly with its own text (`your computer is offline`)
+  and runs nowhere else (`TestOfflineComputerFailsThePickedTurn`, `TestACLIAbsentOnTheComputerIsNotPicked`,
+  `TestAComputerIsScopedToItsWorkspaces`, `TestNoDirectoryNoComputerRuns`). With switching on, an offline
+  computer is treated like a limited account and the turn moves to the next one in the queue with a
+  notice; with it off nothing moves (`TestSwitchingMovesPastAnOfflineComputer`,
+  `TestSwitchingOffDoesNotMoveAndNeverFallsBack`). Only an online computer with the CLI is a candidate
+  (`TestOnlyAnOnlineComputerWithTheCLIIsACandidate`).
+- The `node_turns` row is written first, with the pin of the choice and a deadline of
+  `cliworker.DefaultTurnTimeout` from the server's clock that nothing changes afterwards. Only then
+  does the start leave, as a `NodeTurnSpec` that carries the remaining time, the account's identity
+  from the computer's own row, and no tools token, fallback session, proxy or any other field the
+  contract does not name (`TestTheRowExistsWhenTheNodeSeesTheStart`, `TestTheTTLIsTheRowsRemainingTime`,
+  `TestTheComputerGetsOnlyTheContract`, `TestNoToolsTokenGoesToAComputer`). The pin is compared again under
+  the account's lock and the row again right before the request, so an account that moved, a
+  revoked computer or a stop that arrived in between sends nothing (`TestAPinnedTurnNeverReachesAMovedAccount`,
+  `TestTheGoPinCheckHoldsWithoutTheTrigger`, `TestARevokeBetweenTheRowAndTheSendSendsNothing`,
+  `TestAStopBeforeTheSendSendsNothing`).
+- The server's own gates still apply to every server placement (`Usable` is asked again when a server
+  account starts, so a computer's turn followed by a hop to a server account in two-user local mode
+  is refused; `TestTheServersGateStillApplies`); a turn on a computer needs neither the server's CLI nor
+  its one-user rule (`TestAComputerTurnNeedsNoServerCLI`).
+- Reading a turn goes by its row, not the node's word: an ended row replays its recorded end and
+  asks no one (`TestReplayOfAnEndedTurnStartsNothing`, `TestAnEndedRowReplaysWithTheDirectoryGone...`);
+  an open row whose computer is offline answers `503 cli_node_offline` and starts nothing
+  (`TestReplayWithTheComputerOfflineIs503`); past its deadline it ends `expired` first
+  (`TestAnExpiredRowEndsEvenWithTheComputerOffline`); a computer that does not know the turn, or a page
+  the server refuses, ends it terminally with the stop still owed (`TestAnUnknownTurnEndsTheRowTerminally`,
+  `TestAForgedPageEndsTheTurn`); a page that arrives after the row ended is dropped
+  (`TestAPageHeldAcrossARevokeIsDiscarded`, `TestADoneThatLostToAStopUsesTheStop`); filtered events still
+  advance the cursor and an instant empty answer is paced (`TestAFilteredTailStillAdvancesTheCursor`,
+  `TestAnInstantEmptyAnswerIsPaced`); a session id the turn was not given is not recorded
+  (`TestAForgedSessionIsNotRecorded`). A terminal end never starts a successor
+  (`TestATerminalReplayNeverStartsASuccessor`), and a node record that cannot be read blocks a new
+  segment (`TestAnUnreadableNodeRecordBlocksANewSegment`, `TestAChainLookupOnAnOfflineComputerEndsTheReply`).
+- A stop ends the row first and then tells the computer; `stop_confirmed_at` is written only when the
+  computer answers that the turn is over, and an offline computer leaves the stop owed
+  (`TestStopEndsTheRowFirst`, `TestStopOfflineEndsEveryRowAndOwesTheStop`, `TestAStopThatIsNotOverStaysOwed`).
+  A start whose reply is lost, canceled or suspect ends the row `failed_start` with the start marked
+  unknown and its stop owed, and is never sent again (`TestACanceledRequestStillSettlesAStartThatLostItsReply`,
+  `TestASuspectAcknowledgementOwesTheStop`).
+- The owner's questions are merged: `Questions` adds the questions of every computer that has an open
+  turn of the caller's in that conversation (an offline computer adds none and no error), a question
+  that shadows a server question's id is hidden, and `Answer` reaches a computer only through the
+  caller's own open rows (`TestQuestionsMergeTheComputersQuestionsAndAnswersReachIt`,
+  `TestAShadowingNodeQuestionIsHidden`, `TestAServerOutageDoesNotBlockAComputersQuestion`).
+- Every method of the strict client accepts only its own status and only a strict client
+  (`TestEachNodeMethodAcceptsOnlyItsOwnStatus`, `TestEveryNodeMethodRefusesAContainerRemote`).
+
+Limits of this part, for the slices after it: a replay after the server restarted ends a computer's open
+turn only at its deadline or by the computer's answer (a replacement execution and the node's boot id are
+the durability slice's); a stop that could not be sent is not retried until the reaper of that slice; the
+session a guard checks is the one in `cli_sessions` and a crash after the final page was recorded loses
+that page's session, usage and Reconnect; a computer that answers with a 404 of its own is read as not
+having the turn; a root turn named `x-s1` shares its worker id with the first successor of `x`, as it
+does for the server's worker; and the health cache is not tied to a connection. There are no taskto tools
+on a computer yet.
 
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the
@@ -1316,7 +1379,7 @@ Each is one pull request. This note is the first.
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet, as are the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id; the node's login and status routes and the building of the worker in the binary follow, and so does the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)), the node worker's process lifetime (the deadline from admission, one turn per conversation, the record the helper publishes before it execs, the sweep at start, the grace stop on a `TunnelState`) and its `/health` with the CLI versions and the boot id, and the server's turns on a computer (above) are on `main`, switched off; the node's login and status routes and the building of the worker in the binary follow, and so do `/node/mcp` and the relay): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
@@ -1331,8 +1394,8 @@ Each is one pull request. This note is the first.
    `cli_account_location_changed` audit event, and the end of the account's open `node_turns`),
    a computer's revoke deleting its accounts, and sessions, usage and login state that belong to
    one placement of an account (its generation), so an event of the placement an account left
-   changes nothing of the one it has now. Until turns run on a node, an account on a computer is
-   never picked, queued or started on the server's worker. **Signing in on a computer, server
+   changes nothing of the one it has now. An account on a computer is never started on the server's
+   worker (`TestAnAccountOnAComputerIsNeverPickedForTheServersWorker`). **Signing in on a computer, server
    side** (`POST …/login` with `node_id`, then the poll, code, cancel and `check` routes): the
    place of a sign-in is the account's `node_id`, or, for a slot with no account yet, the
    computer pinned in memory when it began; it goes through `cliaccounts.NodeLink` (nothing in
