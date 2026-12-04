@@ -24,6 +24,8 @@ var processUID = os.Getuid
 
 var betweenListingAndRemoval = func(*os.Root, string) {}
 
+var afterHold = func(*os.Root, string) {}
+
 var syncFile = func(f *os.File) error { return f.Sync() }
 
 func DesktopPaths(state string) Paths {
@@ -234,13 +236,14 @@ func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
 }
 
 func removeUnchanged(dir *os.Root, name string, seen fs.FileInfo) error {
-	held := name + ".sweeping"
+	held := fmt.Sprintf(".sweeping-%d", time.Now().UnixNano())
 	if err := dir.Rename(name, held); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return err
 	}
+	afterHold(dir, name)
 	now, err := dir.Lstat(held)
 	if err == nil && os.SameFile(seen, now) && seen.ModTime().Equal(now.ModTime()) {
 		return dir.Remove(held)

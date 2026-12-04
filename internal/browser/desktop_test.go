@@ -1090,3 +1090,90 @@ func TestChromeIsCheckedAfterTheDisplayIsSet(t *testing.T) {
 		t.Fatal("a Chrome that became writable by others while the display was set up was started")
 	}
 }
+
+func TestAFileThatLandsAfterTheJudgedOneIsMovedAsideIsKept(t *testing.T) {
+	h, _ := desktopFixture(t)
+	p := DesktopPaths(h.State)
+	if _, err := h.DownloadDir(Personal); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(p.Root, "downloads", "personal")
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	name := filepath.Join(folder, "report.pdf")
+	if err := os.WriteFile(name, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(name, old, old); err != nil {
+		t.Fatal(err)
+	}
+	ran := false
+	afterHold = func(dir *os.Root, entry string) {
+		ran = true
+		if err := dir.WriteFile(entry, []byte("new"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { afterHold = func(*os.Root, string) {} })
+	if err := h.SweepDownloads(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !ran {
+		t.Fatal("the judged file was not moved aside")
+	}
+	if b, err := os.ReadFile(name); err != nil || string(b) != "new" {
+		t.Fatalf("the file that landed at the name was lost: %q %v", b, err)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
+		t.Fatalf("the folder holds %d entries", len(entries))
+	}
+}
+
+func TestTheSweepNeverOverwritesAPersonsFileWithAHeldName(t *testing.T) {
+	h, _ := desktopFixture(t)
+	p := DesktopPaths(h.State)
+	if _, err := h.DownloadDir(Personal); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(p.Root, "downloads", "personal")
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	if err := os.WriteFile(filepath.Join(folder, "report.pdf"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(folder, "report.pdf"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"report.pdf.sweeping", ".sweeping"} {
+		if err := os.WriteFile(filepath.Join(folder, other), []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.SweepDownloads(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"report.pdf.sweeping", ".sweeping"} {
+		if b, err := os.ReadFile(filepath.Join(folder, other)); err != nil || string(b) != "keep" {
+			t.Errorf("%s was overwritten: %q %v", other, b, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(folder, "report.pdf")); err == nil {
+		t.Error("the old download was kept")
+	}
+}
+
+func TestThePreferencesFileIsReadWithItsLimit(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	if err := os.WriteFile(filepath.Join(dir, "p"), []byte(strings.Repeat("x", 11)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readRegular(root, "p", 10); err == nil {
+		t.Fatal("a file over the limit was read in full")
+	}
+	if b, err := readRegular(root, "p", 11); err != nil || len(b) != 11 {
+		t.Fatalf("a file at the limit: %d %v", len(b), err)
+	}
+}
