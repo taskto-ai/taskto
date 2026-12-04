@@ -63,6 +63,18 @@ const signInNote = "This page asks for a password. Don't ask the user for it in 
 	"submit the form: if you need to be signed in, call browser_help (reason login) so they sign in " +
 	"themselves in the browser."
 
+const computerSignInNote = "This page asks for a password. Don't ask the user for it in the chat, and don't " +
+	"submit the form: if you need to be signed in, call browser_help (reason login) so they sign in " +
+	"themselves in the browser window on their own computer."
+
+const helpEnd = "End your turn now, saying in one short sentence what they need to do. They will reply " +
+	"when they are done, or that they won't do it now; then take a new snapshot before you go on."
+
+const serverHelpNote = "The user now sees your message and is asked to take over the browser. " + helpEnd
+
+const computerHelpNote = "The user now sees your message, and the page was raised in the browser window on their " +
+	"own computer: there is no live view, so they are asked to look at that window. " + helpEnd
+
 const unconfirmed = " The last action may or may not have happened: take a new browser_tabs or browser_snapshot before repeating it."
 
 func decodeArgs(name string, raw json.RawMessage) (toolArgs, error) {
@@ -137,19 +149,20 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 		out := map[string]any{"tab": a.Tab, "snapshot": res.Snapshot}
 		if a.Browser == browser.Personal && browser.HasPasswordField(res.Snapshot) {
 			out["note"] = signInNote
+			if rt.computer {
+				out["note"] = computerSignInNote
+			}
 		}
 		return out, nil
 	case "browser_close":
 		return map[string]any{"closed": a.Tab}, nil
 	case "browser_help":
 		slog.InfoContext(ctx, "the agent asked the user to take over the browser", "user", user, "conversation", conversation, "reason", a.Reason)
-		return map[string]any{
-			"status": "waiting_for_user",
-			"tab":    res.Tab,
-			"note": "The user now sees your message and is asked to take over the browser. End your turn now, " +
-				"saying in one short sentence what they need to do. They will reply when they are done, " +
-				"or that they won't do it now; then take a new snapshot before you go on.",
-		}, nil
+		note := serverHelpNote
+		if rt.computer {
+			note = computerHelpNote
+		}
+		return map[string]any{"status": "waiting_for_user", "tab": res.Tab, "note": note}, nil
 	}
 	return map[string]any{"tab": res.Tab}, nil
 }

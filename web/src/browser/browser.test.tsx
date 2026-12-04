@@ -9,6 +9,7 @@ import { setPreferences } from '../i18n'
 import { parseRoute, usePath } from '../router'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
+import { ComputersContext } from './computers'
 import { doneMessage, notNowMessage } from './HelpCard'
 import { LiveView } from './LiveView'
 import { liveURL, type RFB, type RFBConstructor } from './novnc'
@@ -77,15 +78,24 @@ function Page({ streams }: { streams: ReturnType<typeof fakeStreams>['factory'] 
   return <ConversationsPage workspace={1} open={route?.item} streams={streams} />
 }
 
-async function open(entries: unknown[], browser: BrowserStatus = ON) {
+type Routes = Parameters<typeof fakeFetch>[0]
+
+async function open(entries: unknown[], browser: BrowserStatus = ON, computers = false, extra: Routes = {}) {
   const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [], workspaces_off: [] } },
+    'PUT /api/me/browser/location': { body: ON },
     'GET /api/workspaces/1/conversations': { body: { conversations: [conversation] } },
     'GET /api/workspaces/1/conversations/7': { body: conversation },
     'GET /api/me/browser': { body: browser },
     'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: {} },
+    ...extra,
   })
   const { sources, factory } = fakeStreams()
-  render(<Page streams={factory} />)
+  render(
+    <ComputersContext value={computers}>
+      <Page streams={factory} />
+    </ComputersContext>,
+  )
   await waitFor(() => expect(sources).toHaveLength(1))
   act(() => {
     sources[0].open()
@@ -242,5 +252,77 @@ test('a view the server closed can reconnect; our own teardown reports no close'
 test('the live view uses wss on https', () => {
   expect(liveURL({ protocol: 'https:', host: 'tasks.example.com' } as Location)).toBe(
     'wss://tasks.example.com/api/me/browser/live',
+  )
+})
+
+test('with computers on, the browser can be reached and moved back to the server while it is unavailable', async () => {
+  const gone: BrowserStatus = {
+    enabled: false,
+    reason: 'x',
+    reason_code: 'browser_node_gone',
+    browsers: {},
+    location: { kind: 'computer', node_id: 2, online: false, gone: true },
+  }
+  const calls = await open(helpEntries('Sign in').slice(0, 1), gone, true)
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Show your browser' }))
+  const panel = await screen.findByRole('region', { name: 'Your browser' })
+  expect(
+    within(panel).getByText('The computer your agent browser ran on was removed. Choose where it runs again.'),
+  ).toBeTruthy()
+  fireEvent.change(within(panel).getByLabelText('The agent browser runs on'), { target: { value: 'server' } })
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ node_id: null })
+})
+
+test('with computers off, an unavailable browser still has no browser button and the nodes are never asked', async () => {
+  const calls = await open(helpEntries('Sign in').slice(0, 1), { enabled: false, reason: 'x', browsers: {} }, false)
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  await screen.findByRole('menuitem', { name: 'Build an app in this conversation' })
+  expect(screen.queryByRole('menuitem', { name: 'Show your browser' })).toBeNull()
+  expect(calls.some((c) => c.path === '/api/me/nodes')).toBe(false)
+})
+
+test('with computers on, the help card for a computer says to look at it', async () => {
+  const onComputer: BrowserStatus = {
+    ...ON,
+    location: { kind: 'computer', node_id: 2, name: 'Studio Mac', online: true },
+  }
+  await open(helpEntries('Sign in'), onComputer, true)
+  expect(await screen.findByText('Look at the browser window on Studio Mac, then press Done.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+})
+
+test('the conversation keeps Stop and the chooser waiting through a move, even when the panel is closed and opened again', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const onComputer: BrowserStatus = {
+    ...ON,
+    location: { kind: 'computer', node_id: 2, name: 'Studio Mac', online: true },
+  }
+  const calls = await open(helpEntries('Sign in').slice(0, 1), onComputer, true, {
+    'PUT /api/me/browser/location': async () => {
+      await held
+      return { body: onComputer }
+    },
+  })
+  const show = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show your browser' }))
+    return screen.findByRole('region', { name: 'Your browser' })
+  }
+  const panel = await show()
+  fireEvent.change(within(panel).getByLabelText('The agent browser runs on'), { target: { value: 'server' } })
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Your browser' })).toBeNull())
+  const again = await show()
+  expect((within(again).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((within(again).getByLabelText('The agent browser runs on') as HTMLSelectElement).disabled).toBe(true)
+  release()
+  await waitFor(() =>
+    expect((within(again).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false),
   )
 })

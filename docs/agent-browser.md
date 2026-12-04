@@ -116,8 +116,22 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
     Chromium or Chrome binary.
   - The sandbox stays on, so a server running as root can't start Chromium in this mode.
 
-- **Desktop host** (`browser.DesktopHost`, for a browser on a person's own computer; nothing
-  uses it yet, see [paired-computers.md](paired-computers.md#the-browser-on-a-node)). It runs one
+- **Computer mode** (a person's own paired computer, behind the operator's `-paired-computers`).
+  Each person chooses where their agent browser runs: this server (the modes above), or one of their
+  own confirmed computers (in the browser panel of a conversation). The choice is read from
+  the database on every call; choosing a computer asks for the password again (and the second-step
+  code), choosing the server asks nothing. The browser then runs on that computer as its own
+  Chrome, headed on the person's screen, with a dedicated profile that keeps its logins on that
+  computer, behind a filter that refuses that computer's local network and private addresses (a public
+  address that the network routes into a private one isn't recognised). There is no live view: the
+  panel says "Running on" the computer, the hand-over card says to look at its window, and the
+  tools' notes (`browser_help`, the sign-in note) say the page was raised in the browser window on
+  the person's own computer; no note names the computer. An offline, removed or display-less
+  computer is answered with its own code (`browser_node_offline`, `browser_node_gone`,
+  `browser_no_display`), and nothing falls back to the server's browser. How it works and what it
+  trusts is in [paired-computers.md](paired-computers.md#the-browser-on-a-node).
+- **Desktop host** (`browser.DesktopHost`, the node's browser on a person's own computer; see
+  [paired-computers.md](paired-computers.md#the-browser-on-a-node)). It runs one
   Chrome or Chromium, found by `browser.FindChrome` (an absolute path that, after links, is not
   under the working directory, not writable by group or others, and owned by root or the user;
   the host checks it again before each launch and each version probe), with the sandbox on and no
@@ -346,15 +360,15 @@ They are in `internal/agenttools/tools.json`, run by `internal/agentbrowser`, an
 
 | Tool | What it does |
 |---|---|
-| `browser_tabs` | The open tabs: id, title, URL, and whether the agent opened it |
+| `browser_tabs` | The open tabs: id, title, URL, and whether the agent opened it. A tab whose page is not `http`, `https` or `about:blank` is listed by its scheme alone |
 | `browser_open` | Opens a URL in a new tab, starting the browser if needed (`browser`: `personal` or `testing`) |
-| `browser_navigate` | Loads a URL in a tab |
-| `browser_snapshot` | The page as text: title, URL, visible text, and interactive elements with refs. A page with a password field, in the personal browser, comes with a note to call `browser_help` |
-| `browser_click` | Clicks the element with a ref (real mouse events at its centre) |
-| `browser_type` | Types text into the element with a ref, optionally pressing Enter |
-| `browser_press` | Presses a key (Enter, Tab, Escape, arrows, Backspace) |
+| `browser_navigate` | Loads a URL in a tab. It may move a tab of the person's that shows a browser-internal page to a web address |
+| `browser_snapshot` | The page as text: title, URL, visible text, and interactive elements with refs. A page with a password field, in the personal browser, comes with a note to call `browser_help`. Refused on a tab whose page is not `http`, `https` or `about:blank` |
+| `browser_click` | Clicks the element with a ref (real mouse events at its centre). Same refusal on a non-web tab |
+| `browser_type` | Types text into the element with a ref, optionally pressing Enter. Same refusal on a non-web tab |
+| `browser_press` | Presses a key (Enter, Tab, Escape, arrows, Backspace). Same refusal on a non-web tab |
 | `browser_close` | Closes a tab the agent opened. The user's own tabs are left alone |
-| `browser_help` | Asks the user to take over (login, captcha, 2FA) and brings the tab to the front |
+| `browser_help` | Asks the user to take over (login, captcha, 2FA) and brings the tab to the front. Same refusal on a non-web tab. On a computer the note says the page was raised in the browser window there, and there is no live view |
 
 - **Refs** live in a CDP isolated world, out of the page scripts' reach. They are the last
   snapshot's. A ref from before a navigation is refused with "take a new snapshot".
