@@ -190,7 +190,8 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 }
 
 func (s *Service) expireHome(g *homeGrant) {
-	s.home.retire(g, true)
+	s.home.retire(g)
+	<-g.drained
 }
 
 func (s *Service) watchHome(ctx context.Context, g *homeGrant) {
@@ -204,34 +205,28 @@ func (s *Service) watchHome(ctx context.Context, g *homeGrant) {
 			return
 		case <-tick.C:
 		}
-		if !m.hasStreams(g) {
+		if len(m.streamsOf(g)) == 0 {
 			continue
 		}
 		_, err := s.boundedHomeRow(ctx, g.node, g.user)
 		switch {
 		case errors.Is(err, ErrRefused):
-			m.retire(g, false)
+			m.retire(g)
 			return
 		case err != nil:
-			m.abortStreams(g)
+			abortAll(m.streamsOf(g))
 		}
 	}
 }
 
-func (m *homeRoute) hasStreams(g *homeGrant) bool {
+func (m *homeRoute) streamsOf(g *homeGrant) []*homeSession {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return len(g.streams) > 0
-}
-
-func (m *homeRoute) abortStreams(g *homeGrant) {
-	m.mu.Lock()
-	streams := make([]*homeSession, 0, len(g.streams))
+	out := make([]*homeSession, 0, len(g.streams))
 	for st := range g.streams {
-		streams = append(streams, st)
+		out = append(out, st)
 	}
-	m.mu.Unlock()
-	abortAll(streams)
+	return out
 }
 
 func abortAll(streams []*homeSession) {
@@ -244,6 +239,13 @@ func (m *homeRoute) endLocked(g *homeGrant) []*homeSession {
 	if g.ended {
 		return nil
 	}
+	streams := make([]*homeSession, 0, len(g.streams))
+	for st := range g.streams {
+		st.mu.Lock()
+		st.aborted = true
+		st.mu.Unlock()
+		streams = append(streams, st)
+	}
 	g.ended = true
 	delete(m.grants, g.hash)
 	delete(m.byUser, g.user)
@@ -252,13 +254,6 @@ func (m *homeRoute) endLocked(g *homeGrant) []*homeSession {
 	}
 	close(g.stopped)
 	m.retiring[g] = struct{}{}
-	streams := make([]*homeSession, 0, len(g.streams))
-	for st := range g.streams {
-		st.mu.Lock()
-		st.aborted = true
-		st.mu.Unlock()
-		streams = append(streams, st)
-	}
 	if len(streams) == 0 {
 		m.drainedLocked(g)
 	}
@@ -270,15 +265,12 @@ func (m *homeRoute) drainedLocked(g *homeGrant) {
 	close(g.drained)
 }
 
-func (m *homeRoute) retire(g *homeGrant, wait bool) {
+func (m *homeRoute) retire(g *homeGrant) {
 	m.mu.Lock()
 	m.epoch++
 	streams := m.endLocked(g)
 	m.mu.Unlock()
 	abortAll(streams)
-	if wait {
-		<-g.drained
-	}
 }
 
 func (m *homeRoute) revoke(match func(*homeGrant) bool) {

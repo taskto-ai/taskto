@@ -328,7 +328,7 @@ func TestAPersonsStreamCapCountsStreamsOfAGrantThatIsLeaving(t *testing.T) {
 			e.s.home.leave(st)
 		}
 	})
-	e.s.home.retire(old, false)
+	e.s.home.retire(old)
 	renewed, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID)
 	if err != nil {
 		t.Fatal(err)

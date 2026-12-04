@@ -52,14 +52,15 @@ func (st *homeSession) abort() {
 func (st *homeSession) announce(res *Reservation) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	code := homeStatusOK
-	if st.aborted {
-		code = homeStatusOff
-	} else if !res.Open() {
+	code := homeStatusOff
+	if !st.aborted {
 		code = homeStatusOffline
+		if res.whileOpen(func() bool { return homeReply(st.conn, homeStatusOK) }) {
+			return true
+		}
 	}
 	homeReply(st.conn, code)
-	return code == homeStatusOK
+	return false
 }
 
 func (st *homeSession) isAborted() bool {
@@ -233,12 +234,13 @@ func (s *Service) startHomeConn(inflight *drain.Tracker, conn net.Conn) {
 	}()
 }
 
-func homeReply(conn net.Conn, status byte) {
+func homeReply(conn net.Conn, status byte) bool {
 	_ = conn.SetWriteDeadline(time.Now().Add(homeStatusWait))
-	_, _ = conn.Write([]byte{status})
+	_, err := conn.Write([]byte{status})
 	if status != homeStatusOK {
 		_ = conn.Close()
 	}
+	return err == nil
 }
 
 func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, give func()) {

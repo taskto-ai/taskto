@@ -506,12 +506,15 @@ func TestAnAnswerThatArrivesAfterTheOpenTimerFiredIsClosedAndFails(t *testing.T)
 	}
 }
 
-func (e *homeEnv) holdStream(user int64) *homeSession {
+func (e *homeEnv) holdStream(user int64, conn net.Conn) *homeSession {
 	e.t.Helper()
 	st := &homeSession{}
 	st.ctx, st.cancel = context.WithCancel(e.t.Context())
 	st.pr, st.pw = io.Pipe()
-	st.conn, _ = net.Pipe()
+	st.conn = conn
+	if conn == nil {
+		st.conn, _ = net.Pipe()
+	}
 	m := e.s.home
 	m.mu.Lock()
 	st.g = m.byUser[user]
@@ -536,7 +539,7 @@ func TestARevokeRefusesTheLiveGrantWhileItWaitsForAnEarlierOneToDrain(t *testing
 	node := e.node(1, 1)
 	e.tunnel(1, node)
 	e.grant(1, node)
-	stuck := e.holdStream(1)
+	stuck := e.holdStream(1, nil)
 	m := e.s.home
 	m.mu.Lock()
 	epoch := m.epoch
@@ -569,7 +572,7 @@ func TestOverlappingRenewalsNeverReturnADeadSecretOrSkipAnOlderStream(t *testing
 	node := e.node(1, 1)
 	e.tunnel(1, node)
 	e.grant(1, node)
-	stuck := e.holdStream(1)
+	stuck := e.holdStream(1, nil)
 	m := e.s.home
 	renew := func() chan error {
 		out := make(chan error, 1)
@@ -649,10 +652,110 @@ func TestExpiryReturnsOnlyAfterItsStreamsHaveLeft(t *testing.T) {
 	e := newHomeEnv(t)
 	node := e.node(1, 1)
 	e.grant(1, node)
-	stuck := e.holdStream(1)
+	stuck := e.holdStream(1, nil)
 	expired := make(chan error, 1)
 	go func() { e.s.expireHome(stuck.g); expired <- nil }()
 	notWithin(t, expired, "the expiry returned while a stream was still counted")
 	e.s.home.leave(stuck)
 	<-expired
+}
+
+type gateConn struct {
+	net.Conn
+	entered chan struct{}
+	gate    chan struct{}
+	once    sync.Once
+	err     error
+}
+
+func (c *gateConn) open() { c.once.Do(func() { close(c.gate) }) }
+
+func newGateConn() *gateConn {
+	a, _ := net.Pipe()
+	return &gateConn{Conn: a, entered: make(chan struct{}, 1), gate: make(chan struct{})}
+}
+
+func (c *gateConn) Write(b []byte) (int, error) {
+	select {
+	case c.entered <- struct{}{}:
+	default:
+	}
+	<-c.gate
+	if c.err != nil {
+		return 0, c.err
+	}
+	return len(b), nil
+}
+
+func (c *gateConn) SetWriteDeadline(time.Time) error { return nil }
+
+func (e *homeEnv) gatedAnnounce(gc *gateConn) (*homeSession, *Reservation, chan bool) {
+	e.t.Helper()
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	e.grant(1, node)
+	st := e.holdStream(1, gc)
+	e.t.Cleanup(gc.open)
+	res := e.s.reg.Current(node)
+	announced := make(chan bool, 1)
+	go func() { announced <- st.announce(res) }()
+	return st, res, announced
+}
+
+func TestTheStatusIsWrittenBeforeTheTunnelCanBeReplaced(t *testing.T) {
+	e := newHomeEnv(t)
+	gc := newGateConn()
+	st, res, announced := e.gatedAnnounce(gc)
+	<-gc.entered
+	go e.tunnel(1, st.g.node)
+	select {
+	case <-res.done:
+		t.Fatal("the tunnel was replaced while its status was still being written")
+	case <-time.After(300 * time.Millisecond):
+	}
+	gc.open()
+	if !<-announced {
+		t.Fatal("the status was not sent")
+	}
+	select {
+	case <-res.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the replacement never went through")
+	}
+}
+
+func TestAGrantsEndIsPublishedOnlyAfterAStatusBeingWrittenIsDone(t *testing.T) {
+	e := newHomeEnv(t)
+	gc := newGateConn()
+	st, _, announced := e.gatedAnnounce(gc)
+	<-gc.entered
+	revoked := make(chan error, 1)
+	go func() { e.s.RevokeHome(1); revoked <- nil }()
+	select {
+	case <-st.g.stopped:
+		t.Fatal("the grant was ended while its status was still being written")
+	case <-time.After(300 * time.Millisecond):
+	}
+	gc.open()
+	if !<-announced {
+		t.Fatal("the status was not sent")
+	}
+	select {
+	case <-st.g.stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the grant never ended")
+	}
+	e.s.home.leave(st)
+	<-revoked
+}
+
+func TestAStatusThatCouldNotBeWrittenStartsNoRelay(t *testing.T) {
+	e := newHomeEnv(t)
+	gc := newGateConn()
+	gc.err = errors.New("the worker is gone")
+	gc.open()
+	_, _, announced := e.gatedAnnounce(gc)
+	if <-announced {
+		t.Fatal("a failed status write was reported as an open stream")
+	}
 }
