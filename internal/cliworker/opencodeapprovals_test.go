@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,9 +21,18 @@ type approvalFixture struct {
 	dirs   Dirs
 }
 
+func fileURI(path string) string {
+	return (&url.URL{Scheme: "file", Path: path}).String()
+}
+
 func newApprovalFixture(t *testing.T) approvalFixture {
 	t.Helper()
-	layout := Layout{Root: t.TempDir()}
+	return newApprovalFixtureAt(t, t.TempDir())
+}
+
+func newApprovalFixtureAt(t *testing.T, root string) approvalFixture {
+	t.Helper()
+	layout := Layout{Root: root}
 	dirs, err := layout.EnsureSlot(firstHome, openCode, "")
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +49,7 @@ func (f approvalFixture) plant(rows int, wal bool) *sql.DB {
 	if err := os.MkdirAll(filepath.Dir(f.database()), 0o700); err != nil {
 		f.t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", "file:"+f.database())
+	db, err := sql.Open("sqlite", fileURI(f.database()))
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -70,7 +80,7 @@ func (f approvalFixture) hold() (*settingsHold, error) {
 
 func countOf(t *testing.T, path, table string) int {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw")
+	db, err := sql.Open("sqlite", fileURI(path)+"?mode=rw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +132,7 @@ func TestAHoldWithNoDatabaseOrNoPermissionTableStarts(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(f.database()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", "file:"+f.database())
+	db, err := sql.Open("sqlite", fileURI(f.database()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,5 +384,102 @@ func TestOnlyAnOpenCodeTurnClearsSavedApprovals(t *testing.T) {
 	_ = cmd.Run()
 	if n := countOf(t, f.database(), "permission"); n != 2 {
 		t.Fatalf("a status probe cleared the saved approvals: %d left", n)
+	}
+}
+
+func TestADataDirectoryWithAPercentEscapeInItsNameIsTheDatabaseThatIsCleared(t *testing.T) {
+	parent := t.TempDir()
+	f := newApprovalFixtureAt(t, filepath.Join(parent, "data%20archive"))
+	literal := f.plant(2, false)
+	relative, err := filepath.Rel(parent, f.database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoyPath := filepath.Join(parent, "data archive", strings.SplitN(relative, string(filepath.Separator), 2)[1])
+	if err := os.MkdirAll(filepath.Dir(decoyPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	decoy, err := sql.Open("sqlite", fileURI(decoyPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { decoy.Close() })
+	for _, s := range []string{`CREATE TABLE permission (project TEXT, action TEXT, resource TEXT)`, `INSERT INTO permission VALUES ('project', 'shell', 'touch d*')`} {
+		if _, err := decoy.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := f.hold()
+	if err != nil {
+		t.Fatalf("the hold on a data directory with a percent escape in its name: %v", err)
+	}
+	defer h.Close()
+	var n int
+	if err := literal.QueryRow(`SELECT count(*) FROM permission`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("saved approvals left in the database the CLI opens: %d, %v", n, err)
+	}
+	if err := decoy.QueryRow(`SELECT count(*) FROM permission`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("another database was cleared: %d, %v", n, err)
+	}
+}
+
+func TestACommitThatFailsRefusesTheHoldWithTheClearingError(t *testing.T) {
+	approvalsBusy = 100 * time.Millisecond
+	t.Cleanup(func() { approvalsBusy = 5 * time.Second })
+	f := newApprovalFixture(t)
+	db := f.plant(2, false)
+	reader, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := reader.Query(`SELECT project FROM permission`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows.Next() {
+		t.Fatal("no row to hold a read open")
+	}
+	h, err := f.hold()
+	if err == nil {
+		h.Close()
+		t.Fatal("the hold was made although the delete could not be committed")
+	}
+	if errors.Is(err, errSavedApprovals) || !strings.Contains(err.Error(), "clearing OpenCode's saved approvals") {
+		t.Fatalf("the refusal is not the failed commit's: %v", err)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, f.database(), "permission"); n != 2 {
+		t.Fatalf("a failed commit changed the rows: %d", n)
+	}
+	h, err = f.hold()
+	if err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	defer h.Close()
+	if n := countOf(t, f.database(), "permission"); n != 0 {
+		t.Fatalf("saved approvals left after the retry: %d", n)
+	}
+}
+
+func TestAZeroLengthDatabaseIsNothingSaved(t *testing.T) {
+	f := newApprovalFixture(t)
+	if err := os.MkdirAll(filepath.Dir(f.database()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.database(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := f.hold()
+	if err != nil {
+		t.Fatalf("a zero-length database: %v", err)
+	}
+	defer h.Close()
+	if err := h.Exec(func() error { return nil }); err != nil {
+		t.Fatalf("the check right before the start: %v", err)
 	}
 }

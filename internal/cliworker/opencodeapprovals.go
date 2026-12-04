@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,8 +102,12 @@ func (a *approvalDatabase) noSidecars() error {
 }
 
 func (a *approvalDatabase) connect() (*sql.DB, error) {
-	dsn := fmt.Sprintf("file:%s?mode=rw&_txlock=immediate&_pragma=busy_timeout(%d)", a.path, approvalsBusy.Milliseconds())
-	db, err := sql.Open("sqlite", dsn)
+	query := url.Values{}
+	query.Set("mode", "rw")
+	query.Set("_txlock", "immediate")
+	query.Set("_pragma", fmt.Sprintf("busy_timeout(%d)", approvalsBusy.Milliseconds()))
+	location := url.URL{Scheme: "file", Path: a.path, RawQuery: query.Encode()}
+	db, err := sql.Open("sqlite", location.String())
 	if err != nil {
 		return nil, err
 	}

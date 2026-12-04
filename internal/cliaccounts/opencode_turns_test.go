@@ -274,6 +274,45 @@ func TestAnOpenCodeAccountDisconnectedBeforeTheWorkerStartsRunsNothing(t *testin
 	}
 }
 
+func TestAnOpenCodeAccountDisconnectedWhileTheTurnIsBeingPreparedRunsNothing(t *testing.T) {
+	o := newOpenCodeTurnEnv(t)
+	conv := o.conversation(o.owner)
+	account := ref{cli: cliworker.OpenCode}
+	row, found, err := o.svc.load(context.Background(), o.owner.id, account)
+	if err != nil || !found {
+		t.Fatalf("the connected row: %v %v", found, err)
+	}
+	p, err := conversations.PrincipalOf(context.Background(), o.db, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock := o.svc.lockAccount(watchKey{o.owner.id, account})
+	started := make(chan error, 1)
+	go func() {
+		_, err := o.svc.start(context.Background(), p, turnRequest{Turn: "t", CLI: cliworker.OpenCode, Model: "default", Prompt: "x"}, "c1-t", choice{row: row}, "")
+		started <- err
+	}()
+	select {
+	case err := <-started:
+		unlock()
+		t.Fatalf("a turn was started while a disconnect held the account: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := o.svc.worker.removeOpenCodeSlot(context.Background(), o.owner.id, account.slot); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.svc.deleteOpenCodeRow(context.Background(), o.owner.id, account, true); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if err := <-started; err == nil {
+		t.Fatal("a turn started on an account whose disconnect finished while it was being prepared")
+	}
+	if o.prompts() != 0 {
+		t.Fatalf("a prompt reached OpenCode: %d", o.prompts())
+	}
+}
+
 func TestOpenCodeIsNoSharedAccountAndNoGenericLogin(t *testing.T) {
 	o := newOpenCodeTurnEnv(t)
 	rec := o.owner.do(http.MethodPost, sharedPath(o.ws), map[string]string{"cli": "opencode", "label": "Company", "base_url": "https://example.com", "api_key": sharedKey})

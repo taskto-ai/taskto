@@ -276,7 +276,9 @@ export function ConversationView({
               })}
             </Notice>
           )}
-          {reconnect && !readOnly && <ReconnectBanner account={reconnect} onConnected={cli.reload} />}
+          {reconnect && !readOnly && (
+            <ReconnectBanner workspace={workspace} account={reconnect} onConnected={cli.reload} />
+          )}
           {cliName && !(voiceOpen && !readOnly && !archived && !unreadable) && (
             <CliQuestions url={base} cli={cliName} questions={questions} />
           )}

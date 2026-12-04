@@ -3844,7 +3844,8 @@
     "reconnect": {
       "label": "Reconectar {name}",
       "text": "{account} precisa que você entre de novo — esta conversa continua assim que você entrar.",
-      "button": "Reconectar"
+      "button": "Reconectar",
+      "settings": "Abrir Configurações → Contas de CLI"
     },
     "model": {
       "label": "Modelo",

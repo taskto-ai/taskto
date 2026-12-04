@@ -263,15 +263,6 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		c.row = r
 	}
 	acct, cli := c.row, c.cli()
-	if cli == cliworker.OpenCode {
-		now, ok, err := s.load(ctx, p.User, acct.ref)
-		if err != nil {
-			return nil, err
-		}
-		if !ok || now.state != Connected {
-			return nil, errors.New("the OpenCode account was disconnected")
-		}
-	}
 	perms, err := s.conversationPermissions(ctx, p.Conversation)
 	if err != nil {
 		return nil, err
@@ -354,6 +345,19 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	if len(spec.FreshPrompt) > maxPromptBytes {
 		spec.FreshPrompt = spec.FreshPrompt[len(spec.FreshPrompt)-maxPromptBytes:]
+	}
+	if cli == cliworker.OpenCode {
+		unlock := s.lockAccount(watchKey{p.User, acct.ref})
+		defer unlock()
+		now, ok, err := s.load(ctx, p.User, acct.ref)
+		if err != nil {
+			s.endTurn(id)
+			return nil, err
+		}
+		if !ok || now.state != Connected {
+			s.endTurn(id)
+			return nil, errors.New("the OpenCode account was disconnected")
+		}
 	}
 	t, _, err := s.worker.StartTurn(spec)
 	if err != nil {

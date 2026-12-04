@@ -8,7 +8,7 @@ import { LOGIN_POLL_MS } from '../settings/CliAccountsTab'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { QUESTIONS_POLL_MS } from './CliPermissions'
 import { ConversationsPage } from './ConversationsPage'
-import { reconnectAccount } from './ReconnectBanner'
+import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { pendingHelp, transcript } from './transcript'
 
 const conversation = {
@@ -132,6 +132,22 @@ test('the banner shows only for a conversation on a CLI whose login needs signin
   expect(reconnectAccount(undefined, list)).toBeNull()
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, null)).toBeNull()
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, { ...list, enabled: false })).toBeNull()
+})
+
+test("OpenCode's reconnect banner points to Settings, since the generic login route refuses OpenCode", () => {
+  const calls = fakeFetch({})
+  const { rerender } = render(
+    <ReconnectBanner workspace={1} account={account('opencode', 'OpenCode', 'reconnect')} onConnected={() => {}} />,
+  )
+  const banner = screen.getByRole('region', { name: 'Reconnect OpenCode' })
+  expect(within(banner).queryByRole('button')).toBeNull()
+  const link = within(banner).getByRole('link', { name: 'Open Settings → CLI accounts' })
+  expect(link.getAttribute('href')).toBe('/w/1/settings/cli-accounts')
+  expect(calls).toHaveLength(0)
+  rerender(
+    <ReconnectBanner workspace={1} account={account('claude', 'Claude Code', 'reconnect')} onConnected={() => {}} />,
+  )
+  expect(screen.getByRole('button', { name: 'Reconnect Claude Code' })).toBeTruthy()
 })
 
 test("no banner while another of the user's accounts for the CLI is connected: the turn runs there", () => {
