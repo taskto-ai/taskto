@@ -176,6 +176,7 @@ export const AUDIT_DETAILS = [
   'name',
   'notice_confirmed',
   'offline_downloads',
+  'on_computer',
   'private_spaces',
   'provider',
   'purge_days',

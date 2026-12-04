@@ -2790,6 +2790,7 @@
         "method": "Method",
         "notice_confirmed": "Notice confirmed",
         "offline_downloads": "Offline downloads",
+        "on_computer": "Runs on a paired computer",
         "provider": "Provider",
         "reason": "Reason",
         "role": "Role",
