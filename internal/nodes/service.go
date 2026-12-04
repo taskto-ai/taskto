@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,6 +29,7 @@ var (
 	ErrInvalidName  = errors.New("nodes: invalid name")
 
 	ErrReauthRequired = errors.New("nodes: adding a workspace asks for the password again")
+	ErrNodesOff       = errors.New("nodes: computers are turned off in this workspace")
 )
 
 type Service struct {
@@ -185,7 +187,7 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 			return ErrRefused
 		}
 		seen[ws] = true
-		if err = exactlyOne(tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`, id, ws, user)); err != nil {
+		if err = grant(ctx, tx, id, ws, user); err != nil {
 			return err
 		}
 		if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": true}}); err != nil {
@@ -194,6 +196,31 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 	}
 	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodePaired, TargetType: audit.TargetNode, Target: id})
 }
+func grant(ctx context.Context, tx *sql.Tx, node, workspace, user int64) error {
+	result, err := tx.ExecContext(ctx, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,m.workspace_id,m.user_id FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_id=? AND w.nodes='allowed'`, node, workspace, user)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 1 {
+		return nil
+	}
+	return refusedGrant(ctx, tx, workspace, user)
+}
+
+func refusedGrant(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
+	var off bool
+	err := tx.QueryRowContext(ctx, `SELECT w.nodes='off' FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_id=?`, workspace, user).Scan(&off)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !off) {
+		return ErrRefused
+	}
+	if err != nil {
+		return err
+	}
+	return ErrNodesOff
+}
+
 func validName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
 	bad := name == "" || len(name) > 200 || strings.ContainsRune(name, utf8.RuneError) || strings.IndexFunc(name, unicode.IsControl) >= 0
@@ -322,10 +349,14 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 		return err
 	}
 	if !mayAdd {
-		for ws := range want {
-			if !have[ws] {
-				return ErrReauthRequired
+		for _, ws := range slices.Sorted(maps.Keys(want)) {
+			if have[ws] {
+				continue
 			}
+			if err = refusedGrant(ctx, tx, ws, user); !errors.Is(err, ErrRefused) {
+				return err
+			}
+			return ErrReauthRequired
 		}
 	}
 	for _, change := range []struct {
@@ -341,20 +372,12 @@ func (s *Service) setWorkspacesIn(ctx context.Context, tx *sql.Tx, user, id int6
 		}
 		slices.Sort(ids)
 		for _, ws := range ids {
-			query := `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`
-			args := []any{id, ws}
 			if change.allowed {
-				query = `INSERT INTO node_workspaces(node_id,workspace_id,user_id) SELECT ?,workspace_id,user_id FROM memberships WHERE workspace_id=? AND user_id=?`
-				args = append(args, user)
-			}
-			result, err := tx.ExecContext(ctx, query, args...)
-			if err != nil {
+				if err = grant(ctx, tx, id, ws, user); err != nil {
+					return err
+				}
+			} else if err = exactlyOne(tx.ExecContext(ctx, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=?`, id, ws)); err != nil {
 				return err
-			}
-			if n, err := result.RowsAffected(); err != nil {
-				return err
-			} else if n != 1 {
-				return ErrRefused
 			}
 			if err = audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: user, Action: audit.NodeWorkspacesChanged, TargetType: audit.TargetNode, Target: id, Details: audit.Details{"allowed": change.allowed}}); err != nil {
 				return err

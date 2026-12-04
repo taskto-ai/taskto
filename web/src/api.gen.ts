@@ -797,6 +797,9 @@ export type ComputerNode = {
   created_at: string
   confirmed: boolean
   workspaces: number[]
+  online: boolean
+  last_seen_at: string | null
+  last_address: string | null
 }
 
 export type ContinueModels = {
@@ -1104,6 +1107,7 @@ export type NewDesk = {
 
 export type NodeList = {
   nodes: ComputerNode[]
+  workspaces_off: number[]
 }
 
 export type NodePairing = {

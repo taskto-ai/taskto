@@ -86,6 +86,7 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		Locale             *string         `json:"locale"`
 		PublicLinks        *string         `json:"public_links"`
+		Nodes              *string         `json:"nodes"`
 		PublicFormDailyCap json.RawMessage `json:"public_form_daily_cap"`
 	}
 	if !readJSON(w, r, &req) {
@@ -105,11 +106,16 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
 		return
 	}
+	if req.Nodes != nil && !validNodesSwitch(*req.Nodes) {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, `nodes is "allowed" or "off"`)
+		return
+	}
 	var capArg any
 	if capSet {
 		capArg = dailyCap
 	}
-	if req.Locale != nil || req.PublicLinks != nil || capSet {
+	if req.Locale != nil || req.PublicLinks != nil || req.Nodes != nil || capSet {
+		var ended []int64
 		err := s.write(r.Context(), func(tx *sql.Tx) error {
 			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
 				return err
@@ -119,8 +125,14 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			} else if !member || role != RoleAdmin {
 				return errNotAdmin
 			}
-			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
-				req.Locale, req.PublicLinks, capArg, m.WorkspaceID); err != nil {
+			if req.Nodes != nil && *req.Nodes == nodesOff {
+				var err error
+				if ended, err = dropNodes(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
+				req.Locale, req.PublicLinks, req.Nodes, capArg, m.WorkspaceID); err != nil {
 				return err
 			}
 			details := audit.Details{"fields": []string{}}
@@ -130,6 +142,10 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			if req.PublicLinks != nil {
 				details["fields"] = append(details["fields"].([]string), "public_links")
 				details["enabled"] = *req.PublicLinks == "on"
+			}
+			if req.Nodes != nil {
+				details["fields"] = append(details["fields"].([]string), "nodes")
+				details["allowed"] = *req.Nodes == nodesAllowed
 			}
 			if capSet {
 				details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
@@ -150,6 +166,7 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 			serverError(w, r, err)
 			return
 		}
+		s.nodesEnded(ended)
 		if req.Locale != nil {
 			m.Locale = *req.Locale
 		}

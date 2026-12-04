@@ -1755,6 +1755,7 @@
     "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador, ou adicionar um espaço de trabalho a ele, exige uma conta com senha.",
     "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
     "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um.",
+    "nodes_off": "Os administradores deste workspace desativaram os computadores, então ele não pode ser usado com um computador.",
     "node_protocol": "Este computador usa uma versão do taskto que este servidor não entende. Atualize-o.",
     "node_tunnel_busy": "Este computador já tem uma conexão ativa com o servidor.",
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
@@ -1835,6 +1836,14 @@
         "formCap": "Respostas por dia em um formulário",
         "formCapHint": "Cada link de formulário público deixa de receber respostas depois de tantas em 24 horas, um número inteiro de {min} a {max}.",
         "formCapSave": "Salvar o limite"
+      },
+      "computers": {
+        "title": "Computadores pareados",
+        "help": "Permite que os membros pareiem os próprios computadores com este workspace, para o agente rodar as conversas deles lá.",
+        "label": "Permitir que membros usem os próprios computadores aqui",
+        "offQuestion": "Desativar os computadores neste workspace?",
+        "offHelp": "Todos os computadores deixam este workspace agora, o trabalho em andamento neles para ele é interrompido, e um computador sem outro workspace perde a conexão. Reativar não devolve nada: cada pessoa escolhe o workspace de novo.",
+        "off": "Desativar"
       }
     },
     "twoFactor": {
@@ -2882,6 +2891,7 @@
         "offline_downloads": "Downloads off-line",
         "locale": "Idioma",
         "public_form_daily_cap": "O limite diário de um formulário",
+        "nodes": "Computadores pareados",
         "display_name": "Nome de exibição",
         "base_url": "Endereço",
         "api_key": "Chave",
@@ -3233,7 +3243,13 @@
       "confirm": "Confirmar",
       "save": "Salvar",
       "renameTitle": "Renomear {name}",
-      "name": "Nome"
+      "name": "Nome",
+      "online": "Online",
+      "offline": "Offline",
+      "neverConnected": "Nunca conectou",
+      "lastSeen": "Última conexão {time}",
+      "lastSeenFrom": "Última conexão {time}, de {address}",
+      "workspaceOff": "{name} (os administradores desativaram os computadores)"
     }
   },
   "pwa": {

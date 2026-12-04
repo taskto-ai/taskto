@@ -19,8 +19,45 @@ import (
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
-func (s *Service) list(ctx context.Context, user int64) ([]Node, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT n.id,n.name,n.os,n.version,n.address,n.phrase,n.created_at,n.confirmed_at IS NOT NULL,(SELECT json_group_array(workspace_id) FROM (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id ORDER BY workspace_id)) FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.user_id=? AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) AND n.removed_at IS NULL AND (n.confirmed_at IS NOT NULL OR n.expires_at>?) ORDER BY n.id`, user, s.now().UnixMilli())
+func (s *Service) list(ctx context.Context, user int64) (NodeList, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return NodeList{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	nodes, err := s.nodesOf(ctx, tx, user)
+	if err != nil {
+		return NodeList{}, err
+	}
+	off, err := workspacesOff(ctx, tx, user)
+	if err != nil {
+		return NodeList{}, err
+	}
+	for i := range nodes {
+		nodes[i].Online = nodes[i].Confirmed && s.reg.Client(user, nodes[i].ID) != nil
+	}
+	return NodeList{Nodes: nodes, WorkspacesOff: off}, nil
+}
+
+func workspacesOff(ctx context.Context, q querier, user int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT w.id FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? AND w.nodes='off' ORDER BY w.id`, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) nodesOf(ctx context.Context, q querier, user int64) ([]Node, error) {
+	rows, err := q.QueryContext(ctx, `SELECT n.id,n.name,n.os,n.version,n.address,n.phrase,n.created_at,n.confirmed_at IS NOT NULL,n.last_seen_at,n.last_address,(SELECT json_group_array(workspace_id) FROM (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id ORDER BY workspace_id)) FROM nodes n JOIN users u ON u.id=n.user_id WHERE n.user_id=? AND n.identity=u.cli_identity AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id) AND n.removed_at IS NULL AND (n.confirmed_at IS NOT NULL OR n.expires_at>?) ORDER BY n.id`, user, s.now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -29,11 +66,20 @@ func (s *Service) list(ctx context.Context, user int64) ([]Node, error) {
 	for rows.Next() {
 		var n Node
 		var workspaces string
-		if err := rows.Scan(&n.ID, &n.Name, &n.OS, &n.Version, &n.Address, &n.Phrase, &n.CreatedAt, &n.Confirmed, &workspaces); err != nil {
+		var seen sql.NullInt64
+		var address sql.NullString
+		if err := rows.Scan(&n.ID, &n.Name, &n.OS, &n.Version, &n.Address, &n.Phrase, &n.CreatedAt, &n.Confirmed, &seen, &address, &workspaces); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(workspaces), &n.Workspaces); err != nil {
 			return nil, err
+		}
+		if seen.Valid {
+			at := time.UnixMilli(seen.Int64).UTC().Format(time.RFC3339)
+			n.LastSeenAt = &at
+		}
+		if address.Valid {
+			n.LastAddress = &address.String
 		}
 		out = append(out, n)
 	}
@@ -43,6 +89,7 @@ func (s *Service) list(ctx context.Context, user int64) ([]Node, error) {
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	accounts.OnAccountEnded(s.EndUser)
 	accounts.OnMembershipRemoved(s.Recheck)
+	accounts.OnNodesEnded(s.EndNodes)
 	limit := ratelimit.New(10, 10*time.Minute, time.Now)
 	manage := func(f http.HandlerFunc) http.Handler {
 		return auth.CSRF(refuseBearer(accounts.RequireUser(f)))
@@ -67,12 +114,12 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	}))
 	mux.Handle("GET /api/me/nodes", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
-		nodes, err := s.list(r.Context(), u.ID)
+		list, err := s.list(r.Context(), u.ID)
 		if err != nil {
 			nodeFail(w, err)
 			return
 		}
-		nodeJSON(w, http.StatusOK, NodeList{Nodes: nodes})
+		nodeJSON(w, http.StatusOK, list)
 	}))
 	mux.Handle("POST /api/me/nodes/{node}/confirm", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
@@ -290,6 +337,9 @@ func nodeFail(w http.ResponseWriter, err error) {
 		return
 	case errors.Is(err, ErrInvalidName):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")
+		return
+	case errors.Is(err, ErrNodesOff):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodesOff, "computers are turned off in this workspace")
 		return
 	case errors.Is(err, ErrReauthRequired):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeCurrentPasswordRequired, "enter your current password")

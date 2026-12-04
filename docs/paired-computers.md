@@ -92,7 +92,7 @@ That is remote command execution on the person's computer, bounded by what the n
 closed list of CLIs, never a command line from the server) and by the node's local switches below,
 and no more. **Pairing a computer means trusting the server's operator with a shell on it**, up to
 those bounds. The consent text in Settings says so in plain words. This is the main reason the
-workspace admins' switch exists (it is an open question for the owner, below), and why a person who
+workspace admins' switch exists (built; its default is an open question for the owner, below), and why a person who
 does not trust their server should not pair.
 
 **What the server is trusting the node with.** The person's own conversations in the workspaces
@@ -898,11 +898,22 @@ open question.
 
 ### Admin control
 
-A workspace gets a setting, `nodes`: `allowed` (the proposed default) or `off`. When off, no node
-serves that workspace's conversations; a node's turn or tool call in it is refused, its running
-turns stop, and the person's Settings show why. The change is audited as a field of
-`workspace_updated` ([audit.md](audit.md)). Whether this switch should exist and what its default is
-belongs to the owner: see the open questions.
+A workspace has a setting, `nodes`: `allowed` (the default, for existing and new workspaces) or `off`,
+changed by an admin with `PATCH /api/workspaces/{workspace}`. It is built, and the default is the
+proposal of the open questions, not the owner's answer. When it goes `off`, in the one transaction
+that records it (the audit events too), the workspace is dropped from every computer's list of
+workspaces: its turns' rows end through the same trigger as any lost grant, a turn, tool call or
+browser route for it is refused from then on because the grant is gone, and a computer left with no
+workspace has its tunnel closed right after the commit (the five-second read stays as the backstop);
+a computer that still serves another workspace keeps its tunnel and that workspace. Turning the
+setting back on restores nothing: each person chooses the workspace again, with their password.
+While it is `off`, confirming a computer with the workspace and adding it to one are refused with
+`nodes_off`, and the schema refuses such a grant from any writer. The person's Settings show the
+workspace as unavailable, and the admins' switch is on the workspace's settings page when the
+server has computers on. The change is audited as a field of `workspace_updated` and each dropped
+grant as `node_workspaces_changed` ([audit.md](audit.md)). Stopping a running turn's process on the
+computer, and the answers `node_revoked`, `nodes_disabled` and `node_no_workspaces` of the connect
+route that make the gate stop dialling, are not built yet.
 
 ## The browser on a node
 
@@ -1710,7 +1721,7 @@ until the owner answers.
    ever be able to ask for it, or should it stay a local-only decision?
 3. **The admins' switch.** `nodes: off | allowed` per workspace, default `allowed`. Should a workspace
    be able to forbid its conversations on members' own computers, and what should the default be?
-   Without the switch an admin cannot know the workspace's conversations are held on laptops.
+   Without the switch an admin cannot know the workspace's conversations are held on laptops. *Built with `allowed` as the default, so a workspace on a server whose operator turned computers on can pair until an admin turns it off; the owner's answer on the default is still wanted.*
 4. **A node using the person's real browser profile.** The note says no by default: a dedicated
    profile. Should a node ever be allowed to drive their everyday profile (their logins, extensions),
    given the agent then acts as them everywhere they are signed in?

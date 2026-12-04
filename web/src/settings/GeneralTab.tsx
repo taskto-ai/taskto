@@ -11,10 +11,23 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
+import { ComputersSwitchPanel } from './ComputersSwitch'
 import { PublicLinksPanel } from './PublicLinks'
 import { Alert, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
-export function GeneralTab({ workspace, email, operator }: { workspace: Workspace; email: string; operator: boolean }) {
+export function GeneralTab({
+  workspace,
+  user,
+  email,
+  operator,
+  computers,
+}: {
+  workspace: Workspace
+  user: number
+  email: string
+  operator: boolean
+  computers: boolean
+}) {
   const t = useT()
   const [locale, setLocale] = useState(workspace.locale || DEFAULT_LOCALE)
   useEffect(() => setLocale(workspace.locale || DEFAULT_LOCALE), [workspace.locale])
@@ -53,6 +66,7 @@ export function GeneralTab({ workspace, email, operator }: { workspace: Workspac
         </form>
       </Panel>
       <PublicLinksPanel workspace={workspace.id} />
+      {computers && <ComputersSwitchPanel workspace={workspace.id} user={user} />}
       {operator && <MailPanel workspace={workspace.id} email={email} />}
     </SettingsTab>
   )
