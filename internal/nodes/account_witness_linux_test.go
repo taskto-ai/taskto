@@ -127,6 +127,40 @@ func TestOnlyTheHomesInodeAndBirthTimeTellAHomeFromAnother(t *testing.T) {
 	}
 }
 
+func TestADirectoryWithTheSameInodeAndBirthTimeInAnotherSubvolumeIsNotTheSameHome(t *testing.T) {
+	if os.Getuid() != 0 || os.Geteuid() != 0 {
+		t.Skip("requires isolated root fixture")
+	}
+	dir, err := os.MkdirTemp("/", "taskto-subvolume-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	real := subvolumeOfHome
+	t.Cleanup(func() { subvolumeOfHome = real })
+	subvolume := uint64(5)
+	subvolumeOfHome = func(int) (uint64, error) { return subvolume, nil }
+	f := &witnessFixture{dir: dir, home: filepath.Join(dir, "home"), passwd: filepath.Join(dir, "passwd"), metadata: filepath.Join(dir, "supervisor.json"), witness: filepath.Join(dir, "accounts.json")}
+	f.makeHome(t)
+	f.good = fmt.Sprintf("person:x:102:103::%s:/bin/sh\ntaskto-node:x:100:101::/nonexistent:/bin/false\n", f.home)
+	f.write(t, f.good)
+	if err := provisionInstallerAccountsAt("person", f.passwd, f.metadata); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.verify(); err != nil {
+		t.Fatalf("the home in its own subvolume: %v", err)
+	}
+	subvolume = 6
+	if err := f.verify(); !errors.Is(err, errAccountReplaced) {
+		t.Fatalf("the same inode and birth time in another subvolume: %v", err)
+	}
+	subvolume = 5
+	subvolumeOfHome = func(int) (uint64, error) { return 0, errors.New("unreadable") }
+	if err := f.verify(); !errors.Is(err, errAccountReplaced) {
+		t.Fatalf("a subvolume that cannot be read: %v", err)
+	}
+}
+
 func TestAnAccountKeptWithItsHomeAndItsRecordsIsTheSameAccount(t *testing.T) {
 	f := newWitnessFixture(t)
 	f.write(t, strings.Replace(f.good, "/bin/sh", "/bin/zsh", 1))

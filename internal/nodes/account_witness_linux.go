@@ -18,13 +18,28 @@ var (
 	errAccountReplaced = errors.New("an installed account is no longer the one that was installed: run taskto node uninstall, then install and pair again")
 	errNoBirthTime     = errors.New("this filesystem does not report when the person's home directory was made, so the account cannot be told from a replacement")
 	statxHome          = unix.Statx
+	subvolumeOfHome    = btrfsSubvolumeOf
 )
 
+const btrfsSuperMagic = 0x9123683e
+
+func btrfsSubvolumeOf(fd int) (uint64, error) {
+	var fs unix.Statfs_t
+	if err := unix.Fstatfs(fd, &fs); err != nil {
+		return 0, fmt.Errorf("inspect the person's home filesystem: %w", err)
+	}
+	if uint32(fs.Type) != btrfsSuperMagic {
+		return 0, nil
+	}
+	return uint64(uint32(fs.Fsid.Val[0]))<<32 | uint64(uint32(fs.Fsid.Val[1])), nil
+}
+
 type accountWitness struct {
-	NodeLogin string `json:"node_login"`
-	HomeIno   uint64 `json:"home_ino"`
-	BirthSec  int64  `json:"birth_sec"`
-	BirthNsec uint32 `json:"birth_nsec"`
+	NodeLogin     string `json:"node_login"`
+	HomeSubvolume uint64 `json:"home_subvolume"`
+	HomeIno       uint64 `json:"home_ino"`
+	BirthSec      int64  `json:"birth_sec"`
+	BirthNsec     uint32 `json:"birth_nsec"`
 }
 
 func (w accountWitness) valid() bool {
@@ -58,7 +73,11 @@ func captureAccountWitness(login, home string, uid uint32) (accountWitness, erro
 	if st.Mask&unix.STATX_BTIME == 0 || st.Mask&unix.STATX_INO == 0 {
 		return accountWitness{}, errNoBirthTime
 	}
-	w := accountWitness{NodeLogin: login, HomeIno: st.Ino, BirthSec: st.Btime.Sec, BirthNsec: st.Btime.Nsec}
+	subvolume, err := subvolumeOfHome(fd)
+	if err != nil {
+		return accountWitness{}, err
+	}
+	w := accountWitness{NodeLogin: login, HomeSubvolume: subvolume, HomeIno: st.Ino, BirthSec: st.Btime.Sec, BirthNsec: st.Btime.Nsec}
 	if !w.valid() {
 		return accountWitness{}, errNoBirthTime
 	}
