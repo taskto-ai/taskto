@@ -72,7 +72,7 @@ func notFoundIfGone(err error) error {
 
 func (s *Service) formTargetTx(ctx context.Context, tx *sql.Tx, checker *access.Checker, v publicationVisitor) (appID int64, screen string, view apps.PublicFormView, err error) {
 	appID, screen, ok := parseFormSubject(v.subject)
-	if !ok || s.forms == nil {
+	if v.kind != KindAppForm || !ok || s.forms == nil {
 		return 0, "", view, ErrNotFound
 	}
 	acc, err := checker.App(ctx, v.creator, v.space, appID)

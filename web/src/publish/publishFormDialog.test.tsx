@@ -122,6 +122,36 @@ test('a live form shows its link and, after the question, is withdrawn once', as
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
 
+test('a link whose read failed says so and is read again by Try again', async () => {
+  let failing = true
+  server(
+    { live: [pub()] },
+    {
+      [`GET ${SPACE}/publications/7`]: () =>
+        failing ? { status: 500, body: { error: 'x', code: 'internal' } } : { body: { publication: pub(), url: LINK } },
+    },
+  )
+  open()
+  await screen.findByText(/Contact us/)
+  const retry = await screen.findByRole('button', { name: 'Try again' })
+  expect(screen.queryByLabelText('Link to the published page')).toBeNull()
+  failing = false
+  fireEvent.click(retry)
+  expect(((await screen.findByLabelText('Link to the published page')) as HTMLInputElement).value).toBe(LINK)
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+})
+
+test('the live line of a form is inside a status region, which the dialog had before the publish', async () => {
+  server({ live: [] })
+  open()
+  await screen.findByLabelText('Title shown above the form')
+  const region = screen.getAllByRole('status').find((el) => el.textContent === '') as HTMLElement
+  expect(region).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  const line = await screen.findByText(/^Leads: /)
+  expect(region.contains(line)).toBe(true)
+})
+
 test('a link the person may not read is shown without one and without an error', async () => {
   server(
     { live: [pub()] },

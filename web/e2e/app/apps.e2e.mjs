@@ -59,6 +59,91 @@ scenario('a kanban card moved with the menu stays moved after a reload', async (
   assert.equal(records[0].data.status, 'done')
 })
 
+const leadsFormDefinition = {
+  collection: {
+    fields: [
+      { name: 'name', type: 'string', required: true, max_length: 100 },
+      { name: 'message', type: 'string', max_length: 500 },
+    ],
+  },
+  actions: { save: { kind: 'insert' } },
+  entry: 'form',
+  screens: [
+    {
+      name: 'form',
+      root: 'layout',
+      components: [
+        { id: 'layout', component: 'Column', children: ['name', 'message', 'submit', 'label'] },
+        { id: 'name', component: 'TextField', label: 'Your name', value: { path: '/draft/name' } },
+        { id: 'message', component: 'TextField', label: 'Message', value: { path: '/draft/message' } },
+        { id: 'label', component: 'Text', text: 'Send' },
+        {
+          id: 'submit',
+          component: 'Button',
+          child: 'label',
+          action: {
+            event: {
+              name: 'save',
+              context: { name: { path: '/draft/name' }, message: { path: '/draft/message' } },
+            },
+          },
+        },
+      ],
+    },
+  ],
+}
+
+scenario(
+  'a form is published from the app’s panel, filled in with no session, and its record and notice reach the publisher',
+  async (s) => {
+    const { page, context, browser, base } = s
+    await setUp(s)
+    await api(context, 'PATCH', '/api/workspaces/1', { public_links: 'on' })
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((item) => item.kind === 'private')
+    const apps = `/api/workspaces/1/spaces/${space.id}/apps`
+    const created = await api(context, 'POST', apps, { name: 'Leads', definition: leadsFormDefinition })
+
+    await page.getByRole('link', { name: 'Apps', exact: true }).click()
+    await page.getByRole('button', { name: 'More actions for Leads' }).click()
+    await page.getByRole('menuitem', { name: 'Publish…' }).click()
+    const panel = page.getByRole('dialog', { name: 'Publish Leads' })
+    await panel.getByRole('button', { name: 'Publish', exact: true }).click()
+    await panel.getByText(/Published as release 1\./).waitFor()
+    await panel.getByRole('button', { name: 'Set up a public form…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Publish a form' })
+    const row = dialog.getByRole('region', { name: 'form' })
+    await row.getByRole('radio', { name: 'Public', exact: true }).check()
+    await row.getByRole('button', { name: 'Publish', exact: true }).click()
+    const link = await row.getByLabel('Link to the published page').inputValue()
+    assert.match(link, new RegExp(`^${base}/p/`))
+
+    const visitor = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })
+    const seen = await visitor.newPage()
+    await seen.goto(link)
+    await seen.getByRole('textbox', { name: 'Your name' }).fill('Ada Lovelace')
+    await seen.getByRole('textbox', { name: 'Message' }).fill('Call me back')
+    await seen.getByRole('button', { name: 'Send' }).click()
+    await seen.getByText('Thank you', { exact: true }).waitFor()
+    await seen.getByText('Your answer was sent.').waitFor()
+    assert.deepEqual(await visitor.cookies(), [], 'the visitor has no session or cookie')
+    await visitor.close()
+
+    const { records } = await api(context, 'GET', `${apps}/${created.id}/records`)
+    assert.equal(records.length, 1)
+    assert.equal(records[0].data.name, 'Ada Lovelace')
+    assert.equal(records[0].data.message, 'Call me back')
+    assert.equal(records[0].created_by.id, 0, 'no person made the record')
+    assert.equal(records[0].created_by.system.kind, 'publication')
+
+    const { notifications } = await api(context, 'GET', '/api/workspaces/1/notifications')
+    assert.equal(notifications.filter((n) => n.kind === 'publication_form').length, 1)
+    await page.goto('/w/1/notifications')
+    await page.getByText('Your form Leads has a new submission in Leads').waitFor()
+  },
+  { publicUrl: true },
+)
+
 scenario('a template is installed, published, and a record is added to it', async (s) => {
   const { page, context } = s
   await setUp(s)
