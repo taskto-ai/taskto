@@ -85,6 +85,9 @@ type routeFake struct {
 	hold     chan struct{}
 	entered  chan struct{}
 	created  int
+
+	stopHold    chan struct{}
+	stopEntered chan struct{}
 }
 
 func newRouteFake(log *eventLog) *routeFake {
@@ -183,15 +186,21 @@ func (nopLive) Close() error                { return nil }
 
 func (f *routeFake) Stop(_ context.Context, a cliowner.Account, kind browser.Kind) error {
 	f.mu2.Lock()
-	defer f.mu2.Unlock()
 	f.log.add(fmt.Sprintf("stop-%s", kind))
 	if f.stopErr != nil {
+		f.mu2.Unlock()
 		return f.stopErr
 	}
 	if kind == browser.Personal {
 		delete(f.sessions, a.User)
 	}
 	f.set(a.User, kind, false)
+	hold := f.stopHold
+	f.mu2.Unlock()
+	if hold != nil && kind == browser.Personal {
+		f.stopEntered <- struct{}{}
+		<-hold
+	}
 	return nil
 }
 
@@ -256,6 +265,16 @@ func (r *routeNodes) BrowserRouteGrant(ctx context.Context, user, node int64, ui
 func (r *routeNodes) ClearBrowserRoute(ctx context.Context, user int64) error {
 	r.log.add("clear")
 	return r.Service.ClearBrowserRoute(ctx, user)
+}
+
+func (r *routeNodes) ClearBrowserRouteIn(ctx context.Context, tx *sql.Tx, user int64) error {
+	r.log.add("clear")
+	return r.Service.ClearBrowserRouteIn(ctx, tx, user)
+}
+
+func (r *routeNodes) RestoreBrowserRoute(ctx context.Context, user, node int64) error {
+	r.log.add("restore")
+	return r.Service.RestoreBrowserRoute(ctx, user, node)
 }
 
 func (r *routeNodes) RevokeHome(user int64) {
@@ -419,6 +438,8 @@ func TestTheRouteRefusesWhatIsNotAPlainChoice(t *testing.T) {
 		"trailing data":        `{"node_id":null}{}`,
 		"a duplicate":          `{"node_id":` + id + `,"node_id":` + id + `,` + pw(password) + `}`,
 		"a string":             `{"node_id":"` + id + `",` + pw(password) + `}`,
+		"a null code":          choosing(n, pw(password)+`,"code":null`),
+		"a null password":      `{"node_id":` + id + `,"password":null}`,
 	} {
 		if rec := r.putRoute(r.owner, body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
@@ -483,6 +504,9 @@ func TestTurningItOffAsksNothingAndWorksWithTheWorkerDown(t *testing.T) {
 	clear, revoke := indexOf(got, "clear"), lastIndexOf(got, "revoke user=")
 	if clear < 0 || revoke < clear {
 		t.Fatalf("the database must change before the grant is revoked: %v", got)
+	}
+	if stop := lastIndexOf(got, "stop-personal"); stop < revoke {
+		t.Fatalf("the worker must be asked to stop only after the grant is revoked: %v", got)
 	}
 	if again := r.putRoute(r.owner, `{"node_id":null}`); again.Code != http.StatusOK || r.routeEvents() != 2 {
 		t.Fatalf("off again: %d, %d events", again.Code, r.routeEvents())
@@ -1124,5 +1148,100 @@ func TestTheGuardGivesWayToTheRoutesWhenTheyAreWired(t *testing.T) {
 	routedStart(t, r)
 	if s, ok := r.rf.running(r.owner.id); !ok || s == nil {
 		t.Fatal("the browser is not routed")
+	}
+}
+
+func TestAFailedSwitchKeepsTheOldRouteAndTheNextStartIsStillRouted(t *testing.T) {
+	r := newRouteEnv(t, true)
+	a := r.node(r.owner.id, r.ws)
+	b := r.node(r.owner.id, r.ws)
+	if rec := r.enable(r.owner, a); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	routedStart(t, r)
+	r.rf.stopErr = errors.New("the worker went away")
+	rec := r.enable(r.owner, b)
+	if rec.Code != http.StatusServiceUnavailable || codeOf(t, rec) != "browser_route_unavailable" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if r.count(`SELECT count(*) FROM browser_routes WHERE node_id=?`, a) != 1 || r.routeRows() != 1 {
+		t.Fatal("the choice of the first computer was not kept by the failed switch")
+	}
+	r.rf.stopErr = nil
+	routedStart(t, r)
+	if s, ok := r.rf.running(r.owner.id); !ok || s == nil {
+		t.Fatal("the start after a failed switch is direct")
+	}
+}
+
+func TestASignedOutSessionCannotTurnTheRouteOff(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	if rec := r.enable(r.owner, n); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	events := r.routeEvents()
+	entered, release := make(chan struct{}), make(chan struct{})
+	inner := r.svc.account
+	var once sync.Once
+	r.svc.account = func(ctx context.Context, user int64) (cliowner.Account, error) {
+		once.Do(func() {
+			entered <- struct{}{}
+			<-release
+		})
+		return inner(ctx, user)
+	}
+	off := make(chan *httptest.ResponseRecorder, 1)
+	go func() { off <- r.putRoute(r.owner, `{"node_id":null}`) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request never reached the account lookup")
+	}
+	if rec := r.owner.do(http.MethodPost, "/api/logout", nil); rec.Code != http.StatusNoContent && rec.Code != http.StatusOK {
+		t.Fatalf("logout: %d %s", rec.Code, rec.Body)
+	}
+	close(release)
+	rec := <-off
+	if rec.Code != http.StatusUnauthorized || codeOf(t, rec) != "not_logged_in" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if r.routeRows() != 1 || r.routeEvents() != events {
+		t.Fatalf("a signed-out session changed the route: rows %d, events %d of %d", r.routeRows(), r.routeEvents(), events)
+	}
+}
+
+func TestAStopCannotRevokeTheGrantOfABrowserStartedWhileItWasAnswering(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.enable(r.owner, n)
+	routedStart(t, r)
+	r.rf.stopHold = make(chan struct{})
+	r.rf.stopEntered = make(chan struct{}, 1)
+	stopped := make(chan *httptest.ResponseRecorder, 1)
+	go func() { stopped <- r.owner.do(http.MethodPost, base+"/stop", map[string]string{"browser": "personal"}) }()
+	select {
+	case <-r.rf.stopEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stop never reached the browser")
+	}
+	started := make(chan *httptest.ResponseRecorder, 1)
+	go func() { started <- r.start(r.owner) }()
+	select {
+	case <-started:
+		t.Fatal("a start was admitted while a stop was still answering")
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(r.rf.stopHold)
+	if rec := <-stopped; rec.Code != http.StatusNoContent {
+		t.Fatalf("stop: %d %s", rec.Code, rec.Body)
+	}
+	if rec := <-started; rec.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	created := r.rf.created
+	routedStart(t, r)
+	if r.rf.created != created {
+		t.Fatal("the browser started during the stop was replaced because the stop revoked its grant")
 	}
 }

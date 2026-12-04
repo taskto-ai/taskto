@@ -23,6 +23,8 @@ type Routes interface {
 	CheckBrowserRoute(ctx context.Context, user, node int64) error
 	ChooseBrowserRoute(ctx context.Context, tx *sql.Tx, user, node int64) error
 	ClearBrowserRoute(ctx context.Context, user int64) error
+	ClearBrowserRouteIn(ctx context.Context, tx *sql.Tx, user int64) error
+	RestoreBrowserRoute(ctx context.Context, user, node int64) error
 	BrowserRouteGrant(ctx context.Context, user, node int64, uid uint32, renew bool) (browser.RouteGrant, error)
 	RevokeHome(user int64)
 }
@@ -98,6 +100,14 @@ func (savedRoutes) ChooseBrowserRoute(context.Context, *sql.Tx, int64, int64) er
 }
 
 func (savedRoutes) ClearBrowserRoute(context.Context, int64) error { return errNoRouteBackend }
+
+func (savedRoutes) ClearBrowserRouteIn(context.Context, *sql.Tx, int64) error {
+	return errNoRouteBackend
+}
+
+func (savedRoutes) RestoreBrowserRoute(context.Context, int64, int64) error {
+	return errNoRouteBackend
+}
 
 func (savedRoutes) BrowserRouteGrant(context.Context, int64, int64, uint32, bool) (browser.RouteGrant, error) {
 	return browser.RouteGrant{}, errNoRouteBackend
@@ -235,8 +245,8 @@ func (r *routed) Stop(ctx context.Context, a cliowner.Account, kind browser.Kind
 		return r.Browsers.Stop(ctx, a, kind)
 	}
 	p := r.person(a.User)
-	p.rw.RLock()
-	defer p.rw.RUnlock()
+	p.rw.Lock()
+	defer p.rw.Unlock()
 	err := r.Browsers.Stop(ctx, a, kind)
 	r.revoke(p, a.User)
 	return err
@@ -267,7 +277,7 @@ func (r *routed) enable(ctx context.Context, a cliowner.Account, node int64, rea
 	}
 	r.revoke(p, a.User)
 	if err := r.Browsers.Stop(ctx, a, browser.Personal); err != nil {
-		if cerr := r.routes.ClearBrowserRoute(context.WithoutCancel(ctx), a.User); cerr != nil {
+		if cerr := r.undo(context.WithoutCancel(ctx), a.User, choice); cerr != nil {
 			slog.ErrorContext(ctx, "agent browser: undoing the route after its browser would not stop failed", "user", a.User)
 		}
 		return false, browser.ErrRouteUnavailable
@@ -275,22 +285,32 @@ func (r *routed) enable(ctx context.Context, a cliowner.Account, node int64, rea
 	return true, nil
 }
 
-func (r *routed) disable(ctx context.Context, a cliowner.Account) error {
+func (r *routed) undo(ctx context.Context, user int64, before browser.RouteChoice) error {
+	if before.Chosen {
+		return r.routes.RestoreBrowserRoute(ctx, user, before.NodeID)
+	}
+	return r.routes.ClearBrowserRoute(ctx, user)
+}
+
+func (r *routed) disable(ctx context.Context, a cliowner.Account, inSession func(act func(ctx context.Context, tx *sql.Tx, user int64) error) (bool, error)) (bool, error) {
 	p := r.person(a.User)
 	p.rw.Lock()
 	defer p.rw.Unlock()
 	choice, err := r.routes.BrowserRoute(ctx, a.User)
 	if err != nil || !choice.Chosen {
-		return err
+		return err == nil, err
 	}
-	if err := r.routes.ClearBrowserRoute(ctx, a.User); err != nil {
-		return err
+	done, err := inSession(func(ctx context.Context, tx *sql.Tx, user int64) error {
+		return r.routes.ClearBrowserRouteIn(ctx, tx, user)
+	})
+	if err != nil || !done {
+		return false, err
 	}
 	r.revoke(p, a.User)
 	if err := r.Browsers.Stop(ctx, a, browser.Personal); err != nil {
 		slog.WarnContext(ctx, "agent browser: the browser did not stop after its route was turned off", "user", a.User)
 	}
-	return nil
+	return true, nil
 }
 
 func (r *routed) status(ctx context.Context, user int64) (browser.RouteStatus, error) {
@@ -343,11 +363,16 @@ func (s *Service) handleRoute(a *auth.Service) http.HandlerFunc {
 			return
 		}
 		if req.node == nil {
-			if err = s.rt.disable(ctx, acct); err != nil {
+			done, err := s.rt.disable(ctx, acct, func(act func(ctx context.Context, tx *sql.Tx, user int64) error) (bool, error) {
+				return a.InSession(w, r, act)
+			})
+			if err != nil {
 				routeError(w, r, err)
 				return
 			}
-			s.writeRouteChanged(w, r)
+			if done {
+				s.writeRouteChanged(w, r)
+			}
 			return
 		}
 		done, err := s.rt.enable(ctx, acct, *req.node, func(act func(ctx context.Context, tx *sql.Tx, user int64) error) (bool, error) {

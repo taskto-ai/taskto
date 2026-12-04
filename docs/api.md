@@ -7039,7 +7039,8 @@ missing key, a fraction, a string, trailing data, or a `password` or `code` with
 traffic out through the home connection of their own paired computer, and `{"node_id": null}` goes back
 to the server's address. It exists only when the server has paired computers on and the agent browser
 runs in the CLI worker's container mode. The body is the one of `PUT …/location` (16 KiB, exactly one
-`node_id` key, a positive whole number or `null`, otherwise `400 invalid_json`), a session is needed
+`node_id` key, a positive whole number or `null`, `password` and `code` text or absent and never
+`null`, otherwise `400 invalid_json`), a session is needed
 (an access token is `403 token_refused`) and it is CSRF-guarded. The testing browser is never routed.
 
 - Turning it on asks for the current password again, and the second-step code when the account has
@@ -7053,9 +7054,12 @@ runs in the CLI worker's container mode. The body is the one of `PUT …/locatio
   that was removed is `409 browser_route_node_gone` and one that is offline is
   `503 browser_route_node_offline`, on `start`, a tool and the live view's start of a browser, until the
   person chooses this server or another computer. If the stop after the change fails, the choice is
-  undone and the answer is `503 browser_route_unavailable`.
+  put back as it was (no computer, or the one chosen before) and the answer is
+  `503 browser_route_unavailable`.
 - Turning it off asks nothing and needs only the database: it works with the worker and the computer
-  down; the grant is revoked and the browser stopped after the change.
+  down; the grant is revoked and the browser stopped after the change. It is made only while the
+  request's own session is still signed in, checked in the same transaction (`401 not_logged_in`
+  otherwise, nothing changed).
 - The reply is the status, with `route`. Choosing the computer already chosen changes and records
   nothing and asks nothing.
 - The change is audited as `browser_route_changed` in the same transaction, with the computer it

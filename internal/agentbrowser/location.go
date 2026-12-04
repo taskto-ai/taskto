@@ -128,9 +128,9 @@ func parseLocation(body []byte, req *locationRequest) error {
 			}
 			req.node = &id
 		case "password":
-			err = json.Unmarshal(raw, &req.password)
+			err = plainString(raw, &req.password)
 		case "code":
-			err = json.Unmarshal(raw, &req.code)
+			err = plainString(raw, &req.code)
 		default:
 			err = errLocationBody
 		}
@@ -148,6 +148,13 @@ func parseLocation(body []byte, req *locationRequest) error {
 		return errLocationBody
 	}
 	return nil
+}
+
+func plainString(raw json.RawMessage, into *string) error {
+	if len(raw) == 0 || raw[0] != '"' {
+		return errLocationBody
+	}
+	return json.Unmarshal(raw, into)
 }
 
 func (s *Service) handleLocation(a *auth.Service) http.HandlerFunc {

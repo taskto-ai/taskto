@@ -119,7 +119,7 @@ func (s *Service) Recheck(user int64) {
 			_ = e.Close()
 		}
 	}
-	if node, ok := s.home.nodeOf(user); ok {
+	for _, node := range s.home.nodesOf(user) {
 		if _, err := s.boundedHomeRow(context.Background(), node, user); err != nil {
 			s.revokeHomeNode(user, node)
 		}

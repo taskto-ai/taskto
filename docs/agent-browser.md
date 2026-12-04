@@ -248,7 +248,9 @@ admission:
   another route is replaced by `Start` and `Do` and stopped then retried for the tabs and the live
   view, so no session with another route survives.
 - An explicit stop, a change of the setting, a disabled or deleted account, a membership removed and a
-  removed computer revoke the grant at once. A browser the worker ended (idle, eviction, crash) leaves a
+  removed computer revoke the grant at once; a personal stop and its revoke are one step against the
+  person's admissions, so a stop's reply can't revoke the grant of a browser started meanwhile, and a
+  membership loss while a first grant is being issued ends that grant too. A browser the worker ended (idle, eviction, crash) leaves a
   grant that carries nothing, since its relay ended with it, until the next admission replaces it or its
   expiry.
 - A direct request that the server gave up on (its client left) can still reach the worker after the

@@ -251,6 +251,25 @@ func TestAMembershipLossRevokesTheGrantOfAnOfflineComputerOnlyWhenItsRowIsGone(t
 	}
 }
 
+func TestAMembershipLossDuringAFirstGrantLeavesNoGrantBehind(t *testing.T) {
+	e := newHomeEnv(t)
+	n := e.node(1, 1)
+	step := e.pause("home-issue-row-read")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = e.s.BrowserRouteGrant(t.Context(), 1, n, homeTestUID, false)
+	}()
+	e.wait(step)
+	mustExec(t, e.d, `DELETE FROM node_workspaces WHERE node_id=?`, n)
+	e.s.Recheck(1)
+	e.resume("home-issue-row-read", step)
+	<-done
+	if _, ok := e.s.home.nodeOf(1); ok {
+		t.Fatal("a computer that lost its last workspace while a grant was issued holds the grant")
+	}
+}
+
 func TestADatabaseThatCannotBeReadRevokesTheGrantAtMembershipLoss(t *testing.T) {
 	e := newHomeEnv(t)
 	n := e.node(1, 1)

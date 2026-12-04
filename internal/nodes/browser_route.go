@@ -47,18 +47,28 @@ func (s *Service) ChooseBrowserRoute(ctx context.Context, tx *sql.Tx, user, node
 	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.BrowserRouteChanged, TargetType: audit.TargetNode, Target: node, Details: audit.Details{"routed": true}})
 }
 
+func (s *Service) RestoreBrowserRoute(ctx context.Context, user, node int64) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		return s.ChooseBrowserRoute(ctx, tx, user, node)
+	})
+}
+
 func (s *Service) ClearBrowserRoute(ctx context.Context, user int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		var left int64
-		err := tx.QueryRowContext(ctx, `DELETE FROM browser_routes WHERE user_id=? RETURNING node_id`, user).Scan(&left)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.BrowserRouteChanged, TargetType: audit.TargetNode, Target: left, Details: audit.Details{"routed": false}})
+		return s.ClearBrowserRouteIn(ctx, tx, user)
 	})
+}
+
+func (s *Service) ClearBrowserRouteIn(ctx context.Context, tx *sql.Tx, user int64) error {
+	var left int64
+	err := tx.QueryRowContext(ctx, `DELETE FROM browser_routes WHERE user_id=? RETURNING node_id`, user).Scan(&left)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.BrowserRouteChanged, TargetType: audit.TargetNode, Target: left, Details: audit.Details{"routed": false}})
 }
 
 const routeGrantTries = 4
