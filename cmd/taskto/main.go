@@ -508,18 +508,18 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
+	srv.RegisterOnShutdown(convs.EndStreams)
+	srv.RegisterOnShutdown(liveHub.EndStreams)
+	ln, err := listen(ctx, cfg.Addr)
+	if err != nil {
+		return err
+	}
 	if path := homeSocketPath(cfg); path != "" {
 		maintaining.Add(1)
 		go func() {
 			defer maintaining.Done()
 			serveHomeSocket(maintainCtx, path, pairedComputers, inflight)
 		}()
-	}
-	srv.RegisterOnShutdown(convs.EndStreams)
-	srv.RegisterOnShutdown(liveHub.EndStreams)
-	ln, err := listen(ctx, cfg.Addr)
-	if err != nil {
-		return err
 	}
 
 	errc := make(chan error, 1)

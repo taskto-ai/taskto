@@ -223,3 +223,25 @@ func TestTheHomeSocketPathHasNoLinkAndEveryAncestorCanBeSearched(t *testing.T) {
 	}
 	_ = ln.Close()
 }
+
+func TestASocketThatCannotBeProbedIsKeptAndReportedNotRemoved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can connect to any socket")
+	}
+	dir := socketDir(t, 0o711)
+	path := filepath.Join(dir, "home.sock")
+	first, err := ListenHomeSocket(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = first.Close() })
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ListenHomeSocket(path); err == nil || errors.Is(err, ErrHomeSocketInUse) {
+		t.Fatalf("a socket that can't be probed: %v", err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("the socket was removed: %v", err)
+	}
+}

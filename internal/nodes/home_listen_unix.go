@@ -60,9 +60,13 @@ func clearDeadHomeSocket(sock string) error {
 	if info.Mode().Type() != fs.ModeSocket {
 		return fmt.Errorf("nodes: %s exists and is not a socket", filepath.Base(sock))
 	}
-	if conn, err := (&net.Dialer{Timeout: homeSocketProbe}).DialContext(context.Background(), "unix", sock); err == nil {
+	conn, err := (&net.Dialer{Timeout: homeSocketProbe}).DialContext(context.Background(), "unix", sock)
+	if err == nil {
 		_ = conn.Close()
 		return ErrHomeSocketInUse
+	}
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		return err
 	}
 	return os.Remove(sock)
 }

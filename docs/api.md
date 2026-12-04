@@ -7129,8 +7129,9 @@ runs in the CLI worker's container mode. The body is the one of `PUT …/locatio
 `null`, otherwise `400 invalid_json`), a session is needed
 (an access token is `403 token_refused`) and it is CSRF-guarded. The testing browser is never routed.
 The endpoint is served only when the operator runs `-paired-computers` and `-browser` together; without
-them it answers like any unknown route, and a person's saved choice is still enforced (their browser
-refuses to start with `503 browser_route_unavailable`). With the container worker and a `unix:`
+them it answers like any unknown route, and a person's saved choice is still enforced (with `-browser` on and
+`-paired-computers` off their browser refuses to start with `503 browser_route_unavailable`; with `-browser`
+off the operator's switch comes first and a start is `409 browser_off`). With the container worker and a `unix:`
 `-cli-proxy-listen` the server also serves `home.sock` beside the proxy's socket; without them
 enabling is `503 browser_route_unavailable` and nothing changes. A computer that does not report the
 home connection (an older `taskto node`, or one with no home connection file's directory) makes a
@@ -7167,7 +7168,9 @@ start of the routed browser `503 browser_route_unavailable`; a browser never sta
 "node_id": 3, "name": "desk", "available": true}`. `available` says a routed browser can be started now:
 the CLI worker can route, the server serves the home connection's socket and, when the chosen computer
 is online, it reports the home connection (an older `taskto node`, or one with no home connection
-directory, doesn't); `state` keeps saying `routed`, `offline` or `gone`. No secret, grant, address or
+directory, doesn't). It is about this server and the worker, and about the computer's report only while
+it is online: a computer that is offline or gone leaves `available` as it is and shows in `state` (`offline`,
+`gone`), where starts say `browser_route_node_offline` or `browser_route_node_gone`. No secret, grant, address or
 host is in it, and reading it writes nothing and makes no account on the worker. `POST …/start` answers
 with the same `route`.
 

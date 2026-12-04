@@ -202,8 +202,10 @@ func madeDir(t *testing.T, dir string) {
 }
 
 func TestTheWorkersControlSocketCannotTakeTheHomeConnectionsPlace(t *testing.T) {
-	if err := checkWorkerSockets("/run/taskto-cli/proxy/home.sock", "/run/taskto-cli/proxy/proxy.sock"); err == nil {
-		t.Error("the control socket was accepted in the home connection's place")
+	for _, control := range []string{"/run/taskto-cli/proxy/home.sock", "/run/taskto-cli/proxy/./home.sock", "/run/taskto-cli/other/../proxy/home.sock"} {
+		if err := checkWorkerSockets(control, "/run/taskto-cli/proxy/proxy.sock"); err == nil {
+			t.Errorf("%s: the control socket was accepted in the home connection's place", control)
+		}
 	}
 	for _, ok := range [][2]string{
 		{"/run/taskto-cli/worker.sock", "/run/taskto-cli/proxy/proxy.sock"},
@@ -276,26 +278,38 @@ func TestStoppingTheServerEndsAHalfOpenHomeConnectionWhileARequestIsStillInItsGr
 	}
 }
 
-func TestARunThatFailsToListenDoesNotWaitForTheHomeSocketsDirectory(t *testing.T) {
-	bindErr := failTheListen(t)
-	cfg := config.Default()
-	cfg.Addr = "127.0.0.1:0"
-	cfg.DataDir = filepath.Join(t.TempDir(), "data")
-	cfg.PairedComputers = true
-	cfg.Browser = true
-	cfg.CLIWorkers = "container"
-	cfg.CLIWorkerSocket = filepath.Join(shortDir(t), "worker.sock")
-	cfg.CLIProxyListen = "unix:" + filepath.Join(shortDir(t), "missing", "proxy.sock")
-	cfg.CLIProxyURL = "http://127.0.0.1:8081"
-	done := make(chan error, 1)
-	go func() { done <- run(context.Background(), cfg, nil) }()
-	select {
-	case err := <-done:
-		if !errors.Is(err, bindErr) {
-			t.Fatalf("run = %v, want the listen error", err)
-		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("run waited for the home socket's directory after the listen failed")
+func TestARunThatFailsToListenLeavesNoHomeSocketLoopBehindWhateverTheDirectory(t *testing.T) {
+	for name, prepare := range map[string]func(dir string){
+		"the directory is missing": func(string) {},
+		"the directory is there":   func(dir string) { madeDir(t, dir) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bindErr := failTheListen(t)
+			dir := filepath.Join(shortDir(t), "proxy")
+			prepare(dir)
+			cfg := config.Default()
+			cfg.Addr = "127.0.0.1:0"
+			cfg.DataDir = filepath.Join(t.TempDir(), "data")
+			cfg.PairedComputers = true
+			cfg.Browser = true
+			cfg.CLIWorkers = "container"
+			cfg.CLIWorkerSocket = filepath.Join(shortDir(t), "worker.sock")
+			cfg.CLIProxyListen = "unix:" + filepath.Join(dir, "proxy.sock")
+			cfg.CLIProxyURL = "http://127.0.0.1:8081"
+			done := make(chan error, 1)
+			go func() { done <- run(context.Background(), cfg, nil) }()
+			select {
+			case err := <-done:
+				if !errors.Is(err, bindErr) {
+					t.Fatalf("run = %v, want the listen error", err)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("run kept waiting after the listen failed")
+			}
+			if _, err := os.Lstat(filepath.Join(dir, "home.sock")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("a home socket was left: %v", err)
+			}
+		})
 	}
 }
 

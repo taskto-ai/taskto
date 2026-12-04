@@ -296,8 +296,9 @@ func TestCLIProxy(t *testing.T) {
 		"no URL":         append(container, "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock"),
 		"not container":  {"-cli-workers", "local", "-cli-proxy-listen", "unix:/tmp/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
 		"no CLI workers": {"-cli-proxy-listen", "unix:/tmp/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
-		"the worker's control socket in the home connection's place": {"-cli-workers", "container", "-cli-worker-socket", "/run/taskto-cli/proxy/home.sock", "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
-		"the name of the home connection's socket":                   append(container, "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/home.sock", "-cli-proxy-url", "http://127.0.0.1:8081"),
+		"the worker's control socket in the home connection's place":                      {"-cli-workers", "container", "-cli-worker-socket", "/run/taskto-cli/proxy/home.sock", "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
+		"the worker's control socket in the home connection's place, spelled another way": {"-cli-workers", "container", "-cli-worker-socket", "/run/taskto-cli/proxy/./home.sock", "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"},
+		"the name of the home connection's socket":                                        append(container, "-cli-proxy-listen", "unix:/run/taskto-cli/proxy/home.sock", "-cli-proxy-url", "http://127.0.0.1:8081"),
 	} {
 		if _, err := Load(args, env(nil), io.Discard); err == nil {
 			t.Errorf("%s: accepted", name)
