@@ -78,7 +78,9 @@ function Page({ streams }: { streams: ReturnType<typeof fakeStreams>['factory'] 
   return <ConversationsPage workspace={1} open={route?.item} streams={streams} />
 }
 
-async function open(entries: unknown[], browser: BrowserStatus = ON, computers = false) {
+type Routes = Parameters<typeof fakeFetch>[0]
+
+async function open(entries: unknown[], browser: BrowserStatus = ON, computers = false, extra: Routes = {}) {
   const calls = fakeFetch({
     'GET /api/me/nodes': { body: { nodes: [], workspaces_off: [] } },
     'PUT /api/me/browser/location': { body: ON },
@@ -86,6 +88,7 @@ async function open(entries: unknown[], browser: BrowserStatus = ON, computers =
     'GET /api/workspaces/1/conversations/7': { body: conversation },
     'GET /api/me/browser': { body: browser },
     'POST /api/workspaces/1/conversations/7/messages': { status: 202, body: {} },
+    ...extra,
   })
   const { sources, factory } = fakeStreams()
   render(
@@ -288,4 +291,38 @@ test('with computers on, the help card for a computer says to look at it', async
   await open(helpEntries('Sign in'), onComputer, true)
   expect(await screen.findByText('Look at the browser window on Studio Mac, then press Done.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
+})
+
+test('the conversation keeps Stop and the chooser waiting through a move, even when the panel is closed and opened again', async () => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const onComputer: BrowserStatus = {
+    ...ON,
+    location: { kind: 'computer', node_id: 2, name: 'Studio Mac', online: true },
+  }
+  const calls = await open(helpEntries('Sign in').slice(0, 1), onComputer, true, {
+    'PUT /api/me/browser/location': async () => {
+      await held
+      return { body: onComputer }
+    },
+  })
+  const show = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show your browser' }))
+    return screen.findByRole('region', { name: 'Your browser' })
+  }
+  const panel = await show()
+  fireEvent.change(within(panel).getByLabelText('The agent browser runs on'), { target: { value: 'server' } })
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Your browser' })).toBeNull())
+  const again = await show()
+  expect((within(again).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((within(again).getByLabelText('The agent browser runs on') as HTMLSelectElement).disabled).toBe(true)
+  release()
+  await waitFor(() =>
+    expect((within(again).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false),
+  )
 })

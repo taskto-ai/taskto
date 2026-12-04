@@ -85,6 +85,7 @@ export function BrowserPanel({
           status={st}
           workspace={workspace}
           onBusy={setLocating}
+          onRefresh={status.reload}
           locked={locating}
           onChanged={() => {
             onInteractive(false)

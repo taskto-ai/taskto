@@ -623,6 +623,7 @@ test('an answer from before the login changed does not free a newer request', as
     await held.answers[0]
   })
   expect(selector().disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
   choose('server')
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
 })
@@ -694,7 +695,7 @@ test('a help card that started on the server keeps Take over on the server', () 
   expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
 })
 
-test('an answer from before the same account signed in again elsewhere does nothing', async () => {
+test('an answer from before the same account signed in again elsewhere changes nothing but a fresh status read', async () => {
   localStorage.removeItem('taskto:login')
   try {
     expect(rememberLogin(1, 'first-login', 1)).toBe('ok')
@@ -709,7 +710,7 @@ test('an answer from before the same account signed in again elsewhere does noth
     await act(async () => {
       await calls.find((c) => c.method === 'PUT')?.read
     })
-    expect(loaded.reload).not.toHaveBeenCalled()
+    expect(loaded.reload).toHaveBeenCalledTimes(1)
     expect(onInteractive).not.toHaveBeenCalled()
   } finally {
     localStorage.removeItem('taskto:login')

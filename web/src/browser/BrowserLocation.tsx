@@ -28,12 +28,14 @@ export function BrowserLocation({
   workspace,
   onChanged,
   onBusy,
+  onRefresh,
   locked,
 }: {
   status: BrowserStatus | undefined
   workspace?: number
   onChanged: () => void
   onBusy: (busy: boolean) => void
+  onRefresh: () => void
   locked: boolean
 }) {
   const t = useT()
@@ -91,6 +93,7 @@ export function BrowserLocation({
         inflight.current = false
         setBusy(false)
         onBusy(false)
+        if (!mine()) onRefresh()
       }
     }
     if (live()) onChanged()
