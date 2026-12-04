@@ -257,7 +257,9 @@ func (m *homeRoute) endLocked(g *homeGrant) []*homeSession {
 	m.retiring[g] = struct{}{}
 	streams := make([]*homeSession, 0, len(g.streams))
 	for st := range g.streams {
-		st.markEnded()
+		st.mu.Lock()
+		st.aborted = true
+		st.mu.Unlock()
 		streams = append(streams, st)
 	}
 	if len(streams) == 0 {

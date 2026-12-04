@@ -49,22 +49,14 @@ func (st *homeSession) abort() {
 	_ = st.conn.Close()
 }
 
-func (st *homeSession) markEnded() {
-	st.mu.Lock()
-	st.aborted = true
-	st.mu.Unlock()
-}
-
 func (st *homeSession) announce(res *Reservation) byte {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.aborted {
 		return homeStatusOff
 	}
-	select {
-	case <-res.done:
+	if !res.Open() {
 		return homeStatusOffline
-	default:
 	}
 	homeReply(st.conn, homeStatusOK)
 	return homeStatusOK
