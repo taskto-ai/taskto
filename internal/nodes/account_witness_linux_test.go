@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -210,5 +211,36 @@ func TestEveryLifecycleIsVerifiedBeforeAnythingStarts(t *testing.T) {
 		if err := mismatched(t.Context()); err == nil || starts != 0 {
 			t.Errorf("%s: %v, %d starts", name, err, starts)
 		}
+	}
+}
+
+func TestTheDecoderRefusesWhatIsNotAWitnessOnItsOwn(t *testing.T) {
+	valid := accountWitness{NodeLogin: "person", HomeDev: 7, HomeIno: 8, BirthSec: 9, BirthNsec: 10}
+	encode := func(w accountWitness) []byte {
+		data, err := json.Marshal(w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if _, err := decodeAccountWitness(encode(valid)); err != nil {
+		t.Fatalf("a valid witness: %v", err)
+	}
+	for name, mutate := range map[string]func(*accountWitness){
+		"zero inode":       func(w *accountWitness) { w.HomeIno = 0 },
+		"the gate's login": func(w *accountWitness) { w.NodeLogin = installerGateAccount },
+		"zero birth time":  func(w *accountWitness) { w.BirthSec = 0 },
+		"negative birth":   func(w *accountWitness) { w.BirthSec = -1 },
+		"empty login":      func(w *accountWitness) { w.NodeLogin = "" },
+		"numeric login":    func(w *accountWitness) { w.NodeLogin = "1000" },
+		"login with space": func(w *accountWitness) { w.NodeLogin = "a b" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := valid
+			mutate(&w)
+			if _, err := decodeAccountWitness(encode(w)); err == nil {
+				t.Fatal("accepted")
+			}
+		})
 	}
 }

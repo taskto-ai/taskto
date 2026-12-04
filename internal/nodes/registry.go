@@ -22,6 +22,9 @@ type NodeClient struct {
 
 func (c *NodeClient) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
 	req.Header.Set(IdentityHeader, c.identity)
 	return c.conn.RoundTrip(req)
 }

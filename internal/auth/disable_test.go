@@ -509,3 +509,19 @@ func TestDisableEndsHalfDoneLogins(t *testing.T) {
 		t.Fatal("two-factor login was lost by disabling")
 	}
 }
+
+func TestAccountEndedFiresOncePerDisableTransition(t *testing.T) {
+	tm := newTeam(t, Options{})
+	var ended []int64
+	tm.e.svc.OnAccountEnded(func(user int64) { ended = append(ended, user) })
+	tm.disable()
+	tm.disable()
+	if len(ended) != 1 || ended[0] != tm.memberID {
+		t.Fatalf("hook calls after disabling twice: %v", ended)
+	}
+	tm.enable()
+	tm.disable()
+	if len(ended) != 2 {
+		t.Fatalf("hook calls after a second real transition: %v", ended)
+	}
+}

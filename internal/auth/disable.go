@@ -92,6 +92,7 @@ func (s *Service) isDisabled(ctx context.Context, q querier, userID int64) (bool
 }
 
 func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64, disable bool) error {
+	transitioned := false
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := roleIn(ctx, tx, workspaceID, userID); err != nil {
 			return err
@@ -139,6 +140,7 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
+		transitioned = true
 		ended, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 		if err != nil {
 			return err
@@ -155,7 +157,9 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 	})
 	if err == nil && disable {
 		s.endLive(userID, "")
-		s.accountEnded(userID)
+		if transitioned {
+			s.accountEnded(userID)
+		}
 	}
 	return err
 }

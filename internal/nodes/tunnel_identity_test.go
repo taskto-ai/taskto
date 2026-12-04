@@ -91,3 +91,19 @@ func TestTheProbeOfAnOldTunnelCarriesItsIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestARequestWithNoHeaderMapStillCarriesTheIdentityAndDoesNotPanic(t *testing.T) {
+	e := newTunnelEnv(t)
+	rec := &identityRecorder{want: e.identityOf(1)}
+	e.upHealthy(1, e.node.NodeID, e.node.Credential, rec.handler())
+	req, _ := http.NewRequest(http.MethodGet, "http://node/health", nil)
+	req.Header = nil
+	resp, err := e.s.Client(1, e.node.NodeID).RoundTrip(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("a request with no header map: %v %v", resp, err)
+	}
+	_ = resp.Body.Close()
+	if got := rec.seen[len(rec.seen)-1]; got != rec.want {
+		t.Fatalf("the request carried identity %q", got)
+	}
+}
