@@ -133,7 +133,7 @@ function AddAccount({
       ) : (
         <>
           {computers && computers.length > 0 && (
-            <RunsOn name={first.name} place={chosen} computers={computers} onChange={setChosen} />
+            <RunsOn quiet name={first.name} place={chosen} computers={computers} onChange={setChosen} />
           )}
           <CliLoginFlow
             account={`${first.cli}-${next}`}

@@ -1308,6 +1308,14 @@ Each is one pull request. This note is the first.
    minute. A computer's row deleted for good (the purge of its person) takes its turn rows
    with it; a computer that is only revoked keeps its turns, ended as `revoked`, with their stop
    still owed.
+   **The web app's part** (Settings → CLI accounts, only when `GET /api/me` says `computers`): each
+   Claude Code, Codex and Grok Build account has a **Runs on** choice (this server, or one of the
+   person's confirmed computers that serves a workspace), a move asks first because the account then
+   needs a new sign-in (`PATCH` with `node_id`), a sign-in for an account not yet connected sends
+   the chosen place (`POST …/login` with `node_id`, also for another account and for a CLI the
+   server doesn't have), an account on a computer shows whether it is online, and while it is not
+   (or no longer paired) it offers no check or sign-in, only moving it and disconnecting it. The
+   CLI versions are not shown: the account reply does not carry them yet.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
    "running on your computer" state.

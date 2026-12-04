@@ -112,6 +112,25 @@ test("the settings page passes the server's computers switch and the signed-in u
   expect(calls.find((c) => c.path === '/api/me/nodes')?.headers['x-taskto-expected-user']).toBe('4')
 })
 
+test('a server that does not serve the computers routes shows the settings page tab with no place and asks for none', async () => {
+  const home: Workspace = { id: 1, name: 'Home', role: 'member' }
+  const me: Me = {
+    user: { id: 4, email: 'owner@example.com', name: 'Owner' },
+    workspaces: [home],
+    can_create_workspace: false,
+    is_operator: false,
+    computers: false,
+  }
+  const calls = fake({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })),
+    'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own_else_shared', default_mode: 'own', accounts: [] } },
+  })
+  render(<SettingsPage me={me} workspace={home} tab="cli-accounts" />)
+  const claude = await card('Claude Code')
+  expect(within(claude).queryByText('Runs on')).toBeNull()
+  expect(sent(calls, 'GET', '/api/me/nodes')).toEqual([])
+})
+
 test('an account on this server offers this server and each paired computer that serves a workspace', async () => {
   fake({ 'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { state: 'connected' })) }, [
     computer(),
@@ -148,7 +167,7 @@ test('an account on an online computer says so, signs in there and keeps its ter
 
 test('a computer that is offline is shown as offline: no check or sign-in, but moving or disconnecting still work', async () => {
   const calls = fake({
-    'GET /api/me/cli-accounts': list(onLaptop(false, { available: false, state: 'reconnect' })),
+    'GET /api/me/cli-accounts': list(onLaptop(false, { available: true, state: 'reconnect' })),
     'DELETE /api/me/cli-accounts/claude': { status: 204 },
   })
   open()

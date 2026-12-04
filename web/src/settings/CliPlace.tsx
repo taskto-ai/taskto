@@ -32,12 +32,14 @@ export function RunsOn({
   place,
   computers,
   disabled,
+  quiet = false,
   onChange,
 }: {
   name: string
   place: Place
   computers: ComputerNode[]
   disabled?: boolean
+  quiet?: boolean
   onChange: (next: Place) => void
 }) {
   const t = useT()
@@ -50,7 +52,10 @@ export function RunsOn({
     else if (options.has(id)) onChange({ kind: 'computer', id, name: options.get(id) ?? '', online: true })
   }
   return (
-    <Field label={t('settings.cliAccounts.place.label')} hint={t('settings.cliAccounts.place.hint')}>
+    <Field
+      label={t('settings.cliAccounts.place.label')}
+      hint={quiet ? undefined : t('settings.cliAccounts.place.hint')}
+    >
       <Select
         value={selected}
         disabled={disabled}
