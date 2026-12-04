@@ -44,8 +44,14 @@ func TestTheServerGivesTheBrowserTheComputersWhenTheyAreOn(t *testing.T) {
 	}
 	c.expect(http.StatusOK, http.MethodPut, "/api/me/browser/location", map[string]any{"node_id": p.node, "password": mountedPassword})
 	var got browserLocationReply
-	if err := json.Unmarshal(c.expect(http.StatusOK, http.MethodGet, "/api/me/browser", nil), &got); err != nil {
-		t.Fatal(err)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		got = browserLocationReply{}
+		if err := json.Unmarshal(c.expect(http.StatusOK, http.MethodGet, "/api/me/browser", nil), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Location.Online || time.Now().After(deadline) {
+			break
+		}
 	}
 	if got.Location.Kind != "computer" || got.Location.NodeID != p.node || !got.Location.Online {
 		t.Fatalf("the status says %+v", got.Location)

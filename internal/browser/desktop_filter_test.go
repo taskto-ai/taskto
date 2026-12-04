@@ -4,15 +4,31 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
+
+type listeningHost struct {
+	*DesktopHost
+	t *testing.T
+}
+
+func (h *listeningHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (*exec.Cmd, error) {
+	if addr := proxyOf(spec.NetFlags); addr == "" || !accepts(addr) {
+		h.t.Errorf("the filter is not listening when %s is about to start: %q", spec.Kind, spec.NetFlags)
+	}
+	return h.DesktopHost.Start(a, spec, extra)
+}
 
 func filteredFixture(t *testing.T) (*DesktopHost, *Manager) {
 	t.Helper()
@@ -21,7 +37,7 @@ func filteredFixture(t *testing.T) (*DesktopHost, *Manager) {
 		t.Fatal(err)
 	}
 	h := &DesktopHost{State: shortState(t), Chrome: exe, Display: fakeDisplay, Filtered: true}
-	m := NewManager(Config{Host: h, Filter: &FilterConfig{}, Tick: time.Hour, StopGrace: time.Second})
+	m := NewManager(Config{Host: &listeningHost{DesktopHost: h, t: t}, Filter: &FilterConfig{}, Tick: time.Hour, StopGrace: time.Second})
 	t.Cleanup(m.Close)
 	return h, m
 }
@@ -69,13 +85,6 @@ func TestDesktopManagerStartsTheFilterBeforeChromeAndGuardsItBeforeUse(t *testin
 			if !ClosedNetFlags(flags) || r.Argv[len(r.Argv)-1] != "about:blank" {
 				t.Errorf("argv %q", r.Argv)
 			}
-			name := "profile"
-			if kind == Testing {
-				name = "testing"
-			}
-			if !fileExists(filepath.Join(DesktopPaths(h.State).Root, "proxy-listening-"+name)) {
-				t.Error("the filter was not listening when Chrome started")
-			}
 			methods := methodsOf(t, h)
 			attach := slices.Index(methods, "Target.setAutoAttach")
 			warm := slices.Index(methods, "Page.navigate")
@@ -89,7 +98,7 @@ func TestDesktopManagerStartsTheFilterBeforeChromeAndGuardsItBeforeUse(t *testin
 
 func TestFilteredHostRefusesOtherFlags(t *testing.T) {
 	h, _ := filteredFixture(t)
-	good := []string{"--proxy-server=http://127.0.0.1:4000", netFlagBypass, netFlagWebRTC, netFlagResolver}
+	good := []string{"--proxy-server=http://127.0.0.1:4000", netFlagLoopbackProxied, netFlagWebRTC, netFlagResolver}
 	for name, flags := range map[string][]string{
 		"none":               nil,
 		"a fifth":            append(slices.Clone(good), "--no-sandbox"),
@@ -102,7 +111,7 @@ func TestFilteredHostRefusesOtherFlags(t *testing.T) {
 		"out of order":       {good[1], good[0], good[2], good[3]},
 	} {
 		for _, kind := range []Kind{Personal, Testing} {
-			if _, err := h.Start(acct(1), ProcSpec{Program: Chromium, Kind: kind, NetFlags: flags}, nil); err != ErrUnfiltered {
+			if _, err := h.Start(acct(1), ProcSpec{Program: Chromium, Kind: kind, NetFlags: flags}, nil); !errors.Is(err, ErrUnfiltered) {
 				t.Errorf("%s %s: %v", name, kind, err)
 			}
 		}

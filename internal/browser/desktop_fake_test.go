@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,10 +87,6 @@ func fakeDesktopChrome() {
 	}
 	dir := filepath.Dir(profile)
 	spawnHelper(dir)
-	if conn, err := net.Dial("tcp", proxyOf(os.Args)); err == nil {
-		_ = conn.Close()
-		_ = os.WriteFile(filepath.Join(dir, "proxy-listening-"+filepath.Base(profile)), nil, 0o600)
-	}
 	launch, _ := json.Marshal(launchReport{Argv: os.Args[1:], Env: os.Environ(), Fds: open, Files: files, Pid: os.Getpid()})
 	_ = os.WriteFile(filepath.Join(dir, "launch-"+filepath.Base(profile)+".json"), launch, 0o600)
 	methods, _ := os.OpenFile(filepath.Join(dir, "methods.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
