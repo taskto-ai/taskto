@@ -159,8 +159,8 @@ func (s *nodeServer) queryAccount(r *http.Request, extra ...string) (cliowner.Ac
 	for _, k := range extra {
 		allowed[k] = true
 	}
-	for k, v := range q {
-		if !allowed[k] || len(v) != 1 {
+	for k := range q {
+		if !allowed[k] {
 			return cliowner.Account{}, nil, errInvalidAccount
 		}
 	}
@@ -197,8 +197,11 @@ func (s *nodeServer) start(rw http.ResponseWriter, r *http.Request, _ string) {
 	case r.Context().Err() != nil:
 		return
 	}
-	attached, err := s.w.StartNode(spec)
+	attached, err := s.w.StartNodeContext(r.Context(), spec)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		refuseNode(rw, err)
 		return
 	}
@@ -254,15 +257,21 @@ func (s *nodeServer) events(rw http.ResponseWriter, r *http.Request, id string) 
 		refuseNode(rw, badRequest{errors.New("invalid cursor")})
 		return
 	}
-	t, err := s.w.NodeTurnOf(a, id)
-	if err != nil {
-		refuseTurn(rw, err)
-		return
-	}
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
-	events, done, err := t.Wait(ctx, int(after))
-	if err != nil && r.Context().Err() != nil {
+	t, err := s.w.NodeTurnOfContext(ctx, a, id)
+	if err != nil {
+		switch {
+		case r.Context().Err() != nil:
+		case ctx.Err() != nil:
+			reply(rw, eventsPage(nil, false))
+		default:
+			refuseTurn(rw, err)
+		}
+		return
+	}
+	events, done, _ := t.Wait(ctx, int(after))
+	if r.Context().Err() != nil {
 		return
 	}
 	reply(rw, eventsPage(events, done))

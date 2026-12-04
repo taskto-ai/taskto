@@ -44,15 +44,20 @@ func nodeWorkerAPI(mounts ...nodeMount) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(nodeHealth{Version: NodeVersion, Protocol: pairProtocol, OS: runtime.GOOS, Arch: runtime.GOARCH})
 	})
+	mux.HandleFunc("/", writeNodeNotFound)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !cleanNodePath(r.URL.Path) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unknown route", "code": "not_found"})
+			writeNodeNotFound(w, r)
 			return
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func writeNodeNotFound(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": "unknown route", "code": "not_found"})
 }
 
 func cleanNodePath(p string) bool {

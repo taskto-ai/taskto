@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -803,4 +804,261 @@ func TestNodeAnswerRefusesAnyQueryAndKeepsTheQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitDone(t, mustTurn(t, n.h, "t"), 30*time.Second)
+}
+
+func startRequest(t *testing.T, ctx context.Context, spec cliworker.NodeTurnSpec) *http.Request {
+	t.Helper()
+	body, _ := json.Marshal(spec)
+	req := httptest.NewRequest("POST", "/x", strings.NewReader(string(body))).WithContext(ctx)
+	req.URL.Path = "/turns"
+	req.Header.Set("X-Taskto-Identity", spec.Identity)
+	return req
+}
+
+func TestNodeCancelledStartLaunchesNothingWhateverItWaitedOn(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once atomic.Bool
+	var unblock sync.Once
+	defer unblock.Do(func() { close(release) })
+	restore := cliworker.SetStartPauseForTest(func() {
+		if once.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	})
+	defer restore()
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		_, _ = h.w.StartNode(nspec("held", 1, cliworker.Codex, "go"))
+	}()
+	<-entered
+	gone, stop := context.WithCancel(t.Context())
+	waited := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		n.handler.ServeHTTP(rec, startRequest(t, gone, nspec("late", 1, cliworker.Codex, "go")))
+		waited <- rec
+	}()
+	time.Sleep(100 * time.Millisecond)
+	stop()
+	select {
+	case rec := <-waited:
+		if rec.Body.Len() != 0 {
+			t.Errorf("a cancelled start wrote %q", rec.Body.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cancelled start kept waiting for the pairing lock")
+	}
+	unblock.Do(func() { close(release) })
+	<-first
+	waitDone(t, mustTurn(t, h, "held"), 30*time.Second)
+	if _, err := h.w.NodeTurnOf(nacct(1), "late"); err == nil {
+		t.Fatal("a start cancelled while it waited for the lock launched a turn")
+	}
+	if turns, _ := h.w.NodeTurnList(nacct(1)); len(turns) != 1 {
+		t.Fatalf("turns after the cancelled start: %v", turns)
+	}
+}
+
+func TestNodeStartCancelledBeforePublicationLaunchesNothing(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	gone, stop := context.WithCancel(t.Context())
+	restore := cliworker.SetStartPauseForTest(stop)
+	defer restore()
+	rec := httptest.NewRecorder()
+	n.handler.ServeHTTP(rec, startRequest(t, gone, nspec("late", 1, cliworker.Codex, "go")))
+	if rec.Body.Len() != 0 {
+		t.Errorf("a cancelled start wrote %q", rec.Body.String())
+	}
+	if _, err := h.w.NodeTurnOf(nacct(1), "late"); err == nil {
+		t.Fatal("a start cancelled before it published launched a turn")
+	}
+}
+
+func TestNodePollBehindALongStartStillAnswersWithinItsBudget(t *testing.T) {
+	restore := cliworker.SetNodePollWaitForTest(300 * time.Millisecond)
+	defer restore()
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{SleepMS: 20000})
+	h.start(t, nspec("t", 1, cliworker.Codex, "go"))
+	seen := 0
+	for {
+		rec := n.do("GET", "/turns/t/events", fmt.Sprintf("user=1&after=%d", seen), nil, cliworker.IdentityForTest(1))
+		var page cliworker.NodeEventsPage
+		if cliworker.DecodeStrict(strings.NewReader(rec.Body.String()), cliworker.NodeMaxEventsReply, &page) != nil {
+			t.Fatal(rec.Body.String())
+		}
+		if len(page.Events) == 0 {
+			break
+		}
+		seen += len(page.Events)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once atomic.Bool
+	var unblock sync.Once
+	defer unblock.Do(func() { close(release) })
+	restorePause := cliworker.SetStartPauseForTest(func() {
+		if once.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	})
+	defer restorePause()
+	started := make(chan error, 1)
+	go func() {
+		_, err := h.w.StartNode(nspec("held", 1, cliworker.Codex, "go"))
+		started <- err
+	}()
+	<-entered
+	began := time.Now()
+	polled := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		polled <- n.do("GET", "/turns/t/events", fmt.Sprintf("user=1&after=%d", seen), nil, cliworker.IdentityForTest(1))
+	}()
+	var rec *httptest.ResponseRecorder
+	select {
+	case rec = <-polled:
+	case <-time.After(2 * time.Second):
+		unblock.Do(func() { close(release) })
+		<-polled
+		<-started
+		t.Fatal("a poll behind a start that held the lock outlived its 300ms budget")
+	}
+	if took := time.Since(began); took > 900*time.Millisecond {
+		t.Fatalf("a poll behind a start that held the lock took %v of a 300ms budget", took)
+	}
+	unblock.Do(func() { close(release) })
+	if rec.Code != 200 || rec.Body.String() != "{\"events\":[],\"done\":false}\n" {
+		t.Fatalf("poll behind a start: %d %q", rec.Code, rec.Body.String())
+	}
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+	_, _ = h.w.StopNode(nacct(1), "t")
+	_, _ = h.w.StopNode(nacct(1), "held")
+}
+
+func TestNodeCancelledPollWritesNothingEvenWhenEventsAreReady(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	h.run(t, nspec("t", 1, cliworker.Codex, "go"))
+	gone, stop := context.WithCancel(t.Context())
+	stop()
+	req := httptest.NewRequest("GET", "/x", nil).WithContext(gone)
+	req.URL.Path, req.URL.RawQuery = "/turns/t/events", "user=1&after=0"
+	req.Header.Set("X-Taskto-Identity", cliworker.IdentityForTest(1))
+	rec := httptest.NewRecorder()
+	n.handler.ServeHTTP(rec, req)
+	if rec.Body.Len() != 0 {
+		t.Fatalf("a cancelled poll wrote %q", rec.Body.String())
+	}
+}
+
+func allEvents(t *testing.T, n *nodeAPI, id string) []cliworker.Event {
+	t.Helper()
+	var events []cliworker.Event
+	for _, page := range pagesOf(t, n, id) {
+		events = append(events, page.Events...)
+	}
+	return events
+}
+
+func TestNodeLaunchFailureTextNeverCarriesTheHelpersPath(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "helper-that-is-gone")
+	h := newNode(t, func(_ *cliworker.NodeMode, cfg *cliworker.Config) { cfg.Helper = gone })
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	h.start(t, nspec("t", 1, cliworker.Codex, "go"))
+	var done cliworker.Event
+	for _, e := range allEvents(t, n, "t") {
+		if e.Type == cliworker.EventDone {
+			done = e
+		}
+	}
+	if done.Status != cliworker.StatusFailed || done.Text == "" {
+		t.Fatalf("done = %+v", done)
+	}
+	if strings.Contains(done.Text, gone) || strings.Contains(done.Text, filepath.Base(gone)) {
+		t.Errorf("the failure text holds the helper's path: %s", done.Text)
+	}
+}
+
+func TestNodeHelperMessageNeverBecomesALoginEvent(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "not logged in")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := newNodeAt(t, state, t.TempDir(), nil)
+	n := newNodeAPI(t, h)
+	d := h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	if err := os.RemoveAll(d.Config(cliworker.Codex)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d.Config(cliworker.Codex), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.start(t, nspec("t", 1, cliworker.Codex, "go"))
+	for _, e := range allEvents(t, n, "t") {
+		if e.Type == cliworker.EventLoginRequired || strings.Contains(e.Text, "not logged in") || strings.Contains(e.Text, "cli-helper") {
+			t.Errorf("an event carries the helper's message: %+v", e)
+		}
+	}
+}
+
+func TestNodeAnswerReachesTheWorkerWithItsVerdictAsAnEmpty204(t *testing.T) {
+	for _, allow := range []bool{true, false} {
+		t.Run(fmt.Sprintf("allow=%v", allow), func(t *testing.T) {
+			n := newNodeAPI(t, newNode(t, nil))
+			a := startWaiting(t, n)
+			q := nodeQuestion(t, n.h, 1)
+			body := fmt.Sprintf(`{"user":1,"conversation":7,"id":%q,"allow":%v}`, q.ID, allow)
+			rec := n.do("POST", "/permissions/answer", "", strings.NewReader(body), a.Identity)
+			if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+				t.Fatalf("answer: %d %q", rec.Code, rec.Body.String())
+			}
+			done := last(waitDone(t, mustTurn(t, n.h, "t"), 30*time.Second))
+			if ran := toolOutcome(done.Text) == "ran"; ran != allow {
+				t.Fatalf("allow=%v but the tool's outcome was %q", allow, toolOutcome(done.Text))
+			}
+		})
+	}
+}
+
+func TestNodeOtherNumberWithThePairedIdentityIsRefusedOnAFreshWorker(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	mine := cliworker.IdentityForTest(1)
+	number := nspec("s", 2, cliworker.Codex, "go")
+	number.Identity = mine
+	body, _ := json.Marshal(number)
+	checks := map[string]*httptest.ResponseRecorder{
+		"start":  n.do("POST", "/turns", "", strings.NewReader(string(body)), mine),
+		"list":   n.do("GET", "/turns", "user=2", nil, mine),
+		"info":   n.do("GET", "/turns/s", "user=2", nil, mine),
+		"events": n.do("GET", "/turns/s/events", "user=2&after=0", nil, mine),
+		"stop":   n.do("POST", "/turns/s/stop", "user=2", nil, mine),
+		"asked":  n.do("GET", "/permissions", "user=2&conversation=7", nil, mine),
+		"answer": n.do("POST", "/permissions/answer", "", strings.NewReader(`{"user":2,"conversation":7,"id":"q","allow":true}`), mine),
+	}
+	for name, rec := range checks {
+		if rec.Code != 409 || errorCode(t, rec) != "unknown_account" {
+			t.Errorf("%s for another number under the paired identity: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(h.state, "identity")); err == nil {
+		t.Errorf("a refused request paired the node")
+	}
+	if _, err := n.client.StartNodeTurn(t.Context(), nspec("o", 1, cliworker.Codex, "go")); err != nil {
+		t.Fatalf("the owner's first start: %v", err)
+	}
+	waitDone(t, mustTurn(t, h, "o"), 30*time.Second)
 }

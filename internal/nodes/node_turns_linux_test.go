@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -27,8 +28,17 @@ func (r *recordingTurns) count() int {
 	return len(r.seen)
 }
 
-func TestNodeServesTheTurnRoutesOnlyWhenTheyAreSet(t *testing.T) {
+func turnOptionVariants(turns http.Handler) map[string]NodeOptions {
 	account := cliowner.Account{User: 7, Identity: nodeTestIdentity}
+	display := func() ([]string, error) { return nil, nil }
+	probe := &factoryProbe{}
+	return map[string]NodeOptions{
+		"without the browser": {Account: account, Turns: turns},
+		"with the browser":    {Account: account, Turns: turns, Browsers: probe.factory(&countedBrowsers{}), Display: display},
+	}
+}
+
+func TestNodeServesTheTurnRoutesOnlyWhenTheyAreSet(t *testing.T) {
 	paths := []struct{ method, path string }{
 		{http.MethodPost, "/turns"},
 		{http.MethodGet, "/turns"},
@@ -38,27 +48,52 @@ func TestNodeServesTheTurnRoutesOnlyWhenTheyAreSet(t *testing.T) {
 		{http.MethodGet, "/permissions"},
 		{http.MethodPost, "/permissions/answer"},
 	}
-	off, _ := serveOptions(t, NodeOptions{Account: account})
-	for _, p := range paths {
-		if status, _ := off.doWith(t, p.method, p.path, "", nil); status != http.StatusNotFound {
-			t.Errorf("%s %s with no turns handler: %d", p.method, p.path, status)
-		}
+	for name := range turnOptionVariants(nil) {
+		t.Run(name, func(t *testing.T) {
+			off, _ := serveOptions(t, turnOptionVariants(nil)[name])
+			for _, p := range paths {
+				if status, _ := off.doWith(t, p.method, p.path, "", nil); status != http.StatusNotFound {
+					t.Errorf("%s %s with no turns handler: %d", p.method, p.path, status)
+				}
+			}
+			turns := &recordingTurns{}
+			on, _ := serveOptions(t, turnOptionVariants(turns)[name])
+			for i, p := range paths {
+				if status, _ := on.doWith(t, p.method, p.path, "", nil); status != http.StatusNoContent || turns.count() != i+1 {
+					t.Errorf("%s %s with the handler: %d, reached it %d times", p.method, p.path, status, turns.count())
+				}
+			}
+			before := turns.count()
+			for _, path := range []string{"/", "/browser/users/7", "/logins", "/turn", "/turnsx", "/permission"} {
+				if status, _ := on.doWith(t, http.MethodGet, path, "", nil); status == http.StatusNoContent || turns.count() != before {
+					t.Errorf("GET %s reached the turns handler: %d", path, status)
+				}
+			}
+			if status, _ := on.doWith(t, http.MethodGet, "/health", "", nil); status != http.StatusOK {
+				t.Errorf("health with the handler set: %d", status)
+			}
+		})
 	}
-	turns := &recordingTurns{}
-	on, _ := serveOptions(t, NodeOptions{Account: account, Turns: turns})
-	for i, p := range paths {
-		if status, _ := on.doWith(t, p.method, p.path, "", nil); status != http.StatusNoContent || turns.count() != i+1 {
-			t.Errorf("%s %s with the handler: %d, reached it %d times", p.method, p.path, status, turns.count())
+}
+
+func TestNodeAnswersEveryUnservedPathWithACodedNotFound(t *testing.T) {
+	for _, set := range []bool{false, true} {
+		for name := range turnOptionVariants(nil) {
+			t.Run(fmt.Sprintf("%s, turns set %v", name, set), func(t *testing.T) {
+				turns := &recordingTurns{}
+				var handler http.Handler
+				if set {
+					handler = turns
+				}
+				link, _ := serveOptions(t, turnOptionVariants(handler)[name])
+				for _, path := range []string{"/turns%2Ft", "/turns%2Ft%2Fevents", "/permissions%2Fanswer", "/logins", "/forget", "/available", "/reconcile", "/nothing", "/healthz", "/"} {
+					status, body := link.doWith(t, http.MethodGet, path, "", nil)
+					if status != http.StatusNotFound || !strings.Contains(body, `"code":"not_found"`) || turns.count() != 0 {
+						t.Errorf("GET %s: %d %q, reached the handler %d times", path, status, body, turns.count())
+					}
+				}
+			})
 		}
-	}
-	before := turns.count()
-	for _, path := range []string{"/", "/browser/users/7", "/logins", "/turn", "/turnsx", "/permission"} {
-		if status, _ := on.doWith(t, http.MethodGet, path, "", nil); status == http.StatusNoContent || turns.count() != before {
-			t.Errorf("GET %s reached the turns handler: %d", path, status)
-		}
-	}
-	if status, _ := on.doWith(t, http.MethodGet, "/health", "", nil); status != http.StatusOK {
-		t.Errorf("health with the handler set: %d", status)
 	}
 }
 

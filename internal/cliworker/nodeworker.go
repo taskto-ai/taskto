@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"context"
 	"errors"
 	"sort"
 	"time"
@@ -27,19 +28,50 @@ var errNoTurn = errors.New("unknown turn")
 
 const downgradeNotice = "this computer asks before it acts, whatever the conversation allows, until its owner turns that off here"
 
+func (s *nodeState) lockContext(ctx context.Context) error {
+	if s.mu.TryLock() {
+		return nil
+	}
+	got := make(chan struct{})
+	go func() {
+		s.mu.Lock()
+		close(got)
+	}()
+	select {
+	case <-got:
+		return nil
+	case <-ctx.Done():
+		go func() {
+			<-got
+			s.mu.Unlock()
+		}()
+		return ctx.Err()
+	}
+}
+
 func (w *Worker) nodeAccess(a cliowner.Account) error {
+	return w.nodeAccessContext(context.Background(), a)
+}
+
+func (w *Worker) nodeAccessContext(ctx context.Context, a cliowner.Account) error {
 	if w.node == nil {
 		return ErrNotNode
 	}
 	if !a.Valid() {
 		return badRequest{errors.New("invalid account")}
 	}
-	w.node.mu.Lock()
+	if err := w.node.lockContext(ctx); err != nil {
+		return err
+	}
 	defer w.node.mu.Unlock()
 	return w.node.access(a)
 }
 
 func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
+	return w.StartNodeContext(context.Background(), spec)
+}
+
+func (w *Worker) StartNodeContext(ctx context.Context, spec NodeTurnSpec) (bool, error) {
 	ns := w.node
 	if ns == nil {
 		return false, ErrNotNode
@@ -48,8 +80,13 @@ func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
 	if err := spec.Check(); err != nil || !a.Valid() {
 		return false, badRequest{errors.New("invalid turn")}
 	}
-	ns.mu.Lock()
+	if err := ns.lockContext(ctx); err != nil {
+		return false, err
+	}
 	defer ns.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	if err := ns.access(a); err != nil && !errors.Is(err, errUnbound) {
 		return false, err
 	}
@@ -73,6 +110,10 @@ func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
 	}
 	if pause := startPauseForTest; pause != nil {
 		pause()
+	}
+	if err := ctx.Err(); err != nil {
+		closeFile(opts)
+		return false, err
 	}
 	opts.bind = func() error { return ns.bind(a) }
 	_, attached, err := w.startWith(ts, opts)
@@ -145,7 +186,11 @@ func (w *Worker) reaped(t *Turn) bool {
 }
 
 func (w *Worker) NodeTurnOf(a cliowner.Account, id string) (*Turn, error) {
-	if err := w.nodeAccess(a); err != nil {
+	return w.NodeTurnOfContext(context.Background(), a, id)
+}
+
+func (w *Worker) NodeTurnOfContext(ctx context.Context, a cliowner.Account, id string) (*Turn, error) {
+	if err := w.nodeAccessContext(ctx, a); err != nil {
 		if errors.Is(err, errUnbound) {
 			return nil, errNoTurn
 		}
