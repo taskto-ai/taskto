@@ -929,7 +929,9 @@ func TestNodePollBehindALongStartStillAnswersWithinItsBudget(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		unblock.Do(func() { close(release) })
 		<-polled
-		<-started
+		if err := <-started; err != nil {
+			t.Error(err)
+		}
 		t.Fatal("a poll behind a start that held the lock outlived its 300ms budget")
 	}
 	if took := time.Since(began); took > 900*time.Millisecond {
