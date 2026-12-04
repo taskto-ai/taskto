@@ -400,25 +400,44 @@ func TestRouteAnIdleStrangerDoesNotHoldASlotAndTheBrowserIsStillServed(t *testin
 	}
 }
 
+func openDescriptors(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
 func TestRouteAnAuthorizedPeerThatClosesRightAfterItsRequestLeavesNothingOpen(t *testing.T) {
 	home := newFakeHome(t, homewire.StatusOK)
-	srv, addr := routeTo(t, home, allowAll)
+	var accepted atomic.Pointer[net.TCPConn]
+	peers := authorizerFunc(func(c *net.TCPConn, _ int) error {
+		accepted.Store(c)
+		return nil
+	})
+	srv, addr := routeTo(t, home, peers)
+	before := openDescriptors(t)
 	conn, err := net.Dial("tcp4", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, _ = io.WriteString(conn, "CONNECT example.com:443 HTTP/1.1\r\n\r\n")
 	conn.Close()
-	select {
-	case up := <-home.conns:
-		_ = up.SetReadDeadline(time.Now().Add(5 * time.Second))
-		if n, err := up.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
-			t.Errorf("the upstream of a browser that left was told %d bytes, %v", n, err)
-		}
-		up.Close()
-	case <-time.After(500 * time.Millisecond):
+	up := home.upstream(t)
+	_ = up.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, err := up.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
+		t.Errorf("the upstream of a browser that left was told %d bytes, %v", n, err)
 	}
-	waitUntil(t, func() bool { return len(srv.slots) == 0 })
+	up.Close()
+	waitUntil(t, func() bool { return len(srv.slots) == 0 && openDescriptors(t) <= before })
+	peer := accepted.Load()
+	if peer == nil {
+		t.Fatal("the connection was never authorized")
+	}
+	if err := peer.SetReadDeadline(time.Now()); !errors.Is(err, net.ErrClosed) {
+		t.Errorf("the relay's side of the browser's connection stayed open: %v", err)
+	}
 }
 
 func TestRouteCarriesBytesBothWaysAndHalfCloses(t *testing.T) {

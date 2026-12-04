@@ -177,7 +177,7 @@ func (r *relay) handOff(t *testing.T, group int) {
 	}
 }
 
-const routeClientScript = `trap '' PIPE; read port; { exec 3<>/dev/tcp/127.0.0.1/$port; } 2>/dev/null || { echo CONNECT_FAILED; exit; }; printf 'CONNECT secret-host.invalid:443 HTTP/1.1\r\nHost: x\r\n\r\n' >&3 2>/dev/null || { echo WRITE_FAILED; exit; }; line=; read -t "${ROUTE_CLIENT_WAIT:-8}" -u 3 line; rc=$?; if [ $rc -eq 0 ]; then echo "$line"; elif [ $rc -gt 128 ]; then echo TIMEOUT; elif [ -n "$line" ]; then echo "PARTIAL:$line"; else echo EOF; fi`
+const routeClientScript = `trap '' PIPE; read port; { exec 3<>/dev/tcp/127.0.0.1/$port; } 2>/dev/null || { echo CONNECT_FAILED; exit; }; printf 'CONNECT secret-host.invalid:443 HTTP/1.1\r\nHost: x\r\n\r\n' >&3 2>/dev/null || { echo WRITE_FAILED; exit; }; line=; IFS= read -r -t "${ROUTE_CLIENT_WAIT:-8}" -u 3 line; rc=$?; if [ $rc -eq 0 ]; then echo "$line"; elif [ $rc -gt 128 ]; then echo TIMEOUT; elif [ -n "$line" ]; then echo "PARTIAL:$line"; else echo EOF; fi`
 
 type client struct {
 	cmd *exec.Cmd
@@ -234,7 +234,7 @@ func runRouteClientScript(t *testing.T, port int) string {
 	if err != nil {
 		t.Fatalf("the client script: %v", err)
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimRight(string(out), "\r\n")
 }
 
 func TestIsolationTheRouteClientScriptTellsARefusalFromSilenceAndPartialReplies(t *testing.T) {
@@ -256,6 +256,10 @@ func TestIsolationTheRouteClientScriptTellsARefusalFromSilenceAndPartialReplies(
 			readRequest(c)
 			_, _ = io.WriteString(c, "HTTP/1.1 403")
 		}, 0, "PARTIAL:HTTP/1.1 403"},
+		"a reply of one space": {func(c net.Conn, _ <-chan struct{}) {
+			readRequest(c)
+			_, _ = io.WriteString(c, " ")
+		}, 0, "PARTIAL: "},
 		"a full reply": {func(c net.Conn, _ <-chan struct{}) {
 			readRequest(c)
 			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\n")
