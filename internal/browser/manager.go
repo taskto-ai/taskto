@@ -29,6 +29,7 @@ type desktopHost interface {
 	CanShow() bool
 	DownloadDir(kind Kind) (string, error)
 	Stopped(kind Kind, pgid int)
+	LeaderGone(kind Kind, pgid int)
 }
 
 type Config struct {
@@ -627,9 +628,10 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 		if s.route != nil {
 			s.err = errRoutedStart
 		}
-		close(s.ready)
 		m.mu.Lock()
 		m.endLocked(s)
+		failedStartRegistered()
+		close(s.ready)
 		m.mu.Unlock()
 		return
 	}
@@ -794,6 +796,8 @@ func readLineWithin(ctx context.Context, r *os.File, exited <-chan struct{}) (in
 	}
 }
 
+var failedStartRegistered = func() {}
+
 func (m *Manager) stop(s *session) {
 	defer close(s.ended)
 	m.mu.Lock()
@@ -817,7 +821,12 @@ func (m *Manager) stop(s *session) {
 		if s.procs[i] == s.chromium {
 			wait = m.cfg.StopGrace / 2
 		}
-		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, whole)
+		var leaderGone func()
+		if m.desk != nil && s.procs[i] == s.chromium {
+			pgid := s.procs[i].Process.Pid
+			leaderGone = func() { m.desk.LeaderGone(s.key.kind, pgid) }
+		}
+		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, whole, leaderGone)
 	}
 	for _, c := range s.closers {
 		_ = c.Close()
@@ -834,11 +843,8 @@ func (m *Manager) stop(s *session) {
 	}
 }
 
-func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration, whole bool) {
+func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration, whole bool, leaderGone func()) {
 	pgid := cmd.Process.Pid
-	if whole {
-		defer reapWholeGroup(pgid, grace)
-	}
 	running := func() bool {
 		select {
 		case <-exited:
@@ -846,6 +852,14 @@ func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration,
 		default:
 			return true
 		}
+	}
+	if whole {
+		defer func() {
+			if leaderGone != nil && !running() {
+				leaderGone()
+			}
+			reapWholeGroup(pgid, grace)
+		}()
 	}
 	select {
 	case <-exited:

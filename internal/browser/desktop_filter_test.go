@@ -152,6 +152,7 @@ func TestARetryRightAfterAFailedStartFindsTheEarlierFilterAndChromeGone(t *testi
 	for _, failing := range []string{"Target.setAutoAttach", "Browser.setDownloadBehavior"} {
 		t.Run(failing, func(t *testing.T) {
 			h, m := filteredFixture(t)
+			setSeam(t, &failedStartRegistered, func() { time.Sleep(100 * time.Millisecond) })
 			root := DesktopPaths(h.State).Root
 			if err := os.MkdirAll(root, 0o700); err != nil {
 				t.Fatal(err)

@@ -259,6 +259,15 @@ func (d *DesktopHost) acquire(kind Kind) (*launch, error) {
 	return l, nil
 }
 
+func (d *DesktopHost) LeaderGone(kind Kind, pgid int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if l := d.held[kind]; l != nil && l.pgid == pgid && l.life != nil {
+		l.life.Close()
+		l.life = nil
+	}
+}
+
 func (d *DesktopHost) release(kind Kind) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -266,6 +275,7 @@ func (d *DesktopHost) release(kind Kind) {
 		delete(d.held, kind)
 		if l.life != nil {
 			l.life.Close()
+			l.life = nil
 		}
 		l.lock.Close()
 		l.root.Close()
@@ -397,7 +407,11 @@ func clearProfileLocks(root *os.Root, dir string) error {
 }
 
 func gateScript(gateFD, lifeFD int) string {
-	return fmt.Sprintf(`read -r _ <&%[1]d || exit 1; exec %[1]d<&-; ( while read -r _; do :; done <&%[2]d; kill -9 0 ) & exec %[2]d<&-; exec /usr/bin/env -i "$@"`, gateFD, lifeFD)
+	var closes strings.Builder
+	for fd := 3; fd < gateFD; fd++ {
+		fmt.Fprintf(&closes, "exec %d<&-; ", fd)
+	}
+	return fmt.Sprintf(`read -r _ <&%[1]d || exit 1; exec %[1]d<&-; ( %[3]strap '' TERM; while read -r _; do :; done <&%[2]d; kill -9 0 ) & exec %[2]d<&-; exec /usr/bin/env -i "$@"`, gateFD, lifeFD, closes.String())
 }
 
 func gatedCommand(gateFD, lifeFD int, env, argv []string) []string {

@@ -814,8 +814,14 @@ func helperPid(t *testing.T, h *DesktopHost) int {
 	}
 }
 
+type keepsTheWatcherWaiting struct{ *DesktopHost }
+
+func (keepsTheWatcherWaiting) LeaderGone(Kind, int) {}
+
 func TestTheRecordOfASurvivingGroupIsKept(t *testing.T) {
-	h, m := procHost(t)
+	h, _ := procHost(t)
+	m := NewManager(Config{Host: keepsTheWatcherWaiting{h}, Tick: time.Hour, StopGrace: time.Second})
+	t.Cleanup(m.Close)
 	root := DesktopPaths(h.State).Root
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -905,7 +911,7 @@ func TestOtherHostsStopOnlyTheLeader(t *testing.T) {
 			close(exited)
 		}()
 		<-exited
-		stopGroup(cmd, exited, 0, 300*time.Millisecond, whole)
+		stopGroup(cmd, exited, 0, 300*time.Millisecond, whole, nil)
 		if whole && !waitDead(t, helper) {
 			t.Error("the whole group was not stopped")
 		}
