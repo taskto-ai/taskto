@@ -583,6 +583,32 @@ send the conversation to another machine and another login without the person ch
 switching on ([account-switching.md](account-switching.md#automatic-switching)) it moves to the next
 account in the queue like any stopped account.
 
+**The schema (migration `0120_node_cli_turns.sql`; nothing reads it yet).** `cli_accounts.node_id`
+is NULL for this server and a node's ID for that computer. It is `ON DELETE CASCADE`, never
+`SET NULL`, because NULL means "this server": a deleted node row must not turn a computer's account
+into a server account (`TestAComputerRowDeletedTakesItsAccountsNeverTurnsThemIntoServerAccounts`).
+A trigger keeps the node the account owner's own, confirmed and not removed, and the account a
+personal login for a CLI that runs there (`TestAccountOnAComputerIsAPersonalLoginOnTheOwnersPairedComputer`).
+Marking a node removed does not delete its accounts: the server's revoke deletes them in its own
+transaction. `cli_accounts.generation` is a number no account has twice, given at insert and again
+whenever the node changes, from a counter that is never lowered, so a slot deleted and made again
+and a move from the server to a computer and back are all different placements
+(`TestAccountGenerationIsNeverGivenTwice`, `TestAccountGenerationGuards`); a turn pins the account's
+ID and generation. `cli_sessions.generation` is the account's generation of the session.
+`node_turns` is the server's record of what a computer runs: written before the start request, a
+computer's word never changes it, its deadline is written once and never changes, and a row only
+ever ends (`TestNodeTurnOnlyEnds`, `TestAnExistingExecutionCanNotBeReplacedByARowWithALaterDeadline`).
+It is admitted only while the computer, its owner, the granted workspace, the membership and the
+owner's own unarchived conversation are all live, and only for the placement the turn was pinned to
+(`TestNodeTurnIsAdmittedOnlyWhileTheOwnerMayRunItOnTheirComputer`,
+`TestNodeTurnRunsOnlyOnThePlacementItWasPinnedTo`), at most three at once per computer
+(`TestAComputerRunsAtMostThreeTurnsAtOnce`). Removing a computer, taking a workspace from it, ending
+a membership, disabling the owner or requesting their deletion ends its turns in the same
+transaction, and an ended turn is never reopened
+(`TestNodeTurnsEndInTheTransactionThatTakesAwayTheRight`, `TestEndedNodeTurnsStayEndedWhenAccessComesBack`).
+The view `node_turn_live` is that one predicate for the open turns; a caller adds the time, since a
+trigger cannot read an injected clock.
+
 **The server's seam.** `cliaccounts.Worker` ([`internal/cliaccounts/cliaccounts.go`](../internal/cliaccounts/cliaccounts.go))
 is the interface a node implements through the tunnel's client, next to `localWorker` and the
 container worker's remote. The existing `cliworker.Remote` cannot be used on a node as it is: it
