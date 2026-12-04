@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { BrowserState, BrowserStatus, ComputerNode, BrowserLocation as Location } from '../api'
 import { EXPECTED_USER_HEADER } from '../api'
 import en from '../i18n/locales/en.json'
 import ptBR from '../i18n/locales/pt-BR.json'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
@@ -66,6 +68,39 @@ const ON = (id: number, name: string, extra: Partial<Location> = {}): Location =
 
 type Props = { workspace?: number; load?: () => Promise<RFBConstructor> }
 
+type Loaded = { data: BrowserStatus | undefined; error: string | null; reload: () => void; loading: boolean }
+
+function Host({
+  loaded,
+  onInteractive,
+  computers,
+  props,
+  shown,
+}: {
+  loaded: Loaded
+  onInteractive: (on: boolean) => void
+  computers: boolean
+  props: Props
+  shown: boolean
+}) {
+  const [locating, setLocating] = useState(false)
+  return (
+    <ComputersContext value={computers}>
+      {shown && (
+        <BrowserPanel
+          status={loaded}
+          interactive={false}
+          onInteractive={onInteractive}
+          onClose={vi.fn()}
+          locating={locating}
+          onLocating={setLocating}
+          {...props}
+        />
+      )}
+    </ComputersContext>
+  )
+}
+
 function mount(
   data: BrowserStatus | undefined,
   computers = true,
@@ -75,12 +110,11 @@ function mount(
 ) {
   const loaded = { data, error, reload: vi.fn(), loading }
   const onInteractive = vi.fn()
-  const view = render(
-    <ComputersContext value={computers}>
-      <BrowserPanel status={loaded} interactive={false} onInteractive={onInteractive} onClose={vi.fn()} {...props} />
-    </ComputersContext>,
+  const host = (shown: boolean) => (
+    <Host loaded={loaded} onInteractive={onInteractive} computers={computers} props={props} shown={shown} />
   )
-  return { loaded, onInteractive, ...view }
+  const view = render(host(true))
+  return { loaded, onInteractive, ...view, show: (shown: boolean) => view.rerender(host(shown)) }
 }
 
 const nodesRoute = (nodes: ComputerNode[] = NODES) => ({ 'GET /api/me/nodes': { body: { nodes, workspaces_off: [] } } })
@@ -639,13 +673,13 @@ test('the workspace warning does not send a person to a setting an admin turned 
 
 test('a pending help card does not follow the browser to another place', () => {
   const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }
-  const mac = { kind: 'computer', name: 'Mac', online: true, gone: false } as const
+  const mac = { kind: 'computer', id: 2, name: 'Mac', online: true, gone: false } as const
   const view = render(<HelpCard {...props} where={mac} />)
   expect(screen.getByText('Look at the browser window on Mac, then press Done.')).toBeTruthy()
   view.rerender(<HelpCard {...props} where={{ kind: 'server' }} />)
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
   expect(screen.getByText('Look at the browser where it runs, then press Done.')).toBeTruthy()
-  view.rerender(<HelpCard {...props} where={{ ...mac, name: 'Desk' }} />)
+  view.rerender(<HelpCard {...props} where={{ ...mac, id: 3, name: 'Desk' }} />)
   expect(screen.queryByText(/Desk/)).toBeNull()
   view.rerender(<HelpCard {...props} where={mac} />)
   expect(screen.getByText('Look at the browser window on Mac, then press Done.')).toBeTruthy()
@@ -658,6 +692,86 @@ test('a help card that started on the server keeps Take over on the server', () 
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
   view.rerender(<HelpCard {...props} where={{ kind: 'server' }} />)
   expect(screen.getByRole('button', { name: 'Take over' })).toBeTruthy()
+})
+
+test('an answer from before the same account signed in again elsewhere does nothing', async () => {
+  localStorage.removeItem('taskto:login')
+  try {
+    expect(rememberLogin(1, 'first-login', 1)).toBe('ok')
+    const held = holdTwo()
+    const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+    const { loaded, onInteractive } = mount(status(ON(2, 'Studio Mac')))
+    await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+    choose('server')
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+    expect(rememberLogin(1, 'second-login', 2)).toBe('ok')
+    held.releases[0]()
+    await act(async () => {
+      await calls.find((c) => c.method === 'PUT')?.read
+    })
+    expect(loaded.reload).not.toHaveBeenCalled()
+    expect(onInteractive).not.toHaveBeenCalled()
+  } finally {
+    localStorage.removeItem('taskto:login')
+  }
+})
+
+test('closing and reopening the panel during a move keeps Stop and Start waiting', async () => {
+  const held = holdTwo()
+  const calls = fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+  const { show } = mount(status(ON(2, 'Studio Mac')))
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  choose('server')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1))
+  show(false)
+  show(true)
+  expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(selector().disabled).toBe(true)
+  held.releases[0]()
+  await act(async () => {
+    await calls.find((c) => c.method === 'PUT')?.read
+  })
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false))
+  expect(selector().disabled).toBe(false)
+})
+
+test('Take over waits for a move that starts on the server', async () => {
+  const held = holdTwo()
+  fakeFetch({ ...nodesRoute(), 'PUT /api/me/browser/location': held.route })
+  mount(status(SERVER), true, { load: never })
+  await waitFor(() => expect(within(selector()).getAllByRole('option')).toHaveLength(3))
+  expect((screen.getByRole('button', { name: 'Take over' }) as HTMLButtonElement).disabled).toBe(false)
+  choose('2')
+  fireEvent.change(field('Your password'), { target: { value: 'typed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Use this computer' }))
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Take over' }) as HTMLButtonElement).disabled).toBe(true),
+  )
+})
+
+test('no Chrome on a computer is never reported as a server fault, even with both browsers unavailable', async () => {
+  fakeFetch(nodesRoute())
+  const gone = { available: false, running: false, live: false, reason: 'no_chrome' }
+  mount(
+    status(ON(2, 'Studio Mac'), gone, {
+      enabled: false,
+      reason: 'x',
+      reason_code: 'browser_not_installed',
+      browsers: { personal: gone, testing: gone },
+    }),
+  )
+  expect(await screen.findByText(/Chrome or Chromium isn't installed on that computer/)).toBeTruthy()
+  expect(screen.queryByText(/isn't installed on this server/)).toBeNull()
+})
+
+test('two computers with the same name are two places for a pending help card', async () => {
+  const { whereOf } = await import('./computers')
+  const props = { help, conversation: '/c', canTakeOver: true, onTakeOver: vi.fn(), onAnswered: vi.fn() }
+  const at = (id: number) => whereOf({ data: status(ON(id, 'Studio Mac')) }, true)
+  const view = render(<HelpCard {...props} where={at(2)} />)
+  expect(screen.getByText('Look at the browser window on Studio Mac, then press Done.')).toBeTruthy()
+  view.rerender(<HelpCard {...props} where={at(3)} />)
+  expect(screen.getByText('Look at the browser where it runs, then press Done.')).toBeTruthy()
 })
 
 const keys = (o: Record<string, unknown>, prefix = ''): string[] =>

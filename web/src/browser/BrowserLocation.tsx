@@ -28,11 +28,13 @@ export function BrowserLocation({
   workspace,
   onChanged,
   onBusy,
+  locked,
 }: {
   status: BrowserStatus | undefined
   workspace?: number
   onChanged: () => void
   onBusy: (busy: boolean) => void
+  locked: boolean
 }) {
   const t = useT()
   const nodes = useLoad(() => {
@@ -61,23 +63,21 @@ export function BrowserLocation({
       epoch.current += 1
       inflight.current = false
       setBusy(false)
+      onBusy(false)
       setTarget(null)
       setError(null)
       clear()
     })
-  }, [clear])
-
-  useEffect(() => {
-    onBusy(busy)
-    return () => onBusy(false)
-  }, [busy, onBusy])
+  }, [clear, onBusy])
 
   const send = async (body: Record<string, unknown>) => {
     if (inflight.current) return
     inflight.current = true
     const run = epoch.current
-    const live = () => run === epoch.current
+    const mine = sameLogin()
+    const live = () => run === epoch.current && mine()
     setBusy(true)
+    onBusy(true)
     setError(null)
     try {
       await api(`${BROWSER}/location`, { method: 'PUT', body })
@@ -87,9 +87,10 @@ export function BrowserLocation({
       if (live() && (!(e instanceof ApiError) || e.status >= 500)) onChanged()
       return
     } finally {
-      if (live()) {
+      if (run === epoch.current) {
         inflight.current = false
         setBusy(false)
+        onBusy(false)
       }
     }
     if (live()) onChanged()
@@ -125,7 +126,11 @@ export function BrowserLocation({
   return (
     <div className="ui-browser-location">
       <Field label={t('browser.location.label')} hint={t('browser.location.filter')}>
-        <Select value={value} disabled={busy || status === undefined} onChange={(e) => choose(e.target.value)}>
+        <Select
+          value={value}
+          disabled={busy || locked || status === undefined}
+          onChange={(e) => choose(e.target.value)}
+        >
           <option value={SERVER}>{t('browser.location.server')}</option>
           {kept && <option value={String(chosen)}>{location?.name ?? t('browser.location.unknownComputer')}</option>}
           {listed.map((n) => (

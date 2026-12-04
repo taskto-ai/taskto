@@ -15,7 +15,7 @@ const TITLE = {
 } as const
 
 const sameWhere = (a: Where, b: Where) =>
-  a !== null && b !== null && a.kind === b.kind && (a.kind === 'server' || (b.kind === 'computer' && a.name === b.name))
+  a !== null && b !== null && a.kind === b.kind && (a.kind === 'server' || (b.kind === 'computer' && a.id === b.id))
 
 export const doneMessage = () => translate('browser.help.doneMessage')
 export const notNowMessage = () => translate('browser.help.notNowMessage')

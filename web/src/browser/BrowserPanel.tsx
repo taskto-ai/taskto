@@ -19,7 +19,11 @@ export function BrowserPanel({
   onClose,
   load,
   workspace,
+  locating: lifted,
+  onLocating,
 }: {
+  locating?: boolean
+  onLocating?: (on: boolean) => void
   workspace?: number
   status: Loaded<BrowserStatus>
   interactive: boolean
@@ -29,7 +33,9 @@ export function BrowserPanel({
 }) {
   const t = useT()
   const [busy, setBusy] = useState(false)
-  const [locating, setLocating] = useState(false)
+  const [own, setOwn] = useState(false)
+  const locating = lifted ?? own
+  const setLocating = onLocating ?? setOwn
   const [error, setError] = useState<string | null>(null)
   const st = status.data
   const computers = useComputers()
@@ -79,6 +85,7 @@ export function BrowserPanel({
           status={st}
           workspace={workspace}
           onBusy={setLocating}
+          locked={locating}
           onChanged={() => {
             onInteractive(false)
             status.reload()

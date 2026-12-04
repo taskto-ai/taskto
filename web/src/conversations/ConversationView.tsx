@@ -211,6 +211,7 @@ export function ConversationView({
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [browserOpen, setBrowserOpen] = useState(false)
   const [takeOver, setTakeOver] = useState(false)
+  const [locating, setLocating] = useState(false)
   const help = readOnly ? null : pendingHelp(messages)
   const helpChanged = useChanged(JSON.stringify([help?.message ?? null, running]))
   if (helpChanged && help) browser.reload()
@@ -308,6 +309,8 @@ export function ConversationView({
           {browserOpen && !readOnly && (
             <BrowserPanel
               workspace={workspace}
+              locating={locating}
+              onLocating={setLocating}
               status={browser}
               interactive={takeOver}
               onInteractive={setTakeOver}
