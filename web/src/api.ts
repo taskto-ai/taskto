@@ -1460,11 +1460,19 @@ export type BrowserState = {
   routed?: boolean
   tabs?: BrowserTab[]
 }
+export type BrowserLocation = {
+  kind: string
+  node_id?: number
+  name?: string
+  online: boolean
+  gone?: boolean
+}
 export type BrowserStatus = {
   enabled: boolean
   reason?: string
   reason_code?: string
-  browsers: Partial<Record<BrowserKind, BrowserState>>
+  browsers: Partial<Record<BrowserKind, BrowserState>> | null
+  location?: BrowserLocation
 }
 export const BROWSER = '/api/me/browser'
 

@@ -153,6 +153,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `node_protocol` | 426 | A paired computer's `POST /node/connect` names a protocol number this server does not speak; the computer stops connecting until it is updated. |
 | `node_tunnel_busy` | 409 | The computer already has a live tunnel, or one that is being set up. |
+| `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
+| `node_workspace_removed` | 409 | The caller's computer no longer serves the workspace of the conversation that used it. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
@@ -393,6 +395,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_busy` | 503 | Too many browsers are running on the server: try again in a few minutes. |
 | `browser_shutting_down` | 503 | The browser service is shutting down. |
 | `browser_account_closing` | 409 | The caller's account is being deleted: its browsers are being stopped and removed, and none starts. |
+| `browser_on_computer` | 409 | The caller's agent browser runs on their own computer: this route (start, stop, the live view, a tool) doesn't act on it, and nothing falls back to the server's browser. |
+| `browser_node_gone` | 409 | The computer the agent browser was set to run on was removed. The choice is kept, and nothing falls back to the server's browser, until the person chooses again. |
 | `provider_not_found` | 404 | No such provider account of the workspace's, or of the caller's own. |
 | `provider_name_invalid` | 400 | A provider account's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`. |
 | `provider_name_taken` | 409 | An account with this name exists. |
@@ -6965,6 +6969,38 @@ server with more than one user, the status says why, and the other routes answer
 - `live` says a live view is open.
 - `stops_at` is when an unused browser stops; it is absent while a live view is open.
 - `agent` marks the tabs the agent opened, which are the only ones it may close.
+- `location` says where the browser runs, when the server has paired computers on: `{"kind": "server", "online": false}`,
+  or `{"kind": "computer", "node_id": 3, "name": "desk", "online": false}` for a computer the person
+  chose. `gone` (sent only when true) is true once that computer was removed or no longer belongs to the person's
+  account; the choice is kept, the status is `enabled: false` with `reason_code` `browser_node_gone`, and
+  nothing moves to the server. While a computer is chosen the status never contacts it and never reads
+  the server's browsers: `enabled` is false with `reason_code` `browser_on_computer`, and `start`,
+  `stop`, `live` and the agent's browser tools answer `409 browser_on_computer`, except that when the
+  server's own `-browser` is off the operator's switch comes first and they answer `browser_off`, with
+  `location` still in the status. The choice is read from the database on every call, once per status
+  reply, and again before a live view opens.
+
+### `PUT /api/me/browser/location`
+
+`{"node_id": 3, "password": "…", "code": "…"}` runs the person's agent browser on their own paired
+computer, and `{"node_id": null}` runs it on the server again. The body is at most 16 KiB and is one
+JSON object with exactly one `node_id` key, a positive whole number or `null`; an unknown, duplicate or
+missing key, a fraction, a string, trailing data, or a `password` or `code` with `null` is
+`400 invalid_json`. It takes a session (an access token is `403 token_refused`) and is CSRF-guarded.
+
+- Choosing a computer asks for the current password again, and the second-step code when the account
+  has one, like [adding a workspace to a computer](#put-apimenodesnodeworkspaces)
+  (`400 current_password_required`, `403 wrong_password`, `403 wrong_two_factor_code`). The computer
+  must be the caller's own, confirmed, not removed and serving at least one workspace: another person's
+  computer, a pending or removed one and one that doesn't exist are all `404 node_not_found`, before
+  the password is looked at, and the check is made again inside the transaction that writes the choice.
+- Choosing the server asks nothing and never contacts the computer it leaves, which may be offline or
+  removed.
+- The reply is the status, as `GET` gives it. Choosing the computer that is already chosen changes and
+  records nothing and asks nothing.
+- The change is audited as `browser_location_changed` in the same transaction, with the computer it
+  concerns (the new one, or the one left) as the `node` target and `on_computer` yes or no.
+- Removing a computer never moves the choice back to the server: it stays, and the status says `gone`.
 
 ### `POST /api/me/browser/start`
 

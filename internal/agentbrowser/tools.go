@@ -100,7 +100,7 @@ func (s *Service) Call(ctx context.Context, user, conversation int64, name strin
 		if errors.As(err, &e) {
 			return nil, &agenttools.Refusal{Status: e.Status, Message: e.Msg, Code: e.Code}
 		}
-		return nil, refuse(http.StatusConflict, "%s", err.Error())
+		return nil, &agenttools.Refusal{Status: http.StatusConflict, Message: err.Error(), Code: unusable(err)}
 	}
 	a, err := decodeArgs(name, raw)
 	if err != nil {

@@ -28,6 +28,7 @@ type desktopHost interface {
 	Host
 	CanShow() bool
 	DownloadDir(kind Kind) (string, error)
+	Stopped(kind Kind, pgid int)
 }
 
 type Config struct {
@@ -80,6 +81,7 @@ type session struct {
 	route    *routeWant
 	closers  []io.Closer
 	cancel   context.CancelFunc
+	leader   <-chan struct{}
 
 	superseded bool
 	lastUse    time.Time
@@ -595,6 +597,7 @@ func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
 		select {
 		case <-s.inst.cdp.Done():
 		case <-s.routeExit():
+		case <-s.leader:
 		case <-s.ended:
 			return
 		}
@@ -655,6 +658,7 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 		return fmt.Errorf("starting Chromium: %w", err)
 	}
 	s.chromium = s.procs[len(s.procs)-1]
+	s.leader = s.waits[len(s.waits)-1]
 	c := newCDP(cmdW, outR)
 	s.inst = newInstance(s.key.kind, c)
 	if link != nil {
@@ -740,20 +744,28 @@ func (m *Manager) stop(s *session) {
 		if s.procs[i] == s.chromium {
 			wait = m.cfg.StopGrace / 2
 		}
-		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace)
+		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace, m.desk != nil)
 	}
 	for _, c := range s.closers {
 		_ = c.Close()
 	}
-	if s.key.kind == Testing && m.cfg.Host != nil {
+	switch {
+	case m.desk != nil:
+		if s.chromium != nil {
+			m.desk.Stopped(s.key.kind, s.chromium.Process.Pid)
+		}
+	case s.key.kind == Testing && m.cfg.Host != nil:
 		if err := m.cfg.Host.Clean(s.acct); err != nil {
 			slog.Warn("browser: removing the testing profile", "user", s.acct.User, "err", err)
 		}
 	}
 }
 
-func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration) {
+func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration, whole bool) {
 	pgid := cmd.Process.Pid
+	if whole {
+		defer reapWholeGroup(pgid, grace)
+	}
 	running := func() bool {
 		select {
 		case <-exited:
@@ -779,4 +791,15 @@ func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration)
 		_ = signalGroup(pgid, sigKill)
 	}
 	<-exited
+}
+
+func reapWholeGroup(pgid int, grace time.Duration) {
+	if groupStateOf(pgid) != groupLive {
+		return
+	}
+	_ = sendSignal(pgid, sigTerm)
+	if !waitGroupGone(pgid, grace) {
+		_ = sendSignal(pgid, sigKill)
+		waitGroupGone(pgid, killWait)
+	}
 }

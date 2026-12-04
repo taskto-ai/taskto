@@ -41,6 +41,7 @@ type helperRequest struct {
 	Permissions  Permissions       `json:"permissions,omitempty"`
 	AllowRoot    bool              `json:"allow_root,omitempty"`
 	Browser      *browser.ProcSpec `json:"browser,omitempty"`
+	HeldDir      bool              `json:"held_dir,omitempty"`
 }
 
 func RunHelper() int {
@@ -162,7 +163,11 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 			return err
 		}
 	}
-	if err := os.Chdir(dir); err != nil {
+	if req.HeldDir {
+		if err := chdirHeld(); err != nil {
+			return err
+		}
+	} else if err := os.Chdir(dir); err != nil {
 		return err
 	}
 	bin, err := exec.LookPath(req.Bin)
@@ -176,6 +181,12 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		return start()
 	}
 	return settings.Exec(start)
+}
+
+func chdirHeld() error {
+	f := os.NewFile(uintptr(workFD), "work")
+	defer f.Close()
+	return f.Chdir()
 }
 
 func readLine(f *os.File, limit int) ([]byte, error) {

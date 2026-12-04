@@ -70,32 +70,45 @@ func openPrivate(parent, rel string) (*os.Root, error) {
 	return base.OpenRoot(rel)
 }
 
-func (d *DesktopHost) openState(kind Kind) (*os.Root, Paths, error) {
-	p := DesktopPaths(d.State)
+func (d *DesktopHost) openBase() (*os.Root, error) {
 	if err := ensureOwnedDir(d.State); err != nil {
-		return nil, p, err
+		return nil, err
 	}
 	state, err := os.OpenRoot(d.State)
 	if err != nil {
-		return nil, p, err
+		return nil, err
 	}
 	defer state.Close()
 	if err := privateDir(state, "browser"); err != nil {
-		return nil, p, err
+		return nil, err
 	}
-	if filepath.Dir(p.Short) == d.State {
-		err = privateDir(state, filepath.Base(p.Short))
-	} else {
-		var run *os.Root
-		if run, err = openPrivate(filepath.Dir(p.Short), filepath.Base(p.Short)); err == nil {
+	return state.OpenRoot("browser")
+}
+
+func (d *DesktopHost) checkRunDir(p Paths) error {
+	if filepath.Dir(p.Short) != d.State {
+		run, err := openPrivate(filepath.Dir(p.Short), filepath.Base(p.Short))
+		if err == nil {
 			run.Close()
 		}
+		return err
 	}
+	state, err := os.OpenRoot(d.State)
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	return privateDir(state, filepath.Base(p.Short))
+}
+
+func (d *DesktopHost) openState(kind Kind) (*os.Root, Paths, error) {
+	p := DesktopPaths(d.State)
+	br, err := d.openBase()
 	if err != nil {
 		return nil, p, err
 	}
-	br, err := state.OpenRoot("browser")
-	if err != nil {
+	if err := d.checkRunDir(p); err != nil {
+		br.Close()
 		return nil, p, err
 	}
 	dirs := []string{"home", "downloads", "downloads/" + string(kind)}
