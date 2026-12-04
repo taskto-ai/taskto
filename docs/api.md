@@ -7007,7 +7007,7 @@ shuts down. The WebSocket carries binary
 frames of at most 32 KiB holding one HTTP/2 connection with the server as its client; the server
 asks `GET /health` of the computer, with the computer's own `X-Taskto-Identity` on every request it makes (the node answers `404` to a request without exactly that one value), which answers exactly seven keys, all present and none null:
 `protocol` (1), `version`, `os` and `arch` (text of at most 64 bytes, `version` not empty), `boot` (the
-node process's boot id, letters, digits, `_` and `-`), `clis` (an object keyed by `claude`, `codex` and
+node process's boot id, 1 to 64 letters, digits, `_` or `-`), `clis` (an object keyed by `claude`, `codex` and
 `grok`, each `{"found": bool, "version": "…"}` with `version` at most 64 bytes and only for a CLI that
 answered `--version`) and `allow_unprompted` (bool); nothing else, at most 4 KiB, within five seconds, and
 the tunnel is dropped otherwise (an older node build that answers four keys is dropped until it is

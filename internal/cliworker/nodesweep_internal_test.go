@@ -272,3 +272,27 @@ func TestAStartThatCannotReadARecordDoesNotServeAndKeepsIt(t *testing.T) {
 		t.Fatal("the group was not stopped once its record could be read")
 	}
 }
+
+type endlessSpaces struct{ read int }
+
+func (e *endlessSpaces) Read(b []byte) (int, error) {
+	if e.read >= 4096 {
+		return 0, io.EOF
+	}
+	n := min(len(b), 4096-e.read)
+	for i := range b[:n] {
+		b[i] = ' '
+	}
+	e.read += n
+	return n, nil
+}
+
+func TestARecordIsReadOnlyUpToItsBound(t *testing.T) {
+	src := &endlessSpaces{}
+	if pgid, err := parseNodeRecord(src, bootID()); pgid != 0 || err != nil {
+		t.Fatalf("pgid %d, err %v", pgid, err)
+	}
+	if src.read > maxRecordBytes+1 {
+		t.Fatalf("read %d bytes of a record that may have %d", src.read, maxRecordBytes)
+	}
+}

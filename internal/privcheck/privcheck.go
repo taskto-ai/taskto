@@ -1,6 +1,7 @@
 package privcheck
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,7 +20,6 @@ type Process struct {
 	UID, EUID func() int
 	Path      string
 	Timeout   time.Duration
-	DoasConfs []string
 }
 
 var escalators = []string{"sudo", "doas"}
@@ -43,10 +43,6 @@ func (p Process) Problems(ctx context.Context) []string {
 	if uid() == 0 || euid() == 0 {
 		return []string{"it runs as root (run it as an unprivileged account)"}
 	}
-	confs := p.DoasConfs
-	if confs == nil {
-		confs = doasConfs
-	}
 	var problems []string
 	for _, name := range escalators {
 		for _, bin := range candidates(name, path) {
@@ -61,7 +57,7 @@ func (p Process) Problems(ctx context.Context) []string {
 				}
 			}
 			if name == "doas" {
-				if conf := passwordlessDoasConf(confs); conf != "" {
+				if conf := passwordlessDoasConf(accountNames()); conf != "" {
 					problems = append(problems, fmt.Sprintf("%s has a rule that runs a command as root without a password for this user (%s); remove its `nopass` rules", conf, bin))
 					break
 				}
@@ -71,23 +67,15 @@ func (p Process) Problems(ctx context.Context) []string {
 	return problems
 }
 
-func passwordlessDoasConf(confs []string) string {
-	names := accountNames()
-	for _, conf := range confs {
-		if doasPasswordless(conf, names) {
-			return conf
-		}
-	}
-	return ""
-}
-
 func run(ctx context.Context, timeout time.Duration, bin string, args ...string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
-	out, err := cmd.Output()
-	return string(out), err == nil
+	var out bytes.Buffer
+	cmd.Stdout, cmd.WaitDelay = &out, 100*time.Millisecond
+	err := cmd.Run()
+	return out.String(), err == nil
 }
 
 var standardDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin"}

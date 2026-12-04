@@ -318,6 +318,8 @@ func (w *Worker) start(spec TurnSpec) (t *Turn, attached bool, err error) {
 	return w.startWith(spec, turnOpts{})
 }
 
+var errTimePassed = badRequest{errors.New("the time to live has already passed")}
+
 func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool, err error) {
 	bin := w.cfg.Bins[spec.CLI]
 	if bin == "" {
@@ -351,20 +353,11 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 			}
 		}
 	}
-	passed := func() error {
-		if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
-			return badRequest{errors.New("the time to live has already passed")}
-		}
-		return nil
-	}
-	if err := passed(); err != nil {
-		return nil, false, err
+	if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
+		return nil, false, errTimePassed
 	}
 	if opts.bind != nil {
 		if err := opts.bind(); err != nil {
-			return nil, false, err
-		}
-		if err := passed(); err != nil {
 			return nil, false, err
 		}
 	}

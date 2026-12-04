@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -134,27 +133,24 @@ func (w *Worker) sweepNodeRecords() error {
 	return nil
 }
 
-func ignoreMissing(err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
 func readNodeRecord(path, boot string) (int, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return 0, ignoreMissing(err)
+		return 0, err
 	}
 	if !info.Mode().IsRegular() {
 		return 0, nil
 	}
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
-		return 0, ignoreMissing(err)
+		return 0, err
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxRecordBytes+1))
+	return parseNodeRecord(f, boot)
+}
+
+func parseNodeRecord(r io.Reader, boot string) (int, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxRecordBytes+1))
 	if err != nil || len(b) > maxRecordBytes {
 		return 0, err
 	}

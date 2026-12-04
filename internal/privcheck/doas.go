@@ -11,17 +11,20 @@ import (
 
 var doasConfs = []string{"/etc/doas.conf", "/usr/local/etc/doas.conf"}
 
-var passwordlessSudoListing = regexp.MustCompile(`NOPASSWD|!authenticate`)
+var passwordlessSudoListing = regexp.MustCompile(`(?m)^\s*\([^)]*\)\s*(?:[A-Z_]+:\s*)*NOPASSWD:|,\s*(?:[A-Z_]+:\s*)*NOPASSWD:|(?:^|,)\s*!authenticate\b`)
+
+var doasSetenv = regexp.MustCompile(`setenv\s*\{[^}]*\}`)
+
+var doasOptions = map[string]bool{"nopass": true, "nolog": true, "persist": true, "keepenv": true}
 
 func accountNames() []string {
 	u, err := user.Current()
 	if err != nil {
 		return nil
 	}
-	names := []string{u.Username, "#" + u.Uid}
+	names := []string{u.Username}
 	ids, _ := u.GroupIds()
 	for _, id := range ids {
-		names = append(names, "#"+id)
 		if g, err := user.LookupGroupId(id); err == nil {
 			names = append(names, ":"+g.Name)
 		}
@@ -29,22 +32,25 @@ func accountNames() []string {
 	return names
 }
 
-func doasPasswordless(conf string, names []string) bool {
-	raw, err := os.ReadFile(filepath.Clean(conf))
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		tokens := strings.Fields(line)
-		if len(tokens) == 0 || tokens[0] != "permit" || !slices.Contains(tokens, "nopass") {
+func passwordlessDoasConf(names []string) string {
+	for _, conf := range doasConfs {
+		raw, err := os.ReadFile(filepath.Clean(conf))
+		if err != nil {
 			continue
 		}
-		if i := slices.Index(tokens, "as"); i >= 0 && i+1 < len(tokens) && tokens[i+1] != "root" {
-			continue
-		}
-		if slices.ContainsFunc(names, func(n string) bool { return slices.Contains(tokens[1:], n) }) {
-			return true
+		for _, line := range strings.Split(doasSetenv.ReplaceAllString(string(raw), ""), "\n") {
+			tokens := strings.Fields(line)
+			i := 1
+			for i < len(tokens) && doasOptions[tokens[i]] {
+				i++
+			}
+			if len(tokens) < 2 || tokens[0] != "permit" || !slices.Contains(tokens[1:i], "nopass") || i == len(tokens) || !slices.Contains(names, tokens[i]) {
+				continue
+			}
+			if rest := tokens[i+1:]; len(rest) < 2 || rest[0] != "as" || rest[1] == "root" {
+				return conf
+			}
 		}
 	}
-	return false
+	return ""
 }

@@ -105,6 +105,9 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 		if err := ns.bind(a); err != nil {
 			return err
 		}
+		if !opts.deadline.After(time.Now()) {
+			return errTimePassed
+		}
 		return ctx.Err()
 	}
 	_, attached, err := w.startWith(ts, opts)

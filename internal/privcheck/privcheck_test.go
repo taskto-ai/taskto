@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/privcheck"
 )
@@ -40,7 +41,10 @@ func TestProblems(t *testing.T) {
 		{"sudo that asks for a password", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeEscalator(t, "sudo", 1)}, nil},
 		{"sudo with NOPASSWD for some commands", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) NOPASSWD: /usr/bin/id")}, []string{"`sudo -n -l`", "NOPASSWD"}},
 		{"sudo that is not asked for a password only to list", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) /usr/bin/id")}, nil},
-		{"sudo with no authentication at all", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "Matching Defaults entries: !authenticate")}, []string{"`sudo -n -l`"}},
+		{"sudo whose password rule only mentions the word", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/echo NOPASSWD")}, nil},
+		{"sudo with a passwordless command after a password one", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/a, NOPASSWD: /bin/b")}, []string{"`sudo -n -l`"}},
+		{"sudo with tags before NOPASSWD", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(ALL : ALL) SETENV: NOPASSWD: ALL")}, []string{"`sudo -n -l`"}},
+		{"sudo with no authentication at all", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "Matching Defaults entries for me on host:\n    env_reset, !authenticate")}, []string{"`sudo -n -l`"}},
 		{"passwordless doas", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeEscalator(t, "doas", 0)}, []string{"`doas -n true`"}},
 		{"relative PATH entries are ignored", privcheck.Process{UID: user(1000), EUID: user(1000), Path: "."}, nil},
 	}
@@ -150,12 +154,12 @@ func TestProblemsReadDoasRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conf := func(body string) []string {
+	conf := func(body string) {
 		file := filepath.Join(t.TempDir(), "doas.conf")
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return []string{file}
+		privcheck.SetDoasConfsForTest(t, []string{file})
 	}
 	cases := []struct {
 		name string
@@ -170,6 +174,9 @@ func TestProblemsReadDoasRules(t *testing.T) {
 		{"a rule for another target", "permit nopass " + me.Username + " as someone\n", true, false},
 		{"a rule for another person", "permit nopass nobody-else-here\n", true, false},
 		{"a rule that denies", "deny nopass " + me.Username + "\n", true, false},
+		{"a trailing comment that mentions nopass", "permit persist " + me.Username + " # nopass\n", true, false},
+		{"arguments that name this account", "permit nopass somebody-else cmd /bin/echo " + me.Username + "\n", true, false},
+		{"arguments that say as", "permit nopass " + me.Username + " cmd /bin/echo as bob\n", true, true},
 		{"a comment", "# permit nopass " + me.Username + "\n", true, false},
 		{"no doas installed", "permit nopass " + me.Username + "\n", false, false},
 	}
@@ -179,7 +186,8 @@ func TestProblemsReadDoasRules(t *testing.T) {
 			if c.bin {
 				path = fakeEscalator(t, "doas", 1)
 			}
-			got := privcheck.Process{UID: user(1000), EUID: user(1000), Path: path, DoasConfs: conf(c.conf)}.Problems(context.Background())
+			conf(c.conf)
+			got := privcheck.Process{UID: user(1000), EUID: user(1000), Path: path}.Problems(context.Background())
 			if (len(got) == 1 && strings.Contains(got[0], "without a password")) != c.want || len(got) > 1 {
 				t.Fatalf("problems = %q, want a problem: %v", got, c.want)
 			}
@@ -194,4 +202,18 @@ func gid(t *testing.T, u *osuser.User) string {
 		t.Skip("no group name for the account")
 	}
 	return g.Name
+}
+
+func TestProblemsDoNotWaitForAChildThatHoldsAProbesOutput(t *testing.T) {
+	privcheck.SetStandardDirsForTest(t, nil)
+	dir := t.TempDir()
+	script := "#!/bin/sh\nsleep 2 &\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "sudo"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	privcheck.Process{UID: user(1000), EUID: user(1000), Path: dir, Timeout: 100 * time.Millisecond}.Problems(context.Background())
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("the check took %v of a 100ms budget per probe", took)
+	}
 }
