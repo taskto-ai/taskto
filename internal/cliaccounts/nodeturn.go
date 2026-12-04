@@ -120,7 +120,7 @@ func (s *Service) stopOn(ctx context.Context, remote *cliworker.Remote, acct cli
 
 const minPoll = 500 * time.Millisecond
 
-func (t *nodeTurn) outage(ctx context.Context, since *time.Time) error {
+func (t *nodeTurn) outage(ctx context.Context, row nodeRow, since *time.Time) error {
 	now := t.s.clock()
 	if since.IsZero() {
 		*since = now
@@ -132,9 +132,13 @@ func (t *nodeTurn) outage(ctx context.Context, since *time.Time) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(t.s.poll):
+	case <-time.After(min(t.s.poll, max(t.cutoff(row, *since).Sub(t.s.clock()), time.Millisecond))):
 		return nil
 	}
+}
+
+func (t *nodeTurn) bounded(ctx context.Context, row nodeRow, since time.Time) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, max(t.cutoff(row, since).Sub(t.s.clock()), time.Millisecond))
 }
 
 func (t *nodeTurn) waitOver(since time.Time) bool {
@@ -195,7 +199,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			continue
 		}
 		if errors.Is(err, ErrNodeOffline) {
-			if err := t.outage(ctx, &down); err != nil {
+			if err := t.outage(ctx, row, &down); err != nil {
 				return nil, false, err
 			}
 			continue
@@ -205,7 +209,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		}
 		base := row.seqBase()
 		started, from := time.Now(), max(after-base, t.wire, 0)
-		rctx, release := context.WithTimeout(ctx, max(t.cutoff(row, down).Sub(t.s.clock()), time.Millisecond))
+		rctx, release := t.bounded(ctx, row, down)
 		events, done, upTo, err := remote.NodeEventsUpTo(rctx, acct, row.wire(), from, t.guard)
 		release()
 		switch {
@@ -252,10 +256,16 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		case ctx.Err() != nil:
 			return nil, false, ctx.Err()
 		case errors.Is(err, cliworker.ErrNotFound):
-			lost, herr := t.restarted(ctx, remote, row)
+			hctx, release := t.bounded(ctx, row, down)
+			lost, herr := t.restarted(hctx, remote, row)
+			release()
+			if t.waitOver(down) {
+				t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
+				continue
+			}
 			switch {
 			case errors.Is(herr, ErrNodeOffline):
-				if err := t.outage(ctx, &down); err != nil {
+				if err := t.outage(ctx, row, &down); err != nil {
 					return nil, false, err
 				}
 			case herr == nil && lost:
@@ -271,7 +281,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			if !errors.Is(err, ErrNodeOffline) {
 				return nil, false, err
 			}
-			if err := t.outage(ctx, &down); err != nil {
+			if err := t.outage(ctx, row, &down); err != nil {
 				return nil, false, err
 			}
 		}
