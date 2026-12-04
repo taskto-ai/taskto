@@ -7102,7 +7102,9 @@ is built to.
   `503 browser_route_node_offline`, on `start`, a tool and the live view's start of a browser, until the
   person chooses this server or another computer. If the stop after the change fails, the choice is
   put back as it was (no computer, or the one chosen before) and the answer is
-  `503 browser_route_unavailable`.
+  `503 browser_route_unavailable`. When the computer chosen before can no longer be chosen (it was
+  removed or left its last workspace), the new choice stands and the answer is the status: the
+  browser that would not stop is replaced at the next start, and the person is never sent direct.
 - Turning it off asks nothing and needs only the database: it works with the worker and the computer
   down; the grant is revoked and the browser stopped after the change. It is made only while the
   request's own session is still signed in, checked in the same transaction (`401 not_logged_in`

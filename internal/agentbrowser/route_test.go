@@ -441,7 +441,7 @@ func TestTheRouteRefusesWhatIsNotAPlainChoice(t *testing.T) {
 		"a null code":          choosing(n, pw(password)+`,"code":null`),
 		"a null password":      `{"node_id":` + id + `,"password":null}`,
 	} {
-		if rec := r.putRoute(r.owner, body); rec.Code != http.StatusBadRequest {
+		if rec := r.putRoute(r.owner, body); rec.Code != http.StatusBadRequest || codeOf(t, rec) != "invalid_json" {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 	}
@@ -1243,5 +1243,75 @@ func TestAStopCannotRevokeTheGrantOfABrowserStartedWhileItWasAnswering(t *testin
 	routedStart(t, r)
 	if r.rf.created != created {
 		t.Fatal("the browser started during the stop was replaced because the stop revoked its grant")
+	}
+}
+
+func TestAFailedSwitchFromAComputerThatWentLetsTheNewChoiceStandAndAnswersHonestly(t *testing.T) {
+	r := newRouteEnv(t, true)
+	a := r.node(r.owner.id, r.ws)
+	b := r.node(r.owner.id, r.ws)
+	if rec := r.enable(r.owner, a); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	routedStart(t, r)
+	r.mustExec(`UPDATE nodes SET removed_at=1 WHERE id=?`, a)
+	if rec := r.start(r.owner); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_route_node_gone" {
+		t.Fatalf("the computer that went was not refused: %d %s", rec.Code, rec.Body)
+	}
+	r.rf.stopErr = errors.New("the worker went away")
+	rec := r.enable(r.owner, b)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the switch away from a computer that went was refused: %d %s", rec.Code, rec.Body)
+	}
+	if r.count(`SELECT count(*) FROM browser_routes WHERE node_id=?`, b) != 1 {
+		t.Fatal("the new choice is not saved although the answer says it is")
+	}
+	r.rf.stopErr = nil
+	routedStart(t, r)
+	if s, ok := r.rf.running(r.owner.id); !ok || s == nil {
+		t.Fatal("the start after the switch is direct")
+	}
+}
+
+func TestACanceledStopThatWaitedBehindAnAdmissionLeavesTheNextStartRouted(t *testing.T) {
+	r := newRouteEnv(t, true)
+	n := r.node(r.owner.id, r.ws)
+	r.enable(r.owner, n)
+	routedStart(t, r)
+	acct, err := r.svc.account(context.Background(), r.owner.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.rf.hold = make(chan struct{})
+	r.rf.entered = make(chan struct{}, 4)
+	started := make(chan *httptest.ResponseRecorder, 1)
+	go func() { started <- r.start(r.owner) }()
+	select {
+	case <-r.rf.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the start never reached the browser")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.rf.stopErr = context.Canceled
+	stopped := make(chan error, 1)
+	go func() { stopped <- r.svc.rt.Stop(ctx, acct, browser.Personal) }()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	close(r.rf.hold)
+	if rec := <-started; rec.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the canceled stop never ended")
+	}
+	r.rf.hold, r.rf.stopErr = nil, nil
+	routedStart(t, r)
+	if s, ok := r.rf.running(r.owner.id); !ok || s == nil {
+		t.Fatal("the browser after a canceled stop is not routed")
+	}
+	if rec := r.owner.do(http.MethodPost, base+"/stop", map[string]string{"browser": "personal"}); rec.Code != http.StatusNoContent {
+		t.Fatalf("a later stop: %d %s", rec.Code, rec.Body)
 	}
 }

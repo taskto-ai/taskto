@@ -279,6 +279,7 @@ func (r *routed) enable(ctx context.Context, a cliowner.Account, node int64, rea
 	if err := r.Browsers.Stop(ctx, a, browser.Personal); err != nil {
 		if cerr := r.undo(context.WithoutCancel(ctx), a.User, choice); cerr != nil {
 			slog.ErrorContext(ctx, "agent browser: undoing the route after its browser would not stop failed", "user", a.User)
+			return choice.Chosen, nil
 		}
 		return false, browser.ErrRouteUnavailable
 	}
