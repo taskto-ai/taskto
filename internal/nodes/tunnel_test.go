@@ -215,6 +215,54 @@ func TestARefusalOfAnUpgradeIsNeverSeenBeforeItsClaimIsGivenBack(t *testing.T) {
 	eventually(t, "the tunnel to answer", func() bool { return e.s.Client(1, e.node.NodeID) != nil })
 }
 
+func TestARefusedHandlerThatEndsLateTakesNothingFromTheNextDial(t *testing.T) {
+	e := newTunnelEnv(t)
+	id := e.node.NodeID
+	ticket := e.ticket(e.node.Credential)
+	ending := e.pauseAt("handler-ending")
+	status := make(chan int, 1)
+	go func() {
+		req, _ := http.NewRequest(http.MethodGet, e.srv.URL+"/node/tunnel", nil)
+		req.Header.Set("Authorization", "Bearer "+e.node.Credential)
+		req.Header.Set("X-Taskto-Tunnel-Ticket", ticket)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			status <- 0
+			return
+		}
+		_ = resp.Body.Close()
+		status <- resp.StatusCode
+	}()
+	ending.wait(t)
+	if got := <-status; got != http.StatusBadRequest {
+		t.Fatalf("a GET that is no upgrade: %d", got)
+	}
+	if e.holdsAClaim() {
+		t.Fatalf("the refusal was seen while its handler still held the claim or a slot")
+	}
+	claimed := e.pauseAt("claimed")
+	retry := make(chan *websocket.Conn, 1)
+	go func() { ws, _ := e.dial(e.node.Credential, ticket); retry <- ws }()
+	claimed.wait(t)
+	if !e.claimed(id) {
+		t.Fatal("the retry did not take the claim")
+	}
+	ended := e.pauseAt("handler-ended")
+	e.resume("handler-ending", ending)
+	ended.wait(t)
+	if !e.claimed(id) {
+		t.Fatal("the refused handler's late cleanup cleared the retry's claim")
+	}
+	e.resume("handler-ended", ended)
+	e.resume("claimed", claimed)
+	ws := <-retry
+	if ws == nil {
+		t.Fatal("the retry was refused")
+	}
+	e.serveNode(ws, healthy())
+	eventually(t, "the tunnel to answer", func() bool { return e.s.Client(1, id) != nil })
+}
+
 func TestTheHandoffOfUpgradesIsBoundedAndARefusedTicketStaysUsable(t *testing.T) {
 	e := newTunnelEnv(t)
 	ticket := e.ticket(e.node.Credential)

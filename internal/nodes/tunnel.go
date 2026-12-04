@@ -323,7 +323,11 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			}
 			release()
 		}
-		defer refuse()
+		defer func() {
+			s.at("handler-ending")
+			refuse()
+			s.at("handler-ended")
+		}()
 		websocket.Server{Handler: func(ws *websocket.Conn) {
 			joined = true
 			if ws.SetDeadline(time.Time{}) != nil {
