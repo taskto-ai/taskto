@@ -259,12 +259,33 @@ func TestAccountGenerationIsNeverGivenTwice(t *testing.T) {
 	}
 }
 
+func TestAGenerationDrawnForAnAccountThatIsGoneIsNeverGivenToAnother(t *testing.T) {
+	f := newNodeFixture(t)
+	gone := f.generation(102)
+	if gone != f.int(`SELECT max(generation) FROM cli_accounts`) {
+		t.Fatalf("the fixture's latest generation is not account 102's: %d", gone)
+	}
+	f.exec(`DELETE FROM cli_accounts WHERE id = 102`)
+	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = ? WHERE id = 100`, gone)
+	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = ? WHERE id = 101`, gone)
+	for _, id := range []int64{100, 101} {
+		if f.generation(id) == gone {
+			t.Fatalf("account %d holds the generation drawn for an account that is gone", id)
+		}
+	}
+	f.exec(`INSERT INTO cli_accounts (id, user_id, cli, slot, state) VALUES (102, 2, 'claude', 1, 'connected')`)
+	if f.generation(102) <= gone {
+		t.Fatalf("a new account with the same ID has generation %d, not above %d", f.generation(102), gone)
+	}
+}
+
 func TestAccountGenerationGuards(t *testing.T) {
 	f := newNodeFixture(t)
 	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = 5000 WHERE id = 100`)
 	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = 0 WHERE id = 100`)
 	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = generation - 1 WHERE id = 100`)
-	f.refuse("UNIQUE", `UPDATE cli_accounts SET generation = ? WHERE id = 101`, f.int(`SELECT last FROM cli_account_generations`))
+	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = ? WHERE id = 101`, f.int(`SELECT last FROM cli_account_generations`))
+	f.refuse("UNIQUE", `INSERT INTO cli_accounts (user_id, cli, slot, state, generation) VALUES (1, 'grok', 5, 'connected', ?)`, f.generation(101))
 	f.refuse("only given by the counter", `INSERT INTO cli_accounts (user_id, cli, slot, state, generation) VALUES (1, 'grok', 1, 'connected', 99999)`)
 	freed := f.generation(101)
 	f.exec(`DELETE FROM cli_accounts WHERE id = 101`)
@@ -274,8 +295,20 @@ func TestAccountGenerationGuards(t *testing.T) {
 	}
 	f.refuse("never lowered", `UPDATE cli_account_generations SET last = last - 1`)
 	f.refuse("never removed", `DELETE FROM cli_account_generations`)
-	f.refuse("one row", `INSERT INTO cli_account_generations (id, last) VALUES (2, 0)`)
-	f.refuse("one row", `INSERT OR REPLACE INTO cli_account_generations (id, last) VALUES (1, 0)`)
+	f.refuse("one row", `INSERT INTO cli_account_generations (last) VALUES (0)`)
+	f.refuse("one row", `INSERT OR REPLACE INTO cli_account_generations (last) VALUES (0)`)
+	f.refuse("NOT NULL", `UPDATE cli_account_generations SET last = NULL`)
+	f.refuse("cannot store", `UPDATE cli_account_generations SET last = 'many'`)
+	f.refuse("only named when the counter is raised", `UPDATE cli_account_generations SET last_account_id = 100`)
+	f.refuse("only given by the counter", `UPDATE cli_accounts SET generation = 5000 WHERE id = (SELECT last_account_id FROM cli_account_generations)`)
+	f.refuse("NOT NULL", `INSERT INTO cli_accounts (user_id, cli, slot, state, generation) VALUES (1, 'grok', 4, 'connected', NULL)`)
+	f.exec(`UPDATE cli_accounts SET generation = generation WHERE id = 100`)
+	raised := f.int(`SELECT last FROM cli_account_generations`)
+	f.exec(`UPDATE cli_account_generations SET last = last + 1, last_account_id = 100`)
+	f.exec(`UPDATE cli_accounts SET generation = (SELECT last FROM cli_account_generations) WHERE id = 100`)
+	if f.generation(100) != raised+1 {
+		t.Fatal("a draw made by raising the counter and naming the account was not accepted as a new number")
+	}
 	before := f.int(`SELECT last FROM cli_account_generations`)
 	f.exec(`DELETE FROM cli_accounts`)
 	if f.int(`SELECT last FROM cli_account_generations`) != before {
@@ -317,6 +350,28 @@ func TestAccountOnAComputerIsAPersonalLoginOnTheOwnersPairedComputer(t *testing.
 	f.exec(`UPDATE cli_accounts SET cli = 'opencode', slot = 1 WHERE id = 100`)
 }
 
+func TestAnAccountOnARemovedComputerCanStillBeRenamedAndReconnected(t *testing.T) {
+	f := newNodeFixture(t)
+	f.exec(`UPDATE nodes SET removed_at = 5 WHERE id = 1`)
+	f.exec(`UPDATE cli_accounts SET label = 'Renamed', state = 'reconnect', limits = '[]', slot = 2 WHERE id = 100`)
+	if got := f.text(`SELECT label || ':' || state || ':' || slot FROM cli_accounts WHERE id = 100`); got != "Renamed:reconnect:2" {
+		t.Fatalf("account = %q", got)
+	}
+}
+
+func TestASessionKeepsTheGenerationItWasWrittenWith(t *testing.T) {
+	f := newNodeFixture(t)
+	f.exec(`INSERT INTO cli_sessions (conversation_id, account_id, session_id, generation) VALUES (10, 101, 's', ?)`, f.generation(100))
+	if f.int(`SELECT generation FROM cli_sessions WHERE account_id = 101`) != f.generation(100) {
+		t.Fatal("a session written with a generation of its own was given the account's")
+	}
+	f.exec(`INSERT INTO cli_sessions (conversation_id, account_id, session_id) VALUES (10, 100, 's')`)
+	if f.int(`SELECT generation FROM cli_sessions WHERE account_id = 100`) != f.generation(100) {
+		t.Fatal("a session written without a generation did not take the account's")
+	}
+	f.refuse("NOT NULL", `INSERT INTO cli_sessions (conversation_id, account_id, session_id, generation) VALUES (11, 100, 's', NULL)`)
+}
+
 func TestAComputerRowDeletedTakesItsAccountsNeverTurnsThemIntoServerAccounts(t *testing.T) {
 	f := newNodeFixture(t)
 	f.exec(`INSERT INTO cli_sessions (conversation_id, account_id, session_id) VALUES (10, 100, 's')`)
@@ -353,6 +408,7 @@ func TestNodeTurnIsAdmittedOnlyWhileTheOwnerMayRunItOnTheirComputer(t *testing.T
 		{name: "an unconfirmed computer", prep: `UPDATE nodes SET confirmed_at = NULL WHERE id = 1`},
 		{name: "a removed computer", prep: `UPDATE nodes SET removed_at = 5 WHERE id = 1`},
 		{name: "a computer of another identity", prep: `UPDATE nodes SET identity = 'someone-else' WHERE id = 1`},
+		{name: "a computer whose identity is another person's", prep: `UPDATE nodes SET identity = (SELECT cli_identity FROM users WHERE id = 2) WHERE id = 1`},
 		{name: "a disabled owner", prep: `UPDATE users SET disabled_at = 'now' WHERE id = 1`},
 		{name: "an owner being deleted", prep: `INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (1, 'now', 'later')`},
 		{name: "an archived conversation", prep: `UPDATE conversations SET archived_at = 'now' WHERE id = 10`},
@@ -377,6 +433,7 @@ func TestNodeTurnIsAdmittedOnlyWhileTheOwnerMayRunItOnTheirComputer(t *testing.T
 		})
 	}
 	f := newNodeFixture(t)
+	f.exec(`INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (2, 'now', 'later')`)
 	f.mustInsert(f.turn("ok", 1, 1, 1, 10, 100, "claude"))
 }
 
@@ -409,6 +466,15 @@ func TestNodeTurnRunsOnlyOnThePlacementItWasPinnedTo(t *testing.T) {
 	f.mustRefuse(pin, r)
 	r.gen = f.generation(100)
 	f.mustInsert(r)
+
+	g := newNodeFixture(t)
+	g.exec(`DELETE FROM node_workspaces WHERE node_id = 1`)
+	g.exec(`UPDATE nodes SET user_id = 2, identity = (SELECT cli_identity FROM users WHERE id = 2) WHERE id = 1`)
+	g.exec(`INSERT INTO node_workspaces (node_id, workspace_id, user_id) VALUES (1, 1, 2)`)
+	otherOwner := g.turn("t4", 1, 2, 1, 11, 100, "claude")
+	g.mustRefuse(pin, otherOwner)
+	accountOwnerInTheNewOwnersConversation := g.turn("t5", 1, 1, 1, 11, 100, "claude")
+	g.mustRefuse("a turn needs a live computer", accountOwnerInTheNewOwnersConversation)
 
 	f.exec(`DELETE FROM cli_accounts WHERE id = 101`)
 	f.exec(`INSERT INTO cli_accounts (id, user_id, cli, slot, state, node_id) VALUES (101, 1, 'codex', 1, 'connected', 3)`)
@@ -451,6 +517,7 @@ func TestNodeTurnShapeAndLimits(t *testing.T) {
 	f.refuse("a turn is recorded open", insertWith("start_unknown")+values+`1)`)
 	f.refuse("a turn is recorded open", insertWith("tools_seq")+values+`2)`)
 	f.refuse("a turn is recorded open", insertWith("done_status")+values+`'ok')`)
+	f.refuse("a turn is recorded open", insertWith("done_text")+values+`'late')`)
 
 	f.refuse("CHECK", `INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce, node_boot)
 		VALUES ('boot', 'boot', 1, 1, 1, 10, 100, ?, 'claude', 1, 1000, 100000, ?, ?)`, f.generation(100), strings.Repeat("n", 16), strings.Repeat("b", 65))
@@ -514,6 +581,14 @@ func TestAReplacementAttemptIsAllowedOnceForALostOneWithTheOriginalDeadline(t *t
 	skipped := replacement
 	skipped.attempt, skipped.execution = 3, "c10-1~r3"
 	f2.mustRefuse("deadline is set once", skipped)
+	for _, attempt := range []int{0, -1} {
+		first := replacement
+		first.attempt, first.execution = attempt, fmt.Sprintf("c10-1~r%d", attempt)
+		f2.mustRefuse("deadline is set once", first)
+	}
+	stranger := replacement
+	stranger.turnID, stranger.execution = "c10-9", "c10-9~r2"
+	f2.mustRefuse("deadline is set once", stranger)
 	renamed := replacement
 	renamed.execution = "c10-1~r9"
 	f2.refuse("CHECK", `INSERT INTO node_turns (execution, turn_id, attempt, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce)
@@ -571,6 +646,8 @@ func TestNodeTurnOnlyEnds(t *testing.T) {
 	f.refuse("CHECK", `UPDATE node_turns SET ended_at = ? , end_kind = 'done' WHERE execution = 't1'`, turnStart-1)
 	f.refuse("CHECK", `UPDATE node_turns SET ended_at = ? WHERE execution = 't1'`, turnStart+1)
 	f.refuse("CHECK", `UPDATE node_turns SET done_text = 'x' WHERE execution = 't1'`)
+	f.refuse("CHECK", `UPDATE node_turns SET done_status = 'ok' WHERE execution = 't1'`)
+	f.refuse("CHECK", `UPDATE node_turns SET end_kind = 'done' WHERE execution = 't1'`)
 	f.refuse("CHECK", `UPDATE node_turns SET stop_confirmed_at = 5 WHERE execution = 't1'`)
 	f.refuse("CHECK", `UPDATE node_turns SET end_kind = 'vanished', ended_at = ? WHERE execution = 't1'`, turnStart+1)
 	f.refuse("CHECK", `UPDATE node_turns SET done_status = 'weird', done_text = 'x', end_kind = 'done', ended_at = ? WHERE execution = 't1'`, turnStart+1)
@@ -620,6 +697,11 @@ func TestNodeTurnsEndInTheTransactionThatTakesAwayTheRight(t *testing.T) {
 		{"the owner is disabled", `UPDATE users SET disabled_at = 'now' WHERE id = 1`, []string{"a", "b", "c"}},
 		{"the owner's deletion is requested", `INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (1, 'now', 'later')`, []string{"a", "b", "c"}},
 		{"another person's computer is removed", `UPDATE nodes SET removed_at = 5 WHERE id = 2`, []string{"d"}},
+		{"a workspace is taken from one of two computers granted it", `DELETE FROM node_workspaces WHERE node_id = 1 AND workspace_id = 1`, []string{"a"}},
+		{"another person is disabled", `UPDATE users SET disabled_at = 'now' WHERE id = 2`, []string{"d"}},
+		{"another person's deletion is requested", `INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (2, 'now', 'later')`, []string{"d"}},
+		{"a conversation is archived", `UPDATE conversations SET archived_at = 'now' WHERE id = 10`, []string{"a"}},
+		{"a conversation is deleted", `DELETE FROM conversations WHERE id = 12`, []string{"b"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newNodeFixture(t)
@@ -627,7 +709,16 @@ func TestNodeTurnsEndInTheTransactionThatTakesAwayTheRight(t *testing.T) {
 			f.mustInsert(f.turn("b", 1, 1, 2, 12, 100, "claude"))
 			f.mustInsert(f.turn("c", 3, 1, 1, 13, 101, "codex"))
 			f.mustInsert(f.turn("d", 2, 2, 1, 11, 102, "claude"))
+			for _, ended := range []turnRow{f.turn("e", 1, 1, 2, 12, 100, "claude"), f.turn("f", 1, 1, 1, 10, 100, "claude")} {
+				f.mustInsert(ended)
+				f.exec(`UPDATE node_turns SET ended_at = ?, end_kind = 'done' WHERE execution = ?`, turnStart+1, ended.execution)
+			}
 			f.exec(c.do)
+			for _, e := range []string{"e", "f"} {
+				if got := f.text(`SELECT end_kind || ':' || ended_at FROM node_turns WHERE execution = ?`, e); got != fmt.Sprintf("done:%d", turnStart+1) {
+					t.Fatalf("turn %s had ended and was ended again: %q", e, got)
+				}
+			}
 			want := map[string]bool{"a": true, "b": true, "c": true, "d": true}
 			for _, e := range c.ended {
 				delete(want, e)
@@ -665,14 +756,64 @@ func TestEndedNodeTurnsStayEndedWhenAccessComesBack(t *testing.T) {
 }
 
 func TestNodeTurnEndedByTheDatabaseNeverEndsBeforeItStarted(t *testing.T) {
+	for name, q := range map[string]string{
+		"the computer is removed":      `UPDATE nodes SET removed_at = 5 WHERE id = 1`,
+		"a workspace is taken":         `DELETE FROM node_workspaces WHERE node_id = 1 AND workspace_id = 2`,
+		"the owner is disabled":        `UPDATE users SET disabled_at = 'now' WHERE id = 1`,
+		"the owner's deletion":         `INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (1, 'now', 'later')`,
+		"the conversation is archived": `UPDATE conversations SET archived_at = 'now' WHERE id = 12`,
+		"the conversation is deleted":  `DELETE FROM conversations WHERE id = 12`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newNodeFixture(t)
+			r := f.turn("a", 1, 1, 2, 12, 100, "claude")
+			r.started = 4_000_000_000_000
+			r.deadline = r.started + 60_000
+			f.mustInsert(r)
+			f.exec(q)
+			if got := f.int(`SELECT ended_at FROM node_turns WHERE execution = 'a'`); got < r.started {
+				t.Fatalf("ended at %d, before it started at %d", got, r.started)
+			}
+		})
+	}
+}
+
+func TestWritesThatTakeNothingAwayLeaveTurnsOpen(t *testing.T) {
 	f := newNodeFixture(t)
-	r := f.turn("a", 1, 1, 1, 10, 100, "claude")
-	r.started = 4_000_000_000_000
-	r.deadline = r.started + 60_000
-	f.mustInsert(r)
-	f.exec(`UPDATE nodes SET removed_at = 5 WHERE id = 1`)
-	if got := f.int(`SELECT ended_at FROM node_turns WHERE execution = 'a'`); got < r.started {
-		t.Fatalf("ended at %d, before it started at %d", got, r.started)
+	f.mustInsert(f.turn("a", 1, 1, 1, 10, 100, "claude"))
+	for _, q := range []string{
+		`UPDATE nodes SET removed_at = NULL WHERE id = 1`,
+		`UPDATE users SET disabled_at = NULL WHERE id = 1`,
+		`UPDATE conversations SET archived_at = NULL WHERE id = 10`,
+		`UPDATE nodes SET name = 'renamed' WHERE id = 1`,
+	} {
+		f.exec(q)
+		if !f.openTurns()["a"] {
+			t.Fatalf("%s ended a turn", q)
+		}
+	}
+}
+
+func TestNodeTurnEndsWhenItsConversationIsArchivedAndStaysEndedWhenRestored(t *testing.T) {
+	f := newNodeFixture(t)
+	for _, name := range []string{"a", "b", "c"} {
+		f.mustInsert(f.turn(name, 1, 1, 1, 10, 100, "claude"))
+	}
+	f.mustInsert(f.turn("other", 3, 1, 1, 13, 101, "codex"))
+	f.exec(`UPDATE conversations SET archived_at = 'now' WHERE id = 10`)
+	if got := f.text(`SELECT group_concat(execution) FROM node_turns WHERE end_kind = 'revoked'`); got != "a,b,c" {
+		t.Fatalf("revoked turns = %q, want a,b,c", got)
+	}
+	f.mustInsert(f.turn("d", 1, 1, 2, 12, 100, "claude"))
+	f.exec(`UPDATE conversations SET archived_at = NULL WHERE id = 10`)
+	if got := f.int(`SELECT count(*) FROM node_turns WHERE execution IN ('a', 'b', 'c') AND ended_at IS NULL`); got != 0 {
+		t.Fatalf("%d turns of a restored conversation are open again", got)
+	}
+	if got := f.int(`SELECT count(*) FROM node_turn_live WHERE conversation_id = 10`); got != 0 {
+		t.Fatalf("%d turns of a restored conversation are live", got)
+	}
+	if open := f.openTurns(); !open["other"] || !open["d"] || len(open) != 2 {
+		t.Fatalf("open turns = %v", open)
 	}
 }
 
@@ -693,6 +834,15 @@ func TestNodeTurnLiveIsTheOpenTurnsThatAreStillAdmissible(t *testing.T) {
 	}
 }
 
+func TestNodeTurnLiveIsNotForAComputerThatChangedOwner(t *testing.T) {
+	owner := newNodeFixture(t)
+	owner.mustInsert(owner.turn("a", 1, 1, 1, 10, 100, "claude"))
+	owner.exec(`UPDATE nodes SET user_id = 2, identity = (SELECT cli_identity FROM users WHERE id = 2) WHERE id = 1`)
+	if got := owner.int(`SELECT count(*) FROM node_turn_live`); got != 0 {
+		t.Fatalf("%d live turns of another owner", got)
+	}
+}
+
 func TestNodeTurnsGoWithTheirComputerAndOwner(t *testing.T) {
 	f := newNodeFixture(t)
 	f.mustInsert(f.turn("a", 1, 1, 1, 10, 100, "claude"))
@@ -706,4 +856,91 @@ func TestNodeTurnsGoWithTheirComputerAndOwner(t *testing.T) {
 	if got := f.int(`SELECT count(*) FROM node_turns`); got != 0 {
 		t.Fatalf("%d turns left", got)
 	}
+}
+
+func (f *nodeFixture) insertWith(r turnRow, over map[string]any) error {
+	values := map[string]any{
+		"execution": r.execution, "turn_id": r.turnID, "attempt": r.attempt, "node_id": r.node, "user_id": r.user,
+		"workspace_id": r.ws, "conversation_id": r.conv, "account_id": r.account, "generation": r.gen, "cli": r.cli,
+		"slot": r.slot, "node_boot": "", "started_at": r.started, "deadline_at": r.deadline, "start_unknown": 0,
+		"tools_nonce": r.nonce, "tools_seq": 1,
+	}
+	for k, v := range over {
+		values[k] = v
+	}
+	cols := make([]string, 0, len(values))
+	marks := make([]string, 0, len(values))
+	args := make([]any, 0, len(values))
+	for k, v := range values {
+		cols = append(cols, k)
+		marks = append(marks, "?")
+		args = append(args, v)
+	}
+	_, err := f.db.ExecContext(f.ctx, `INSERT INTO node_turns (`+strings.Join(cols, ", ")+`) VALUES (`+strings.Join(marks, ", ")+`)`, args...)
+	return err
+}
+
+func (f *nodeFixture) insertWithAndEnd(r turnRow, over map[string]any) {
+	f.t.Helper()
+	if err := f.insertWith(r, over); err != nil {
+		f.t.Fatal(err)
+	}
+	execution := r.execution
+	if v, ok := over["execution"]; ok {
+		execution = v.(string)
+	}
+	f.exec(`UPDATE node_turns SET ended_at = ?, end_kind = 'stopped' WHERE execution = ?`, turnStart, execution)
+}
+
+func TestNodeTurnColumnsRefuseNullAndTheWrongKind(t *testing.T) {
+	f := newNodeFixture(t)
+	for _, col := range []string{
+		"execution", "turn_id", "attempt", "node_id", "user_id", "workspace_id", "conversation_id", "account_id",
+		"generation", "cli", "slot", "node_boot", "started_at", "deadline_at", "start_unknown", "tools_nonce", "tools_seq",
+	} {
+		t.Run(col, func(t *testing.T) {
+			if err := f.insertWith(f.turn("n", 1, 1, 1, 10, 100, "claude"), map[string]any{col: nil}); err == nil {
+				t.Fatalf("a turn with no %s was accepted", col)
+			}
+		})
+	}
+	err := f.insertWith(f.turn("w", 1, 1, 1, 10, 100, "claude"), map[string]any{"node_boot": []byte{1}})
+	if err == nil || !strings.Contains(err.Error(), "cannot store") {
+		t.Fatalf("a number in a text column: %v", err)
+	}
+}
+
+func TestNodeTurnTextBoundsAreInclusive(t *testing.T) {
+	f := newNodeFixture(t)
+	nonce := func(n int) string { return strings.Repeat("n", n) }
+	base := func(id string) turnRow {
+		r := f.turn(id, 1, 1, 1, 10, 100, "claude")
+		r.nonce = nonce(16)
+		return r
+	}
+	for name, id := range map[string]string{"one character": "a", "128 characters": strings.Repeat("i", 128)} {
+		t.Run("turn id of "+name, func(t *testing.T) { f.insertWithAndEnd(base(id), nil) })
+	}
+	for name, id := range map[string]string{"no character": "", "129 characters": strings.Repeat("i", 129)} {
+		t.Run("turn id of "+name, func(t *testing.T) {
+			if err := f.insertWith(base(id), nil); err == nil {
+				t.Fatal("accepted")
+			}
+		})
+	}
+	for _, n := range []int{16, 128} {
+		f.insertWithAndEnd(base(fmt.Sprintf("n%d", n)), map[string]any{"tools_nonce": nonce(n)})
+	}
+	for _, n := range []int{15, 129} {
+		if err := f.insertWith(base(fmt.Sprintf("n%d", n)), map[string]any{"tools_nonce": nonce(n)}); err == nil {
+			t.Fatalf("a nonce of %d characters was accepted", n)
+		}
+	}
+	f.insertWithAndEnd(base("boot64"), map[string]any{"node_boot": strings.Repeat("b", 64)})
+	if err := f.insertWith(base("boot65"), map[string]any{"node_boot": strings.Repeat("b", 65)}); err == nil {
+		t.Fatal("a boot id of 65 characters was accepted")
+	}
+	f.exec(`INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce)
+		VALUES ('text', 'text', 1, 1, 1, 10, 100, ?, 'claude', 1, ?, ?, ?)`, f.generation(100), turnStart, turnDeadline, nonce(16))
+	f.exec(`UPDATE node_turns SET done_text = ?, done_status = 'ok', end_kind = 'done', ended_at = ? WHERE execution = 'text'`, strings.Repeat("x", 2048), turnStart)
 }

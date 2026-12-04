@@ -15,10 +15,10 @@ ALTER TABLE cli_accounts ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;
 UPDATE cli_accounts SET generation = id;
 
 CREATE TABLE cli_account_generations (
-    id   INTEGER PRIMARY KEY CHECK (id = 1),
-    last INTEGER NOT NULL CHECK (last >= 0)
+    last            INTEGER NOT NULL,
+    last_account_id INTEGER
 ) STRICT;
-INSERT INTO cli_account_generations (id, last) VALUES (1, coalesce((SELECT max(generation) FROM cli_accounts), 0));
+INSERT INTO cli_account_generations (last) VALUES (coalesce((SELECT max(generation) FROM cli_accounts), 0));
 
 CREATE UNIQUE INDEX cli_accounts_generation ON cli_accounts (generation);
 
@@ -31,6 +31,11 @@ CREATE TRIGGER cli_account_generations_keep BEFORE DELETE ON cli_account_generat
 BEGIN
     SELECT RAISE(ABORT, 'the counter of account generations is never removed');
 END;
+CREATE TRIGGER cli_account_generations_draw BEFORE UPDATE OF last_account_id ON cli_account_generations
+WHEN NEW.last <= OLD.last
+BEGIN
+    SELECT RAISE(ABORT, 'the account of the latest generation is only named when the counter is raised');
+END;
 CREATE TRIGGER cli_account_generations_one_row BEFORE INSERT ON cli_account_generations
 WHEN EXISTS (SELECT 1 FROM cli_account_generations)
 BEGIN
@@ -39,24 +44,26 @@ END;
 
 CREATE TRIGGER cli_accounts_give_generation AFTER INSERT ON cli_accounts
 BEGIN
-    UPDATE cli_account_generations SET last = last + 1 WHERE id = 1;
-    UPDATE cli_accounts SET generation = (SELECT last FROM cli_account_generations WHERE id = 1) WHERE id = NEW.id;
+    UPDATE cli_account_generations SET last = last + 1, last_account_id = NEW.id;
+    UPDATE cli_accounts SET generation = (SELECT last FROM cli_account_generations) WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER cli_accounts_new_generation_on_move AFTER UPDATE OF node_id ON cli_accounts
 WHEN NEW.node_id IS NOT OLD.node_id
 BEGIN
-    UPDATE cli_account_generations SET last = last + 1 WHERE id = 1;
-    UPDATE cli_accounts SET generation = (SELECT last FROM cli_account_generations WHERE id = 1) WHERE id = NEW.id;
+    UPDATE cli_account_generations SET last = last + 1, last_account_id = NEW.id;
+    UPDATE cli_accounts SET generation = (SELECT last FROM cli_account_generations) WHERE id = NEW.id;
 END;
 
--- Only those two triggers change a generation: to the counter's latest value, and upward. A row
--- inserted with a generation of its own gets the counter's next one instead, and the unique index
--- refuses a row that holds the value another has.
+-- Only those two triggers change a generation: to the counter's latest value, upward, and for the
+-- account the counter says drew it. A number that was drawn for an account that is gone is
+-- therefore never given to another one, and an insert with a generation of its own is refused if it
+-- is above the counter's, and gets the next one if it is below.
 CREATE TRIGGER cli_accounts_fixed_generation BEFORE UPDATE OF generation ON cli_accounts
 WHEN NEW.generation IS NOT OLD.generation
-    AND (OLD.generation = 0 AND NEW.generation IS NOT (SELECT last FROM cli_account_generations WHERE id = 1)
-        OR OLD.generation <> 0 AND (NEW.generation <= OLD.generation OR NEW.generation IS NOT (SELECT last FROM cli_account_generations WHERE id = 1)))
+    AND (NEW.generation <= OLD.generation
+        OR NEW.generation IS NOT (SELECT last FROM cli_account_generations)
+        OR NEW.id IS NOT (SELECT last_account_id FROM cli_account_generations))
 BEGIN
     SELECT RAISE(ABORT, 'an account''s generation is only given by the counter');
 END;
@@ -72,7 +79,7 @@ WHEN NEW.node_id IS NOT NULL AND (
 BEGIN
     SELECT RAISE(ABORT, 'an account on a computer must be a personal login on the owner''s own paired computer');
 END;
-CREATE TRIGGER cli_accounts_node_update BEFORE UPDATE OF user_id, cli, slot, shared_account_id, node_id ON cli_accounts
+CREATE TRIGGER cli_accounts_node_update BEFORE UPDATE OF user_id, cli, shared_account_id, node_id ON cli_accounts
 WHEN NEW.node_id IS NOT NULL AND (
     NEW.shared_account_id IS NOT NULL OR NEW.cli = 'opencode'
     OR NOT EXISTS (SELECT 1 FROM nodes WHERE id = NEW.node_id AND user_id = NEW.user_id AND confirmed_at IS NOT NULL AND removed_at IS NULL))
@@ -112,13 +119,15 @@ WHERE n.confirmed_at IS NOT NULL AND n.removed_at IS NULL
 -- (never reopens) and a computer's word changes none of it. execution is the ID the computer sees:
 -- the turn's ID for the first attempt, and that with ~r and the attempt for a replacement after the
 -- computer's restart. The account is pinned by ID and generation, with no foreign key so that
--- removing the account or the conversation doesn't drop a turn that may still be running.
+-- removing the account or the conversation doesn't drop a turn that may still be running. The
+-- turn's user is its node's (the admission checks it), so a user's deletion takes the turns with
+-- the node.
 CREATE TABLE node_turns (
     execution         TEXT PRIMARY KEY,
     turn_id           TEXT NOT NULL CHECK (length(turn_id) BETWEEN 1 AND 128 AND instr(turn_id, '~') = 0),
     attempt           INTEGER NOT NULL DEFAULT 1,
     node_id           INTEGER NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
-    user_id           INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    user_id           INTEGER NOT NULL,
     workspace_id      INTEGER NOT NULL,
     conversation_id   INTEGER NOT NULL,
     account_id        INTEGER NOT NULL,
@@ -147,10 +156,11 @@ CREATE INDEX node_turns_open ON node_turns (node_id) WHERE ended_at IS NULL;
 CREATE INDEX node_turns_by_conversation ON node_turns (conversation_id, turn_id);
 CREATE INDEX node_turns_to_stop ON node_turns (node_id) WHERE stop_confirmed_at IS NULL AND (end_kind IS NOT NULL AND end_kind <> 'done' OR start_unknown = 1);
 
+-- A turn is live while the same computer and conversation are admissible. A conversation's owner
+-- and workspace can't change, so a row written for them is still for them.
 CREATE VIEW node_turn_live AS
 SELECT t.* FROM node_turns t
-JOIN node_turn_admissible a ON a.node_id = t.node_id AND a.user_id = t.user_id
-    AND a.workspace_id = t.workspace_id AND a.conversation_id = t.conversation_id
+JOIN node_turn_admissible a ON a.node_id = t.node_id AND a.conversation_id = t.conversation_id
 WHERE t.ended_at IS NULL;
 
 CREATE TRIGGER node_turns_admit BEFORE INSERT ON node_turns
@@ -170,7 +180,7 @@ END;
 
 CREATE TRIGGER node_turns_pin BEFORE INSERT ON node_turns
 WHEN NOT EXISTS (SELECT 1 FROM cli_accounts WHERE id = NEW.account_id AND generation = NEW.generation
-        AND node_id = NEW.node_id AND cli = NEW.cli AND slot = NEW.slot)
+        AND user_id = NEW.user_id AND node_id = NEW.node_id AND cli = NEW.cli AND slot = NEW.slot)
 BEGIN
     SELECT RAISE(ABORT, 'a turn runs on the account placement it was pinned to');
 END;
@@ -223,20 +233,21 @@ END;
 
 CREATE TRIGGER node_turns_tools_swap BEFORE UPDATE ON node_turns
 WHEN (NEW.tools_nonce IS NOT OLD.tools_nonce OR NEW.tools_seq IS NOT OLD.tools_seq)
-    AND (OLD.ended_at IS NOT NULL OR NEW.ended_at IS NOT NULL OR NEW.tools_nonce = OLD.tools_nonce OR NEW.tools_seq <> OLD.tools_seq + 1)
+    AND (NEW.ended_at IS NOT NULL OR NEW.tools_nonce = OLD.tools_nonce OR NEW.tools_seq <> OLD.tools_seq + 1)
 BEGIN
     SELECT RAISE(ABORT, 'a token swap of an open turn takes a new nonce and the next sequence number');
 END;
 
 CREATE TRIGGER node_turns_stop_once BEFORE UPDATE ON node_turns
-WHEN NEW.stop_confirmed_at IS NOT OLD.stop_confirmed_at AND (OLD.stop_confirmed_at IS NOT NULL OR NEW.stop_confirmed_at IS NULL)
+WHEN NEW.stop_confirmed_at IS NOT OLD.stop_confirmed_at AND OLD.stop_confirmed_at IS NOT NULL
     OR NEW.start_unknown IS NOT OLD.start_unknown AND NEW.start_unknown <> 1
 BEGIN
     SELECT RAISE(ABORT, 'a stop is confirmed once, and a lost start reply is only ever noted');
 END;
 
 -- Losing the right to run ends the turns at once, in the transaction that causes it, from every path
--- (removal, revoke, a workspace left, a membership deleted, an account disabled or being deleted).
+-- (removal, revoke, a workspace left, a membership deleted, an account disabled or being deleted, a
+-- conversation archived or deleted).
 -- Time is the database's here; a row is never ended before it started.
 CREATE TRIGGER node_turns_end_workspace_lost AFTER DELETE ON node_workspaces
 BEGIN
@@ -259,4 +270,15 @@ CREATE TRIGGER node_turns_end_user_deleting AFTER INSERT ON account_deletions
 BEGIN
     UPDATE node_turns SET ended_at = max(started_at, CAST(strftime('%s', 'now') AS INTEGER) * 1000), end_kind = 'revoked'
         WHERE user_id = NEW.user_id AND ended_at IS NULL;
+END;
+CREATE TRIGGER node_turns_end_conversation_archived AFTER UPDATE OF archived_at ON conversations
+WHEN NEW.archived_at IS NOT NULL
+BEGIN
+    UPDATE node_turns SET ended_at = max(started_at, CAST(strftime('%s', 'now') AS INTEGER) * 1000), end_kind = 'revoked'
+        WHERE conversation_id = NEW.id AND ended_at IS NULL;
+END;
+CREATE TRIGGER node_turns_end_conversation_deleted AFTER DELETE ON conversations
+BEGIN
+    UPDATE node_turns SET ended_at = max(started_at, CAST(strftime('%s', 'now') AS INTEGER) * 1000), end_kind = 'revoked'
+        WHERE conversation_id = OLD.id AND ended_at IS NULL;
 END;
