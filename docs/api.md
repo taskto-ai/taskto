@@ -6915,8 +6915,13 @@ and gets, once, its
 node id, a 256-bit credential and a three-word check phrase:
 
 ```json
-{ "node_id": 3, "credential": "...", "phrase": "amber river stone" }
+{ "node_id": 3, "user_id": 7, "identity": "0123456789abcdef0123456789abcdef", "credential": "...", "phrase": "amber river stone" }
 ```
+
+`user_id` and `identity` are the account the code was made for (its user number and its CLI
+identity, 32 lowercase hexadecimal characters). The gate keeps them with the credential, and the
+computer's node serves a request only when it carries that identity (`X-Taskto-Identity`). Neither
+is secret, and neither is ever sent again by `POST /node/connect` or `GET /node/tunnel`.
 
 The server keeps only keyed hashes of the code and of the credential. The reply is `no-store`. The
 node is **pending** until its owner confirms it in the web app: a pending node's credential is
@@ -6956,7 +6961,7 @@ before it is counted; at most 64 upgrades are handed over at a time, and one mor
 `429 bad_request`, before its ticket is looked at and leaving it usable; `503` while the server
 shuts down. The WebSocket carries binary
 frames of at most 32 KiB holding one HTTP/2 connection with the server as its client; the server
-asks `GET /health` of the computer, which answers `{"protocol", "version", "os", "arch"}`, all four
+asks `GET /health` of the computer, with the computer's own `X-Taskto-Identity` on every request it makes (the node answers `404` to a request without exactly that one value), which answers `{"protocol", "version", "os", "arch"}`, all four
 present and none null, `protocol` 1 and each of the others at most 100 bytes, and nothing else, at most
 4 KiB, within five seconds, and the tunnel is dropped otherwise.
 

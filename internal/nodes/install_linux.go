@@ -296,6 +296,9 @@ func removeInstalled(what string) error {
 		return removeTree(GateStatePath)
 	case "metadata":
 		dir := filepath.Dir(supervisorMetadataPath)
+		if _, err := removeRootFile(dir, filepath.Base(accountWitnessPath)); err != nil {
+			return err
+		}
 		if _, err := removeRootFile(dir, filepath.Base(supervisorMetadataPath)); err != nil {
 			return err
 		}

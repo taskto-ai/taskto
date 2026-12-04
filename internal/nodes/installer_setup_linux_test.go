@@ -55,6 +55,10 @@ func TestSetupInstaller(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	witness := filepath.Join(filepath.Dir(metadata), filepath.Base(accountWitnessPath))
+	if _, err = verifyInstalledAccountsAt(metadata, witness, passwd); err != nil {
+		t.Fatalf("a valid account after a real setup cannot start: %v", err)
+	}
 	var st unix.Stat_t
 	if err = unix.Stat(gate, &st); err != nil || st.Uid != 1234 || st.Gid != 1235 || st.Mode&07777 != 0700 {
 		t.Fatalf("gate state: %+v %v", st, err)

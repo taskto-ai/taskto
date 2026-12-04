@@ -441,6 +441,23 @@ has one person and no homes to give out. Every request still carries the account
 (`X-Taskto-Identity`), and the node refuses one that is not the identity it was paired with, so a
 routing bug on the server can never point a node at another person's account.
 
+**Where the identity comes from.** From the pairing reply only (`user_id` and `identity`,
+[api.md](api.md#post-nodepair)): the gate keeps them as the third and fourth line of its record, the
+credential and the server's address being the first two, and after it has dialed the tunnel and before
+any tunnel byte it writes one fixed 51-byte frame on the link to the node (`taskto-pin`, a version
+byte, the user number as eight bytes, the identity as 32). The node reads it after its
+acknowledgement, through the same credential-checked reader as the rest of the link, and then
+serves HTTP/2 on the same stream: it checks the first byte with no timer (an idle node waits for the
+gate's tunnel) and the other 50 within 20 seconds, and a frame with another marker or version, a user
+of zero or a malformed identity ends the node. The node answers `404` to every request that does not
+carry exactly one `X-Taskto-Identity` value equal to the pin (compared in constant time), before
+anything is routed or read. The server sets the header on every request it makes through
+`Service.Client` from the row's identity, its health probes included, and the client exposes only
+`RoundTrip`. A record of the older two-line shape, or any record that does not parse, is unknown: the
+gate dials nothing until `taskto node uninstall`. **Known limit:** Go's HTTP server answers `OPTIONS *`
+itself, ahead of the node's handler, with an empty `200` that carries nothing; closing that needs the
+node's HTTP/2 server replaced.
+
 **Node to server** (HTTPS, outside the tunnel, all sent by the gate): `POST /node/pair`,
 `POST /node/connect`, `GET /node/tunnel` (the upgrade) and `POST /node/mcp` with the approval polls
 under it. Nothing else. A node calls no `/api` route.
@@ -515,6 +532,22 @@ views' `endLive` does, is left for the slice that mounts the routes. A transport
 node hangs up, an HTTP/2 error, a missed ping) ends the reservation at once, and `Service.Close`
 refuses new connects, closes every reservation and waits for the ones in flight.
 
+**Ending the tunnel when the account is lost.** `internal/auth` tells the nodes service after the
+commit, never before and never for a refused change, when an account is disabled or a deletion is
+requested (`auth.OnAccountEnded`: every tunnel of that person ends, whatever the database says by the
+time the hook runs, so an account that was enabled again at once still loses them and its computers
+reconnect), and when a person leaves or is removed from a workspace (`auth.OnMembershipRemoved`). A
+person who takes a workspace off a computer in Settings does the same by `PUT
+/api/me/nodes/{node}/workspaces`. The membership events and that route make the service read each of
+that person's tunnels again from the database (`Service.Recheck`) and close the ones whose
+node no longer serves any workspace, whose owner is disabled or being deleted or whose row is gone;
+a read that fails closes the tunnel too, since a failed read gives no evidence of access. A
+password change, a sign-in or a refused request calls nothing. These ends are at once; the five-second
+read stays as the backstop. What is **not** covered: an access lost and given back between the commit and
+the hook's read, for a membership or a grant (the account events end the tunnel anyway), and a
+`POST /node/connect` or `GET /node/tunnel` authenticated just before a loss, which the conditional write
+after the reservation and the join's registry checks already fence.
+
 **Leaving one workspace of several.** The tunnel belongs to the node and the person; the
 workspaces are what it may serve. When a person whose node serves workspaces A and B leaves A (or an
 admin removes them from it), then in the same transaction that ends the membership, as the
@@ -531,6 +564,13 @@ The tunnel closes only when the node's list becomes empty: the node stays confir
 the tunnel and refuses the next `POST /node/connect` with `node_no_workspaces` until the person
 chooses a workspace again. The admins' switch of A turning off is the same: A's turns stop, B's go
 on. The tests are named under [Testing](#testing).
+
+**The upgrade's write deadline.** The 101 reply of `GET /node/tunnel` is written with a 15 second
+deadline on the hijacked connection, which is cleared once the reply is written and before the
+connection joins its slot. A client that does not read it, a deadline that cannot be set or cleared, a
+reservation that ends and a server that drains each end the attempt with the socket closed, its upgrade
+slot released and the ticket left usable until its own deadline. A peer that never reads can still have
+the 101 accepted by its TCP buffer.
 
 **What the server cannot do.** It cannot reach into a computer that is offline or gone. So:
 
@@ -1032,10 +1072,37 @@ Settings and audited (`node_options_changed`).
   user in the worker container shares its loopback, which is why the live view's VNC is on a Unix
   socket and not a port ([agent-browser.md](agent-browser.md#processes-and-the-os-boundary)). A
   loopback port that Chromium can use would be reachable by every other user's CLI, and through it
-  their home connection. So the relay authenticates each connection as that user's browser
-  (Chromium can answer a proxy `407` over the DevTools Protocol the manager already speaks, with a
-  secret made per browser start), and the slice proves, with a test as another Unix user, that
-  one person's relay refuses everyone else.
+  their home connection. So the relay authenticates each connection as that user's browser,
+  and it does so by what the kernel knows, not by a proxy sign-in: after it reads a connection's
+  first request it finds the connecting socket in `/proc/net/tcp`, and serves it only if the socket
+  is established, belongs to the relay's own Unix user and is held only by processes of the
+  browser's own session (Chromium is started as the leader of a session of its own, so no other
+  command of the same person can join it). A proxy sign-in answered over the DevTools Protocol
+  can't do this, since the manager ignores the protocol's events and a tab opened in the live view
+  would show a sign-in box. The slice proves, with a test as another Unix user, that one person's
+  relay refuses everyone else, and with a command of the same person that it refuses that too.
+- **Status of the server bridge.** The grants and the socket server are in `internal/nodes`
+  (`homeroute.go`, `homeroute_serve.go`) and **nothing issues a grant or serves the socket yet**:
+  the setting, the worker side of the relay and the listener's creation come in later slices.
+  A **grant** names a person, one node and the Unix user of the person's worker account; its secret
+  is 256 random bits that the server keeps only as a SHA-256, valid for 24 hours, one grant per
+  person. A connection to the socket sends a fixed preface (magic `TTHR`, version 1, the secret, the
+  port in network byte order, a host length and the host without brackets) and nothing else is read
+  until the server answers with one status byte: `0` open, `1` off (unknown or expired secret, the
+  wrong Unix user as the kernel reports it, the node no longer the person's, anything malformed),
+  `2` the node is offline, `3` the node refused the target, `4` busy, `5` failed. The status byte
+  answers a preface that was admitted: a connection that finds no free preface slot (64 in all, 8 for
+  each Unix user) or whose peer credentials cannot be read is closed before anything is read or
+  written, so the relay must treat a close with no status as a refusal. Before any work a
+  connection takes one of the preface slots and a stream counts against 32 per
+  person before the database is read. The node's row (the person's, confirmed, not removed, the
+  account not disabled or being deleted, the identity unchanged, at least one workspace) is read on
+  every stream and every five seconds while a grant has streams: a row that no longer qualifies ends
+  the grant for good, a database error only closes its streams, and a tunnel that drops closes them
+  and keeps the grant, so the next stream works on the replacement tunnel. Removing a node, a person's
+  `RevokeHome`, a replacement grant, the 24 hours and `Service.Close` each close every stream of the
+  grant and wait for them. The bridge writes and logs nothing durable: grants and counters (numbers
+  only) are in memory, and no host, address or secret is logged.
 - **What it exposes.** The person's public address is used for what a prompt-injectable browser
   does. Settings says so. What the proxy carries is the person's own browsing for their own agent:
   the node process sees hostnames and, for port 80, plaintext, while it relays them, and keeps none
@@ -1450,8 +1517,9 @@ order, each safe to repeat:
    until the account and its group are removed. After a partial install, run
    `sudo taskto node uninstall`, then the two commands it prints (see uninstall below), then
    `sudo taskto node install` again; a re-run alone is refused once the account exists;
-3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
-   keeps a credential that is already there);
+3. the recorded accounts, with the witness of the person's home, and the gate's state directory
+   (`internal-node-setup`'s work, which keeps a credential that is already there; it stops
+   when the home's filesystem reports no birth time);
 4. the root-owned copy of the running program (the executable file the install itself runs, not
    whatever now has its name) at `/usr/local/libexec/taskto/taskto`, written
    from the open file as a temporary file that is synced and renamed (every directory above it
@@ -1500,6 +1568,25 @@ server: do that in Settings.
 `taskto node supervise` is the service's command and is not for people. A control socket that
 stops serving ends the supervisor with an error, so the service manager starts it again.
 
+**Account continuity.** The install records the person's login and a witness of their home
+directory (its inode and birth time, from `statx`, and on Btrfs the subvolume, read from the
+filesystem id that `fstatfs` reports, which holds the subvolume's number and keeps its value across a
+remount, so a snapshot of the home in another subvolume, which keeps the inode and birth time, is not the same
+home; the device number is not recorded, because some filesystems give a different one after a remount) in `/etc/taskto/node/accounts.json`,
+beside `supervisor.json`, and refuses a computer whose filesystem does not report a birth time. Before
+**every** start of the gate and the node, not only the supervisor's first, the supervisor reads the
+trusted `/etc/passwd` again and starts neither unless the person's login still has the recorded user
+and group numbers and home, the home is the same directory (the witness, read on the descriptor of
+the symlink-free path that is checked for ownership) and the gate's login `taskto-node` still has the
+recorded numbers. A refusal says to run `sudo taskto node uninstall`, then install and pair again, which
+also removes the credential. What this proves and what it does not: an account that was deleted and made
+again with a new home, or at other numbers, is refused. An account made again with the same login,
+numbers and home directory kept is **not** told from the original (Linux has no per-account
+generation to read), and neither is a changed shell. The credential's file stays owned by the old
+numeric gate user: before reassigning that number, stop the service and run `sudo taskto node
+uninstall`, and remove the computer in Settings if the number was reassigned with the state in place.
+An installation made before this check has no `accounts.json` and is refused until it is reinstalled.
+
 ### `taskto node doctor [--server <url>]`
 
 A read-only check of this computer, for the person to run when a paired computer does not
@@ -1542,9 +1629,7 @@ doctor can read, and the gate's last message is in the service's log
 (`journalctl -u taskto-node`). A status the gate publishes is a later slice.
 
 **Not done yet:** a status the gate publishes for doctor (the last tunnel state, the server it
-holds); a supervisor that launches only from accounts that still
-match the records (a person replaced at the old numbers, the gate account replaced at the same
-name); a test that drives the installed supervisor's real gate and node together (the gate
+holds); a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before
 readiness while another process of its user tries to attach); one image for a whole lifecycle;
 a way to upgrade in place (today an upgrade is an uninstall, the two commands above and an

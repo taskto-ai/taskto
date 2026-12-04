@@ -1460,6 +1460,7 @@ export type BrowserState = {
   running: boolean
   live: boolean
   stops_at?: string
+  routed?: boolean
   tabs?: BrowserTab[]
 }
 export type BrowserLocation = {

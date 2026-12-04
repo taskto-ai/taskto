@@ -20,9 +20,9 @@ func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32,
 	}
 	relay := &pairRelay{}
 	return superviseWithControl(ctx, func(ctx context.Context) { servePairControl(ctx, listener, 0, relay.submit) }, func(ctx context.Context) error {
-		return superviseLoop(ctx, realSuperviseClock(), reportSupervised, func(ctx context.Context) error {
+		return superviseLoop(ctx, realSuperviseClock(), reportSupervised, verifiedLifecycle(verifyInstalledAccounts, gateUID, gateGID, nodeUID, nodeGID, home, func(ctx context.Context) error {
 			return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, home, startNodeLifecycle, prepareGateChild, relay)
-		})
+		}))
 	})
 }
 

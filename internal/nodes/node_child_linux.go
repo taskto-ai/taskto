@@ -154,6 +154,12 @@ func runNodeHandshakeWith(ctx context.Context, opts NodeOptions, socket, identit
 	if err != nil {
 		return err
 	}
+	account, err := readPinFrame(link, pinCompleteWithin)
+	if err != nil {
+		_ = link.Close()
+		return fmt.Errorf("read the paired account: %w", err)
+	}
+	opts.Account = account
 	return opts.serve(ctx, link)
 }
 

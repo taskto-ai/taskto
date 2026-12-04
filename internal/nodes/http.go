@@ -41,6 +41,8 @@ func (s *Service) list(ctx context.Context, user int64) ([]Node, error) {
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
+	accounts.OnAccountEnded(s.EndUser)
+	accounts.OnMembershipRemoved(s.Recheck)
 	limit := ratelimit.New(10, 10*time.Minute, time.Now)
 	manage := func(f http.HandlerFunc) http.Handler {
 		return auth.CSRF(refuseBearer(accounts.RequireUser(f)))
@@ -158,6 +160,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 				return
 			}
 			if ok {
+				s.Recheck(u.ID)
 				w.WriteHeader(http.StatusNoContent)
 			}
 			return
@@ -168,6 +171,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, err)
 			return
 		}
+		s.Recheck(u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("POST /node/pair", func(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +200,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, err)
 			return
 		}
-		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, Credential: n.Credential, Phrase: n.Phrase})
+		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, UserID: n.User, Identity: n.Identity, Credential: n.Credential, Phrase: n.Phrase})
 	})
 	s.tunnelRoutes(mux)
 }

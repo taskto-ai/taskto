@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -216,6 +217,10 @@ func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 		}
 		tunnel, err := g.dial(ctx, record)
 		if err == nil {
+			if err := sendPinFrame(peer, record.account, g.idle); err != nil {
+				_ = tunnel.Close()
+				return err
+			}
 			return pipeTunnel(ctx, tunnel, peer, g.idle)
 		}
 		if errors.Is(err, errTunnelProtocol) {
@@ -226,6 +231,16 @@ func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 		g.sleep(ctx, g.jitter(delay))
 		delay = min(delay*2, tunnelBackoffMax)
 	}
+}
+
+func sendPinFrame(peer net.Conn, account cliowner.Account, within time.Duration) error {
+	if err := peer.SetWriteDeadline(time.Now().Add(within)); err != nil {
+		return err
+	}
+	if _, err := peer.Write(encodePinFrame(account)); err != nil {
+		return err
+	}
+	return peer.SetWriteDeadline(time.Time{})
 }
 
 func pipeTunnel(ctx context.Context, tunnel, peer net.Conn, idle time.Duration) error {

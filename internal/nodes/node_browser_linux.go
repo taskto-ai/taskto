@@ -60,7 +60,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return serveUntil(ctx, link, nodeWorkerAPI(o.turnMounts()...))
+		return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.turnMounts()...)))
 	}
 	display := o.Display
 	if display == nil {
@@ -81,7 +81,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return serveUntil(ctx, link, nodeWorkerAPI(append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))
+	return serveUntil(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {

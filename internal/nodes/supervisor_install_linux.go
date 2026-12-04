@@ -45,6 +45,17 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 	if err != nil {
 		return err
 	}
+	return provisionRootFileAt(path, data, func(existing []byte) error {
+		decoded, err := decodeSupervisorMetadata(existing)
+		if err != nil || decoded != selected {
+			return errors.New("existing metadata differs or is invalid")
+		}
+		return nil
+	})
+}
+
+func provisionRootFileAt(path string, data []byte, same func([]byte) error) error {
+	var err error
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return errors.New("invalid metadata path")
 	}
@@ -86,11 +97,7 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 		if e != nil || len(b) > supervisorMetadataLimit {
 			return errors.New("invalid existing metadata")
 		}
-		existing, e := decodeSupervisorMetadata(b)
-		if e != nil || existing != selected {
-			return errors.New("existing metadata differs or is invalid")
-		}
-		return nil
+		return same(b)
 	}
 	if err = checkExisting(); err == nil {
 		return unix.Fsync(fd)

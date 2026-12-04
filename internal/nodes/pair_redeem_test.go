@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -24,7 +25,7 @@ func testCredential() string {
 
 func pairReplyBody(t *testing.T, id int64, credential, phrase string) string {
 	t.Helper()
-	body, err := json.Marshal(map[string]any{"node_id": id, "credential": credential, "phrase": phrase})
+	body, err := json.Marshal(map[string]any{"node_id": id, "credential": credential, "phrase": phrase, "user_id": testAccount.User, "identity": testAccount.Identity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestRedeemPostsTheCodeToTheServerAndReadsTheCredential(t *testing.T) {
 	req := testPairRequest()
 	req.Server = server.URL + "/"
 	node, err := redeemPairing(t.Context(), req)
-	if err != nil || node.credential != testCredential() || node.phrase != "amber moon river" {
+	if err != nil || node.credential != testCredential() || node.phrase != "amber moon river" || node.account != testAccount {
 		t.Fatalf("%+v %v", node, err)
 	}
 	if path != "/node/pair" || contentType != "application/json" || got["code"] != req.Code || got["name"] != req.Name || got["protocol"] != float64(pairProtocol) || got["os"] == "" || got["arch"] == "" || got["version"] == "" || len(got) != 6 {
@@ -227,7 +228,7 @@ func (f *fakeCredentials) write(credential string) error {
 
 func TestRedeemAndKeepOrdersTheCheckTheCodeAndTheWrite(t *testing.T) {
 	paired := func(context.Context, pairRequest) (pairedNode, error) {
-		return pairedNode{testCredential(), "amber moon river"}, nil
+		return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 	}
 	for name, tc := range map[string]struct {
 		store      fakeCredentials
@@ -236,7 +237,7 @@ func TestRedeemAndKeepOrdersTheCheckTheCodeAndTheWrite(t *testing.T) {
 		wantRedeem bool
 		wantWrite  string
 	}{
-		"success":              {redeem: paired, status: pairPaired, wantRedeem: true, wantWrite: gateRecord{credential: testCredential(), server: testPairRequest().Server}.encode()},
+		"success":              {redeem: paired, status: pairPaired, wantRedeem: true, wantWrite: gateRecord{credential: testCredential(), server: testPairRequest().Server, account: testAccount}.encode()},
 		"credential exists":    {store: fakeCredentials{has: true}, redeem: paired, status: pairAlreadyPaired},
 		"another pairing runs": {store: fakeCredentials{lockErr: errGatePairBusy}, redeem: paired, status: pairBusy},
 		"lock unavailable":     {store: fakeCredentials{lockErr: errors.New("x")}, redeem: paired, status: pairFailed},
@@ -342,5 +343,46 @@ func TestRedeemSendsNothingForARequestThatIsNotValid(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Fatalf("the server was asked %d times", hits.Load())
+	}
+}
+
+var testAccount = cliowner.Account{User: 7, Identity: strings.Repeat("0a1b2c3d", 4)}
+
+func TestRedeemRefusesAReplyWithoutThePairedAccount(t *testing.T) {
+	full := func() map[string]any {
+		return map[string]any{"node_id": 7, "credential": testCredential(), "phrase": "amber moon river", "user_id": testAccount.User, "identity": testAccount.Identity}
+	}
+	for name, mutate := range map[string]func(map[string]any){
+		"no user":           func(m map[string]any) { delete(m, "user_id") },
+		"zero user":         func(m map[string]any) { m["user_id"] = 0 },
+		"negative user":     func(m map[string]any) { m["user_id"] = -3 },
+		"fractional user":   func(m map[string]any) { m["user_id"] = 1.5 },
+		"null user":         func(m map[string]any) { m["user_id"] = nil },
+		"user as text":      func(m map[string]any) { m["user_id"] = "7" },
+		"no identity":       func(m map[string]any) { delete(m, "identity") },
+		"null identity":     func(m map[string]any) { m["identity"] = nil },
+		"short identity":    func(m map[string]any) { m["identity"] = testAccount.Identity[1:] },
+		"identity capitals": func(m map[string]any) { m["identity"] = strings.ToUpper(testAccount.Identity) },
+		"identity not hex":  func(m map[string]any) { m["identity"] = strings.Repeat("g", 32) },
+		"another field":     func(m map[string]any) { m["boot"] = "x" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := full()
+			mutate(m)
+			body, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write(body)
+			}))
+			defer server.Close()
+			req := testPairRequest()
+			req.Server = server.URL
+			if node, err := redeemPairing(t.Context(), req); err == nil || node != (pairedNode{}) {
+				t.Fatalf("%+v %v", node, err)
+			}
+		})
 	}
 }
