@@ -9,7 +9,7 @@ type gateOperations map[byte]gateOperation
 func productionGateOperations() gateOperations { return gateOperations{} }
 
 func (g *gateLink) request(ctx context.Context, f linkFrame) error {
-	if ctx.Err() != nil || !g.writer.isPinned() {
+	if g.isRunning(f.id) || !g.writer.isPinned() || ctx.Err() != nil {
 		return errLinkFrame
 	}
 	run, status, err := g.admit(f.id, f.payload[0])
@@ -21,6 +21,13 @@ func (g *gateLink) request(ctx context.Context, f linkFrame) error {
 	}
 	go g.perform(ctx, f.id, run, f.payload[1:])
 	return nil
+}
+
+func (g *gateLink) isRunning(id uint32) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, running := g.inflight[id]
+	return running
 }
 
 func (g *gateLink) admit(id uint32, op byte) (gateOperation, byte, error) {

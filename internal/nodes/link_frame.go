@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -105,7 +106,11 @@ type linkWriter struct {
 	mu     sync.Mutex
 	err    error
 	pinned bool
+
+	refused atomic.Bool
 }
+
+func (w *linkWriter) refuse() { w.refused.Store(true) }
 
 func (w *linkWriter) writePin(buf []byte) error { return w.send(buf, true, nil) }
 
@@ -136,6 +141,9 @@ func (w *linkWriter) send(buf []byte, pin bool, started func()) error {
 	defer w.mu.Unlock()
 	if w.err != nil {
 		return w.err
+	}
+	if w.refused.Load() {
+		return net.ErrClosed
 	}
 	if started != nil {
 		started()

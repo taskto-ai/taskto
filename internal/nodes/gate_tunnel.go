@@ -211,6 +211,7 @@ func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 	readEnd := make(chan error, 1)
 	go func() {
 		err := link.readLoop(linkCtx)
+		link.writer.refuse()
 		cancel(err)
 		_ = peer.Close()
 		readEnd <- err

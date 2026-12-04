@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -499,4 +500,120 @@ func TestARequestBeforeThePinClosesTheWritePathSoALateDialSendsNoPin(t *testing.
 	if n, _ := r.node.Read(make([]byte, 64)); n != 0 {
 		t.Fatalf("%d bytes were written to the node after the violation", n)
 	}
+}
+
+func TestALiveDuplicateEndsTheLinkEvenWhileItsOriginalReplyHoldsTheWriter(t *testing.T) {
+	link, node := newUnitGateLink(t, gateOperations{1: func(context.Context, []byte) ([]byte, error) { return []byte("done"), nil }})
+	link.writer.pinned = true
+	if err := link.request(t.Context(), requestFrame(1, 1, "x")); err != nil {
+		t.Fatal(err)
+	}
+	for !inFlight(link, 1) || !writerIsHeld(link.writer) {
+		time.Sleep(time.Millisecond)
+	}
+	result := make(chan error, 1)
+	go func() { result <- link.request(t.Context(), requestFrame(1, 1, "x")) }()
+	select {
+	case err := <-result:
+		if !errors.Is(err, errLinkFrame) {
+			t.Fatalf("got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the duplicate waited behind its original's reply")
+	}
+	_ = node.Close()
+}
+
+func TestARequestWaitingForTheWriterWhenTheLinkIsCancelledRunsNothing(t *testing.T) {
+	var calls atomic.Int32
+	link, _ := newUnitGateLink(t, gateOperations{1: func(context.Context, []byte) ([]byte, error) { calls.Add(1); return nil, nil }})
+	link.writer.pinned = true
+	ctx, cancel := context.WithCancel(t.Context())
+	link.writer.mu.Lock()
+	result := make(chan error, 1)
+	go func() { result <- link.request(ctx, requestFrame(1, 1, "x")) }()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	link.writer.mu.Unlock()
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Fatal("a request was admitted after the link was cancelled")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request was never decided")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if calls.Load() != 0 {
+		t.Fatal("an operation ran after the link was cancelled")
+	}
+}
+
+type slowCloseConn struct {
+	net.Conn
+	closing chan struct{}
+	proceed chan struct{}
+	writes  atomic.Int32
+	once    sync.Once
+}
+
+func (c *slowCloseConn) Write(p []byte) (int, error) {
+	c.writes.Add(1)
+	return c.Conn.Write(p)
+}
+
+func (c *slowCloseConn) Close() error {
+	c.once.Do(func() { close(c.closing) })
+	<-c.proceed
+	return c.Conn.Close()
+}
+
+func TestADialThatCompletesAsTheReaderRejectsARequestSendsNoPin(t *testing.T) {
+	r := newGateRig(t, time.Hour, linkLimits{})
+	r.tunnel.ops = productionGateOperations()
+	release := make(chan struct{})
+	near, far := net.Pipe()
+	t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
+	r.tunnel.dial = func(context.Context, gateRecord) (net.Conn, error) {
+		<-release
+		return near, nil
+	}
+	peer := &slowCloseConn{Conn: r.peer, closing: make(chan struct{}), proceed: make(chan struct{})}
+	go func() { r.ended <- r.tunnel.run(r.ctx, peer) }()
+	writer := &linkWriter{conn: r.node, limit: 5 * time.Second}
+	if err := writer.write(frameRequest, 1, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-peer.closing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reader did not reject the request")
+	}
+	close(release)
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) && peer.writes.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if n := peer.writes.Load(); n != 0 {
+		t.Fatalf("%d writes reached the link after the request was rejected", n)
+	}
+	close(peer.proceed)
+	if err := r.wantEnd(); err == nil {
+		t.Fatal("no error")
+	}
+}
+
+func writerIsHeld(w *linkWriter) bool {
+	if w.mu.TryLock() {
+		w.mu.Unlock()
+		return false
+	}
+	return true
+}
+
+func inFlight(g *gateLink, id uint32) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, running := g.inflight[id]
+	return running
 }
