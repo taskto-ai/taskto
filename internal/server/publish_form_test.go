@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -84,6 +85,7 @@ func (s *stack) mustPublishForm(cookie string, ws, space int64, app formApp, ext
 		s.t.Fatalf("publish form = %d %v", code, body)
 	}
 	url := body["url"].(string)
+	formTokenApp.Store(url[strings.LastIndex(url, "/")+1:], app.id)
 	return published{id: id(body["publication"].(map[string]any)["id"]), url: url, token: url[strings.LastIndex(url, "/")+1:]}
 }
 
@@ -94,9 +96,29 @@ func freshClient(r *http.Request) {
 	r.RemoteAddr = fmt.Sprintf("198.51.%d.%d:4000", n/250, n%250+1)
 }
 
+var formTokenApp sync.Map
+
+func (s *stack) withRevision(token string, body any) any {
+	m, ok := body.(map[string]any)
+	appID, known := formTokenApp.Load(token)
+	if !ok || !known || m["revision"] != nil {
+		return body
+	}
+	next := map[string]any{"revision": s.scalar(`SELECT COALESCE((SELECT live_release FROM apps WHERE id = ?), 0)`, appID)}
+	for k, v := range m {
+		next[k] = v
+	}
+	return next
+}
+
 func (s *stack) submit(token string, body any, with ...func(*http.Request)) *httptest.ResponseRecorder {
 	s.t.Helper()
-	return s.request(http.MethodPost, "/api/public/p/"+token+"/submit", body, append([]func(*http.Request){freshClient}, with...)...)
+	return s.request(http.MethodPost, "/api/public/p/"+token+"/submit", s.withRevision(token, body), append([]func(*http.Request){freshClient}, with...)...)
+}
+
+func (s *stack) submitFrom(token string, body any, from func(*http.Request)) *httptest.ResponseRecorder {
+	s.t.Helper()
+	return s.request(http.MethodPost, "/api/public/p/"+token+"/submit", s.withRevision(token, body), from)
 }
 
 func formAnswers(name, message string) map[string]any {
@@ -391,7 +413,7 @@ func TestOnlyAnAppPublisherWhoCanWriteTheSpacePublishesAnEligibleScreenAsAForm(t
 	if code, body := s.publishForm(s.bob.cookie, s.one, s.team, app, "form", "Again", nil); code != http.StatusConflict || body["code"] != "publication_exists" {
 		t.Errorf("a second link for the form: %d %v", code, body)
 	}
-	if code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil); code != http.StatusBadRequest || body["code"] != "publication_invalid" {
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, s.publications(s.one, s.team, fmt.Sprintf("/%d/update", p.id)), nil); code != http.StatusNotFound || body["code"] != "publication_not_found" {
 		t.Errorf("update of a form link: %d %v", code, body)
 	}
 	if code, _ := s.browser(s.carol.cookie, http.MethodGet, s.publications(s.one, s.team, fmt.Sprintf("/%d", p.id)), nil); code < 400 {
@@ -481,24 +503,24 @@ func TestFormSubmissionsAreLimitedPerClientAndPerLinkAndPerDay(t *testing.T) {
 
 	sameClient := func(r *http.Request) { r.RemoteAddr = "203.0.113.9:4000" }
 	for i := 0; i < 10; i++ {
-		if rec := s.request(http.MethodPost, "/api/public/p/"+p.token+"/submit", formAnswers("N", "m"), sameClient); rec.Code != http.StatusCreated {
+		if rec := s.submitFrom(p.token, formAnswers("N", "m"), sameClient); rec.Code != http.StatusCreated {
 			t.Fatalf("submit %d = %d %s", i, rec.Code, rec.Body)
 		}
 	}
-	rec := s.request(http.MethodPost, "/api/public/p/"+p.token+"/submit", formAnswers("N", "m"), sameClient)
+	rec := s.submitFrom(p.token, formAnswers("N", "m"), sameClient)
 	s.refusedWith(rec, http.StatusTooManyRequests, "publication_rate_limited")
 	if rec.Header().Get("Retry-After") == "" || s.rows(app) != 10 {
 		t.Errorf("Retry-After %q, rows %d", rec.Header().Get("Retry-After"), s.rows(app))
 	}
 	neighbour := func(r *http.Request) { r.RemoteAddr = "[2001:db8:1:2::7]:4000" }
 	sameNetwork := func(r *http.Request) { r.RemoteAddr = "[2001:db8:1:2::8]:4000" }
-	if rec := s.request(http.MethodPost, "/api/public/p/"+p.token+"/submit", formAnswers("N", "m"), neighbour); rec.Code != http.StatusCreated {
+	if rec := s.submitFrom(p.token, formAnswers("N", "m"), neighbour); rec.Code != http.StatusCreated {
 		t.Fatalf("another client = %d %s", rec.Code, rec.Body)
 	}
 	for i := 0; i < 9; i++ {
-		s.request(http.MethodPost, "/api/public/p/"+p.token+"/submit", formAnswers("N", "m"), sameNetwork)
+		s.submitFrom(p.token, formAnswers("N", "m"), sameNetwork)
 	}
-	s.refusedWith(s.request(http.MethodPost, "/api/public/p/"+p.token+"/submit", formAnswers("N", "m"), sameNetwork), http.StatusTooManyRequests, "publication_rate_limited")
+	s.refusedWith(s.submitFrom(p.token, formAnswers("N", "m"), sameNetwork), http.StatusTooManyRequests, "publication_rate_limited")
 
 	other := s.mustPublishForm(s.bob.cookie, s.one, s.team, s.createApp(s.bob.cookie, s.one, s.team, "Other", formDefinition("form", goodContext()), true), nil)
 	for i := 0; i < 120; i++ {

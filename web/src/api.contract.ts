@@ -13,6 +13,7 @@ export type Contract = [
   Is<Check<Gen.PublicationList, Api.PublicationList>>,
   Is<Check<Gen.WorkspacePublications, Api.WorkspacePublications>>,
   Is<Check<Gen.PublicPage, Api.PublicPage>>,
+  Is<Check<Gen.PublicFormList, Api.PublicFormList>>,
   Is<Check<Gen.Member, Api.Member>>,
   Is<Check<Gen.Invite, Api.Invite>>,
   Is<Check<Gen.Token, Api.Token>>,

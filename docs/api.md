@@ -533,6 +533,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
 | `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute, or sent more than 10 form submissions in 10 minutes, or a link took more than 120 submissions in a minute (`Retry-After`). |
 | `publication_form_invalid` | 400 / 413 | A form submission set a field the form doesn't have, set no field, or is over 64 KiB (`413`). A value that doesn't fit its field answers with that field's code (`app_field_required` and the others). |
+| `publication_form_changed` | 409 | The app was released again since the form was shown to the visitor; read the form again and send once more. |
 | `publication_form_full` | 409 | The app behind a form can't take more records. |
 | `publication_form_limit` | 429 | A form took 500 submissions in the last 24 hours. |
 | `publication_form_not_eligible` | 400 | The screen named by an `app_form` publication isn't a form that can be published (the app has no live release, is offline, or the screen isn't a valid form). |
@@ -1897,6 +1898,7 @@ carries the token except where it says so.
 Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications
 by id, with no link. `enabled` is `true` when the server has a public address and an admin turned
 public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
+A form (`kind` `app_form`) is listed only to someone who can view its app: a space writer or reader with no role in a restricted app doesn't see its forms, nor their title, screen or token hint.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
@@ -1913,21 +1915,20 @@ are checked again in the transaction that makes the publication.
 
 An app's form is published with `{"kind": "app_form", "subject": "<app id>:<screen>", "title": "Contact us"}`
 (the title is required, `access` and `password` work as above). It needs write access to the space
-and the app's `publish` capability (`403 app_forbidden` otherwise), and a screen of the app's live release that
+and the app's `publish` capability (`403 app_forbidden` when the caller may view the app but not publish it, `404 publication_not_found` when they can't view it, so an app they can't see answers as an app that isn't there), and a screen of the app's live release that
 `apps.PublicForm` accepts: `400 publication_form_not_eligible` when the app has no live release, is
 offline, or the screen isn't a valid form, `404 publication_not_found` for an app that isn't in the
 space, `400 publication_invalid` for a subject that isn't a plain app id, a colon and a screen name. The same
-checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so it can't be updated (`400
-publication_invalid`); it follows the app's live release. See [Forms](publishing.md#forms).
+checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so `update` answers `404 publication_not_found` as for an id that isn't there; it follows the app's live release. See [Forms](publishing.md#forms).
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
-the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`.
+the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`. For a form the caller must also hold the app's `publish` capability now, else `404 publication_not_found`.
 
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
 
 ### `POST /api/public/p/{token}/unlock`
 
@@ -1948,13 +1949,13 @@ a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-Write access: any writer of the space, not only the publisher. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+Write access: any writer of the space, not only the publisher, and for a form not only someone who can view its app, so that a link can always be shut. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
 It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`
 
 Admins. `{"public_links": "on" | "off", "publications": [...]}`: every live publication of the
-workspace's **shared** spaces, with no link. The links of someone's private space are not listed.
+workspace's **shared** spaces, with no link. The links of someone's private space are not listed. A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
 
 ### `DELETE /api/workspaces/{workspace}/publications/{id}`
 
@@ -1967,8 +1968,8 @@ checked again in the transaction.
 A `team` link requires a current browser session for a workspace member. Logged-out readers, nonmembers and bearer-token callers receive `401 publication_login_required`. The public-links switch does not affect team links.
 
 No CSRF (a read): public links need no session; workspace links check the browser session. `{"kind": "document",
-"title", "content", "updated_at"}`; for an `app_form` link `{"kind": "app_form", "title", "content": "", "updated_at": "", "form": {"components": [...], "fields": [{"name", "type", "required", "max_length", "min", "max", "options", "option_labels"}]}}`:
-the form screen's components and the fields it may set, never a record, another field, a role or the app's name. With `Cache-Control: no-store`, `X-Robots-Tag: noindex,
+"title", "content", "updated_at"}`; for an `app_form` link `{"kind": "app_form", "title", "content": "", "updated_at": "", "form": {"root", "revision", "components": [...], "fields": [{"name", "type", "required", "max_length", "min", "max", "options", "option_labels"}]}}`:
+the form screen's components (`root` is the id of the top one), the release number they come from (`revision`) and the fields it may set, never a record, another field, a role or the app's name. With `Cache-Control: no-store`, `X-Robots-Tag: noindex,
 nofollow` and `Referrer-Policy: no-referrer`, and never sets a cookie. Every case in which the link
 doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
@@ -1980,7 +1981,11 @@ serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ### `POST /api/public/p/{token}/submit`
 
-Submits an `app_form` link's form: `{"values": {"<field>": …}, "website": ""}` (`application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the visitor's password or workspace login and the form's own checks passed (all but the daily count below), and before the daily count and the answers are looked at, so a dead link is still `404` and a locked one `401` and a filled honeypot on a live link is `201` even when the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at 500), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
+Submits an `app_form` link's form: `{"revision": 3, "values": {"<field>": …}, "website": ""}` (`revision` is the one the form was read with: when the app has a newer release the answer is `409 publication_form_changed` and nothing is stored, so an answer is never stored for a form the visitor didn't see; it is checked after the honeypot; `application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the visitor's password or workspace login and the form's own checks passed (all but the daily count below), and before the daily count and the answers are looked at, so a dead link is still `404` and a locked one `401` and a filled honeypot on a live link is `201` even when the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at 500), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `409 publication_form_changed`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/public-forms`
+
+Session only. Anyone who may view the app (someone who can't read the space is `404 space_not_found`; someone in the space who may not view the app, and an app that isn't in the space, is the same `404 not_found`). `{"screens": ["form"], "problems": {"other": "no_input"}}`: the screens of the app's **live** release that `apps.PublicForm` accepts, and for each other screen that doesn't show a record a code from a closed list (`screen_missing`, `shows_record`, `bad_component`, `bad_input`, `component_not_allowed`, `button_count`, `button_action`, `button_context`, `required_field`, `binding`, `unreachable`, `no_input`, `input_outside_writes`, `input_in_button`), which the web app translates. An app with no live release, or an offline one, answers empty lists. Access, the space's generation and the release are read in one snapshot. It says nothing about components, fields, records or roles.
 
 ## Audit log
 

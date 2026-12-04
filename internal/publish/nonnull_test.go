@@ -34,12 +34,12 @@ func TestPublicationListsAreNeverNil(t *testing.T) {
 	}
 	svc := New(d, access.New(d, nil), nil, key, "https://example.test")
 
-	inSpace, err := svc.List(ctx, access.Space{ID: space, WorkspaceID: workspace})
+	inSpace, err := svc.List(ctx, 1, access.Space{ID: space, WorkspaceID: workspace})
 	if err != nil || len(inSpace.Publications) != 0 {
 		t.Fatalf("%v, %v", inSpace, err)
 	}
 	nonnull.Require(t, inSpace)
-	all, err := svc.ListWorkspace(ctx, workspace)
+	all, err := svc.ListWorkspace(ctx, 1, workspace)
 	if err != nil || len(all.Publications) != 0 {
 		t.Fatalf("%v, %v", all, err)
 	}
