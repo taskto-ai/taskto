@@ -4,6 +4,7 @@ import { t as translate, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import './Browser.css'
+import type { Where } from './computers'
 
 export type HelpRequest = { reason: string; message: string }
 
@@ -12,6 +13,9 @@ const TITLE = {
   captcha: 'browser.help.captcha',
   two_factor: 'browser.help.two_factor',
 } as const
+
+const sameWhere = (a: Where, b: Where) =>
+  a !== null && b !== null && a.kind === b.kind && (a.kind === 'server' || (b.kind === 'computer' && a.id === b.id))
 
 export const doneMessage = () => translate('browser.help.doneMessage')
 export const notNowMessage = () => translate('browser.help.notNowMessage')
@@ -22,9 +26,11 @@ export function HelpCard({
   canTakeOver,
   onTakeOver,
   onAnswered,
+  where: current = { kind: 'server' },
 }: {
   help: HelpRequest
   conversation: string
+  where?: Where
   canTakeOver: boolean
   onTakeOver: () => void
   onAnswered: () => void
@@ -32,6 +38,9 @@ export function HelpCard({
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [origin, setOrigin] = useState<Where>(null)
+  if (origin === null && current !== null) setOrigin(current)
+  const where = sameWhere(origin, current) ? current : null
   const answer = async (content: string) => {
     setBusy(true)
     setError(null)
@@ -53,9 +62,17 @@ export function HelpCard({
       >
         <p className="ui-browser-help-said">{help.message}</p>
         <div className="ui-browser-actions">
-          <Button size="sm" icon="browser" disabled={!canTakeOver} onClick={onTakeOver}>
-            {t('browser.takeOver')}
-          </Button>
+          {where?.kind === 'server' ? (
+            <Button size="sm" icon="browser" disabled={!canTakeOver} onClick={onTakeOver}>
+              {t('browser.takeOver')}
+            </Button>
+          ) : (
+            <p className="ui-browser-note">
+              {where
+                ? t('browser.help.lookAt', { name: where.name ?? t('browser.location.unknownComputer') })
+                : t('browser.help.lookWhere')}
+            </p>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(doneMessage())}>
             {t('browser.help.done')}
           </Button>

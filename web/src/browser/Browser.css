@@ -52,6 +52,12 @@
     gap: var(--space-2) var(--space-3);
   }
 
+  .ui-browser-location,
+  .ui-browser-reauth {
+    display: grid;
+    gap: var(--space-2);
+  }
+
   .ui-browser-live {
     display: grid;
     gap: var(--space-2);

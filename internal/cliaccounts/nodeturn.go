@@ -1,0 +1,192 @@
+package cliaccounts
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"taskto.ai/taskto/internal/cliworker"
+)
+
+const nodeStopWait = 10 * time.Second
+
+type nodeTurn struct {
+	s     *Service
+	row   nodeRow
+	guard *cliworker.NodeEventGuard
+	wire  int
+
+	endErr error
+}
+
+func (s *Service) newNodeTurn(row nodeRow, session string) *nodeTurn {
+	return &nodeTurn{s: s, row: row, guard: cliworker.NewNodeEventGuard(row.cli, session, "", s.clock)}
+}
+
+func (t *nodeTurn) Spec() cliworker.TurnSpec {
+	return cliworker.TurnSpec{ID: t.row.execution, User: t.row.user, CLI: t.row.cli, Slot: t.row.ref().slot, Conversation: t.row.conversation}
+}
+
+func (t *nodeTurn) Over() bool { return t.row.ended() }
+
+func endText(kind string) string {
+	switch kind {
+	case "expired":
+		return "the turn ran out of time on your computer"
+	case "revoked":
+		return "this computer is no longer allowed to run this conversation"
+	case "failed_start":
+		return "the turn could not start on your computer"
+	}
+	return ""
+}
+
+func endedEvent(row nodeRow, after int) cliworker.Event {
+	e := cliworker.Event{Seq: after + 1, Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: endText(row.endKind.String)}
+	if row.endKind.String == "stopped" {
+		e.Status = cliworker.StatusStopped
+	}
+	if row.doneStatus.Valid {
+		e.Status = cliworker.Status(row.doneStatus.String)
+	}
+	if row.doneText.Valid && row.doneText.String != "" {
+		e.Text = row.doneText.String
+	}
+	return e
+}
+
+var errLostRace = errors.New("the turn ended another way first")
+
+func (t *nodeTurn) finish(ctx context.Context, e nodeEnd) error {
+	ended, err := t.s.endNodeTurn(context.WithoutCancel(ctx), t.row.execution, e)
+	if err != nil {
+		slog.ErrorContext(ctx, "cli turn: ending a computer's turn", "turn", t.row.execution, "err", err)
+		return err
+	}
+	if e.kind != "done" {
+		t.s.sendStop(context.WithoutCancel(ctx), t.row)
+	}
+	if !ended {
+		return errLostRace
+	}
+	return nil
+}
+
+func (t *nodeTurn) end(ctx context.Context, e nodeEnd) { t.endErr = t.finish(ctx, e) }
+
+func (s *Service) sendStop(ctx context.Context, row nodeRow) {
+	ctx, cancel := context.WithTimeout(ctx, nodeStopWait)
+	defer cancel()
+	remote, acct, err := nodeLogins{s, row.node}.remote(ctx, row.user)
+	if err != nil {
+		return
+	}
+	over, err := remote.StopNodeTurn(ctx, acct, row.execution)
+	if err != nil {
+		slog.WarnContext(ctx, "cli turn: a computer was not told to stop", "turn", row.execution, "err", err)
+		return
+	}
+	if over {
+		if _, err := s.db.ExecContext(ctx, `UPDATE node_turns SET stop_confirmed_at = ? WHERE execution = ? AND ended_at IS NOT NULL AND stop_confirmed_at IS NULL`,
+			s.clock().UnixMilli(), row.execution); err != nil {
+			slog.WarnContext(ctx, "cli turn: noting that a computer stopped a turn", "turn", row.execution, "err", err)
+		}
+	}
+}
+
+const minPoll = 500 * time.Millisecond
+
+const lostText = "your computer no longer has this turn: it may have restarted"
+
+func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool, error) {
+	for {
+		row, err := t.s.nodeRowByExecution(ctx, t.row.execution)
+		if err != nil {
+			return nil, false, err
+		}
+		t.row = row
+		if row.ended() {
+			return []cliworker.Event{endedEvent(row, after)}, true, nil
+		}
+		if err, t.endErr = t.endErr, nil; err != nil {
+			return nil, false, err
+		}
+		if t.s.clock().UnixMilli() >= row.deadlineAt {
+			t.end(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
+			continue
+		}
+		remote, acct, err := nodeLogins{t.s, row.node}.remote(ctx, row.user)
+		if errors.Is(err, errNoNode) {
+			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: endText("revoked")})
+			continue
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		started, from := time.Now(), max(after, t.wire)
+		events, done, upTo, err := remote.NodeEventsUpTo(ctx, acct, row.execution, from, t.guard)
+		switch {
+		case err == nil:
+			if t.s.afterNodePage != nil {
+				t.s.afterNodePage(done)
+			}
+			if again, rerr := t.s.nodeRowByExecution(ctx, row.execution); rerr != nil || again.ended() {
+				continue
+			}
+			if done && t.s.clock().UnixMilli() >= row.deadlineAt {
+				continue
+			}
+			if t.s.afterReread != nil {
+				t.s.afterReread(done)
+			}
+			if done {
+				ok, cerr := t.complete(ctx, events)
+				if cerr != nil {
+					return nil, false, cerr
+				}
+				if !ok {
+					continue
+				}
+			}
+			t.wire = max(t.wire, upTo)
+			if len(events) > 0 || done {
+				return events, done, nil
+			}
+			if wait := minPoll - time.Since(started); wait > 0 && upTo <= from {
+				select {
+				case <-ctx.Done():
+					return nil, false, ctx.Err()
+				case <-time.After(wait):
+				}
+			}
+		case ctx.Err() != nil:
+			return nil, false, ctx.Err()
+		case errors.Is(err, cliworker.ErrNotFound):
+			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: lostText})
+		case errors.Is(err, cliworker.ErrBadReply), errors.Is(err, cliworker.ErrTurnTooLarge):
+			slog.WarnContext(ctx, "cli turn: a computer sent a reply the server does not accept", "turn", row.execution, "err", err)
+			t.refuse(ctx)
+		default:
+			return nil, false, offline(err)
+		}
+	}
+}
+
+func (t *nodeTurn) complete(ctx context.Context, events []cliworker.Event) (bool, error) {
+	last := events[len(events)-1]
+	err := t.finish(ctx, nodeEnd{kind: "done", status: last.Status, text: last.Text})
+	if errors.Is(err, errLostRace) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (t *nodeTurn) refuse(ctx context.Context) {
+	t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: "the computer sent something the server does not accept"})
+}
+
+func syntheticEnd(t Turn) bool {
+	nt, ok := t.(*nodeTurn)
+	return ok && nt.row.ended() && nt.row.endKind.String != "done"
+}

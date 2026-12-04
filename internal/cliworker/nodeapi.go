@@ -40,6 +40,8 @@ var (
 	ErrRequestTooLarge = errors.New("the request is too large to send")
 	ErrRedirect        = fmt.Errorf("%w: it redirected", ErrBadReply)
 	ErrNotNodeStart    = errors.New("a paired computer starts a turn only through StartNodeTurn")
+
+	ErrNotStrictRemote = errors.New("a paired computer is reached only through a strict client")
 )
 
 type NodeCLI struct {
