@@ -21,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/conversations"
 )
 
 const openCodeScript = `#!/bin/sh
@@ -435,18 +436,38 @@ func TestOpenCodeStaysOutOfSwitchingAndTurns(t *testing.T) {
 		t.Fatalf("OpenCode was put in the switching queue: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if e.worker.Available(cliworker.OpenCode) {
-		t.Fatal("connecting an account made OpenCode runnable")
-	}
-	for _, p := range e.svc.Providers() {
-		if p.CLI == string(cliworker.OpenCode) {
-			t.Fatalf("OpenCode is a model provider: %+v", p)
+	for _, c := range e.svc.queueCandidatesOf(t, owner.id) {
+		if c.cli() == cliworker.OpenCode {
+			t.Fatalf("OpenCode is a switching candidate: %+v", c)
 		}
 	}
-	spec := cliworker.TurnSpec{ID: "t", User: owner.id, CLI: cliworker.OpenCode, Conversation: 1, Prompt: "hi"}
-	if _, _, err := e.worker.Start(spec); err == nil {
-		t.Fatal("an OpenCode turn started")
+}
+
+func (s *Service) queueCandidatesOf(t *testing.T, user int64) []choice {
+	t.Helper()
+	var accounts []int64
+	rows, err := s.db.Query(`SELECT id FROM cli_accounts WHERE user_id = ?`, user)
+	if err != nil {
+		t.Fatal(err)
 	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		accounts = append(accounts, id)
+	}
+	rows.Close()
+	for i, id := range accounts {
+		if _, err := s.db.Exec(`INSERT INTO cli_switch_queue (user_id, position, account_id) VALUES (?, ?, ?)`, user, i+1, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := s.candidates(context.Background(), conversations.Principal{User: user, Workspace: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func TestOpenCodeNeedsItsBinaryAndTheGenericRoutesRefuseIt(t *testing.T) {

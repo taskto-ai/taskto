@@ -2399,7 +2399,7 @@
         "keyOf": "API key for {name}",
         "keyImported": "API key imported",
         "ownKey": "Each key must be your own. Providers' plans assume individual use: extra keys to get around a plan's limits may break its terms.",
-        "turnsOff": "OpenCode accounts only store the key for now: conversations can't run on OpenCode yet.",
+        "turnsOn": "Conversations can run on this account: choose OpenCode in the model picker. It asks you before every action, unless you allow everything for that conversation.",
         "disconnectQuestion": "Disconnect {name}? This deletes the imported key and everything OpenCode kept in this account on the server."
       },
       "ownLogin": "Each account must be your own login. Providers' plans assume individual use: extra accounts to get around a plan's limits may break its terms.",
@@ -3817,7 +3817,8 @@
     "reconnect": {
       "label": "Reconnect {name}",
       "text": "{account} needs you to sign in again — this conversation continues once you have.",
-      "button": "Reconnect"
+      "button": "Reconnect",
+      "settings": "Open Settings → CLI accounts"
     },
     "model": {
       "label": "Model",

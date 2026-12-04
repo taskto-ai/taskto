@@ -49,7 +49,7 @@ type Worker struct {
 	logins               map[loginKey]*Login
 	running              int
 	perUser              map[string]int
-	activeOpenCode       map[openCodeConversation]bool
+	activeOpenCode       map[openCodeSlot]bool
 	freed                chan struct{}
 	named                chan struct{}
 	closed               bool
@@ -207,7 +207,7 @@ func (w *Worker) browserStopper() Browsers {
 	return w.browsers
 }
 
-func (w *Worker) Available(cli CLI) bool { return cli != openCode && w.cfg.Bins[cli] != "" }
+func (w *Worker) Available(cli CLI) bool { return w.cfg.Bins[cli] != "" }
 
 func (w *Worker) sweep() error {
 	if iso := w.cfg.Isolation; iso != nil {
@@ -272,9 +272,6 @@ func parseRecord(s string) (pid int, start string, ok bool) {
 }
 
 func (w *Worker) Start(spec TurnSpec) (t *Turn, attached bool, err error) {
-	if spec.CLI == openCode {
-		return nil, false, ErrUnavailable
-	}
 	if err := spec.check(); err != nil {
 		return nil, false, err
 	}
@@ -378,14 +375,14 @@ func (w *Worker) closeVolume() {
 	}
 }
 
-type openCodeConversation struct {
+type openCodeSlot struct {
 	owner string
-	id    int64
+	slot  Slot
 }
 
 func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 	waiting := false
-	key := openCodeConversation{t.acct.id, t.spec.Conversation}
+	key := openCodeSlot{t.acct.id, t.spec.Slot}
 	for {
 		w.mu.Lock()
 		if err := ctx.Err(); err != nil {
@@ -399,7 +396,7 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 			w.perUser[t.acct.id]++
 			if openCodeTurn {
 				if w.activeOpenCode == nil {
-					w.activeOpenCode = make(map[openCodeConversation]bool)
+					w.activeOpenCode = make(map[openCodeSlot]bool)
 				}
 				w.activeOpenCode[key] = true
 			}
@@ -425,7 +422,7 @@ func (w *Worker) release(t *Turn) {
 	defer w.mu.Unlock()
 	id := t.acct.id
 	if t.spec.CLI == openCode {
-		delete(w.activeOpenCode, openCodeConversation{id, t.spec.Conversation})
+		delete(w.activeOpenCode, openCodeSlot{id, t.spec.Slot})
 	}
 	w.running--
 	if w.perUser[id]--; w.perUser[id] <= 0 {

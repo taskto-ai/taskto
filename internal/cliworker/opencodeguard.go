@@ -37,6 +37,9 @@ func openCodeSettingsFor(p Permissions) string {
 		effect = "allow"
 	}
 	rules := []openCodeRule{{Action: "*", Resource: "*", Effect: effect}}
+	if p != AllowAll {
+		rules = append(rules, openCodeRule{Action: "execute", Resource: "*", Effect: "deny"})
+	}
 	s := openCodeSettings{Permissions: rules, Agents: make(map[string]openCodeAgent, len(openCodeAgents))}
 	for _, name := range openCodeAgents {
 		s.Agents[name] = openCodeAgent{Permissions: rules}
@@ -87,6 +90,7 @@ type settingsHold struct {
 	home       *os.Root
 	lock       *os.File
 	config     *os.Root
+	approvals  *approvalDatabase
 }
 
 func (h *settingsHold) Close() {
@@ -124,6 +128,9 @@ func (h *settingsHold) Verify() error {
 	entries, err := fs.ReadDir(h.config.FS(), ".")
 	if err == nil && len(entries) > 0 {
 		err = errors.New("a settings directory that is not empty")
+	}
+	if err == nil && h.approvals != nil {
+		err = h.approvals.verify()
 	}
 	return err
 }
@@ -189,6 +196,9 @@ func (h *settingsHold) recreate(pauses resetPauses) error {
 		pauses.afterClear()
 	}
 	if err := h.makeConfig(pauses.afterMake); err != nil {
+		return err
+	}
+	if err := h.clearApprovals(); err != nil {
 		return err
 	}
 	return h.Verify()

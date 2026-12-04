@@ -6595,9 +6595,10 @@ has the OpenCode binary, then every other OpenCode account that is connected, ne
 import, or had an import in the last 20 minutes (so one that couldn't be confirmed can be checked or disconnected). Without the binary, these routes answer `503` with `cli_not_installed`. `login`,
 `login/code`, `PATCH` and the other CLIs' handles refuse an OpenCode handle with `404`. The
 `key` route refuses every other CLI's handle; `check` and `DELETE` are the generic routes'
-for those, and the OpenCode behaviour described below is for an OpenCode handle. Connecting an account doesn't let a
-conversation run on OpenCode: its turns stay off, and its accounts are never offered by
-[automatic switching](#automatic-switching).
+for those, and the OpenCode behaviour described below is for an OpenCode handle. A connected account lets its owner's
+conversations run on OpenCode (model `default`, every tool call asks the owner); its accounts
+are never offered by [automatic switching](#automatic-switching), and a turn on OpenCode never
+switches to another engine.
 
 #### `POST /api/me/cli-accounts/{account}/key`
 

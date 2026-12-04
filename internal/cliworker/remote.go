@@ -63,7 +63,7 @@ func (w *Worker) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /available", func(rw http.ResponseWriter, _ *http.Request) {
 		out := map[CLI]bool{}
-		for _, cli := range CLIs {
+		for _, cli := range Binaries {
 			out[cli] = w.Available(cli)
 		}
 		reply(rw, out)

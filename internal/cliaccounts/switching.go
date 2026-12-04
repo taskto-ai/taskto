@@ -188,7 +188,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 			if err != nil {
 				return nil, err
 			}
-			if r.state == Connected && s.worker.Available(r.ref.cli) {
+			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.worker.Available(r.ref.cli) {
 				out = append(out, choice{row: r})
 			}
 		case e.shared != 0 && mode.usesShared() && unusable == "":

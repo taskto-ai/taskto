@@ -34,6 +34,10 @@ func (c CLI) Valid() bool {
 	return false
 }
 
+func (c CLI) Runs() bool { return c.Valid() || c == openCode }
+
+func (c CLI) namesItsSession() bool { return c == Codex || c == openCode }
+
 func (c CLI) Name() string {
 	switch c {
 	case Claude:
@@ -224,8 +228,10 @@ func (s TurnSpec) check() error {
 		return fmt.Errorf("turn ID must be 1-64 of A-Z a-z 0-9 _ -")
 	case !s.Account().Valid():
 		return fmt.Errorf("a turn needs an account")
-	case !s.CLI.Valid():
+	case !s.CLI.Runs():
 		return fmt.Errorf("unknown CLI %q", s.CLI)
+	case s.CLI == openCode && s.Slot.Shared():
+		return fmt.Errorf("OpenCode has no shared accounts")
 	case !s.Slot.Valid():
 		return fmt.Errorf("invalid account slot")
 	case s.Proxy.check(s.Slot) != nil:
@@ -240,10 +246,10 @@ func (s TurnSpec) check() error {
 		return fmt.Errorf("invalid session ID")
 	case s.Resume && s.Session == "":
 		return fmt.Errorf("resuming needs a session ID")
-	case s.CLI != Codex && s.Session == "":
+	case !s.CLI.namesItsSession() && s.Session == "":
 		return fmt.Errorf("%s needs a session ID to start", s.CLI.Name())
-	case s.CLI == Codex && !s.Resume && s.Session != "":
-		return fmt.Errorf("codex names a new session itself: start it without one")
+	case s.CLI.namesItsSession() && !s.Resume && s.Session != "":
+		return fmt.Errorf("%s names a new session itself: start it without one", s.CLI.Name())
 	case !s.Permissions.Valid():
 		return fmt.Errorf("permissions must be ask or allow_all")
 	case s.Prompt == "" || len(s.Prompt) > maxPrompt || len(s.FreshPrompt) > maxPrompt:
