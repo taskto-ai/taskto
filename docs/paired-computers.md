@@ -967,6 +967,24 @@ Settings and audited (`node_options_changed`).
   the streams open, and the streams and bytes since it started, in total and per port (80 or 443).
   There is **no durable log**, and nothing per host, URL or plaintext, until the owner answers
   [what may be kept](#open-questions-for-the-owner).
+- **Status of the node side.** The `CONNECT` handler is in `internal/nodes` (`home_connect.go`) and
+  is **not mounted**: the worker API still serves `GET /health` and nothing else until the slice that
+  makes the route reachable. Only `CONNECT` is carried; a plain `http://` request is left out for now.
+  The handler checks `X-Taskto-Identity` against the identity the node was paired with and parses
+  the target strictly (`host:port`, no userinfo, zone or numeric last label). It dials through an
+  `internal/egress` policy with **hard exclusions** that are checked before the allowlist and before
+  `public`: loopback, link-local and the metadata addresses (`169.254.0.0/16`,
+  `168.63.129.16`, `fd00:ec2::/32`), CGNAT, multicast, reserved ranges and every address of the
+  computer's own interfaces, read at dial time. `allow_lan` adds only `10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`, and never lifts an exclusion. The settings are
+  in `home-connection.json` in the node's state directory (`allow_lan`, `allow_ports`): a regular
+  file of the node's user with mode `0600`, read once at start, and a file that is damaged, too
+  large or has an unknown field is refused, never treated as absent. At most 32 `CONNECT`s are open
+  at once, new ones are limited to 20 a second with a burst of 40, the dial (name lookup
+  included) has 15 seconds, and a stream with no byte for 5 minutes is closed. The node's HTTP/2
+  link accepts 64 concurrent streams, leaving room beside the 32. A half-close from the browser
+  is passed to the site; when the site closes its side the response ends. Any allowed port can
+  carry plaintext, not only port 80.
 - **On the server:** a per-person setting names the node. The server's request to the node is a
   `CONNECT` over the tunnel (the server is the HTTP/2 client, so it can open it). The browser in
   the worker reaches it through a **per-user relay**, and this is the part to get right: every Unix
