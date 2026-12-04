@@ -1085,8 +1085,8 @@ func TestTheGateDoesNotReleaseWhenItsWriterIsLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/bin/sh", "-c", gateScript(3), "sh", "/usr/bin/touch", ran)
-	cmd.ExtraFiles = []*os.File{r}
+	cmd := exec.Command("/bin/sh", "-c", gateScript(3, 4), "sh", "/usr/bin/touch", ran)
+	cmd.ExtraFiles = []*os.File{r, r}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

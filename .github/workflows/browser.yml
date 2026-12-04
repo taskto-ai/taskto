@@ -55,5 +55,6 @@ jobs:
                      && grep -q -- "--- PASS: TestRealChromeNothingRunsBeforeTheChallengeIsAnswered" /tmp/out \
                      && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledWithSIGKILL" /tmp/out \
                      && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledAsSoonAsItIsRecorded" /tmp/out \
+                     && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledWhileChromeIsSuspended" /tmp/out \
                      && grep -q -- "--- PASS: TestRealSnapshotScriptRefusesANonWebPage" /tmp/out \
                      && grep -q -- "--- PASS: TestIsolationBrowserRealChromiumRoutedThroughTheRelay" /tmp/out; }'

@@ -95,11 +95,11 @@ func TestNodeSettingsFileMustBeARegularPrivateFileOfThisUser(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, nodeSettingsFile), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, nodeSettingsFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadNodeBrowserSettings(dir); err == nil {
-		t.Error("a directory was accepted")
+	if _, err := LoadNodeBrowserSettings(dir); err == nil || !strings.Contains(err.Error(), "regular file") {
+		t.Errorf("a directory with the file's mode: %v", err)
 	}
 	dir = t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "real.json"), []byte(`{"allow_lan":true}`), 0o600); err != nil {
@@ -129,8 +129,8 @@ func TestNodeSettingsFileMustBeARegularPrivateFileOfThisUser(t *testing.T) {
 	}()
 	select {
 	case err := <-loaded:
-		if err == nil {
-			t.Error("a named pipe was accepted")
+		if err == nil || !strings.Contains(err.Error(), "regular file") {
+			t.Errorf("a named pipe: %v", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("reading a named pipe blocked the start")
@@ -145,6 +145,23 @@ func TestNodeSettingsOfAnotherUserAreRefused(t *testing.T) {
 	}
 	if got, err := LoadNodeBrowserSettings(dir); err == nil {
 		t.Fatalf("a file of another user was read as %+v", got)
+	}
+}
+
+func TestNodeStateDirRefusesAnAncestorOfAnotherUser(t *testing.T) {
+	for _, rel := range []string{".local", ".local/state"} {
+		t.Run(rel, func(t *testing.T) {
+			home := homeFixture(t)
+			if err := os.MkdirAll(filepath.Join(home, ".local", "state"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chown(filepath.Join(home, rel), os.Getuid()+1234, -1); err != nil {
+				t.Skip("cannot change an owner here: run as root in a Linux container")
+			}
+			if dir, err := NodeStateDir(); err == nil {
+				t.Fatalf("a directory of another user was accepted: %s", dir)
+			}
+		})
 	}
 }
 

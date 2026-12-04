@@ -214,9 +214,15 @@ func (c *cdp) Call(ctx context.Context, session, method string, params, out any)
 		return nil
 	case <-ctx.Done():
 		c.forget(id)
-		return ctx.Err()
+		return &unansweredError{ctx.Err()}
 	}
 }
+
+type unansweredError struct{ err error }
+
+func (e *unansweredError) Error() string { return e.err.Error() }
+
+func (e *unansweredError) Unwrap() error { return e.err }
 
 func (c *cdp) forget(id int64) {
 	c.mu.Lock()

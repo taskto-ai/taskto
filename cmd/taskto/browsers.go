@@ -15,7 +15,15 @@ import (
 	"taskto.ai/taskto/internal/config"
 )
 
-func startBrowsers(cfg config.Config, cli *cliaccounts.Service) (*agentbrowser.Service, purgeBrowsers, func()) {
+func startBrowsers(cfg config.Config, cli *cliaccounts.Service, computers agentbrowser.Computers) (*agentbrowser.Service, purgeBrowsers, func()) {
+	svc, purge, stop := newBrowsers(cfg, cli)
+	if computers != nil {
+		svc.WithNodes(computers)
+	}
+	return svc, purge, stop
+}
+
+func newBrowsers(cfg config.Config, cli *cliaccounts.Service) (*agentbrowser.Service, purgeBrowsers, func()) {
 	container := cli.Mode() == string(cliaccounts.Container)
 	if !cfg.Browser {
 		if container {

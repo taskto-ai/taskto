@@ -21,6 +21,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/accountdeletion"
+	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apps"
@@ -245,13 +246,14 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
-	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts)
-	defer stopBrowsers()
 	var pairedComputers *nodes.Service
+	var browserComputers agentbrowser.Computers
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
-		browsers.WithNodes(pairedComputers)
+		browserComputers = pairedComputers
 	}
+	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, browserComputers)
+	defer stopBrowsers()
 
 	spaces := access.New(sqlDB, nil)
 	boardSvc := boards.New(sqlDB, spaces)

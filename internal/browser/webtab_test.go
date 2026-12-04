@@ -282,6 +282,25 @@ func TestACancelledClickReleasesThePressedButton(t *testing.T) {
 	}
 }
 
+func TestAClickCancelledWhileThePressIsUnansweredReleasesTheButton(t *testing.T) {
+	log := &callLog{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var events atomic.Int32
+	b := clickFixture(t, log, func(method string) {
+		if method == "Input.dispatchMouseEvent" && events.Add(1) == 2 {
+			cancel()
+			time.Sleep(150 * time.Millisecond)
+		}
+	})
+	if err := b.click(ctx, "T1", "s1", "e1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("click: %v", err)
+	}
+	if n := log.count("Input.dispatchMouseEvent"); n != 3 {
+		t.Fatalf("%d mouse events: want move, press, release", n)
+	}
+}
+
 func TestAClickThatNeverPressedReleasesNothing(t *testing.T) {
 	log := &callLog{}
 	ctx := &flagContext{Context: context.Background()}

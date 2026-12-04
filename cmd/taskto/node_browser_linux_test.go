@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodes"
 )
 
@@ -133,5 +135,62 @@ func TestFactoryLogsAFailedSweepAndStillServes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(state, "browser", "personal.pid")); err != nil {
 		t.Errorf("the damaged record was removed: %v", err)
+	}
+}
+
+func TestFactoryManagerStartsBehindTheFilterAndNeverWithout(t *testing.T) {
+	state, _ := browserStateFixture(t)
+	host := &browser.DesktopHost{State: state, Chrome: filepath.Join(state, "no-such-chrome"), Filtered: true}
+	b, stop, err := desktopBrowsers(nodes.NodeBrowserSpec{Host: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	account := cliowner.Account{User: 1, Identity: strings.Repeat("1", 32)}
+	err = b.Start(context.Background(), account, browser.Testing)
+	if err == nil {
+		t.Fatal("a start with no Chrome succeeded")
+	}
+	if errors.Is(err, browser.ErrUnfiltered) {
+		t.Fatalf("the factory's manager asked the host for a browser without the filter: %v", err)
+	}
+}
+
+func TestNodeRunReadsThePersonsSettingsBeforeItServes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		settings string
+		args     []string
+		chrome   string
+		lan      bool
+		refused  bool
+	}{
+		"no flags and no file":      {},
+		"no flags and a valid file": {settings: `{"chrome":"/opt/file/chrome","allow_lan":true}`, chrome: "/opt/file/chrome", lan: true},
+		"a flag and a valid file":   {settings: `{"chrome":"/opt/file/chrome"}`, args: []string{"--chrome", "/opt/flag/chrome"}, chrome: "/opt/flag/chrome"},
+		"a damaged file":            {settings: `{"chrome":1}`, refused: true},
+		"an unknown field":          {settings: `{"proxy":"x"}`, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stateDir := nodeStateFixture(t, tc.settings)
+			var got *nodes.NodeOptions
+			prevDir, prevEntry := nodeStateDir, nodeRunEntry
+			nodeStateDir = stateDir
+			nodeRunEntry = func(o nodes.NodeOptions) error { got = &o; return nil }
+			t.Cleanup(func() { nodeStateDir, nodeRunEntry = prevDir, prevEntry })
+			err := runNodeGate(append([]string{"run"}, tc.args...))
+			if tc.refused {
+				if err == nil || got != nil {
+					t.Fatalf("a damaged file: %v, entered %v", err, got != nil)
+				}
+				return
+			}
+			state, _ := stateDir()
+			if err != nil || got == nil {
+				t.Fatalf("%v", err)
+			}
+			if got.Chrome != tc.chrome || got.AllowLAN != tc.lan || got.State != state || got.Browsers == nil {
+				t.Errorf("%+v", *got)
+			}
+		})
 	}
 }

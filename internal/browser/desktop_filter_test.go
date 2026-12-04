@@ -86,10 +86,11 @@ func TestDesktopManagerStartsTheFilterBeforeChromeAndGuardsItBeforeUse(t *testin
 				t.Errorf("argv %q", r.Argv)
 			}
 			methods := methodsOf(t, h)
+			version := slices.Index(methods, "Browser.getVersion")
 			attach := slices.Index(methods, "Target.setAutoAttach")
 			warm := slices.Index(methods, "Page.navigate")
 			downloads := slices.Index(methods, "Browser.setDownloadBehavior")
-			if attach < 0 || warm < attach || downloads < warm {
+			if version < 0 || attach < version || warm < attach || downloads < warm {
 				t.Errorf("order %v", methods)
 			}
 		})
@@ -142,6 +143,39 @@ func TestDesktopManagerFailsTheStartWhenTheGuardFailsAndLeavesNothing(t *testing
 			eventually(t, "Chrome to end", func() bool { return processGone(r.Pid) })
 			if st, _ := m.Status(context.Background(), acct(1)); st[Personal].Running {
 				t.Error("the browser is still listed as running")
+			}
+		})
+	}
+}
+
+func TestARetryRightAfterAFailedStartFindsTheEarlierFilterAndChromeGone(t *testing.T) {
+	for _, failing := range []string{"Target.setAutoAttach", "Browser.setDownloadBehavior"} {
+		t.Run(failing, func(t *testing.T) {
+			h, m := filteredFixture(t)
+			root := DesktopPaths(h.State).Root
+			if err := os.MkdirAll(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			marker := filepath.Join(root, "guard-fails")
+			if err := os.WriteFile(marker, []byte(failing), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.Start(context.Background(), acct(1), Personal); err == nil {
+				t.Fatal("the start succeeded")
+			}
+			first := readLaunch(t, h, Personal)
+			firstAddr := proxyOf(first.Argv)
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+				t.Fatalf("the retry: %v", err)
+			}
+			if accepts(firstAddr) || !processGone(first.Pid) {
+				t.Error("the retry succeeded while the failed start's filter or Chrome was still there")
+			}
+			if filterAddressOf(t, h, Personal) == firstAddr {
+				t.Error("the retry reused the failed start's filter")
 			}
 		})
 	}

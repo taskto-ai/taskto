@@ -421,7 +421,8 @@ func (b *instance) click(ctx context.Context, tab, session, ref string) error {
 		release,
 	} {
 		if err := b.cdp.Call(ctx, session, "Input.dispatchMouseEvent", ev, nil); err != nil {
-			if i == 2 {
+			var unanswered *unansweredError
+			if i == 2 || (i == 1 && errors.As(err, &unanswered)) {
 				b.releaseMouse(session, release)
 			}
 			return err

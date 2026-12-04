@@ -15,7 +15,11 @@ import (
 	"taskto.ai/taskto/internal/nodes"
 )
 
-var gateEntry = nodes.GateEntry
+var (
+	gateEntry    = nodes.GateEntry
+	nodeRunEntry = nodes.NodeEntryWith
+	nodeStateDir = nodes.NodeStateDir
+)
 
 func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "run" {
@@ -23,11 +27,11 @@ func runNodeGate(args []string) error {
 		if err != nil {
 			return err
 		}
-		if opts, err = withNodeBrowser(opts, nodes.NodeStateDir); err != nil {
+		if opts, err = withNodeBrowser(opts, nodeStateDir); err != nil {
 			return err
 		}
 		nodes.NodeVersion = version
-		return nodes.NodeEntryWith(opts)
+		return nodeRunEntry(opts)
 	}
 	if len(args) == 1 && args[0] == "supervise" {
 		return runNodeSupervise(nodes.SupervisorEntry)

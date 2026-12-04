@@ -437,14 +437,28 @@ func TestNodeBrowserCapsTheTabsItReports(t *testing.T) {
 		if err := json.Unmarshal([]byte(body), &res); err != nil || len(res.Tabs) != want {
 			t.Fatalf("%d tabs: tabs holds %d: %v", n, len(res.Tabs), err)
 		}
+		ids := func(tabs []Tab) []string {
+			out := make([]string, len(tabs))
+			for i, tab := range tabs {
+				out[i] = tab.ID
+			}
+			return out
+		}
+		if !slices.Equal(ids(states[Personal].Tabs), ids(res.Tabs)) {
+			t.Errorf("%d tabs: status and tabs disagree: %v and %v", n, ids(states[Personal].Tabs), ids(res.Tabs))
+		}
 		if n > nodeMaxTabs {
 			for _, id := range []string{fmt.Sprintf("t%d", n-1), fmt.Sprintf("t%d", n-2), fmt.Sprintf("t%d", n-3)} {
-				if !slices.ContainsFunc(res.Tabs, func(tab Tab) bool { return tab.ID == id }) {
-					t.Errorf("%d tabs: the agent's tab %s was cut", n, id)
+				for where, tabs := range map[string][]Tab{"status": states[Personal].Tabs, "tabs": res.Tabs} {
+					if !slices.ContainsFunc(tabs, func(tab Tab) bool { return tab.ID == id }) {
+						t.Errorf("%d tabs: the agent's tab %s was cut from the %s", n, id, where)
+					}
 				}
 			}
-			if res.Tabs[3].ID != "t0" {
-				t.Errorf("%d tabs: the order is not kept: %v", n, res.Tabs[3].ID)
+			for where, tabs := range map[string][]Tab{"status": states[Personal].Tabs, "tabs": res.Tabs} {
+				if tabs[3].ID != "t0" {
+					t.Errorf("%d tabs: the %s order is not kept: %v", n, where, tabs[3].ID)
+				}
 			}
 		}
 	}
