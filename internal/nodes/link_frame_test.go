@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -221,27 +222,40 @@ func TestTheInboxDeliversInOrderAndEndsOnlyItsOwnTunnelWhenItOverflows(t *testin
 	var got [][]byte
 	var failed atomic.Int32
 	failedCh := make(chan struct{}, 4)
+	entered := make(chan struct{}, 1)
 	gate := make(chan struct{})
+	var release sync.Once
+	open := func() { release.Do(func() { close(gate) }) }
+	t.Cleanup(open)
 	b := startInbox(100, func(p []byte) error {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
 		<-gate
 		got = append(got, p)
 		return nil
 	}, func() { failed.Add(1); failedCh <- struct{}{} })
 	b.push(bytes.Repeat([]byte("a"), 40))
-	b.push(bytes.Repeat([]byte("b"), 40))
-	b.push(bytes.Repeat([]byte("c"), 40))
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the first chunk was never taken for delivery")
+	}
+	b.push(bytes.Repeat([]byte("b"), 60))
+	b.push(bytes.Repeat([]byte("c"), 60))
+	open()
 	select {
 	case <-failedCh:
 	case <-time.After(3 * time.Second):
 		t.Fatal("an inbox past its limit never failed")
 	}
-	close(gate)
 	<-b.done
 	if failed.Load() != 1 {
 		t.Fatalf("failed %d times", failed.Load())
 	}
 	b.push([]byte("late"))
-	if len(got) > 2 {
+	if len(got) != 1 || string(got[0]) != string(bytes.Repeat([]byte("a"), 40)) {
 		t.Fatalf("delivered %d chunks of an overflowed inbox", len(got))
 	}
 }

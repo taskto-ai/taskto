@@ -217,8 +217,14 @@ func serveNodeTunnels(ctx context.Context, link net.Conn, handler http.Handler, 
 	var servers sync.WaitGroup
 	readEnd := make(chan error, 1)
 	go func() { readEnd <- n.readLoop(handler, &servers) }()
+	hookEnd := make(chan struct{})
 	if hook != nil {
-		hook(n)
+		go func() {
+			defer close(hookEnd)
+			hook(n)
+		}()
+	} else {
+		close(hookEnd)
 	}
 	var err error
 	select {
@@ -230,6 +236,10 @@ func serveNodeTunnels(ctx context.Context, link net.Conn, handler http.Handler, 
 	_ = link.Close()
 	n.shutdown()
 	servers.Wait()
+	select {
+	case <-hookEnd:
+	case <-time.After(n.limits.write):
+	}
 	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
 		return errNodeLinkClosed
 	}

@@ -22,7 +22,32 @@ type gateTunnelState struct {
 	conn       net.Conn
 	inbox      *inbox
 	nodeClosed atomic.Bool
-	writing    atomic.Bool
+
+	writeMu sync.Mutex
+	writing bool
+}
+
+func (t *gateTunnelState) deliver(p []byte, idle time.Duration) error {
+	t.writeMu.Lock()
+	t.writing = true
+	err := t.conn.SetWriteDeadline(time.Now().Add(idle))
+	t.writeMu.Unlock()
+	if err == nil {
+		_, err = t.conn.Write(p)
+	}
+	t.writeMu.Lock()
+	t.writing = false
+	t.writeMu.Unlock()
+	return err
+}
+
+func (t *gateTunnelState) refreshWriteDeadline(deadline time.Time) error {
+	t.writeMu.Lock()
+	defer t.writeMu.Unlock()
+	if t.writing {
+		return nil
+	}
+	return t.conn.SetWriteDeadline(deadline)
 }
 
 type gateLink struct {
@@ -101,12 +126,8 @@ func (g *gateLink) open(tunnel net.Conn) (*gateTunnelState, error) {
 	g.last++
 	t := &gateTunnelState{id: g.last, conn: tunnel}
 	t.inbox = startInbox(g.inbox, func(p []byte) error {
-		t.writing.Store(true)
-		defer t.writing.Store(false)
-		_, err := tunnel.Write(p)
-		return err
+		return t.deliver(p, g.idle)
 	}, func() { _ = tunnel.Close() })
-	_ = tunnel.SetWriteDeadline(time.Now().Add(g.idle))
 	g.current = t
 	return t, nil
 }
@@ -147,7 +168,7 @@ func (g *gateLink) pump(t *gateTunnelState) error {
 		if t.conn.SetReadDeadline(deadline) != nil {
 			return errTunnelEnded
 		}
-		if !t.writing.Load() && t.conn.SetWriteDeadline(deadline) != nil {
+		if t.refreshWriteDeadline(deadline) != nil {
 			return errTunnelEnded
 		}
 		n, err := t.conn.Read(buf)

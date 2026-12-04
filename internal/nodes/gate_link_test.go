@@ -601,3 +601,108 @@ func TestAWriteToATunnelIsBoundedEvenBeforeTheCopyHasRunItsFirstRound(t *testing
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+type deadlineConn struct {
+	net.Conn
+	firstSet chan struct{}
+	release  chan struct{}
+	wrote    chan struct{}
+	sets     atomic.Int32
+}
+
+func (c *deadlineConn) SetWriteDeadline(t time.Time) error {
+	if c.sets.Add(1) == 1 && c.firstSet != nil {
+		close(c.firstSet)
+		<-c.release
+	}
+	return c.Conn.SetWriteDeadline(t)
+}
+
+func (c *deadlineConn) Write(p []byte) (int, error) {
+	select {
+	case c.wrote <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
+func TestADeliveryNeverStartsBetweenTheRefreshsCheckAndItsDeadline(t *testing.T) {
+	near, far := net.Pipe()
+	t.Cleanup(func() { _ = far.Close(); _ = near.Close() })
+	conn := &deadlineConn{Conn: near, firstSet: make(chan struct{}), release: make(chan struct{}), wrote: make(chan struct{}, 1)}
+	state := &gateTunnelState{id: 1, conn: conn}
+	refreshed := make(chan error, 1)
+	go func() { refreshed <- state.refreshWriteDeadline(time.Now().Add(time.Hour)) }()
+	<-conn.firstSet
+	delivered := make(chan error, 1)
+	go func() { delivered <- state.deliver([]byte("x"), time.Hour) }()
+	select {
+	case <-conn.wrote:
+		t.Fatal("a write started while the refresh was still setting the deadline it had decided on")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(conn.release)
+	if err := <-refreshed; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-delivered; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-conn.wrote:
+	default:
+		t.Fatal("the delivery never wrote")
+	}
+}
+
+func TestARefreshNeverTouchesTheDeadlineOfAWriteInProgress(t *testing.T) {
+	near, far := net.Pipe()
+	t.Cleanup(func() { _ = far.Close(); _ = near.Close() })
+	conn := &deadlineConn{Conn: near, wrote: make(chan struct{}, 1)}
+	state := &gateTunnelState{id: 1, conn: near}
+	state.conn = &blockingWrite{deadlineConn: conn, started: make(chan struct{}), release: make(chan struct{})}
+	bw := state.conn.(*blockingWrite)
+	done := make(chan error, 1)
+	go func() { done <- state.deliver([]byte("x"), time.Hour) }()
+	<-bw.started
+	before := conn.sets.Load()
+	if err := state.refreshWriteDeadline(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if conn.sets.Load() != before {
+		t.Fatal("the refresh changed the deadline of a write in progress")
+	}
+	close(bw.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+type blockingWrite struct {
+	*deadlineConn
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingWrite) Write(p []byte) (int, error) {
+	close(b.started)
+	<-b.release
+	return len(p), nil
+}
+
+func TestAWriteThatStartsLateInTheWindowOfTheLastRefreshGetsAFullWindow(t *testing.T) {
+	near, far := net.Pipe()
+	t.Cleanup(func() { _ = far.Close(); _ = near.Close() })
+	state := &gateTunnelState{id: 1, conn: near}
+	if err := state.refreshWriteDeadline(time.Now().Add(150 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = io.ReadFull(far, make([]byte, 1))
+	}()
+	if err := state.deliver([]byte("x"), time.Second); err != nil {
+		t.Fatalf("a write that began with 50 ms of the last window left was cut short: %v", err)
+	}
+}

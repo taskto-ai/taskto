@@ -392,10 +392,11 @@ func TestTheLinkHookRunsOnceWhileTheReaderAlreadyServesAndTheNodeEndsWithItsCont
 	go func() {
 		ended <- serveNodeTunnels(ctx, node, handler, func(l *NodeLink) {
 			calls.Add(1)
+			changed := l.Changed()
 			go func() {
 				h.tunnel(1)
 			}()
-			<-l.Changed()
+			<-changed
 			up, _ := l.State()
 			opened <- up
 		}, linkLimits{})
@@ -481,4 +482,49 @@ func TestAStreamThatEndedWritesNothingToTheLink(t *testing.T) {
 func TestTheNodeLinkIsTheTunnelStateTheWorkersGraceStopWatches(t *testing.T) {
 	var state cliworker.TunnelState = (*NodeLink)(nil)
 	_ = state
+}
+
+func TestTheContextAndTheLinkEndSettleTheNodeWhileTheHookStillRuns(t *testing.T) {
+	for name, end := range map[string]func(cancel context.CancelFunc, gate net.Conn){
+		"the node's context ends": func(cancel context.CancelFunc, _ net.Conn) { cancel() },
+		"the link breaks":         func(_ context.CancelFunc, gate net.Conn) { _ = gate.Close() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, _ := counterHandler()
+			gate, node := net.Pipe()
+			t.Cleanup(func() { _ = gate.Close() })
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			inHook := make(chan *NodeLink, 1)
+			hookEnded := make(chan struct{})
+			ended := make(chan error, 1)
+			go func() {
+				ended <- serveNodeTunnels(ctx, node, handler, func(l *NodeLink) {
+					inHook <- l
+					<-l.Done()
+					close(hookEnded)
+				}, linkLimits{})
+			}()
+			link := <-inHook
+			end(cancel, gate)
+			select {
+			case <-link.Done():
+			case <-time.After(5 * time.Second):
+				t.Fatal("the link's end was not announced while the hook still ran")
+			}
+			select {
+			case err := <-ended:
+				if !errors.Is(err, errNodeLinkClosed) {
+					t.Fatalf("got %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the node did not end while the hook still ran")
+			}
+			select {
+			case <-hookEnded:
+			default:
+				t.Fatal("the node ended without the hook having returned")
+			}
+		})
+	}
 }

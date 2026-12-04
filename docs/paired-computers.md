@@ -1529,15 +1529,18 @@ Data towards either end is queued, 256 KiB at most per tunnel, and delivered by 
 its own, so a stalled destination never stops the reader that has to see a `close`: a queue that
 overflows, or a delivery that does not finish, ends that tunnel only and not the link. The gate
 bounds a write to the tunnel by the idle limit, measured from the last time the tunnel carried
-bytes, and a write in progress is not given more time by later traffic.
+bytes, and a write in progress is not given more time by later traffic: each delivery sets its
+own full window as it starts, and the refresh that decides whether to move the deadline and the
+start of a delivery are one step, so they never disagree about which of them owns it.
 
 The node's tunnel state is `NodeLink` (`State() (up bool, seq uint64)`, `Changed()`, `Done()`):
 up exactly while a tunnel is open on the link, `seq` growing by one at each transition (a late
 reader sees how many it missed), `Changed()` a channel closed at the next transition (take it
 before `State()` and none is lost), and `Done()` closed when the link ends, with the state down at
 that moment, so a reader that is already down learns that no tunnel will come. `NodeOptions.Link`
-hands it over once, while the reader is already serving, which is how the worker's grace stop
-watches the tunnel.
+hands it over once, in a goroutine of its own while the reader is already serving, so a hook
+that waits for `Done()` never holds back the end of the link; the node waits for the hook to
+return after the link has ended, but only for the write limit.
 
 The gate keeps the server address with the credential, as one file of two lines
 (`<credential>`, `<server>`), written by the same temporary file, sync, rename and directory
