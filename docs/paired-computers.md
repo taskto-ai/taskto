@@ -1397,8 +1397,8 @@ login, what the home connection's node may keep, and the hardenings.
 
 The compatibility exchange is the first thing on the inherited stream after the two sides
 have authenticated each other (below); it is not the stream's first bytes. The node sends
-the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 01` (three zero bytes,
-then the version byte 1; 15 bytes in all); the gate checks that exact frame and replies with
+the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 02` (three zero bytes,
+then the version byte 2; 15 bytes in all); the gate checks that exact frame and replies with
 the 11 ASCII bytes `taskto-gate` and the same four bytes. The exchange checks protocol
 compatibility only and carries nothing else. Both sides require a deadline, refuse any other
 frame, a short frame, a closed stream or a byte after the frame, and close the stream on
@@ -1532,18 +1532,59 @@ ends. The server serves `/node/pair` and the rest only when its operator turns p
 ### The link between the gate and the node
 
 After the compatibility exchange the node sends one more authenticated byte, only once it has
-validated the gate's frame, and the gate waits for it before it puts any tunnel byte on the
+validated the gate's frame, and the gate waits for it before it puts anything but the pin on the
 socket. From then on every read, on both ends, is one `recvmsg` whose credentials (process,
 user and group) must be those recorded for the peer, with exactly one credentials message and no
 descriptor: any descriptor that arrives is closed and the link ends. The socket has one owner
-on each side, a wrapper that the HTTP server and the gate's copy loops use.
+on each side, a wrapper that the frame reader of that side uses.
 
-The node serves the worker API on that socket as HTTP/2 without TLS and nothing else (HTTP/1 is
-off), one connection, at most 8 streams and 8 KiB of headers, with no read, header or idle
-timer: an idle node waiting for a pairing or for the gate's backoff must not end by a timer, and
-the tunnel's liveness is the gate's 90-second no-frame drop. The only route is `GET /health`
-(version, protocol, operating system and architecture, nothing else); every other path is `404`
-and every other method, `HEAD` included, `405`, and no body is read. The node ends when the socket does.
+After the pin the link carries frames, and a tunnel is one span of them: the node and the gate
+outlive any number of tunnels. A frame is a type byte (`open`, `data`, `close`), a four-byte
+number and a four-byte length, then at most 32 KiB. The gate numbers its tunnels 1, 2, 3 and so
+on, without a gap or a repeat, opens one at a time and sends `open` only once the server's
+tunnel is up. `data` and `close` carry the number of the tunnel they belong to, in both
+directions. Each side refuses, and ends the link on, a frame of a type its peer may not send, a
+number of zero, an `open` that is not the next number or comes while one is open, a `data` or
+`close` for a tunnel that was never opened, an `open` or `close` with a payload, an empty `data`
+frame and a length over the limit (read from the header, before the payload is read or
+allocated). A `data` or `close` for an earlier tunnel, which every earlier number is, is dropped:
+a frame that was in flight when its tunnel ended is not an error and reaches nobody, the next
+tunnel least of all. A frame's bytes must all arrive within 20 seconds of its first byte; between
+frames nothing times out. Every payload is its own copy, and a frame's bytes are never read as
+another frame: what the server sends is `data` and nothing else
+(`TestBytesThatLookLikeFramesAreOnlyBytesInBothDirections`). The gate's write of a frame, with
+its deadline, is one step under one lock, so no other frame is written inside it, and a write
+that does not finish within 90 seconds ends the link.
+
+The node serves the worker API as HTTP/2 without TLS and nothing else (HTTP/1 is off) on each
+tunnel: one connection per tunnel, at most 64 streams and 8 KiB of headers, with no read, header
+or idle timer: an idle node waiting for a pairing or for the gate's backoff must not end by a
+timer, and a tunnel's liveness is the gate's 90-second no-frame drop. The handler and what it
+holds (a worker, a browser manager) are built once and shared by every tunnel, and the browsers'
+stop hook runs when the link ends, not when a tunnel does. The only route of the bare node is
+`GET /health` (version, protocol, operating system and architecture, nothing else); every other
+path is `404` and every other method, `HEAD` included, `405`, and no body is read. A tunnel's end
+closes its connection, and with it the contexts of its requests; the node does not wait for a
+handler that ignores its context, so one cannot hold a later tunnel or the end of the link. The
+node ends when the link does, or when a frame breaks a rule.
+
+Data towards either end is queued, 256 KiB at most per tunnel, and delivered by a goroutine of
+its own, so a stalled destination never stops the reader that has to see a `close`: a queue that
+overflows, or a delivery that does not finish, ends that tunnel only and not the link. The gate
+bounds a write to the tunnel by the idle limit: a delivery's window starts when the delivery
+starts, the refresh that follows the tunnel's traffic never moves the deadline of a write in
+progress (the refresh's check and a delivery's start are one step, so they never disagree about
+which of them owns it), and once the tunnel begins to close, whoever closes it, no delivery or
+refresh sets a deadline again, so a close is never held behind a write that began after it.
+
+The node's tunnel state is `NodeLink` (`State() (up bool, seq uint64)`, `Changed()`, `Done()`):
+up exactly while a tunnel is open on the link, `seq` growing by one at each transition (a late
+reader sees how many it missed), `Changed()` a channel closed at the next transition (take it
+before `State()` and none is lost), and `Done()` closed when the link ends, with the state down at
+that moment, so a reader that is already down learns that no tunnel will come. `NodeOptions.Link`
+hands it over once, in a goroutine of its own while the reader is already serving, so a hook
+that waits for `Done()` never holds back the end of the link; the node waits for the hook to
+return after the link has ended, but only for the write limit.
 
 The gate keeps the server address with the credential, as one file of two lines
 (`<credential>`, `<server>`), written by the same temporary file, sync, rename and directory
@@ -1562,17 +1603,26 @@ loopback alone for `http`), no proxy and no redirect, the certificate checked fo
 host name, the credential and the ticket in headers only, no cookie and an empty `Origin` (the
 WebSocket client always writes one, so the server refuses a non-empty one), a deadline through
 the upgrade, a fresh registration for every attempt. The gate takes only `201` with exactly a 22-character `ticket` as the registration's answer; any other status is a refusal and is retried (`426` stops it). An end-to-end test runs this dial against the server's real routes, so a path, the ticket header or the answer's status that differs on one side keeps the connection from coming up and fails it (a header that does not change whether the connection comes up, such as `Accept`, is not covered). It copies bytes between the tunnel and the
-node without parsing them. It drops a tunnel that carries no frame for 90 seconds, and a write
-to the node that does not finish in 90 seconds ends the tunnel as well; if either
-direction ends or fails, both are closed and the gate ends, and the supervisor starts the gate
-and the node again. A refusal is retried after a wait that doubles from one second to a minute
-with jitter (a pending node therefore connects within a minute of its confirmation), except
+node, cut into frames, without parsing them. It drops a tunnel that carries no frame for 90
+seconds; a tunnel that ends for any cause, the node's own close included, is closed at both ends
+and the gate dials again, on the same link, after the wait below. The gate ends, and the
+supervisor starts the gate and the node again, only when the link fails or breaks a rule, its
+context ends, or its record's account is no longer the one it pinned (the pin is sent once per
+link, and a record read for a later dial that names another user or identity ends the gate
+before any call to the server). The wait is a refusal's: it doubles from one second to a minute
+with jitter, and is measured from the end of the copy, not of the cleanup; it goes back to one
+second only after a tunnel that lived a minute, so a server that accepts and drops at once never
+makes the gate spin (a pending node therefore connects within a minute of its confirmation), except
 `426`, which stops the dialing for that run and is logged once (`taskto node install` restarts
 it).
 
-**Limit of this slice.** One tunnel per run: when a tunnel that was up ends, the gate and the
-node restart together, so the node runs nothing that a restart could lose. Per-tunnel session
-framing must replace this before a turn runs on a node.
+**What survives, and what does not.** A dropped tunnel, a server restart and a sleeping laptop
+end a tunnel and nothing else: the node, its handler and anything it started carry on, and the
+next tunnel reaches them. A crash of the gate or of the node ends the link and the supervisor
+starts both again, which stops what the node ran (the start sweep, below); that is unchanged.
+The private exchange's compatibility frame is version 2, so a node and a gate of the earlier,
+unframed wire refuse each other at the exchange instead of misreading each other's bytes. The
+node's request channel to the gate, which carries nothing yet, is a later slice.
 
 ### Install and uninstall (Linux, systemd)
 

@@ -43,13 +43,15 @@ type fakeServer struct {
 	mode       string
 	server     *httptest.Server
 
-	mu       sync.Mutex
-	requests []fakeRequest
-	attempts int
-	probes   chan probeResult
-	gone     chan struct{}
-	goneOnce sync.Once
-	holders  chan struct{}
+	mu        sync.Mutex
+	requests  []fakeRequest
+	attempts  int
+	tunnels   int
+	dropFirst int
+	probes    chan probeResult
+	gone      chan struct{}
+	goneOnce  sync.Once
+	holders   chan struct{}
 }
 
 type watchedConn struct {
@@ -143,13 +145,25 @@ func (f *fakeServer) handleTunnel(w http.ResponseWriter, r *http.Request) {
 	websocket.Server{
 		Handshake: func(*websocket.Config, *http.Request) error { return nil },
 		Handler: func(ws *websocket.Conn) {
-			conn := watchedConn{Conn: newTunnelConn(ws), gone: func() { f.goneOnce.Do(func() { close(f.gone) }) }}
+			mine := make(chan struct{})
+			var mineOnce sync.Once
+			conn := watchedConn{Conn: newTunnelConn(ws), gone: func() {
+				mineOnce.Do(func() { close(mine) })
+				f.goneOnce.Do(func() { close(f.gone) })
+			}}
 			if !reservation.Join(conn) {
 				return
 			}
+			f.mu.Lock()
+			f.tunnels++
+			number := f.tunnels
+			f.mu.Unlock()
 			switch f.mode {
 			case "probe":
 				f.probe(conn)
+				if number <= f.dropFirst {
+					return
+				}
 			case "silent":
 				_, _ = io.Copy(io.Discard, conn)
 			case "close":
@@ -157,7 +171,7 @@ func (f *fakeServer) handleTunnel(w http.ResponseWriter, r *http.Request) {
 			}
 			select {
 			case <-f.holders:
-			case <-f.gone:
+			case <-mine:
 			}
 		},
 	}.ServeHTTP(w, r)
@@ -206,6 +220,7 @@ type sleeps struct {
 	list   []time.Duration
 	cancel context.CancelFunc
 	after  int
+	hold   chan struct{}
 }
 
 func (s *sleeps) sleep(ctx context.Context, d time.Duration) {
@@ -215,6 +230,13 @@ func (s *sleeps) sleep(ctx context.Context, d time.Duration) {
 	s.mu.Unlock()
 	if stop {
 		s.cancel()
+		return
+	}
+	if s.hold != nil {
+		select {
+		case <-s.hold:
+		case <-ctx.Done():
+		}
 		return
 	}
 	runtime := time.NewTimer(time.Millisecond)
@@ -277,13 +299,6 @@ func (g *gateRun) serveNode() chan error {
 	ended := make(chan error, 1)
 	go func() { ended <- serveNodeWithPin(g.node) }()
 	return ended
-}
-
-func (g *gateRun) takePin(t *testing.T) {
-	t.Helper()
-	if account, err := readPinFrame(g.node, pinCompleteWithin); err != nil || account != testAccount {
-		t.Fatalf("the pin the node received: %+v %v", account, err)
-	}
 }
 
 func (g *gateRun) waitEnd(t *testing.T) error {
@@ -517,45 +532,61 @@ func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 	}
 }
 
-func TestATunnelThatCarriesNothingIsDroppedAfterTheIdleLimitAndBothSidesEnd(t *testing.T) {
+func (f *fakeServer) waitTunnels(t *testing.T, count int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		f.mu.Lock()
+		n := f.tunnels
+		f.mu.Unlock()
+		if n >= count {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("the server never saw %d tunnels", count)
+}
+
+func TestATunnelThatCarriesNothingIsDroppedAfterTheIdleLimitAndOnlyTheTunnelEnds(t *testing.T) {
 	f := newFakeServer(t, false)
 	f.mode = "silent"
 	g := startGate(t, always(f.record0()), 300*time.Millisecond, productionTunnelEndpoint())
-	start := time.Now()
+	nodeEnded := g.serveNode()
 	g.start()
-	err := g.waitEnd(t)
-	if !errors.Is(err, errTunnelEnded) {
+	f.waitTunnels(t, 2)
+	select {
+	case err := <-g.ended:
+		t.Fatalf("the gate ended with a tunnel: %v", err)
+	case err := <-nodeEnded:
+		t.Fatalf("the node ended with a tunnel: %v", err)
+	default:
+	}
+	g.cancel()
+	if err := g.waitEnd(t); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
-	var timeout net.Error
-	if !errors.As(err, &timeout) || !timeout.Timeout() || time.Since(start) > 5*time.Second {
-		t.Fatalf("the idle drop: %v after %v", err, time.Since(start))
-	}
-	_ = g.node.SetReadDeadline(time.Now().Add(3 * time.Second))
-	g.takePin(t)
-	if _, err := g.node.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
-		t.Fatalf("the node's end of the link was left open: %v", err)
-	}
 	select {
-	case <-f.gone:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the server's end of the tunnel was left open")
+	case err := <-nodeEnded:
+		_ = err
+	case <-time.After(5 * time.Second):
+		t.Fatal("the node outlived the gate's end")
 	}
 }
 
-func TestWhicheverDirectionEndsFirstClosesBothTransports(t *testing.T) {
+func TestAServerThatClosesTheTunnelEndsNeitherTheGateNorTheNodeButTheNodesEndOfTheLinkEndsTheGate(t *testing.T) {
 	t.Run("the server closes", func(t *testing.T) {
 		f := newFakeServer(t, false)
 		f.mode = "close"
 		g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
+		nodeEnded := g.serveNode()
 		g.start()
-		if err := g.waitEnd(t); !errors.Is(err, errTunnelEnded) {
-			t.Fatalf("got %v", err)
-		}
-		_ = g.node.SetReadDeadline(time.Now().Add(3 * time.Second))
-		g.takePin(t)
-		if _, err := g.node.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
-			t.Fatalf("the node's end was left open: %v", err)
+		f.waitTunnels(t, 2)
+		select {
+		case err := <-g.ended:
+			t.Fatalf("the gate ended: %v", err)
+		case err := <-nodeEnded:
+			t.Fatalf("the node ended: %v", err)
+		default:
 		}
 	})
 	t.Run("the node closes", func(t *testing.T) {
@@ -563,12 +594,9 @@ func TestWhicheverDirectionEndsFirstClosesBothTransports(t *testing.T) {
 		f.mode = "silent"
 		g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
 		g.start()
-		deadline := time.Now().Add(5 * time.Second)
-		for len(f.seen()) < 2 && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
+		f.waitTunnels(t, 1)
 		_ = g.node.Close()
-		if err := g.waitEnd(t); !errors.Is(err, errTunnelEnded) {
+		if err := g.waitEnd(t); err == nil || errors.Is(err, context.Canceled) {
 			t.Fatalf("got %v", err)
 		}
 		select {
@@ -776,23 +804,6 @@ func TestCancellingAnUpgradeAfterTheTLSHandshakeClosesTheSocketWithoutARace(t *t
 	}
 }
 
-func TestAForwardingWriteThatNeverCompletesEndsAtTheIdleLimit(t *testing.T) {
-	tunnelNear, tunnelFar := net.Pipe()
-	peerNear, peerFar := net.Pipe()
-	defer func() { _ = tunnelFar.Close(); _ = peerFar.Close() }()
-	go func() { _, _ = tunnelFar.Write([]byte("x")) }()
-	ended := make(chan error, 1)
-	go func() { ended <- pipeTunnel(t.Context(), tunnelNear, peerNear, 200*time.Millisecond) }()
-	select {
-	case err := <-ended:
-		if !errors.Is(err, errTunnelEnded) {
-			t.Fatalf("got %v", err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("a stalled write to the node kept the tunnel open past the idle limit")
-	}
-}
-
 func TestAPendingNodeConnectsOnTheSameRunOnceTheServerConfirmsIt(t *testing.T) {
 	f := newFakeServer(t, false)
 	var pending atomic.Bool
@@ -876,4 +887,27 @@ func TestEachSchemeUsesItsOwnDialerForTheSecondConnection(t *testing.T) {
 		}
 		_ = conn.Close()
 	})
+}
+
+func TestTheServerReachesTheSameNodeThroughASecondTunnelAfterTheFirstEnds(t *testing.T) {
+	f := newFakeServer(t, false)
+	f.dropFirst = 1
+	g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
+	nodeEnded := g.serveNode()
+	g.start()
+	for i := 1; i <= 2; i++ {
+		if result := f.waitProbe(); result.err != nil || result.status != http.StatusOK {
+			t.Fatalf("probe %d through its tunnel: %+v", i, result)
+		}
+	}
+	f.waitTunnels(t, 2)
+	select {
+	case err := <-g.ended:
+		t.Fatalf("the gate ended with the first tunnel: %v", err)
+	case err := <-nodeEnded:
+		t.Fatalf("the node ended with the first tunnel: %v", err)
+	default:
+	}
+	g.cancel()
+	_ = g.waitEnd(t)
 }
