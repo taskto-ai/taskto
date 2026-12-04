@@ -1,6 +1,5 @@
 import { type FormEvent, useState } from 'react'
 import {
-  ApiError,
   type App,
   api,
   forAccount,
@@ -64,9 +63,7 @@ function FormRow({
   const link = useLoad(
     () =>
       live
-        ? scoped(() => api<PublicationCreated>(`${url}/${live.id}`)).catch((e) =>
-            e instanceof ApiError && e.status === 404 ? null : Promise.reject(e),
-          )
+        ? scoped(() => api<PublicationCreated>(`${url}/${live.id}`)).catch(() => null)
         : Promise.resolve<PublicationCreated | null>(null),
     [url, live?.id],
   )
@@ -121,12 +118,6 @@ function FormRow({
       {live ? (
         <>
           {link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
-          {link.error && (
-            <>
-              <Alert error={link.error} />
-              <Button onClick={link.reload}>{t('app.tryAgain')}</Button>
-            </>
-          )}
           <div className="pub-actions">
             <Button variant="danger" disabled={action.busy} onClick={withdraw}>
               {t('publish.withdraw')}
