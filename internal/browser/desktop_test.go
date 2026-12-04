@@ -615,9 +615,12 @@ func TestRunDirectoryFallsBackToTheSystemTempDirectory(t *testing.T) {
 	if entries, _ := os.ReadDir(target); len(entries) != 0 {
 		t.Fatalf("written through the link: %v", entries)
 	}
+	m.Close()
 	if err := os.Remove(p.Short); err != nil {
 		t.Fatal(err)
 	}
+	m = NewManager(Config{Host: h, Tick: time.Hour})
+	t.Cleanup(m.Close)
 	if err := m.Start(context.Background(), acct(1), Testing); err != nil {
 		t.Fatalf("with the fallback directory in place: %v", err)
 	}
