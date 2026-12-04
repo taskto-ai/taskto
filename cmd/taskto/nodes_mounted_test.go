@@ -99,6 +99,19 @@ type signedUp struct {
 	user, workspace int64
 }
 
+func runMounted(t *testing.T, cfg config.Config) (string, func() error) {
+	t.Helper()
+	addr, stop := startRun(t, cfg)
+	var once sync.Once
+	var result error
+	stopOnce := func() error {
+		once.Do(func() { result = stop() })
+		return result
+	}
+	t.Cleanup(func() { _ = stopOnce() })
+	return addr, stopOnce
+}
+
 func signUp(t *testing.T, c *mountedClient, token string) signedUp {
 	t.Helper()
 	var me struct {
@@ -280,7 +293,7 @@ func scalarOf(t *testing.T, d *sql.DB, query string, args ...any) int64 {
 func TestTheRealServerServesTheComputersRoutesAndTheTunnelWhenTheOperatorTurnsThemOn(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()
-	addr, stop := startRun(t, mountedConfig(t, dir, true))
+	addr, stop := runMounted(t, mountedConfig(t, dir, true))
 	c := newMountedClient(t, addr)
 	token := setupTokenLine.FindStringSubmatch(logs.String())
 	if token == nil {
@@ -344,7 +357,7 @@ func TestTheServerStopsWithAnUnjoinedTicketAndAConnectStalledInItsBody(t *testin
 	shutdownGrace, handlerWait = 300*time.Millisecond, 5*time.Second
 	logs := captureLog(t)
 	dir := t.TempDir()
-	addr, stop := startRun(t, mountedConfig(t, dir, true))
+	addr, stop := runMounted(t, mountedConfig(t, dir, true))
 	c := newMountedClient(t, addr)
 	token := setupTokenLine.FindStringSubmatch(logs.String())
 	if token == nil {
@@ -387,7 +400,7 @@ func TestACloseOfThePairedComputersThatDoesNotReturnKeepsTheDataLock(t *testing.
 		heldLocks = nil
 	})
 	dir := filepath.Join(t.TempDir(), "data")
-	_, stop := startRun(t, mountedConfig(t, dir, true))
+	_, stop := runMounted(t, mountedConfig(t, dir, true))
 	err := stop()
 	if !errors.Is(err, drain.ErrBusy) {
 		t.Fatalf("run = %v, want it to report the paired computers still running", err)
@@ -401,7 +414,7 @@ func TestACloseOfThePairedComputersThatDoesNotReturnKeepsTheDataLock(t *testing.
 func TestADataDirectoryUsedWithComputersOnStartsAndServesNothingWithThemOff(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()
-	addr, stop := startRun(t, mountedConfig(t, dir, true))
+	addr, stop := runMounted(t, mountedConfig(t, dir, true))
 	c := newMountedClient(t, addr)
 	token := setupTokenLine.FindStringSubmatch(logs.String())
 	if token == nil {
@@ -417,7 +430,7 @@ func TestADataDirectoryUsedWithComputersOnStartsAndServesNothingWithThemOff(t *t
 		t.Fatal(err)
 	}
 
-	addr, stop = startRun(t, mountedConfig(t, dir, false))
+	addr, stop = runMounted(t, mountedConfig(t, dir, false))
 	c = newMountedClient(t, addr)
 	c.expect(http.StatusOK, http.MethodPost, "/api/login", map[string]string{"email": "owner@example.com", "password": mountedPassword})
 	var meReply struct {
@@ -437,7 +450,7 @@ func TestADataDirectoryUsedWithComputersOnStartsAndServesNothingWithThemOff(t *t
 func TestTheSweepIsArmedAgainAtStartWhenItsJobWasLost(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()
-	addr, stop := startRun(t, mountedConfig(t, dir, true))
+	addr, stop := runMounted(t, mountedConfig(t, dir, true))
 	c := newMountedClient(t, addr)
 	token := setupTokenLine.FindStringSubmatch(logs.String())
 	if token == nil {
@@ -452,7 +465,7 @@ func TestTheSweepIsArmedAgainAtStartWhenItsJobWasLost(t *testing.T) {
 	if _, err := d.Exec(`DELETE FROM scheduled_jobs WHERE kind='node.pairing-sweep'`); err != nil {
 		t.Fatal(err)
 	}
-	_, stop = startRun(t, mountedConfig(t, dir, true))
+	_, stop = runMounted(t, mountedConfig(t, dir, true))
 	if scalarOf(t, d, `SELECT count(*) FROM scheduled_jobs WHERE kind='node.pairing-sweep'`) != 1 {
 		t.Fatal("the pairing sweep was not armed again at start")
 	}
