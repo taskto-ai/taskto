@@ -49,6 +49,27 @@ func (st *homeSession) abort() {
 	_ = st.conn.Close()
 }
 
+func (st *homeSession) markEnded() {
+	st.mu.Lock()
+	st.aborted = true
+	st.mu.Unlock()
+}
+
+func (st *homeSession) announce(res *Reservation) byte {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.aborted {
+		return homeStatusOff
+	}
+	select {
+	case <-res.done:
+		return homeStatusOffline
+	default:
+	}
+	homeReply(st.conn, homeStatusOK)
+	return homeStatusOK
+}
+
 func (st *homeSession) isAborted() bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -251,8 +272,12 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 	identity, err := s.boundedHomeRow(st.ctx, st.g.node, st.g.user)
 	switch {
 	case errors.Is(err, ErrRefused):
+		m.mu.Lock()
+		m.epoch++
+		streams := m.endLocked(st.g)
+		m.mu.Unlock()
 		homeReply(conn, homeStatusOff)
-		m.retire(st.g, false)
+		abortAll(streams)
 		return
 	case err != nil:
 		homeReply(conn, homeStatusFailed)
@@ -270,14 +295,10 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 		return
 	}
 	s.at("home-opened")
-	if m.grantEnded(st.g) {
+	if code := st.announce(res); code != homeStatusOK {
+		homeReply(conn, code)
 		return
 	}
-	_ = conn.SetWriteDeadline(time.Now().Add(homeStatusWait))
-	if _, err := conn.Write([]byte{homeStatusOK}); err != nil {
-		return
-	}
-	_ = conn.SetWriteDeadline(time.Time{})
 	s.relayHome(st, res, body)
 }
 

@@ -131,9 +131,12 @@ func TestThePrefaceSlotIsHeldUntilRegistrationAndTheDeadlineIsClearedAfterIt(t *
 func TestShutdownEndsAnEmptyListenerAHalfOpenConnectionAndAnOpenStream(t *testing.T) {
 	e := newHomeEnv(t, withPreface(time.Minute))
 	g, _, rs := e.routed(1)
+	p := e.pause("home-preface-start")
 	half := e.dial()
 	_, _ = half.Write([]byte("TT"))
+	e.wait(p)
 	e.tracker.Stop()
+	e.resume("home-preface-start", p)
 	if err := <-e.served; err != nil {
 		t.Fatal(err)
 	}

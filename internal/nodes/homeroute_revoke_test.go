@@ -505,3 +505,154 @@ func TestAnAnswerThatArrivesAfterTheOpenTimerFiredIsClosedAndFails(t *testing.T)
 		t.Fatalf("body %v code %d closed %v", got, code, body.closed.Load())
 	}
 }
+
+func (e *homeEnv) holdStream(user int64) *homeSession {
+	e.t.Helper()
+	st := &homeSession{}
+	st.ctx, st.cancel = context.WithCancel(e.t.Context())
+	st.pr, st.pw = io.Pipe()
+	st.conn, _ = net.Pipe()
+	m := e.s.home
+	m.mu.Lock()
+	st.g = m.byUser[user]
+	st.g.streams[st] = struct{}{}
+	m.open[user]++
+	m.mu.Unlock()
+	e.t.Cleanup(func() { m.leave(st) })
+	return st
+}
+
+func notWithin(t *testing.T, done <-chan error, what string) {
+	t.Helper()
+	select {
+	case err := <-done:
+		t.Fatalf("%s (%v)", what, err)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+func TestARevokeRefusesTheLiveGrantWhileItWaitsForAnEarlierOneToDrain(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	e.grant(1, node)
+	stuck := e.holdStream(1)
+	m := e.s.home
+	m.mu.Lock()
+	epoch := m.epoch
+	m.mu.Unlock()
+	expired := make(chan error, 1)
+	go func() { e.s.expireHome(stuck.g); expired <- nil }()
+	eventually(t, "the first grant to leave the live map", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.byUser[1] == nil
+	})
+	live := e.grant(1, node)
+	revoked := make(chan error, 1)
+	go func() { e.s.RevokeHome(1); revoked <- nil }()
+	eventually(t, "the revoke to start", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.epoch > epoch+1
+	})
+	if _, status := e.openOrigin(live.Secret); status != int(homeStatusOff) {
+		t.Errorf("the live grant's secret was admitted during the revoke: %d", status)
+	}
+	m.leave(stuck)
+	<-revoked
+	<-expired
+}
+
+func TestOverlappingRenewalsNeverReturnADeadSecretOrSkipAnOlderStream(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	e.grant(1, node)
+	stuck := e.holdStream(1)
+	m := e.s.home
+	renew := func() chan error {
+		out := make(chan error, 1)
+		go func() { _, err := e.s.HomeRenew(t.Context(), 1, node, homeTestUID); out <- err }()
+		return out
+	}
+	first := renew()
+	eventually(t, "the first renewal to install its grant", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.byUser[1] != nil && m.byUser[1] != stuck.g
+	})
+	second := renew()
+	notWithin(t, first, "the first renewal returned while the original stream was registered")
+	notWithin(t, second, "the second renewal returned while the original stream was registered")
+	m.leave(stuck)
+	if err := <-first; !errors.Is(err, ErrRefused) {
+		t.Fatalf("the first renewal returned a secret that was already retired: %v", err)
+	}
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestATunnelThatIsReplacedAfterTheNodeAnsweredAndBeforeTheStatusIsOffline(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	p := e.pause("home-opened")
+	c := e.dial()
+	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))
+	e.wait(p)
+	if err := e.s.reg.Current(node).Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.tunnel(1, node)
+	e.resume("home-opened", p)
+	if status := readStatus(t, c); status != int(homeStatusOffline) {
+		t.Fatalf("status %d, want offline", status)
+	}
+}
+
+func TestARefusedAdmissionRetiresItsGrantBeforeTheStatusCanBeSeen(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	p := e.pause("home-registered")
+	c := e.dial()
+	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))
+	e.wait(p)
+	mustExec(t, e.d, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+	m := e.s.home
+	m.mu.Lock()
+	unlocked := false
+	unlock := func() {
+		if !unlocked {
+			unlocked = true
+			m.mu.Unlock()
+		}
+	}
+	t.Cleanup(unlock)
+	e.resume("home-registered", p)
+	_ = c.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
+	var b [1]byte
+	if n, _ := c.Read(b[:]); n == 1 {
+		t.Fatalf("the refusal %d was visible while the grant was still live", b[0])
+	}
+	unlock()
+	if status := readStatus(t, c); status != int(homeStatusOff) {
+		t.Fatalf("status %d", status)
+	}
+}
+
+func TestExpiryReturnsOnlyAfterItsStreamsHaveLeft(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.grant(1, node)
+	stuck := e.holdStream(1)
+	expired := make(chan error, 1)
+	go func() { e.s.expireHome(stuck.g); expired <- nil }()
+	notWithin(t, expired, "the expiry returned while a stream was still counted")
+	e.s.home.leave(stuck)
+	<-expired
+}
