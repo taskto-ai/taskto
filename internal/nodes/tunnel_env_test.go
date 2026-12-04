@@ -16,7 +16,7 @@ import (
 	"golang.org/x/net/websocket"
 )
 
-const goodHealth = `{"protocol":1,"version":"1","os":"linux","arch":"amd64"}`
+const goodHealth = `{"protocol":1,"version":"1","os":"linux","arch":"amd64","boot":"b1","clis":{},"allow_unprompted":false}`
 
 var clockBase = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 

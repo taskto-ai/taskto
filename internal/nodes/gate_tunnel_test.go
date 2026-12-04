@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -306,7 +307,7 @@ func TestTheGateCarriesTheServersProbeToTheNodeAndSendsTheCredentialOnlyInHeader
 	nodeEnded := g.serveNode()
 	g.start()
 	result := f.waitProbe()
-	var health nodeHealth
+	var health cliworker.NodeHealth
 	if result.err != nil || result.status != http.StatusOK || json.Unmarshal(result.body, &health) != nil || health.Protocol != pairProtocol {
 		t.Fatalf("the probe through the gate: %+v", result)
 	}

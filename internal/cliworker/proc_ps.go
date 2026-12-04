@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+func bootID() string { return "" }
+
 func groupLive(pgid int) bool {
 	if pgid <= 1 || !groupExists(pgid) {
 		return false

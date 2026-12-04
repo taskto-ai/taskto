@@ -3,10 +3,12 @@ package privcheck_test
 import (
 	"context"
 	"os"
+	osuser "os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/privcheck"
 )
@@ -37,7 +39,14 @@ func TestProblems(t *testing.T) {
 		{"root doesn't ask sudo", privcheck.Process{UID: user(0), EUID: user(0), Path: fakeEscalator(t, "sudo", 0)}, []string{"runs as root"}},
 		{"passwordless sudo", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeEscalator(t, "sudo", 0)}, []string{"`sudo -n true`", "sudo -k"}},
 		{"sudo that asks for a password", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeEscalator(t, "sudo", 1)}, nil},
-		{"sudo with NOPASSWD for some commands", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t)}, []string{"`sudo -n -l`", "NOPASSWD"}},
+		{"sudo with NOPASSWD for some commands", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) NOPASSWD: /usr/bin/id")}, []string{"`sudo -n -l`", "NOPASSWD"}},
+		{"sudo that is not asked for a password only to list", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) /usr/bin/id")}, nil},
+		{"sudo whose password rule only mentions the word", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/echo NOPASSWD")}, nil},
+		{"sudo with a passwordless command after a password one", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/a, NOPASSWD: /bin/b")}, []string{"`sudo -n -l`"}},
+		{"sudo whose defaults value ends in the flag after an escaped comma", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "Matching Defaults entries for me on host:\n    lecture_file=/notice\\,!authenticate, env_reset\n\nUser me may run the following commands on host:\n    (root) PASSWD: /bin/echo")}, nil},
+		{"sudo whose password rule has an escaped comma before the word", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(root) PASSWD: /bin/echo a\\, NOPASSWD:")}, nil},
+		{"sudo with tags before NOPASSWD", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "(ALL : ALL) SETENV: NOPASSWD: ALL")}, []string{"`sudo -n -l`"}},
+		{"sudo with no authentication at all", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeSudoListing(t, "Matching Defaults entries for me on host:\n    env_reset, !authenticate")}, []string{"`sudo -n -l`"}},
 		{"passwordless doas", privcheck.Process{UID: user(1000), EUID: user(1000), Path: fakeEscalator(t, "doas", 0)}, []string{"`doas -n true`"}},
 		{"relative PATH entries are ignored", privcheck.Process{UID: user(1000), EUID: user(1000), Path: "."}, nil},
 	}
@@ -131,12 +140,82 @@ func TestProblemsLookOutsidePath(t *testing.T) {
 	}
 }
 
-func fakeSudoListing(t *testing.T) string {
+func fakeSudoListing(t *testing.T, listing string) string {
 	t.Helper()
 	dir := t.TempDir()
-	script := "#!/bin/sh\n[ \"$2\" = -l ] && exit 0\nexit 1\n"
+	script := "#!/bin/sh\n[ \"$2\" = -l ] && { echo '" + listing + "'; exit 0; }\nexit 1\n"
 	if err := os.WriteFile(filepath.Join(dir, "sudo"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func TestProblemsReadDoasRules(t *testing.T) {
+	privcheck.SetStandardDirsForTest(t, nil)
+	me, err := osuser.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := func(body string) {
+		file := filepath.Join(t.TempDir(), "doas.conf")
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		privcheck.SetDoasConfsForTest(t, []string{file})
+	}
+	cases := []struct {
+		name string
+		conf string
+		bin  bool
+		want bool
+	}{
+		{"a rule for one command", "permit nopass " + me.Username + " as root cmd /usr/bin/id\n", true, true},
+		{"a rule with options", "permit nopass setenv { A=B } keepenv " + me.Username + "\n", true, true},
+		{"a rule for my group", "permit nopass :" + gid(t, me) + "\n", true, true},
+		{"a rule that asks for a password", "permit persist " + me.Username + "\n", true, false},
+		{"a rule for another target", "permit nopass " + me.Username + " as someone\n", true, false},
+		{"a rule for another person", "permit nopass nobody-else-here\n", true, false},
+		{"a rule that denies", "deny nopass " + me.Username + "\n", true, false},
+		{"a trailing comment that mentions nopass", "permit persist " + me.Username + " # nopass\n", true, false},
+		{"arguments that name this account", "permit nopass somebody-else cmd /bin/echo " + me.Username + "\n", true, false},
+		{"arguments that say as", "permit nopass " + me.Username + " cmd /bin/echo as bob\n", true, true},
+		{"a comment", "# permit nopass " + me.Username + "\n", true, false},
+		{"no doas installed", "permit nopass " + me.Username + "\n", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path := t.TempDir()
+			if c.bin {
+				path = fakeEscalator(t, "doas", 1)
+			}
+			conf(c.conf)
+			got := privcheck.Process{UID: user(1000), EUID: user(1000), Path: path}.Problems(context.Background())
+			if (len(got) == 1 && strings.Contains(got[0], "without a password")) != c.want || len(got) > 1 {
+				t.Fatalf("problems = %q, want a problem: %v", got, c.want)
+			}
+		})
+	}
+}
+
+func gid(t *testing.T, u *osuser.User) string {
+	t.Helper()
+	g, err := osuser.LookupGroupId(u.Gid)
+	if err != nil {
+		t.Skip("no group name for the account")
+	}
+	return g.Name
+}
+
+func TestProblemsDoNotWaitForAChildThatHoldsAProbesOutput(t *testing.T) {
+	privcheck.SetStandardDirsForTest(t, nil)
+	dir := t.TempDir()
+	script := "#!/bin/sh\nsleep 2 &\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "sudo"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	privcheck.Process{UID: user(1000), EUID: user(1000), Path: dir, Timeout: 100 * time.Millisecond}.Problems(context.Background())
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("the check took %v of a 100ms budget per probe", took)
+	}
 }

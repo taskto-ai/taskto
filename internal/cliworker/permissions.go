@@ -85,7 +85,7 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string) (b
 	case <-timer.C:
 		reason = "nobody answered in " + w.cfg.AskTimeout.String()
 	}
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || (t.work != nil && t.isStopping()) {
 		allow, reason = false, "the turn has ended"
 	}
 	t.removePending(p, allow, reason)

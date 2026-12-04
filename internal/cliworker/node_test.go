@@ -763,13 +763,17 @@ func TestNodeStopReapsAndRemembersStopsOfUnknownTurns(t *testing.T) {
 		t.Fatalf("the start in another conversation: %v", err)
 	}
 	clock.Add(int64(16 * time.Minute))
-	if _, err := h.w.StartNode(nspec("never-started", 1, cliworker.Claude, "x")); err != nil {
+	again := nspec("never-started", 1, cliworker.Claude, "x")
+	again.Conversation = 12
+	if _, err := h.w.StartNode(again); err != nil {
 		t.Fatalf("the start after the tombstone expired: %v", err)
 	}
 	if _, err := h.w.StopNode(nacct(2), "someone-elses"); !errors.Is(err, cliworker.ErrUnknownAccount) {
 		t.Fatalf("another account's stop: %v", err)
 	}
-	if _, err := h.w.StartNode(nspec("someone-elses", 1, cliworker.Claude, "x")); err != nil {
+	theirs := nspec("someone-elses", 1, cliworker.Claude, "x")
+	theirs.Conversation = 13
+	if _, err := h.w.StartNode(theirs); err != nil {
 		t.Fatalf("a refused stop left a tombstone: %v", err)
 	}
 }

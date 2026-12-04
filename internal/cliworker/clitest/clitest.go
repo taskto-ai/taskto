@@ -30,6 +30,8 @@ type Scenario struct {
 	Answer           string    `json:"answer,omitempty"`
 	SleepMS          int       `json:"sleep_ms,omitempty"`
 	TermWriteMS      int       `json:"term_write_ms,omitempty"`
+	SucceedOnTerm    bool      `json:"succeed_on_term,omitempty"`
+	HoldSignals      bool      `json:"hold_signals,omitempty"`
 	StatusSleepMS    int       `json:"status_sleep_ms,omitempty"`
 	LogoutSleepMS    int       `json:"logout_sleep_ms,omitempty"`
 	Background       bool      `json:"background,omitempty"`
@@ -44,6 +46,7 @@ type Scenario struct {
 	Garbage          bool      `json:"garbage,omitempty"`
 	Tool             *ToolUse  `json:"tool,omitempty"`
 	Probes           []string  `json:"probes,omitempty"`
+	RecordsDir       string    `json:"records_dir,omitempty"`
 	MCP              []MCPCall `json:"mcp,omitempty"`
 }
 
@@ -59,6 +62,8 @@ type Call struct {
 	Dir    string   `json:"dir"`
 	Prompt string   `json:"prompt"`
 	PID    int      `json:"pid"`
+
+	Records []string `json:"records,omitempty"`
 }
 
 var names = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
@@ -167,6 +172,10 @@ type fake struct {
 }
 
 func run(name string, args []string) int {
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Println(name + " 1.2.3 (fake)")
+		return 0
+	}
 	config := os.Getenv(names[name])
 	if config == "" {
 		fmt.Fprintf(os.Stderr, "%s: %s is not set\n", name, names[name])
@@ -176,7 +185,7 @@ func run(name string, args []string) int {
 	if b, err := os.ReadFile(filepath.Join(config, "scenario.json")); err == nil {
 		_ = json.Unmarshal(b, &f.scenario)
 	}
-	if f.scenario.SleepMS > 0 {
+	if f.scenario.SleepMS > 0 || f.scenario.HoldSignals {
 		f.term = make(chan os.Signal, 1)
 		signal.Notify(f.term, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	}
@@ -202,7 +211,14 @@ func run(name string, args []string) int {
 
 func (f *fake) record(prompt string) {
 	dir, _ := os.Getwd()
-	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid()})
+	var records []string
+	if files, err := filepath.Glob(filepath.Join(f.scenario.RecordsDir, "*.pid")); err == nil && f.scenario.RecordsDir != "" {
+		for _, file := range files {
+			content, _ := os.ReadFile(file)
+			records = append(records, filepath.Base(file)+" "+strings.TrimSpace(string(content)))
+		}
+	}
+	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid(), Records: records})
 	file, err := os.OpenFile(filepath.Join(f.config, "calls.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
 		_, _ = file.Write(append(b, '\n'))
@@ -250,6 +266,9 @@ func (f *fake) work() error {
 		select {
 		case <-timer.C:
 		case sig := <-f.term:
+			if f.scenario.SucceedOnTerm {
+				return nil
+			}
 			f.writeOnTerm()
 			return fmt.Errorf("the tool was interrupted by %v", sig)
 		}
@@ -360,6 +379,39 @@ func probe(p string) string {
 			}
 		}
 		return "ok " + strings.Join(open, ",")
+	case "sockfds":
+		var open []string
+		for fd := 3; fd < 64; fd++ {
+			var st syscall.Stat_t
+			if syscall.Fstat(fd, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFSOCK {
+				open = append(open, fmt.Sprint(fd))
+			}
+		}
+		return "ok " + strings.Join(open, ",")
+	case "leak":
+		haystack := strings.Join(append(os.Environ(), os.Args...), "\x00")
+		if entries, err := os.ReadDir("/proc/self/fd"); err == nil {
+			for _, e := range entries {
+				target, _ := os.Readlink(filepath.Join("/proc/self/fd", e.Name()))
+				haystack += "\x00" + target
+			}
+		}
+		if dir := os.Getenv(names[filepath.Base(os.Args[0])]); dir != "" {
+			_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+				if err == nil && d.Type().IsRegular() && d.Name() != "scenario.json" {
+					if b, rerr := os.ReadFile(path); rerr == nil {
+						haystack += "\x00" + string(b)
+					}
+				}
+				return nil
+			})
+		}
+		for _, needle := range strings.Split(arg, ",") {
+			if needle != "" && strings.Contains(haystack, needle) {
+				return "found " + needle[:min(len(needle), 4)]
+			}
+		}
+		return "ok clean"
 	case "self":
 		cwd, _ := os.Getwd()
 		return "ok " + strings.Join(append(append(os.Environ(), os.Args...), cwd), " ")
