@@ -32,8 +32,16 @@ func TestAFramesShapeIsCheckedFromItsHeader(t *testing.T) {
 		"data with a negative size": {frameData, 1, -1, false},
 		"data with no number":       {frameData, 0, 1, false},
 		"kind zero":                 {0, 1, 0, false},
-		"the request kind":          {4, 1, 1, false},
-		"the reply kind":            {5, 1, 1, false},
+		"request":                   {frameRequest, 1, 1, true},
+		"request of the largest":    {frameRequest, 1, linkPayloadLimit, true},
+		"request with nothing":      {frameRequest, 1, 0, false},
+		"request over the limit":    {frameRequest, 1, linkPayloadLimit + 1, false},
+		"request with no number":    {frameRequest, 0, 1, false},
+		"reply":                     {frameReply, 1, 1, true},
+		"reply of the largest":      {frameReply, 1, linkPayloadLimit, true},
+		"reply with nothing":        {frameReply, 1, 0, false},
+		"reply over the limit":      {frameReply, 1, linkPayloadLimit + 1, false},
+		"reply with no number":      {frameReply, 0, 1, false},
 		"an unknown kind":           {99, 1, 1, false},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -200,16 +200,19 @@ type gateTunnel struct {
 	now    func() time.Time
 	idle   time.Duration
 	limits linkLimits
+	ops    gateOperations
 }
 
 func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
 	link := newGateLink(peer, g.idle, g.limits)
+	link.ops = g.ops
 	linkCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	readEnd := make(chan error, 1)
 	go func() {
-		err := link.readLoop()
+		err := link.readLoop(linkCtx)
 		cancel(err)
+		_ = peer.Close()
 		readEnd <- err
 	}()
 	err := g.loop(linkCtx, link)

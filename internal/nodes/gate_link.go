@@ -71,9 +71,12 @@ type gateLink struct {
 	idle   time.Duration
 	inbox  int
 
-	mu      sync.Mutex
-	current *gateTunnelState
-	last    uint32
+	ops gateOperations
+
+	mu       sync.Mutex
+	current  *gateTunnelState
+	last     uint32
+	inflight map[uint32]struct{}
 }
 
 func newGateLink(peer net.Conn, idle time.Duration, limits linkLimits) *gateLink {
@@ -87,10 +90,10 @@ func newGateLink(peer net.Conn, idle time.Duration, limits linkLimits) *gateLink
 }
 
 func (g *gateLink) sendPin(account cliowner.Account) error {
-	return g.writer.writeRaw(encodePinFrame(account))
+	return g.writer.writePin(encodePinFrame(account))
 }
 
-func (g *gateLink) readLoop() error {
+func (g *gateLink) readLoop(ctx context.Context) error {
 	for {
 		f, err := g.reader.next()
 		if err != nil {
@@ -113,6 +116,10 @@ func (g *gateLink) readLoop() error {
 			if t != nil {
 				t.nodeClosed.Store(true)
 				t.close()
+			}
+		case frameRequest:
+			if err := g.request(ctx, f); err != nil {
+				return err
 			}
 		default:
 			return errLinkFrame

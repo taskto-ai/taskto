@@ -1367,8 +1367,8 @@ login, what the home connection's node may keep, and the hardenings.
 
 The compatibility exchange is the first thing on the inherited stream after the two sides
 have authenticated each other (below); it is not the stream's first bytes. The node sends
-the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 02` (three zero bytes,
-then the version byte 2; 15 bytes in all); the gate checks that exact frame and replies with
+the 11 ASCII bytes `taskto-node` followed by the four bytes `00 00 00 03` (three zero bytes,
+then the version byte 3; 15 bytes in all); the gate checks that exact frame and replies with
 the 11 ASCII bytes `taskto-gate` and the same four bytes. The exchange checks protocol
 compatibility only and carries nothing else. Both sides require a deadline, refuse any other
 frame, a short frame, a closed stream or a byte after the frame, and close the stream on
@@ -1526,6 +1526,47 @@ another frame: what the server sends is `data` and nothing else
 its deadline, is one step under one lock, so no other frame is written inside it, and a write
 that does not finish within 90 seconds ends the link.
 
+The link also carries requests from the node to the gate: `request` (node to gate) and `reply`
+(gate to node), each with a number other than zero and a payload of one control byte (the
+operation, or the status) and a body, so a body is at most 32 KiB less one byte; an empty
+payload or a length over the limit ends the link, read from the header. The statuses are `ok`,
+`unsupported`, `failed` and `busy`. The gate has a table of operations that its own code builds,
+and **it is empty**: every operation byte, all 256 of them, is answered `unsupported` with that one
+byte, nothing runs and the gate makes no call to the server or anyone else
+(`TestEveryOperationByteIsUnsupportedAndTheGateCallsNobody`). Nothing read from the link, the
+record or the server can add an entry; a later slice adds the entries it needs, on purpose, and
+`TestTheProductionTableHasNoOperation` changes with it. The gate looks the operation up before it
+admits the request, so an operation it does not have is `unsupported` even when four are running;
+a known one takes one of four slots, held until its reply is written (a fifth is `busy`), an
+operation's error crosses as `failed`
+with no text, a result over the limit is `failed`, and a request number that is already running
+ends the link; the duplicate is refused before any reply, so it never settles the call that is
+running. A `request` that arrives before the gate has written the pin ends the link and nothing
+is written back, so a reply never precedes the pin: the gate marks the pin as written, under the
+writer's lock and only after the write succeeded, and the reader asks under the same lock, so a
+request that arrives while the pin is being written waits for it, and a pin that failed admits
+nothing. When the reader fails the gate closes the link at once, so a dial that completes
+afterwards finds nothing to send the pin on. `reply` at the gate and `request` at the node end the
+link. On the node, `NodeLink.Request(ctx, operation, body)` sends one request at a time: a caller
+waits for its turn with its context (a caller that gives up while waiting takes no number),
+then takes the next number under the node's lock, registers it, and writes the frame, so numbers
+reach the wire in order and a reply cannot name a request whose frame has not started (numbers
+are never reused on a link, and at the last one `Request` fails without a frame). At most four
+are pending (the fifth fails and writes nothing), and a body over the limit fails before any
+frame is written. The caller finishes the write of its own frame even when its context ends,
+bounded by the same write limit as every frame of the link: the context ends the wait and frees
+the slot, never a frame half written. A reply is checked in full before it is matched: its status
+must be known and, but for `ok`, it carries no body; a reply for a request given up or already
+answered is then dropped (no history is kept), and a reply for a number the node never issued,
+or an invalid one, ends the link. When a reply, the caller's context and the link's end meet,
+the caller sees one of them, and a request still pending at the end of the link is always
+`ErrLinkClosed`. Requests and operations belong to the link,
+not to a tunnel: a tunnel that ends ends neither, and a reply that arrives between two tunnels is
+delivered. When the link ends every pending request fails with `ErrLinkClosed`, a later one fails
+at once, and the context of every running operation ends. What a request carries is never a
+tunnel's bytes: what the server sends is `data` and nothing else, so a payload that looks like a
+`request` runs nothing (`TestBytesThatLookLikeARequestAreOnlyDataBothWays`).
+
 The node serves the worker API as HTTP/2 without TLS and nothing else (HTTP/1 is off) on each
 tunnel: one connection per tunnel, at most 64 streams and 8 KiB of headers, with no read, header
 or idle timer: an idle node waiting for a pairing or for the gate's backoff must not end by a
@@ -1590,9 +1631,10 @@ it).
 end a tunnel and nothing else: the node, its handler and anything it started carry on, and the
 next tunnel reaches them. A crash of the gate or of the node ends the link and the supervisor
 starts both again, which stops what the node ran (the start sweep, below); that is unchanged.
-The private exchange's compatibility frame is version 2, so a node and a gate of the earlier,
-unframed wire refuse each other at the exchange instead of misreading each other's bytes. The
-node's request channel to the gate, which carries nothing yet, is a later slice.
+The private exchange's compatibility frame is version 3, so a node and a gate of the earlier
+wires (unframed, or framed without requests) refuse each other at the exchange instead of
+misreading each other's bytes. The node's request channel to the gate exists but carries nothing:
+no operation is enabled, and nothing in the node calls `Request` yet.
 
 ### Install and uninstall (Linux, systemd)
 

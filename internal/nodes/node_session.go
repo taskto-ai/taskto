@@ -26,6 +26,9 @@ type NodeLink struct {
 	closed  bool
 	stream  *nodeStream
 	last    uint32
+	pending map[uint32]chan requestResult
+	issued  uint32
+	sending chan struct{}
 }
 
 func newNodeLink(conn net.Conn, limits linkLimits) *NodeLink {
@@ -36,6 +39,7 @@ func newNodeLink(conn net.Conn, limits linkLimits) *NodeLink {
 		limits:  limits,
 		changed: make(chan struct{}),
 		done:    make(chan struct{}),
+		sending: make(chan struct{}, 1),
 	}
 }
 
@@ -87,6 +91,10 @@ func (n *NodeLink) readLoop(handler http.Handler, servers *sync.WaitGroup) error
 			if s != nil {
 				s.end(false)
 			}
+		case frameReply:
+			if err := n.answer(f); err != nil {
+				return err
+			}
 		default:
 			return errLinkFrame
 		}
@@ -137,6 +145,7 @@ func (n *NodeLink) streamEnded(s *nodeStream) {
 func (n *NodeLink) shutdown() {
 	n.mu.Lock()
 	n.closed = true
+	n.settleRequestsLocked()
 	s := n.stream
 	if s != nil {
 		n.stream = nil

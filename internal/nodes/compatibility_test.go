@@ -34,7 +34,8 @@ func TestCompatibilityRefuses(t *testing.T) {
 		frame []byte
 	}{
 		{"wrong role", gateCompatibility},
-		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 3)},
+		{"wrong version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 4)},
+		{"the framing-only wire's version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 2)},
 		{"the unframed wire's version", append(bytes.Clone(nodeCompatibility[:len(nodeCompatibility)-1]), 1)},
 		{"truncated", nodeCompatibility[:3]},
 	} {
@@ -93,8 +94,9 @@ func TestCompatibilityNodeRejectsReply(t *testing.T) {
 
 func TestTheNodeRefusesAGateFrameOfAnotherVersion(t *testing.T) {
 	for name, frame := range map[string][]byte{
-		"the unframed wire's version": append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 1),
-		"a later version":             append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 3),
+		"the unframed wire's version":     append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 1),
+		"a later version":                 append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 4),
+		"the framing-only wire's version": append(bytes.Clone(gateCompatibility[:len(gateCompatibility)-1]), 2),
 	} {
 		t.Run(name, func(t *testing.T) {
 			peer, node := net.Pipe()
@@ -114,4 +116,43 @@ func TestTheNodeRefusesAGateFrameOfAnotherVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTheMarkersAreVersionThreeOnBothSides(t *testing.T) {
+	nodeMarker, gateMarker := []byte("taskto-node\x00\x00\x00\x03"), []byte("taskto-gate\x00\x00\x00\x03")
+	if !bytes.Equal(nodeCompatibility, nodeMarker) || !bytes.Equal(gateCompatibility, gateMarker) {
+		t.Fatalf("%q %q", nodeCompatibility, gateCompatibility)
+	}
+	t.Run("the node sends its marker and accepts the gate's", func(t *testing.T) {
+		near, far := net.Pipe()
+		defer far.Close()
+		result := make(chan error, 1)
+		go func() { result <- exchangeCompatibility(near, true, time.Now().Add(2*time.Second)) }()
+		got := make([]byte, len(nodeMarker))
+		if _, err := io.ReadFull(far, got); err != nil || !bytes.Equal(got, nodeMarker) {
+			t.Fatalf("the node sent %q %v", got, err)
+		}
+		if _, err := far.Write(gateMarker); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the gate accepts the node's marker and sends its own", func(t *testing.T) {
+		near, far := net.Pipe()
+		defer far.Close()
+		result := make(chan error, 1)
+		go func() { result <- exchangeCompatibility(near, false, time.Now().Add(2*time.Second)) }()
+		if _, err := far.Write(nodeMarker); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(gateMarker))
+		if _, err := io.ReadFull(far, got); err != nil || !bytes.Equal(got, gateMarker) {
+			t.Fatalf("the gate sent %q %v", got, err)
+		}
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
