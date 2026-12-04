@@ -32,6 +32,9 @@ const node = (id: number, name: string, over: Partial<ComputerNode> = {}): Compu
   created_at: '2026-12-01T10:00:00.000Z',
   confirmed: true,
   workspaces: [1],
+  online: true,
+  last_seen_at: null,
+  last_address: null,
   ...over,
 })
 
@@ -79,7 +82,7 @@ function mount(
   return { loaded, onInteractive, ...view }
 }
 
-const nodesRoute = (nodes: ComputerNode[] = NODES) => ({ 'GET /api/me/nodes': { body: { nodes } } })
+const nodesRoute = (nodes: ComputerNode[] = NODES) => ({ 'GET /api/me/nodes': { body: { nodes, workspaces_off: [] } } })
 const selector = () => screen.getByLabelText('The agent browser runs on') as HTMLSelectElement
 const choose = (value: string) => fireEvent.change(selector(), { target: { value } })
 const never = () => Promise.reject(new Error('the live view was loaded'))

@@ -80,7 +80,7 @@ function Page({ streams }: { streams: ReturnType<typeof fakeStreams>['factory'] 
 
 async function open(entries: unknown[], browser: BrowserStatus = ON, computers = false) {
   const calls = fakeFetch({
-    'GET /api/me/nodes': { body: { nodes: [] } },
+    'GET /api/me/nodes': { body: { nodes: [], workspaces_off: [] } },
     'PUT /api/me/browser/location': { body: ON },
     'GET /api/workspaces/1/conversations': { body: { conversations: [conversation] } },
     'GET /api/workspaces/1/conversations/7': { body: conversation },
