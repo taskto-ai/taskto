@@ -191,7 +191,8 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
 (base64) on routes of their own, `/browser/users/{user}/routed/start`, `…/routed/do` and
 `…/routed/live`: the plain routes refuse the header and the routed ones require it. Nothing sets
 one yet: no host except the CLI worker's can route (`routeHost`, which `LocalHost` and the desktop
-host are not), and the CLI worker's own part is a later change, so a routed start is refused with `route_unavailable` until it lands. What the manager keeps:
+host are not), and nothing makes `home.sock` yet, so a routed start is refused with
+`route_unavailable` until the server serves it. What the manager keeps:
 
 - Only the personal browser routes; a route on the testing browser is a bad request.
 - A route is the secret's SHA-256 on the session. A request whose route differs from the running
@@ -201,8 +202,12 @@ host are not), and the CLI worker's own part is a later change, so a routed star
 - A routed start starts the relay (the `route` program) first, with a listening socket on `127.0.0.1`
   that the manager made and keeps open until the session's processes have all stopped, so no other
   process can bind the port Chromium trusts when the relay dies. Chromium gets
-  `--proxy-server`, `--proxy-bypass-list=<-loopback>`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
-  and a resolver rule that leaves the proxy as its only way to a name. The relay is told Chromium's
+  `--proxy-server`, `--proxy-bypass-list=<-loopback>`, `--webrtc-ip-handling-policy=disable_non_proxied_udp`
+  and a resolver rule that leaves the proxy as its only way to a name. The WebRTC flag is
+  `--webrtc-ip-handling-policy`, not `--force-webrtc-ip-handling-policy`: with the second a page's
+  WebRTC still sent STUN datagrams from the machine's own address (the real-Chromium test fails
+  without the first); the resolver rule has no effect the test can observe, even with a resolver
+  listening, and stays as the second line behind the proxy. The relay is told Chromium's
   process group, must confirm it before the session is ready, and the session ends when the relay
   exits: its live views are closed, a live view still dialling is cancelled, and Chromium's whole
   process group is stopped before the port is released. A start that can't do all of this fails,
@@ -218,6 +223,49 @@ host are not), and the CLI worker's own part is a later change, so a routed star
   request also goes to a path an older worker doesn't have, so a worker replaced after the question
   answers `404`, which is `route_unavailable`, and never runs the request as a direct one.
   `GET /browser/users/{user}/route` gives the Unix user the relay runs as.
+
+### The relay in the worker
+
+The relay is `taskto cli-helper route`, run as the person's own Unix user in the CLI worker, one
+per routed browser start. It is the only process that reads what the page-driven browser sends.
+
+- **It starts safe, then gets its secret.** The helper makes itself non-dumpable (checked) and
+  refuses to run as root, with no override, before it prints `ready`; `no_new_privs` is set on every
+  thread. Only then does the worker write the request (the secret and the path of `home.sock`) on its
+  input, which is a socket pair, so a command of the same person can't reopen it through
+  `/proc/<pid>/fd` as it could a pipe. The relay closes the input and its output once it has the
+  request. The secret is never in an argument, the environment, a file, a log or a reply.
+- **`home.sock` is the server's.** The worker takes its path from the directory of `-proxy-socket`,
+  and the route is unavailable unless that directory and the socket are owned by the server's user,
+  the socket is a socket (not a link), and the directory isn't writable by group or others.
+- **Who may use it.** The relay accepts only a connection of Chromium's own Unix session. After it
+  has read the head (so a closed-and-reused port can't be credited to Chromium), it looks up the
+  connecting socket by its own inode in `/proc/net/tcp`, then the reverse entry, both ESTABLISHED,
+  owned by the relay's uid, and then every process that holds that socket must be in the session the
+  manager named (`Setsid`: the worker starts a routed Chromium as the leader of its own Unix session,
+  so a command of the same person can't join it). A table or a process it can't read, a socket nobody
+  visible holds and a holder outside the session are all a refusal, with no reply. A same-uid command
+  outside Chromium's session is refused, like another user's.
+- **What it carries.** Only `CONNECT host:port`, one request, no body, no `Content-Length`,
+  `Transfer-Encoding` or `Upgrade`, no byte after the head, a head under 8 KiB in 5 s. Anything else
+  is closed (after the check above: nobody who isn't Chromium gets a reply) or answered `403`; a plain
+  `http://` request is `403`. It sends the preface (`internal/homewire`, which the
+  server reads) to `home.sock`, reads one status byte, answers `200`, `403`, `502` or `503`, and
+  then copies both ways, passing half-closes on, closing both sides when either ends or when nothing
+  moves for 5 minutes. At most 64 connections are open at once.
+- **The real-Chromium test** (`TestIsolationBrowserRealChromiumRoutedThroughTheRelay`, in the CI job
+  of the real browser, with a resolver and a UDP listener it points the machine at, loopback
+  listeners, and its own test authority in the person's NSS database): an https page through the
+  relay loads, the origin sees only the node's connection, the loopback names and ports go to the relay
+  and are refused there, a listening origin gets nothing direct, no datagram of the page's WebRTC
+  leaves the host's address and the resolver sees none, and when the relay is killed the whole
+  browser ends. It is also what showed that a routed Chromium must be the leader of its own Unix
+  session and that its network service's sockets are visible in `/proc` (as in the worker, with
+  `--no-sandbox`).
+- **Fail closed.** If the table can't be read, the self-test (the relay connects to itself and must
+  find its own uid and session) fails or Chromium's session isn't confirmed, the relay exits
+  before it confirms to the manager and the start fails. Valid browsing that the check can't
+  attribute to Chromium fails at the relay; nothing falls back to a direct connection.
 
 ## Deleting an account
 

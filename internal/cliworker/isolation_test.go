@@ -29,7 +29,9 @@ type isoHarness struct {
 	layout cliworker.Layout
 }
 
-func newIsolated(t *testing.T) *isoHarness {
+func newIsolated(t *testing.T) *isoHarness { return newIsolatedWith(t, nil) }
+
+func newIsolatedWith(t *testing.T, tune func(cfg *cliworker.Config, base string)) *isoHarness {
 	t.Helper()
 	if os.Geteuid() != 0 {
 		t.Skip("the isolation tests need root (Linux); CI runs them in a container")
@@ -74,6 +76,9 @@ func newIsolated(t *testing.T) *isoHarness {
 		Path:      "/usr/bin:/bin",
 		StopGrace: time.Second,
 		Isolation: &cliworker.Isolation{UIDBase: isoBase, UserFile: filepath.Join(accounts, "passwd"), Group: filepath.Join(accounts, "group")},
+	}
+	if tune != nil {
+		tune(&cfg, base)
 	}
 	w, err := cliworker.New(cfg)
 	if err != nil {
