@@ -381,6 +381,17 @@ func TestRemovalRevokesTheBridgeBeforeTheRegistryCloseAndEvenWhenItFails(t *test
 	}
 }
 
+type slowCloser struct {
+	net.Conn
+	delay time.Duration
+}
+
+func (s slowCloser) Close() error {
+	err := s.Conn.Close()
+	time.Sleep(s.delay)
+	return err
+}
+
 func TestAnOpenThatLosesItsTunnelIsOfflineAndNotRetriedOnAReplacement(t *testing.T) {
 	e := newHomeEnv(t)
 	node := e.node(1, 1)
@@ -391,7 +402,7 @@ func TestAnOpenThatLosesItsTunnelIsOfflineAndNotRetriedOnAReplacement(t *testing
 			<-gate
 			h.ServeHTTP(w, r)
 		})
-	}, nil)
+	}, func(c net.Conn) io.Closer { return slowCloser{Conn: c, delay: 500 * time.Millisecond} })
 	g := e.grant(1, node)
 	c := e.dial()
 	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))

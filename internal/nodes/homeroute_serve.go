@@ -331,12 +331,10 @@ func (s *Service) openHome(st *homeSession, res *Reservation, client homeRoundTr
 		return nil, homeStatusFailed
 	}
 	if err != nil {
-		select {
-		case <-res.done:
+		if !res.Open() {
 			return nil, homeStatusOffline
-		default:
-			return nil, homeStatusFailed
 		}
+		return nil, homeStatusFailed
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
