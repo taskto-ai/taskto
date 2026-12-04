@@ -24,6 +24,7 @@ func withNodeBrowser(opts nodes.NodeOptions, stateDir func() (string, error)) (n
 	}
 	opts.AllowLAN = opts.AllowLAN || settings.AllowLAN
 	opts.State = state
+	opts.HomeState = state
 	opts.Browsers = desktopBrowsers
 	return opts, nil
 }

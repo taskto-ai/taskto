@@ -16,15 +16,15 @@ import (
 	"taskto.ai/taskto/internal/config"
 )
 
-func startBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, computers agentbrowser.Computers) (*agentbrowser.Service, purgeBrowsers, func()) {
-	svc, purge, stop := newBrowsers(cfg, cli, sqlDB)
+func startBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, computers agentbrowser.Computers, routes agentbrowser.Routes) (*agentbrowser.Service, purgeBrowsers, func()) {
+	svc, purge, stop := newBrowsers(cfg, cli, sqlDB, routes)
 	if computers != nil {
 		svc.WithNodes(computers)
 	}
 	return svc, purge, stop
 }
 
-func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB) (*agentbrowser.Service, purgeBrowsers, func()) {
+func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, routes agentbrowser.Routes) (*agentbrowser.Service, purgeBrowsers, func()) {
 	container := cli.Mode() == string(cliaccounts.Container)
 	if !cfg.Browser {
 		if container {
@@ -35,7 +35,7 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB) (*a
 	if container {
 		slog.Info("agent browser on, in the CLI worker")
 		remote := browser.NewRemote(cfg.CLIWorkerSocket)
-		return agentbrowser.New(remote, browserUsable(cli), cli.Account).WithSavedRoutesGuard(sqlDB), purgeBrowsers{remote, cli}, func() {}
+		return withBrowserRoutes(agentbrowser.New(remote, browserUsable(cli), cli.Account), sqlDB, routes), purgeBrowsers{remote, cli}, func() {}
 	}
 	bins := browser.FindBins(cfg.BrowserChromium)
 	host := &browser.LocalHost{
@@ -51,7 +51,14 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB) (*a
 	if !m.Available(browser.Testing) {
 		slog.Warn("agent browser: no Chromium found (chromium on the PATH, or -browser-chromium)")
 	}
-	return agentbrowser.New(m, browserUsable(cli), cli.Account).WithSavedRoutesGuard(sqlDB), purgeBrowsers{m, cli}, m.Close
+	return withBrowserRoutes(agentbrowser.New(m, browserUsable(cli), cli.Account), sqlDB, routes), purgeBrowsers{m, cli}, m.Close
+}
+
+func withBrowserRoutes(s *agentbrowser.Service, sqlDB *sql.DB, routes agentbrowser.Routes) *agentbrowser.Service {
+	if routes != nil {
+		return s.WithRoutes(routes)
+	}
+	return s.WithSavedRoutesGuard(sqlDB)
 }
 
 type purgeBrowsers struct {

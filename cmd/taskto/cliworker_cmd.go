@@ -62,6 +62,9 @@ func runCLIWorker(args []string, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if err := checkWorkerSockets(*socket, *proxySocket); err != nil {
+		return err
+	}
 	if err := checkWorkerImage(workerImageRoot, *homes, *unsafe); err != nil {
 		return err
 	}

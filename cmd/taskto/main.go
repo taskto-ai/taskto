@@ -248,11 +248,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
 	var pairedComputers *nodes.Service
 	var browserComputers agentbrowser.Computers
+	var browserRoutes agentbrowser.Routes
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
 		browserComputers = pairedComputers
+		browserRoutes = pairedComputers
 	}
-	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers)
+	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers, browserRoutes)
 	defer stopBrowsers()
 
 	spaces := access.New(sqlDB, nil)
@@ -516,6 +518,13 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	ln, err := listen(ctx, cfg.Addr)
 	if err != nil {
 		return err
+	}
+	if path := homeSocketPath(cfg); path != "" {
+		maintaining.Add(1)
+		go func() {
+			defer maintaining.Done()
+			serveHomeSocket(maintainCtx, path, pairedComputers, inflight)
+		}()
 	}
 
 	errc := make(chan error, 1)

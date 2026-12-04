@@ -21,12 +21,31 @@ func (s *Service) BrowserRoute(ctx context.Context, user int64) (browser.RouteCh
 		return browser.RouteChoice{}, err
 	}
 	c.Chosen = true
-	c.Online = c.Live && s.reg.Client(user, c.NodeID) != nil
+	if c.Live {
+		c.Online, c.HomeConnection = s.reg.HomeRoute(user, c.NodeID)
+	}
 	return c, nil
 }
 
 func (s *Service) CheckBrowserRoute(ctx context.Context, user, node int64) error {
 	return chooseCheck(ctx, s.db, user, node)
+}
+
+func (s *Service) CanRoute(user, node int64) error {
+	if !s.HomeReady() {
+		return browser.ErrRouteUnavailable
+	}
+	if online, home := s.reg.HomeRoute(user, node); online && !home {
+		return browser.ErrRouteUnavailable
+	}
+	return nil
+}
+
+func (s *Service) HomeReady() bool {
+	m := s.home
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.closed && len(m.listeners) > 0
 }
 
 func (s *Service) ChooseBrowserRoute(ctx context.Context, tx *sql.Tx, user, node int64) error {

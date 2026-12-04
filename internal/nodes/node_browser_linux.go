@@ -39,6 +39,8 @@ type NodeOptions struct {
 	Link     func(*NodeLink)
 	Health   func(context.Context) cliworker.NodeHealth
 
+	HomeState string
+
 	watchSignals bool
 	stopLimit    time.Duration
 	linkLimits   linkLimits
@@ -60,12 +62,17 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		ctx, stop = signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 		defer stop()
 	}
+	home, err := o.homeConnection()
+	if err != nil {
+		_ = link.Close()
+		return err
+	}
 	if o.Browsers == nil || !o.Account.Valid() {
 		if o.Chrome != "" || o.AllowLAN {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.Health, o.turnMounts()...)))
+		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, o.turnMounts()...))))
 	}
 	display := o.Display
 	if display == nil {
@@ -91,7 +98,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return o.serveTunnels(ctx, link, requireIdentity(o.Account, nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...)))
+	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(o.turnMounts(), func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))))
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {

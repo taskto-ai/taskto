@@ -194,3 +194,40 @@ func TestNodeRunReadsThePersonsSettingsBeforeItServes(t *testing.T) {
 		})
 	}
 }
+
+func TestNodeRunOfAFreshPairingStartsTheNodeWithTheHomeConnectionsStateDirectory(t *testing.T) {
+	stateDir := nodeStateFixture(t, "")
+	state, _ := stateDir()
+	oldState, oldEntry := nodeStateDir, nodeRunEntry
+	t.Cleanup(func() { nodeStateDir, nodeRunEntry = oldState, oldEntry })
+	nodeStateDir = stateDir
+	var started []nodes.NodeOptions
+	nodeRunEntry = func(opts nodes.NodeOptions) error {
+		started = append(started, opts)
+		return nil
+	}
+	if err := runNodeGate([]string{"run"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(started) != 1 {
+		t.Fatalf("the node was started %d times", len(started))
+	}
+	if started[0].HomeState != state || started[0].State != state || started[0].Browsers == nil {
+		t.Fatalf("the home connection is not wired to the node's state directory: %+v", started[0])
+	}
+}
+
+func TestNodeRunGivesTheHomeConnectionTheSameDirectoryWhateverTheFlagsAre(t *testing.T) {
+	for name, given := range map[string]nodes.NodeOptions{
+		"no flags":      {},
+		"a chrome flag": {Chrome: "/opt/flag/chrome"},
+		"the lan flag":  {AllowLAN: true},
+	} {
+		stateDir := nodeStateFixture(t, "")
+		state, _ := stateDir()
+		got, err := withNodeBrowser(given, stateDir)
+		if err != nil || got.HomeState != state {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}
