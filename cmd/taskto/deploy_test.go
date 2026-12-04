@@ -325,6 +325,21 @@ func TestCLIWorkerNetwork(t *testing.T) {
 	}
 }
 
+func TestComposePassesThePairedComputersSwitchOffByDefault(t *testing.T) {
+	compose := readRepoFile(t, "compose.yaml")
+	i, j := strings.Index(compose, "\n  taskto:\n"), strings.Index(compose, "\n  cli-worker:\n")
+	if i < 0 || j < i {
+		t.Fatal("no taskto service before the cli-worker one")
+	}
+	const want = "      TASKTO_PAIRED_COMPUTERS: ${TASKTO_PAIRED_COMPUTERS:-false}\n"
+	if !strings.Contains(compose[i:j], want) {
+		t.Errorf("the taskto service does not pass TASKTO_PAIRED_COMPUTERS from the .env file, off by default: %q", want)
+	}
+	if !strings.Contains(readRepoFile(t, "docs/install.md"), "TASKTO_PAIRED_COMPUTERS=true") {
+		t.Error("docs/install.md no longer tells the operator how to turn paired computers on")
+	}
+}
+
 func TestServerHasTimeToShutDown(t *testing.T) {
 	compose := readRepoFile(t, "compose.yaml")
 	i, j := strings.Index(compose, "\n  taskto:\n"), strings.Index(compose, "\n  cli-worker:\n")

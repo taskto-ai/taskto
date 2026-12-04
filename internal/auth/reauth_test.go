@@ -13,16 +13,18 @@ import (
 )
 
 type reauthProbe struct {
-	e    *env
-	ran  int
-	fail error
+	e        *env
+	ran      int
+	fail     error
+	needs    bool
+	needsErr error
 }
 
 func newReauthProbe(t *testing.T) (*reauthProbe, *client) {
 	t.Helper()
 	e := newEnv(t, Options{})
 	owner, _ := e.setup()
-	p := &reauthProbe{e: e}
+	p := &reauthProbe{e: e, needs: true}
 	if _, err := e.db.Exec(`CREATE TABLE reauth_probe (n INTEGER)`); err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +45,28 @@ func newReauthProbe(t *testing.T) (*reauthProbe, *client) {
 			}
 			return p.fail
 		})
+		switch {
+		case err != nil:
+			w.WriteHeader(http.StatusConflict)
+		case ok:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))))
+	mux.Handle("POST /probe-when", CSRF(e.svc.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Password string `json:"password"`
+			Code     string `json:"code"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		ok, err := e.svc.ReauthenticateWhen(w, r, req.Password, req.Code,
+			func(context.Context, *sql.Tx, int64) (bool, error) { return p.needs, p.needsErr },
+			func(ctx context.Context, tx *sql.Tx, user int64) error {
+				p.ran++
+				_, err := tx.ExecContext(ctx, `INSERT INTO reauth_probe(n) VALUES(1)`)
+				return err
+			})
 		switch {
 		case err != nil:
 			w.WriteHeader(http.StatusConflict)
@@ -299,4 +323,54 @@ func TestReauthenticateSharesEachCodeBudgetWithTheOtherSecondFactorRoutes(t *tes
 			expect(t, owner.do(http.MethodPost, "/api/me/two-factor/recovery-codes", map[string]string{"password": ownerPassword, "code": p.e.codeNow(two.secret)}), http.StatusTooManyRequests)
 		})
 	}
+}
+
+func (p *reauthProbe) callWhen(c *client, password, code string) *httptest.ResponseRecorder {
+	return c.do(http.MethodPost, "/probe-when", map[string]string{"password": password, "code": code})
+}
+
+func TestReauthenticateWhenASecondStepIsNotNeededTheCodeIsNotSpentAndTheChangeStillRuns(t *testing.T) {
+	p, owner := newReauthProbe(t)
+	two := p.e.turnOn(owner, ownerPassword)
+	p.needs = false
+	expect(t, p.callWhen(owner, ownerPassword, p.e.codeNow(two.secret)), http.StatusNoContent)
+	p.needs = true
+	expect(t, p.callWhen(owner, ownerPassword, p.e.codeNow(two.secret)), http.StatusNoContent)
+	if p.ran != 2 || p.rows() != 2 {
+		t.Fatalf("ran %d, rows %d", p.ran, p.rows())
+	}
+}
+
+func TestReauthenticateWhenASecondStepIsNotNeededNoCodeIsAskedAndTheLimitsAreUntouched(t *testing.T) {
+	p, owner := newReauthProbe(t)
+	two := p.e.turnOn(owner, ownerPassword)
+	p.needs = false
+	for range 20 {
+		expect(t, p.callWhen(owner, ownerPassword, wrongCode), http.StatusNoContent)
+	}
+	p.needs = true
+	expect(t, p.callWhen(owner, ownerPassword, wrongCode), http.StatusForbidden)
+	expect(t, p.callWhen(owner, ownerPassword, p.e.codeNow(two.secret)), http.StatusNoContent)
+}
+
+func TestReauthenticateWhenASecondStepIsNeededARealChangeStillAsksForIt(t *testing.T) {
+	p, owner := newReauthProbe(t)
+	p.e.turnOn(owner, ownerPassword)
+	expect(t, p.callWhen(owner, ownerPassword, ""), http.StatusForbidden)
+	expect(t, p.callWhen(owner, ownerPassword, wrongCode), http.StatusForbidden)
+	if p.ran != 0 || p.rows() != 0 {
+		t.Fatalf("ran %d, rows %d", p.ran, p.rows())
+	}
+}
+
+func TestReauthenticateWhenTheQuestionFailsItsErrorIsTheCallersAndNothingRuns(t *testing.T) {
+	p, owner := newReauthProbe(t)
+	two := p.e.turnOn(owner, ownerPassword)
+	p.needsErr = errors.New("the computer is gone")
+	expect(t, p.callWhen(owner, ownerPassword, p.e.codeNow(two.secret)), http.StatusConflict)
+	p.needsErr = nil
+	if p.ran != 0 || p.rows() != 0 {
+		t.Fatalf("ran %d, rows %d", p.ran, p.rows())
+	}
+	expect(t, p.callWhen(owner, ownerPassword, p.e.codeNow(two.secret)), http.StatusNoContent)
 }

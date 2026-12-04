@@ -472,7 +472,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_login_no_code` | 409 | This sign-in doesn't take a code. |
 | `cli_label_invalid` | 400 | A CLI account's name may have up to `max` characters, on one line. |
 | `cli_account_not_connected` | 404 | The CLI account isn't connected: connect it first. |
-| `cli_account_on_computer` | 409 | The account runs on the person's own computer, so this server doesn't sign it in or check it. |
+| `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
+| `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
 | `shared_accounts_off` | 409 | Shared CLI accounts are off on this server (also a list's `reason_code`). |
 | `shared_accounts_no_proxy` | 200 | A list's `reason_code`: the server has no proxy for the CLIs, which shared accounts need. |
@@ -6573,6 +6574,37 @@ back with the next route. `state` goes `starting` → `waiting` → `connected`,
 (with a `message`), `expired` (after 15 minutes) or `cancelled`. A login that connects makes
 the account `connected`.
 
+The body is optional: `{"node_id": 7}` signs the account in on one of the caller's own paired
+computers instead of this server (a number, or `null` for this server; exact field names, a
+duplicate, case variant or unknown field is `400 invalid_json`). An account that already exists signs in where it
+runs: a body naming another place is `409 cli_account_elsewhere` (move it first with `PATCH`),
+a computer that isn't the caller's own, live one is `404 not_found`, and a computer without the
+CLI, whether the server's cached health or the computer's own answer says so, is
+`503 cli_not_on_computer`; a computer that was removed is `404` even when it is not connected. A sign-in for a slot with no account yet creates it on that
+computer when it connects (the server's watcher records it; a `GET` of the login or of the list
+never writes), only if no account has appeared for the slot meanwhile; for an
+account that exists, only if it is still the one the sign-in began on (a move or a new account
+in its place drops a late result). The sign-in runs on the computer; the server reads its
+progress through the computer's connection (`503 cli_node_offline` when it is down), takes
+the link's trust from the CLI's known sign-in host itself (`url_trusted` from the computer is
+ignored) and refuses a reply that is for another account, malformed or too large. Nothing on
+this route asks this server's worker, its installed CLIs or its single-user rule for a
+sign-in on a computer. `login/code`, `DELETE login` and `check` below go to the place the
+account runs, or to the computer a sign-in for a new slot began on. A body of `null` is
+`400`; an empty body or `{}` leaves the place to the account. For an account that exists, the
+server's own gates (`409` when CLI workers are off or have no one-user boundary, `503` when its
+CLI is missing) answer before the body is read; for a slot with no account yet the body is read
+first, since it may name a computer.
+
+A sign-in is settled only for the attempt it was read for, and only a reply whose start time is that of the start the computer answered: a later start, a move, a
+disconnect or the account's removal makes a late result change nothing, and the write
+requires the computer to still be its owner's, confirmed, not removed, serving a workspace, with an active owner;
+the same holds for what `check` writes. A follow-up (`login/code`, cancel, `check`) acts on the place the account has when
+it arrives, not on the screen it came from. A sign-in started on a computer is not tracked
+if the computer's reply to the start is lost; starting again returns the one in progress.
+The computer's CLI list is read from its `/health` and kept for a minute, so a computer that
+reconnects without a CLI can still be shown as having it until then.
+
 ### `GET /api/me/cli-accounts/{account}/login`
 
 The login in progress or just finished, for polling; `404` if there is none.
@@ -6642,6 +6674,11 @@ does nothing. If a step after the worker's removal fails, the record stays and a
 `DELETE` finishes. `204`; `409` with `cli_account_busy` when something still runs, with nothing
 removed, to try again. Recorded as `cli_account_disconnected` when something was removed.
 
+Disconnecting an account on a computer, or a sign-in that began on a computer for a slot with
+no account yet, removes the server's record and the attempt only, under the account's lock so
+a sign-in being recorded at that moment is removed too or never recorded; it needs neither the
+server's CLI nor its one-user rule, and answers `204`.
+
 ### `PATCH /api/me/cli-accounts/{account}`
 
 `{"label": "Work"}` and/or `{"node_id": 7}`: the user's name for the account, up to 40
@@ -6658,8 +6695,10 @@ account becomes `reconnect` (its login is on the other machine), the login's `au
 `limits` are cleared, the conversations' sessions of the old place are no longer resumed (the
 account takes a new generation), the account's open turns on a computer end as `revoked`, and
 `cli_account_location_changed` is recorded (`cli`, `slot`, `node`: whether it runs on a computer now). Until the
-node worker runs turns, an account on a computer is never started on this server's worker and
-is refused here by `login`, `login/code` and `check` with `409 cli_account_on_computer`.
+node worker runs turns, an account on a computer is never started on this server's worker; its
+`login`, `login/code`, `login` (cancel) and `check` go to the computer. Moving an account to a
+computer needs neither the CLI nor the one-user rule of this server; leaving the account on
+this server, or moving it back, still does.
 
 The account has `node_id`, `node_name` and `node_online` (`null`, empty and `false` for this
 server): only the caller's own, live computer is named, and `node_online` is whether its
@@ -6671,8 +6710,10 @@ Signs the CLI out of the account with its own logout command and removes everyth
 there (sessions, settings), and the account with its conversations' sessions. The user's
 other accounts aren't touched. `204`. For an account on the person's own computer it removes only
 the account's record here (nothing is sent to the server's worker or the computer, whatever their
-state; the CLI's login on the computer stays there). It deletes the account it found: one that was
-moved meanwhile is not removed. The account's open turns on a computer end as `revoked`. (OpenCode's accounts: [above](#opencode-accounts).)
+state; the CLI's login on the computer stays there; it needs neither the server's CLI nor its one-user
+rule). It deletes the account it found: one that was moved meanwhile is not removed. A sign-in that
+began on a computer for a slot with no account yet is ended the same way (`204`), under the
+account's lock, so a sign-in being recorded at that moment is removed or never recorded. The account's open turns on a computer end as `revoked`. (OpenCode's accounts: [above](#opencode-accounts).)
 
 ## Automatic switching
 
@@ -6807,10 +6848,13 @@ owner's mode rules shared accounts out.
 ## Paired computers
 
 A person's own computers, paired with their account ([paired-computers.md](paired-computers.md)).
-**A running server does not serve these routes yet**: the service is built and tested, and the
-server mounts it only when one is given to `server.New`; the binary gives none until the gate, its
-install and the pairing command exist. Until then they are not found: `404`, and `405` for
-`POST /node/pair`, which the web app's catch-all answers.
+**A running server serves these routes only when its operator turns paired computers on**
+(`-paired-computers`, `TASKTO_PAIRED_COMPUTERS`, `paired_computers` in the config file; off by
+default, [install.md](install.md#paired-computers)). With it off none of them exists: the `/api/me/nodes` routes
+answer `404`, `POST /node/pair` and `POST /node/connect` answer `405` and `GET /node/tunnel` answers
+`200` with the web app's page, all of them from the server's catch-all for what it does not serve
+(no pairing, connection or tunnel happens), and `GET /api/me` says `"computers": false`. With it on, any signed-in member may pair their own computer, if their account
+has a password (an account that signs in only through a provider is refused with `reauth_unavailable`).
 
 The management routes are the signed-in person's own (a session, not an access token: a request that
 carries a `Bearer` access token (a value with the access token prefix), with or without a cookie, and

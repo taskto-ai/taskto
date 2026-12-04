@@ -647,6 +647,34 @@ makes on first run. What to know as the operator:
   a larger one only depending on where in a step the two clocks are. Keep the server's clock
   right (NTP).
 
+### Paired computers
+
+A member can pair their own computer with their account, so the agent can work there
+([paired-computers.md](paired-computers.md)). The server does not offer it unless you turn it on:
+
+```sh
+# .env
+TASKTO_PAIRED_COMPUTERS=true   # off by default; -paired-computers, or paired_computers in the config file
+```
+
+With it on the server serves `POST /node/pair`, `POST /node/connect`, `GET /node/tunnel` and the
+signed-in person's own `/api/me/nodes` routes, and Settings shows a **Computers** tab to every member.
+What to know as the operator:
+
+- **Who may pair.** Any signed-in member, for their own computer only, with their current password
+  and, when they use it, their second-step code, each time they make a code and each time they confirm
+  a computer. An account that signs in only through a provider has no password and cannot pair.
+  **Pairing a computer means trusting this server, and so you, with the person's computer**, as the
+  consent text in Settings says. There is no per-workspace switch yet (it is an open question in
+  [paired-computers.md](paired-computers.md#open-questions-for-the-owner)): turning this on is for the
+  whole server.
+- **The reverse proxy must pass WebSocket upgrades on `GET /node/tunnel`** and keep the connection
+  open ([above](#another-reverse-proxy)). The bundled Caddy does.
+- Turning it off again stops serving the routes; the paired computers stay in the database, and
+  turning it on again picks them up.
+- Stopping the server ends every computer's tunnel; a stop that cannot end them within the
+  shutdown wait is reported as the other background work is, and keeps the data directory locked.
+
 ## Models
 
 Users and workspaces add their own model providers through the API, with their keys

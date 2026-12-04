@@ -196,6 +196,11 @@ type Service struct {
 	pins       map[string]pin
 	pinEnds    map[string]time.Time
 	nodes      NodeDirectory
+	logins     map[watchKey]loginPin
+	health     map[int64]healthEntry
+	attempts   int64
+	begun      map[watchKey]begin
+	clock      func() time.Time
 }
 
 type watchKey struct {
@@ -256,7 +261,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, clock: time.Now}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}
@@ -562,10 +567,12 @@ func (s *Service) own(ctx context.Context, user int64, cli cliworker.CLI) ([]row
 
 func (s *Service) account(ctx context.Context, user int64, a ref) (Account, error) {
 	out := Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
-	if placed, ok, err := s.load(ctx, user, a); err != nil {
+	t, err := s.loginTarget(ctx, user, a)
+	if err != nil {
 		return Account{}, err
-	} else if ok && placed.node != 0 {
-		return s.nodeView(ctx, user, placed.fill(out), placed.node)
+	}
+	if t.node != 0 {
+		return s.computerAccount(ctx, user, a, out, t)
 	}
 	if s.worker != nil && a.cli == cliworker.OpenCode {
 		available, err := s.openCodeInstalled()
@@ -625,6 +632,9 @@ func (s *Service) settle(ctx context.Context, user int64, info cliworker.LoginIn
 	}
 	unlock := s.lockAccount(key)
 	defer unlock()
+	if s.pinOf(key).node != 0 {
+		return nil
+	}
 	s.mu.Lock()
 	done := s.settled[key].Equal(info.StartedAt)
 	s.mu.Unlock()
@@ -644,11 +654,17 @@ func (s *Service) settle(ctx context.Context, user int64, info cliworker.LoginIn
 	return nil
 }
 
-func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, method string) error {
+func (s *Service) settledAt(key watchKey) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settled[key]
+}
+
+func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, method string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ? AND generation = ? AND node_id IS NULL`, method, method, p.account, p.generation)
+		WHERE id = ? AND generation = ? AND node_id IS ? AND `+rowOnLiveNode, method, method, p.account, p.generation, sql.NullInt64{Int64: node, Valid: node != 0})
 	if err == nil {
 		s.notifyChanged()
 	}
@@ -720,7 +736,7 @@ func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, met
 
 func (s *Service) setReconnect(ctx context.Context, p pin) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'reconnect', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE id = ? AND generation = ? AND state = 'connected'`, p.account, p.generation)
+		WHERE id = ? AND generation = ? AND state = 'connected' AND `+rowOnLiveNode, p.account, p.generation)
 	if err != nil {
 		return err
 	}
@@ -786,10 +802,16 @@ func (s *Service) mergeLimits(ctx context.Context, table string, key []any, limi
 	return tx.Commit()
 }
 
-func (s *Service) watch(user int64, a ref) {
+type begin struct {
+	at      time.Time
+	attempt int64
+}
+
+func (s *Service) watch(user int64, a ref, attempt int64) {
 	key := watchKey{user, a}
 	s.mu.Lock()
 	s.started[key] = time.Now()
+	s.begun[key] = begin{s.clock(), attempt}
 	select {
 	case <-s.closing:
 		s.mu.Unlock()
@@ -805,11 +827,6 @@ func (s *Service) watch(user int64, a ref) {
 	s.mu.Unlock()
 	go func() {
 		defer s.wg.Done()
-		defer func() {
-			s.mu.Lock()
-			delete(s.watching, key)
-			s.mu.Unlock()
-		}()
 		tick := time.NewTicker(s.poll)
 		defer tick.Stop()
 		for {
@@ -818,22 +835,54 @@ func (s *Service) watch(user int64, a ref) {
 				return
 			case <-tick.C:
 			}
-			info, ok, err := s.worker.LoginInfo(user, a.cli, a.slot)
-			if err != nil {
-				continue
+			s.mu.Lock()
+			b := s.begun[key]
+			s.mu.Unlock()
+			if s.watchTick(user, a, b) && s.stopWatching(key, b) {
+				return
 			}
-			if !ok || !info.State.Final() {
-				if !ok {
-					return
-				}
-				continue
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			if err := s.settle(ctx, user, info, true); err != nil {
-				slog.Error("cliaccounts: recording a login", "user", user, "account", a.handle(), "err", err)
-			}
-			cancel()
-			return
 		}
 	}()
+}
+
+func (s *Service) stopWatching(key watchKey, b begin) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.begun[key] != b {
+		return false
+	}
+	delete(s.watching, key)
+	delete(s.begun, key)
+	return true
+}
+
+func (s *Service) watchTick(user int64, a ref, b begin) bool {
+	t, err := s.loginTarget(context.Background(), user, a)
+	if err != nil {
+		return false
+	}
+	if t.seen.attempt != b.attempt || (t.node != 0 && (b.attempt == 0 || s.clock().Sub(b.at) >= recentLogin)) {
+		return true
+	}
+	info, ok, err := t.api.LoginInfo(user, a.cli, a.slot)
+	if err != nil {
+		return false
+	}
+	if !ok {
+		return true
+	}
+	if !info.State.Final() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if t.node != 0 {
+		err = s.settleNode(ctx, user, a, info, t)
+	} else {
+		err = s.settle(ctx, user, info, true)
+	}
+	if err != nil {
+		slog.Error("cliaccounts: recording a login", "user", user, "account", a.handle(), "err", err)
+	}
+	return true
 }

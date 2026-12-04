@@ -68,7 +68,7 @@ export interface ConfirmOptions {
   cancelLabel?: string
 }
 
-export function useConfirm(): [ReactNode, (options: ConfirmOptions) => Promise<boolean>] {
+export function useConfirm(): [ReactNode, (options: ConfirmOptions) => Promise<boolean>, () => void] {
   const [asking, setAsking] = useState<(ConfirmOptions & { key: number }) | null>(null)
   const asked = useRef(0)
   const answer = useRef<((yes: boolean) => void) | null>(null)
@@ -84,11 +84,12 @@ export function useConfirm(): [ReactNode, (options: ConfirmOptions) => Promise<b
 
   useEffect(() => () => answer.current?.(false), [])
 
-  const settle = (yes: boolean) => {
+  const settle = useCallback((yes: boolean) => {
     answer.current?.(yes)
     answer.current = null
     setAsking(null)
-  }
+  }, [])
+  const dismiss = useCallback(() => settle(false), [settle])
 
   const dialog = asking && (
     <ConfirmDialog
@@ -104,5 +105,5 @@ export function useConfirm(): [ReactNode, (options: ConfirmOptions) => Promise<b
       {asking.body}
     </ConfirmDialog>
   )
-  return [dialog, confirm]
+  return [dialog, confirm, dismiss]
 }

@@ -507,3 +507,66 @@ func TestAConfirmedComputerCannotBeGivenWorkspacesByConfirmingAgain(t *testing.T
 	}
 	f.unchanged(n.NodeID, []int64{1}, rows)
 }
+
+func racingFixture(t *testing.T, concurrently func(f *fixture, node *PairedNode)) (*fixture, *PairedNode) {
+	t.Helper()
+	var f *fixture
+	node := &PairedNode{}
+	f = newFixtureHooked(t, afterTheGrantReadBeforeTheWrite(func() { concurrently(f, node) }))
+	return f, node
+}
+
+func (f *fixture) grantRaw(node int64, workspace int64) {
+	f.t.Helper()
+	mustExec(f.t, f.raw, `INSERT INTO node_workspaces(node_id,workspace_id,user_id) VALUES(?,?,1)`, node, workspace)
+}
+
+func TestARequestWhoseAdditionAnotherTabAlreadyMadeSpendsNoCodeAndWritesNothing(t *testing.T) {
+	f, node := racingFixture(t, func(f *fixture, n *PairedNode) { f.grantRaw(n.NodeID, 3) })
+	*node = f.granted(1)
+	f.twoFactor()
+	rows := f.changeRows()
+	w := f.put(1, node.NodeID, f.withPassword(1, 3))
+	if w.Code != 204 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	f.unchanged(node.NodeID, []int64{1, 3}, rows)
+	if f.usedCodes() != 0 {
+		t.Fatal("a code was spent on a change that added nothing")
+	}
+}
+
+func TestARemovalAskedWithAnAdditionAnotherTabMadeIsStillApplied(t *testing.T) {
+	f, node := racingFixture(t, func(f *fixture, n *PairedNode) { f.grantRaw(n.NodeID, 3) })
+	*node = f.granted(1)
+	f.twoFactor()
+	rows := f.changeRows()
+	w := f.put(1, node.NodeID, f.withPassword(3))
+	if w.Code != 204 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	f.unchanged(node.NodeID, []int64{3}, rows+1)
+	if f.usedCodes() != 0 {
+		t.Fatal("a code was spent on a change that added nothing")
+	}
+}
+
+func TestAComputerRemovedWhileThePasswordIsCheckedIsNotFoundAndNothingIsWritten(t *testing.T) {
+	f, node := racingFixture(t, func(f *fixture, n *PairedNode) {
+		if err := New(f.raw, f.s.key).Revoke(context.Background(), 1, n.NodeID); err != nil {
+			t.Error(err)
+		}
+	})
+	*node = f.granted(1)
+	f.twoFactor()
+	w := f.put(1, node.NodeID, f.withPassword(1, 3))
+	if w.Code != 404 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if got := f.count(`SELECT count(*) FROM node_workspaces WHERE node_id=?`, node.NodeID); got != 0 {
+		t.Fatalf("%d grants", got)
+	}
+	if f.usedCodes() != 0 {
+		t.Fatal("a code was spent")
+	}
+}

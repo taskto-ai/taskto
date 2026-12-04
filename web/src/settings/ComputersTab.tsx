@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { ApiError, api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameLogin } from '../session'
+import { onSessionChange, sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -22,10 +22,10 @@ type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces'; node:
 function useSubmit() {
   const action = useAction()
   const inflight = useRef(false)
+  const [mine] = useState(() => sameLogin())
   const submit = async (change: () => Promise<unknown>, forgotten?: (e: unknown) => boolean): Promise<boolean> => {
-    if (inflight.current) return false
+    if (inflight.current || !mine()) return false
     inflight.current = true
-    const mine = sameLogin()
     let dropped = false
     const quietly = (e: unknown) => {
       if (!mine()) return
@@ -81,27 +81,61 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }).then((r) => r.nodes), [])
   const [open, setOpen] = useState<Open | null>(null)
   const action = useAction()
-  const [confirmDialog, confirm] = useConfirm()
+  const [confirmDialog, confirm, dismissConfirm] = useConfirm()
+  const [asking, setAsking] = useState(false)
+  const loginAtOpen = useRef<(() => boolean) | null>(null)
+  const show = (what: Open) => {
+    loginAtOpen.current = sameLogin()
+    setOpen(what)
+  }
   const names = new Map(workspaces.map((w) => [w.id, w.name]))
 
+  useEffect(() => {
+    if (!open && !asking) return
+    const sameAsOpened = loginAtOpen.current ?? sameLogin()
+    const check = () => {
+      if (sameAsOpened()) return
+      setOpen(null)
+      dismissConfirm()
+    }
+    window.addEventListener('storage', check)
+    const stop = onSessionChange(check)
+    return () => {
+      window.removeEventListener('storage', check)
+      stop()
+    }
+  }, [open, asking, dismissConfirm])
   const close = () => {
     setOpen(null)
     nodes.reload()
   }
   const remove = async (node: ComputerNode) => {
     const mine = sameLogin()
-    const yes = await confirm({
-      title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
-        name: node.name,
+    loginAtOpen.current = mine
+    setAsking(true)
+    let yes = false
+    try {
+      yes = await confirm({
+        title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
+          name: node.name,
+        }),
+        confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
+        tone: 'danger',
+      })
+    } finally {
+      setAsking(false)
+    }
+    if (!yes || !mine()) return
+    const removed = await action.run(() =>
+      api(`/api/me/nodes/${node.id}`, { method: 'DELETE' }).catch((e: unknown) => {
+        if (mine()) throw e
       }),
-      confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
-      tone: 'danger',
-    })
-    if (yes && mine() && (await action.run(() => api(`/api/me/nodes/${node.id}`, { method: 'DELETE' })))) nodes.reload()
+    )
+    if (removed && mine()) nodes.reload()
   }
 
   const pairButton = (
-    <Button variant="primary" icon="plus" onClick={() => setOpen({ kind: 'pair' })}>
+    <Button variant="primary" icon="plus" onClick={() => show({ kind: 'pair' })}>
       {t('settings.computers.pair')}
     </Button>
   )
@@ -163,11 +197,11 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                   actions={
                     <>
                       {node.confirmed ? (
-                        <Act node={node} word="workspaces" onClick={() => setOpen({ kind: 'workspaces', node })} />
+                        <Act node={node} word="workspaces" onClick={() => show({ kind: 'workspaces', node })} />
                       ) : (
-                        <Act node={node} word="review" primary onClick={() => setOpen({ kind: 'review', node })} />
+                        <Act node={node} word="review" primary onClick={() => show({ kind: 'review', node })} />
                       )}
-                      <Act node={node} word="rename" onClick={() => setOpen({ kind: 'rename', node })} />
+                      <Act node={node} word="rename" onClick={() => show({ kind: 'rename', node })} />
                       <Act
                         node={node}
                         word={node.confirmed ? 'remove' : 'reject'}
