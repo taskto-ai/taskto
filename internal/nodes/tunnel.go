@@ -18,6 +18,7 @@ import (
 	"golang.org/x/net/websocket"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -39,10 +40,6 @@ var errBadHealth = errors.New("nodes: the node's reply is not a health answer")
 
 type TunnelTicket struct {
 	Ticket string `json:"ticket"`
-}
-
-func (h nodeHealth) valid() bool {
-	return h.Protocol == pairProtocol && len(h.Version) <= 100 && len(h.OS) <= 100 && len(h.Arch) <= 100
 }
 
 func (s *Service) at(name string) {
@@ -163,13 +160,56 @@ func fetchHealth(ctx context.Context, cc roundTripper, wait time.Duration) error
 	return nil
 }
 
+type healthCLI struct {
+	Found   *bool  `json:"found"`
+	Version string `json:"version"`
+}
+
+func readHealthCLIs(raw []byte, h *cliworker.NodeHealth) bool {
+	var in map[cliworker.CLI]healthCLI
+	if err := cliworker.DecodeStrict(bytes.NewReader(raw), tunnelHealthLimit, &in); err != nil {
+		return false
+	}
+	h.CLIs = make(map[cliworker.CLI]cliworker.NodeCLI, len(in))
+	for cli, c := range in {
+		if c.Found == nil {
+			return false
+		}
+		h.CLIs[cli] = cliworker.NodeCLI{Found: *c.Found, Version: c.Version}
+	}
+	return true
+}
+
+func readHealthField(key string, raw []byte, h *cliworker.NodeHealth) bool {
+	var target any
+	switch key {
+	case "protocol":
+		target = &h.Protocol
+	case "version":
+		target = &h.Version
+	case "os":
+		target = &h.OS
+	case "arch":
+		target = &h.Arch
+	case "boot":
+		target = &h.Boot
+	case "allow_unprompted":
+		target = &h.AllowUnprompted
+	case "clis":
+		return readHealthCLIs(raw, h)
+	default:
+		return false
+	}
+	return json.Unmarshal(raw, target) == nil
+}
+
 func parseHealth(body []byte) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	if token, err := d.Token(); err != nil || token != json.Delim('{') {
 		return false
 	}
-	var h nodeHealth
-	seen := make(map[string]bool, 4)
+	var h cliworker.NodeHealth
+	seen := make(map[string]bool, 7)
 	for d.More() {
 		token, err := d.Token()
 		key, ok := token.(string)
@@ -177,21 +217,8 @@ func parseHealth(body []byte) bool {
 			return false
 		}
 		seen[key] = true
-		var target any
-		switch key {
-		case "protocol":
-			target = &h.Protocol
-		case "version":
-			target = &h.Version
-		case "os":
-			target = &h.OS
-		case "arch":
-			target = &h.Arch
-		default:
-			return false
-		}
 		var raw json.RawMessage
-		if d.Decode(&raw) != nil || bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, target) != nil {
+		if d.Decode(&raw) != nil || bytes.Equal(raw, []byte("null")) || !readHealthField(key, raw, &h) {
 			return false
 		}
 	}
@@ -199,7 +226,7 @@ func parseHealth(body []byte) bool {
 		return false
 	}
 	_, err := d.Token()
-	return errors.Is(err, io.EOF) && len(seen) == 4 && h.valid()
+	return errors.Is(err, io.EOF) && len(seen) == 7 && h.Protocol == pairProtocol && h.Check() == nil
 }
 
 func (s *Service) tunnelRoutes(mux *http.ServeMux) {

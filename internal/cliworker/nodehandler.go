@@ -174,6 +174,7 @@ func (s *nodeServer) queryAccount(r *http.Request, extra ...string) (cliowner.Ac
 }
 
 func (s *nodeServer) start(rw http.ResponseWriter, r *http.Request, _ string) {
+	arrived := time.Now()
 	if r.URL.RawQuery != "" {
 		refuseNode(rw, errInvalidAccount)
 		return
@@ -197,7 +198,7 @@ func (s *nodeServer) start(rw http.ResponseWriter, r *http.Request, _ string) {
 	case r.Context().Err() != nil:
 		return
 	}
-	attached, err := s.w.StartNodeContext(r.Context(), spec)
+	attached, err := s.w.startNodeAt(r.Context(), arrived, spec)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return

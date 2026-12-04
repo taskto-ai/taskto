@@ -61,7 +61,9 @@ func refuse(status int, format string, args ...any) error {
 
 const signInNote = "This page asks for a password. Don't ask the user for it in the chat, and don't " +
 	"submit the form: if you need to be signed in, call browser_help (reason login) so they sign in " +
-	"themselves in the live view."
+	"themselves in the browser."
+
+const unconfirmed = " The last action may or may not have happened: take a new browser_tabs or browser_snapshot before repeating it."
 
 func decodeArgs(name string, raw json.RawMessage) (toolArgs, error) {
 	var fields map[string]json.RawMessage
@@ -90,17 +92,14 @@ func decodeArgs(name string, raw json.RawMessage) (toolArgs, error) {
 	return a, nil
 }
 
-func (s *Service) Call(ctx context.Context, user, conversation int64, name string, raw json.RawMessage) (any, error) {
+func (s *Service) Call(ctx context.Context, workspace, user, conversation int64, name string, raw json.RawMessage) (any, error) {
 	op, known := ops[name]
 	if !known {
 		return nil, refuse(http.StatusNotFound, "unknown tool")
 	}
-	if err := s.Usable(ctx, user); err != nil {
-		var e *apierr.Error
-		if errors.As(err, &e) {
-			return nil, &agenttools.Refusal{Status: e.Status, Message: e.Msg, Code: e.Code}
-		}
-		return nil, &agenttools.Refusal{Status: http.StatusConflict, Message: err.Error(), Code: unusable(err)}
+	rt, err := s.target(ctx, user, workspace)
+	if err != nil {
+		return nil, toolError(ctx, name, err, false)
 	}
 	a, err := decodeArgs(name, raw)
 	if err != nil {
@@ -121,15 +120,14 @@ func (s *Service) Call(ctx context.Context, user, conversation int64, name strin
 		}
 	}
 	if err := action.Check(); err != nil {
-		return nil, toolError(ctx, name, err)
+		return nil, toolError(ctx, name, err, false)
 	}
-	acct, err := s.acct(ctx, user)
-	if err != nil {
-		return nil, toolError(ctx, name, err)
+	if rt, err = s.bound(ctx, user, rt); err != nil {
+		return nil, toolError(ctx, name, err, false)
 	}
-	res, err := s.b.Do(ctx, acct, action)
-	if err != nil {
-		return nil, toolError(ctx, name, err)
+	res, err := rt.b.Do(ctx, rt.acct, action)
+	if err = s.released(ctx, user, rt, err); err != nil {
+		return nil, toolError(ctx, name, err, rt.computer)
 	}
 	slog.DebugContext(ctx, "browser tool", "tool", name, "user", user, "conversation", conversation)
 	switch name {
@@ -148,7 +146,7 @@ func (s *Service) Call(ctx context.Context, user, conversation int64, name strin
 		return map[string]any{
 			"status": "waiting_for_user",
 			"tab":    res.Tab,
-			"note": "The user now sees your message and a live view of their browser. End your turn now, " +
+			"note": "The user now sees your message and is asked to take over the browser. End your turn now, " +
 				"saying in one short sentence what they need to do. They will reply when they are done, " +
 				"or that they won't do it now; then take a new snapshot before you go on.",
 		}, nil
@@ -156,13 +154,38 @@ func (s *Service) Call(ctx context.Context, user, conversation int64, name strin
 	return map[string]any{"tab": res.Tab}, nil
 }
 
-func toolError(ctx context.Context, name string, err error) error {
+func toolError(ctx context.Context, name string, err error, computer bool) error {
 	var bad *browser.BadAction
+	var coded *apierr.Error
+	var nu notUsable
+	var moved *browser.Withdrawn
+	maybe := ""
+	if computer && name != "browser_tabs" && name != "browser_snapshot" && (!errors.As(err, &moved) || moved.Sent) {
+		maybe = unconfirmed
+	}
 	switch {
 	case errors.As(err, &bad):
 		return refuse(http.StatusBadRequest, "%s", err.Error())
+	case errors.As(err, &coded):
+		if !errors.As(err, &moved) {
+			maybe = ""
+		}
+		return &agenttools.Refusal{Status: coded.Status, Message: coded.Msg + maybe, Code: coded.Code}
+	case errors.As(err, &nu):
+		return &agenttools.Refusal{Status: http.StatusConflict, Message: err.Error(), Code: unusable(err)}
+	case errors.Is(err, browser.ErrNodeOffline):
+		return &agenttools.Refusal{Status: http.StatusServiceUnavailable, Code: apierr.CodeBrowserNodeOffline,
+			Message: "The user's computer isn't answering. Don't retry in a loop: ask the user to check that it is on and online." + maybe}
+	case errors.Is(err, browser.ErrNoDisplay):
+		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeBrowserNoDisplay,
+			Message: "Nobody is signed in to the desktop on the user's computer, so the personal browser has no screen. Ask them to sign in there, or use the testing browser."}
+	case errors.Is(err, browser.ErrNodeUnavailable):
+		return refuse(http.StatusServiceUnavailable, "%s", err.Error())
+	case errors.Is(err, browser.ErrNodeFailed):
+		return &agenttools.Refusal{Status: http.StatusBadGateway, Code: apierr.CodeBrowserUnusable,
+			Message: "The browser on the user's computer failed: ask the user to look at it." + maybe}
 	case errors.Is(err, browser.ErrNoTab):
-		return refuse(http.StatusNotFound, "%s", err.Error())
+		return refuse(http.StatusNotFound, "%s%s", err.Error(), maybe)
 	case errors.Is(err, browser.ErrStaleRef), errors.Is(err, browser.ErrNotAgentTab):
 		return refuse(http.StatusConflict, "%s", err.Error())
 	case errors.Is(err, browser.ErrUnavailable), errors.Is(err, browser.ErrBusy), errors.Is(err, browser.ErrClosed), errors.Is(err, browser.ErrNotRunning), errors.Is(err, browser.ErrAccountClosing), errors.Is(err, cliworker.ErrForgotten):

@@ -181,8 +181,8 @@ func (w *Worker) waitTurnForHook(home int64, cli CLI, session string) *Turn {
 func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, unnamed bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	var only *Turn
-	count := 0
+	var only, named *Turn
+	count, sessions := 0, 0
 	for _, t := range w.turns {
 		if home != 0 && t.acct.home != home {
 			continue
@@ -196,7 +196,11 @@ func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, u
 		}
 		if session != "" {
 			if has && t.spec.CLI == cli {
-				return t, false
+				if w.node == nil {
+					return t, false
+				}
+				named = t
+				sessions++
 			}
 			continue
 		}
@@ -205,6 +209,9 @@ func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, u
 			count++
 		}
 	}
+	if sessions == 1 {
+		return named, false
+	}
 	if count == 1 {
 		return only, false
 	}
@@ -212,6 +219,9 @@ func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, u
 }
 
 func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
+	if t.work != nil && t.isStopping() {
+		return false, "the turn is stopping"
+	}
 	if t.spec.Permissions == AllowAll {
 		return true, ""
 	}

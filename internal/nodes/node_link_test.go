@@ -50,7 +50,7 @@ func startNodeLink(t *testing.T) nodeLink {
 	t.Helper()
 	gate, node := tcpPair(t)
 	ended := make(chan error, 1)
-	go func() { ended <- serveNodeLink(node, nodeWorkerAPI()) }()
+	go func() { ended <- serveNodeLink(node, nodeWorkerAPI(nil)) }()
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	transport := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return gate, nil }}
@@ -93,7 +93,7 @@ func TestTheNodeServesOnlyAFixedHealthAnswer(t *testing.T) {
 	if err := json.Unmarshal(body, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if len(fields) != 4 || fields["protocol"] != float64(pairProtocol) || fields["version"] == "" || fields["os"] == "" || fields["arch"] == "" {
+	if len(fields) != 7 || fields["protocol"] != float64(pairProtocol) || fields["version"] == "" || fields["os"] == "" || fields["arch"] == "" {
 		t.Fatalf("health: %s", body)
 	}
 	for _, tc := range []struct {
@@ -123,7 +123,7 @@ func TestTheNodeServesOnlyAFixedHealthAnswer(t *testing.T) {
 func TestTheNodeRefusesHTTP1OnTheLink(t *testing.T) {
 	gate, node := tcpPair(t)
 	ended := make(chan error, 1)
-	go func() { ended <- serveNodeLink(node, nodeWorkerAPI()) }()
+	go func() { ended <- serveNodeLink(node, nodeWorkerAPI(nil)) }()
 	if _, err := io.WriteString(gate, "GET /health HTTP/1.1\r\nHost: node\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestTheNodeEndsWhenTheLinkEndsAndNotBefore(t *testing.T) {
 }
 
 func TestTheNodeLinkHasNoTimerThatEndsAnIdleWaitAndBoundedRequests(t *testing.T) {
-	server := newNodeLinkServer(nodeWorkerAPI(), func() {})
+	server := newNodeLinkServer(nodeWorkerAPI(nil), func() {})
 	if server.ReadTimeout != 0 || server.ReadHeaderTimeout != 0 || server.WriteTimeout != 0 || server.IdleTimeout != 0 {
 		t.Fatalf("a timer would end an idle link: %v %v %v %v", server.ReadTimeout, server.ReadHeaderTimeout, server.WriteTimeout, server.IdleTimeout)
 	}

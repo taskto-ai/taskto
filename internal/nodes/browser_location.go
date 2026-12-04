@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -19,14 +22,18 @@ var (
 	errNodeNotFound     = apierr.New(http.StatusNotFound, apierr.CodeNodeNotFound, "not found")
 	errNodeGone         = apierr.New(http.StatusConflict, apierr.CodeBrowserNodeGone, "the computer the browser ran on was removed: choose where it runs again")
 	errWorkspaceNotKept = apierr.New(http.StatusConflict, apierr.CodeNodeWorkspaceRemoved, "this computer no longer serves this workspace")
+	errChoiceMoved      = apierr.New(http.StatusConflict, apierr.CodeBrowserLocationMoved, "the choice of where the browser runs changed while it was working")
+	errNodeOffline      = apierr.New(http.StatusServiceUnavailable, apierr.CodeBrowserNodeOffline, "the computer the browser runs on isn't connected: check that it is on and online")
 )
 
-type Computer struct {
-	ID         int64
-	Name       string
-	Workspaces []int64
-	Online     bool
+type choiceEpochs struct{ by sync.Map }
+
+func (c *choiceEpochs) of(user int64) *atomic.Uint64 {
+	v, _ := c.by.LoadOrStore(user, new(atomic.Uint64))
+	return v.(*atomic.Uint64)
 }
+
+type Computer = browser.Computer
 
 type rowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -98,6 +105,7 @@ func (s *Service) ChooseBrowserComputer(ctx context.Context, tx *sql.Tx, user, n
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	s.choices.of(user).Add(1)
 	if _, err = tx.ExecContext(ctx, `INSERT INTO browser_locations(user_id,node_id,set_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET node_id=excluded.node_id,set_at=excluded.set_at`, user, node, s.now().UnixMilli()); err != nil {
 		return err
 	}
@@ -116,4 +124,80 @@ func (s *Service) ChooseBrowserServer(ctx context.Context, user int64) error {
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.BrowserLocationChanged, TargetType: audit.TargetNode, Target: left, Details: audit.Details{"on_computer": false}})
 	})
+}
+
+type checkedTransport struct {
+	check func(ctx context.Context) error
+	to    *NodeClient
+}
+
+func (t checkedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.check(req.Context()); err != nil {
+		return nil, &browser.Withdrawn{Err: err}
+	}
+	gate := &beforeBody{check: func() error { return t.check(req.Context()) }}
+	if req.Body != nil {
+		req.Body = io.NopCloser(io.MultiReader(gate, req.Body))
+	}
+	res, err := t.to.RoundTrip(req)
+	if err != nil {
+		if !gate.passed.Load() && !errors.As(err, new(*browser.Withdrawn)) {
+			err = &browser.Withdrawn{Err: browser.ErrNodeOffline}
+		}
+		return nil, err
+	}
+	res.Body = &checkedBody{ReadCloser: res.Body, check: func() error { return t.check(req.Context()) }}
+	return res, nil
+}
+
+type checkedBody struct {
+	io.ReadCloser
+	check func() error
+}
+
+func (b *checkedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if errors.Is(err, io.EOF) {
+		if cerr := b.check(); cerr != nil {
+			return 0, &browser.Withdrawn{Err: cerr, Sent: true}
+		}
+	}
+	return n, err
+}
+
+type beforeBody struct {
+	check  func() error
+	passed atomic.Bool
+}
+
+func (g *beforeBody) Read([]byte) (int, error) {
+	if err := g.check(); err != nil {
+		return 0, &browser.Withdrawn{Err: err}
+	}
+	g.passed.Store(true)
+	return 0, io.EOF
+}
+
+func (s *Service) BrowserRemote(ctx context.Context, user, workspace, node int64) (browser.Browsers, error) {
+	client := s.reg.Client(user, node)
+	if client == nil {
+		return nil, errNodeOffline
+	}
+	epoch := s.choices.of(user).Load()
+	check := func(ctx context.Context) error { return s.selectionHolds(ctx, user, workspace, node, epoch, client) }
+	return browser.NewRemoteWith(&http.Client{Transport: checkedTransport{check: check, to: client}}), nil
+}
+
+func (s *Service) selectionHolds(ctx context.Context, user, workspace, node int64, epoch uint64, client *NodeClient) error {
+	c, chosen, err := s.BrowserNode(ctx, user, workspace)
+	switch {
+	case err != nil:
+		return err
+	case !chosen || c.ID != node || s.choices.of(user).Load() != epoch:
+		return errChoiceMoved
+	}
+	if now := s.reg.Client(user, node); now == nil || now.conn != client.conn {
+		return errNodeOffline
+	}
+	return nil
 }

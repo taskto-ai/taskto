@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"time"
 )
 
 const maxLogBytes = 4 << 20
@@ -31,6 +32,10 @@ type Turn struct {
 	fallback string
 	pgid     int
 	reported int
+	ttl      time.Duration
+	timed    bool
+	stopping bool
+	released bool
 }
 
 type turnOpts struct {
@@ -39,11 +44,26 @@ type turnOpts struct {
 	fallback string
 	notice   string
 	bind     func() error
+	deadline time.Time
+	ttl      time.Duration
 }
 
 func (t *Turn) setGroup(pgid int) {
 	t.mu.Lock()
 	t.pgid = pgid
+	t.mu.Unlock()
+}
+
+func (t *Turn) groupHeld() bool {
+	t.mu.Lock()
+	pgid, released := t.pgid, t.released
+	t.mu.Unlock()
+	return !released && pgid > 1 && groupExistsNow(pgid)
+}
+
+func (t *Turn) releaseGroup() {
+	t.mu.Lock()
+	t.released = true
 	t.mu.Unlock()
 }
 
@@ -124,7 +144,29 @@ func (t *Turn) revoke() {
 	t.revoked = true
 }
 
-func (t *Turn) stop() { t.cancel() }
+func (t *Turn) stop() {
+	t.markStopping()
+	t.cancel()
+}
+
+func (t *Turn) markStopping() {
+	t.mu.Lock()
+	t.stopping = true
+	t.mu.Unlock()
+}
+
+func (t *Turn) isStopping() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.stopping
+}
+
+func (t *Turn) limit(def time.Duration) time.Duration {
+	if t.timed {
+		return t.ttl
+	}
+	return def
+}
 
 func (t *Turn) emit(e Event) {
 	t.mu.Lock()

@@ -19,6 +19,6 @@ func (s *Service) browserTool(name string) tool {
 		if c.Conversation == 0 {
 			return nil, &Refusal{Status: http.StatusForbidden, Message: "the browser tools work only in a taskto.ai conversation"}
 		}
-		return s.o.Browser.Call(ctx, c.User, c.Conversation, name, args)
+		return s.o.Browser.Call(ctx, c.Workspace, c.User, c.Conversation, name, args)
 	}
 }

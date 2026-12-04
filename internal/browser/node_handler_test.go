@@ -328,7 +328,7 @@ func TestNodeBrowserNeverReportsALiveView(t *testing.T) {
 	f := &nodeFake{status: map[Kind]State{Personal: {Available: true, Running: true, Live: true}}}
 	srv := nodeServer(t, f, nil)
 	_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
-	var got map[Kind]NodeState
+	var got map[Kind]State
 	if err := json.Unmarshal([]byte(body), &got); err != nil || !got[Personal].Running || got[Personal].Live {
 		t.Fatalf("%s: %v", body, err)
 	}
@@ -339,7 +339,7 @@ func TestNodeBrowserStatusGivesAClosedReason(t *testing.T) {
 	reasons := map[Kind]string{Personal: "no_display", Testing: "no_chrome"}
 	srv := nodeServer(t, f, func(_ context.Context, k Kind) string { return reasons[k] })
 	_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
-	var got map[Kind]NodeState
+	var got map[Kind]State
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatal(err)
 	}

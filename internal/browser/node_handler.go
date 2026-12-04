@@ -16,11 +16,6 @@ const nodeBodyLimit = 1 << 20
 
 var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab"}
 
-type NodeState struct {
-	State
-	Reason string `json:"reason,omitempty"`
-}
-
 func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Context, Kind) string) (http.Handler, error) {
 	if b == nil || !pin.Valid() {
 		return nil, errors.New("a node's browser needs a browser and the paired account")
@@ -57,16 +52,15 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 			nodeFail(w, err)
 			return
 		}
-		out := map[Kind]NodeState{}
+		out := map[Kind]State{}
 		for kind, st := range states {
-			st.Live = false
-			ns := NodeState{State: st}
+			st.Live, st.Reason = false, ""
 			if !st.Available && reason != nil {
 				if why := reason(r.Context(), kind); why == "no_chrome" || why == "no_display" {
-					ns.Reason = why
+					st.Reason = why
 				}
 			}
-			out[kind] = ns
+			out[kind] = st
 		}
 		reply(w, out)
 	}))

@@ -179,7 +179,14 @@ function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace 
     case 'connections':
       return <ConnectionsTab workspace={workspace.id} />
     case 'cli-accounts':
-      return <CliAccountsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
+      return (
+        <CliAccountsTab
+          workspace={workspace.id}
+          admin={workspace.role === 'admin'}
+          user={me.user.id}
+          computers={me.computers === true}
+        />
+      )
     case 'skills':
       return <SkillsTab workspace={workspace.id} admin={workspace.role === 'admin'} />
     case 'search':
