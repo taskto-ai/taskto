@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -59,8 +60,7 @@ type nodeHost struct {
 	lock           func() (func(), error)
 	supervisorRuns func() bool
 	groupExists    func(name string) bool
-	readMark       func() (bool, error)
-	writeMark      func() error
+	out            io.Writer
 }
 
 type nodeStep struct {
@@ -104,33 +104,24 @@ func (h nodeHost) person(login string) (string, error) {
 	return login, nil
 }
 
-var errGateNamesTaken = errors.New("an account or a group named taskto-node already exists and was not made by this install: nothing was changed")
+var errGateNamesTaken = errors.New("an account or a group named taskto-node already exists: this install does not use or change one it did not make, so nothing was changed; remove them first (sudo userdel taskto-node, then sudo groupdel taskto-node if the group is still there) when nothing else uses them")
 
 func (h nodeHost) checkGateNames() error {
-	made, err := h.readMark()
-	if err != nil {
-		return err
-	}
 	accounts, err := h.accounts()
 	if err != nil {
 		return err
 	}
-	_, account := accounts[installerGateAccount]
-	if !made && (account || h.groupExists(installerGateAccount)) {
+	if _, account := accounts[installerGateAccount]; account || h.groupExists(installerGateAccount) {
 		return errGateNamesTaken
 	}
-	if !account && h.statePresent() {
+	if h.statePresent() {
 		return errors.New("gate state from an earlier installation is on this computer: run sudo taskto node uninstall first")
 	}
 	return nil
 }
 
-func (h nodeHost) ensureGateAccount() error {
-	accounts, err := h.accounts()
-	if _, ok := accounts[installerGateAccount]; ok || err != nil {
-		return err
-	}
-	if err := h.writeMark(); err != nil {
+func (h nodeHost) createGateAccount() error {
+	if err := h.checkGateNames(); err != nil {
 		return err
 	}
 	return h.tool("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/bin/false", installerGateAccount)
@@ -179,7 +170,7 @@ func installOn(h nodeHost, login string) error {
 		{"check the gate's names", h.checkGateNames},
 		{"stop the running service", h.stopService},
 		{"make sure no supervisor runs", h.requireNoSupervisor},
-		{"create the gate account", h.ensureGateAccount},
+		{"create the gate account", h.createGateAccount},
 		{"record the accounts and prepare the gate's state", func() error { return h.setup(login) }},
 		{"copy the program", h.copySelf},
 		{"write the service", h.writeUnit},
@@ -209,7 +200,7 @@ func uninstallOn(h nodeHost) error {
 		}
 		return h.tool("systemctl", "daemon-reload")
 	}
-	return runNodeSteps([]nodeStep{
+	err = runNodeSteps([]nodeStep{
 		{"stop the service", h.stopService},
 		{"make sure no supervisor runs", h.requireNoSupervisor},
 		{"remove the service", removeUnit},
@@ -217,27 +208,18 @@ func uninstallOn(h nodeHost) error {
 		{"remove the recorded accounts", func() error { return h.remove("metadata") }},
 		{"remove the copy of the program", func() error { return h.remove("copy") }},
 		{"remove the control socket", func() error { return h.remove("control") }},
-		{"remove the gate account", h.removeGateAccount},
 	})
+	if err == nil {
+		_, err = io.WriteString(h.out, gateAccountLeftBehind)
+	}
+	return err
 }
 
-func (h nodeHost) removeGateAccount() error {
-	made, err := h.readMark()
-	if err != nil || !made {
-		return err
-	}
-	accounts, err := h.accounts()
-	if _, ok := accounts[installerGateAccount]; ok && err == nil {
-		err = h.tool("userdel", installerGateAccount)
-	}
-	if err == nil && h.groupExists(installerGateAccount) {
-		err = h.tool("groupdel", installerGateAccount)
-	}
-	if err != nil {
-		return err
-	}
-	return h.remove("group marker")
-}
+const gateAccountLeftBehind = `The taskto-node account and group were left in place; uninstall never removes them.
+If nothing else uses them, remove them with:
+  sudo userdel taskto-node
+  sudo groupdel taskto-node    (only if the group is still there after the first)
+`
 
 func Install(login string) error { return installOn(productionNodeHost(), login) }
 
@@ -265,8 +247,7 @@ func productionNodeHost() nodeHost {
 		lock:           lockInstall,
 		supervisorRuns: supervisorAnswers,
 		groupExists:    func(name string) bool { _, err := user.LookupGroup(name); return err == nil },
-		readMark:       func() (bool, error) { return readGateMarker(gateMarker) },
-		writeMark:      func() error { return writeGateMarker(gateMarker) },
+		out:            os.Stdout,
 	}
 }
 
@@ -325,8 +306,6 @@ func removeInstalled(what string) error {
 		return nil
 	case "control":
 		return removeTree(pairControlDir)
-	case "group marker":
-		return removeGateMarker(gateMarker)
 	}
 	return errors.New("unknown removal")
 }

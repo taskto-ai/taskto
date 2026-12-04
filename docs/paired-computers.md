@@ -1163,19 +1163,15 @@ order, each safe to repeat:
    the control socket;
 2. the `taskto-node` account, which this install makes and nobody else: before anything is
    changed (before the service is stopped), the install refuses when an account or a group named
-   `taskto-node` already exists and the install's own marker does not say it made them, and when
-   gate state from an earlier installation is on the computer and there is no account; it never
-   adopts an account or a group that was there before, whatever its shell or home. Then it
-   writes the marker, `/var/lib/taskto/node-gate-made`, and only then makes the account (no home,
-   `/bin/false`, a group of its own), so that an install that stops after the account was made
-   is finished by a re-run, and a failed marker write has made nothing. The marker is a root-owned
-   regular file of mode 0644 with one name and one fixed text, in a directory that is root's and
-   not writable by others; it is opened without following a link and without waiting (a pipe
-   cannot hold the install), checked before it is read, and read to its end, so any other
-   content, a longer file, another owner or mode, a second name or a link is refused, the install
-   or uninstall stops, and nothing is changed;
+   `taskto-node` already exists, whatever its shell or home, and when gate state from an earlier
+   installation is on the computer; it never uses or changes an account or a group that was
+   there before. It checks again right before it makes the account, so an account or a group
+   that appears while the service stops is refused too. Then it makes the account (no home,
+   `/bin/false`, a group of its own). Because an existing account is never reused, an install
+   that stopped after the account was made, or a second install after a first, is refused
+   until the account and its group are removed (see uninstall below);
 3. the recorded accounts and the gate's state directory (`internal-node-setup`'s work, which
-   keeps a credential that is already there, so an upgrade does not unpair the computer);
+   keeps a credential that is already there);
 4. the root-owned copy of the running program (the executable file the install itself runs, not
    whatever now has its name) at `/usr/local/libexec/taskto/taskto`, written
    from the open file as a temporary file that is synced and renamed (every directory above it
@@ -1195,23 +1191,24 @@ node; the gate alone is confined, by its own bootstrap. Its working directory is
 `sudo taskto node uninstall` takes the same lock and stops and disables the service first, then
 refuses to go on if a supervisor still answers on the control socket (one started by hand, for
 example), then removes the unit, the gate's state directory (which holds the credential), the
-recorded accounts, the copy and the control socket, and the gate account last, so that no
-directory is ever left owned by a number a later account could be given. Each removal syncs
-the directory it changed, also when the entry was already gone, so a retry after a failed sync
-syncs again before the account goes. It follows no link, not even in a directory above the
-one it removes, tolerates what is already gone (also a state directory whose parent was never
-made), and can be run again after a failure. The account and the group named `taskto-node` are removed only when the marker is there and
-trusted (the same checks as at install, and the removal checks the file's owner, mode and number of
-names again before it unlinks it); without the marker, an account or a group of that name is
-kept with its members, also on a computer where Taskto was never installed. After `userdel` the
-group is removed when it is still there, which a computer that does not create a group per
-user leaves behind. The group step also runs when the account is already gone, so a re-run after
-a failed `groupdel` finishes it, and the marker goes last of all, only after the group step
-succeeded or had nothing to do. One window remains: when the marker's removal fails after the
-group was removed, a group of that name made by someone else before the re-run is removed by it.
-A state directory that is still there after its
-removal is an error, never a success. It does not remove the computer from the server: do that in
-Settings.
+recorded accounts, the copy and the control socket. Each removal syncs the directory it
+changed, also when the entry was already gone, so a retry after a failed sync syncs again. It
+follows no link, not even in a directory above the one it removes, tolerates what is already
+gone (also a state directory whose parent was never made), and can be run again after a
+failure. A state directory that is still there after its removal is an error, never a success.
+
+It never removes the `taskto-node` account or its group, whoever made them: nothing in it can
+tell an account this install made from one an administrator made. When it is done it prints
+the two commands to run, and says the second is only needed if the group is still there after
+the first (a computer that does not create a group per user leaves it):
+
+```
+sudo userdel taskto-node
+sudo groupdel taskto-node
+```
+
+Until they are run, a new install is refused. Uninstall does not remove the computer from the
+server: do that in Settings.
 
 `taskto node supervise` is the service's command and is not for people. A control socket that
 stops serving ends the supervisor with an error, so the service manager starts it again.
@@ -1220,8 +1217,9 @@ stops serving ends the supervisor with an error, so the service manager starts i
 match the records (a person replaced at the old numbers, the gate account replaced at the same
 name); a test that drives the installed supervisor's real gate and node together (the gate
 cannot see a canary in the person's home while the node's CLI reads it; the node held before
-readiness while another process of its user tries to attach); one image for a whole lifecycle,
-so an upgrade is made while the service is stopped.
+readiness while another process of its user tries to attach); one image for a whole lifecycle;
+a way to upgrade in place (today an upgrade is an uninstall, the two commands above and an
+install, which pairs the computer again).
 
 **Accepted limit (the owner's decision):** the credential's removal after a failed directory
 sync, followed by a crash before the removal reached the disk. Two faults have to meet: the

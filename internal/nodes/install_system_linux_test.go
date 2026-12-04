@@ -3,6 +3,7 @@ package nodes
 import (
 	"crypto/sha256"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,8 +53,11 @@ func TestInstallAndUninstallOnARealLinuxHost(t *testing.T) {
 		t.Fatalf("useradd: %v %s", err, out)
 	}
 	t.Setenv("SUDO_USER", "person")
+	t.Cleanup(removeGateAccountForTest)
 	var calls []string
 	host := fakeSystemctlHost(&calls)
+	var printed strings.Builder
+	host.out = &printed
 	if err := installOn(host, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -68,11 +72,11 @@ func TestInstallAndUninstallOnARealLinuxHost(t *testing.T) {
 		t.Fatal("installed while another install held the lock")
 	}
 	unlock()
-	if err := installOn(host, ""); err != nil {
-		t.Fatalf("a second install: %v", err)
+	if err := installOn(host, ""); !errors.Is(err, errGateNamesTaken) {
+		t.Fatalf("a second install used the account the first one made: %v", err)
 	}
 	if data, err := os.ReadFile(filepath.Join(GateStatePath, gateCredentialName)); err != nil || string(data) != "kept" {
-		t.Fatalf("an upgrade lost the credential: %q %v", data, err)
+		t.Fatalf("a refused install changed the credential: %q %v", data, err)
 	}
 	if err := os.Remove(filepath.Join(GateStatePath, gateCredentialName)); err != nil {
 		t.Fatal(err)
@@ -134,8 +138,11 @@ func TestInstallAndUninstallOnARealLinuxHost(t *testing.T) {
 			t.Errorf("%s is still there: %v", path, err)
 		}
 	}
-	if accounts, err := readInstallerAccounts("/etc/passwd"); err != nil || accounts[installerGateAccount].uid != 0 {
-		t.Fatalf("the gate account is still there: %v", err)
+	if accounts, err := readInstallerAccounts("/etc/passwd"); err != nil || accounts[installerGateAccount].uid != gate.uid || !groupExistsForTest(installerGateAccount) {
+		t.Fatalf("uninstall removed the gate account or its group: %v", err)
+	}
+	if !strings.Contains(printed.String(), "sudo userdel taskto-node") || !strings.Contains(printed.String(), "sudo groupdel taskto-node") {
+		t.Fatalf("the commands to remove the account and the group were not printed: %q", printed.String())
 	}
 	if got := strings.Join(calls, "|"); got != "disable --now "+nodeUnitName+"|daemon-reload" {
 		t.Fatalf("systemctl %s", got)
@@ -143,6 +150,11 @@ func TestInstallAndUninstallOnARealLinuxHost(t *testing.T) {
 	if err := uninstallOn(host); err != nil {
 		t.Fatalf("a second uninstall: %v", err)
 	}
+}
+
+func removeGateAccountForTest() {
+	_ = exec.Command("userdel", installerGateAccount).Run()
+	_ = exec.Command("groupdel", installerGateAccount).Run()
 }
 
 func TestAnInstallRefusedByThePolicyChangesNothingOnARealHost(t *testing.T) {
@@ -241,7 +253,7 @@ func TestAttachChild(t *testing.T) {
 	}
 }
 
-func TestAnInstallAfterAnUninstallWorksWhenTheComputerLeavesPrivateGroupsBehind(t *testing.T) {
+func TestAnInstallAfterAnUninstallAndTheTwoCommandsItPrintsWorksWhenTheComputerLeavesPrivateGroupsBehind(t *testing.T) {
 	requireDisposableInstallHost(t)
 	login, err := os.ReadFile("/etc/login.defs")
 	if err != nil {
@@ -251,17 +263,15 @@ func TestAnInstallAfterAnUninstallWorksWhenTheComputerLeavesPrivateGroupsBehind(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.WriteFile("/etc/login.defs", login, 0644) })
+	t.Cleanup(removeGateAccountForTest)
 	if exec.Command("id", "person").Run() != nil {
-		if out, err := exec.Command("useradd", "-m", "-s", "/bin/sh", "person").CombinedOutput(); err != nil {
-			t.Fatalf("useradd: %v %s", err, out)
-		}
+		useradd(t, "-m", "-s", "/bin/sh", "person")
 	}
 	t.Setenv("SUDO_USER", "person")
 	var calls []string
 	host := fakeSystemctlHost(&calls)
+	host.out = io.Discard
 	for _, step := range []func() error{
-		func() error { return installOn(host, "") },
-		func() error { return uninstallOn(host) },
 		func() error { return installOn(host, "") },
 		func() error { return uninstallOn(host) },
 	} {
@@ -269,11 +279,16 @@ func TestAnInstallAfterAnUninstallWorksWhenTheComputerLeavesPrivateGroupsBehind(
 			t.Fatal(err)
 		}
 	}
-	if groupExistsForTest(installerGateAccount) {
-		t.Fatal("the private group is still there")
+	if err := installOn(host, ""); !errors.Is(err, errGateNamesTaken) {
+		t.Fatalf("an install over the account and the group left in place: %v", err)
 	}
-	if made, err := readGateMarker(gateMarker); made || err != nil {
-		t.Fatalf("the marker is still there: %v %v", made, err)
+	for _, command := range [][]string{{"userdel", installerGateAccount}, {"groupdel", installerGateAccount}} {
+		if out, err := exec.Command(command[0], command[1:]...).CombinedOutput(); err != nil && command[0] == "userdel" {
+			t.Fatalf("%v: %v %s", command, err, out)
+		}
+	}
+	if err := installOn(host, ""); err != nil {
+		t.Fatalf("an install after the two commands: %v", err)
 	}
 }
 
@@ -284,7 +299,7 @@ func useradd(t *testing.T, args ...string) {
 	}
 }
 
-func TestUninstallOnARealHostKeepsATaskToNodeGroupTheInstallerDidNotMake(t *testing.T) {
+func TestUninstallOnARealHostKeepsATaskToNodeAccountAndGroupAndTheirMembers(t *testing.T) {
 	requireDisposableInstallHost(t)
 	if out, err := exec.Command("groupadd", installerGateAccount).CombinedOutput(); err != nil {
 		t.Fatalf("groupadd: %v %s", err, out)
@@ -295,60 +310,14 @@ func TestUninstallOnARealHostKeepsATaskToNodeGroupTheInstallerDidNotMake(t *test
 		_ = exec.Command("groupdel", installerGateAccount).Run()
 	})
 	var calls []string
-	if err := uninstallOn(fakeSystemctlHost(&calls)); err != nil {
+	host := fakeSystemctlHost(&calls)
+	host.out = io.Discard
+	if err := uninstallOn(host); err != nil {
 		t.Fatal(err)
 	}
 	groups, err := exec.Command("id", "-Gn", "member").Output()
 	if err != nil || !strings.Contains(string(groups), installerGateAccount) {
 		t.Fatalf("the group or its member's membership was removed: %q %v", groups, err)
-	}
-}
-
-func TestAReRunOfAnUninstallOnARealHostFinishesAfterAFailedGroupRemoval(t *testing.T) {
-	requireDisposableInstallHost(t)
-	login, err := os.ReadFile("/etc/login.defs")
-	if err != nil {
-		t.Skipf("no /etc/login.defs: %v", err)
-	}
-	if err := os.WriteFile("/etc/login.defs", append(login, []byte("\nUSERGROUPS_ENAB no\n")...), 0644); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.WriteFile("/etc/login.defs", login, 0644) })
-	if exec.Command("id", "person").Run() != nil {
-		useradd(t, "-m", "-s", "/bin/sh", "person")
-	}
-	t.Setenv("SUDO_USER", "person")
-	var calls []string
-	host := fakeSystemctlHost(&calls)
-	if err := installOn(host, ""); err != nil {
-		t.Fatal(err)
-	}
-	if made, err := readGateMarker(gateMarker); !groupExistsForTest(installerGateAccount) || !made || err != nil {
-		t.Fatalf("the install made no group or no marker: %v %v", made, err)
-	}
-	run := host.tool
-	failGroupdel := true
-	host.tool = func(name string, args ...string) error {
-		if name == "groupdel" && failGroupdel {
-			return errors.New("injected groupdel")
-		}
-		return run(name, args...)
-	}
-	if err := uninstallOn(host); err == nil {
-		t.Fatal("a failed group removal was reported as done")
-	}
-	if made, err := readGateMarker(gateMarker); !made || err != nil {
-		t.Fatalf("the marker went before the group: %v %v", made, err)
-	}
-	failGroupdel = false
-	if err := uninstallOn(host); err != nil {
-		t.Fatalf("the re-run: %v", err)
-	}
-	if groupExistsForTest(installerGateAccount) {
-		t.Fatal("the re-run left the group")
-	}
-	if err := installOn(host, ""); err != nil {
-		t.Fatalf("an install after the re-run: %v", err)
 	}
 }
 
@@ -404,7 +373,7 @@ func TestAnInstallOnARealHostWithATaskToNodeAccountOrGroupIsRefusedAndTouchesNot
 		if passwdLine(t) != before || groupExistsForTest(installerGateAccount) != groupBefore || len(calls) != 0 {
 			t.Errorf("%s: the install changed an account, a group or a service: %v", name, calls)
 		}
-		for _, path := range []string{GateStatePath, nodeExecutable, filepath.Join(nodeUnitDir, nodeUnitName), supervisorMetadataPath, gateMarker} {
+		for _, path := range []string{GateStatePath, nodeExecutable, filepath.Join(nodeUnitDir, nodeUnitName), supervisorMetadataPath} {
 			if _, err := os.Lstat(path); !os.IsNotExist(err) {
 				t.Errorf("%s: %s exists after a refusal: %v", name, path, err)
 			}
