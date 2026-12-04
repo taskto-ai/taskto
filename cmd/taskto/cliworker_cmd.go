@@ -77,11 +77,17 @@ func runCLIWorker(args []string, stderr io.Writer) error {
 			}
 		}
 	}
+	homeSocket := ""
+	if *proxySocket != "" {
+		homeSocket = filepath.Join(filepath.Dir(*proxySocket), "home.sock")
+	}
 	w, err := cliworker.New(cliworker.Config{
-		Layout:    cliworker.Layout{Root: *homes},
-		Bins:      bins,
-		Path:      *path,
-		Isolation: &cliworker.Isolation{UIDBase: *uidBase},
+		Layout:          cliworker.Layout{Root: *homes},
+		Bins:            bins,
+		Path:            *path,
+		Isolation:       &cliworker.Isolation{UIDBase: *uidBase},
+		HomeSocket:      homeSocket,
+		HomeSocketOwner: uid,
 	})
 	if err != nil {
 		return err

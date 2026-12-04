@@ -46,6 +46,9 @@ type helperRequest struct {
 
 func RunHelper() int {
 	runtime.LockOSThread()
+	if len(os.Args) > 2 && os.Args[2] == RouteArg {
+		return RunRoute()
+	}
 	if err := runHelper(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "cli-helper:", err)
 		return 2
@@ -260,6 +263,12 @@ func (w *Worker) helperCommand(acct account, req helperRequest) (*exec.Cmd, []by
 		return nil, nil, err
 	}
 	return cmd, append(header, '\n'), nil
+}
+
+func (w *Worker) routeHelperCommand() *exec.Cmd {
+	cmd := exec.CommandContext(context.Background(), w.cfg.Helper, HelperArg)
+	cmd.Args = append(cmd.Args, RouteArg)
+	return cmd
 }
 
 func unprivileged(req helperRequest) error {

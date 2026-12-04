@@ -2,6 +2,7 @@ package cliworker
 
 import (
 	"fmt"
+	"io"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -16,6 +17,8 @@ var RunApproveForTest = runApprove
 func (w *Worker) LayoutForTest() Layout { return w.cfg.Layout }
 
 var ApprovalSocketForTest = approvalSocket
+
+func LogRouteForTest(r io.Reader, user int64) { logRoute(io.NopCloser(r), user) }
 
 func ToolsReadOnlyForTest(t *Tools, cli CLI, tool string, input []byte) bool {
 	return t.readOnly(cli, tool, input)

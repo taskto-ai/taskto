@@ -85,7 +85,7 @@ func routeFlags(port int) []string {
 	return []string{
 		"--proxy-server=http://127.0.0.1:" + strconv.Itoa(port),
 		"--proxy-bypass-list=<-loopback>",
-		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+		"--webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
 	}
 }

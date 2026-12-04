@@ -3,6 +3,8 @@ package cliworker
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +25,11 @@ func (l Layout) BrowserPaths(home int64) browser.Paths {
 	return browser.HomePaths(l.Home(home).Root)
 }
 
+const (
+	RouteArg   = "route"
+	routeReady = "ready\n"
+)
+
 func (w *Worker) BrowserHost(bins map[browser.Program]string) browser.Host {
 	return &browserHost{w: w, bins: bins}
 }
@@ -35,6 +42,9 @@ type browserHost struct {
 func (h *browserHost) Bin(prog browser.Program) string { return h.bins[prog] }
 
 func (h *browserHost) Start(a cliowner.Account, spec browser.ProcSpec, extra []*os.File) (*exec.Cmd, error) {
+	if spec.Program == browser.Route {
+		return h.startRoute(a, spec, extra)
+	}
 	bin := h.bins[spec.Program]
 	if bin == "" {
 		return nil, browser.ErrUnavailable
@@ -49,6 +59,9 @@ func (h *browserHost) Start(a cliowner.Account, spec browser.ProcSpec, extra []*
 	cmd, header, err := h.w.helperCommand(acct, helperRequest{Op: "browser", Bin: bin, Browser: &spec})
 	if err != nil {
 		return nil, err
+	}
+	if spec.ProxyPort > 0 {
+		leadSession(cmd)
 	}
 	cmd.Stdin = strings.NewReader(string(header))
 	cmd.ExtraFiles = extra
@@ -65,6 +78,126 @@ func (h *browserHost) Start(a cliowner.Account, spec browser.ProcSpec, extra []*
 	}
 	go logLines(r, a.User, spec.Program)
 	return cmd, nil
+}
+
+func (h *browserHost) routeSocket() error {
+	cfg := h.w.cfg
+	if cfg.HomeSocket == "" || cfg.Isolation == nil || !ownedBy(filepath.Dir(cfg.HomeSocket), cfg.HomeSocketOwner, false) ||
+		!ownedBy(cfg.HomeSocket, cfg.HomeSocketOwner, true) {
+		return browser.ErrRouteUnavailable
+	}
+	return nil
+}
+
+func (h *browserHost) RouteUID(a cliowner.Account) (int, error) {
+	if err := h.routeSocket(); err != nil {
+		return 0, err
+	}
+	acct, err := h.w.resolve(a, true)
+	if err != nil {
+		return 0, err
+	}
+	return h.w.cfg.Isolation.uidOf(acct.home)
+}
+
+func (h *browserHost) startRoute(a cliowner.Account, spec browser.ProcSpec, extra []*os.File) (cmd *exec.Cmd, err error) {
+	if err := h.routeSocket(); err != nil {
+		return nil, err
+	}
+	if spec.Route == nil || spec.Kind != browser.Personal {
+		return nil, browser.ErrRouteUnavailable
+	}
+	acct, err := h.w.resolve(a, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.w.browserGate(acct); err != nil {
+		return nil, err
+	}
+	payload, err := json.Marshal(map[string]string{"socket": h.w.cfg.HomeSocket, "secret": base64.StdEncoding.EncodeToString(spec.Route[:])})
+	if err != nil {
+		return nil, err
+	}
+	h.w.helperLaunches.Add(1)
+	cmd = h.w.routeHelperCommand()
+	cmd.Dir = "/"
+	cmd.Env = []string{"PATH=" + h.w.cfg.Path}
+	newSession(cmd)
+	if err := h.w.asUser(cmd, acct.home); err != nil {
+		return nil, err
+	}
+	var parentEnds, childEnds []*os.File
+	defer func() {
+		for _, f := range childEnds {
+			f.Close()
+		}
+		if err != nil {
+			for _, f := range parentEnds {
+				f.Close()
+			}
+		}
+	}()
+	stdin, stdinChild, err := socketPair()
+	if err != nil {
+		return nil, err
+	}
+	parentEnds, childEnds = append(parentEnds, stdin), append(childEnds, stdinChild)
+	ready, readyW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	parentEnds, childEnds = append(parentEnds, ready), append(childEnds, readyW)
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	parentEnds, childEnds = append(parentEnds, errR), append(childEnds, errW)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdinChild, readyW, errW
+	cmd.ExtraFiles = extra
+	if err = cmd.Start(); err != nil {
+		return nil, err
+	}
+	go logRoute(errR, a.User)
+	if err = awaitReady(ready, stdin, append(payload, '\n')); err != nil {
+		_ = signalGroup(cmd.Process.Pid, sigKill)
+		_ = cmd.Wait()
+		return nil, err
+	}
+	return cmd, nil
+}
+
+func awaitReady(ready *os.File, stdin *os.File, payload []byte) error {
+	defer ready.Close()
+	defer stdin.Close()
+	got := make(chan bool, 1)
+	go func() {
+		b := make([]byte, len(routeReady))
+		_, err := io.ReadFull(ready, b)
+		got <- err == nil && string(b) == routeReady
+	}()
+	select {
+	case ok := <-got:
+		if !ok {
+			return errors.New("the route's helper didn't protect itself")
+		}
+	case <-time.After(10 * time.Second):
+		return errors.New("the route's helper didn't start in time")
+	}
+	if _, err := stdin.Write(payload); err != nil {
+		return errors.New("the route's helper didn't take its request")
+	}
+	return nil
+}
+
+func logRoute(r io.ReadCloser, user int64) {
+	defer r.Close()
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 4096), 4096)
+	for sc.Scan() {
+		if line := sc.Text(); strings.HasPrefix(line, "cli-helper: route: ") && len(line) < 80 {
+			slog.Warn("browser: the route's helper refused", "user", user, "said", line)
+		}
+	}
 }
 
 func (w *Worker) browserGate(acct account) error {

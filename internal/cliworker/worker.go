@@ -34,6 +34,8 @@ type Config struct {
 	OneServer        bool
 	UnsafePrivileged bool
 	Node             *NodeMode
+	HomeSocket       string
+	HomeSocketOwner  int
 
 	MaxTurns, MaxTurnsPerUser int
 	TurnTimeout               time.Duration
