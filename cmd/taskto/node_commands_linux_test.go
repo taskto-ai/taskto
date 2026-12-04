@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"syscall"
@@ -14,7 +16,6 @@ func TestTheNodeEntriesTakeOnlyTheArgumentsTheyName(t *testing.T) {
 	for _, args := range [][]string{
 		{"supervise", "extra"},
 		{"uninstall", "extra"},
-		{"doctor"},
 		{"supervise", "--user", "x"},
 		{"bogus"},
 	} {
@@ -78,6 +79,49 @@ func TestTheSupervisorStopsOnSIGTERMAndSIGINTAndReturnsWhatItsEntryReturns(t *te
 	want := errors.New("entry failed")
 	if err := runNodeSupervise(func(context.Context) error { return want }); !errors.Is(err, want) {
 		t.Fatalf("error %v", err)
+	}
+}
+
+func TestDoctorTakesOnlyAServerFlagAndPrintsThroughTheWriterItIsGiven(t *testing.T) {
+	var servers []string
+	doctor := func(server string, out io.Writer) error {
+		servers = append(servers, server)
+		_, _ = io.WriteString(out, "line\n")
+		return nil
+	}
+	var out bytes.Buffer
+	if err := runNodeDoctor(nil, &out, doctor); err != nil || out.String() != "line\n" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+	if err := runNodeDoctor([]string{"--server", "https://taskto.example"}, &out, doctor); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{"https://taskto.example"}, {"--unknown"}, {"--server"}, {"--server", "a", "b"}, {"--user", "x"}} {
+		if err := runNodeDoctor(bad, &out, doctor); err == nil || err.Error() != "usage: taskto node doctor [--server <url>]" {
+			t.Errorf("%v accepted: %v", bad, err)
+		}
+	}
+	if len(servers) != 2 || servers[0] != "" || servers[1] != "https://taskto.example" {
+		t.Fatalf("calls %q", servers)
+	}
+}
+
+func TestDoctorsFailureReachesTheExitStatus(t *testing.T) {
+	want := errors.New("some checks failed")
+	if err := runNodeDoctor(nil, io.Discard, func(string, io.Writer) error { return want }); !errors.Is(err, want) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestAFailedNodeCommandExitsWithAnErrorStatus(t *testing.T) {
+	if status := subcommand("node", []string{"doctor", "extra"}); status != 1 {
+		t.Fatalf("status %d", status)
+	}
+}
+
+func TestTheNodeCommandRoutesDoctorToItsEntry(t *testing.T) {
+	if err := runNodeGate([]string{"doctor", "extra"}); err == nil || err.Error() != "usage: taskto node doctor [--server <url>]" {
+		t.Fatalf("%v", err)
 	}
 }
 
