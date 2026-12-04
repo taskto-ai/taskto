@@ -461,3 +461,22 @@ func TestNodeStopNeverSaysOverAfterItsDeadline(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeDamagedStateNeverGetsAReplacementPairingID(t *testing.T) {
+	state, work := t.TempDir(), t.TempDir()
+	ns := openState(t, state, work)
+	if err := ns.bind(nodeAcct(1)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pairing-id", "identity"} {
+		if err := os.Remove(filepath.Join(state, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := openNodeState(NodeMode{StateDir: state, WorkDir: work}); !errors.Is(err, ErrNodeState) {
+		t.Fatalf("a state with only its marker opened: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(state, "pairing-id")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a replacement pairing id was written: %v", err)
+	}
+}
