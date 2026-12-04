@@ -196,6 +196,18 @@ func TestTheHandoffOfUpgradesIsBoundedAndARefusedTicketStaysUsable(t *testing.T)
 		_ = ws.Close()
 		t.Fatal("an upgrade past the bound was admitted")
 	}
+	req, _ := http.NewRequest(http.MethodGet, e.srv.URL+"/node/tunnel", nil)
+	req.Header.Set("Authorization", "Bearer "+e.node.Credential)
+	req.Header.Set("X-Taskto-Tunnel-Ticket", ticket)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests || !strings.Contains(string(body), `"bad_request"`) {
+		t.Fatalf("past the bound: %d %s", resp.StatusCode, body)
+	}
 	<-e.s.upgrades
 	ws, err := e.dial(e.node.Credential, ticket)
 	if err != nil {

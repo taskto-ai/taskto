@@ -6903,7 +6903,8 @@ name, OS or version past its limit) is the same `404 not_found`.
 Outside `/api`, from the gate, with `Authorization: Bearer <credential>` (exactly one header; a
 session cookie or an access token can't stand in) and a JSON body `{"protocol": 1, "version": "…"}`
 (`Content-Type: application/json`, at most 4 KiB, no other field: a body that is another media
-type, not a JSON object of exactly those fields or larger is `400 invalid_json`). It reserves the computer's one
+type, larger, not a JSON object or with another field is `400 invalid_json`; a field left out is its
+zero value, so a missing `protocol` is `426 node_protocol`). It reserves the computer's one
 tunnel and answers `201` with `{"ticket": "…"}`, which only the `GET /node/tunnel` below can use, within
 30 seconds. A request with an `Origin` header is refused before it is counted. The two tunnel routes
 share one count per client address (per `/64` for IPv6), 120 a minute, apart from `/node/pair`'s own;
@@ -6921,7 +6922,7 @@ Outside `/api`, with the same bearer credential, `X-Taskto-Tunnel-Ticket: <ticke
 HTTP/1.1 WebSocket upgrade. The `Origin` header may be absent or empty, never a value. It joins
 the connection the `POST` reserved and writes nothing to the database or the registry apart from
 filling that slot; a missing, wrong, expired, spent or another computer's ticket is `404`, and a
-request that is no upgrade is `400 bad_request` and leaves the ticket usable. The route shares the
+request that is no WebSocket upgrade is a plain-text `400` and leaves the ticket usable. The route shares the
 count of the `POST` above (`429 bad_request` past it) and refuses a request with an `Origin` value
 before it is counted; at most 64 upgrades are handed over at a time, and one more is
 `429 bad_request`, before its ticket is looked at and leaving it usable; `503` while the server
