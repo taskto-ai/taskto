@@ -77,12 +77,15 @@ type session struct {
 	procs    []*exec.Cmd
 	waits    []chan struct{}
 	chromium *exec.Cmd
+	route    *routeWant
+	closers  []io.Closer
 
-	lastUse time.Time
-	live    int
-	conns   map[*liveConn]struct{}
-	ending  bool
-	ended   chan struct{}
+	superseded bool
+	lastUse    time.Time
+	live       int
+	conns      map[*liveConn]struct{}
+	ending     bool
+	ended      chan struct{}
 }
 
 func NewManager(cfg Config) *Manager {
@@ -140,6 +143,7 @@ type State struct {
 	Available bool       `json:"available"`
 	Running   bool       `json:"running"`
 	Live      bool       `json:"live"`
+	Routed    bool       `json:"routed,omitempty"`
 	StopsAt   *time.Time `json:"stops_at,omitempty"`
 	Tabs      []Tab      `json:"tabs,omitempty"`
 }
@@ -159,7 +163,7 @@ func (m *Manager) Status(ctx context.Context, a cliowner.Account) (map[Kind]Stat
 		s := m.sessions[key{a.Identity, kind}]
 		var inst *instance
 		if s != nil && !s.ending && isClosed(s.ready) && s.err == nil {
-			st.Running, st.Live, inst = true, s.live > 0, s.inst
+			st.Running, st.Live, st.Routed, inst = true, s.live > 0, s.route != nil, s.inst
 			if s.live == 0 {
 				at := s.lastUse.Add(m.idleFor(kind))
 				st.StopsAt = &at
@@ -185,25 +189,48 @@ func isClosed(ch chan struct{}) bool {
 	}
 }
 
-func (m *Manager) Start(ctx context.Context, a cliowner.Account, kind Kind) error {
+func (m *Manager) Start(ctx context.Context, a cliowner.Account, kind Kind, opts ...StartOption) error {
 	if !kind.Valid() {
 		return badf("browser must be %q or %q", Personal, Testing)
 	}
-	_, err := m.session(ctx, a, kind, true)
+	want, err := routeOf(opts)
+	if err != nil {
+		return err
+	}
+	_, err = m.session(ctx, a, kind, true, want)
 	return err
+}
+
+func (m *Manager) RouteUID(ctx context.Context, a cliowner.Account) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if !a.Valid() {
+		return 0, badf("invalid account")
+	}
+	if err := m.allowed(a); err != nil {
+		return 0, err
+	}
+	rh, ok := m.cfg.Host.(routeHost)
+	if !ok {
+		return 0, ErrRouteUnavailable
+	}
+	return rh.RouteUID(a)
 }
 
 func (m *Manager) Stop(_ context.Context, a cliowner.Account, kind Kind) error {
 	if !kind.Valid() {
 		return badf("browser must be %q or %q", Personal, Testing)
 	}
+	k := key{a.Identity, kind}
 	m.mu.Lock()
-	s := m.sessions[key{a.Identity, kind}]
-	if s != nil {
+	wait := slices.Clone(m.stopping[k])
+	if s := m.sessions[k]; s != nil {
 		m.endLocked(s)
+		wait = append(wait, s)
 	}
 	m.mu.Unlock()
-	if s != nil {
+	for _, s := range wait {
 		<-s.ended
 	}
 	return nil
@@ -286,11 +313,15 @@ func (m *Manager) stopAll(ctx context.Context, a cliowner.Account, forget bool) 
 	return nil
 }
 
-func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action) (Result, error) {
+func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action, opts ...StartOption) (Result, error) {
 	if err := a.Check(); err != nil {
 		return Result{}, err
 	}
-	s, err := m.session(ctx, acct, a.Browser, a.Op != OpTabs)
+	want, err := routeOf(opts)
+	if err != nil {
+		return Result{}, err
+	}
+	s, err := m.session(ctx, acct, a.Browser, a.Op != OpTabs, want)
 	if errors.Is(err, ErrNotRunning) && a.Op == OpTabs {
 		return Result{Tabs: []Tab{}}, nil
 	}
@@ -307,8 +338,12 @@ func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action) (Resu
 
 const MaxLive = 4
 
-func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWriteCloser, error) {
-	s, err := m.session(ctx, a, Personal, false)
+func (m *Manager) OpenLive(ctx context.Context, a cliowner.Account, opts ...StartOption) (io.ReadWriteCloser, error) {
+	want, err := routeOf(opts)
+	if err != nil {
+		return nil, err
+	}
+	s, err := m.session(ctx, a, Personal, false, want)
 	if err != nil {
 		return nil, err
 	}
@@ -386,9 +421,12 @@ func (m *Manager) touch(s *session) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, start bool) (*session, error) {
+func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, start bool, want *routeWant) (*session, error) {
 	if !a.Valid() {
 		return nil, badf("invalid account")
+	}
+	if want != nil && kind != Personal {
+		return nil, badf("only the %s browser can be routed", Personal)
 	}
 	k := key{a.Identity, kind}
 	m.mu.Lock()
@@ -405,6 +443,15 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		return nil, err
 	}
 	s := m.sessions[k]
+	if s != nil && !sameRoute(s.route, want) {
+		if !start {
+			m.mu.Unlock()
+			return nil, ErrRouteChanged
+		}
+		s.superseded = true
+		m.endLocked(s)
+		s = nil
+	}
 	if s == nil {
 		if !start {
 			m.mu.Unlock()
@@ -418,7 +465,7 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 			m.mu.Unlock()
 			return nil, ErrBusy
 		}
-		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), lastUse: m.now()}
+		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), lastUse: m.now(), route: want}
 		m.sessions[k] = s
 		prev := append([]*session(nil), m.stopping[k]...)
 		m.wg.Add(1)
@@ -436,6 +483,12 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 	}
 	if s.err != nil {
 		return nil, s.err
+	}
+	m.mu.Lock()
+	superseded := s.superseded
+	m.mu.Unlock()
+	if superseded {
+		return nil, ErrRouteChanged
 	}
 	return s, nil
 }
@@ -533,6 +586,7 @@ func (m *Manager) launch(s *session, prev []*session) {
 	go func() {
 		select {
 		case <-s.inst.cdp.Done():
+		case <-s.routeExit():
 		case <-s.ended:
 			return
 		}
@@ -547,7 +601,16 @@ func (m *Manager) launch(s *session, prev []*session) {
 
 func (m *Manager) start(ctx context.Context, s *session) error {
 	h, acct := m.cfg.Host, s.acct
-	display := 0
+	display, port := 0, 0
+	var link *routeLink
+	if s.route != nil {
+		var err error
+		if link, err = m.startRoute(s); err != nil {
+			return fmt.Errorf("starting the route: %w", err)
+		}
+		defer link.close()
+		port = link.port
+	}
 	if s.key.kind == Personal && m.desk == nil {
 		r, w, err := os.Pipe()
 		if err != nil {
@@ -559,7 +622,7 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 			r.Close()
 			return fmt.Errorf("starting Xvfb: %w", err)
 		}
-		display, err = readLineWithin(ctx, r, s.waits[0])
+		display, err = readLineWithin(ctx, r, s.waits[len(s.waits)-1])
 		r.Close()
 		if err != nil {
 			return fmt.Errorf("starting Xvfb: %w", err)
@@ -575,7 +638,7 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 		cmdW.Close()
 		return err
 	}
-	err = m.add(s, h, acct, ProcSpec{Program: Chromium, Kind: s.key.kind, Display: display, NoSandbox: m.cfg.NoSandbox}, cmdR, outW)
+	err = m.add(s, h, acct, ProcSpec{Program: Chromium, Kind: s.key.kind, Display: display, NoSandbox: m.cfg.NoSandbox, ProxyPort: port}, cmdR, outW)
 	cmdR.Close()
 	outW.Close()
 	if err != nil {
@@ -586,6 +649,11 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 	s.chromium = s.procs[len(s.procs)-1]
 	c := newCDP(cmdW, outR)
 	s.inst = newInstance(s.key.kind, c)
+	if link != nil {
+		if err := link.handOff(ctx, s.chromium.Process.Pid, s.routeExit()); err != nil {
+			return err
+		}
+	}
 	if err := c.Call(ctx, "", "Browser.getVersion", nil, nil); err != nil {
 		return fmt.Errorf("the browser didn't answer: %w", err)
 	}
@@ -665,6 +733,9 @@ func (m *Manager) stop(s *session) {
 			wait = m.cfg.StopGrace / 2
 		}
 		stopGroup(s.procs[i], s.waits[i], wait, m.cfg.StopGrace)
+	}
+	for _, c := range s.closers {
+		_ = c.Close()
 	}
 	if s.key.kind == Testing && m.cfg.Host != nil {
 		if err := m.cfg.Host.Clean(s.acct); err != nil {

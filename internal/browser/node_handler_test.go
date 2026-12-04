@@ -52,7 +52,7 @@ func (f *nodeFake) Status(_ context.Context, a cliowner.Account) (map[Kind]State
 	return f.status, f.err
 }
 
-func (f *nodeFake) Start(_ context.Context, a cliowner.Account, kind Kind) error {
+func (f *nodeFake) Start(_ context.Context, a cliowner.Account, kind Kind, _ ...StartOption) error {
 	f.record("start "+string(kind), a)
 	return f.err
 }
@@ -62,7 +62,7 @@ func (f *nodeFake) Stop(_ context.Context, a cliowner.Account, kind Kind) error 
 	return f.err
 }
 
-func (f *nodeFake) Do(ctx context.Context, a cliowner.Account, act Action) (Result, error) {
+func (f *nodeFake) Do(ctx context.Context, a cliowner.Account, act Action, _ ...StartOption) (Result, error) {
 	f.record("do "+string(act.Op), a)
 	if f.doStart != nil {
 		close(f.doStart)
@@ -76,7 +76,11 @@ func (f *nodeFake) Do(ctx context.Context, a cliowner.Account, act Action) (Resu
 	return Result{Tabs: []Tab{}}, f.err
 }
 
-func (f *nodeFake) OpenLive(context.Context, cliowner.Account) (io.ReadWriteCloser, error) {
+func (f *nodeFake) RouteUID(context.Context, cliowner.Account) (int, error) {
+	return 0, ErrRouteUnavailable
+}
+
+func (f *nodeFake) OpenLive(context.Context, cliowner.Account, ...StartOption) (io.ReadWriteCloser, error) {
 	f.record("live", cliowner.Account{})
 	return nil, errors.New("no live view")
 }

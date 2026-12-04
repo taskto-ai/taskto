@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,17 +22,18 @@ import (
 type Browsers interface {
 	Availability(ctx context.Context) map[Kind]bool
 	Status(ctx context.Context, a cliowner.Account) (map[Kind]State, error)
-	Start(ctx context.Context, a cliowner.Account, kind Kind) error
+	Start(ctx context.Context, a cliowner.Account, kind Kind, opts ...StartOption) error
+	RouteUID(ctx context.Context, a cliowner.Account) (int, error)
 	Stop(ctx context.Context, a cliowner.Account, kind Kind) error
-	Do(ctx context.Context, a cliowner.Account, act Action) (Result, error)
-	OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWriteCloser, error)
+	Do(ctx context.Context, a cliowner.Account, act Action, opts ...StartOption) (Result, error)
+	OpenLive(ctx context.Context, a cliowner.Account, opts ...StartOption) (io.ReadWriteCloser, error)
 	Forget(ctx context.Context, a cliowner.Account) error
 }
 
 var _ Browsers = (*Manager)(nil)
 var _ Browsers = (*Remote)(nil)
 
-var remoteErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab", "account_closing", "authority_lost", "other_installation", "census_needed"}
+var remoteErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab", "account_closing", "authority_lost", "other_installation", "census_needed", "route_unavailable", "route_changed"}
 
 var remoteErrors = map[string]error{
 	"unavailable":        ErrUnavailable,
@@ -46,6 +48,8 @@ var remoteErrors = map[string]error{
 	"authority_lost":     cliowner.ErrAuthorityLost,
 	"other_installation": cliowner.ErrOtherInstallation,
 	"census_needed":      cliowner.ErrCensusNeeded,
+	"route_unavailable":  ErrRouteUnavailable,
+	"route_changed":      ErrRouteChanged,
 }
 
 const upgradeProtocol = "taskto-rfb"
@@ -84,13 +88,27 @@ func NewHandler(m *Manager) http.Handler {
 		return req.Browser, true
 	}
 	mux.HandleFunc("POST /browser/users/{user}/start", user(func(w http.ResponseWriter, r *http.Request, id cliowner.Account) {
-		if kind, ok := kindOf(w, r); ok {
-			if err := m.Start(r.Context(), id, kind); err != nil {
-				refuse(w, err)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
+		kind, ok := kindOf(w, r)
+		opts, optsOK := routeOptions(w, r)
+		if !ok || !optsOK {
+			return
 		}
+		if err := m.Start(r.Context(), id, kind, opts...); err != nil {
+			refuse(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("GET /browser/route", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]bool{"route": m.RouteAvailable()})
+	})
+	mux.HandleFunc("GET /browser/users/{user}/route", user(func(w http.ResponseWriter, r *http.Request, id cliowner.Account) {
+		uid, err := m.RouteUID(r.Context(), id)
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		reply(w, map[string]int{"uid": uid})
 	}))
 	mux.HandleFunc("POST /browser/users/{user}/stop", user(func(w http.ResponseWriter, r *http.Request, id cliowner.Account) {
 		if kind, ok := kindOf(w, r); ok {
@@ -113,7 +131,11 @@ func NewHandler(m *Manager) http.Handler {
 		if !decode(w, r, &a) {
 			return
 		}
-		res, err := m.Do(r.Context(), id, a)
+		opts, ok := routeOptions(w, r)
+		if !ok {
+			return
+		}
+		res, err := m.Do(r.Context(), id, a, opts...)
 		if err != nil {
 			refuse(w, err)
 			return
@@ -125,7 +147,11 @@ func NewHandler(m *Manager) http.Handler {
 			refuse(w, badf("the live view needs Connection: Upgrade and Upgrade: %s", upgradeProtocol))
 			return
 		}
-		live, err := m.OpenLive(r.Context(), id)
+		opts, ok := routeOptions(w, r)
+		if !ok {
+			return
+		}
+		live, err := m.OpenLive(r.Context(), id, opts...)
 		if err != nil {
 			refuse(w, err)
 			return
@@ -208,7 +234,24 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		refuse(w, badf("invalid body: %v", err))
 		return false
 	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		refuse(w, badf("invalid body: more than one value"))
+		return false
+	}
 	return true
+}
+
+func routeOptions(w http.ResponseWriter, r *http.Request) ([]StartOption, bool) {
+	values := r.Header.Values(routeHeader)
+	if len(values) == 0 {
+		return nil, true
+	}
+	secret, err := base64.StdEncoding.Strict().DecodeString(values[0])
+	if len(values) != 1 || err != nil {
+		refuse(w, badf("invalid route"))
+		return nil, false
+	}
+	return []StartOption{WithRoute(secret)}, true
 }
 
 const maxReply = 8 << 20
@@ -232,9 +275,23 @@ const (
 	identityHeader     = "X-Taskto-Identity"
 	bootHeader         = "X-Taskto-Boot"
 	installationHeader = "X-Taskto-Installation"
+	routeHeader        = "X-Taskto-Route"
 )
 
 func (c *Remote) do(ctx context.Context, a cliowner.Account, method, path string, in, out any) error {
+	return c.doWith(ctx, a, method, path, in, out, nil)
+}
+
+func (c *Remote) doWith(ctx context.Context, a cliowner.Account, method, path string, in, out any, opts []StartOption) error {
+	want, err := routeOf(opts)
+	if err != nil {
+		return err
+	}
+	if want != nil {
+		if err := c.requireRoute(ctx); err != nil {
+			return err
+		}
+	}
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -251,6 +308,7 @@ func (c *Remote) do(ctx context.Context, a cliowner.Account, method, path string
 		req.Header.Set("Content-Type", "application/json")
 	}
 	setAccount(req, a)
+	setRoute(req, want)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)
@@ -310,6 +368,12 @@ func setAccount(req *http.Request, a cliowner.Account) {
 	}
 }
 
+func setRoute(req *http.Request, want *routeWant) {
+	if want != nil {
+		req.Header.Set(routeHeader, base64.StdEncoding.EncodeToString(want.secret))
+	}
+}
+
 func (c *Remote) Availability(ctx context.Context) map[Kind]bool {
 	out := map[Kind]bool{}
 	if err := c.do(ctx, cliowner.Account{}, http.MethodGet, "/browser/available", nil, &out); err != nil {
@@ -325,8 +389,33 @@ func (c *Remote) Status(ctx context.Context, a cliowner.Account) (map[Kind]State
 	return out, err
 }
 
-func (c *Remote) Start(ctx context.Context, a cliowner.Account, kind Kind) error {
-	return c.do(ctx, a, http.MethodPost, userPath(a.User, "/start"), map[string]Kind{"browser": kind}, nil)
+func (c *Remote) Start(ctx context.Context, a cliowner.Account, kind Kind, opts ...StartOption) error {
+	return c.doWith(ctx, a, http.MethodPost, userPath(a.User, "/start"), map[string]Kind{"browser": kind}, nil, opts)
+}
+
+func (c *Remote) requireRoute(ctx context.Context) error {
+	var out struct {
+		Route bool `json:"route"`
+	}
+	err := c.do(ctx, cliowner.Account{}, http.MethodGet, "/browser/route", nil, &out)
+	if errors.Is(err, ErrUnreachable) {
+		return err
+	}
+	if err != nil || !out.Route {
+		return ErrRouteUnavailable
+	}
+	return nil
+}
+
+func (c *Remote) RouteUID(ctx context.Context, a cliowner.Account) (int, error) {
+	if err := c.requireRoute(ctx); err != nil {
+		return 0, err
+	}
+	var out struct {
+		UID int `json:"uid"`
+	}
+	err := c.do(ctx, a, http.MethodGet, userPath(a.User, "/route"), nil, &out)
+	return out.UID, err
 }
 
 func (c *Remote) Stop(ctx context.Context, a cliowner.Account, kind Kind) error {
@@ -339,13 +428,22 @@ func (c *Remote) Forget(ctx context.Context, a cliowner.Account) error {
 	return c.do(ctx, a, http.MethodPost, userPath(a.User, "/forget"), struct{}{}, nil)
 }
 
-func (c *Remote) Do(ctx context.Context, a cliowner.Account, act Action) (Result, error) {
+func (c *Remote) Do(ctx context.Context, a cliowner.Account, act Action, opts ...StartOption) (Result, error) {
 	var res Result
-	err := c.do(ctx, a, http.MethodPost, userPath(a.User, "/do"), act, &res)
+	err := c.doWith(ctx, a, http.MethodPost, userPath(a.User, "/do"), act, &res, opts)
 	return res, err
 }
 
-func (c *Remote) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWriteCloser, error) {
+func (c *Remote) OpenLive(ctx context.Context, a cliowner.Account, opts ...StartOption) (io.ReadWriteCloser, error) {
+	want, err := routeOf(opts)
+	if err != nil {
+		return nil, err
+	}
+	if want != nil {
+		if err := c.requireRoute(ctx); err != nil {
+			return nil, err
+		}
+	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", c.socket)
 	if err != nil {
@@ -357,6 +455,7 @@ func (c *Remote) OpenLive(ctx context.Context, a cliowner.Account) (io.ReadWrite
 		return nil, err
 	}
 	setAccount(req, a)
+	setRoute(req, want)
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", upgradeProtocol)
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })

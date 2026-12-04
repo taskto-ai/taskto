@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 	case "chromium":
 		fakeChromium(os.Getenv("TASKTO_FAKE_LOG"))
 		return
+	case "route":
+		fakeRoute(os.Getenv("TASKTO_FAKE_LOG"))
+		return
 	case "xvfb":
 		_, _ = os.NewFile(3, "displayfd").WriteString("7\n")
 		runUntilStopped()

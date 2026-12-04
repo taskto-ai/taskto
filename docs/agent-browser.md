@@ -136,6 +136,33 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   `browser_click`, `browser_type`, `browser_press` and `browser_help`, on every host, and
   `browser_tabs` lists it by its scheme alone.
 
+## Routing through a paired computer
+
+`browser.Manager` can start the personal browser with a route: `Start`, `Do` and `OpenLive` take
+`browser.WithRoute(secret)` (32 bytes), and a worker's routes take it as the `X-Taskto-Route`
+header (base64). Nothing sets one yet: no host except the CLI worker's can route (`routeHost`, which
+`LocalHost` and the desktop host are not), and the CLI worker's own part is a later change, so a
+routed start is refused with `route_unavailable` until it lands. What the manager keeps:
+
+- Only the personal browser routes; a route on the testing browser is a bad request.
+- A route is the secret's SHA-256 on the session. A request whose route differs from the running
+  session's stops that session and starts a new one (`Start`, and `Do` other than `tabs`); `OpenLive`
+  and `Do` with `tabs` refuse with `route_changed` instead. A request that was waiting for a session
+  another route replaced gets `route_changed`, never the other route's browser.
+- A routed start starts the relay (the `route` program) first, with a listening socket on `127.0.0.1`
+  that the manager made and keeps open until the session's processes have all stopped, so no other
+  process can bind the port Chromium trusts when the relay dies. Chromium gets
+  `--proxy-server`, `--proxy-bypass-list=<-loopback>`, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
+  and a resolver rule that leaves the proxy as its only way to a name. The relay is told Chromium's
+  process group, must confirm it before the session is ready, and the session ends (Chromium and live
+  views with it) when the relay exits. A start that can't do all of this fails; it never starts the
+  browser without the route.
+- The secret reaches the relay only through the host (`ProcSpec.Route`, which is never in the
+  helper's JSON), and is cleared from the manager once the relay has it.
+- A worker says whether it can route (`GET /browser/route`), and the server's `Remote` asks before it
+  sends a routed request, so a worker that doesn't know the header is never sent one.
+  `GET /browser/users/{user}/route` gives the Unix user the relay runs as.
+
 ## Deleting an account
 
 The purge of a deleted account ([install.md](install.md#privacy-and-account-deletion)) has a step for

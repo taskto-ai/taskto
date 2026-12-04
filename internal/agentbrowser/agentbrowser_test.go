@@ -82,7 +82,7 @@ func (f *fakeBrowsers) set(user int64, kind browser.Kind, on bool) {
 	f.running[user][kind] = on
 }
 
-func (f *fakeBrowsers) Start(_ context.Context, a cliowner.Account, kind browser.Kind) error {
+func (f *fakeBrowsers) Start(_ context.Context, a cliowner.Account, kind browser.Kind, _ ...browser.StartOption) error {
 	user := a.User
 	if err := f.unreachable(); err != nil {
 		return err
@@ -91,13 +91,17 @@ func (f *fakeBrowsers) Start(_ context.Context, a cliowner.Account, kind browser
 	return nil
 }
 
+func (f *fakeBrowsers) RouteUID(context.Context, cliowner.Account) (int, error) {
+	return 0, browser.ErrRouteUnavailable
+}
+
 func (f *fakeBrowsers) Stop(_ context.Context, a cliowner.Account, kind browser.Kind) error {
 	user := a.User
 	f.set(user, kind, false)
 	return nil
 }
 
-func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Action) (browser.Result, error) {
+func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Action, _ ...browser.StartOption) (browser.Result, error) {
 	user := acct.User
 	if err := f.unreachable(); err != nil {
 		return browser.Result{}, err
@@ -127,7 +131,7 @@ func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Ac
 
 func (f *fakeBrowsers) Forget(context.Context, cliowner.Account) error { return nil }
 
-func (f *fakeBrowsers) OpenLive(_ context.Context, a cliowner.Account) (io.ReadWriteCloser, error) {
+func (f *fakeBrowsers) OpenLive(_ context.Context, a cliowner.Account, _ ...browser.StartOption) (io.ReadWriteCloser, error) {
 	user := a.User
 	f.mu.Lock()
 	running := f.running[user][browser.Personal]

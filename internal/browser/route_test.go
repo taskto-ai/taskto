@@ -1,0 +1,637 @@
+//go:build unix
+
+package browser
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
+)
+
+func fakeRoute(logPath string) {
+	logf := func(format string, args ...any) {
+		f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			fmt.Fprintf(f, format+"\n", args...)
+			f.Close()
+		}
+	}
+	logf("route %d", os.Getpid())
+	mode := os.Getenv("TASKTO_FAKE_ROUTE_MODE")
+	if mode == "exit" {
+		os.Exit(3)
+	}
+	if ms, err := strconv.Atoi(mode); err == nil {
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+	}
+	line, _ := bufio.NewReader(os.NewFile(4, "group")).ReadString('\n')
+	logf("group %s", strings.TrimSpace(line))
+	switch mode {
+	case "noack":
+	case "badack":
+		_, _ = os.NewFile(5, "ack").WriteString("no\n")
+	default:
+		_, _ = os.NewFile(5, "ack").WriteString("ok\n")
+	}
+	runUntilStopped()
+}
+
+type routeFake struct {
+	fakeHost
+	mode string
+	uid  int
+
+	mu    sync.Mutex
+	specs []ProcSpec
+}
+
+func newRouteFake(t *testing.T, mode string) *routeFake {
+	t.Helper()
+	return &routeFake{fakeHost: fakeHost{log: filepath.Join(t.TempDir(), "log")}, mode: mode, uid: 100007}
+}
+
+func (h *routeFake) RouteUID(cliowner.Account) (int, error) { return h.uid, nil }
+
+func (h *routeFake) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (*exec.Cmd, error) {
+	h.mu.Lock()
+	h.specs = append(h.specs, spec)
+	h.mu.Unlock()
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "TASKTO_FAKE_PROGRAM="+string(spec.Program), "TASKTO_FAKE_LOG="+h.log, "TASKTO_FAKE_ROUTE_MODE="+h.mode)
+	cmd.ExtraFiles = extra
+	NewGroup(cmd)
+	return cmd, cmd.Start()
+}
+
+func (h *routeFake) programs() []Program {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Program
+	for _, s := range h.specs {
+		out = append(out, s.Program)
+	}
+	return out
+}
+
+func (h *routeFake) logLines(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(h.log)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func (h *routeFake) count(t *testing.T, prefix string) int {
+	n := 0
+	for _, l := range h.logLines(t) {
+		if strings.HasPrefix(l, prefix+" ") {
+			n++
+		}
+	}
+	return n
+}
+
+func secretOf(b byte) []byte { return bytes.Repeat([]byte{b}, RouteSecretSize) }
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestCommandHasNoProxyUnlessRouted(t *testing.T) {
+	p := HomePaths(t.TempDir())
+	argv, _, err := Command(p, ProcSpec{Program: Chromium, Kind: Personal}, "/bin/chromium", "/bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range argv {
+		if strings.Contains(a, "proxy") || strings.Contains(a, "webrtc") || strings.Contains(a, "host-resolver") {
+			t.Errorf("an unrouted browser has %q", a)
+		}
+	}
+	argv, _, err = Command(p, ProcSpec{Program: Chromium, Kind: Personal, ProxyPort: 4321}, "/bin/chromium", "/bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"--proxy-server=http://127.0.0.1:4321",
+		"--proxy-bypass-list=<-loopback>",
+		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+		"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+	} {
+		if !slices.Contains(argv, want) {
+			t.Errorf("a routed browser lacks %q in %q", want, argv)
+		}
+	}
+	if argv[len(argv)-1] != "about:blank" {
+		t.Errorf("the page is not last: %q", argv)
+	}
+}
+
+func TestTheTestingBrowserNeverRoutes(t *testing.T) {
+	secret := [RouteSecretSize]byte{1}
+	for name, spec := range map[string]ProcSpec{
+		"proxy on testing":      {Program: Chromium, Kind: Testing, ProxyPort: 80},
+		"proxy on xvfb":         {Program: Xvfb, Kind: Personal, ProxyPort: 80},
+		"proxy zero is none":    {Program: Chromium, Kind: Personal, ProxyPort: 0},
+		"port too big":          {Program: Chromium, Kind: Personal, ProxyPort: 65536},
+		"negative port":         {Program: Chromium, Kind: Personal, ProxyPort: -1},
+		"route on testing":      {Program: Route, Kind: Testing, Route: &secret},
+		"route without secret":  {Program: Route, Kind: Personal},
+		"secret on chromium":    {Program: Chromium, Kind: Personal, Route: &secret},
+		"route has no argv":     {Program: Route, Kind: Personal, Route: &secret},
+		"route with a port":     {Program: Route, Kind: Personal, Route: &secret, ProxyPort: 80},
+		"secret on the display": {Program: X11vnc, Kind: Personal, Route: &secret},
+	} {
+		err := spec.check()
+		if name == "route has no argv" {
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			_, _, err = Command(HomePaths(t.TempDir()), spec, "/bin/x", "/bin")
+		}
+		if name == "proxy zero is none" {
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	var bad *BadAction
+	if err := m.Start(context.Background(), acct(1), Testing, WithRoute(secretOf(1))); !errors.As(err, &bad) {
+		t.Errorf("a routed testing browser: %v", err)
+	}
+	if _, err := m.Do(context.Background(), acct(1), Action{Op: OpTabs, Browser: Testing}, WithRoute(secretOf(1))); !errors.As(err, &bad) {
+		t.Errorf("a routed action on the testing browser: %v", err)
+	}
+	if err := m.Start(context.Background(), acct(1), Personal, WithRoute([]byte("short"))); !errors.As(err, &bad) {
+		t.Errorf("a short secret: %v", err)
+	}
+	if len(h.programs()) != 0 {
+		t.Errorf("started %v", h.programs())
+	}
+}
+
+func TestAnUnroutedStartStartsNoRouteProgram(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(h.programs(), Route) {
+		t.Errorf("programs %v", h.programs())
+	}
+	for _, s := range h.specs {
+		if s.ProxyPort != 0 {
+			t.Errorf("%+v has a proxy", s)
+		}
+	}
+	st, _ := m.Status(context.Background(), acct(1))
+	if st[Personal].Routed {
+		t.Error("reported routed")
+	}
+}
+
+func TestARoutedStartGivesTheRelayChromiumsProcessGroup(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(7))); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.programs(); !slices.Equal(got, []Program{Route, Xvfb, Chromium, X11vnc}) {
+		t.Fatalf("programs %v", got)
+	}
+	if h.specs[0].Route == nil || *h.specs[0].Route != [RouteSecretSize]byte(secretOf(7)) {
+		t.Error("the route didn't get its secret")
+	}
+	port := h.specs[2].ProxyPort
+	if port == 0 {
+		t.Fatal("Chromium has no proxy port")
+	}
+	if ln, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+		ln.Close()
+		t.Error("the proxy port is free: another process could bind it")
+	}
+	if c, err := net.Dial("tcp4", "127.0.0.1:"+strconv.Itoa(port)); err != nil {
+		t.Errorf("the held port refuses connections: %v", err)
+	} else {
+		c.Close()
+	}
+	defer func() {
+		if err := m.Stop(ctx, acct(1), Personal); err != nil {
+			t.Error(err)
+		}
+		ln, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			t.Errorf("the port is still held after the stop: %v", err)
+			return
+		}
+		ln.Close()
+	}()
+	for _, i := range []int{1, 2, 3} {
+		if h.specs[i].Route != nil {
+			t.Errorf("%s got the secret", h.specs[i].Program)
+		}
+	}
+	waitFor(t, "the group line", func() bool { return h.count(t, "group") == 1 })
+	var chromiumPID string
+	for _, l := range h.logLines(t) {
+		if v, ok := strings.CutPrefix(l, "start "); ok {
+			chromiumPID = v
+		}
+	}
+	if !slices.Contains(h.logLines(t), "group "+chromiumPID) || chromiumPID == "" {
+		t.Errorf("the route was told another group than Chromium's %s: %v", chromiumPID, h.logLines(t))
+	}
+	st, _ := m.Status(ctx, acct(1))
+	if !st[Personal].Routed {
+		t.Error("not reported routed")
+	}
+	if uid, err := m.RouteUID(ctx, acct(1)); err != nil || uid != h.uid {
+		t.Errorf("uid %d, %v", uid, err)
+	}
+}
+
+func TestRoutedStartFailsClosed(t *testing.T) {
+	for _, mode := range []string{"exit", "noack", "badack"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newRouteFake(t, mode)
+			m := NewManager(Config{Host: h, StartTimeout: 2 * time.Second})
+			t.Cleanup(m.Close)
+			err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+			if err == nil {
+				t.Fatal("the browser started")
+			}
+			if err := m.Stop(context.Background(), acct(1), Personal); err != nil {
+				t.Fatal(err)
+			}
+			st, _ := m.Status(context.Background(), acct(1))
+			if st[Personal].Running {
+				t.Error("running")
+			}
+			waitFor(t, "every process to exit", func() bool { return h.count(t, "exit") == h.count(t, "start") })
+		})
+	}
+	t.Run("a host that cannot route", func(t *testing.T) {
+		h := &fakeHost{log: filepath.Join(t.TempDir(), "log")}
+		m := NewManager(Config{Host: h})
+		t.Cleanup(m.Close)
+		err := m.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+		if !errors.Is(err, ErrRouteUnavailable) {
+			t.Fatalf("%v", err)
+		}
+		if _, err := os.Stat(h.log); err == nil {
+			t.Error("a process started")
+		}
+		if _, err := m.RouteUID(context.Background(), acct(1)); !errors.Is(err, ErrRouteUnavailable) {
+			t.Errorf("RouteUID: %v", err)
+		}
+	})
+	t.Run("the local host", func(t *testing.T) {
+		h := &LocalHost{Root: t.TempDir(), Bins: map[Program]string{Route: "/bin/true"}}
+		if _, err := h.Start(acct(1), ProcSpec{Program: Route, Kind: Personal, Route: &[RouteSecretSize]byte{}}, nil); !errors.Is(err, ErrRouteUnavailable) {
+			t.Errorf("%v", err)
+		}
+	})
+}
+
+func TestTheSessionEndsWithItsRelay(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	live, err := m.OpenLive(ctx, acct(1), WithRoute(secretOf(1)))
+	_ = live
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("the fake has no live view: %v", err)
+	}
+	var pid int
+	for _, l := range h.logLines(t) {
+		if v, ok := strings.CutPrefix(l, "route "); ok {
+			pid, _ = strconv.Atoi(v)
+		}
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the session to end", func() bool {
+		st, _ := m.Status(ctx, acct(1))
+		return !st[Personal].Running
+	})
+	if h.count(t, "exit") == 0 {
+		if ln, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(h.specs[2].ProxyPort)); err == nil {
+			ln.Close()
+			t.Error("the relay's port was free while Chromium still ran")
+		}
+	}
+	waitFor(t, "Chromium to exit", func() bool { return h.count(t, "exit") == 1 })
+}
+
+func TestRouteFingerprintAdmission(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	chromiums := func() int { return h.count(t, "start") }
+
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	if chromiums() != 1 {
+		t.Fatalf("the same secret started %d browsers", chromiums())
+	}
+	if _, err := m.OpenLive(ctx, acct(1), WithRoute(secretOf(2))); !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("a live view with another secret: %v", err)
+	}
+	if _, err := m.OpenLive(ctx, acct(1)); !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("a live view with no secret: %v", err)
+	}
+	if _, err := m.Do(ctx, acct(1), Action{Op: OpTabs, Browser: Personal}, WithRoute(secretOf(2))); !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("tabs with another secret: %v", err)
+	}
+	if _, err := m.Do(ctx, acct(1), Action{Op: OpTabs, Browser: Personal}); !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("tabs with no secret: %v", err)
+	}
+	if chromiums() != 1 {
+		t.Fatalf("a refusal started a browser: %d", chromiums())
+	}
+
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(2))); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the first browser to exit", func() bool { return h.count(t, "exit") == 1 })
+	if chromiums() != 2 {
+		t.Fatalf("browsers %d", chromiums())
+	}
+
+	if err := m.Start(ctx, acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := m.Status(ctx, acct(1))
+	if st[Personal].Routed {
+		t.Error("a start with no route kept the route")
+	}
+	waitFor(t, "the second browser to exit", func() bool { return h.count(t, "exit") == 2 })
+
+	_, _ = m.Do(ctx, acct(1), Action{Op: OpOpen, Browser: Personal, URL: "https://example.com"}, WithRoute(secretOf(3)))
+	st, _ = m.Status(ctx, acct(1))
+	if !st[Personal].Routed {
+		t.Error("an action with a secret didn't replace the direct browser")
+	}
+	if h.count(t, "route") != 3 {
+		t.Errorf("route programs %d", h.count(t, "route"))
+	}
+}
+
+func TestConcurrentRoutedStartsLeaveOneBrowser(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h, Max: 8})
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	for i := range 6 {
+		wg.Go(func() { _ = m.Start(ctx, acct(1), Personal, WithRoute(secretOf(byte(i%2+1)))) })
+	}
+	wg.Wait()
+	st, _ := m.Status(ctx, acct(1))
+	if !st[Personal].Running && h.count(t, "start") == 0 {
+		t.Fatal("nothing ran")
+	}
+	m.Close()
+	if h.count(t, "start") != h.count(t, "exit") {
+		t.Errorf("%d browsers started, %d exited: %v", h.count(t, "start"), h.count(t, "exit"), h.logLines(t))
+	}
+}
+
+func serveRouteRemote(t *testing.T, m *Manager) (*Remote, string) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "w.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: NewHandler(m), ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return NewRemote(sock), sock
+}
+
+func rawRequest(t *testing.T, sock, request string) string {
+	t.Helper()
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, request); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.Status + " " + string(b)
+}
+
+func TestTheRouteTravelsToTheWorker(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	c, sock := serveRouteRemote(t, m)
+	ctx := context.Background()
+	account := acct(1)
+	if err := c.Start(ctx, account, Personal, WithRoute(secretOf(9))); err != nil {
+		t.Fatal(err)
+	}
+	if h.specs[0].Route == nil || *h.specs[0].Route != [RouteSecretSize]byte(secretOf(9)) {
+		t.Fatal("the secret didn't arrive")
+	}
+	if uid, err := c.RouteUID(ctx, account); err != nil || uid != h.uid {
+		t.Fatalf("uid %d, %v", uid, err)
+	}
+	st, err := c.Status(ctx, account)
+	if err != nil || !st[Personal].Routed {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if _, err := c.OpenLive(ctx, account); !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("a live view with no secret: %v", err)
+	}
+	if _, err := c.Do(ctx, account, Action{Op: OpTabs, Browser: Personal}); !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("tabs with no secret: %v", err)
+	}
+	if err := c.Start(ctx, account, Testing, WithRoute(secretOf(9))); err == nil {
+		t.Error("a routed testing browser")
+	}
+	var bad *BadAction
+	if err := c.Start(ctx, account, Personal, WithRoute([]byte("short"))); !errors.As(err, &bad) {
+		t.Errorf("a short secret: %v", err)
+	}
+
+	id := account.Identity
+	head := "POST /browser/users/1/start HTTP/1.1\r\nHost: x\r\nX-Taskto-Identity: " + id + "\r\nContent-Type: application/json\r\nConnection: close\r\n"
+	body := `{"browser":"personal"}`
+	if got := rawRequest(t, sock, head+"X-Taskto-Route: not-base64\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body); !strings.HasPrefix(got, "400") {
+		t.Errorf("a bad route header: %s", got)
+	}
+	if got := rawRequest(t, sock, head+"X-Taskto-Route: AAAA\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body); !strings.HasPrefix(got, "400") {
+		t.Errorf("a short route header: %s", got)
+	}
+	for _, header := range []string{"X-Taskto-Route: \r\n", "X-Taskto-Route: " + strings.Repeat("A", 43) + "=\r\nX-Taskto-Route: " + strings.Repeat("A", 43) + "=\r\n"} {
+		if got := rawRequest(t, sock, head+header+"Content-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"+body); !strings.HasPrefix(got, "400") {
+			t.Errorf("route header %q: %s", header, got)
+		}
+	}
+	two := body + `{"browser":"testing"}`
+	if got := rawRequest(t, sock, head+"Content-Length: "+strconv.Itoa(len(two))+"\r\n\r\n"+two); !strings.HasPrefix(got, "400") {
+		t.Errorf("two JSON values: %s", got)
+	}
+}
+
+func TestAWorkerWithoutRoutingSaysSoOverTheSocket(t *testing.T) {
+	m := NewManager(Config{Host: &fakeHost{log: filepath.Join(t.TempDir(), "log")}})
+	t.Cleanup(m.Close)
+	c, _ := serveRouteRemote(t, m)
+	err := c.Start(context.Background(), acct(1), Personal, WithRoute(secretOf(1)))
+	if !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("%v", err)
+	}
+	if _, err := c.RouteUID(context.Background(), acct(1)); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestAWaiterWhoseRouteWasReplacedGetsNoBrowser(t *testing.T) {
+	h := newRouteFake(t, "400")
+	m := NewManager(Config{Host: h, Max: 8})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	first := make(chan error, 1)
+	go func() { first <- m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))) }()
+	waitFor(t, "the first route to start", func() bool { return h.count(t, "route") == 1 })
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-first; !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("the first start: %v", err)
+	}
+	st, _ := m.Status(ctx, acct(1))
+	if !st[Personal].Running || !st[Personal].Routed {
+		t.Errorf("status %+v", st[Personal])
+	}
+}
+
+func TestStopWaitsForABrowserThatIsAlreadyEnding(t *testing.T) {
+	h := newRouteFake(t, "")
+	m := NewManager(Config{Host: h})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.endLocked(m.sessions[key{acct(1).Identity, Personal}])
+	m.mu.Unlock()
+	if err := m.Stop(ctx, acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	if h.count(t, "exit") != 1 {
+		t.Errorf("Stop returned while the browser still ran: %v", h.logLines(t))
+	}
+}
+
+func TestAnOlderWorkerIsNeverAskedToRoute(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	dir, err := os.MkdirTemp("", "rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "w.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		http.NotFound(w, r)
+	}), ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	c := NewRemote(sock)
+	ctx := context.Background()
+	if err := c.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("start: %v", err)
+	}
+	if _, err := c.Do(ctx, acct(1), Action{Op: OpTabs, Browser: Personal}, WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("do: %v", err)
+	}
+	if _, err := c.OpenLive(ctx, acct(1), WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("live: %v", err)
+	}
+	if _, err := c.RouteUID(ctx, acct(1)); !errors.Is(err, ErrRouteUnavailable) {
+		t.Errorf("uid: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, r := range seen {
+		if r != "GET /browser/route" {
+			t.Errorf("an older worker was sent %s", r)
+		}
+	}
+}
