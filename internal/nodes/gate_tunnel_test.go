@@ -666,3 +666,72 @@ func (u *urlForTest) parse(t *testing.T) *url.URL {
 	}
 	return parsed
 }
+
+func TestAnUpgradeResponseThatNeverEndsIsCutOffByItsSize(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	go func() {
+		c, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		chunk := []byte(strings.Repeat("a", 4096))
+		_, _ = c.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nX-Pad: "))
+		for {
+			if _, err := c.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	endpoint := productionTunnelEndpoint()
+	endpoint.upgradeTimeout = 4 * time.Second
+	target := &urlForTest{host: listener.Addr().String()}
+	start := time.Now()
+	conn, err := endpoint.upgrade(t.Context(), endpoint.loopDialer, target.parse(t), testCredential(), strings.Repeat("a", tunnelTicketLength))
+	if conn != nil || !errors.Is(err, errTunnelRefused) || time.Since(start) > 2*time.Second {
+		t.Fatalf("%v %v after %v", conn, err, time.Since(start))
+	}
+}
+
+func TestCancellingAnUpgradeAfterTheTLSHandshakeClosesTheSocketWithoutARace(t *testing.T) {
+	f := newFakeServer(t, true)
+	f.connect = func(int) (int, string) {
+		return http.StatusOK, `{"ticket":"` + strings.Repeat("a", tunnelTicketLength) + `"}`
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(f.server.Certificate())
+	hold := make(chan struct{})
+	silent := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hold }))
+	silent.TLS = &tls.Config{Certificates: f.server.TLS.Certificates, MinVersion: tls.VersionTLS12}
+	silent.StartTLS()
+	defer func() { close(hold); silent.Close() }()
+	endpoint := tunnelEndpoint{
+		loopDialer:     &egress.Dialer{Policy: pairLoopbackPolicy},
+		tlsConfig:      &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		upgradeTimeout: 5 * time.Second,
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	target, err := url.Parse(silent.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := endpoint.upgrade(ctx, endpoint.loopDialer, target, testCredential(), strings.Repeat("a", tunnelTicketLength))
+		done <- err
+	}()
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a cancelled upgrade succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancelling did not end the upgrade")
+	}
+}

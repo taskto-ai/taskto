@@ -89,9 +89,16 @@ func TestAPeerStreamRefusesAMessageFromAForkedChild(t *testing.T) {
 	pid, uid, gid := unprivilegedPeer(t)
 	conn, peer := peerPair(t, pid, uid, gid)
 	cmd := exec.Command("/bin/sh", "-c", "printf x >&3")
-	cmd.ExtraFiles = []*os.File{os.NewFile(uintptr(peer), "peer end")}
-	if err := cmd.Run(); err != nil {
+	dup, err := unix.FcntlInt(uintptr(peer), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
 		t.Fatal(err)
+	}
+	peerEnd := os.NewFile(uintptr(dup), "peer end")
+	cmd.ExtraFiles = []*os.File{peerEnd}
+	runErr := cmd.Run()
+	_ = peerEnd.Close()
+	if runErr != nil {
+		t.Fatal(runErr)
 	}
 	if _, err := conn.Read(make([]byte, 8)); err == nil || err.Error() != "peer identity mismatch" {
 		t.Fatalf("a message from another process was delivered: %v", err)

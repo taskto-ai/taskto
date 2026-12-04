@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/websocket"
@@ -22,13 +23,14 @@ import (
 )
 
 const (
-	tunnelIdleLimit      = 90 * time.Second
-	tunnelUpgradeTimeout = 15 * time.Second
-	tunnelPollInterval   = 2 * time.Second
-	tunnelBackoffMin     = time.Second
-	tunnelBackoffMax     = time.Minute
-	tunnelReplyLimit     = 512
-	tunnelTicketLength   = 22
+	tunnelIdleLimit            = 90 * time.Second
+	tunnelUpgradeTimeout       = 15 * time.Second
+	tunnelPollInterval         = 2 * time.Second
+	tunnelBackoffMin           = time.Second
+	tunnelBackoffMax           = time.Minute
+	tunnelReplyLimit           = 512
+	tunnelUpgradeResponseLimit = 16 << 10
+	tunnelTicketLength         = 22
 )
 
 var (
@@ -122,7 +124,8 @@ func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, targ
 	if err != nil {
 		return nil, errors.New("the server could not be reached")
 	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	raw := conn
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 	defer stop()
 	_ = conn.SetDeadline(time.Now().Add(cmp.Or(e.upgradeTimeout, tunnelUpgradeTimeout)))
 	if target.Scheme == "https" {
@@ -148,13 +151,34 @@ func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, targ
 		Version:  websocket.ProtocolVersionHybi13,
 		Header:   header,
 	}
-	ws, err := websocket.NewClient(config, conn)
+	bounded := &budgetConn{Conn: conn}
+	bounded.left.Store(tunnelUpgradeResponseLimit)
+	ws, err := websocket.NewClient(config, bounded)
 	if err != nil {
 		_ = conn.Close()
 		return nil, errTunnelRefused
 	}
+	bounded.left.Store(-1)
 	_ = conn.SetDeadline(time.Time{})
 	return newTunnelConn(ws), nil
+}
+
+type budgetConn struct {
+	net.Conn
+	left atomic.Int64
+}
+
+func (c *budgetConn) Read(p []byte) (int, error) {
+	left := c.left.Load()
+	if left < 0 {
+		return c.Conn.Read(p)
+	}
+	if left == 0 {
+		return 0, errTunnelReply
+	}
+	n, err := c.Conn.Read(p[:min(int64(len(p)), left)])
+	c.left.Add(-int64(n))
+	return n, err
 }
 
 func tunnelJitter(d time.Duration) time.Duration {

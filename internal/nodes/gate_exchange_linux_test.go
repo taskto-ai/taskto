@@ -133,11 +133,18 @@ func TestGateRefusesAnAcknowledgementFromAnotherProcess(t *testing.T) {
 	}
 	gate, node := newExchangePair(t, true)
 	cmd := exec.Command("/bin/sh", "-c", "printf '\\001' >&3")
-	cmd.ExtraFiles = []*os.File{os.NewFile(uintptr(node), "node end")}
-	if err := cmd.Run(); err != nil {
+	dup, err := unix.FcntlInt(uintptr(node), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
 		t.Fatal(err)
 	}
-	err := authenticateNodeMessage(gate, testPID(os.Getpid()), uid, gid, time.Now().Add(2*time.Second))
+	nodeEnd := os.NewFile(uintptr(dup), "node end")
+	cmd.ExtraFiles = []*os.File{nodeEnd}
+	runErr := cmd.Run()
+	_ = nodeEnd.Close()
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+	err = authenticateNodeMessage(gate, testPID(os.Getpid()), uid, gid, time.Now().Add(2*time.Second))
 	if err == nil || err.Error() != "node identity mismatch" {
 		t.Fatalf("got %v", err)
 	}
