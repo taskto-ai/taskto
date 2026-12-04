@@ -78,7 +78,14 @@ func (h *routeFake) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (
 		return nil, err
 	}
 	cmd := exec.Command(exe)
-	cmd.Env = append(os.Environ(), "TASKTO_FAKE_PROGRAM="+string(spec.Program), "TASKTO_FAKE_LOG="+h.log, "TASKTO_FAKE_ROUTE_MODE="+h.mode)
+	mode := h.mode
+	if mode == "noack-first" {
+		mode = ""
+		if spec.Route != nil && spec.Route[0] == 1 {
+			mode = "noack"
+		}
+	}
+	cmd.Env = append(os.Environ(), "TASKTO_FAKE_PROGRAM="+string(spec.Program), "TASKTO_FAKE_LOG="+h.log, "TASKTO_FAKE_ROUTE_MODE="+mode)
 	cmd.ExtraFiles = extra
 	NewGroup(cmd)
 	return cmd, cmd.Start()
@@ -634,4 +641,52 @@ func TestAnOlderWorkerIsNeverAskedToRoute(t *testing.T) {
 			t.Errorf("an older worker was sent %s", r)
 		}
 	}
+}
+
+func TestAReplacedRouteReportsTheChangeEvenWhenItsStartFailed(t *testing.T) {
+	h := newRouteFake(t, "noack-first")
+	m := NewManager(Config{Host: h, StartTimeout: 1500 * time.Millisecond})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	first := make(chan error, 1)
+	go func() { first <- m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))) }()
+	waitFor(t, "the first route to start", func() bool { return h.count(t, "route") == 1 })
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-first; !errors.Is(err, ErrRouteChanged) {
+		t.Errorf("the replaced start: %v", err)
+	}
+}
+
+func TestAnUnsupportedRouteChangesNoBrowser(t *testing.T) {
+	h := &fakeHost{log: filepath.Join(t.TempDir(), "log")}
+	m := NewManager(Config{Host: h, Max: 1})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	if err := m.Start(ctx, acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx, acct(1), Personal, WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Fatalf("a routed start on the same person's direct browser: %v", err)
+	}
+	if err := m.Start(ctx, acct(2), Personal, WithRoute(secretOf(1))); !errors.Is(err, ErrRouteUnavailable) {
+		t.Fatalf("a routed start at capacity: %v", err)
+	}
+	st, _ := m.Status(ctx, acct(1))
+	if !st[Personal].Running {
+		t.Error("the direct browser was stopped")
+	}
+	if n := strings.Count(readLog(t, h.log), "exit"); n != 0 {
+		t.Errorf("%d browsers exited", n)
+	}
+}
+
+func readLog(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return string(b)
 }

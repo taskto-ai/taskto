@@ -125,9 +125,6 @@ func (l *routeLink) handOff(ctx context.Context, group int, exited <-chan struct
 }
 
 func (m *Manager) startRoute(s *session) (*routeLink, error) {
-	if !m.RouteAvailable() {
-		return nil, ErrRouteUnavailable
-	}
 	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err

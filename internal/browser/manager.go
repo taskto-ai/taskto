@@ -79,6 +79,7 @@ type session struct {
 	chromium *exec.Cmd
 	route    *routeWant
 	closers  []io.Closer
+	cancel   context.CancelFunc
 
 	superseded bool
 	lastUse    time.Time
@@ -428,6 +429,9 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 	if want != nil && kind != Personal {
 		return nil, badf("only the %s browser can be routed", Personal)
 	}
+	if want != nil && !m.RouteAvailable() {
+		return nil, ErrRouteUnavailable
+	}
 	k := key{a.Identity, kind}
 	m.mu.Lock()
 	if m.closed {
@@ -466,12 +470,14 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 			return nil, ErrBusy
 		}
 		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), lastUse: m.now(), route: want}
+		var startCtx context.Context
+		startCtx, s.cancel = context.WithTimeout(context.Background(), m.cfg.StartTimeout)
 		m.sessions[k] = s
 		prev := append([]*session(nil), m.stopping[k]...)
 		m.wg.Add(1)
 		go func() {
 			defer m.wg.Done()
-			m.launch(s, prev)
+			m.launch(startCtx, s, prev)
 		}()
 	}
 	s.lastUse = m.now()
@@ -481,14 +487,14 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if s.err != nil {
-		return nil, s.err
-	}
 	m.mu.Lock()
 	superseded := s.superseded
 	m.mu.Unlock()
 	if superseded {
 		return nil, ErrRouteChanged
+	}
+	if s.err != nil {
+		return nil, s.err
 	}
 	return s, nil
 }
@@ -513,6 +519,9 @@ func (m *Manager) endLocked(s *session) {
 		return
 	}
 	s.ending = true
+	if s.cancel != nil {
+		s.cancel()
+	}
 	if m.sessions[s.key] == s {
 		delete(m.sessions, s.key)
 	}
@@ -556,9 +565,8 @@ func (m *Manager) sweep(now time.Time) {
 	}
 }
 
-func (m *Manager) launch(s *session, prev []*session) {
-	ctx, cancel := context.WithTimeout(context.Background(), m.cfg.StartTimeout)
-	defer cancel()
+func (m *Manager) launch(ctx context.Context, s *session, prev []*session) {
+	defer s.cancel()
 	var err error
 	for _, p := range prev {
 		select {
