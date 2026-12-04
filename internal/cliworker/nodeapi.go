@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -98,9 +99,8 @@ func (s NodeTurnSpec) TurnSpec() TurnSpec {
 }
 
 func (s NodeTurnSpec) Check() error {
-	ttl := time.Duration(s.TTLMillis) * time.Millisecond
 	switch {
-	case s.TTLMillis <= 0 || ttl > MaxTurnTTL:
+	case s.TTLMillis <= 0 || s.TTLMillis > int64(MaxTurnTTL/time.Millisecond):
 		return errors.New("invalid time to live")
 	case s.CLI == Codex && s.FallbackSession != "":
 		return errors.New("codex has no fallback session")
@@ -216,7 +216,7 @@ func walkKeys(dec *json.Decoder, depth int) error {
 		if err != nil {
 			return err
 		}
-		name := strings.ToLower(key.(string))
+		name := foldKey(key.(string))
 		if seen[name] {
 			return fmt.Errorf("duplicate field %q", name)
 		}
@@ -227,4 +227,16 @@ func walkKeys(dec *json.Decoder, depth int) error {
 	}
 	_, err = dec.Token()
 	return err
+}
+
+func foldKey(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		least := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			least = min(least, f)
+		}
+		b.WriteRune(least)
+	}
+	return b.String()
 }

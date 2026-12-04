@@ -136,6 +136,9 @@ func TestSessionIDsArePinned(t *testing.T) {
 	if got, err = c.Page(0, page(0, false, session("thread-9"), session("thread-9"), session("thread-10"))); err != nil || len(got) != 1 {
 		t.Fatalf("codex replay: %+v %v", got, err)
 	}
+	if got, err = c.Page(0, page(0, false, session("thread-10"))); err != nil || len(got) != 0 {
+		t.Fatalf("codex replay with another id: %+v %v", got, err)
+	}
 }
 
 func TestUsageIsClamped(t *testing.T) {

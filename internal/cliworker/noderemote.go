@@ -3,6 +3,7 @@ package cliworker
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -30,7 +31,7 @@ func (c *Remote) strictReply(res *http.Response, limit replyLimit, out any) erro
 		}
 		return fmt.Errorf("the computer answered with status %d", res.StatusCode)
 	case out == nil:
-		return nil
+		return refuseBody(res.Body)
 	}
 	return DecodeStrict(res.Body, limit.bytes, out)
 }
@@ -122,4 +123,15 @@ func (c *Remote) NodePermissions(ctx context.Context, a cliowner.Account, conver
 		return nil, err
 	}
 	return CleanNodePermissions(out.Requests)
+}
+
+func refuseBody(r io.Reader) error {
+	data, err := io.ReadAll(io.LimitReader(r, 1))
+	if err != nil {
+		return err
+	}
+	if len(data) > 0 {
+		return fmt.Errorf("%w: a body where there should be none", ErrBadReply)
+	}
+	return nil
 }

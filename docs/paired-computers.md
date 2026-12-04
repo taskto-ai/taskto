@@ -745,8 +745,10 @@ The contract and the strict client are in `internal/cliworker` and are not calle
   (`TestStrictClientNeverFollowsARedirect`). Every call has a deadline, 30 s and 35 s for an events
   poll (`TestStrictClientGivesEveryCallADeadline`); no request body over its cap is sent
   (`TestStrictClientNeverSendsAnOversizedBody`); a reply, success or error, is read at most to its
-  cap, is one JSON value with no unknown, duplicate or case-variant field and nothing after it
-  (`TestStrictClientRefusesWhatItShouldNotRead`); and a node's own error words never reach the
+  cap, is one JSON value with no unknown field, no duplicate field (compared as Go's decoder folds
+  names, so `os` and `o\u017f` are one) and nothing after it
+  (`TestStrictClientRefusesWhatItShouldNotRead`), and a reply that should have no body has none
+  (`TestASuccessWithABodyWhereNoneIsExpectedIsRefused`); and a node's own error words never reach the
   server's errors (`TestStrictClientMapsAKnownErrorCodeAndSaysNothingElse`). A reply about a turn
   must name the turn and the user that were asked for (`TestTurnRepliesMustNameTheTurnAndUserAsked`).
 - `NodeEventGuard` (`nodeevents.go`) checks each events page before the server acts on it: the

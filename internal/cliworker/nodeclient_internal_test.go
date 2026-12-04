@@ -80,6 +80,7 @@ func TestStrictClientRefusesWhatItShouldNotRead(t *testing.T) {
 		"trailing data":         {200, validHealth() + ` {}`, ErrBadReply},
 		"trailing garbage":      {200, validHealth() + `x`, ErrBadReply},
 		"two values":            {200, validHealth() + validHealth(), ErrBadReply},
+		"folded duplicate key":  {200, strings.Replace(validHealth(), `"os":"darwin"`, `"os":"darwin","o\u017f":"linux"`, 1), ErrBadReply},
 		"empty":                 {200, ``, ErrBadReply},
 		"invalid content":       {200, strings.Replace(validHealth(), `"protocol":1`, `"protocol":0`, 1), ErrBadReply},
 		"unknown cli":           {200, strings.Replace(validHealth(), `"claude"`, `"opencode"`, 1), ErrBadReply},
@@ -259,6 +260,7 @@ func TestNodeTurnSpecCheck(t *testing.T) {
 		"shared slot":      func(s *NodeTurnSpec) { s.Slot = "s12" },
 		"no ttl":           func(s *NodeTurnSpec) { s.TTLMillis = 0 },
 		"negative ttl":     func(s *NodeTurnSpec) { s.TTLMillis = -1 },
+		"ttl overflow":     func(s *NodeTurnSpec) { s.TTLMillis = 1<<63 - 1 },
 		"ttl too long":     func(s *NodeTurnSpec) { s.TTLMillis = int64(MaxTurnTTL/time.Millisecond) + 1 },
 		"codex fallback":   func(s *NodeTurnSpec) { s.CLI, s.Session, s.FallbackSession = Codex, "", "sess-2" },
 		"same fallback":    func(s *NodeTurnSpec) { s.FallbackSession = s.Session },
@@ -344,5 +346,17 @@ func TestStopAndSwapReplies(t *testing.T) {
 	}
 	if err := c.SwapToolsToken(context.Background(), nodeAccount(), "t1", NodeToolsToken{Token: strings.Repeat("a", 32)}); err == nil {
 		t.Fatal("a swap with no sequence number")
+	}
+}
+
+func TestASuccessWithABodyWhereNoneIsExpectedIsRefused(t *testing.T) {
+	for name, body := range map[string]string{"json": `{"ok":true}`, "garbage": `not json`, "large": strings.Repeat("a", NodeMaxSmallReply+1)} {
+		t.Run(name, func(t *testing.T) {
+			c := nodeClient(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, 200, body) }))
+			err := c.SwapToolsToken(context.Background(), nodeAccount(), "t1", NodeToolsToken{Token: strings.Repeat("a", 32), Seq: 2})
+			if !errors.Is(err, ErrBadReply) {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }

@@ -46,6 +46,7 @@ type NodeEventGuard struct {
 	events     int
 	text       int
 	sessionSeq int
+	codexID    string
 	done       bool
 	dropped    int
 }
@@ -169,11 +170,11 @@ func (g *NodeEventGuard) sessionOK(e Event) bool {
 		return false
 	}
 	if g.cli == Codex {
-		if g.sessionSeq != 0 && g.sessionSeq != e.Seq {
+		if g.sessionSeq != 0 && (g.sessionSeq != e.Seq || g.codexID != e.Session) {
 			return false
 		}
 		if e.Seq > g.counted {
-			g.sessionSeq = e.Seq
+			g.sessionSeq, g.codexID = e.Seq, e.Session
 		}
 		return true
 	}
