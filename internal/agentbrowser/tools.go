@@ -156,6 +156,9 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 
 func toolError(ctx context.Context, name string, err error, computer bool) error {
 	var bad *browser.BadAction
+	if f, ok := routeFailure(err); ok {
+		return &agenttools.Refusal{Status: f.status, Message: f.message, Code: f.code}
+	}
 	var coded *apierr.Error
 	var nu notUsable
 	var moved *browser.Withdrawn

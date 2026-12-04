@@ -1440,6 +1440,9 @@
     "browser_account_closing": "Esta conta está sendo excluída, então os navegadores dela não podem ser iniciados.",
     "browser_on_computer": "O navegador do agente roda no seu computador: olhe a janela daquele computador.",
     "browser_node_gone": "O computador em que o navegador do agente rodava foi removido. Escolha de novo onde ele roda.",
+    "browser_route_unavailable": "Este servidor não consegue enviar o navegador do agente pelo seu computador: nada foi alterado.",
+    "browser_route_node_gone": "O computador pelo qual o navegador do agente deve navegar não está mais disponível. Escolha este servidor ou outro computador.",
+    "browser_route_node_offline": "O computador pelo qual o navegador do agente navega não está conectado: confira se ele está ligado e online.",
     "browser_node_offline": "Seu computador não está conectado. Verifique se ele está ligado e online e tente de novo.",
     "browser_no_display": "Ninguém está conectado à área de trabalho do seu computador, então o navegador não tem tela para abrir. Entre lá e tente de novo.",
     "browser_location_changed": "A escolha de onde o navegador do agente roda mudou enquanto ele trabalhava. Veja o navegador que você escolheu agora antes de tentar de novo.",
@@ -1758,6 +1761,7 @@
     "reauth_unavailable": "Esta conta não tem senha, então não pode confirmar com uma. Parear um computador, ou adicionar um espaço de trabalho a ele, exige uma conta com senha.",
     "node_name_invalid": "Digite um nome de até 200 caracteres, sem quebras de linha e sem um código de pareamento.",
     "node_pairing_limit": "Já há três códigos de pareamento abertos. Espere um expirar ou use um.",
+    "nodes_off": "Os administradores deste workspace desativaram os computadores, então ele não pode ser usado com um computador.",
     "node_protocol": "Este computador usa uma versão do taskto que este servidor não entende. Atualize-o.",
     "node_tunnel_busy": "Este computador já tem uma conexão ativa com o servidor.",
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
@@ -1838,6 +1842,14 @@
         "formCap": "Respostas por dia em um formulário",
         "formCapHint": "Cada link de formulário público deixa de receber respostas depois de tantas em 24 horas, um número inteiro de {min} a {max}.",
         "formCapSave": "Salvar o limite"
+      },
+      "computers": {
+        "title": "Computadores pareados",
+        "help": "Permite que os membros pareiem os próprios computadores com este workspace, para o agente rodar as conversas deles lá.",
+        "label": "Permitir que membros usem os próprios computadores aqui",
+        "offQuestion": "Desativar os computadores neste workspace?",
+        "offHelp": "Todos os computadores deixam este workspace agora, o trabalho em andamento neles para ele é interrompido, e um computador sem outro workspace perde a conexão. Reativar não devolve nada: cada pessoa escolhe o workspace de novo.",
+        "off": "Desativar"
       }
     },
     "twoFactor": {
@@ -2770,6 +2782,7 @@
         "node_removed": "Computador removido",
         "node_workspaces_changed": "Acesso do computador ao espaço de trabalho alterado",
         "browser_location_changed": "Navegador do agente movido para outro lugar",
+        "browser_route_changed": "Rota do navegador do agente alterada",
         "publication_created": "Documento publicado em um link",
         "publication_updated": "Documento publicado atualizado",
         "publication_revoked": "Link publicado revogado",
@@ -2838,6 +2851,7 @@
         "notice_confirmed": "Aviso confirmado",
         "offline_downloads": "Downloads off-line",
         "on_computer": "Roda em um computador pareado",
+        "routed": "Navega por um computador pareado",
         "provider": "Provedor",
         "reason": "Motivo",
         "role": "Papel",
@@ -2903,6 +2917,7 @@
         "offline_downloads": "Downloads off-line",
         "locale": "Idioma",
         "public_form_daily_cap": "O limite diário de um formulário",
+        "nodes": "Computadores pareados",
         "display_name": "Nome de exibição",
         "base_url": "Endereço",
         "api_key": "Chave",
@@ -3254,7 +3269,13 @@
       "confirm": "Confirmar",
       "save": "Salvar",
       "renameTitle": "Renomear {name}",
-      "name": "Nome"
+      "name": "Nome",
+      "online": "Online",
+      "offline": "Offline",
+      "neverConnected": "Nunca conectou",
+      "lastSeen": "Última conexão {time}",
+      "lastSeenFrom": "Última conexão {time}, de {address}",
+      "workspaceOff": "{name} (os administradores desativaram os computadores)"
     }
   },
   "pwa": {

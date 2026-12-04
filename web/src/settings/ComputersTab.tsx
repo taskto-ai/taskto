@@ -19,7 +19,30 @@ import './Computers.css'
 
 type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces'; node: ComputerNode }
 
-function useSubmit() {
+function useConnection() {
+  const t = useT()
+  const f = useFormat()
+  return (node: ComputerNode) => {
+    if (!node.last_seen_at) return t('settings.computers.neverConnected')
+    const time = f.dateTime(node.last_seen_at)
+    return node.last_address
+      ? t('settings.computers.lastSeenFrom', { time, address: node.last_address })
+      : t('settings.computers.lastSeen', { time })
+  }
+}
+
+function OnlineBadge({ node }: { node: ComputerNode }) {
+  const t = useT()
+  return node.online ? (
+    <Badge tone="success" dot>
+      {t('settings.computers.online')}
+    </Badge>
+  ) : (
+    <Badge tone="neutral">{t('settings.computers.offline')}</Badge>
+  )
+}
+
+function useSubmit(refresh?: () => void) {
   const action = useAction()
   const inflight = useRef(false)
   const [mine] = useState(() => sameLogin())
@@ -29,6 +52,7 @@ function useSubmit() {
     let dropped = false
     const quietly = (e: unknown) => {
       if (!mine()) return
+      if (e instanceof ApiError && e.code === 'nodes_off') refresh?.()
       if (forgotten?.(e)) {
         dropped = true
         return
@@ -78,7 +102,8 @@ function useReauth() {
 export function ComputersTab({ user, workspaces }: { user: number; workspaces: Workspace[] }) {
   const t = useT()
   const f = useFormat()
-  const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }).then((r) => r.nodes), [])
+  const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [])
+  const rows = nodes.data?.nodes
   const [open, setOpen] = useState<Open | null>(null)
   const action = useAction()
   const [confirmDialog, confirm, dismissConfirm] = useConfirm()
@@ -89,6 +114,8 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
     setOpen(what)
   }
   const names = new Map(workspaces.map((w) => [w.id, w.name]))
+  const off = nodes.data?.workspaces_off ?? []
+  const connection = useConnection()
 
   useEffect(() => {
     if (!open && !asking) return
@@ -157,15 +184,15 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
       </Notice>
       <Alert error={nodes.error ?? action.error} />
       {!nodes.data && !nodes.error && <Loading />}
-      {nodes.data?.length === 0 && (
+      {rows?.length === 0 && (
         <EmptyState title={t('settings.computers.none')} actions={pairButton}>
           {t('settings.computers.noneHelp')}
         </EmptyState>
       )}
-      {nodes.data && nodes.data.length > 0 && (
+      {rows && rows.length > 0 && (
         <Panel>
           <Rows label={t('settings.computers.yours')}>
-            {nodes.data.map((node) => {
+            {rows.map((node) => {
               const served = node.workspaces.map((id) => names.get(id)).filter((n): n is string => n !== undefined)
               return (
                 <Row
@@ -182,14 +209,15 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                             ? t('settings.computers.serves', { list: f.list(served) })
                             : t('settings.computers.servesNone')
                           : `${t('settings.computers.phrase')} ${node.phrase}`,
-                      ].join(' · ')}
+                        node.confirmed ? connection(node) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   }
                   status={
                     node.confirmed ? (
-                      <Badge tone="success" dot>
-                        {t('settings.computers.paired')}
-                      </Badge>
+                      <OnlineBadge node={node} />
                     ) : (
                       <Badge tone="warning">{t('settings.computers.waiting')}</Badge>
                     )
@@ -217,9 +245,13 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
         </Panel>
       )}
       {open?.kind === 'pair' && <PairDialog onClose={close} />}
-      {open?.kind === 'review' && <ReviewDialog node={open.node} all={workspaces} onClose={close} />}
+      {open?.kind === 'review' && (
+        <ReviewDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
+      )}
       {open?.kind === 'rename' && <RenameDialog node={open.node} onClose={close} />}
-      {open?.kind === 'workspaces' && <WorkspacesDialog node={open.node} all={workspaces} onClose={close} />}
+      {open?.kind === 'workspaces' && (
+        <WorkspacesDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
+      )}
       {confirmDialog}
     </SettingsTab>
   )
@@ -379,7 +411,17 @@ function PairDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function Picker({ all, value, onChange }: { all: Workspace[]; value: number[]; onChange: (next: number[]) => void }) {
+function Picker({
+  all,
+  off,
+  value,
+  onChange,
+}: {
+  all: Workspace[]
+  off: number[]
+  value: number[]
+  onChange: (next: number[]) => void
+}) {
   const t = useT()
   return (
     <fieldset className="computers-picker">
@@ -387,8 +429,9 @@ function Picker({ all, value, onChange }: { all: Workspace[]; value: number[]; o
       {all.map((w) => (
         <Checkbox
           key={w.id}
-          label={w.name}
-          checked={value.includes(w.id)}
+          label={off.includes(w.id) ? t('settings.computers.workspaceOff', { name: w.name }) : w.name}
+          checked={value.includes(w.id) && !off.includes(w.id)}
+          disabled={off.includes(w.id)}
           onChange={(e) => onChange(e.target.checked ? [...value, w.id] : value.filter((id) => id !== w.id))}
         />
       ))}
@@ -396,10 +439,12 @@ function Picker({ all, value, onChange }: { all: Workspace[]; value: number[]; o
   )
 }
 
-function ReviewDialog({ node, all, onClose }: { node: ComputerNode; all: Workspace[]; onClose: () => void }) {
+type DialogProps = { node: ComputerNode; all: Workspace[]; off: number[]; refresh: () => void; onClose: () => void }
+
+function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
   const t = useT()
   const reauth = useReauth()
-  const action = useSubmit()
+  const action = useSubmit(refresh)
   const [chosen, setChosen] = useState<number[]>([])
   return (
     <FormDialog
@@ -410,7 +455,7 @@ function ReviewDialog({ node, all, onClose }: { node: ComputerNode; all: Workspa
       error={action.error}
       onClose={onClose}
       onSubmit={async () => {
-        const body = { ...reauth.take(), workspaces: chosen }
+        const body = { ...reauth.take(), workspaces: chosen.filter((id) => !off.includes(id)) }
         if (await action.submit(() => api(`/api/me/nodes/${node.id}/confirm`, { method: 'POST', body }))) onClose()
       }}
     >
@@ -418,20 +463,22 @@ function ReviewDialog({ node, all, onClose }: { node: ComputerNode; all: Workspa
         {t.rich('settings.computers.compare', { phrase: <strong key="p">{node.phrase}</strong> })}
       </p>
       <p className="settings-muted">{[node.os, node.version, node.address].filter(Boolean).join(' · ')}</p>
-      <Picker all={all} value={chosen} onChange={setChosen} />
+      <Picker all={all} off={off} value={chosen} onChange={setChosen} />
       <p className="settings-muted">{t('settings.computers.noneChosen')}</p>
       {reauth.fields}
     </FormDialog>
   )
 }
 
-function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Workspace[]; onClose: () => void }) {
+function WorkspacesDialog({ node, all, off, refresh, onClose }: DialogProps) {
   const t = useT()
+  const connection = useConnection()
   const reauth = useReauth()
-  const action = useSubmit()
+  const action = useSubmit(refresh)
   const [chosen, setChosen] = useState(node.workspaces)
   const [asked, setAsked] = useState(false)
-  const adds = asked || chosen.some((id) => !node.workspaces.includes(id))
+  const sent = chosen.filter((id) => !off.includes(id))
+  const adds = asked || sent.some((id) => !node.workspaces.includes(id))
   const latest = useRef(chosen)
   latest.current = chosen
   const challengeFor = (sent: number[]) => (e: unknown) => {
@@ -449,7 +496,7 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
       error={action.error}
       onClose={onClose}
       onSubmit={async () => {
-        const body = adds ? { workspaces: chosen, ...reauth.take() } : { workspaces: chosen }
+        const body = adds ? { workspaces: sent, ...reauth.take() } : { workspaces: sent }
         if (
           await action.submit(
             () => api(`/api/me/nodes/${node.id}/workspaces`, { method: 'PUT', body }),
@@ -459,8 +506,12 @@ function WorkspacesDialog({ node, all, onClose }: { node: ComputerNode; all: Wor
           onClose()
       }}
     >
+      <p className="settings-muted">
+        {[node.online ? t('settings.computers.online') : t('settings.computers.offline'), connection(node)].join(' · ')}
+      </p>
       <Picker
         all={all}
+        off={off}
         value={chosen}
         onChange={(next) => {
           setChosen(next)

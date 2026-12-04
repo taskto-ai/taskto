@@ -95,6 +95,7 @@ type Service struct {
 	enabledHooks []TimeZoneHook
 	endedHooks   []func(userID int64)
 	removedHooks []func(userID int64)
+	nodesHooks   []func(nodeIDs []int64)
 }
 
 func (s *Service) at(point string) {
@@ -111,6 +112,17 @@ func (s *Service) OnAccountEnded(h func(userID int64)) { s.endedHooks = append(s
 
 func (s *Service) OnMembershipRemoved(h func(userID int64)) {
 	s.removedHooks = append(s.removedHooks, h)
+}
+
+func (s *Service) OnNodesEnded(h func(nodeIDs []int64)) { s.nodesHooks = append(s.nodesHooks, h) }
+
+func (s *Service) nodesEnded(nodeIDs []int64) {
+	if len(nodeIDs) == 0 {
+		return
+	}
+	for _, h := range s.nodesHooks {
+		h(nodeIDs)
+	}
 }
 
 func (s *Service) accountEnded(userID int64) {

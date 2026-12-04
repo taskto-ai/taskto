@@ -108,6 +108,7 @@ const (
 	NodeWorkspacesChanged = "node_workspaces_changed"
 
 	BrowserLocationChanged = "browser_location_changed"
+	BrowserRouteChanged    = "browser_route_changed"
 
 	PublicationAccessChanged = "publication_access_changed"
 	PublicationCreated       = "publication_created"

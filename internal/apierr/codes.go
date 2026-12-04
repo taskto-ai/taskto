@@ -73,6 +73,7 @@ const (
 	CodeReauthUnavailable       Code = "reauth_unavailable"
 	CodeNodeNameInvalid         Code = "node_name_invalid"
 	CodeNodePairingLimit        Code = "node_pairing_limit"
+	CodeNodesOff                Code = "nodes_off"
 	CodeNodeProtocol            Code = "node_protocol"
 	CodeNodeTunnelBusy          Code = "node_tunnel_busy"
 	CodeNodeNotFound            Code = "node_not_found"
@@ -292,6 +293,10 @@ const (
 	CodeBrowserNodeOffline    Code = "browser_node_offline"
 	CodeBrowserNoDisplay      Code = "browser_no_display"
 	CodeBrowserLocationMoved  Code = "browser_location_changed"
+
+	CodeBrowserRouteUnavailable Code = "browser_route_unavailable"
+	CodeBrowserRouteNodeGone    Code = "browser_route_node_gone"
+	CodeBrowserRouteNodeOffline Code = "browser_route_node_offline"
 
 	CodeProviderNotFound           Code = "provider_not_found"
 	CodeProviderNameInvalid        Code = "provider_name_invalid"

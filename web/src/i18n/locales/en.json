@@ -1429,6 +1429,9 @@
     "browser_account_closing": "This account is being deleted, so its browsers can't be started.",
     "browser_on_computer": "Your agent browser runs on your computer: look at that computer's window.",
     "browser_node_gone": "The computer your agent browser ran on was removed. Choose where it runs again.",
+    "browser_route_unavailable": "This server can't send the agent browser through your computer: nothing was changed.",
+    "browser_route_node_gone": "The computer your agent browser is set to browse through is no longer available. Choose this server or another computer.",
+    "browser_route_node_offline": "The computer your agent browser browses through isn't connected: check that it is on and online.",
     "browser_node_offline": "Your computer isn't connected. Check that it is on and online, then try again.",
     "browser_no_display": "Nobody is signed in to the desktop on your computer, so the browser has no screen to open on. Sign in there and try again.",
     "browser_location_changed": "The choice of where your agent browser runs changed while it was working. Look at the browser you chose now before you try again.",
@@ -1747,6 +1750,7 @@
     "reauth_unavailable": "This account has no password, so it cannot confirm with one. Pairing a computer, or adding a workspace to one, needs an account with a password.",
     "node_name_invalid": "Enter a name of up to 200 characters, without line breaks or a pairing code in it.",
     "node_pairing_limit": "Three pairing codes are already open. Wait for one to expire, or use one.",
+    "nodes_off": "The admins of this workspace turned computers off, so it cannot be used with a computer.",
     "node_protocol": "This computer runs a version of taskto that this server does not speak. Update it.",
     "node_tunnel_busy": "This computer already has a live connection to the server.",
     "node_not_found": "That computer isn't one of yours, or it isn't paired any more.",
@@ -1827,6 +1831,14 @@
         "formCap": "Submissions a form takes a day",
         "formCapHint": "Each public form link stops taking submissions after this many in 24 hours, a whole number from {min} to {max}.",
         "formCapSave": "Save the limit"
+      },
+      "computers": {
+        "title": "Paired computers",
+        "help": "Lets members pair their own computers to this workspace, so the agent can run their conversations there.",
+        "label": "Allow members to use their own computers here",
+        "offQuestion": "Turn computers off in this workspace?",
+        "offHelp": "Every computer drops this workspace now, their running work for it stops, and a computer with no other workspace loses its connection. Turning this back on gives nothing back: each person chooses the workspace again.",
+        "off": "Turn off"
       }
     },
     "twoFactor": {
@@ -2749,6 +2761,7 @@
         "node_removed": "Computer removed",
         "node_workspaces_changed": "Computer workspace access changed",
         "browser_location_changed": "Agent browser moved to another place",
+        "browser_route_changed": "Agent browser route changed",
         "publication_created": "Document published to a link",
         "publication_updated": "Published document updated",
         "publication_revoked": "Published link revoked",
@@ -2817,6 +2830,7 @@
         "notice_confirmed": "Notice confirmed",
         "offline_downloads": "Offline downloads",
         "on_computer": "Runs on a paired computer",
+        "routed": "Browses through a paired computer",
         "provider": "Provider",
         "reason": "Reason",
         "role": "Role",
@@ -2882,6 +2896,7 @@
         "offline_downloads": "Offline downloads",
         "locale": "Language",
         "public_form_daily_cap": "The daily limit of a form",
+        "nodes": "Paired computers",
         "display_name": "Display name",
         "base_url": "Address",
         "api_key": "Key",
@@ -3232,7 +3247,13 @@
       "confirm": "Confirm",
       "save": "Save",
       "renameTitle": "Rename {name}",
-      "name": "Name"
+      "name": "Name",
+      "online": "Online",
+      "offline": "Offline",
+      "neverConnected": "Never connected",
+      "lastSeen": "Last connected {time}",
+      "lastSeenFrom": "Last connected {time} from {address}",
+      "workspaceOff": "{name} (its admins turned computers off)"
     }
   },
   "pwa": {

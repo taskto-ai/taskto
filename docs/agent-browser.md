@@ -227,6 +227,46 @@ host are not), and nothing makes `home.sock` yet, so a routed start is refused w
   answers `404`, which is `route_unavailable`, and never runs the request as a direct one.
   `GET /browser/users/{user}/route` gives the Unix user the relay runs as.
 
+### The setting
+
+`PUT /api/me/browser/route` ([api.md](api.md#put-apimebrowserroute)) stores the choice in
+`browser_routes` (one row per person, naming one of their own computers) and is wired only where
+`agentbrowser.Service.WithRoutes` is called. It wraps the server's `browser.Browsers`, so every entry
+that can start or attach to the personal browser (`Start`, `Do`, `OpenLive`) goes through one
+admission:
+
+- No row: no route option, and the manager replaces a routed session. A row that can't be read, or
+  that can't be used (the computer was removed, left its last workspace, the account is disabled), is a
+  refusal, never a direct browser. The only way back to the server's address is the person's own choice.
+- A saved choice is kept even where the setting isn't served: `cmd/taskto` always installs
+  `WithSavedRoutesGuard`, which reads `browser_routes` on every admission and refuses
+  (`browser_route_unavailable`) a person who has a row (or when the table can't be read), for the
+  server started without paired computers, or with a database restored from one that had them. A
+  person with no row browses as before.
+- A person holds a lock: a change waits for the admissions in flight and every admission after the
+  commit sees the new row, so no start slips between the stop and the commit.
+- The worker's Unix user (`GET …/route`) is asked before each grant, the grant comes from
+  `nodes.Service` (one per person and computer, 24 hours), and the secret is kept in the server's
+  memory for the grant's life, since the manager compares it on every request. A running browser with
+  another route is replaced by `Start` and `Do` and stopped then retried for the tabs and the live
+  view, so no session with another route survives.
+- An explicit stop, a change of the setting, a disabled or deleted account, a membership removed and a
+  removed computer revoke the grant at once; a personal stop and its revoke are one step against the
+  person's admissions, so a stop's reply can't revoke the grant of a browser started meanwhile, and a
+  membership loss while a first grant is being issued ends that grant too. A browser the worker ended (idle, eviction, crash) leaves a
+  grant that carries nothing, since its relay ended with it, until the next admission replaces it or its
+  expiry.
+- A direct request that the server gave up on (its client left) can still reach the worker after the
+  stop that enabling makes, and start a direct browser there. No admission can use it: the next
+  start replaces it and a tool call or a live view stops it first, and it ends when idle; it is a
+  window of an idle process, not of the person's browsing.
+- A grant the server refuses because of another person's revocation in the same instant is issued
+  again (a bounded number of times) while the person's computer still qualifies, and is "gone" only when
+  its row doesn't.
+- The computer's own side (mounting the `CONNECT` handler) and the socket the worker reaches are later
+  slices; until both are on the setting can't work, and a routed browser would fail rather than connect
+  directly.
+
 ### The relay in the worker
 
 The relay is `taskto cli-helper route`, run as the person's own Unix user in the CLI worker, one
@@ -378,6 +418,9 @@ All under `/api/me/browser`, for the signed-in user's own browser only, like
 - `GET /api/me/browser`: whether it is enabled (and why not), whether each browser is running,
   the tabs, and when it stops if idle;
 - `POST /api/me/browser/start` and `POST /api/me/browser/stop` (`{"browser": "personal"}`);
+- `PUT /api/me/browser/route`: sends the personal browser through a paired computer's home
+  connection, or back (the password again to turn it on); not served yet, since the server doesn't
+  wire the routing backend until a later slice;
 - `GET /api/me/browser/live`: the live view's WebSocket (binary RFB). It checks the session,
   checks that the Origin is this server, and needs the personal browser to be running. The view
   lasts as long as the login that opened it: signing that login out, from any browser, closes it

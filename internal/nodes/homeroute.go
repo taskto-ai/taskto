@@ -64,6 +64,7 @@ type homeRoute struct {
 	byUser    map[int64]*homeGrant
 	retiring  map[*homeGrant]struct{}
 	open      map[int64]int
+	issuing   map[[2]int64]int
 	epoch     uint64
 	listeners map[net.Listener]struct{}
 	closed    bool
@@ -85,6 +86,7 @@ func newHomeRoute() *homeRoute {
 		byUser:    make(map[int64]*homeGrant),
 		retiring:  make(map[*homeGrant]struct{}),
 		open:      make(map[int64]int),
+		issuing:   make(map[[2]int64]int),
 		listeners: make(map[net.Listener]struct{}),
 		perUID:    make(map[uint32]int),
 		idle:      homeIdleTimeout,
@@ -128,9 +130,18 @@ func (s *Service) issueHome(ctx context.Context, user, node int64, uid uint32, r
 	}
 	defer s.work.Done()
 	m := s.home
+	key := [2]int64{user, node}
 	m.mu.Lock()
 	epoch := m.epoch
+	m.issuing[key]++
 	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		if m.issuing[key]--; m.issuing[key] == 0 {
+			delete(m.issuing, key)
+		}
+		m.mu.Unlock()
+	}()
 	if _, err := s.boundedHomeRow(ctx, node, user); err != nil {
 		return HomeGrant{}, err
 	}
@@ -316,4 +327,29 @@ func (s *Service) RevokeHome(user int64) {
 
 func (s *Service) revokeHomeNode(user, node int64) {
 	s.home.revoke(func(g *homeGrant) bool { return g.user == user && g.node == node })
+}
+
+func (m *homeRoute) nodeOf(user int64) (int64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g := m.byUser[user]
+	if g == nil {
+		return 0, false
+	}
+	return g.node, true
+}
+
+func (m *homeRoute) nodesOf(user int64) []int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []int64
+	if g := m.byUser[user]; g != nil {
+		out = append(out, g.node)
+	}
+	for key := range m.issuing {
+		if key[0] == user && (len(out) == 0 || out[0] != key[1]) {
+			out = append(out, key[1])
+		}
+	}
+	return out
 }

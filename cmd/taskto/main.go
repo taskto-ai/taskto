@@ -252,7 +252,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		pairedComputers = nodes.New(sqlDB, key)
 		browserComputers = pairedComputers
 	}
-	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, browserComputers)
+	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers)
 	defer stopBrowsers()
 
 	spaces := access.New(sqlDB, nil)

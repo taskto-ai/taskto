@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"os"
@@ -15,15 +16,15 @@ import (
 	"taskto.ai/taskto/internal/config"
 )
 
-func startBrowsers(cfg config.Config, cli *cliaccounts.Service, computers agentbrowser.Computers) (*agentbrowser.Service, purgeBrowsers, func()) {
-	svc, purge, stop := newBrowsers(cfg, cli)
+func startBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, computers agentbrowser.Computers) (*agentbrowser.Service, purgeBrowsers, func()) {
+	svc, purge, stop := newBrowsers(cfg, cli, sqlDB)
 	if computers != nil {
 		svc.WithNodes(computers)
 	}
 	return svc, purge, stop
 }
 
-func newBrowsers(cfg config.Config, cli *cliaccounts.Service) (*agentbrowser.Service, purgeBrowsers, func()) {
+func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB) (*agentbrowser.Service, purgeBrowsers, func()) {
 	container := cli.Mode() == string(cliaccounts.Container)
 	if !cfg.Browser {
 		if container {
@@ -34,7 +35,7 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service) (*agentbrowser.Ser
 	if container {
 		slog.Info("agent browser on, in the CLI worker")
 		remote := browser.NewRemote(cfg.CLIWorkerSocket)
-		return agentbrowser.New(remote, browserUsable(cli), cli.Account), purgeBrowsers{remote, cli}, func() {}
+		return agentbrowser.New(remote, browserUsable(cli), cli.Account).WithSavedRoutesGuard(sqlDB), purgeBrowsers{remote, cli}, func() {}
 	}
 	bins := browser.FindBins(cfg.BrowserChromium)
 	host := &browser.LocalHost{
@@ -50,7 +51,7 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service) (*agentbrowser.Ser
 	if !m.Available(browser.Testing) {
 		slog.Warn("agent browser: no Chromium found (chromium on the PATH, or -browser-chromium)")
 	}
-	return agentbrowser.New(m, browserUsable(cli), cli.Account), purgeBrowsers{m, cli}, m.Close
+	return agentbrowser.New(m, browserUsable(cli), cli.Account).WithSavedRoutesGuard(sqlDB), purgeBrowsers{m, cli}, m.Close
 }
 
 type purgeBrowsers struct {

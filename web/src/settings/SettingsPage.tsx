@@ -151,7 +151,15 @@ export function SettingsPage({ me, workspace, tab }: { me: Me; workspace: Worksp
 function Panel({ tab, me, workspace }: { tab: Tab; me: Me; workspace: Workspace }) {
   switch (tab) {
     case 'general':
-      return <GeneralTab workspace={workspace} email={me.user.email} operator={me.is_operator === true} />
+      return (
+        <GeneralTab
+          workspace={workspace}
+          user={me.user.id}
+          email={me.user.email}
+          operator={me.is_operator === true}
+          computers={me.computers === true}
+        />
+      )
     case 'members':
       return <MembersTab workspace={workspace.id} me={me.user.id} operator={me.is_operator === true} />
     case 'spaces':

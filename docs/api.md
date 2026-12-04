@@ -151,6 +151,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
+| `nodes_off` | 409 | The workspace's admins turned paired computers off, so a computer can't be confirmed with it or given it. |
 | `node_protocol` | 426 | A paired computer's `POST /node/connect` names a protocol number this server does not speak; the computer stops connecting until it is updated. |
 | `node_tunnel_busy` | 409 | The computer already has a live tunnel, or one that is being set up. |
 | `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
@@ -397,6 +398,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_account_closing` | 409 | The caller's account is being deleted: its browsers are being stopped and removed, and none starts. |
 | `browser_on_computer` | 409 | The caller's agent browser runs on their own computer: this route (start, stop, the live view, a tool) doesn't act on it, and nothing falls back to the server's browser. |
 | `browser_node_gone` | 409 | The computer the agent browser was set to run on was removed. The choice is kept, and nothing falls back to the server's browser, until the person chooses again. |
+| `browser_route_unavailable` | 503 | The agent browser can't be sent through the person's computer here (local mode, a worker that can't route, or no route to it); nothing was changed, and a person who chose a computer never gets a browser that connects directly. |
+| `browser_route_node_gone` | 409 | The computer the agent browser is set to browse through was removed or no longer qualifies. The choice is kept and the browser doesn't start until the person chooses this server or another computer. |
+| `browser_route_node_offline` | 503 | The computer the agent browser browses through isn't connected, so the browser doesn't start. |
 | `browser_node_offline` | 503 | The computer the agent browser runs on isn't connected, or didn't answer in time. Nothing falls back to the server's browser and nothing is retried; for a tool that changes the page the answer says the action may or may not have happened, unless the call never reached the computer (its tunnel was lost while it waited for a free slot), which says nothing of the kind. |
 | `browser_no_display` | 409 | The personal browser can't open on the computer because nobody is signed in to its desktop (the testing browser still works). |
 | `browser_location_changed` | 409 | The choice of where the browser runs changed while a call was in flight: its result is dropped. If the computer's access to the workspace was removed instead, the call ends with `node_workspace_removed`, and if its tunnel was replaced or closed, with `browser_node_offline`. |
@@ -969,6 +973,17 @@ when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request
 (`min`, `max`; a fraction, text or a number out of range alike; `null` leaves it as it is) and changes nothing, whatever else the request holds. The fields may be
 sent together. The change is a `workspace_updated` audit event with `public_form_daily_cap` among
 its `fields` and the number as `cap`.
+
+`{"nodes": "allowed" | "off"}` is the admins' switch for [paired computers](#paired-computers) in this
+workspace (`"allowed"` by default; anything else is `400 bad_request`). Turning it `off`, in the one
+transaction that records it, drops the workspace from every computer that serves it (each is audited as
+`node_workspaces_changed`, `allowed: false`, with the admin as actor), which ends those computers' turns
+there, and, after the commit, ends the tunnel of every computer left with no workspace at all; a computer
+that still serves another workspace keeps its tunnel. Turning it back to `allowed` gives nothing back:
+people choose the workspace again, with their password. While it is `off`, confirming a computer with
+the workspace and adding it to one are `409 nodes_off` for a member of it (`404` for a person who is not
+a member, as before). The setting is kept whether or not the server's operator has computers on. The
+change is a `workspace_updated` event with `nodes` among its `fields` and `allowed` as its value.
 
 ## Passwords
 
@@ -6903,8 +6918,16 @@ minutes is not listed. Never another person's, and never a credential.
 ```json
 { "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
   "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
-  "workspaces": [1, 4] }] }
+  "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
+  "workspaces_off": [2] }
 ```
+
+`online` is true while the computer's tunnel is joined and answered its health check on this server, and
+is false for a pending computer; `last_seen_at` and `last_address` are the time and address of its last
+connection (the server records the time at most once a minute while it is connected), `null` until it
+has connected. `workspaces_off` lists, apart from the computers (so a person with none still gets it),
+the workspaces the caller is a member of where the admins turned computers off; it is read in the same
+transaction as the list.
 
 ### `POST /api/me/nodes/{node}/confirm`
 
@@ -6912,7 +6935,8 @@ minutes is not listed. Never another person's, and never a credential.
 workspaces (none is allowed), each one the caller is a member of, all or nothing, after asking again
 as [above](#paired-computers). The body is a JSON object of at most 16 KiB: anything else,
 `null` included, is `400 invalid_json` and confirms nothing. `204`. A second confirm, an expired
-pending node or a duplicate id is `404`.
+pending node or a duplicate id is `404`. A workspace where the admins turned computers off is
+`409 nodes_off` to a member of it and changes nothing.
 
 ### `PUT /api/me/nodes/{node}/workspaces`
 
@@ -6929,6 +6953,10 @@ workspaces, or sets the same set, needs neither field; if it carries them they a
 checked and not counted against the limits, and no second-step code is used. Whether a request adds is
 decided on the node's grants as they are inside the write: if they changed since the request was read
 and it now adds without having asked, it is `400 current_password_required` and nothing is written.
+
+A workspace where the admins turned computers off is `409 nodes_off` to a member of it, also for a set
+that the request read as only removing or keeping when the switch went off before it was written; nothing
+changes and no second-step code is used.
 
 A duplicate id is `404` before any password is checked. A workspace the caller is not a member of (an id
 that is zero or negative included) is `404` too, and then nothing changed (for an addition, after the
@@ -7090,6 +7118,48 @@ missing key, a fraction, a string, trailing data, or a `password` or `code` with
 - The change is audited as `browser_location_changed` in the same transaction, with the computer it
   concerns (the new one, or the one left) as the `node` target and `on_computer` yes or no.
 - Removing a computer never moves the choice back to the server: it stays, and the status says `gone`.
+
+### `PUT /api/me/browser/route`
+
+`{"node_id": 3, "password": "…", "code": "…"}` sends the person's **server-side personal browser's**
+traffic out through the home connection of their own paired computer, and `{"node_id": null}` goes back
+to the server's address. It exists only when the server has paired computers on and the agent browser
+runs in the CLI worker's container mode. The body is the one of `PUT …/location` (16 KiB, exactly one
+`node_id` key, a positive whole number or `null`, `password` and `code` text or absent and never
+`null`, otherwise `400 invalid_json`), a session is needed
+(an access token is `403 token_refused`) and it is CSRF-guarded. The testing browser is never routed.
+The endpoint is not served yet: `cmd/taskto` does not wire it until the paired-computer routing is hooked
+up to the server, so until then it answers like any unknown route and the text below is the contract it
+is built to.
+
+- Turning it on asks for the current password again, and the second-step code when the account has
+  one (`400 current_password_required`, `403 wrong_password`, `403 wrong_two_factor_code`). The
+  computer must be the caller's own, confirmed, not removed and serving at least one workspace: another
+  person's, a pending or removed one and one that doesn't exist are all `404 node_not_found`, before
+  the password is looked at. Before anything changes the server checks that the worker can route
+  (`503 browser_route_unavailable` otherwise, nothing changed).
+- When it is on, the personal browser is stopped and started again with the route on its next use, and
+  a person who chose a computer never gets a browser that connects from the server's address: a computer
+  that was removed is `409 browser_route_node_gone` and one that is offline is
+  `503 browser_route_node_offline`, on `start`, a tool and the live view's start of a browser, until the
+  person chooses this server or another computer. If the stop after the change fails, the choice is
+  put back as it was (no computer, or the one chosen before) and the answer is
+  `503 browser_route_unavailable`. When the computer chosen before can no longer be chosen (it was
+  removed or left its last workspace), the new choice stands and the answer is the status: the
+  browser that would not stop is replaced at the next start, and the person is never sent direct.
+- Turning it off asks nothing and needs only the database: it works with the worker and the computer
+  down; the grant is revoked and the browser stopped after the change. It is made only while the
+  request's own session is still signed in, checked in the same transaction (`401 not_logged_in`
+  otherwise, nothing changed).
+- The reply is the status, with `route`. Choosing the computer already chosen changes and records
+  nothing and asks nothing.
+- The change is audited as `browser_route_changed` in the same transaction, with the computer it
+  concerns as the `node` target and `routed` yes or no. One person has one routed computer: choosing
+  another replaces it.
+
+`GET /api/me/browser` gains `route` when the route is wired: `{"state": "direct" | "routed" | "offline" | "gone",
+"node_id": 3, "name": "desk", "available": true}`. `available` says the CLI worker can route; no secret,
+grant, address or host is in it, and reading it writes nothing and makes no account on the worker.
 
 ### `POST /api/me/browser/start`
 
