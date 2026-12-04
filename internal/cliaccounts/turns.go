@@ -1047,34 +1047,15 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
 	s.markStopped(id)
+	var failure error
 	for n := 0; n <= maxSwitches; n++ {
-		seg := chainID(id, n)
-		if row, found, err := s.nodeRowOf(r.Context(), p.User, seg); err != nil {
-			serverError(w, r, err)
-			return
-		} else if found {
-			if err := s.stopNodeRow(r.Context(), row); err != nil {
-				serverError(w, r, err)
-				return
-			}
-			slog.InfoContext(r.Context(), "cli turn stopped", "conversation", p.Conversation, "turn", seg)
-			continue
+		if err := s.stopSegment(r.Context(), p, chainID(id, n)); err != nil && failure == nil {
+			failure = err
 		}
-		t, ok, err := s.worker.FindTurn(p.User, seg)
-		if err != nil {
-			workerError(w, r, ref{}, err)
-			return
-		}
-		if !ok {
-			continue
-		}
-		if t.Spec().User == p.User && t.Spec().Conversation == p.Conversation {
-			if err := s.placed().StopTurn(r.Context(), p.User, chainID(id, n)); err != nil {
-				workerError(w, r, ref{}, err)
-				return
-			}
-			slog.InfoContext(r.Context(), "cli turn stopped", "conversation", p.Conversation, "turn", chainID(id, n))
-		}
+	}
+	if failure != nil {
+		workerError(w, r, ref{}, failure)
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -1250,4 +1231,29 @@ func (s *Service) conversationPermissions(ctx context.Context, conversation int6
 		return cliworker.AllowAll, nil
 	}
 	return cliworker.Ask, nil
+}
+
+func (s *Service) stopSegment(ctx context.Context, p conversations.Principal, seg string) error {
+	row, found, err := s.nodeRowOf(ctx, p.User, seg)
+	if err != nil {
+		return err
+	}
+	if found {
+		if err := s.stopNodeRow(ctx, row); err != nil {
+			return err
+		}
+		slog.InfoContext(ctx, "cli turn stopped", "conversation", p.Conversation, "turn", seg)
+		return nil
+	}
+	t, ok, err := s.worker.FindTurn(p.User, seg)
+	if err != nil || !ok {
+		return err
+	}
+	if t.Spec().User == p.User && t.Spec().Conversation == p.Conversation {
+		if err := s.placed().StopTurn(ctx, p.User, seg); err != nil {
+			return err
+		}
+		slog.InfoContext(ctx, "cli turn stopped", "conversation", p.Conversation, "turn", seg)
+	}
+	return nil
 }

@@ -245,7 +245,12 @@ func TestTheRowExistsWhenTheNodeSeesTheStart(t *testing.T) {
 	}
 	n.mu.Unlock()
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
-	s := <-got
+	var s seen
+	select {
+	case s = <-got:
+	default:
+		t.Fatal("the node never saw the start")
+	}
 	if s.rows != 1 || s.generation != r.generation || s.deadline-s.start != cliworker.DefaultTurnTimeout.Milliseconds() {
 		t.Fatalf("the node saw %+v", s)
 	}
@@ -283,12 +288,12 @@ func TestTheTTLIsTheRowsRemainingTime(t *testing.T) {
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	conv := e.conversation(e.owner)
+	e.svc.beforeNodeSend = func() { clock.advance(time.Minute) }
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
-	_ = clock
 	for _, r := range n.requests() {
 		if r.method == http.MethodPost && r.path == "/turns" {
 			var spec cliworker.NodeTurnSpec
-			if err := json.Unmarshal(r.body, &spec); err != nil || spec.TTLMillis != cliworker.DefaultTurnTimeout.Milliseconds() {
+			if err := json.Unmarshal(r.body, &spec); err != nil || spec.TTLMillis != (cliworker.DefaultTurnTimeout-time.Minute).Milliseconds() {
 				t.Fatalf("ttl = %d, %v", spec.TTLMillis, err)
 			}
 			return

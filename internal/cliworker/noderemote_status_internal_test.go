@@ -45,7 +45,7 @@ func TestEachNodeMethodAcceptsOnlyItsOwnStatus(t *testing.T) {
 					writeJSON(rw, status, call.ok)
 				}))
 				err := call.run(c)
-				if status == call.want && errors.Is(err, ErrBadReply) {
+				if status == call.want && err != nil {
 					t.Fatalf("its own status %d was refused: %v", status, err)
 				}
 				if status != call.want && !errors.Is(err, ErrBadReply) {

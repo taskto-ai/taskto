@@ -203,7 +203,7 @@ type Service struct {
 	clock      func() time.Time
 
 	beforeNodeSend func()
-	afterNodePage  func()
+	afterNodePage  func(done bool)
 	afterReread    func(done bool)
 }
 

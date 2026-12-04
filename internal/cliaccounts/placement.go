@@ -30,13 +30,12 @@ func (p placementWorker) FindTurn(ctx context.Context, user int64, id string, se
 		return p.s.worker.FindTurn(user, id)
 	}
 	t := p.s.newNodeTurn(row, "")
-	if !row.ended() && p.s.clock().UnixMilli() >= row.deadlineAt {
-		t.finish(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
-	}
-	if !row.ended() && !p.s.nodeOnline(row.node) {
-		if now, err := p.s.nodeRowByExecution(ctx, row.execution); err != nil || !now.ended() {
-			return nil, false, ErrNodeOffline
-		}
+	switch {
+	case row.ended():
+	case p.s.clock().UnixMilli() >= row.deadlineAt:
+		t.end(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
+	case !p.s.nodeOnline(row.node):
+		return nil, false, ErrNodeOffline
 	}
 	return t, true, nil
 }
@@ -85,10 +84,14 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		return nil, false, errNodeGone
 	}
 	ttl := row.deadlineAt - s.clock().UnixMilli()
+	if ttl <= 0 {
+		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), id, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
+		return nil, false, errNodeRefused
+	}
 	start := cliworker.NodeTurnSpec{
 		ID: id, User: p.User, Identity: acct.Identity, CLI: spec.CLI, Slot: spec.Slot, Model: spec.Model, Conversation: p.Conversation,
 		Session: spec.Session, Resume: spec.Resume, Prompt: spec.Prompt, FreshPrompt: spec.FreshPrompt, Permissions: spec.Permissions,
-		TTLMillis: max(ttl, 1),
+		TTLMillis: ttl,
 	}
 	attached, err := remote.StartNodeTurn(ctx, start)
 	if err == nil && attached {
@@ -195,8 +198,8 @@ func (s *Service) runsOnComputer(ctx context.Context, p conversations.Principal,
 	if _, found, err := s.nodeRowOf(ctx, p.User, id); err != nil || found {
 		return found
 	}
-	c, refusal, err := s.pick(ctx, p, cli)
-	return err == nil && refusal == "" && c.shared == nil && c.row.node != 0
+	d, err := s.decide(ctx, p, cli)
+	return err == nil && d.refusal == "" && d.c.shared == nil && d.c.row.node != 0
 }
 
 func (s *Service) computerHas(ctx context.Context, user, node int64, cli cliworker.CLI) bool {

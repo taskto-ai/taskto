@@ -250,7 +250,7 @@ func TestAPageHeldAcrossARevokeIsDiscarded(t *testing.T) {
 	conv := e.conversation(e.owner)
 	id := fmtID(conv, "t1")
 	revoked := false
-	e.svc.afterNodePage = func() {
+	e.svc.afterNodePage = func(bool) {
 		if revoked {
 			return
 		}
@@ -763,5 +763,210 @@ func TestTheComputersSessionEventIsRecorded(t *testing.T) {
 	var used int
 	if err := e.db.QueryRow(`SELECT used FROM cli_sessions WHERE conversation_id = ? AND account_id = ?`, conv, r.id).Scan(&used); err != nil || used != 2 {
 		t.Fatalf("used = %d, %v: the computer's session event was not recorded", used, err)
+	}
+}
+
+func (e *turnEnv) hideNodeTurns() func() {
+	e.t.Helper()
+	if _, err := e.db.Exec(`ALTER TABLE node_turns RENAME TO node_turns_hidden`); err != nil {
+		e.t.Fatal(err)
+	}
+	return func() {
+		if _, err := e.db.Exec(`ALTER TABLE node_turns_hidden RENAME TO node_turns`); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+func TestAPageIsNotSkippedWhenItsRowReadFailed(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{SleepMS: 300})
+	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	conv := e.conversation(e.owner)
+	id := fmtID(conv, "t1")
+	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, r, id)
+	spec := nspecFor(e, conv, id)
+	if _, err := n.remote().StartNodeTurn(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	turn := e.svc.placed().mustTurn(t, e.owner.id, id)
+	var restore func()
+	e.svc.afterNodePage = func(bool) {
+		if restore == nil {
+			restore = e.hideNodeTurns()
+		}
+	}
+	if _, _, err := turn.Wait(context.Background(), 0); err == nil {
+		t.Fatal("a failed row read did not fail the wait")
+	}
+	restore()
+	e.svc.afterNodePage = nil
+	events, _, err := turn.Wait(context.Background(), 0)
+	if err != nil || len(events) == 0 || events[0].Seq != 2 {
+		t.Fatalf("events = %+v, %v: the page the failed read discarded was skipped", events, err)
+	}
+}
+
+func nspecFor(e *turnEnv, conv int64, id string) cliworker.NodeTurnSpec {
+	return cliworker.NodeTurnSpec{ID: id, User: e.owner.id, Identity: e.identity(e.owner.id), CLI: cliworker.Claude, Conversation: conv, Prompt: "hi", TTLMillis: 60000,
+		Session: "00000000-0000-4000-8000-000000000042"}
+}
+
+func TestADonePageAfterTheDeadlineIsNotACompletion(t *testing.T) {
+	e := newTurnEnv(t)
+	clock := e.clock()
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	conv := e.conversation(e.owner)
+	e.svc.afterNodePage = func(done bool) {
+		if done {
+			clock.advance(cliworker.DefaultTurnTimeout + time.Minute)
+		}
+	}
+	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"}))
+	if d.Status != cliworker.StatusFailed || !strings.Contains(d.Text, "ran out of time") {
+		t.Fatalf("done = %+v", d)
+	}
+	if ended, kind, _, _ := e.rowState(fmtID(conv, "t1")); !ended || kind != "expired" {
+		t.Fatalf("row ended=%v kind=%q", ended, kind)
+	}
+}
+
+func TestAFailedCompletionWriteIsNotALostRace(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	conv := e.conversation(e.owner)
+	id := fmtID(conv, "t1")
+	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, r, id)
+	if _, err := n.remote().StartNodeTurn(context.Background(), nspecFor(e, conv, id)); err != nil {
+		t.Fatal(err)
+	}
+	turn := e.svc.placed().mustTurn(t, e.owner.id, id)
+	var restore func()
+	e.svc.afterReread = func(done bool) {
+		if done && restore == nil {
+			if _, err := e.db.Exec(`CREATE TRIGGER refuse_end BEFORE UPDATE ON node_turns BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+				t.Error(err)
+			}
+			restore = func() { _, _ = e.db.Exec(`DROP TRIGGER refuse_end`) }
+		}
+	}
+	var last cliworker.Event
+	after := 0
+	for tries := 0; tries < 20; tries++ {
+		events, finished, err := turn.Wait(context.Background(), after)
+		if err != nil {
+			restore()
+			continue
+		}
+		for _, ev := range events {
+			after, last = ev.Seq, ev
+		}
+		if finished {
+			break
+		}
+	}
+	if last.Type != cliworker.EventDone || last.Status != cliworker.StatusOK {
+		t.Fatalf("last = %+v: the turn's own done was lost to a failed write", last)
+	}
+	if ended, kind, _, _ := e.rowState(id); !ended || kind != "done" {
+		t.Fatalf("row ended=%v kind=%q", ended, kind)
+	}
+}
+
+func TestOverdueRowsDoNotCountAgainstTheThreeTurnLimit(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	old := make([]string, 3)
+	for i := range old {
+		old[i] = fmtID(e.conversation(e.owner), "old")
+		e.openNodeTurn(e.owner.id, e.ws, e.conversation(e.owner), n.id, r, old[i])
+	}
+	e.clock().advance(cliworker.DefaultTurnTimeout + time.Minute)
+	conv := e.conversation(e.owner)
+	if d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})); d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v", d)
+	}
+	for _, id := range old {
+		if ended, kind, _, _ := e.rowState(id); !ended || kind != "expired" {
+			t.Fatalf("%s ended=%v kind=%q", id, ended, kind)
+		}
+	}
+}
+
+func TestAStartWhoseTimeRanOutBeforeTheSendSendsNothing(t *testing.T) {
+	e := newTurnEnv(t)
+	clock := e.clock()
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	e.svc.beforeNodeSend = func() { clock.advance(cliworker.DefaultTurnTimeout + time.Minute) }
+	conv := e.conversation(e.owner)
+	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"}))
+	if d.Status != cliworker.StatusFailed || n.count(http.MethodPost, "/turns") != 0 {
+		t.Fatalf("done = %+v starts = %d", d, n.count(http.MethodPost, "/turns"))
+	}
+	if ended, kind, _, _ := e.rowState(fmtID(conv, "t1")); !ended || kind != "expired" {
+		t.Fatalf("row ended=%v kind=%q", ended, kind)
+	}
+}
+
+func TestAServerAccountIsNoCandidateWhereTheServerRefusesIt(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "codex", cliworker.Codex, 1)
+	e.owner.connect(cliworker.Claude)
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "codex"}}})
+	e.svc.mode = Local
+	p := e.principal(e.owner.id, e.ws, e.conversation(e.owner))
+	cands, err := e.svc.candidates(context.Background(), p)
+	if err != nil || len(cands) != 1 || cands[0].row.node != n.id {
+		t.Fatalf("candidates = %+v, %v", cands, err)
+	}
+}
+
+func TestTheGateFollowsTheAccountTheTurnMovesTo(t *testing.T) {
+	e := newTurnEnvWith(t, func(c *cliworker.Config) { delete(c.Bins, cliworker.Claude) })
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.addAccount(e.owner.id, cliworker.Claude, 2, "connected")
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET limits = '[{"window":"five_hour","status":"rejected"}]', limits_at = ? WHERE user_id = ?`, time.Now().UTC().Format(time.RFC3339Nano), e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude-2"}, {"account": "claude"}}})
+	conv := e.conversation(e.owner)
+	if d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})); d.Status != cliworker.StatusOK || d.Text != "echo: hello" {
+		t.Fatalf("done = %+v", d)
+	}
+}
+
+type failingFind struct {
+	userWorker
+	id string
+}
+
+func (f failingFind) FindTurn(user int64, id string) (Turn, bool, error) {
+	if id == f.id {
+		return nil, false, ErrNotReady
+	}
+	return f.userWorker.FindTurn(user, id)
+}
+
+func TestAStopKeepsGoingWhenOneSegmentCannotBeLookedUp(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	r := e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	conv := e.conversation(e.owner)
+	root, next := fmtID(conv, "t1"), fmtID(conv, "t1")+"-s1"
+	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, r, next)
+	e.idle()
+	e.svc.worker = failingFind{userWorker: e.svc.worker, id: root}
+	code, _, _ := e.post(conv, "/cli/stop", map[string]string{"turn": "t1"})
+	if code == http.StatusNoContent {
+		t.Fatal("a failed lookup was reported as a stop")
+	}
+	if ended, kind, _, _ := e.rowState(next); !ended || kind != "stopped" {
+		t.Fatalf("the computer's segment ended=%v kind=%q", ended, kind)
 	}
 }

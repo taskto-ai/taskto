@@ -258,7 +258,7 @@ func (s *Service) startChoice(ctx context.Context, p conversations.Principal, cl
 
 func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r row) bool {
 	if r.node == 0 {
-		return s.worker.Available(r.ref.cli)
+		return s.Usable(ctx) == nil && s.worker.Available(r.ref.cli)
 	}
 	return s.nodeOnline(r.node) && s.placeable(ctx, p.User, p.Workspace, r.node) && s.computerHas(ctx, p.User, r.node, r.ref.cli)
 }

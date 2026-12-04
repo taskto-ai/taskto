@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"unicode/utf8"
+	"strings"
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -91,15 +91,19 @@ func (s *Service) openNodeTurns(ctx context.Context, user, conversation int64) (
 
 func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal, c choice, id string) (nodeRow, error) {
 	now := s.clock().UnixMilli()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation,
-		cli, slot, started_at, deadline_at, tools_nonce) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	if _, err := s.db.ExecContext(ctx, `UPDATE node_turns SET ended_at = max(started_at, ?), end_kind = 'expired', done_status = 'failed', done_text = ?
+		WHERE node_id = ? AND ended_at IS NULL AND deadline_at <= ?`, now, endText("expired"), c.row.node, now); err != nil {
+		return nodeRow{}, err
+	}
+	row, err := scanNodeRow(s.db.QueryRowContext(ctx, `INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation,
+		cli, slot, started_at, deadline_at, tools_nonce) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+nodeRowColumns,
 		id, id, c.row.node, p.User, p.Workspace, p.Conversation, c.row.id, c.row.generation, string(c.cli()), c.row.ref.number(),
-		now, now+cliworker.DefaultTurnTimeout.Milliseconds(), newBoot())
+		now, now+cliworker.DefaultTurnTimeout.Milliseconds(), newBoot()))
 	if err != nil {
 		slog.WarnContext(ctx, "cli turn: the computer's turn was not recorded", "turn", id, "err", err)
 		return nodeRow{}, errNodeRefused
 	}
-	return s.nodeRowByExecution(ctx, id)
+	return row, nil
 }
 
 type nodeEnd struct {
@@ -113,11 +117,7 @@ func cutText(text string, limit int) string {
 	if len(text) <= limit {
 		return text
 	}
-	text = text[:limit]
-	for !utf8.ValidString(text) {
-		text = text[:len(text)-1]
-	}
-	return text
+	return strings.ToValidUTF8(text[:limit], "")
 }
 
 func (s *Service) endNodeTurn(ctx context.Context, execution string, e nodeEnd) (bool, error) {
@@ -130,13 +130,6 @@ func (s *Service) endNodeTurn(ctx context.Context, execution string, e nodeEnd) 
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
-}
-
-func (s *Service) confirmNodeStop(ctx context.Context, execution string) {
-	if _, err := s.db.ExecContext(ctx, `UPDATE node_turns SET stop_confirmed_at = ? WHERE execution = ? AND ended_at IS NOT NULL AND stop_confirmed_at IS NULL`,
-		s.clock().UnixMilli(), execution); err != nil {
-		slog.WarnContext(ctx, "cli turn: noting that a computer stopped a turn", "turn", execution, "err", err)
-	}
 }
 
 func (s *Service) nodeOnline(node int64) bool { return s.nodes != nil && s.nodes.Online(node) }
