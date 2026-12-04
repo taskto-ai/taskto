@@ -108,3 +108,27 @@ func (r *recorder) Header() http.Header {
 }
 func (r *recorder) Write(b []byte) (int, error) { return len(b), nil }
 func (r *recorder) WriteHeader(code int)        { r.code = code }
+
+func TestEnterJoinsTheStopAndTheWaitAndRefusesAfterStop(t *testing.T) {
+	tr := New()
+	ctx, leave, ok := tr.Enter()
+	if !ok {
+		t.Fatal("Enter refused before Stop")
+	}
+	tr.Stop()
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("Stop did not end the entered work")
+	}
+	if err := tr.Wait(50 * time.Millisecond); !errors.Is(err, ErrBusy) {
+		t.Fatalf("Wait returned %v with work still running", err)
+	}
+	leave()
+	if err := tr.Wait(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := tr.Enter(); ok {
+		t.Fatal("Enter admitted work after Stop")
+	}
+}

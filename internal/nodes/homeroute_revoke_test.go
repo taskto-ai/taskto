@@ -1,0 +1,422 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type routedStream struct {
+	browser net.Conn
+	origin  net.Conn
+}
+
+func (e *homeEnv) routed(user int64) (HomeGrant, int64, routedStream) {
+	e.t.Helper()
+	node := e.node(user, user)
+	e.tunnel(user, node)
+	g := e.grant(user, node)
+	b, o := e.stream(g.Secret)
+	return g, node, routedStream{b, o}
+}
+
+func (e *homeEnv) wentOff(g HomeGrant, rs routedStream) {
+	e.t.Helper()
+	if !ended(e.t, rs.browser) {
+		e.t.Fatal("the browser side is still attached")
+	}
+	eventually(e.t, "the grant to leave every map", e.idle)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
+		e.t.Fatalf("the secret still works: %d", status)
+	}
+}
+
+func TestEveryEndingOfAGrantClosesItsStreamsAndRefusesItsSecret(t *testing.T) {
+	for name, end := range map[string]func(e *homeEnv, node int64){
+		"node removed":  func(e *homeEnv, node int64) { _ = e.s.Revoke(t.Context(), 1, node) },
+		"revoke person": func(e *homeEnv, _ int64) { e.s.RevokeHome(1) },
+		"renewed":       func(e *homeEnv, node int64) { _, _ = e.s.HomeRenew(t.Context(), 1, node, homeTestUID) },
+		"expiry":        func(e *homeEnv, _ int64) { e.clock.advance(homeGrantLife) },
+		"service close": func(e *homeEnv, _ int64) { _ = e.s.Close() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newHomeEnv(t)
+			g, node, rs := e.routed(1)
+			if _, err := rs.browser.Write([]byte("x")); err != nil {
+				t.Fatal(err)
+			}
+			end(e, node)
+			if name == "renewed" {
+				eventually(t, "the old stream to end", func() bool { return ended(t, rs.browser) })
+				if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
+					t.Fatalf("the old secret works: %d", status)
+				}
+				return
+			}
+			if name == "service close" {
+				if !ended(t, rs.browser) {
+					t.Fatal("still attached")
+				}
+				return
+			}
+			e.wentOff(g, rs)
+		})
+	}
+}
+
+func TestRemovingOneNodeLeavesAnotherPersonsAndTheSelectedNodesGrant(t *testing.T) {
+	e := newHomeEnv(t)
+	ga, nodeA, rsA := e.routed(1)
+	other := e.node(1, 3)
+	e.tunnel(1, other)
+	gb, _, rsB := e.routed(2)
+	if err := e.s.Revoke(t.Context(), 1, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rsA.browser.Write([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readN(t, rsA.origin, 1); got != "a" {
+		t.Fatal("A's stream was cut by removing an unrelated node")
+	}
+	if _, err := rsB.browser.Write([]byte("b")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.Revoke(t.Context(), 1, nodeA); err != nil {
+		t.Fatal(err)
+	}
+	if !ended(t, rsA.browser) {
+		t.Fatal("A's stream survived the removal of its node")
+	}
+	if got := readN(t, rsB.origin, 1); got != "b" {
+		t.Fatal("B's stream was cut by A's removal")
+	}
+	if _, status := e.openOrigin(ga.Secret); status != int(homeStatusOff) {
+		t.Fatalf("A's secret: %d", status)
+	}
+	if _, status := e.openOrigin(gb.Secret); status != 0 {
+		t.Fatalf("B's secret: %d", status)
+	}
+}
+
+func TestARevokeAfterRegistrationAndBeforeTheRowReadOpensNothing(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	p := e.pause("home-registered")
+	c := e.dial()
+	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))
+	e.wait(p)
+	done := make(chan struct{})
+	go func() { e.s.RevokeHome(1); close(done) }()
+	eventually(t, "the revoke to close the stream", func() bool { return e.s.home.openCount(1) >= 0 && ended(t, c) })
+	e.resume("home-registered", p)
+	<-done
+	if e.asked.Load() != 0 {
+		t.Fatal("the node was asked")
+	}
+	e.origin.seesNothing(t)
+}
+
+func TestARevokeAfterTheNodeAnsweredAndBeforeTheStatusGivesNoSuccess(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	p := e.pause("home-opened")
+	c := e.dial()
+	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))
+	e.wait(p)
+	done := make(chan struct{})
+	go func() { e.s.RevokeHome(1); close(done) }()
+	eventually(t, "the revoke to reach the stream", func() bool { e.s.home.mu.Lock(); defer e.s.home.mu.Unlock(); return len(e.s.home.byUser) == 0 })
+	e.resume("home-opened", p)
+	<-done
+	if status := readStatus(t, c); status == 0 {
+		t.Fatal("the browser was told the stream is open")
+	}
+}
+
+func TestALostRowRetiresTheGrantSoRecoveryDoesNotRevive(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	mustExec(t, e.d, `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
+		t.Fatalf("status %d", status)
+	}
+	mustExec(t, e.d, `UPDATE users SET disabled_at=NULL WHERE id=1`)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOff) {
+		t.Fatalf("the secret came back with the account: %d", status)
+	}
+	if again, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID); err != nil || again.Secret == nil {
+		t.Fatalf("a new grant was not made: %v", err)
+	}
+}
+
+func TestPermanentLossEndsOpenStreamsWithinTheRecheck(t *testing.T) {
+	for name, lose := range map[string]string{
+		"disabled":     `UPDATE users SET disabled_at='2026-01-01T00:00:00Z' WHERE id=1`,
+		"deletion":     `INSERT INTO account_deletions(user_id,requested_at,purge_at) VALUES(1,'2026-01-01T00:00:00Z','2026-02-01T00:00:00Z')`,
+		"no workspace": `DELETE FROM node_workspaces`,
+		"node removed": `UPDATE nodes SET removed_at=1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newHomeEnv(t)
+			e.s.home.recheck = 10 * time.Millisecond
+			g, _, rs := e.routed(1)
+			mustExec(t, e.d, lose)
+			e.wentOff(g, rs)
+		})
+	}
+}
+
+func TestADatabaseErrorOrAStalledReadClosesStreamsAndOpensNone(t *testing.T) {
+	e := newHomeEnv(t)
+	e.s.home.recheck = 10 * time.Millisecond
+	e.s.home.rowWait = 100 * time.Millisecond
+	g, node, rs := e.routed(1)
+	var mode atomic.Int32
+	e.s.home.row = func(ctx context.Context, n, u int64) (string, error) {
+		switch mode.Load() {
+		case 1:
+			return "", errors.New("database is locked")
+		case 2:
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return e.identity(u), nil
+	}
+	mode.Store(2)
+	if !ended(t, rs.browser) {
+		t.Fatal("a stalled recheck left the stream open")
+	}
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusFailed) {
+		t.Fatalf("a stalled admission: %d", status)
+	}
+	mode.Store(1)
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusFailed) {
+		t.Fatalf("an admission with a database error: %d", status)
+	}
+	mode.Store(0)
+	if _, status := e.openOrigin(g.Secret); status != 0 {
+		t.Fatalf("the grant did not survive a database error: %d", status)
+	}
+	_ = node
+}
+
+func TestATunnelThatDropsClosesStreamsKeepsTheGrantAndAReplacementWorks(t *testing.T) {
+	e := newHomeEnv(t)
+	g, node, rs := e.routed(1)
+	res := e.s.reg.Current(node)
+	if err := res.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !ended(t, rs.browser) {
+		t.Fatal("the browser side outlived the tunnel")
+	}
+	if _, status := e.openOrigin(g.Secret); status != int(homeStatusOffline) {
+		t.Fatalf("no tunnel: %d", status)
+	}
+	before := e.origin
+	_ = before
+	e.tunnel(1, node)
+	if _, status := e.openOrigin(g.Secret); status != 0 {
+		t.Fatalf("the replacement tunnel: %d", status)
+	}
+}
+
+func TestAStreamThatNeverCarriesAByteEndsAfterFiveMinutes(t *testing.T) {
+	e := newHomeEnv(t)
+	_, _, rs := e.routed(1)
+	e.clock.advance(homeIdleTimeout + time.Second)
+	if !ended(t, rs.browser) {
+		t.Fatal("a silent stream stayed open")
+	}
+}
+
+func TestAStreamWithNoBytesEndsAfterFiveMinutesAndTrafficKeepsItOpen(t *testing.T) {
+	e := newHomeEnv(t)
+	_, _, rs := e.routed(1)
+	resets := e.clock.resets()
+	if _, err := rs.browser.Write([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	readN(t, rs.origin, 1)
+	if e.clock.resets() <= resets {
+		t.Fatal("traffic did not restart the idle timer")
+	}
+	e.clock.advance(homeIdleTimeout - time.Second)
+	if _, err := rs.browser.Write([]byte("b")); err != nil {
+		t.Fatal(err)
+	}
+	readN(t, rs.origin, 1)
+	e.clock.advance(homeIdleTimeout + time.Second)
+	if !ended(t, rs.browser) {
+		t.Fatal("an idle stream stayed open")
+	}
+}
+
+func TestRevokingWhileTheDownloadCopyIsBlockedOnTheNodeJoinsBothCopies(t *testing.T) {
+	e := newHomeEnv(t)
+	_, node, rs := e.routed(1)
+	done := make(chan struct{})
+	go func() { _ = e.s.Revoke(t.Context(), 1, node); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the revoke is stuck on a blocked read")
+	}
+	if !ended(t, rs.browser) || e.s.home.openCount(1) != 0 {
+		t.Fatal("a copy is still running")
+	}
+}
+
+func TestWhenTheNodeEndsTheRequestTheSilentBrowserSideIsReleased(t *testing.T) {
+	e := newHomeEnv(t)
+	_, _, rs := e.routed(1)
+	if _, err := rs.origin.Write([]byte("last")); err != nil {
+		t.Fatal(err)
+	}
+	_ = rs.origin.Close()
+	if got := readN(t, rs.browser, 4); got != "last" {
+		t.Fatalf("the final bytes: %q", got)
+	}
+	eventually(t, "the slot to be released without idle expiry", func() bool { return e.s.home.openCount(1) == 0 })
+}
+
+func TestATunnelDyingWhileBothCopiesAreBlockedEndsTheStream(t *testing.T) {
+	e := newHomeEnv(t)
+	_, node, rs := e.routed(1)
+	_ = e.s.reg.Current(node).Close()
+	if !ended(t, rs.browser) {
+		t.Fatal("the stream outlived its tunnel")
+	}
+	eventually(t, "the slot", func() bool { return e.s.home.openCount(1) == 0 })
+}
+
+func TestTheOpenTimerIsNotTheStreamsLifetimeAndALateAnswerIsClosed(t *testing.T) {
+	e := newHomeEnv(t)
+	e.s.home.openWait = 150 * time.Millisecond
+	node := e.node(1, 1)
+	e.tunnel(1, node)
+	g := e.grant(1, node)
+	b, o := e.stream(g.Secret)
+	time.Sleep(300 * time.Millisecond)
+	if _, err := b.Write([]byte("late")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readN(t, o, 4); got != "late" {
+		t.Fatalf("the stream died at the open deadline: %q", got)
+	}
+	slow := e.node(1, 3)
+	var delay atomic.Bool
+	e.tunnelWith(1, slow, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if delay.Load() {
+				time.Sleep(600 * time.Millisecond)
+			}
+			h.ServeHTTP(w, r)
+		})
+	}, nil)
+	delay.Store(true)
+	again, err := e.s.HomeGrant(t.Context(), 1, slow, homeTestUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, status := e.openOrigin(again.Secret); status != int(homeStatusFailed) {
+		t.Fatalf("a node that answers after the deadline: %d", status)
+	}
+	e.origin.seesNothing(t)
+}
+
+type blockingCloser struct {
+	net.Conn
+	gate chan struct{}
+}
+
+func (b blockingCloser) Close() error {
+	<-b.gate
+	return errors.New("close failed")
+}
+
+func TestRemovalRevokesTheBridgeBeforeTheRegistryCloseAndEvenWhenItFails(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	gate := make(chan struct{})
+	e.tunnelWith(1, node, nil, func(c net.Conn) io.Closer { return blockingCloser{Conn: c, gate: gate} })
+	g := e.grant(1, node)
+	b, _ := e.stream(g.Secret)
+	result := make(chan error, 1)
+	go func() { result <- e.s.Revoke(t.Context(), 1, node) }()
+	if !ended(t, b) {
+		t.Fatal("the stream waited for the registry's close")
+	}
+	close(gate)
+	if err := <-result; err == nil {
+		t.Fatal("the failing close was swallowed")
+	}
+}
+
+func TestAnOpenThatLosesItsTunnelIsOfflineAndNotRetriedOnAReplacement(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	gate := make(chan struct{})
+	t.Cleanup(func() { close(gate) })
+	res := e.tunnelWith(1, node, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-gate
+			h.ServeHTTP(w, r)
+		})
+	}, nil)
+	g := e.grant(1, node)
+	c := e.dial()
+	_, _ = c.Write(homePreface(g.Secret, e.origin.port(), "127.0.0.1"))
+	eventually(t, "the open to be pending", func() bool { return e.asked.Load() == 0 && e.s.home.openCount(1) == 1 })
+	time.Sleep(100 * time.Millisecond)
+	_ = res.Close()
+	e.tunnel(1, node)
+	if status := readStatus(t, c); status != int(homeStatusOffline) {
+		t.Fatalf("status %d", status)
+	}
+	e.origin.seesNothing(t)
+}
+
+func TestATunnelDyingWhileTheBrowserSideReadsNothingEndsTheStream(t *testing.T) {
+	e := newHomeEnv(t)
+	_, node, rs := e.routed(1)
+	go func() {
+		chunk := make([]byte, 64<<10)
+		for {
+			if _, err := rs.origin.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	time.Sleep(300 * time.Millisecond)
+	_ = e.s.reg.Current(node).Close()
+	eventually(t, "the stream to end though the browser side reads nothing", func() bool { return e.s.home.openCount(1) == 0 })
+}
+
+func TestTheNumberOfGrantsIsBounded(t *testing.T) {
+	e := newHomeEnv(t)
+	node := e.node(1, 1)
+	e.s.home.mu.Lock()
+	for i := range homeMaxGrants {
+		e.s.home.grants[[32]byte{byte(i), byte(i >> 8), 1}] = &homeGrant{}
+	}
+	e.s.home.mu.Unlock()
+	if _, err := e.s.HomeGrant(t.Context(), 1, node, homeTestUID); err == nil {
+		t.Fatal("a grant was made past the cap")
+	}
+	e.s.home.mu.Lock()
+	clear(e.s.home.grants)
+	e.s.home.mu.Unlock()
+}

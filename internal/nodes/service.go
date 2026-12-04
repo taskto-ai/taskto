@@ -36,6 +36,7 @@ type Service struct {
 	now      func() time.Time
 	sched    *schedule.Service
 	reg      *Registry
+	home     *homeRoute
 	poll     time.Duration
 	health   time.Duration
 	touchGap time.Duration
@@ -48,7 +49,7 @@ type Service struct {
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service {
-	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgrades: make(chan struct{}, maxUpgrades)}
+	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgrades: make(chan struct{}, maxUpgrades)}
 }
 
 func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }
@@ -350,6 +351,7 @@ func (s *Service) Revoke(ctx context.Context, user, id int64) error {
 	if err := s.revokeRow(ctx, user, id); err != nil {
 		return err
 	}
+	s.revokeHomeNode(user, id)
 	return s.reg.CloseNode(id)
 }
 
