@@ -30,6 +30,7 @@ const (
 	tunnelBackoffMin           = time.Second
 	tunnelBackoffMax           = time.Minute
 	tunnelReplyLimit           = 512
+	tunnelStableRun            = time.Minute
 	tunnelUpgradeResponseLimit = 16 << 10
 	tunnelTicketLength         = 22
 )
@@ -196,85 +197,80 @@ type gateTunnel struct {
 	sleep  func(context.Context, time.Duration)
 	jitter func(time.Duration) time.Duration
 	report func(string)
+	now    func() time.Time
 	idle   time.Duration
+	limits linkLimits
 }
 
 func (g gateTunnel) run(ctx context.Context, peer net.Conn) error {
+	link := newGateLink(peer, g.idle, g.limits)
+	linkCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	readEnd := make(chan error, 1)
+	go func() {
+		err := link.readLoop()
+		cancel(err)
+		readEnd <- err
+	}()
+	err := g.loop(linkCtx, link)
+	_ = peer.Close()
+	return errors.Join(err, <-readEnd)
+}
+
+func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
+	now := g.now
+	if now == nil {
+		now = time.Now
+	}
 	delay := tunnelBackoffMin
+	var pinned *cliowner.Account
 	for {
-		if err := ctx.Err(); err != nil {
-			return err
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
 		}
 		record, state := g.load()
 		switch state {
 		case recordUnknown:
 			g.report("the pairing record is not usable: run taskto node uninstall, then install and pair again")
 			<-ctx.Done()
-			return ctx.Err()
+			return context.Cause(ctx)
 		case recordUnpaired, recordBusy:
 			g.sleep(ctx, tunnelPollInterval)
 			continue
 		}
+		if pinned != nil && *pinned != record.account {
+			return errGateAccountChanged
+		}
 		tunnel, err := g.dial(ctx, record)
-		if err == nil {
-			if err := sendPinFrame(peer, record.account, g.idle); err != nil {
+		if err != nil {
+			if errors.Is(err, errTunnelProtocol) {
+				g.report("the server needs another version of taskto: update taskto on this computer, then run taskto node install")
+				<-ctx.Done()
+				return context.Cause(ctx)
+			}
+			g.sleep(ctx, g.jitter(delay))
+			delay = min(delay*2, tunnelBackoffMax)
+			continue
+		}
+		if pinned == nil {
+			if err := link.sendPin(record.account); err != nil {
 				_ = tunnel.Close()
 				return err
 			}
-			return pipeTunnel(ctx, tunnel, peer, g.idle)
+			account := record.account
+			pinned = &account
 		}
-		if errors.Is(err, errTunnelProtocol) {
-			g.report("the server needs another version of taskto: update taskto on this computer, then run taskto node install")
-			<-ctx.Done()
-			return ctx.Err()
-		}
-		g.sleep(ctx, g.jitter(delay))
-		delay = min(delay*2, tunnelBackoffMax)
-	}
-}
-
-func sendPinFrame(peer net.Conn, account cliowner.Account, within time.Duration) error {
-	if err := peer.SetWriteDeadline(time.Now().Add(within)); err != nil {
-		return err
-	}
-	if _, err := peer.Write(encodePinFrame(account)); err != nil {
-		return err
-	}
-	return peer.SetWriteDeadline(time.Time{})
-}
-
-func pipeTunnel(ctx context.Context, tunnel, peer net.Conn, idle time.Duration) error {
-	stop := context.AfterFunc(ctx, func() {
-		_ = tunnel.Close()
-		_ = peer.Close()
-	})
-	defer stop()
-	ends := make(chan error, 2)
-	go func() { ends <- copyFromTunnel(peer, tunnel, idle) }()
-	go func() { _, err := io.Copy(tunnel, peer); ends <- err }()
-	first := <-ends
-	_ = tunnel.Close()
-	_ = peer.Close()
-	return errors.Join(errTunnelEnded, first, <-ends)
-}
-
-func copyFromTunnel(dst, tunnel net.Conn, idle time.Duration) error {
-	buf := make([]byte, tunnelFrameLimit)
-	for {
-		if err := tunnel.SetReadDeadline(time.Now().Add(idle)); err != nil {
-			return err
-		}
-		n, err := tunnel.Read(buf)
-		if n > 0 {
-			if werr := dst.SetWriteDeadline(time.Now().Add(idle)); werr != nil {
-				return werr
-			}
-			if _, werr := dst.Write(buf[:n]); werr != nil {
-				return werr
-			}
+		lived, err := link.carry(ctx, tunnel, now)
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
 		}
 		if err != nil {
 			return err
 		}
+		if lived >= tunnelStableRun {
+			delay = tunnelBackoffMin
+		}
+		g.sleep(ctx, g.jitter(delay))
+		delay = min(delay*2, tunnelBackoffMax)
 	}
 }

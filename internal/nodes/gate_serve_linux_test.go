@@ -39,7 +39,7 @@ func TestTheGateWaitsForTheForwardingCopiesWhenThePairingPipesEndFirst(t *testin
 	tunnelNear, tunnelFar := net.Pipe()
 	peerNear, peerFar := net.Pipe()
 	defer func() { _ = tunnelFar.Close(); _ = peerFar.Close() }()
-	go func() { _, _ = io.ReadFull(peerFar, make([]byte, pinFrameLen)) }()
+	go func() { _, _ = io.Copy(io.Discard, peerFar) }()
 	hold := make(chan struct{})
 	tunnel := &heldConn{Conn: tunnelNear, hold: hold}
 	peer := &heldConn{Conn: peerNear, hold: hold}

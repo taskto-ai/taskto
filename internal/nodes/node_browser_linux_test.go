@@ -63,9 +63,10 @@ func serveOptions(t *testing.T, opts NodeOptions) (nodeLink, context.CancelFunc)
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan error, 1)
 	go func() { ended <- opts.serve(ctx, node) }()
+	framed := newGateHarness(t, gate).tunnel(1)
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
-	transport := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return gate, nil }}
+	transport := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return framed, nil }}
 	dialCtx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
 	client, err := transport.NewClientConn(dialCtx, "http", "node:80")
