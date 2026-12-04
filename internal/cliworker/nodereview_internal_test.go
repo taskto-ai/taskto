@@ -1,7 +1,9 @@
 package cliworker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -307,5 +309,40 @@ func TestAnOuterFieldShadowsAnEmbeddedOneAsGoDecodesIt(t *testing.T) {
 	}
 	if err := DecodeStrict(strings.NewReader(`{"value":{"note":"x"}}`), 1<<10, &out); !errors.Is(err, ErrBadReply) {
 		t.Fatalf("the shadowed field's own names: %v", err)
+	}
+}
+
+type deepNote struct {
+	Value shadowPromoted `json:"value"`
+}
+
+type deepOne struct{ deepNote }
+
+type deepTwo struct{ deepOne }
+
+type shallowLabel struct {
+	Value shadowInner `json:"value"`
+}
+
+type shallowOne struct{ shallowLabel }
+
+type promotedBranches struct {
+	deepTwo
+	shallowOne
+}
+
+func TestTheShallowerOfTwoPromotedFieldsIsTheOneNamed(t *testing.T) {
+	var sample promotedBranches
+	sample.Value.Label = "fine"
+	wire, err := json.Marshal(sample)
+	if err != nil || string(wire) != `{"value":{"label":"fine"}}` {
+		t.Fatalf("wire = %s err = %v", wire, err)
+	}
+	var out promotedBranches
+	if err := DecodeStrict(bytes.NewReader(wire), 1<<10, &out); err != nil || out.Value.Label != "fine" {
+		t.Fatalf("out = %+v err = %v", out, err)
+	}
+	if err := DecodeStrict(strings.NewReader(`{"value":{"note":"x"}}`), 1<<10, &out); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("the deeper field's names: %v", err)
 	}
 }

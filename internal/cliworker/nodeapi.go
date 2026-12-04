@@ -208,8 +208,44 @@ func indirect(t reflect.Type) reflect.Type {
 	return t
 }
 
+type fieldCandidate struct {
+	typ    reflect.Type
+	depth  int
+	tagged bool
+}
+
 func exactFields(t reflect.Type, into map[string]reflect.Type) {
-	promoted := map[string]reflect.Type{}
+	found := map[string][]fieldCandidate{}
+	collectFields(t, 0, map[reflect.Type]bool{}, found)
+	for name, candidates := range found {
+		shallowest := candidates[0].depth
+		for _, c := range candidates {
+			shallowest = min(shallowest, c.depth)
+		}
+		var at, tagged []fieldCandidate
+		for _, c := range candidates {
+			if c.depth == shallowest {
+				at = append(at, c)
+				if c.tagged {
+					tagged = append(tagged, c)
+				}
+			}
+		}
+		switch {
+		case len(at) == 1:
+			into[name] = at[0].typ
+		case len(tagged) == 1:
+			into[name] = tagged[0].typ
+		}
+	}
+}
+
+func collectFields(t reflect.Type, depth int, walking map[reflect.Type]bool, found map[string][]fieldCandidate) {
+	if walking[t] {
+		return
+	}
+	walking[t] = true
+	defer delete(walking, t)
 	for i := range t.NumField() {
 		f := t.Field(i)
 		tag := f.Tag.Get("json")
@@ -217,17 +253,12 @@ func exactFields(t reflect.Type, into map[string]reflect.Type) {
 		switch {
 		case tag == "-":
 		case f.Anonymous && name == "" && indirect(f.Type).Kind() == reflect.Struct:
-			exactFields(indirect(f.Type), promoted)
+			collectFields(indirect(f.Type), depth+1, walking, found)
 		case !f.IsExported():
 		case name == "":
-			into[f.Name] = f.Type
+			found[f.Name] = append(found[f.Name], fieldCandidate{f.Type, depth, false})
 		default:
-			into[name] = f.Type
-		}
-	}
-	for name, ft := range promoted {
-		if _, own := into[name]; !own {
-			into[name] = ft
+			found[name] = append(found[name], fieldCandidate{f.Type, depth, true})
 		}
 	}
 }
