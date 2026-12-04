@@ -86,7 +86,7 @@ func (f *nodeFake) Forget(context.Context, cliowner.Account) error {
 	return nil
 }
 
-func nodeServer(t *testing.T, f *nodeFake, reason func(Kind) string) *httptest.Server {
+func nodeServer(t *testing.T, f *nodeFake, reason func(context.Context, Kind) string) *httptest.Server {
 	t.Helper()
 	h, err := NewNodeHandler(f, cliowner.Account{User: 7, Identity: nodePinIdentity}, reason)
 	if err != nil {
@@ -135,6 +135,12 @@ func TestNodeBrowserRoutesAreClosed(t *testing.T) {
 		{"GET", "/browser/users"},
 		{"GET", "/browser"},
 		{"GET", "/health"},
+		{"HEAD", "/browser/users/7"},
+		{"HEAD", "/browser/users/7/start"},
+		{"HEAD", "/browser/users/7/do"},
+		{"PUT", "/browser/users/7/do"},
+		{"PATCH", "/browser/users/7"},
+		{"OPTIONS", "/browser/users/7"},
 	} {
 		status, _ := nodeCall(t, srv, tc.method, tc.path, "{}", nil)
 		if status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
@@ -285,6 +291,35 @@ func TestNodeBrowserErrorCodesAreClosed(t *testing.T) {
 	}
 }
 
+func TestNodeBrowserRefusalsSayOnlyTheirFixedText(t *testing.T) {
+	f := &nodeFake{}
+	srv := nodeServer(t, f, nil)
+	for name, tc := range map[string]struct{ path, body, want string }{
+		"a refused action":  {"do", `{"op":"eval","browser":"testing"}`, `{"code":"invalid","error":"invalid request"}`},
+		"a refused body":    {"start", `{"browser":"personal","x":1}`, `{"code":"invalid","error":"invalid body"}`},
+		"a refused browser": {"start", `{"browser":"other"}`, `{"code":"invalid","error":"invalid browser"}`},
+	} {
+		status, body := nodeCall(t, srv, "POST", "/browser/users/7/"+tc.path, tc.body, nil)
+		if status != http.StatusBadRequest || strings.TrimSpace(body) != tc.want {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	status, body := nodeCall(t, srv, "GET", "/browser/users/8", "", nil)
+	if status != http.StatusNotFound || strings.TrimSpace(body) != `{"code":"invalid","error":"invalid account"}` {
+		t.Errorf("another account: %d %s", status, body)
+	}
+	f.err = errors.New("open /home/person/profile: denied")
+	status, body = nodeCall(t, srv, "POST", "/browser/users/7/start", `{"browser":"testing"}`, nil)
+	if status != http.StatusInternalServerError || strings.TrimSpace(body) != `{"code":"failed","error":"the browser failed"}` {
+		t.Errorf("an unknown failure: %d %s", status, body)
+	}
+	f.err = ErrBusy
+	status, body = nodeCall(t, srv, "POST", "/browser/users/7/start", `{"browser":"testing"}`, nil)
+	if status != http.StatusConflict || !strings.Contains(body, `"code":"busy"`) {
+		t.Errorf("a worker code: %d %s", status, body)
+	}
+}
+
 func TestNodeBrowserNeverReportsALiveView(t *testing.T) {
 	f := &nodeFake{status: map[Kind]State{Personal: {Available: true, Running: true, Live: true}}}
 	srv := nodeServer(t, f, nil)
@@ -298,7 +333,7 @@ func TestNodeBrowserNeverReportsALiveView(t *testing.T) {
 func TestNodeBrowserStatusGivesAClosedReason(t *testing.T) {
 	f := &nodeFake{status: map[Kind]State{Personal: {}, Testing: {Available: true}}}
 	reasons := map[Kind]string{Personal: "no_display", Testing: "no_chrome"}
-	srv := nodeServer(t, f, func(k Kind) string { return reasons[k] })
+	srv := nodeServer(t, f, func(_ context.Context, k Kind) string { return reasons[k] })
 	_, body := nodeCall(t, srv, "GET", "/browser/users/7", "", nil)
 	var got map[Kind]NodeState
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
@@ -338,6 +373,28 @@ func TestNodeBrowserRequestContextReachesTheManager(t *testing.T) {
 		t.Fatal("the manager's call did not end when the request was cancelled")
 	}
 	<-done
+}
+
+func TestNodeBrowserStatusReasonSeesTheRequestContext(t *testing.T) {
+	f := &nodeFake{status: map[Kind]State{Personal: {}}}
+	seen := make(chan context.Context, 1)
+	h, err := NewNodeHandler(f, cliowner.Account{User: 7, Identity: nodePinIdentity}, func(ctx context.Context, _ Kind) string {
+		seen <- ctx
+		return "no_display"
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type key struct{}
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), key{}, "request"))
+	cancel()
+	req := httptest.NewRequest("GET", "/browser/users/7", nil).WithContext(ctx)
+	req.Header.Set(identityHeader, nodePinIdentity)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	got := <-seen
+	if got.Value(key{}) != "request" || got.Err() == nil {
+		t.Fatalf("the reason was not given the request's context: %v", got)
+	}
 }
 
 func TestNodeBrowserNeedsAPinAndABrowser(t *testing.T) {

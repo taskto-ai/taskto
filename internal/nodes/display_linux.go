@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"io/fs"
@@ -16,7 +17,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
+
+const maxCookieLength = 256
 
 var ErrNoDisplay = errors.New("no display of the person's own session was found")
 
@@ -34,8 +39,16 @@ type displaySystem interface {
 	lstat(path string) (displayEntry, error)
 	names(dir string) ([]string, error)
 	accepts(path string) bool
-	read(path string) ([]byte, error)
+	authenticates(path string, cookie []byte) bool
+	read(base, rel string) ([]byte, error)
 }
+
+type cookieFile struct {
+	base string
+	rel  string
+}
+
+func (c cookieFile) path() string { return filepath.Join(c.base, c.rel) }
 
 type displayPlaces struct {
 	runUser string
@@ -55,26 +68,26 @@ func discoverDisplay(sys displaySystem, places displayPlaces, uid uint32) ([]str
 	if !stickyDir(sys, places.x11, places.root) {
 		return nil, ErrNoDisplay
 	}
-	var candidates []string
+	var candidates []cookieFile
 	if runOwned {
-		candidates = append(candidates, filepath.Join(runDir, "gdm", "Xauthority"))
+		candidates = append(candidates, cookieFile{runDir, filepath.Join("gdm", "Xauthority")})
 		if names, err := sys.names(runDir); err == nil {
 			slices.Sort(names)
 			for _, name := range names {
 				if strings.HasPrefix(name, ".mutter-Xwaylandauth.") {
-					candidates = append(candidates, filepath.Join(runDir, name))
+					candidates = append(candidates, cookieFile{runDir, name})
 				}
 			}
 		}
 	}
 	if places.home != "" {
-		candidates = append(candidates, filepath.Join(places.home, ".Xauthority"))
+		candidates = append(candidates, cookieFile{places.home, ".Xauthority"})
 	}
 	cookies := map[string][]byte{}
-	for _, path := range candidates {
-		if e, err := sys.lstat(path); err == nil && e.mode.IsRegular() && e.uid == uid && e.mode.Perm()&0o022 == 0 {
-			if data, err := sys.read(path); err == nil {
-				cookies[path] = data
+	for _, c := range candidates {
+		if e, err := sys.lstat(c.path()); err == nil && e.mode.IsRegular() && e.uid == uid && e.mode.Perm()&0o022 == 0 {
+			if data, err := sys.read(c.base, c.rel); err == nil {
+				cookies[c.path()] = data
 			}
 		}
 	}
@@ -85,19 +98,21 @@ func discoverDisplay(sys displaySystem, places displayPlaces, uid uint32) ([]str
 	slices.SortFunc(names, func(a, b string) int { return displayNumber(a) - displayNumber(b) })
 	for _, name := range names {
 		path := filepath.Join(places.x11, name)
-		if e, err := sys.lstat(path); !x11Socket.MatchString(name) || err != nil || e.mode&fs.ModeSocket == 0 || e.mode&fs.ModeSymlink != 0 || (e.uid != uid && e.uid != places.root) || !sys.accepts(path) {
+		if e, err := sys.lstat(path); !x11Socket.MatchString(name) || err != nil || e.mode&fs.ModeSocket == 0 || e.mode&fs.ModeSymlink != 0 || (e.uid != uid && e.uid != places.root) {
 			continue
 		}
-		for _, cookie := range candidates {
-			if data, ok := cookies[cookie]; ok && cookieCovers(data, name[1:]) {
-				return []string{"DISPLAY=:" + name[1:], "XAUTHORITY=" + cookie}, nil
+		for _, c := range candidates {
+			for _, cookie := range cookiesFor(cookies[c.path()], name[1:]) {
+				if sys.authenticates(path, cookie) {
+					return []string{"DISPLAY=:" + name[1:], "XAUTHORITY=" + c.path()}, nil
+				}
 			}
 		}
 	}
 	return nil, ErrNoDisplay
 }
 
-func cookieCovers(data []byte, number string) bool {
+func cookiesFor(data []byte, number string) [][]byte {
 	next := func() ([]byte, bool) {
 		if len(data) < 2 {
 			return nil, false
@@ -110,28 +125,30 @@ func cookieCovers(data []byte, number string) bool {
 		data = data[2+n:]
 		return field, true
 	}
+	var found [][]byte
 	for len(data) >= 2 {
 		family := int(data[0])<<8 | int(data[1])
 		data = data[2:]
 		if _, ok := next(); !ok {
-			return false
+			return found
 		}
 		num, ok := next()
 		if !ok {
-			return false
+			return found
 		}
 		name, ok := next()
 		if !ok {
-			return false
+			return found
 		}
-		if _, ok := next(); !ok {
-			return false
+		secret, ok := next()
+		if !ok {
+			return found
 		}
-		if (family == 256 || family == 65535) && string(name) == "MIT-MAGIC-COOKIE-1" && (len(num) == 0 || string(num) == number) {
-			return true
+		if (family == 256 || family == 65535) && string(name) == "MIT-MAGIC-COOKIE-1" && (len(num) == 0 || string(num) == number) && len(secret) > 0 && len(secret) <= maxCookieLength {
+			found = append(found, slices.Clone(secret))
 		}
 	}
-	return false
+	return found
 }
 
 func waylandEnv(sys displaySystem, runDir string, uid uint32) []string {
@@ -193,13 +210,57 @@ func (osDisplaySystem) names(dir string) ([]string, error) {
 	return out, nil
 }
 
-func (osDisplaySystem) read(path string) ([]byte, error) {
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+func (osDisplaySystem) read(base, rel string) ([]byte, error) {
+	dir, err := unix.Open(base, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
+	parts := strings.Split(rel, "/")
+	for _, part := range parts[:len(parts)-1] {
+		next, err := unix.Openat(dir, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		_ = unix.Close(dir)
+		if err != nil {
+			return nil, err
+		}
+		dir = next
+	}
+	fd, err := unix.Openat(dir, parts[len(parts)-1], unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	_ = unix.Close(dir)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), "cookie")
 	defer func() { _ = file.Close() }()
 	return io.ReadAll(io.LimitReader(file, 64<<10))
+}
+
+func (osDisplaySystem) authenticates(path string, cookie []byte) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(500 * time.Millisecond))
+	const protocol = "MIT-MAGIC-COOKIE-1"
+	request := []byte{'l', 0, 11, 0, 0, 0}
+	request = binary.LittleEndian.AppendUint16(request, uint16(len(protocol)&0xffff))
+	request = binary.LittleEndian.AppendUint16(request, uint16(len(cookie)&0xffff))
+	request = append(request, 0, 0)
+	request = append(request, protocol...)
+	request = append(request, make([]byte, (4-len(protocol)%4)%4)...)
+	request = append(request, cookie...)
+	request = append(request, make([]byte, (4-len(cookie)%4)%4)...)
+	if _, err := conn.Write(request); err != nil {
+		return false
+	}
+	var status [1]byte
+	if _, err := io.ReadFull(conn, status[:]); err != nil {
+		return false
+	}
+	return status[0] == 1
 }
 
 func (osDisplaySystem) accepts(path string) bool {

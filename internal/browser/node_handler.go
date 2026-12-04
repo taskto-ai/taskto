@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -20,7 +21,7 @@ type NodeState struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(Kind) string) (http.Handler, error) {
+func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Context, Kind) string) (http.Handler, error) {
 	if b == nil || !pin.Valid() {
 		return nil, errors.New("a node's browser needs a browser and the paired account")
 	}
@@ -61,7 +62,7 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(Kind) string) 
 			st.Live = false
 			ns := NodeState{State: st}
 			if !st.Available && reason != nil {
-				if why := reason(kind); why == "no_chrome" || why == "no_display" {
+				if why := reason(r.Context(), kind); why == "no_chrome" || why == "no_display" {
 					ns.Reason = why
 				}
 			}
@@ -103,7 +104,18 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(Kind) string) 
 		}
 		reply(w, res)
 	}))
-	return mux, nil
+	return onlyGetAndPost(mux), nil
+}
+
+func onlyGetAndPost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.Header().Set("Allow", "GET, POST")
+			nodeRefuse(w, http.StatusMethodNotAllowed, "invalid", "invalid request")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func decodeNode(w http.ResponseWriter, r *http.Request, v any) bool {

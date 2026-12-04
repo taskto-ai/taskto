@@ -84,9 +84,9 @@ func serveUntil(ctx context.Context, link net.Conn, handler http.Handler) error 
 	return serveNodeLink(link, handler)
 }
 
-func nodeReason(b browser.Browsers, display func() ([]string, error)) func(browser.Kind) string {
-	return func(kind browser.Kind) string {
-		if kind == browser.Testing || !b.Availability(context.Background())[browser.Testing] {
+func nodeReason(b browser.Browsers, display func() ([]string, error)) func(context.Context, browser.Kind) string {
+	return func(ctx context.Context, kind browser.Kind) string {
+		if kind == browser.Testing || !b.Availability(ctx)[browser.Testing] {
 			return "no_chrome"
 		}
 		if _, err := display(); err != nil {

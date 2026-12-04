@@ -307,6 +307,58 @@ func TestNodeEntryWatchesSignalsOnlyWhileServing(t *testing.T) {
 	}
 }
 
+func TestAStopHookThatNeverEndsDoesNotHoldTheNode(t *testing.T) {
+	old := nodeStopLimit
+	nodeStopLimit = 200 * time.Millisecond
+	t.Cleanup(func() { nodeStopLimit = old })
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	probe := &factoryProbe{stop: func() { <-release }}
+	link, _ := serveOptions(t, NodeOptions{Account: cliowner.Account{User: 7, Identity: nodeTestIdentity}, Browsers: probe.factory(&countedBrowsers{})})
+	_ = link.conn.Close()
+	_ = waitEnded(t, link.ended)
+}
+
+type availabilityProbe struct {
+	browser.Browsers
+	ctx chan context.Context
+}
+
+func (a availabilityProbe) Availability(ctx context.Context) map[browser.Kind]bool {
+	a.ctx <- ctx
+	return map[browser.Kind]bool{browser.Testing: true}
+}
+
+func TestTheReasonAsksTheManagerWithTheRequestContext(t *testing.T) {
+	probe := availabilityProbe{ctx: make(chan context.Context, 1)}
+	type key struct{}
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), key{}, "request"))
+	cancel()
+	reason := nodeReason(probe, func() ([]string, error) { return nil, ErrNoDisplay })
+	if got := reason(ctx, browser.Personal); got != "no_display" {
+		t.Fatalf("reason %q", got)
+	}
+	seen := <-probe.ctx
+	if seen.Value(key{}) != "request" || seen.Err() == nil {
+		t.Fatalf("the manager was asked with %v", seen)
+	}
+}
+
+func TestNodeEntryTurnsSignalWatchingOn(t *testing.T) {
+	var got NodeOptions
+	accept := func(int, int, int, func() error, func()) (*os.File, *os.File, error) { return nil, nil, nil }
+	run := func(_ context.Context, opts NodeOptions, _, _ *os.File, _ func() (gateIdentity, error), _ time.Time) error {
+		got = opts
+		return nil
+	}
+	if err := enterNode(accept, run, NodeOptions{Chrome: "/opt/chrome"}); err != nil {
+		t.Fatal(err)
+	}
+	if !got.watchSignals || got.Chrome != "/opt/chrome" {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestTheStopLimitStartsWhenTheLinkEnds(t *testing.T) {
 	old := nodeStopLimit
 	nodeStopLimit = 300 * time.Millisecond

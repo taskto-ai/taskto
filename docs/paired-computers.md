@@ -809,6 +809,8 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   account, never one built from a request, and the server's boot and installation headers are not
   read. Where the node learns that account is the pairing's, in a later step; until the node is
   given one it serves no browser route.
+- Only `GET` and `POST` reach the routes: any other method, `HEAD` included, is `405` and calls
+  nothing.
 - A body is one JSON value and then its end, at most 1 MiB, with unknown fields refused: a start
   with `allow_lan` is a `400`, so nothing the server sends can lift the filter.
 - An error is `{"error","code"}` with a code of the closed list (`unavailable`, `busy`,
@@ -820,11 +822,13 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   `/run/user/<uid>`, which must be a real directory, theirs, mode 0700; then X11, only if
   `/tmp/.X11-unix` is root's with the sticky bit, the socket `X<n>` is the person's or root's, and
   an `Xauthority` file (`$XDG_RUNTIME_DIR/gdm/Xauthority`, `.mutter-Xwaylandauth.*`,
-  `~/.Xauthority`) is the person's own regular file, not a link and not writable by others. A
-  socket must accept a connection, so a stale one is not taken. Nothing found is `no_display`:
-  there is no headless fallback for the personal browser.
+  `~/.Xauthority`) is the person's own regular file, not writable by others, and read without
+  following a link at its end or in any directory below the runtime directory or home. The socket
+  and the cookie are taken together only when the X server accepts that cookie in its connection
+  setup, so a stale socket, or a cookie left from another login, is not taken. Nothing found is
+  `no_display`: there is no headless fallback for the personal browser.
 - `taskto node run [--chrome <absolute path>] [--allow-lan]` are the person's options; the node
-  program takes them and nothing the server says. A build without the desktop browser refuses
+  program takes them and nothing the server says; an explicit empty `--chrome=` is refused. A build without the desktop browser refuses
   them rather than ignoring them. When the link ends, or the node gets `SIGTERM` or `SIGINT`, the
   node closes its browsers (bounded to 10 seconds).
 

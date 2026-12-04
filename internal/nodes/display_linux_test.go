@@ -1,33 +1,41 @@
 package nodes
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
+	"io"
 	"io/fs"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+var fakeCookieSecret = strings.Join([]string{"0123", "4567", "89ab", "cdef"}, "")
 
 type fakeDisplay struct {
 	entries map[string]displayEntry
 	live    map[string]bool
 	content map[string][]byte
+	expects map[string][]byte
 }
 
 func cookieEntry(family uint16, number, name string) []byte {
 	field := func(b string) []byte { return append(binary.BigEndian.AppendUint16(nil, uint16(len(b)&0xffff)), b...) }
 	out := binary.BigEndian.AppendUint16(nil, family)
-	for _, f := range []string{"host", number, name, "0123456789abcdef"} {
+	for _, f := range []string{"host", number, name, fakeCookieSecret} {
 		out = append(out, field(f)...)
 	}
 	return out
 }
 
-func (f fakeDisplay) read(path string) ([]byte, error) {
+func (f fakeDisplay) read(base, rel string) ([]byte, error) {
+	path := filepath.Join(base, rel)
 	if data, ok := f.content[path]; ok {
 		return data, nil
 	}
@@ -65,6 +73,24 @@ func (f fakeDisplay) names(dir string) ([]string, error) {
 
 func (f fakeDisplay) accepts(path string) bool { return f.live[path] }
 
+func (f fakeDisplay) authenticates(path string, cookie []byte) bool {
+	if !f.live[path] {
+		return false
+	}
+	want, ok := f.expects[path]
+	return !ok || bytes.Equal(want, cookie)
+}
+
+func (f fakeDisplay) serverExpects(path string, cookie string) fakeDisplay {
+	expects := map[string][]byte{}
+	for k, v := range f.expects {
+		expects[k] = v
+	}
+	expects[path] = []byte(cookie)
+	f.expects = expects
+	return f
+}
+
 const (
 	fakeUID  = 1000
 	fakeRoot = 0
@@ -89,7 +115,7 @@ func (f fakeDisplay) with(path string, mode fs.FileMode, uid uint32, live bool) 
 		liveNow[k] = v
 	}
 	liveNow[path] = live
-	return fakeDisplay{entries: entries, live: liveNow, content: f.content}
+	return fakeDisplay{entries: entries, live: liveNow, content: f.content, expects: f.expects}
 }
 
 func withX11(f fakeDisplay) fakeDisplay {
@@ -193,6 +219,173 @@ func TestDisplayDiscoveryPairsTheSocketWithTheCookiesDisplay(t *testing.T) {
 		if got, err := discoverDisplay(base.withContent(gdm, data), fakePlaces, fakeUID); !errors.Is(err, ErrNoDisplay) {
 			t.Errorf("%s: %v, %v", name, got, err)
 		}
+	}
+}
+
+func TestDisplayDiscoveryTakesAnX11SocketOnlyForACookieItAccepts(t *testing.T) {
+	const gdm = "/run/user/1000/gdm/Xauthority"
+	ours := fakeCookieSecret
+	base := withX11(sessionFiles()).
+		with("/run/user/1000/gdm", fs.ModeDir|0o700, fakeUID, false).
+		with(gdm, 0o600, fakeUID, false).
+		with("/tmp/.X11-unix/X0", fs.ModeSocket|0o777, fakeRoot, true)
+	if got, err := discoverDisplay(base.serverExpects("/tmp/.X11-unix/X0", "another session's"), fakePlaces, fakeUID); !errors.Is(err, ErrNoDisplay) || got != nil {
+		t.Errorf("a server that refuses the cookie: %v, %v", got, err)
+	}
+	if got, err := discoverDisplay(base.serverExpects("/tmp/.X11-unix/X0", ours), fakePlaces, fakeUID); err != nil || got[0] != "DISPLAY=:0" {
+		t.Errorf("a server that takes the cookie: %v, %v", got, err)
+	}
+	both := base.with("/tmp/.X11-unix/X1", fs.ModeSocket|0o777, fakeRoot, true).
+		serverExpects("/tmp/.X11-unix/X0", "another session's").
+		serverExpects("/tmp/.X11-unix/X1", ours)
+	if got, err := discoverDisplay(both, fakePlaces, fakeUID); err != nil || !slices.Equal(got, []string{"DISPLAY=:1", "XAUTHORITY=" + gdm}) {
+		t.Errorf("the second server takes it: %v, %v", got, err)
+	}
+}
+
+type realX11 struct {
+	places displayPlaces
+	run    string
+	uid    uint32
+}
+
+func serveFakeX11(t *testing.T, path string, cookie string) {
+	t.Helper()
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	pad := func(n int) int { return (n + 3) &^ 3 }
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = conn.Close() }()
+				head := make([]byte, 12)
+				if _, err := io.ReadFull(conn, head); err != nil {
+					return
+				}
+				name, data := int(head[6]), int(head[8])|int(head[9])<<8
+				body := make([]byte, pad(name)+pad(data))
+				if _, err := io.ReadFull(conn, body); err != nil {
+					return
+				}
+				ok := string(body[:name]) == "MIT-MAGIC-COOKIE-1" && string(body[pad(name):pad(name)+data]) == cookie
+				if ok {
+					_, _ = conn.Write([]byte{1})
+					return
+				}
+				_, _ = conn.Write([]byte{0})
+			}()
+		}
+	}()
+}
+
+func newRealX11(t *testing.T, serverCookie string) realX11 {
+	t.Helper()
+	root, err := os.MkdirTemp(os.Getenv("TMPDIR"), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	uid := uint32(int64(os.Getuid()) & math.MaxUint32)
+	run := filepath.Join(root, "run", strconv.Itoa(os.Getuid()))
+	x11 := filepath.Join(root, "x11")
+	for dir, mode := range map[string]os.FileMode{run: 0o700, x11: 0o777 | os.ModeSticky} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	serveFakeX11(t, filepath.Join(x11, "X0"), serverCookie)
+	return realX11{places: displayPlaces{runUser: filepath.Dir(run), x11: x11, root: uid}, run: run, uid: uid}
+}
+
+func (r realX11) discover() ([]string, error) {
+	return discoverDisplay(osDisplaySystem{}, r.places, r.uid)
+}
+
+func TestDisplayDiscoveryReadsACookieWithoutFollowingAnyLink(t *testing.T) {
+	secret := fakeCookieSecret
+	write := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, cookieEntry(256, "", "MIT-MAGIC-COOKIE-1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sys := osDisplaySystem{}
+	base := t.TempDir()
+	if err := os.WriteFile(filepath.Join(base, "cookie"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(base, "cookie"), filepath.Join(base, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(base, "dir"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(base, "dir"), filepath.Join(base, "dirlink")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "dir", "cookie"), []byte("y"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := sys.read(base, "cookie"); err != nil || string(data) != "x" {
+		t.Errorf("a regular file: %q, %v", data, err)
+	}
+	if data, err := sys.read(base, "dir/cookie"); err != nil || string(data) != "y" {
+		t.Errorf("a file in a directory: %q, %v", data, err)
+	}
+	if data, err := sys.read(base, "link"); err == nil {
+		t.Errorf("a link was followed: %q", data)
+	}
+	if data, err := sys.read(base, "dirlink/cookie"); err == nil {
+		t.Errorf("a directory link was followed: %q", data)
+	}
+	for name, tc := range map[string]struct {
+		build func(t *testing.T, r realX11)
+		ok    bool
+	}{
+		"a regular cookie": {func(t *testing.T, r realX11) { write(t, filepath.Join(r.run, "gdm", "Xauthority")) }, true},
+		"a cookie that is a link": {func(t *testing.T, r realX11) {
+			write(t, filepath.Join(r.run, "elsewhere"))
+			if err := os.MkdirAll(filepath.Join(r.run, "gdm"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(r.run, "elsewhere"), filepath.Join(r.run, "gdm", "Xauthority")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"a directory on the way that is a link": {func(t *testing.T, r realX11) {
+			write(t, filepath.Join(r.run, "elsewhere", "Xauthority"))
+			if err := os.Symlink(filepath.Join(r.run, "elsewhere"), filepath.Join(r.run, "gdm")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+	} {
+		r := newRealX11(t, secret)
+		tc.build(t, r)
+		got, err := r.discover()
+		if tc.ok != (err == nil) || (err != nil && !errors.Is(err, ErrNoDisplay)) {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+		if tc.ok && (len(got) != 2 || got[0] != "DISPLAY=:0" || got[1] != "XAUTHORITY="+filepath.Join(r.run, "gdm", "Xauthority")) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	r := newRealX11(t, "the cookie of another session")
+	write(t, filepath.Join(r.run, "gdm", "Xauthority"))
+	if got, err := r.discover(); !errors.Is(err, ErrNoDisplay) {
+		t.Errorf("a server that refuses the cookie: %v, %v", got, err)
 	}
 }
 

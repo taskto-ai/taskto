@@ -53,6 +53,11 @@ func parseNodeRun(args []string) (nodes.NodeOptions, error) {
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return nodes.NodeOptions{}, errors.New("usage: taskto node run [--chrome <path>] [--allow-lan]")
 	}
+	chromeGiven := false
+	flags.Visit(func(f *flag.Flag) { chromeGiven = chromeGiven || f.Name == "chrome" })
+	if chromeGiven && *chrome == "" {
+		return nodes.NodeOptions{}, errors.New("--chrome takes an absolute, clean path")
+	}
 	if err := nodes.ValidNodeChrome(*chrome); err != nil {
 		return nodes.NodeOptions{}, err
 	}

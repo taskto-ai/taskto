@@ -93,6 +93,9 @@ func TestNodeRunTakesOnlyTheBrowserFlags(t *testing.T) {
 	for _, bad := range [][]string{
 		{"extra"},
 		{"--chrome"},
+		{"--chrome="},
+		{"--chrome", ""},
+		{"--chrome=", "--allow-lan"},
 		{"--chrome", "chrome"},
 		{"--chrome", "/opt/../chrome"},
 		{"--chrome", "/opt/chrome/"},

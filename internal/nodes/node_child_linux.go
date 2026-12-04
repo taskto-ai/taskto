@@ -86,16 +86,24 @@ func (h *nodeChildHandoff) accept(socketFD, readinessFD, identityFD int, protect
 
 func NodeEntry() error { return NodeEntryWith(NodeOptions{}) }
 
+type nodeAccept func(socketFD, readinessFD, identityFD int, protect func() error, beforeReady func()) (*os.File, *os.File, error)
+
+type nodeRun func(ctx context.Context, opts NodeOptions, socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error
+
 func NodeEntryWith(opts NodeOptions) error {
+	return enterNode(inheritedNodeChild.accept, runNodeEntryWith, opts)
+}
+
+func enterNode(accept nodeAccept, run nodeRun, opts NodeOptions) error {
 	var deadline time.Time
-	socket, identity, err := inheritedNodeChild.accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
+	socket, identity, err := accept(nodeSocketFD, nodeReadinessFD, nodeIdentityFD, ProtectNodeForHandoff, func() {
 		deadline = time.Now().Add(nodeHandshakeTimeout)
 	})
 	if err != nil {
 		return err
 	}
 	opts.watchSignals = true
-	return runNodeEntryWith(context.Background(), opts, socket, identity, currentIdentity, deadline)
+	return run(context.Background(), opts, socket, identity, currentIdentity, deadline)
 }
 
 func runNodeEntry(socket, identity *os.File, own func() (gateIdentity, error), deadline time.Time) error {
