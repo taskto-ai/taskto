@@ -28,6 +28,7 @@ type Service struct {
 	b       browser.Browsers
 	usable  func(ctx context.Context, user int64) error
 	account func(ctx context.Context, user int64) (cliowner.Account, error)
+	locs    Locations
 }
 
 func New(b browser.Browsers, usable func(ctx context.Context, user int64) error, account func(ctx context.Context, user int64) (cliowner.Account, error)) *Service {
@@ -42,6 +43,13 @@ func (s *Service) acct(ctx context.Context, user int64) (cliowner.Account, error
 }
 
 func (s *Service) Usable(ctx context.Context, user int64) error {
+	if err := s.usableHere(ctx, user); err != nil {
+		return err
+	}
+	return s.onComputer(ctx, user)
+}
+
+func (s *Service) usableHere(ctx context.Context, user int64) error {
 	if s == nil || s.b == nil {
 		return ErrOff
 	}
@@ -58,6 +66,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/start", me(s.handleStart))
 	mux.Handle("POST "+base+"/stop", me(s.handleStop))
 	mux.Handle("GET "+base+"/live", me(s.handleLive(a)))
+	if s.locs != nil {
+		mux.Handle("PUT "+base+"/location", auth.CSRF(me(s.handleLocation(a))))
+	}
 }
 
 func caller(r *http.Request) int64 {
@@ -70,6 +81,7 @@ type Status struct {
 	Reason     string                         `json:"reason,omitempty"`
 	ReasonCode apierr.Code                    `json:"reason_code,omitempty"`
 	Browsers   map[browser.Kind]browser.State `json:"browsers"`
+	Location   *browser.Location              `json:"location,omitempty"`
 }
 
 func unusable(err error) apierr.Code {
@@ -90,7 +102,17 @@ func unusable(err error) apierr.Code {
 
 func (s *Service) status(ctx context.Context, user int64) (Status, error) {
 	out := Status{Browsers: map[browser.Kind]browser.State{}}
-	why := s.Usable(ctx, user)
+	if s.locs != nil {
+		loc, err := s.locs.BrowserLocation(ctx, user)
+		if err != nil {
+			return out, internalError(ctx, err)
+		}
+		out.Location = &loc
+	}
+	why := s.usableHere(ctx, user)
+	if why == nil && out.Location != nil {
+		why = computerRefusal(*out.Location)
+	}
 	var e *apierr.Error
 	if errors.As(why, &e) && e.Status >= http.StatusInternalServerError {
 		return out, why
@@ -227,9 +249,20 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	}
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	if err := s.onComputer(ctx, user); err != nil {
+		locationError(w, r, err)
+		return
+	}
+	go s.endLiveOnComputer(ctx, end, user, liveRecheck)
 	acct, err := s.acct(ctx, user)
 	if err != nil {
 		browserError(w, r, err)
+		return
+	}
+	if err := s.onComputer(ctx, user); err != nil {
+		locationError(w, r, err)
 		return
 	}
 	live, err := s.b.OpenLive(ctx, acct)
@@ -238,6 +271,10 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer live.Close()
+	if err := s.onComputer(ctx, user); err != nil {
+		locationError(w, r, err)
+		return
+	}
 	srv := websocket.Server{
 		Handshake: func(cfg *websocket.Config, _ *http.Request) error {
 			for _, p := range cfg.Protocol {

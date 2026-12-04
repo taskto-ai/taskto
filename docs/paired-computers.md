@@ -317,6 +317,7 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
+| `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
 
 A new target type `node` joins `audit.TargetUser` and the others, with its creation time from the
 `nodes` table, and each action gets its label in the web app's two languages. The admins' switch

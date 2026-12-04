@@ -120,9 +120,11 @@ var codeShape = regexp.MustCompile(`[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}`)
 var words = []string{"amber", "apple", "birch", "blue", "brisk", "cedar", "cloud", "coral", "dawn", "dune", "fern", "field", "flint", "forest", "frost", "gold", "green", "harbor", "hazel", "hill", "lake", "leaf", "maple", "moon", "north", "ocean", "pine", "river", "stone", "sun", "valley", "wind"}
 
 func (s *Service) Redeem(ctx context.Context, code string, m Metadata) (Pending, error) {
-	if len(code) != 39 || len(m.Name) == 0 || len(m.Name) > 200 || len(m.OS) > 100 || len(m.Version) > 100 || len(m.Address) > 255 {
+	name, named := validName(m.Name)
+	if len(code) != 39 || !named || len(m.OS) > 100 || len(m.Version) > 100 || len(m.Address) > 255 {
 		return Pending{}, ErrRefused
 	}
+	m.Name = name
 	for _, field := range []string{m.Name, m.OS, m.Version} {
 		if codeShape.MatchString(strings.ToUpper(field)) {
 			return Pending{}, ErrRefused
