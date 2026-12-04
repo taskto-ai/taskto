@@ -12,7 +12,7 @@ import (
 type gatedChild struct {
 	cmd  *exec.Cmd
 	life *os.File
-	done chan error
+	done chan struct{}
 }
 
 func startGated(t *testing.T, devtools []*os.File, argv ...string) *gatedChild {
@@ -35,8 +35,11 @@ func startGated(t *testing.T, devtools []*os.File, argv ...string) *gatedChild {
 	}
 	gateR.Close()
 	lifeR.Close()
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
 	t.Cleanup(func() {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		lifeW.Close()
@@ -69,10 +72,10 @@ func TestTheLifetimeWatcherHoldsNoDevToolsDescriptor(t *testing.T) {
 	}
 	<-child.done
 	for _, end := range []*os.File{r, r2} {
-		got := make(chan error, 1)
+		got := make(chan struct{})
 		go func() {
-			_, err := end.Read(make([]byte, 1))
-			got <- err
+			_, _ = end.Read(make([]byte, 1))
+			close(got)
 		}()
 		select {
 		case <-got:
@@ -115,5 +118,20 @@ func TestAStopDoesNotWaitOutTheGraceForTheWatcherOnceTheLeaderHasExited(t *testi
 	})
 	if took := time.Since(began); took > 700*time.Millisecond {
 		t.Fatalf("a stop took %v: it waited out the grace for a process that ignores TERM", took)
+	}
+}
+
+func TestTheLifetimeWatcherIgnoresTermFromTheMomentItIsForked(t *testing.T) {
+	setSeam(t, &watcherLag, "sleep 2; ")
+	child := startGated(t, nil, "/bin/sh", "-c", "trap '' TERM; while :; do sleep 1; done")
+	if err := syscall.Kill(-child.cmd.Process.Pid, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	child.life.Close()
+	select {
+	case <-child.done:
+	case <-time.After(8 * time.Second):
+		t.Fatal("a TERM that came before the watcher was set up ended it, and the group stayed")
 	}
 }

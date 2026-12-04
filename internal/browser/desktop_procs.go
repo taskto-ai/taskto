@@ -406,12 +406,14 @@ func clearProfileLocks(root *os.Root, dir string) error {
 	return nil
 }
 
+var watcherLag string
+
 func gateScript(gateFD, lifeFD int) string {
 	var closes strings.Builder
 	for fd := 3; fd < gateFD; fd++ {
 		fmt.Fprintf(&closes, "exec %d<&-; ", fd)
 	}
-	return fmt.Sprintf(`read -r _ <&%[1]d || exit 1; exec %[1]d<&-; ( %[3]strap '' TERM; while read -r _; do :; done <&%[2]d; kill -9 0 ) & exec %[2]d<&-; exec /usr/bin/env -i "$@"`, gateFD, lifeFD, closes.String())
+	return fmt.Sprintf(`read -r _ <&%[1]d || exit 1; exec %[1]d<&-; trap '' TERM; ( %[4]s%[3]swhile read -r _; do :; done <&%[2]d; kill -9 0 ) & trap - TERM; exec %[2]d<&-; exec /usr/bin/env -i "$@"`, gateFD, lifeFD, closes.String(), watcherLag)
 }
 
 func gatedCommand(gateFD, lifeFD int, env, argv []string) []string {

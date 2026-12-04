@@ -814,14 +814,8 @@ func helperPid(t *testing.T, h *DesktopHost) int {
 	}
 }
 
-type keepsTheWatcherWaiting struct{ *DesktopHost }
-
-func (keepsTheWatcherWaiting) LeaderGone(Kind, int) {}
-
 func TestTheRecordOfASurvivingGroupIsKept(t *testing.T) {
-	h, _ := procHost(t)
-	m := NewManager(Config{Host: keepsTheWatcherWaiting{h}, Tick: time.Hour, StopGrace: time.Second})
-	t.Cleanup(m.Close)
+	h, m := procHost(t)
 	root := DesktopPaths(h.State).Root
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -841,6 +835,14 @@ func TestTheRecordOfASurvivingGroupIsKept(t *testing.T) {
 	}
 	helper := helperPid(t, h)
 	t.Cleanup(func() { _ = syscall.Kill(helper, syscall.SIGKILL) })
+	h.mu.Lock()
+	fd, err := syscall.Dup(int(h.held[Personal].life.Fd()))
+	h.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := os.NewFile(uintptr(fd), "lifetime pipe held open")
+	t.Cleanup(func() { keep.Close() })
 	if err := m.Stop(context.Background(), acct(1), Personal); err != nil {
 		t.Fatal(err)
 	}
