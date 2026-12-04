@@ -22,6 +22,8 @@ const (
 
 var processUID = os.Getuid
 
+var betweenListingAndRemoval = func(*os.Root, string) {}
+
 var syncFile = func(f *os.File) error { return f.Sync() }
 
 func DesktopPaths(state string) Paths {
@@ -150,22 +152,31 @@ func atomicWrite(root *os.Root, rel string, data []byte) error {
 	return syncFile(dir)
 }
 
-func readRegular(root *os.Root, rel string, limit int64) ([]byte, bool, error) {
+func readRegular(root *os.Root, rel string, limit int64) ([]byte, error) {
 	fi, err := root.Lstat(rel)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, true, fmt.Errorf("%s is not a regular file", rel)
+		return nil, fmt.Errorf("%s is not a regular file", rel)
 	}
-	if fi.Size() > limit {
-		return nil, true, fmt.Errorf("%s is larger than %d bytes", rel, limit)
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, err
 	}
-	b, err := root.ReadFile(rel)
-	return b, true, err
+	defer f.Close()
+	return readLimited(f, limit, rel)
+}
+
+func readLimited(r io.Reader, limit int64, name string) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err == nil && int64(len(b)) > limit {
+		err = fmt.Errorf("%s is larger than %d bytes", name, limit)
+	}
+	return b, err
 }
 
 func setPreference(prefs map[string]any, value any, keys ...string) {
@@ -192,7 +203,7 @@ func decodePreferences(raw []byte, prefs *map[string]any) bool {
 
 func writePreferences(profile *os.Root) error {
 	prefs := map[string]any{}
-	raw, _, err := readRegular(profile, "Default/Preferences", maxPreferences)
+	raw, err := readRegular(profile, "Default/Preferences", maxPreferences)
 	if err != nil {
 		return err
 	}
@@ -207,6 +218,9 @@ func writePreferences(profile *os.Root) error {
 	if err != nil {
 		return err
 	}
+	if len(out) > maxPreferences {
+		return fmt.Errorf("the preferences would be larger than %d bytes", maxPreferences)
+	}
 	return atomicWrite(profile, "Default/Preferences", out)
 }
 
@@ -220,17 +234,21 @@ func (d *DesktopHost) DownloadDir(kind Kind) (string, error) {
 }
 
 func removeUnchanged(dir *os.Root, name string, seen fs.FileInfo) error {
-	now, err := dir.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	held := name + ".sweeping"
+	if err := dir.Rename(name, held); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		return err
 	}
-	if !os.SameFile(seen, now) || !seen.ModTime().Equal(now.ModTime()) {
-		return nil
+	now, err := dir.Lstat(held)
+	if err == nil && os.SameFile(seen, now) && seen.ModTime().Equal(now.ModTime()) {
+		return dir.Remove(held)
 	}
-	return dir.Remove(name)
+	if _, taken := dir.Lstat(name); errors.Is(taken, fs.ErrNotExist) {
+		return errors.Join(err, dir.Rename(held, name))
+	}
+	return err
 }
 
 func (d *DesktopHost) SweepDownloads(now time.Time) error {
@@ -256,6 +274,7 @@ func (d *DesktopHost) sweepDownloads(kind Kind, now time.Time) error {
 	for _, e := range entries {
 		fi, lerr := dir.Lstat(e.Name())
 		if lerr == nil && fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > downloadRetention {
+			betweenListingAndRemoval(dir, e.Name())
 			err = errors.Join(err, removeUnchanged(dir, e.Name(), fi))
 		}
 	}

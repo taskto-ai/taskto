@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -391,8 +392,9 @@ func TestDownloadSweepTouchesOnlyEligibleFiles(t *testing.T) {
 		filepath.Join(p.Root, "downloads", "personal", "old.pdf"):         old,
 		filepath.Join(p.Root, "downloads", "personal", "new.pdf"):         now.Add(-24 * time.Hour),
 		filepath.Join(p.Root, "downloads", "testing", "old.zip"):          old,
-		filepath.Join(p.Root, "downloads", "testing", "edge.zip"):         now.Add(-downloadRetention + time.Minute),
-		filepath.Join(p.Root, "downloads", "testing", "just-over.zip"):    now.Add(-downloadRetention - time.Minute),
+		filepath.Join(p.Root, "downloads", "testing", "edge.zip"):         now.Add(-7*24*time.Hour + time.Minute),
+		filepath.Join(p.Root, "downloads", "testing", "exactly.zip"):      now.Add(-7 * 24 * time.Hour),
+		filepath.Join(p.Root, "downloads", "testing", "just-over.zip"):    now.Add(-7*24*time.Hour - time.Minute),
 		filepath.Join(p.Root, "downloads", "old-in-the-root.txt"):         old,
 		filepath.Join(p.Root, "home", "old-elsewhere.txt"):                old,
 		filepath.Join(p.Root, "downloads", "personal", "dir", "old.file"): old,
@@ -958,5 +960,133 @@ func TestTheDownloadSweepGoesOnPastAFolderItCannotOpen(t *testing.T) {
 	}
 	if _, err := os.Lstat(stale); err == nil {
 		t.Fatal("the testing folder was left unswept")
+	}
+}
+
+func TestTheSweepDoesNotRemoveAFileThatIsReplacedBeforeTheRemoval(t *testing.T) {
+	h, _ := desktopFixture(t)
+	p := DesktopPaths(h.State)
+	if _, err := h.DownloadDir(Personal); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(p.Root, "downloads", "personal", "report.pdf")
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	if err := os.WriteFile(name, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(name, old, old); err != nil {
+		t.Fatal(err)
+	}
+	betweenListingAndRemoval = func(dir *os.Root, entry string) {
+		incoming := entry + ".incoming"
+		if err := dir.WriteFile(incoming, []byte("new"), 0o600); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := dir.Rename(incoming, entry); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { betweenListingAndRemoval = func(*os.Root, string) {} })
+	if err := h.SweepDownloads(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(name); err != nil || string(b) != "new" {
+		t.Fatalf("the replacement was removed or moved: %q %v", b, err)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(name)); len(entries) != 1 {
+		t.Fatalf("the folder holds %d entries", len(entries))
+	}
+}
+
+func TestARegularFileSwappedForALinkToItIsKept(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	file := filepath.Join(dir, "report.pdf")
+	if err := os.WriteFile(file, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	seen, err := root.Lstat("report.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(file, filepath.Join(dir, "kept")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("kept", file); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUnchanged(root, "report.pdf", seen); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(file); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link that replaced the file was removed: %v %v", fi, err)
+	}
+}
+
+func TestPreferencesThatWouldOutgrowTheReadLimitAreRefusedUntouched(t *testing.T) {
+	h, m := desktopFixture(t)
+	prefs := filepath.Join(DesktopPaths(h.State).Profile(), "Default", "Preferences")
+	if err := os.MkdirAll(filepath.Dir(prefs), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	head, tail := `{"credentials_enable_service":true,"pad":"`, `"}`
+	snug := head + strings.Repeat("x", maxPreferences-len(head)-len(tail)-20) + tail
+	if err := os.WriteFile(prefs, []byte(snug), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(context.Background(), acct(1), Personal); err == nil {
+		t.Fatal("preferences were rewritten into a file that the next start could not read")
+	}
+	if b, _ := os.ReadFile(prefs); string(b) != snug {
+		t.Fatalf("the preferences were changed (%d bytes)", len(b))
+	}
+}
+
+type endlessReader struct{ served int }
+
+func (r *endlessReader) Read(p []byte) (int, error) {
+	if r.served >= 1000 {
+		return 0, io.ErrUnexpectedEOF
+	}
+	r.served += len(p)
+	return len(p), nil
+}
+
+func TestThePreferencesReadIsBoundedByTheBytesRead(t *testing.T) {
+	r := &endlessReader{}
+	if _, err := readLimited(r, 10, "p"); err == nil {
+		t.Fatal("a file without an end was accepted")
+	}
+	if r.served > 11 {
+		t.Fatalf("%d bytes were read for a limit of 10", r.served)
+	}
+	if b, err := readLimited(strings.NewReader(strings.Repeat("x", 10)), 10, "p"); err != nil || len(b) != 10 {
+		t.Fatalf("a read at the limit: %d %v", len(b), err)
+	}
+}
+
+func TestChromeIsCheckedAfterTheDisplayIsSet(t *testing.T) {
+	prog := filepath.Join(t.TempDir(), "chromium")
+	writeProgram(t, prog, "#!/bin/sh\n", 0o755)
+	h := &DesktopHost{State: shortState(t), Chrome: prog, Display: func() ([]string, error) {
+		if err := os.Chmod(prog, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		return fakeDisplay()
+	}}
+	if err := h.startPersonalDirect(); err == nil {
+		t.Fatal("a Chrome that became writable by others while the display was set up was started")
 	}
 }

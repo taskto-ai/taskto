@@ -150,10 +150,6 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 	case runningAsRoot():
 		return nil, ErrRoot
 	}
-	chrome, err := trustedChrome(d.Chrome)
-	if err != nil {
-		return nil, err
-	}
 	var display []string
 	if spec.Kind == Personal {
 		var err error
@@ -166,6 +162,10 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 		return nil, err
 	}
 	defer br.Close()
+	chrome, err := trustedChrome(d.Chrome)
+	if err != nil {
+		return nil, err
+	}
 	argv, env := DesktopCommand(p, spec.Kind, chrome, d.path(), display)
 	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...)
 	cmd.Env = env
