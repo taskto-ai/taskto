@@ -855,7 +855,7 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 			return Config{}, errors.New("config: -cli-proxy-listen unix: is for -cli-workers container, whose worker relays the socket to the CLIs")
 		case !filepath.IsAbs(path) || filepath.Clean(path) != path:
 			return Config{}, errors.New("config: -cli-proxy-listen unix: needs an absolute path, such as unix:/run/taskto-cli/proxy/proxy.sock")
-		case filepath.Clean(cfg.CLIWorkerSocket) == filepath.Join(filepath.Dir(path), HomeSocketName):
+		case ResolveSocketPath(cfg.CLIWorkerSocket) == ResolveSocketPath(HomeSocketBeside(path)):
 			return Config{}, fmt.Errorf("config: -cli-worker-socket can't be %s in the proxy socket's directory: the home connection's socket is there", HomeSocketName)
 		case cfg.PairedComputers && cfg.Browser && filepath.Base(path) == HomeSocketName:
 			return Config{}, fmt.Errorf("config: -cli-proxy-listen unix: can't name its socket %s, the name the home connection's socket beside it has", HomeSocketName)

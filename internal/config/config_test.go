@@ -338,6 +338,47 @@ func TestTheHomeConnectionsSocketNameIsOnlyTakenFromTheProxyWhenPairedComputersA
 	}
 }
 
+func TestTheConfigurationReadsTheControlSocketsPathAsTheWorkerDoes(t *testing.T) {
+	base := t.TempDir()
+	proxyDir := filepath.Join(base, "proxy")
+	controlDir := filepath.Join(base, "control")
+	for _, dir := range []string{filepath.Join(proxyDir, "child"), filepath.Join(controlDir, "child")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	intoProxy := filepath.Join(base, "into-proxy")
+	if err := os.Symlink(filepath.Join(proxyDir, "child"), intoProxy); err != nil {
+		t.Fatal(err)
+	}
+	intoControl := filepath.Join(proxyDir, "alias")
+	if err := os.Symlink(filepath.Join(controlDir, "child"), intoControl); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(base)
+	proxy := []string{"-cli-proxy-listen", "unix:" + filepath.Join(proxyDir, "proxy.sock"), "-cli-proxy-url", "http://127.0.0.1:8081"}
+	load := func(control string) error {
+		_, err := Load(append([]string{"-cli-workers", "container", "-cli-worker-socket", control}, proxy...), env(nil), io.Discard)
+		return err
+	}
+	for name, control := range map[string]string{
+		"a relative path to the proxy's directory":    "proxy/home.sock",
+		"a link to the proxy's directory then dotdot": intoProxy + "/../home.sock",
+	} {
+		if err := load(control); err == nil {
+			t.Errorf("%s: accepted, and the worker refuses it", name)
+		}
+	}
+	for name, control := range map[string]string{
+		"a link out of the proxy's directory then dotdot": intoControl + "/../home.sock",
+		"another name in the proxy's directory":           "proxy/worker.sock",
+	} {
+		if err := load(control); err != nil {
+			t.Errorf("%s: refused, and the worker accepts it: %v", name, err)
+		}
+	}
+}
+
 func TestBrowser(t *testing.T) {
 	cfg, err := Load(nil, env(nil), io.Discard)
 	if err != nil || cfg.Browser {
