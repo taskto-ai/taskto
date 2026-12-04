@@ -7,7 +7,8 @@
 # workflow (ci.yml) runs the rest, the browser package's unit tests among them.
 #
 # It runs as root in a
-# throwaway container on a GitHub-hosted Ubuntu runner, so the worker's browser isolation
+# throwaway container on a GitHub-hosted Ubuntu runner (CGO_ENABLED=0, as the images build, since the
+# relay makes every thread no_new_privs with AllThreadsSyscall, which cgo refuses), so the worker's browser isolation
 # test (internal/cliworker) runs too, and must actually run, not skip.
 name: Browser
 
@@ -39,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Real browser tests as root
         run: |
-          tar -c --exclude=.git --exclude=node_modules . | docker run -i --rm \
+          tar -c --exclude=.git --exclude=node_modules . | docker run -i --rm -e CGO_ENABLED=0 \
             golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d \
             sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium xvfb x11vnc fonts-liberation libnss3-tools >/dev/null \
               && mkdir -p /w && tar -x -C /w && cd /w \
