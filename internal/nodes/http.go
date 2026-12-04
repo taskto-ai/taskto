@@ -175,23 +175,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			nodeFail(w, ErrRefused)
 			return
 		}
-		addr := audit.ClientFrom(r.Context())
-		if addr == "" {
-			addr, _, _ = net.SplitHostPort(r.RemoteAddr)
-			if addr == "" {
-				addr = r.RemoteAddr
-			}
-		}
-		key := addr
-		if ip, err := netip.ParseAddr(addr); err == nil {
-			ip = ip.Unmap()
-			if ip.Is6() {
-				prefix, _ := ip.Prefix(64)
-				key = prefix.String()
-			} else {
-				key = ip.String()
-			}
-		}
+		addr, key := clientAddr(r)
 		if ok, _ := limit.Take(key); !ok {
 			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "pairing refused")
 			return
@@ -214,6 +198,28 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		}
 		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, Credential: n.Credential, Phrase: n.Phrase})
 	})
+	s.tunnelRoutes(mux)
+}
+
+func clientAddr(r *http.Request) (string, string) {
+	addr := audit.ClientFrom(r.Context())
+	if addr == "" {
+		addr, _, _ = net.SplitHostPort(r.RemoteAddr)
+		if addr == "" {
+			addr = r.RemoteAddr
+		}
+	}
+	key := addr
+	if ip, err := netip.ParseAddr(addr); err == nil {
+		ip = ip.Unmap()
+		if ip.Is6() {
+			prefix, _ := ip.Prefix(64)
+			key = prefix.String()
+		} else {
+			key = ip.String()
+		}
+	}
+	return addr, key
 }
 
 type reauthBody struct {
@@ -270,6 +276,9 @@ func nodeFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrPairingLimit):
 		apierr.Write(w, http.StatusConflict, apierr.CodeNodePairingLimit, "three pairing codes are already open")
+		return
+	case errors.Is(err, ErrTunnelBusy):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodeTunnelBusy, "this computer already has a live connection")
 		return
 	case errors.Is(err, ErrInvalidName):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")

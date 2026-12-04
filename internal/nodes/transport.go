@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"errors"
-	"io"
 	"net"
 	"sync"
 	"time"
@@ -32,12 +31,13 @@ type tunnelConn struct {
 	pending   []byte
 	readErr   error
 	closeOnce sync.Once
-	closeErr  error
+	doneOnce  sync.Once
+	done      chan struct{}
 }
 
 func newTunnelConn(ws *websocket.Conn) *tunnelConn {
 	ws.MaxPayloadBytes = tunnelFrameLimit
-	return &tunnelConn{ws: ws}
+	return &tunnelConn{ws: ws, done: make(chan struct{})}
 }
 
 func (c *tunnelConn) Read(p []byte) (int, error) {
@@ -50,6 +50,7 @@ func (c *tunnelConn) Read(p []byte) (int, error) {
 		c.readErr = tunnelCodec.Receive(c.ws, &c.pending)
 	}
 	if c.readErr != nil {
+		c.finish()
 		return 0, c.readErr
 	}
 	n := copy(p, c.pending)
@@ -75,14 +76,16 @@ func (c *tunnelConn) Write(p []byte) (int, error) {
 func (c *tunnelConn) Close() error {
 	c.closeOnce.Do(func() {
 		_ = c.ws.SetDeadline(time.Now())
-		err := c.ws.Close()
-		var ne net.Error
-		if err != nil && (!errors.As(err, &ne) || !ne.Timeout()) && !errors.Is(err, io.EOF) {
-			c.closeErr = err
-		}
+		_ = c.ws.Close()
 	})
-	return c.closeErr
+	c.finish()
+	return nil
 }
+
+func (c *tunnelConn) Done() <-chan struct{} { return c.done }
+
+func (c *tunnelConn) finish() { c.doneOnce.Do(func() { close(c.done) }) }
+
 func (c *tunnelConn) LocalAddr() net.Addr                { return c.ws.LocalAddr() }
 func (c *tunnelConn) RemoteAddr() net.Addr               { return c.ws.RemoteAddr() }
 func (c *tunnelConn) SetDeadline(t time.Time) error      { return c.ws.SetDeadline(t) }

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -25,9 +26,13 @@ type Registry struct {
 type Reservation struct {
 	registry *Registry
 	node     int64
+	user     int64
 	ticket   [sha256.Size]byte
 	deadline time.Time
 	conn     io.Closer
+	client   *http.ClientConn
+	claimed  bool
+	joined   chan struct{}
 	done     chan struct{}
 	closing  bool
 	revoked  bool
@@ -38,7 +43,7 @@ func NewRegistry() *Registry {
 	return &Registry{entries: make(map[int64]*Reservation), lifetime: tunnelTicketLifetime}
 }
 
-func (r *Registry) Reserve(node int64, replace *Reservation) (*Reservation, string, error) {
+func (r *Registry) Reserve(node, user int64, replace *Reservation) (*Reservation, string, error) {
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return nil, "", err
@@ -54,7 +59,7 @@ func (r *Registry) Reserve(node int64, replace *Reservation) (*Reservation, stri
 		r.mu.Unlock()
 		return nil, "", ErrTunnelBusy
 	}
-	entry := &Reservation{registry: r, node: node, ticket: sha256.Sum256([]byte(ticket)), done: make(chan struct{})}
+	entry := &Reservation{registry: r, node: node, user: user, ticket: sha256.Sum256([]byte(ticket)), joined: make(chan struct{}), done: make(chan struct{})}
 	if old == nil {
 		r.installLocked(entry)
 		r.mu.Unlock()
@@ -80,7 +85,23 @@ func (r *Registry) Current(node int64) *Reservation {
 	return r.entries[node]
 }
 
-func (r *Registry) Match(node int64, ticket string) *Reservation {
+func (r *Registry) Client(user, node int64) *http.ClientConn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.entries[node]; e != nil && e.user == user && !e.closing {
+		return e.client
+	}
+	return nil
+}
+
+func (r *Registry) CloseNode(node int64) error {
+	if e := r.Current(node); e != nil {
+		return e.Close()
+	}
+	return nil
+}
+
+func (r *Registry) Claim(node int64, ticket string) *Reservation {
 	if len(ticket) != base64.RawURLEncoding.EncodedLen(16) {
 		return nil
 	}
@@ -88,10 +109,19 @@ func (r *Registry) Match(node int64, ticket string) *Reservation {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry := r.entries[node]
-	if r.closed || entry == nil || entry.closing || entry.ticket != hash || !time.Now().Before(entry.deadline) || entry.conn != nil {
+	if r.closed || entry == nil || entry.closing || entry.ticket != hash || !time.Now().Before(entry.deadline) || entry.conn != nil || entry.claimed {
 		return nil
 	}
+	entry.claimed = true
 	return entry
+}
+
+func (e *Reservation) Unclaim() {
+	e.registry.mu.Lock()
+	defer e.registry.mu.Unlock()
+	if e.conn == nil {
+		e.claimed = false
+	}
 }
 
 func (e *Reservation) Join(conn io.Closer) bool {
@@ -105,6 +135,31 @@ func (e *Reservation) Join(conn io.Closer) bool {
 		return false
 	}
 	e.conn = conn
+	e.claimed = true
+	close(e.joined)
+	return true
+}
+
+func (e *Reservation) Conn() io.Closer {
+	e.registry.mu.Lock()
+	defer e.registry.mu.Unlock()
+	return e.conn
+}
+
+func (e *Reservation) Client() *http.ClientConn {
+	e.registry.mu.Lock()
+	defer e.registry.mu.Unlock()
+	return e.client
+}
+
+func (e *Reservation) SetClient(client *http.ClientConn) bool {
+	r := e.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.entries[e.node] != e || e.closing || e.conn == nil {
+		return false
+	}
+	e.client = client
 	return true
 }
 
@@ -124,7 +179,6 @@ func (e *Reservation) expire() {
 	}
 }
 
-// end keeps the old slot unavailable until transport shutdown is complete.
 func (e *Reservation) end(replacement *Reservation) error {
 	var err error
 	if e.conn != nil {
@@ -136,7 +190,6 @@ func (e *Reservation) end(replacement *Reservation) error {
 	e.closeErr = err
 	close(e.done)
 	if err != nil {
-		// A failed close does not prove the transport is gone.
 		return err
 	}
 	delete(r.entries, e.node)

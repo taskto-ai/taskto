@@ -209,7 +209,11 @@ nginx, Traefik, HAProxy or a load balancer work the same way. The proxy must:
 - pass the original `Host` header (the server compares it with the browser's `Origin` to
   refuse cross-site requests);
 - append the client's address to `X-Forwarded-For`;
-- not buffer responses, since agent replies stream.
+- not buffer responses, since agent replies stream;
+- pass WebSocket upgrades (`Connection: Upgrade`, `Upgrade: websocket`) on `GET /node/tunnel`, over
+  HTTP/1.1, for paired computers ([paired-computers.md](paired-computers.md#the-tunnel)), and keep
+  the connection open as long as the computer stays paired (no short idle timeout: the server pings
+  the connection every 30 seconds).
 
 Then set `TASKTO_TRUSTED_PROXIES` to the proxy's address as the server sees it, and nothing
 broader. For nginx:
@@ -220,8 +224,14 @@ location / {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_buffering off;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 1h;
 }
 ```
+
+with `map $http_upgrade $connection_upgrade { default upgrade; "" close; }` in the `http` block.
 
 A proxy on the host reaching a published port shows up with the address of Docker's bridge
 gateway, which can be shared with other local traffic; prefer running the proxy in the
