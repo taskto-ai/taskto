@@ -389,7 +389,9 @@ func decodeBodyLimit(rw http.ResponseWriter, r *http.Request, v any, limit int64
 }
 
 type Remote struct {
-	http *http.Client
+	http   *http.Client
+	host   string
+	strict bool
 }
 
 func NewRemote(socket string) *Remote {
@@ -402,16 +404,48 @@ func NewRemote(socket string) *Remote {
 	return &Remote{http: &http.Client{Transport: tr}}
 }
 
+func NewRemoteWith(client *http.Client) *Remote {
+	c := *client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return ErrRedirect }
+	return &Remote{http: &c, host: "node", strict: true}
+}
+
+func (c *Remote) origin() string {
+	if c.host == "" {
+		return "http://cli-worker"
+	}
+	return "http://" + c.host
+}
+
+type replyLimit struct {
+	bytes   int64
+	timeout time.Duration
+}
+
+var defaultLimit = replyLimit{bytes: NodeMaxSmallReply, timeout: NodeCallTimeout}
+
 func (c *Remote) do(ctx context.Context, a cliowner.Account, method, path string, in, out any) error {
+	return c.doLimit(ctx, a, method, path, in, out, defaultLimit, NodeMaxSmallBody)
+}
+
+func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path string, in, out any, limit replyLimit, maxBody int) error {
+	if c.strict {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit.timeout)
+		defer cancel()
+	}
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
 			return err
 		}
+		if c.strict && len(b) > maxBody {
+			return ErrRequestTooLarge
+		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://cli-worker"+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.origin()+path, body)
 	if err != nil {
 		return err
 	}
@@ -429,9 +463,15 @@ func (c *Remote) do(ctx context.Context, a cliowner.Account, method, path string
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
+		if errors.Is(err, ErrRedirect) {
+			return ErrRedirect
+		}
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer res.Body.Close()
+	if c.strict {
+		return c.strictReply(res, limit, out)
+	}
 	if res.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
@@ -577,6 +617,9 @@ func (c *Remote) Authority(ctx context.Context) (Authority, error) {
 }
 
 func (c *Remote) StartTurn(spec TurnSpec) (*RemoteTurn, bool, error) {
+	if c.strict {
+		return nil, false, ErrNotNodeStart
+	}
 	ctx, cancel := quick()
 	defer cancel()
 	var out struct {

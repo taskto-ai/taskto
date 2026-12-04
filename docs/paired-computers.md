@@ -732,6 +732,53 @@ The server parses a node's events and replies as it would a stranger's:
 - a node can stream events only for a turn the server started on it; an event for any other id is
   dropped.
 
+The contract and the strict client are in `internal/cliworker` and are not called by anything yet
+(a node worker, the schema and the routes come in later slices):
+
+- `nodeapi.go` has every request and reply type of the node's worker API once, for both sides, and
+  the caps (`NodeMax…`). `NodeTurnSpec` has no `proxy`, `boot`, `installation`, `tools` or working
+  directory field, so the strict decode refuses a body that carries one
+  (`TestNodeTurnSpecHasNoFieldForWhatANodeMustNeverGet`), and `Check` refuses every CLI but Claude Code, Codex and
+  Grok Build, whatever else is valid (`TestANodeNeverGetsAnOpenCodeTurnWhateverElseIsValid`), a shared
+  account's slot, a Codex fallback session and a time to live outside 0 to 2 hours, compared before it
+  is multiplied (`TestNodeTurnSpecCheck`, `TestATimeToLiveThatWrapsToAValidDurationIsRefused`). `DefaultTurnTimeout` is the one wall-clock limit both sides use.
+- `NewRemoteWith(client)` copies the client it is given, refuses the container worker's `StartTurn` (only
+  `StartNodeTurn` sends a start, `TestANodeRemoteNeverSendsAContainerTurnSpec`) and makes it refuse every redirect
+  (`TestStrictClientNeverFollowsARedirect`). Every call has a deadline, 30 s and 35 s for an events
+  poll (`TestStrictClientGivesEveryCallADeadline`); no request body over its cap is sent
+  (`TestStrictClientNeverSendsAnOversizedBody`); a reply, success or error, is read at most to its
+  cap, is one JSON value with no unknown field, no field spelled in another case, in an object, a map or an array
+  (`TestASingleCaseVariantFieldIsRefused`, `TestAnExactFieldNameIsRequiredInsideAnEventsArray`), no
+  field promoted from an embedded struct (the contract's types embed nothing,
+  `TestNoTypeOfTheNodeContractEmbeds`, and a decode that names one is refused,
+  `TestAFieldPromotedFromAnEmbeddedStructIsNotNamedByTheContract`), no duplicate field (compared as Go's decoder folds
+  names, so `os` and `o\u017f` are one) and nothing after it
+  (`TestStrictClientRefusesWhatItShouldNotRead`), a start or stop reply must say yes or no
+  (`TestStartAndStopRepliesMustAnswerBeforeTheyAreBelieved`), and a reply that should have no body has none
+  (`TestASuccessWithABodyWhereNoneIsExpectedIsRefused`); and a node's own error words never reach the
+  server's errors, in a recognised error or a malformed reply
+  (`TestStrictClientMapsAKnownErrorCodeAndSaysNothingElse`, `TestAMalformedReplyNeverCarriesTheNodesWords`,
+  `TestAValueTheDecoderRefusesNeverCarriesTheNodesWords`). A reply about a turn
+  must name the turn and the user that were asked for (`TestTurnRepliesMustNameTheTurnAndUserAsked`).
+- `NodeEventGuard` (`nodeevents.go`) checks each events page before the server acts on it: the
+  sequence numbers must be contiguous from the last one read, a finished page ends with exactly one
+  `done` and nothing follows it (`TestAPageThatBreaksTheSequenceIsRefused`,
+  `TestNothingIsAcceptedAfterDone`), and a page read again cannot change the finished one
+  (`TestAReplayCannotReplaceTheFinishedPage`); an unknown event type is dropped and counted
+  (`TestAnUnknownEventTypeIsDroppedAndCounted`); the caps are enforced again
+  (`TestOversizedFieldsRefuseThePage`, `TestAFloodPastTheTurnCapEndsTheTurn`,
+  `TestTextPastTheTurnCapEndsTheTurn`); `saved` and `changed` of a tool, and a `done`'s `continue`
+  and `note`, are never taken (`TestAGoodPagePassesAndANodesWordsAreCut`); a node's question can
+  never use the `na_` prefix of the server's own approvals
+  (`TestAFakeNodeCannotShadowAServerApprovalID`, `TestNodeQuestionsNeverShadowAServerApprovalAndCollapseDuplicates`);
+  a session id must be the one the server named (or the one fallback it named), and Codex names one
+  once, pinned only by a page that passes (`TestSessionIDsArePinned`, `TestACodexSessionMustBeWellFormed`,
+  `TestARejectedPageCannotPinACodexSession`); usage is clamped (`TestUsageIsClamped`, `TestUsageTextAndWindowAreCutAtTheirLimits`,
+  `TestADoneExitOutsideItsRangeIsDropped`); and a page read by two pollers counts once
+  (`TestOnePageReadByTwoPollersCountsOnce`, `TestPollersReadingThePageTogetherCountItOnce`); the client runs
+  every page through the guard (`TestTheClientRunsEveryEventsPageThroughTheGuardAndTheEventsCap`). The cap of eight stored limits per account, in total,
+  belongs to the code that stores them.
+
 ### Shared accounts
 
 A workspace's shared account (an API key behind the proxy,
