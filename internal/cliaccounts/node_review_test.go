@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -153,5 +154,57 @@ func TestAnUnavailableServerCLIWithNoDirectoryReadsNoAccountState(t *testing.T) 
 	models, err := e.svc.RunnableModels(ctx, p, cliworker.Claude, []providers.ModelChoice{{ID: "default"}})
 	if err != nil || len(models) != 0 {
 		t.Fatalf("models = %+v, err = %v: main answers nothing and no error for a CLI this server lacks", models, err)
+	}
+}
+
+func TestAnAnswerNeedsTheComputersQuestionListToBeRead(t *testing.T) {
+	e := newTurnEnv(t)
+	n, conv := askingNode(t, e)
+	r := e.rowOf(e.owner.id, cliworker.Claude, 1)
+	finish := e.askingTurn(n, conv)
+	defer finish()
+	q := questionOf(t, e, e.owner.id, conv)
+	n.mu.Lock()
+	n.tamper = func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop") || r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/permissions") {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	}
+	n.mu.Unlock()
+	if code, _, _ := e.post(conv, "/cli/stop", map[string]string{"turn": "t1"}); code != http.StatusNoContent {
+		t.Fatalf("stop = %d", code)
+	}
+	e.openNodeTurn(e.owner.id, e.ws, conv, n.id, r, fmtID(conv, "t2"))
+	if err := e.svc.Answer(context.Background(), e.owner.id, conv, q.ID, true); err == nil {
+		t.Fatal("an answer was sent for a turn that may be stopped, with the question list unread")
+	}
+	if n.count(http.MethodPost, "/permissions/answer") != 0 {
+		t.Fatal("the answer reached the computer")
+	}
+}
+
+func TestAnAnswerIsNotSentForATurnThatStoppedDuringTheLookup(t *testing.T) {
+	e := newTurnEnv(t)
+	n, conv := askingNode(t, e)
+	finish := e.askingTurn(n, conv)
+	defer finish()
+	q := questionOf(t, e, e.owner.id, conv)
+	n.mu.Lock()
+	n.tamper = func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/permissions") {
+			if _, err := e.db.Exec(`UPDATE node_turns SET ended_at = started_at, end_kind = 'stopped', done_status = 'stopped' WHERE execution = ?`, fmtID(conv, "t1")); err != nil {
+				t.Error(err)
+			}
+		}
+		return false
+	}
+	n.mu.Unlock()
+	if err := e.svc.Answer(context.Background(), e.owner.id, conv, q.ID, true); !errors.Is(err, cliworker.ErrNoPermission) {
+		t.Fatalf("an answer was accepted for a turn that stopped during the lookup: %v", err)
+	}
+	if n.count(http.MethodPost, "/permissions/answer") != 0 {
+		t.Fatal("the answer reached the computer")
 	}
 }

@@ -166,12 +166,17 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 			}
 			continue
 		}
-		asked, perr := remote.NodePermissions(ctx, acct, conversation)
-		if perr == nil && !slices.ContainsFunc(asked, func(q cliworker.PermissionRequest) bool { return q.ID == id && q.Turn == row.execution }) {
-			continue
-		}
-		aerr := offline(remote.NodeAnswer(ctx, acct, conversation, id, allow))
+		asked, aerr := remote.NodePermissions(ctx, acct, conversation)
 		if aerr == nil {
+			if !slices.ContainsFunc(asked, func(q cliworker.PermissionRequest) bool { return q.ID == id && q.Turn == row.execution }) {
+				continue
+			}
+			if now, rerr := s.nodeRowByExecution(ctx, row.execution); rerr != nil || now.ended() {
+				continue
+			}
+			aerr = remote.NodeAnswer(ctx, acct, conversation, id, allow)
+		}
+		if aerr = offline(aerr); aerr == nil {
 			return nil
 		}
 		if !errors.Is(aerr, cliworker.ErrNoPermission) && errors.Is(err, cliworker.ErrNoPermission) {
