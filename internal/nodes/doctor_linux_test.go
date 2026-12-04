@@ -106,7 +106,7 @@ func TestDoctorNamesEachFailureWithItsFixAndExitsWithAnError(t *testing.T) {
 		{"handoff", "failed handoff: the protected handoff policy is on (Yama ptrace_scope of 1 or more); set kernel.yama.ptrace_scope to 1 or more"},
 		{"init", "failed systemd: systemd runs on this computer; this computer needs systemd"},
 		{"program", "failed program: the installed program is root's, unchangeable by others and this program; " + doctorInstall},
-		{"unit", "failed unit: the service file is the one this version writes, with no drop-in; " + doctorInstall},
+		{"unit", "failed unit: the service file is the one this version writes, with no drop-in; remove the taskto-node.service.d directory from systemd's unit directories if there is one, then " + doctorInstall},
 		{"records", "failed records: the recorded accounts match the accounts now; " + doctorInstall},
 		{"state", "failed state: the gate's state directory is the gate account's and private; " + doctorInstall},
 		{"credential", "failed credential: the gate holds a credential; pair this computer with sudo taskto node pair"},

@@ -1433,7 +1433,7 @@ stops serving ends the supervisor with an error, so the service manager starts i
 A read-only check of this computer, for the person to run when a paired computer does not
 behave. It changes nothing, takes no secret's content and prints one fixed line per check:
 `ok`, `failed`, `needs-root` or `not-checked`, then the check's name and what it means, and for
-a failed check the one next step (the install, which on a computer installed before is an
+a failed check the one next step (for a unit with a drop-in, removing the drop-in directory first; the install, which on a computer installed before is an
 uninstall, the two commands it prints and an install, and then pairing again; `sudo systemctl
 enable --now taskto-node`; pairing; or a look in the service's log). A line never holds a path of the person's, an account number, the server's address or
 anything read from a file; a check that fails says the same words whatever the cause. It exits
@@ -1446,7 +1446,7 @@ or later; the protected handoff policy (Yama `ptrace_scope` of 1 or more) is on;
 program is a regular file of root's that nobody else can write, under directories that are root's
 and nobody else can write, and has the running program's bytes; the service file is exactly the
 one this version writes and has no drop-in directory (`taskto-node.service.d`) in any of
-systemd's unit directories (so a unit that confines the node's home, or starts something else,
+systemd's unit directories, the attached ones included (so a unit that confines the node's home, or starts something else,
 is reported; a drop-in that sits under another name, or a unit of the same name earlier on
 systemd's path, is not looked for); the `taskto-node` account exists, is not root and is not the account running doctor;
 and the service is enabled and running. Run with `sudo`, it also checks what only root can look

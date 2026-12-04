@@ -50,6 +50,7 @@ type doctorCheck struct {
 
 const (
 	doctorInstall = "run sudo taskto node install; on a computer installed before, run sudo taskto node uninstall and the two commands it prints first, then pair again"
+	doctorUnitFix = "remove the taskto-node.service.d directory from systemd's unit directories if there is one, then " + doctorInstall
 	doctorEnable  = "run sudo systemctl enable --now taskto-node"
 	doctorLog     = "see journalctl -u taskto-node"
 )
@@ -79,7 +80,7 @@ func (h doctorHost) checks(server string) []doctorCheck {
 		{id: "kernel", what: "the kernel is Linux 5.11 or later", fix: "this needs Linux 5.11 or later", run: h.kernel},
 		{id: "handoff", what: "the protected handoff policy is on (Yama ptrace_scope of 1 or more)", fix: "set kernel.yama.ptrace_scope to 1 or more", run: h.policy},
 		{id: "program", what: "the installed program is root's, unchangeable by others and this program", fix: doctorInstall, run: h.program},
-		{id: "unit", what: "the service file is the one this version writes, with no drop-in", fix: doctorInstall, run: h.unit},
+		{id: "unit", what: "the service file is the one this version writes, with no drop-in", fix: doctorUnitFix, run: h.unit},
 		{id: "account", what: "the gate account exists, is not root and is not this account", fix: doctorInstall, run: h.gateAccount},
 		{id: "service", what: "the service is enabled and running", fix: doctorEnable + ", or " + doctorLog, run: h.serviceRuns},
 		{id: "records", what: "the recorded accounts match the accounts now", fix: doctorInstall, root: true, run: func() (err error) {
@@ -299,7 +300,8 @@ var unitSearchDirs = []string{
 	"/etc/systemd/system.control", "/run/systemd/system.control", "/run/systemd/transient",
 	"/run/systemd/generator.early", "/etc/systemd/system", "/run/systemd/system",
 	"/run/systemd/generator", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system",
-	"/lib/systemd/system", "/run/systemd/generator.late",
+	"/lib/systemd/system", "/run/systemd/generator.late", "/etc/systemd/system.attached",
+	"/run/systemd/system.attached",
 }
 
 func noUnitDropIns(dirs ...string) error {

@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -219,14 +220,22 @@ func TestAServiceFileWithADropInAnywhereOnSystemdsPathIsRefused(t *testing.T) {
 	if err := noUnitDropIns(other); !errors.Is(err, errDoctorUnit) {
 		t.Fatalf("an entry of that name passed: %v", err)
 	}
-	for _, dir := range []string{"/etc/systemd/system", "/etc/systemd/system.control", "/run/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system"} {
-		found := false
-		for _, searched := range unitSearchDirs {
-			found = found || searched == dir
-		}
-		if !found {
-			t.Errorf("%s is not searched for a drop-in", dir)
-		}
+	want := []string{
+		"/etc/systemd/system.control", "/run/systemd/system.control", "/run/systemd/transient",
+		"/run/systemd/generator.early", "/etc/systemd/system", "/run/systemd/system",
+		"/run/systemd/generator", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system",
+		"/lib/systemd/system", "/run/systemd/generator.late", "/etc/systemd/system.attached",
+		"/run/systemd/system.attached",
+	}
+	if !slices.Equal(unitSearchDirs, want) {
+		t.Errorf("the directories searched for a drop-in are %v", unitSearchDirs)
+	}
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	if err := noUnitDropIns(loop); !errors.Is(err, errDoctorUnit) {
+		t.Fatalf("a directory that cannot be looked into passed as clean: %v", err)
 	}
 }
 
@@ -256,7 +265,7 @@ func TestTheSupervisorMustCloseAConnectionItHasAcceptedToBeSaidToAnswer(t *testi
 		t.Fatal("a listener that never accepted was said to answer")
 	}
 	var submitted atomic.Int32
-	go servePairControl(t.Context(), listener, 4242, func([]byte) (pairStatus, string) {
+	go servePairControl(t.Context(), listener, ownUID(t), func([]byte) (pairStatus, string) {
 		submitted.Add(1)
 		return pairFailed, ""
 	})
@@ -313,4 +322,13 @@ func TestTheInstalledUnitIsRefusedWhenADropInExistsAndAcceptedWhenNoneDoes(t *te
 	if err := checkInstalledUnitAt(path, ok, []string{clean, dirty}); !errors.Is(err, errDoctorUnit) {
 		t.Fatalf("a unit with a drop-in passed: %v", err)
 	}
+}
+
+func ownUID(t *testing.T) uint32 {
+	t.Helper()
+	var st unix.Stat_t
+	if err := unix.Stat(t.TempDir(), &st); err != nil {
+		t.Fatal(err)
+	}
+	return st.Uid
 }
