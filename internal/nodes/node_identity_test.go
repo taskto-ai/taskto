@@ -226,14 +226,16 @@ func TestOptionsAsteriskOverTheLinkIsBehindTheIdentityLikeEveryRequest(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, c := range map[string]struct {
+	for _, c := range []struct {
+		name     string
 		identity string
 		want     int
 	}{
-		"no identity":      {"", http.StatusNotFound},
-		"another identity": {strings.Repeat("fedcba98", 4), http.StatusNotFound},
-		"the paired one":   {testAccount.Identity, http.StatusBadRequest},
+		{"no identity", "", http.StatusNotFound},
+		{"another identity", strings.Repeat("fedcba98", 4), http.StatusNotFound},
+		{"the paired one", testAccount.Identity, http.StatusBadRequest},
 	} {
+		name := c.name
 		req, _ := http.NewRequestWithContext(ctx, http.MethodOptions, "http://node", nil)
 		req.URL.Path = "*"
 		if c.identity != "" {
