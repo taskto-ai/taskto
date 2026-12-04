@@ -18,6 +18,7 @@ func TestTheServerBinaryDoesNotMountThePairingRoutes(t *testing.T) {
 	}{
 		{http.MethodPost, "/node/pair", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/node/connect", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/node/tunnel", http.StatusOK},
 		{http.MethodPost, "/api/me/nodes/pairing", http.StatusNotFound},
 		{http.MethodGet, "/api/me/nodes", http.StatusNotFound},
 	} {

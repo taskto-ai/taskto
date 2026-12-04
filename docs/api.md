@@ -6809,9 +6809,10 @@ owner's mode rules shared accounts out.
 A person's own computers, paired with their account ([paired-computers.md](paired-computers.md)).
 **A running server serves these routes only when its operator turns paired computers on**
 (`-paired-computers`, `TASKTO_PAIRED_COMPUTERS`, `paired_computers` in the config file; off by
-default, [install.md](install.md#paired-computers)). With it off they are not found: `404`, and `405`
-for `POST /node/pair`, which the web app's catch-all answers, and `GET /api/me` says
-`"computers": false`. With it on, any signed-in member may pair their own computer, if their account
+default, [install.md](install.md#paired-computers)). With it off none of them exists: the `/api/me/nodes` routes
+answer `404`, `POST /node/pair` and `POST /node/connect` answer `405` and `GET /node/tunnel` answers
+`200` with the web app's page, all of them from the server's catch-all for what it does not serve
+(no pairing, connection or tunnel happens), and `GET /api/me` says `"computers": false`. With it on, any signed-in member may pair their own computer, if their account
 has a password (an account that signs in only through a provider is refused with `reauth_unavailable`).
 
 The management routes are the signed-in person's own (a session, not an access token: a request that

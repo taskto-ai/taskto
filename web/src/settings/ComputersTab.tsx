@@ -81,14 +81,17 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }).then((r) => r.nodes), [])
   const [open, setOpen] = useState<Open | null>(null)
   const action = useAction()
-  const [confirmDialog, confirm] = useConfirm()
+  const [confirmDialog, confirm, dismissConfirm] = useConfirm()
+  const [asking, setAsking] = useState(false)
   const names = new Map(workspaces.map((w) => [w.id, w.name]))
 
   useEffect(() => {
-    if (!open) return
+    if (!open && !asking) return
     const sameAsOpened = sameLogin()
     const check = () => {
-      if (!sameAsOpened()) setOpen(null)
+      if (sameAsOpened()) return
+      setOpen(null)
+      dismissConfirm()
     }
     window.addEventListener('storage', check)
     const stop = onSessionChange(check)
@@ -96,21 +99,33 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
       window.removeEventListener('storage', check)
       stop()
     }
-  }, [open])
+  }, [open, asking, dismissConfirm])
   const close = () => {
     setOpen(null)
     nodes.reload()
   }
   const remove = async (node: ComputerNode) => {
     const mine = sameLogin()
-    const yes = await confirm({
-      title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
-        name: node.name,
+    setAsking(true)
+    let yes = false
+    try {
+      yes = await confirm({
+        title: t(node.confirmed ? 'settings.computers.removeQuestion' : 'settings.computers.rejectQuestion', {
+          name: node.name,
+        }),
+        confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
+        tone: 'danger',
+      })
+    } finally {
+      setAsking(false)
+    }
+    if (!yes || !mine()) return
+    const removed = await action.run(() =>
+      api(`/api/me/nodes/${node.id}`, { method: 'DELETE' }).catch((e: unknown) => {
+        if (mine()) throw e
       }),
-      confirmLabel: t(node.confirmed ? 'settings.computers.remove' : 'settings.computers.reject'),
-      tone: 'danger',
-    })
-    if (yes && mine() && (await action.run(() => api(`/api/me/nodes/${node.id}`, { method: 'DELETE' })))) nodes.reload()
+    )
+    if (removed && mine()) nodes.reload()
   }
 
   const pairButton = (

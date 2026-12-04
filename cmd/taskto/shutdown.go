@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"taskto.ai/taskto/internal/conversations"
@@ -61,13 +62,26 @@ func startClosingComputers(svc *nodes.Service) <-chan error {
 	return done
 }
 
-func waitForComputers(done <-chan error, wait time.Duration) error {
-	timer := time.NewTimer(wait)
+func waitForComputers(done <-chan error, deadline time.Time) error {
+	select {
+	case err := <-done:
+		return err
+	default:
+	}
+	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case err := <-done:
 		return err
 	case <-timer.C:
-		return fmt.Errorf("%w: tunnels or requests of paired computers still run after %s", drain.ErrBusy, wait)
+		return fmt.Errorf("%w: tunnels or requests of paired computers still run at the shutdown deadline", drain.ErrBusy)
 	}
+}
+
+func stopServing(inflight *drain.Tracker, srv *http.Server, computers *nodes.Service, grace, wait time.Duration) (serverErr, computersErr error) {
+	deadline := time.Now().Add(grace + wait)
+	closed := startClosingComputers(computers)
+	serverErr = inflight.Shutdown(srv, grace, wait)
+	computersErr = waitForComputers(closed, deadline)
+	return serverErr, computersErr
 }

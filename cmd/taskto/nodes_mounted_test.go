@@ -385,12 +385,19 @@ func TestACloseOfThePairedComputersThatDoesNotReturnKeepsTheDataLock(t *testing.
 	oldGrace, oldWait, oldClose := shutdownGrace, handlerWait, closeComputers
 	t.Cleanup(func() { shutdownGrace, handlerWait, closeComputers = oldGrace, oldWait, oldClose })
 	shutdownGrace, handlerWait = 50*time.Millisecond, 200*time.Millisecond
-	release := make(chan struct{})
+	release, entered := make(chan struct{}), make(chan struct{})
 	closeComputers = func(svc *nodes.Service) error {
+		close(entered)
 		<-release
 		return svc.Close()
 	}
 	t.Cleanup(func() { close(release) })
+	t.Cleanup(func() {
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+		}
+	})
 	t.Cleanup(func() {
 		heldLocksMu.Lock()
 		defer heldLocksMu.Unlock()

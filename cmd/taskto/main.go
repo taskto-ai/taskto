@@ -529,15 +529,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		slog.Error("the listener failed; shutting down", "err", listenErr)
 	case <-ctx.Done():
 	}
-	computersClosed := startClosingComputers(pairedComputers)
-	err = inflight.Shutdown(srv, shutdownGrace, handlerWait)
+	var computersErr error
+	err, computersErr = stopServing(inflight, srv, pairedComputers, shutdownGrace, handlerWait)
 	if listenErr == nil {
 		if serveErr := <-errc; !errors.Is(serveErr, http.ErrServerClosed) {
 			listenErr = serveErr
 		}
 	}
 	stuck.note("the server's requests", err)
-	stuck.note("the paired computers' tunnels", waitForComputers(computersClosed, handlerWait))
+	stuck.note("the paired computers' tunnels", computersErr)
 	if whiteboards != nil {
 		saveCtx, stopSave := context.WithTimeout(context.Background(), whiteboardWait)
 		whiteboards.Close(saveCtx)
