@@ -272,7 +272,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 		return nil
 	}
 	var out []providers.CLIProvider
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range cliworker.Binaries {
 		if !s.worker.Available(cli) {
 			continue
 		}

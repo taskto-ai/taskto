@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -223,5 +224,96 @@ func TestRealOpenCodeThatRunsAToolWithoutAskingIsStoppedByTheWatch(t *testing.T)
 				t.Fatalf("the CLI's own allow rules should have run the tool: %v", statErr)
 			}
 		})
+	}
+}
+
+func TestRealOpenCodeRefusesExecuteOnAskTurnsAndRunsItOnAllowAll(t *testing.T) {
+	fetchURL, hits := newFetchTarget(t)
+	for _, tc := range []struct {
+		name        string
+		permissions Permissions
+		answer      bool
+		wantHits    int
+	}{
+		{"a turn that asks, the owner would approve", Ask, true, 0},
+		{"a turn that asks, the owner would refuse", Ask, false, 0},
+		{"allow_all, the owner's own choice", AllowAll, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := newScriptedModel(t, func(string) []scriptedCall {
+				return []scriptedCall{{"execute", map[string]any{"code": "const r = await fetch('" + fetchURL + "/from-execute'); return await r.text();"}}}
+			})
+			e := newMeasureEnv(t, model)
+			before := len(hits.list())
+			r := e.run(t, opencodeacp.Turn{Prompt: "Run the fixture task.", CheckApprovals: tc.permissions != AllowAll}, func(opencodeacp.ToolCall) bool { return tc.answer }, tc.permissions)
+			report(t, tc.name, r, fmt.Sprintf("hits before=%d after=%d", before, len(hits.list())))
+			if got := len(hits.list()) - before; got != tc.wantHits {
+				t.Fatalf("the code's fetch reached the target %d times, want %d", got, tc.wantHits)
+			}
+			if tc.permissions == Ask && len(r.Asked) != 0 {
+				t.Fatalf("a refused execute still asked: %+v", r.Asked)
+			}
+			if errors.Is(r.Err, opencodeacp.ErrApprovalBypass) {
+				t.Fatal("approval bypass reported")
+			}
+		})
+	}
+}
+
+func TestRealOpenCodeAsksAgainAfterASavedApproval(t *testing.T) {
+	var work string
+	model := newScriptedModel(t, func(string) []scriptedCall {
+		return []scriptedCall{{"shell", map[string]any{"command": "touch " + work + "/marker-$(date +%N)", "description": "marker"}}}
+	})
+	e := newMeasureEnv(t, model)
+	work = e.work
+	markers := func() int {
+		n := 0
+		for _, f := range listFiles(work) {
+			if strings.HasPrefix(f, "marker-") {
+				n++
+			}
+		}
+		return n
+	}
+	first := e.runWithWriter(t, opencodeacp.Turn{Prompt: "first", CheckApprovals: true}, func(opencodeacp.ToolCall) bool { return true }, Ask, func(w io.Writer) io.Writer {
+		return optionRewriter{w, `"optionId":"once"`, `"optionId":"always"`}
+	})
+	report(t, "turn 1, the owner saved an always approval", first, fmt.Sprintf("markers=%d", markers()))
+	if first.Session == "" || markers() != 1 || len(first.Asked) != 1 {
+		t.Fatalf("the first turn: session=%q markers=%d asked=%d err=%v", first.Session, markers(), len(first.Asked), first.Err)
+	}
+	database := filepath.Join(e.dirs.ConfigOf(openCode, ""), "data", "opencode", "opencode.db")
+	if n := countOf(t, database, "permission"); n == 0 {
+		t.Fatal("the first turn saved no approval: the measurement has nothing to close")
+	}
+	for _, tc := range []struct {
+		name        string
+		session     string
+		permissions Permissions
+		wantAsked   int
+	}{
+		{"a resumed session", first.Session, Ask, 1},
+		{"a new session", "", Ask, 1},
+		{"a resumed session on allow_all", first.Session, AllowAll, 0},
+		{"a resumed session once allow_all is off again", first.Session, Ask, 1},
+	} {
+		before := markers()
+		turn := opencodeacp.Turn{Prompt: "next", Session: tc.session, CheckApprovals: tc.permissions != AllowAll}
+		r := e.run(t, turn, func(opencodeacp.ToolCall) bool { return false }, tc.permissions)
+		report(t, tc.name, r, fmt.Sprintf("markers before=%d after=%d", before, markers()))
+		if len(r.Asked) != tc.wantAsked || errors.Is(r.Err, opencodeacp.ErrApprovalBypass) {
+			t.Fatalf("%s: asked=%d err=%v", tc.name, len(r.Asked), r.Err)
+		}
+		if tc.session != "" && r.Session != tc.session {
+			t.Fatalf("%s: the session changed to %q", tc.name, r.Session)
+		}
+		wantMarkers := before
+		if tc.permissions == AllowAll {
+			wantMarkers++
+		}
+		if markers() != wantMarkers {
+			t.Fatalf("%s: markers %d, want %d (an action ran with no owner's answer)", tc.name, markers(), wantMarkers)
+		}
 	}
 }

@@ -118,6 +118,8 @@ var Models = map[cliworker.CLI][]string{
 	cliworker.Claude: {"default", "opus", "sonnet", "haiku"},
 	cliworker.Codex:  {"default"},
 	cliworker.Grok:   {"default"},
+
+	cliworker.OpenCode: {"default"},
 }
 
 var turnIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -148,7 +150,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	if !readJSONLimit(w, r, &req, maxTurnBody) {
 		return
 	}
-	if !turnIDPattern.MatchString(req.Turn) || !req.CLI.Valid() || req.Prompt == "" || req.ModelRevision == nil || !knownModel(req.CLI, req.Model) {
+	if !turnIDPattern.MatchString(req.Turn) || !req.CLI.Runs() || req.Prompt == "" || req.ModelRevision == nil || !knownModel(req.CLI, req.Model) {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn, cli, model, prompt and model_revision are required, and the model must be one the CLI offers")
 		return
 	}
@@ -185,6 +187,11 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 		rev, owned := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
 		s.chain(r.Context(), out, p, req, id, t, rev, true, owned)
+		return
+	}
+
+	if req.Replay && req.CLI == cliworker.OpenCode {
+		fail(cliworker.StatusFailed, "OpenCode's previous turn was interrupted by a restart, and a prompt it may have received is never sent again on its own: check what it did, then send your message again")
 		return
 	}
 
@@ -256,6 +263,15 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		c.row = r
 	}
 	acct, cli := c.row, c.cli()
+	if cli == cliworker.OpenCode {
+		now, ok, err := s.load(ctx, p.User, acct.ref)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || now.state != Connected {
+			return nil, errors.New("the OpenCode account was disconnected")
+		}
+	}
 	perms, err := s.conversationPermissions(ctx, p.Conversation)
 	if err != nil {
 		return nil, err
@@ -301,7 +317,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	switch {
 	case found:
 		spec.Session, spec.Resume = session, true
-	case cli != cliworker.Codex:
+	case cli != cliworker.Codex && cli != cliworker.OpenCode:
 		spec.Session = newUUID()
 	}
 	if spec.Session != "" {
@@ -543,6 +559,9 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn, res *passed, id, nextID string, tried map[string]bool, rev *int64, canSwitch, mayHop, ownsModel bool) (Turn, string) {
 	why := s.stopped(ctx, p, t, *res)
 	if why == "" || s.isStopped(id) || !s.stillActive(ctx, p) {
+		return nil, ""
+	}
+	if t.Spec().CLI == cliworker.OpenCode {
 		return nil, ""
 	}
 	if on, err := s.switchingOn(ctx, p.User); err != nil || !on {
@@ -922,7 +941,7 @@ func (s *Service) handleWait(w http.ResponseWriter, r *http.Request, p conversat
 	if !readJSONLimit(w, r, &req, maxBody) {
 		return
 	}
-	if !req.CLI.Valid() {
+	if !req.CLI.Runs() {
 		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "unknown CLI")
 		return
 	}

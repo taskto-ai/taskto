@@ -443,6 +443,11 @@ test("a workspace's shared accounts: terms for API keys, the member's mode, and 
 
   fireEvent.click(within(panel).getByRole('button', { name: 'Add a shared account' }))
   const form = screen.getByRole('dialog', { name: 'New shared account' })
+  expect(
+    within(within(form).getByLabelText('CLI'))
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual(['Claude Code', 'Codex', 'Grok Build'])
   fireEvent.change(within(form).getByLabelText('CLI'), { target: { value: 'claude' } })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Anthropic key' } })
   fireEvent.change(within(form).getByLabelText('API key'), { target: { value: 'fake-key-for-the-test' } })

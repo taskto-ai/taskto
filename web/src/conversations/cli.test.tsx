@@ -121,6 +121,12 @@ test('the banner shows only for a conversation on a CLI whose login needs signin
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, list)?.cli).toBe('claude')
   expect(reconnectAccount({ provider: 'cli-codex', model_id: 'default' }, list)).toBeNull()
   expect(reconnectAccount({ provider: 'cli-grok', model_id: 'default' }, list)).toBeNull()
+  expect(
+    reconnectAccount(
+      { provider: 'cli-opencode', model_id: 'default' },
+      accounts(account('opencode', 'OpenCode', 'reconnect')),
+    )?.cli,
+  ).toBe('opencode')
   expect(reconnectAccount({ provider: 'script', model_id: 'script-1' }, list)).toBeNull()
   expect(reconnectAccount({ provider: 'u2-cli-claude', model_id: 'x' }, list)).toBeNull()
   expect(reconnectAccount(undefined, list)).toBeNull()

@@ -7,12 +7,11 @@ import {
   type CliAccounts,
   type CliLimit,
   type CliLogin,
-  type CliName,
   cliAccountTitle,
   codeText,
   errorText,
-  isCliName,
   MAX_CLI_ACCOUNTS,
+  type SharedCliName,
 } from '../api'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -34,7 +33,7 @@ export const LOGIN_POLL_MS = 2000
 const LOGIN_POLL_MAX_MS = 30_000
 const LOGIN_POLL_LIMIT_MS = 16 * 60_000
 
-export const CLI_TERMS: Record<CliName, string> = {
+export const CLI_TERMS: Record<SharedCliName, string> = {
   claude: 'https://code.claude.com/docs/en/legal-and-compliance',
   codex: 'https://openai.com/policies/terms-of-use/',
   grok: 'https://x.ai/legal/terms-of-service',
@@ -191,7 +190,7 @@ function AccountCard({ account: a, onChanged }: { account: CliAccount; onChanged
           />
           <p className="settings-muted">
             {t('settings.cliAccounts.ownSubscription')}{' '}
-            {isCliName(a.cli) && (
+            {a.cli !== 'opencode' && (
               <a href={CLI_TERMS[a.cli]} target="_blank" rel="noopener noreferrer">
                 {t('settings.actions.termsOf', { name: a.name })}
               </a>

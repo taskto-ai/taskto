@@ -4,10 +4,10 @@ import {
   CLI_PRODUCTS,
   type CliAccountMode,
   type CliMemberModes,
-  type CliName,
   codeText,
   type SharedCliAccount,
   type SharedCliAccounts,
+  type SharedCliName,
   ws,
 } from '../api'
 import { type Key, type Params, useT } from '../i18n'
@@ -27,7 +27,7 @@ import { Select } from '../ui/Select'
 import { CliLimits } from './CliAccountsTab'
 import { Alert, Loading, Section, useAction } from './parts'
 
-export const SHARED_TERMS: Record<CliName, { label: Key; href: string }[]> = {
+export const SHARED_TERMS: Record<SharedCliName, { label: Key; href: string }[]> = {
   claude: [
     { label: 'settings.sharedCli.terms.anthropicCommercial', href: 'https://www.anthropic.com/legal/commercial-terms' },
     { label: 'settings.sharedCli.terms.claudeCodeLegal', href: 'https://code.claude.com/docs/en/legal-and-compliance' },
@@ -50,7 +50,7 @@ const YOURS: Record<CliAccountMode, Key> = {
   shared: 'settings.sharedCli.yours.shared',
 }
 
-const DEFAULT_URL: Record<CliName, string> = {
+const DEFAULT_URL: Record<SharedCliName, string> = {
   claude: 'https://api.anthropic.com',
   codex: 'https://api.openai.com',
   grok: 'https://api.x.ai',
@@ -82,7 +82,7 @@ export function SharedCliAccountsPanel({ workspace, admin }: { workspace: number
       actions={admin && !empty && add}
     >
       <ul className="settings-terms" aria-label={t('settings.sharedCli.termsLabel')}>
-        {(Object.keys(SHARED_TERMS) as CliName[]).map((cli) => (
+        {(Object.keys(SHARED_TERMS) as SharedCliName[]).map((cli) => (
           <li key={cli}>
             {t('settings.sharedCli.termsOf', { name: CLI_PRODUCTS[cli] })}{' '}
             {SHARED_TERMS[cli].map((term, i) => (
@@ -267,7 +267,7 @@ function SharedForm({
   onCancel: () => void
 }) {
   const [form, setForm] = useState({
-    cli: (account?.cli ?? 'claude') as CliName,
+    cli: (account?.cli ?? 'claude') as SharedCliName,
     label: account?.label ?? '',
     base_url: account?.base_url ?? '',
     model: account?.model ?? '',
@@ -311,7 +311,7 @@ function SharedForm({
         {!account && (
           <Field label={t('settings.sharedCli.cli')}>
             <Select value={form.cli} onChange={set('cli')}>
-              {(Object.keys(CLI_PRODUCTS) as CliName[]).map((cli) => (
+              {(Object.keys(SHARED_TERMS) as SharedCliName[]).map((cli) => (
                 <option key={cli} value={cli}>
                   {CLI_PRODUCTS[cli]}
                 </option>

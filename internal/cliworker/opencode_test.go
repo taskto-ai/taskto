@@ -44,10 +44,11 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := TurnSpec{ID: "first", User: a.User, Identity: a.Identity, Boot: a.Boot, Installation: a.Installation, CLI: openCode, Conversation: 7, Prompt: "first"}
-	if _, _, err := w.Start(spec); !errors.Is(err, ErrUnavailable) || w.Available(openCode) {
-		t.Fatalf("OpenCode is public before managed permissions are wired: %v", err)
+	if !w.Available(openCode) {
+		t.Fatal("OpenCode is not available with its binary configured")
 	}
-	first, _, err := w.start(spec)
+	spec.Permissions = Ask
+	first, _, err := w.Start(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,9 +138,6 @@ esac
 			t.Errorf("slot %q: status %+v, error %v", tc.slot, st, err)
 		}
 	}
-	if w.Available(openCode) {
-		t.Fatal("status probe exposed the engine")
-	}
 }
 
 func TestOpenCodeImportKey(t *testing.T) {
@@ -172,9 +170,6 @@ printf '%s' "$input" >&2
 	}
 	if err := w.ImportOpenCodeKey(t.Context(), a, "2", ""); err == nil {
 		t.Fatal("empty key accepted")
-	}
-	if w.Available(openCode) {
-		t.Fatal("import exposed the engine")
 	}
 }
 
