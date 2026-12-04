@@ -312,3 +312,14 @@ test('a confirmation retried after the workspace was turned off does not send it
   const retry = calls.filter((c) => c.method === 'POST')[1]
   expect(retry?.body).toMatchObject({ workspaces: [] })
 })
+
+test('a question answered after the screen moved to another workspace sends nothing', async () => {
+  const calls = fakeFetch({ [LIST]: { body: { nodes: [], workspaces_off: [] } }, [PATCH]: { body: {} } })
+  const { rerender } = render(<ComputersSwitchPanel workspace={1} user={1} />)
+  fireEvent.click(await screen.findByRole('switch', { name: 'Allow members to use their own computers here' }))
+  const dialog = await screen.findByRole('alertdialog')
+  rerender(<ComputersSwitchPanel workspace={2} user={1} />)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }))
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+})

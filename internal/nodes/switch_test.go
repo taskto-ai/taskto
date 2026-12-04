@@ -125,6 +125,22 @@ func TestTurningItOffDropsTheWorkspaceFromEveryComputerAndAuditsEachOne(t *testi
 	if got[0] != drop || got[1] != drop || got[2] != `workspace_updated:1:1:{"allowed":false,"fields":["nodes"]}` {
 		t.Fatalf("audit %v", got)
 	}
+	var targets []int64
+	rows, err := f.raw.Query(`SELECT target_id FROM audit_events WHERE action='node_workspaces_changed' AND workspace_id=1 AND details='{"allowed":false}' ORDER BY target_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		targets = append(targets, id)
+	}
+	if want := []int64{first.NodeID, second.NodeID}; !slices.Equal(targets, want) {
+		t.Fatalf("each drop is audited once, for its own computer: %v, want %v", targets, want)
+	}
 }
 
 func TestTurningItOffIsOneTransaction(t *testing.T) {
@@ -262,6 +278,18 @@ func TestASetReadAsNoAdditionIsRefusedForTheFirstWorkspaceThatCannotBeAddedWhate
 				t.Fatalf("err %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestAConfirmationNamingAWorkspaceTwiceIsRefusedEvenWhenItIsOff(t *testing.T) {
+	f := newFixture(t)
+	mustExec(t, f.raw, `UPDATE workspaces SET nodes='off' WHERE id=2`)
+	pending := f.pair(1, "192.0.2.6:1")
+	err := f.s.write(t.Context(), func(tx *sql.Tx) error {
+		return f.s.confirmIn(t.Context(), tx, 1, pending.NodeID, []int64{2, 2})
+	})
+	if !errors.Is(err, ErrRefused) {
+		t.Fatalf("err %v, want %v", err, ErrRefused)
 	}
 }
 

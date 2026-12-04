@@ -181,12 +181,10 @@ func (s *Service) confirmIn(ctx context.Context, tx *sql.Tx, user, id int64, wor
 	if err = exactlyOne(tx.ExecContext(ctx, `UPDATE nodes SET confirmed_at=? WHERE id=? AND user_id=? AND identity=? AND confirmed_at IS NULL AND removed_at IS NULL AND expires_at>?`, now, id, user, identity, now)); err != nil {
 		return err
 	}
-	seen := map[int64]bool{}
+	if duplicated(workspaces) {
+		return ErrRefused
+	}
 	for _, ws := range workspaces {
-		if seen[ws] {
-			return ErrRefused
-		}
-		seen[ws] = true
 		if err = grant(ctx, tx, id, ws, user); err != nil {
 			return err
 		}

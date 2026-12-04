@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { api, forAccount, type NodeList, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -10,6 +11,8 @@ export function ComputersSwitchPanel({ workspace, user }: { workspace: number; u
   const t = useT()
   const state = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [workspace, user])
   const action = useAction()
+  const shown = useRef(workspace)
+  shown.current = workspace
   const [confirmDialog, confirm] = useConfirm()
   const allowed = state.data ? !state.data.workspaces_off.includes(workspace) : false
   const set = async (on: boolean) => {
@@ -24,7 +27,7 @@ export function ComputersSwitchPanel({ workspace, user }: { workspace: number; u
       }))
     )
       return
-    if (!same()) return
+    if (!same() || shown.current !== workspace) return
     const changed = await action.run(() =>
       api(ws(workspace), { method: 'PATCH', body: { nodes: on ? 'allowed' : 'off' }, headers: forAccount(user) }),
     )

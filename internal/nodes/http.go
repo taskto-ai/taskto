@@ -20,7 +20,7 @@ import (
 )
 
 func (s *Service) list(ctx context.Context, user int64) (NodeList, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return NodeList{}, err
 	}
