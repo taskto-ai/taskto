@@ -99,7 +99,12 @@ export function CliAccountsTab({
                 <AccountCard account={a} paired={computers} computers={places} onChanged={list.reload} />
               )}
               {all[i + 1]?.cli !== a.cli && (
-                <AddAccount accounts={all.filter((b) => b.cli === a.cli)} computers={places} onChanged={list.reload} />
+                <AddAccount
+                  accounts={all.filter((b) => b.cli === a.cli)}
+                  paired={computers}
+                  computers={places}
+                  onChanged={list.reload}
+                />
               )}
             </div>
           ))}
@@ -112,15 +117,18 @@ export function CliAccountsTab({
 
 function AddAccount({
   accounts,
+  paired,
   computers,
   onChanged,
 }: {
   accounts: CliAccount[]
+  paired: boolean
   computers: ComputerNode[]
   onChanged: () => void
 }) {
   const t = useT()
   const [chosen, setChosen] = useState<Place>(SERVER_PLACE)
+  const [signingIn, setSigningIn] = useState(false)
   const first = accounts[0]
   const placed = computers.length > 0
   if (
@@ -146,13 +154,23 @@ function AddAccount({
         />
       ) : (
         <>
-          {placed && <RunsOn quiet name={first.name} place={chosen} computers={computers} onChange={setChosen} />}
+          {placed && (
+            <RunsOn
+              quiet
+              name={first.name}
+              place={chosen}
+              computers={computers}
+              disabled={signingIn}
+              onChange={setChosen}
+            />
+          )}
           <CliLoginFlow
             account={`${first.cli}-${next}`}
             name={first.name}
             label={t('settings.cliAccounts.addAnother')}
             icon="plus"
-            place={placed ? chosen : undefined}
+            place={paired ? chosen : undefined}
+            onActive={setSigningIn}
             onConnected={onChanged}
           />
         </>
@@ -185,6 +203,9 @@ function AccountCard({
   const [confirmDialog, confirm] = useConfirm()
   const t = useT()
   const [chosen, setChosen] = useState<Place | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
+  const stillPaired = useRef(paired)
+  stillPaired.current = paired
   const title = cliAccountTitle(a)
   const place = paired ? accountPlace(a) : SERVER_PLACE
   const unconnected = a.state === 'disconnected'
@@ -193,9 +214,11 @@ function AccountCard({
     : unconnected
       ? (chosen ?? (place.kind === 'gone' ? SERVER_PLACE : place))
       : place
-  const offline = place.kind === 'computer' && !place.online
+  const offline = where.kind === 'computer' && !where.online
   const usable = unconnected
-    ? where.kind === 'computer' || a.available
+    ? where.kind === 'computer'
+      ? !offline
+      : a.available
     : place.kind !== 'gone' && !offline && a.available
   const canCheck = usable && !(unconnected && where.kind === 'computer')
   const check = () =>
@@ -224,7 +247,7 @@ function AccountCard({
       body: t('settings.cliAccounts.place.moveBody'),
       confirmLabel: t('settings.cliAccounts.place.moveConfirm'),
     })
-    if (!yes || !mine()) return
+    if (!yes || !mine() || !stillPaired.current) return
     const moved = await action.run(() =>
       api(`${CLI_ACCOUNTS}/${a.id}`, { method: 'PATCH', body: { node_id: placeNodeId(next) } }),
     )
@@ -271,7 +294,7 @@ function AccountCard({
           </div>
         )}
       </header>
-      {paired && !unconnected && <PlaceStatus place={place} name={title} onRefresh={onChanged} />}
+      {paired && (!unconnected || offline) && <PlaceStatus place={where} name={title} onRefresh={onChanged} />}
       {!usable && place.kind === 'server' && <Notice tone="neutral">{t('settings.cliAccounts.notInstalled')}</Notice>}
       {!usable && place.kind === 'computer' && place.online && (
         <Notice tone="neutral">{t('settings.cliAccounts.place.notInstalled', { name: place.name })}</Notice>
@@ -282,7 +305,7 @@ function AccountCard({
           name={title}
           place={where}
           computers={computers}
-          disabled={action.busy}
+          disabled={action.busy || signingIn}
           onChange={unconnected ? setChosen : move}
         />
       )}
@@ -296,6 +319,7 @@ function AccountCard({
             label={a.state === 'reconnect' ? t('settings.cliAccounts.reconnect') : t('settings.cliAccounts.connect')}
             initial={a.login}
             place={paired ? where : undefined}
+            onActive={setSigningIn}
             onConnected={onChanged}
           />
           <p className="settings-muted">
@@ -368,6 +392,7 @@ export function CliLoginFlow({
   initial,
   icon,
   place,
+  onActive,
   onConnected,
 }: {
   account: string
@@ -377,6 +402,7 @@ export function CliLoginFlow({
   initial?: CliLogin | null
   icon?: IconName
   place?: Place
+  onActive?: (active: boolean) => void
   onConnected: () => void
 }) {
   const [login, setLogin] = useState<CliLogin | null>(() => shown(initial))
@@ -404,8 +430,11 @@ export function CliLoginFlow({
     const body = place ? { node_id: placeNodeId(place) } : {}
     const mine = sameLogin()
     action.run(async () => {
-      const next = await api<CliLogin>(base, { method: 'POST', body })
-      if (!mine()) return
+      const next = await api<CliLogin>(base, { method: 'POST', body }).catch((e: unknown) => {
+        if (mine()) throw e
+        return null
+      })
+      if (!next || !mine()) return
       setBegan(place?.kind === 'computer' ? place.name : '')
       update(next)
     })
@@ -420,6 +449,18 @@ export function CliLoginFlow({
       })
 
   const polling = live(login)
+  const activeRef = useRef(onActive)
+  activeRef.current = onActive
+  useEffect(() => {
+    activeRef.current?.(polling)
+    return () => activeRef.current?.(false)
+  }, [polling])
+  const remoteEnded = place === undefined && began !== ''
+  useEffect(() => {
+    if (!remoteEnded) return
+    setLogin(null)
+    setBegan('')
+  }, [remoteEnded])
   const [pollError, setPollError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const failures = useRef(0)
