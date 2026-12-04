@@ -110,7 +110,10 @@ func (s *Service) withOpenCode(h accountHandler) http.HandlerFunc {
 }
 
 func (s *Service) withAnyAccount(generic, openCode accountHandler) http.HandlerFunc {
-	g, o := s.withAccount(generic), s.withOpenCode(openCode)
+	return s.ifOpenCode(s.withOpenCode(openCode), s.withAccount(generic))
+}
+
+func (s *Service) ifOpenCode(o, g http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := parseOpenCodeHandle(r.PathValue("account")); ok {
 			o(w, r)

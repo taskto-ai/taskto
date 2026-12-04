@@ -1295,8 +1295,17 @@ Each is one pull request. This note is the first.
    a computer's revoke deleting its accounts, and sessions, usage and login state that belong to
    one placement of an account (its generation), so an event of the placement an account left
    changes nothing of the one it has now. Until turns run on a node, an account on a computer is
-   never picked, queued or started on the server's worker, and the server's own login routes
-   refuse it. A computer's row deleted for good (the purge of its person) takes its turn rows
+   never picked, queued or started on the server's worker. **Signing in on a computer, server
+   side** (`POST …/login` with `node_id`, then the poll, code, cancel and `check` routes): the
+   place of a sign-in is the account's `node_id`, or, for a slot with no account yet, the
+   computer pinned in memory when it began; it goes through `cliaccounts.NodeLink` (nothing in
+   `cmd/taskto` sets it, so no computer is reachable yet), to the routes of the worker's login
+   API with the paired identity in the header, and never to the server's worker, its installed
+   CLIs or its one-user rule. The computer's reply is checked against the account asked for, its
+   `url_trusted` is replaced by the server's own, and a late result is written only for the
+   account and generation the sign-in began on. The node's side of these routes is not built
+   yet. A CLI's availability for a computer's account is the computer's own `/health`, kept for a
+   minute. A computer's row deleted for good (the purge of its person) takes its turn rows
    with it; a computer that is only revoked keeps its turns, ended as `revoked`, with their stop
    still owed.
 4. **Chrome on a node:** the node's `browser.Manager`, the dedicated profile, the filtering proxy,
