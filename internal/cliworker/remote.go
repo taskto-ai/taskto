@@ -340,7 +340,7 @@ func reply(rw http.ResponseWriter, v any) {
 	_ = json.NewEncoder(rw).Encode(v)
 }
 
-func refuse(rw http.ResponseWriter, err error) {
+func refusalOf(err error) (int, string) {
 	status, code := http.StatusBadRequest, "invalid"
 	for name, sentinel := range remoteErrors {
 		if errors.Is(err, ErrIncomplete) && name != "incomplete" {
@@ -351,6 +351,11 @@ func refuse(rw http.ResponseWriter, err error) {
 			status = sentinelStatus(sentinel)
 		}
 	}
+	return status, code
+}
+
+func refuse(rw http.ResponseWriter, err error) {
+	status, code := refusalOf(err)
 	var bad badRequest
 	if code == "invalid" && !errors.As(err, &bad) {
 		status, code = http.StatusInternalServerError, "failed"

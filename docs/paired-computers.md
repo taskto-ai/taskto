@@ -841,7 +841,7 @@ The server parses a node's events and replies as it would a stranger's:
   dropped.
 
 The contract and the strict client are in `internal/cliworker` and are not called by anything yet
-(a node worker, the schema and the routes come in later slices):
+(the server's side comes in later slices):
 
 - `nodeapi.go` has every request and reply type of the node's worker API once, for both sides, and
   the caps (`NodeMax…`). `NodeTurnSpec` has no `proxy`, `boot`, `installation`, `tools` or working
@@ -1279,7 +1279,7 @@ Each is one pull request. This note is the first.
    slice ships the gate, so it must meet [Must hold before the gate
    ships](#must-hold-before-the-gate-ships) before it merges**: the protected handoff and the
    per-child confinement on Linux, each with its test.
-3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, and the node's worker mode (`cliworker.Config.Node`, [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet; the node's routes, the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
+3. **CLI turns on a node** (built in parts: the contract and strict client, the schema, the node's worker mode (`cliworker.Config.Node`) and its routes (`cliworker.NewNodeHandler`, mounted by `nodes.NodeOptions.Turns`; [cli-workers.md](cli-workers.md#worker-modes)) are on `main` and nothing uses them yet (`/health` with the CLI versions and the boot id comes with the slice that builds the worker in the binary); the server's side, `/node/mcp` and the relay follow): an account's location, the node's worker mode, the hardened remote
    client, `cli_node_offline`, node-bound tokens, **`node_turns` with its durable deadline**,
    `/node/mcp` and the relay that holds the token (with its replacement after a server restart),
    **the server-enforced approvals (`node_tool_approvals`, the owner's list and answer, the
