@@ -1302,7 +1302,10 @@ func TestACanceledStopThatWaitedBehindAnAdmissionLeavesTheNextStartRouted(t *tes
 		t.Fatalf("start: %d %s", rec.Code, rec.Body)
 	}
 	select {
-	case <-stopped:
+	case err := <-stopped:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("the canceled stop answered %v", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the canceled stop never ended")
 	}
