@@ -432,9 +432,9 @@ A paired computer's worker is a fourth way to build the same worker, `cliworker.
   questions is cut at 64 and 48 KiB, oldest first, so the rest show once those are answered. Every
   refusal is `{"error", "code"}`: the worker's own refusals keep their codes and fixed words, a bad
   request says only `invalid request`, and anything else is `500 failed` with fixed words and its
-  cause in the node's log, so a pairing id or a path is never sent. The outer mux of the node still
-  redirects an unclean path such as `//turns` before the handler; the server's client refuses every
-  redirect.
+  cause in the node's log, so a pairing id or a path is never sent. The node's mux answers an unclean
+  path such as `//turns` with a coded `404 not_found` before it routes, never a redirect; the server's
+  client also refuses every redirect.
 - `allow_all` runs as `ask` with a notice unless the person turned "never ask" on at that computer.
   taskto's own tools (`mcp__taskto__*`, `taskto__*` and Grok's `use_tool` of one) are answered by the
   hook at once, since the server asks the owner for them; every other tool and command is asked as

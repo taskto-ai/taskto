@@ -174,6 +174,10 @@ func (s *nodeServer) queryAccount(r *http.Request, extra ...string) (cliowner.Ac
 }
 
 func (s *nodeServer) start(rw http.ResponseWriter, r *http.Request, _ string) {
+	if r.URL.RawQuery != "" {
+		refuseNode(rw, errInvalidAccount)
+		return
+	}
 	var spec NodeTurnSpec
 	if err := DecodeStrict(r.Body, NodeMaxStartBody, &spec); err != nil {
 		refuseNode(rw, badRequest{err})
@@ -334,6 +338,10 @@ func fitQuestions(asked []PermissionRequest) []PermissionRequest {
 }
 
 func (s *nodeServer) answer(rw http.ResponseWriter, r *http.Request, _ string) {
+	if r.URL.RawQuery != "" {
+		refuseNode(rw, errInvalidAccount)
+		return
+	}
 	var req NodeAnswer
 	if err := DecodeStrict(r.Body, NodeMaxSmallBody, &req); err != nil {
 		refuseNode(rw, badRequest{err})

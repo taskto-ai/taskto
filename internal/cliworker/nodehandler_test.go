@@ -763,3 +763,44 @@ func TestNodeRoutesOverHTTP2KeepTheirExactAnswers(t *testing.T) {
 		t.Errorf("%v", turns)
 	}
 }
+
+func TestNodeStartRefusesAnyQueryAndStartsNothing(t *testing.T) {
+	h := newNode(t, nil)
+	n := newNodeAPI(t, h)
+	h.dirs(t, 1, cliworker.Codex, clitest.Scenario{})
+	spec := nspec("t", 1, cliworker.Codex, "go")
+	good, _ := json.Marshal(spec)
+	for _, q := range []string{"extra=1", "user=1", "%zz"} {
+		rec := n.do("POST", "/turns", q, strings.NewReader(string(good)), spec.Identity)
+		if rec.Code != 400 || errorCode(t, rec) != "invalid" {
+			t.Errorf("start with query %q: %d %s", q, rec.Code, rec.Body.String())
+		}
+	}
+	if turns, _ := h.w.NodeTurnList(nacct(1)); len(turns) != 0 {
+		t.Fatalf("a start with a query made a turn: %v", turns)
+	}
+	if rec := n.do("POST", "/turns", "", strings.NewReader(string(good)), spec.Identity); rec.Code != 200 {
+		t.Fatalf("the good start: %d %s", rec.Code, rec.Body.String())
+	}
+	waitDone(t, mustTurn(t, h, "t"), 30*time.Second)
+}
+
+func TestNodeAnswerRefusesAnyQueryAndKeepsTheQuestion(t *testing.T) {
+	n := newNodeAPI(t, newNode(t, nil))
+	a := startWaiting(t, n)
+	q := nodeQuestion(t, n.h, 1)
+	body := fmt.Sprintf(`{"user":1,"conversation":7,"id":%q,"allow":true}`, q.ID)
+	for _, query := range []string{"extra=1", "user=1", "%zz"} {
+		rec := n.do("POST", "/permissions/answer", query, strings.NewReader(body), a.Identity)
+		if rec.Code != 400 || errorCode(t, rec) != "invalid" {
+			t.Errorf("answer with query %q: %d %s", query, rec.Code, rec.Body.String())
+		}
+	}
+	if qs, _ := n.h.w.NodeQuestions(a, 7); len(qs) != 1 {
+		t.Fatalf("an answer with a query consumed the question: %v", qs)
+	}
+	if err := n.client.Answer(t.Context(), a, 7, q.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, mustTurn(t, n.h, "t"), 30*time.Second)
+}
