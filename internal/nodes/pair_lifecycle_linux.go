@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"sync/atomic"
 )
 
 func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string) error {
@@ -18,10 +19,36 @@ func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32,
 		return err
 	}
 	relay := &pairRelay{}
-	controlCtx, stopControl := context.WithCancel(ctx)
-	defer stopControl()
-	go servePairControl(controlCtx, listener, 0, relay.submit)
-	return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, home, startNodeLifecycle, prepareGateChild, relay)
+	return superviseWithControl(ctx, func(ctx context.Context) { servePairControl(ctx, listener, 0, relay.submit) }, func(ctx context.Context) error {
+		return superviseLoop(ctx, realSuperviseClock(), reportSupervised, func(ctx context.Context) error {
+			return runNodePairWith(ctx, nodeUID, nodeGID, gateUID, gateGID, home, startNodeLifecycle, prepareGateChild, relay)
+		})
+	})
+}
+
+func superviseWithControl(ctx context.Context, serve func(context.Context), loop func(context.Context) error) error {
+	loopCtx, stopLoop := context.WithCancel(ctx)
+	defer stopLoop()
+	lost := watchPairControl(loopCtx, serve, stopLoop)
+	err := loop(loopCtx)
+	if lost() {
+		return errPairControlLost
+	}
+	return err
+}
+
+var errPairControlLost = errors.New("the pairing control socket stopped serving")
+
+func watchPairControl(ctx context.Context, serve func(context.Context), stop context.CancelFunc) func() bool {
+	var lost atomic.Bool
+	go func() {
+		serve(ctx)
+		if ctx.Err() == nil {
+			lost.Store(true)
+			stop()
+		}
+	}()
+	return lost.Load
 }
 
 func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string,

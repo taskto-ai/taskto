@@ -165,22 +165,98 @@ func TestALeftoverTemporaryFileIsNotACredential(t *testing.T) {
 	}
 }
 
-func TestACredentialWhoseDirectoryCannotBeSyncedIsRemoved(t *testing.T) {
+func TestACredentialWhoseDirectoryCannotBeSyncedIsRemovedAndTheRemovalIsSynced(t *testing.T) {
 	state, dir := stateDir(t)
-	synced := -1
+	var synced []int
 	syncDirectory = func(fd int) error {
-		synced = fd
-		return unix.EIO
+		synced = append(synced, fd)
+		if len(synced) == 1 {
+			return unix.EIO
+		}
+		if got := entries(t, dir); len(got) != 0 {
+			t.Fatalf("the removal was synced before it was made: %v", got)
+		}
+		return nil
 	}
 	defer func() { syncDirectory = unix.Fsync }()
 	if err := (gateCredentials{state}).write(testCredential()); !errors.Is(err, unix.EIO) {
 		t.Fatalf("write: %v", err)
 	}
-	if synced < 0 || synced == int(state.Fd()) {
-		t.Fatalf("the directory was synced through descriptor %d, which is the opener's own", synced)
+	if len(synced) != 2 || synced[0] != synced[1] || synced[0] == int(state.Fd()) {
+		t.Fatalf("the directory was synced through %v, the opener's own is %d", synced, state.Fd())
 	}
 	if got := entries(t, dir); len(got) != 0 {
 		t.Fatalf("a credential that was not made durable was kept: %v", got)
+	}
+}
+
+func restoreCredentialSeams() {
+	syncDirectory = unix.Fsync
+	unlinkCredential = func(dir int) error { return unix.Unlinkat(dir, gateCredentialName, 0) }
+}
+
+func TestACredentialThatCannotBeRemovedAfterAFailedSyncStaysAndBlocksTheNextPairing(t *testing.T) {
+	state, dir := stateDir(t)
+	syncDirectory = func(int) error { return unix.EIO }
+	unlinkCredential = func(int) error { return unix.EACCES }
+	defer restoreCredentialSeams()
+	store := gateCredentials{state}
+	status, phrase := redeemAndKeep(t.Context(), store, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+		return pairedNode{testCredential(), "amber moon river"}, nil
+	})
+	if status != pairFailed || phrase != "" {
+		t.Fatalf("status %d %q", status, phrase)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, gateCredentialName)); err != nil {
+		t.Fatalf("the test needs the credential left on disk: %v", err)
+	}
+	restoreCredentialSeams()
+	redeemed := false
+	status, _ = redeemAndKeep(t.Context(), store, testPairRequest(), func(context.Context, pairRequest) (pairedNode, error) {
+		redeemed = true
+		return pairedNode{}, errors.New("x")
+	})
+	if status != pairAlreadyPaired || redeemed {
+		t.Fatalf("next request: status %d, redeemed %v", status, redeemed)
+	}
+}
+
+func TestAFailureToRemoveACredentialIsReportedWithTheFirstFailure(t *testing.T) {
+	state, _ := stateDir(t)
+	syncDirectory = func(int) error { return unix.EIO }
+	unlinkCredential = func(int) error { return unix.EACCES }
+	defer restoreCredentialSeams()
+	err := (gateCredentials{state}).write(testCredential())
+	if !errors.Is(err, unix.EIO) || !errors.Is(err, unix.EACCES) {
+		t.Fatalf("write: %v", err)
+	}
+}
+
+func TestAFailureToSyncTheRemovalOfACredentialIsReportedWithTheFirstFailure(t *testing.T) {
+	state, _ := stateDir(t)
+	syncDirectory = func(int) error { return unix.EIO }
+	defer restoreCredentialSeams()
+	err := (gateCredentials{state}).write(testCredential())
+	if !errors.Is(err, unix.EIO) || strings.Count(err.Error(), unix.EIO.Error()) != 2 {
+		t.Fatalf("write: %v", err)
+	}
+}
+
+func TestACredentialAlreadyGoneWhenItIsRemovedAfterAFailedSyncIsNotAFailureOfTheRemoval(t *testing.T) {
+	state, _ := stateDir(t)
+	calls := 0
+	syncDirectory = func(int) error {
+		calls++
+		if calls == 1 {
+			return unix.EIO
+		}
+		return nil
+	}
+	unlinkCredential = func(int) error { return unix.ENOENT }
+	defer restoreCredentialSeams()
+	err := (gateCredentials{state}).write(testCredential())
+	if !errors.Is(err, unix.EIO) || errors.Is(err, unix.ENOENT) || strings.Count(err.Error(), unix.EIO.Error()) != 1 || calls != 2 {
+		t.Fatalf("write: %v after %d syncs", err, calls)
 	}
 }
 
