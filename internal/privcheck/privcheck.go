@@ -19,6 +19,7 @@ type Process struct {
 	UID, EUID func() int
 	Path      string
 	Timeout   time.Duration
+	DoasConfs []string
 }
 
 var escalators = []string{"sudo", "doas"}
@@ -42,28 +43,51 @@ func (p Process) Problems(ctx context.Context) []string {
 	if uid() == 0 || euid() == 0 {
 		return []string{"it runs as root (run it as an unprivileged account)"}
 	}
+	confs := p.DoasConfs
+	if confs == nil {
+		confs = doasConfs
+	}
 	var problems []string
 	for _, name := range escalators {
 		for _, bin := range candidates(name, path) {
-			if run(ctx, timeout, bin, "-n", "true") {
+			if _, ok := run(ctx, timeout, bin, "-n", "true"); ok {
 				problems = append(problems, fmt.Sprintf("`%s -n true` runs as root without a password (%s); if that is a cached password, run `%s -k`", name, bin, name))
 				break
 			}
-			if name == "sudo" && run(ctx, timeout, bin, "-n", "-l") {
-				problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
-				break
+			if name == "sudo" {
+				if listing, ok := run(ctx, timeout, bin, "-n", "-l"); ok && passwordlessSudoListing.MatchString(listing) {
+					problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
+					break
+				}
+			}
+			if name == "doas" {
+				if conf := passwordlessDoasConf(confs); conf != "" {
+					problems = append(problems, fmt.Sprintf("%s has a rule that runs a command as root without a password for this user (%s); remove its `nopass` rules", conf, bin))
+					break
+				}
 			}
 		}
 	}
 	return problems
 }
 
-func run(ctx context.Context, timeout time.Duration, bin string, args ...string) bool {
+func passwordlessDoasConf(confs []string) string {
+	names := accountNames()
+	for _, conf := range confs {
+		if doasPasswordless(conf, names) {
+			return conf
+		}
+	}
+	return ""
+}
+
+func run(ctx context.Context, timeout time.Duration, bin string, args ...string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
-	return cmd.Run() == nil
+	out, err := cmd.Output()
+	return string(out), err == nil
 }
 
 var standardDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin"}

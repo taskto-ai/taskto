@@ -6961,9 +6961,13 @@ before it is counted; at most 64 upgrades are handed over at a time, and one mor
 `429 bad_request`, before its ticket is looked at and leaving it usable; `503` while the server
 shuts down. The WebSocket carries binary
 frames of at most 32 KiB holding one HTTP/2 connection with the server as its client; the server
-asks `GET /health` of the computer, with the computer's own `X-Taskto-Identity` on every request it makes (the node answers `404` to a request without exactly that one value), which answers `{"protocol", "version", "os", "arch"}`, all four
-present and none null, `protocol` 1 and each of the others at most 100 bytes, and nothing else, at most
-4 KiB, within five seconds, and the tunnel is dropped otherwise.
+asks `GET /health` of the computer, with the computer's own `X-Taskto-Identity` on every request it makes (the node answers `404` to a request without exactly that one value), which answers exactly seven keys, all present and none null:
+`protocol` (1), `version`, `os` and `arch` (text of at most 64 bytes, `version` not empty), `boot` (the
+node process's boot id, letters, digits, `_` and `-`), `clis` (an object keyed by `claude`, `codex` and
+`grok`, each `{"found": bool, "version": "…"}` with `version` at most 64 bytes and only for a CLI that
+answered `--version`) and `allow_unprompted` (bool); nothing else, at most 4 KiB, within five seconds, and
+the tunnel is dropped otherwise (an older node build that answers four keys is dropped until it is
+updated).
 
 ## Agent browser
 

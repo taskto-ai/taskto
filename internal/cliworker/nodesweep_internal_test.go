@@ -154,13 +154,13 @@ func TestARecordOfAnotherBootNamesNoOne(t *testing.T) {
 	if err := os.WriteFile(rec, []byte(recordFor(t, "boot-a", cmd.Process.Pid)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if pgid := readNodeRecord(rec, "boot-a"); pgid != cmd.Process.Pid {
+	if pgid, _ := readNodeRecord(rec, "boot-a"); pgid != cmd.Process.Pid {
 		t.Fatalf("a record of this boot named group %d, want %d", pgid, cmd.Process.Pid)
 	}
-	if pgid := readNodeRecord(rec, "boot-b"); pgid != 0 {
+	if pgid, _ := readNodeRecord(rec, "boot-b"); pgid != 0 {
 		t.Fatalf("a record of another boot named group %d", pgid)
 	}
-	if pgid := readNodeRecord(rec, ""); pgid != cmd.Process.Pid {
+	if pgid, _ := readNodeRecord(rec, ""); pgid != cmd.Process.Pid {
 		t.Fatalf("with no boot id to compare the record named group %d", pgid)
 	}
 }
@@ -216,5 +216,59 @@ func TestAStartRefusesToServeWhileAGroupOfAnEarlierRunIsNotConfirmedGone(t *test
 	}
 	if _, err := os.Lstat(rec); err != nil {
 		t.Fatalf("the record of a group that was not confirmed gone was removed: %v", err)
+	}
+}
+
+func TestAStartRefusesARecordOfAnyLengthThatItCouldNotBoundTheReadOf(t *testing.T) {
+	r := newSweepRig(t)
+	cmd, _ := inOwnGroup(t, "sleep 300")
+	gone := exited(cmd)
+	padded := recordFor(t, bootID(), cmd.Process.Pid) + strings.Repeat(" ", 1<<20)
+	rec := r.plant(t, "turn-padded-1.pid", padded)
+	w, err := r.start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	select {
+	case <-gone:
+		t.Fatal("a record far over the size of a record was acted on")
+	case <-time.After(500 * time.Millisecond):
+	}
+	if _, err := os.Lstat(rec); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the oversized record stayed: %v", err)
+	}
+}
+
+func TestAStartThatCannotReadARecordDoesNotServeAndKeepsIt(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a root process reads any file")
+	}
+	r := newSweepRig(t)
+	cmd, _ := inOwnGroup(t, "sleep 300")
+	gone := exited(cmd)
+	rec := r.plant(t, "turn-hidden-1.pid", recordFor(t, bootID(), cmd.Process.Pid))
+	if err := os.Chmod(rec, 0); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := r.start(); err == nil {
+		w.Close()
+		t.Fatal("a worker started with a record it could not read")
+	}
+	if _, err := os.Lstat(rec); err != nil {
+		t.Fatalf("the record of a group that was not examined was removed: %v", err)
+	}
+	if err := os.Chmod(rec, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w, err := r.start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	select {
+	case <-gone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the group was not stopped once its record could be read")
 	}
 }

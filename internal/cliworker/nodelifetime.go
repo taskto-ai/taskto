@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,6 +16,8 @@ import (
 )
 
 const defaultGrace = 10 * time.Minute
+
+const maxRecordBytes = 512
 
 var recordWait = 5 * time.Second
 
@@ -80,6 +84,21 @@ func (w *Worker) dropRecord(t *Turn, record string, pgid int) {
 	slog.Error("cliworker: a CLI's process group outlived its turn; its record stays for the next start", "record", filepath.Base(record))
 }
 
+func (w *Worker) forgetAfterKeep(id string, t *Turn) {
+	time.AfterFunc(w.cfg.Keep, func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if w.turns[id] != t {
+			return
+		}
+		if w.node != nil && t.groupHeld() {
+			w.forgetAfterKeep(id, t)
+			return
+		}
+		delete(w.turns, id)
+	})
+}
+
 func (w *Worker) sweepNodeRecords() error {
 	dir := w.stateDir()
 	temps, err := entriesMatching(dir, func(name string) bool { return strings.HasPrefix(name, ".new-") })
@@ -95,7 +114,10 @@ func (w *Worker) sweepNodeRecords() error {
 	}
 	boot := bootID()
 	for _, rec := range records {
-		pgid := readNodeRecord(rec, boot)
+		pgid, err := readNodeRecord(rec, boot)
+		if err != nil {
+			return fmt.Errorf("cliworker: reading what an earlier worker left running: %w", err)
+		}
 		if pgid == 0 {
 			_ = os.Remove(rec)
 			continue
@@ -112,27 +134,44 @@ func (w *Worker) sweepNodeRecords() error {
 	return nil
 }
 
-func readNodeRecord(path, boot string) int {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return 0
+func ignoreMissing(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
-	b, err := os.ReadFile(filepath.Clean(path))
+	return err
+}
+
+func readNodeRecord(path, boot string) (int, error) {
+	info, err := os.Lstat(path)
 	if err != nil {
-		return 0
+		return 0, ignoreMissing(err)
+	}
+	if !info.Mode().IsRegular() {
+		return 0, nil
+	}
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return 0, ignoreMissing(err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxRecordBytes+1))
+	if err != nil || len(b) > maxRecordBytes {
+		return 0, err
 	}
 	recBoot, rest, ok := strings.Cut(strings.TrimSpace(string(b)), " ")
 	pgid, start, valid := parseRecord(rest)
 	if !ok || !valid || (recBoot != "-" && boot != "" && recBoot != boot) {
-		return 0
+		return 0, nil
 	}
 	if now, err := startTime(pgid); err == nil && now != start {
-		return 0
+		return 0, nil
 	}
-	return pgid
+	return pgid, nil
 }
 
-func (w *Worker) StopAll() {
+func (w *Worker) StopAll() { w.stopAllIf(func() bool { return true }) }
+
+func (w *Worker) stopAllIf(still func() bool) {
 	w.mu.Lock()
 	turns := make([]*Turn, 0, len(w.turns))
 	for _, t := range w.turns {
@@ -143,6 +182,9 @@ func (w *Worker) StopAll() {
 		logins = append(logins, l)
 	}
 	w.mu.Unlock()
+	if !still() {
+		return
+	}
 	for _, l := range logins {
 		l.stop()
 	}
@@ -163,9 +205,7 @@ func (w *Worker) WatchTunnel(ctx context.Context, ts TunnelState) error {
 			fire, stop := ns.timer(ns.grace)
 			select {
 			case <-fire:
-				if _, now := ts.State(); now == seq {
-					w.StopAll()
-				}
+				w.stopAllIf(func() bool { _, now := ts.State(); return now == seq })
 			case <-changed:
 			case <-ctx.Done():
 				stop()

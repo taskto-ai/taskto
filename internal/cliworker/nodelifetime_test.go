@@ -234,18 +234,21 @@ func TestNodeConversationStaysReservedUntilTheGroupIsGone(t *testing.T) {
 
 func TestNodeRecordIsPublishedBeforeTheCLIRunsAndRemovedAfter(t *testing.T) {
 	h := newNode(t, nil)
-	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	clitest.WriteScenario(t, d.Config(cliworker.Claude), clitest.Scenario{SleepMS: 60_000, RecordsDir: h.w.StateDirForTest()})
 	turn := h.start(t, nspec("rec", 1, cliworker.Claude, "x"))
 	pid := callPID(t, d, cliworker.Claude)
-	var records []string
-	eventually(t, "the record", func() bool { records = recordsOf(t, h); return len(records) == 1 })
-	b, err := os.ReadFile(records[0])
-	if err != nil {
-		t.Fatal(err)
+	seen := clitest.Calls(t, d.Config(cliworker.Claude))[0].Records
+	if len(seen) != 1 {
+		t.Fatalf("the CLI's first step saw records %q", seen)
 	}
-	fields := strings.Fields(string(b))
-	if len(fields) < 3 || fields[1] != strconv.Itoa(pid) || !strings.HasPrefix(filepath.Base(records[0]), "turn-rec-") {
-		t.Fatalf("record %q for pid %d in %s", b, pid, records[0])
+	fields := strings.Fields(seen[0])
+	if len(fields) < 4 || fields[2] != strconv.Itoa(pid) || !strings.HasPrefix(fields[0], "turn-rec-") {
+		t.Fatalf("record %q for pid %d", seen[0], pid)
+	}
+	records := recordsOf(t, h)
+	if len(records) != 1 {
+		t.Fatalf("records = %v", records)
 	}
 	if info, _ := os.Stat(records[0]); info.Mode().Perm() != 0o600 {
 		t.Errorf("record mode %v", info.Mode())
@@ -279,18 +282,19 @@ func TestNodeRecordThatCannotBePublishedMeansNoCLIAndNoPath(t *testing.T) {
 
 func TestNodeEachLaunchHasItsOwnRecordName(t *testing.T) {
 	h := newNode(t, nil)
-	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
-	h.start(t, nspec("same", 1, cliworker.Claude, "x"))
-	var first []string
-	eventually(t, "the first record", func() bool { first = recordsOf(t, h); return len(first) == 1 })
-	h.start(t, inConversation(nspec("login-claude-0", 1, cliworker.Claude, "x"), 2))
-	eventually(t, "the second record", func() bool { return len(recordsOf(t, h)) == 2 })
-	names := map[string]bool{}
-	for _, r := range recordsOf(t, h) {
-		names[filepath.Base(r)] = true
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	clitest.WriteScenario(t, d.Config(cliworker.Claude), clitest.Scenario{RecordsDir: h.w.StateDirForTest()})
+	s := nspec("same", 1, cliworker.Claude, "x")
+	s.Resume, s.FallbackSession = true, "00000000-0000-4000-8000-0000000000ff"
+	if done := last(waitDone(t, h.start(t, s), 30*time.Second)); done.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v", done)
 	}
-	if len(names) != 2 {
-		t.Fatalf("records = %v", names)
+	calls := clitest.Calls(t, d.Config(cliworker.Claude))
+	if len(calls) != 2 || len(calls[0].Records) != 1 || len(calls[1].Records) != 1 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if first, second := strings.Fields(calls[0].Records[0])[0], strings.Fields(calls[1].Records[0])[0]; first == second {
+		t.Fatalf("two launches of one turn were recorded under %q", first)
 	}
 }
 
@@ -747,5 +751,85 @@ func TestNodeConversationIsFreeOnceItsGroupWasConfirmedGoneEvenIfTheNumberIsReus
 	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
 	if _, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x")); err != nil {
 		t.Fatalf("a group number that another group now holds kept the conversation reserved: %v", err)
+	}
+}
+
+func TestNodeConversationStaysReservedPastRetentionWhileAGroupSurvives(t *testing.T) {
+	h := newNode(t, func(_ *cliworker.NodeMode, c *cliworker.Config) { c.Keep = 200 * time.Millisecond })
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000})
+	turn := h.start(t, nspec("first", 1, cliworker.Claude, "x"))
+	callPID(t, d, cliworker.Claude)
+	defer cliworker.SetRecordWaitForTest(100 * time.Millisecond)()
+	var survives atomic.Bool
+	survives.Store(true)
+	defer cliworker.SetGroupExistsForTest(func(int) bool { return survives.Load() })()
+	if _, err := h.w.StopNode(nacct(1), "first"); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, turn, 20*time.Second)
+	time.Sleep(900 * time.Millisecond)
+	if _, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x")); !errors.Is(err, cliworker.ErrTurnClash) {
+		t.Fatalf("a turn started beside a group that outlived the turn's retention: %v", err)
+	}
+	survives.Store(false)
+	eventually(t, "the conversation to be free once its group is gone", func() bool {
+		_, err := h.w.StartNode(nspec("second", 1, cliworker.Claude, "x"))
+		return err == nil
+	})
+}
+
+func TestNodeGraceDoesNotStopATurnAdmittedAfterTheReconnect(t *testing.T) {
+	tunnel := newFakeTunnel(true)
+	h, timers, _, stop := graceHarness(t, tunnel)
+	defer stop()
+	old := h.start(t, inConversation(nspec("old", 1, cliworker.Claude, "x"), 1))
+	tunnel.set(false, true)
+	eventually(t, "the grace timer", func() bool { return timers.count() == 1 })
+	var fresh *cliworker.Turn
+	tunnel.mu.Lock()
+	tunnel.afterState = func() {
+		tunnel.set(true, false)
+		fresh = h.start(t, inConversation(nspec("fresh", 1, cliworker.Claude, "x"), 2))
+	}
+	tunnel.mu.Unlock()
+	timers.fire(0)
+	if done := last(waitDone(t, old, 20*time.Second)); done.Status != cliworker.StatusStopped {
+		t.Fatalf("the turn of the outage ended %+v", done)
+	}
+	time.Sleep(400 * time.Millisecond)
+	if fresh == nil || fresh.Over() {
+		t.Fatal("a turn admitted after the tunnel returned was stopped by the grace of the outage before it")
+	}
+	_, _ = h.w.StopNode(nacct(1), "fresh")
+}
+
+func TestNodeStartWhoseTimePassesWhilePairingIsBoundIsRefused(t *testing.T) {
+	h := newNode(t, nil)
+	h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	var slept atomic.Bool
+	defer cliworker.SetFaultForTest(func(op, path string) error {
+		if op == "filesync" && filepath.Base(path) == "identity" && slept.CompareAndSwap(false, true) {
+			time.Sleep(500 * time.Millisecond)
+		}
+		return nil
+	})()
+	s := nspec("binding", 1, cliworker.Claude, "x")
+	s.TTLMillis = 200
+	if _, err := h.w.StartNode(s); err == nil {
+		t.Fatal("a start whose time passed while the pairing was written was admitted")
+	}
+	if turns, _ := h.w.NodeTurnList(nacct(1)); len(turns) != 0 {
+		t.Fatalf("it started: %v", turns)
+	}
+}
+
+func TestAMissingSessionIsRetriedByTheContainerWorkerWhateverItsGroupDoes(t *testing.T) {
+	h := newHarness(t, nil)
+	dirs := h.user(t, 1, cliworker.Claude, clitest.Scenario{}, true)
+	defer cliworker.SetGroupExistsForTest(func(int) bool { return true })()
+	s := spec("container-missing", 1, cliworker.Claude, "hi")
+	s.Session, s.Resume, s.FreshPrompt = "00000000-0000-4000-8000-00000000dead", true, "the story so far, then: hi"
+	if done := last(run(t, h.w, s)); done.Status != cliworker.StatusOK || len(clitest.Calls(t, dirs.Config(cliworker.Claude))) != 2 {
+		t.Fatalf("done = %+v", done)
 	}
 }

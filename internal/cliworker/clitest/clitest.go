@@ -46,6 +46,7 @@ type Scenario struct {
 	Garbage          bool      `json:"garbage,omitempty"`
 	Tool             *ToolUse  `json:"tool,omitempty"`
 	Probes           []string  `json:"probes,omitempty"`
+	RecordsDir       string    `json:"records_dir,omitempty"`
 	MCP              []MCPCall `json:"mcp,omitempty"`
 }
 
@@ -61,6 +62,8 @@ type Call struct {
 	Dir    string   `json:"dir"`
 	Prompt string   `json:"prompt"`
 	PID    int      `json:"pid"`
+
+	Records []string `json:"records,omitempty"`
 }
 
 var names = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
@@ -208,7 +211,14 @@ func run(name string, args []string) int {
 
 func (f *fake) record(prompt string) {
 	dir, _ := os.Getwd()
-	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid()})
+	var records []string
+	if files, err := filepath.Glob(filepath.Join(f.scenario.RecordsDir, "*.pid")); err == nil && f.scenario.RecordsDir != "" {
+		for _, file := range files {
+			content, _ := os.ReadFile(file)
+			records = append(records, filepath.Base(file)+" "+strings.TrimSpace(string(content)))
+		}
+	}
+	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid(), Records: records})
 	file, err := os.OpenFile(filepath.Join(f.config, "calls.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
 		_, _ = file.Write(append(b, '\n'))

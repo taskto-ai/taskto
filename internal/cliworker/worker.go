@@ -351,11 +351,20 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 			}
 		}
 	}
-	if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
-		return nil, false, badRequest{errors.New("the time to live has already passed")}
+	passed := func() error {
+		if !opts.deadline.IsZero() && !opts.deadline.After(time.Now()) {
+			return badRequest{errors.New("the time to live has already passed")}
+		}
+		return nil
+	}
+	if err := passed(); err != nil {
+		return nil, false, err
 	}
 	if opts.bind != nil {
 		if err := opts.bind(); err != nil {
+			return nil, false, err
+		}
+		if err := passed(); err != nil {
 			return nil, false, err
 		}
 	}
@@ -372,13 +381,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	go func() {
 		defer w.wg.Done()
 		w.run(ctx, t, bin)
-		time.AfterFunc(w.cfg.Keep, func() {
-			w.mu.Lock()
-			defer w.mu.Unlock()
-			if w.turns[spec.ID] == t {
-				delete(w.turns, spec.ID)
-			}
-		})
+		w.forgetAfterKeep(spec.ID, t)
 	}()
 	return t, false, nil
 }
@@ -516,7 +519,7 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 	defer w.release(t)
 	spec := t.spec
 	done, missing := w.runCLI(ctx, t, bin, spec)
-	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && !t.groupHeld() {
+	if missing && ctx.Err() == nil && t.mayRetry(spec.CLI) && (w.node == nil || !t.groupHeld()) {
 		t.emit(Event{Type: EventNotice, Text: "the CLI's session for this conversation was gone: starting a new one"})
 		spec.Resume, spec.Session = false, ""
 		if spec.CLI != Codex {

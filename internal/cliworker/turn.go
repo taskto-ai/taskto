@@ -144,7 +144,10 @@ func (t *Turn) revoke() {
 	t.revoked = true
 }
 
-func (t *Turn) stop() { t.cancel() }
+func (t *Turn) stop() {
+	t.markStopping()
+	t.cancel()
+}
 
 func (t *Turn) markStopping() {
 	t.mu.Lock()
