@@ -411,6 +411,8 @@ const (
 	CodeIntegrationOAuthState          Code = "integration_oauth_state"
 	CodeIntegrationOAuthRefused        Code = "integration_oauth_refused"
 	CodeIntegrationManagedUnavailable  Code = "integration_managed_unavailable"
+	CodeIntegrationManagedCredential   Code = "integration_managed_credential"
+	CodeManagedCredentialInvalid       Code = "managed_credential_invalid"
 	CodeFilesNotConnected              Code = "files_not_connected"
 	CodeFilesItemNotFound              Code = "files_item_not_found"
 	CodeFilesTooLarge                  Code = "files_too_large"

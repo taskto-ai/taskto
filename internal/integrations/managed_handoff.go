@@ -24,6 +24,7 @@ const managedStartsPerWindow = 6
 
 var (
 	errManagedUnavailable = apierr.New(http.StatusConflict, apierr.CodeIntegrationManagedUnavailable, "this integration restricts accounts to a domain, which managed sign-in cannot check")
+	errManagedCredential  = apierr.New(http.StatusConflict, apierr.CodeIntegrationManagedCredential, "this server has no credential the managed sign-in broker accepts")
 	errManagedBusy        = apierr.New(http.StatusTooManyRequests, apierr.CodeIntegrationOAuthState, "a connection attempt is already in progress; try again")
 )
 
@@ -208,6 +209,10 @@ func (p *managedHandoffs) start(ctx context.Context, s *Service, b ManagedBroker
 	return id, started.AuthorizationURL, nil
 }
 
+func credentialProblem(err error) bool {
+	return errors.Is(err, oauthbrokerclient.ErrNoCredential) || errors.Is(err, oauthbrokerclient.ErrCredentialRefused)
+}
+
 func finishUsable(now, expires time.Time, tokens oauthbrokerclient.Tokens) error {
 	if !now.Before(expires) {
 		return errOAuthState
@@ -247,7 +252,7 @@ func (p *managedHandoffs) complete(ctx context.Context, s *Service, b ManagedBro
 		return errOAuthState
 	}
 	tokens, err := b.Result(ctx, e.poll)
-	if errors.Is(err, oauthbrokerclient.ErrPending) {
+	if errors.Is(err, oauthbrokerclient.ErrPending) || credentialProblem(err) {
 		terminal = false
 		return err
 	}

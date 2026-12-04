@@ -294,6 +294,33 @@ func TestAnIntegrationWithNoClientCanBeRenamedButNotMadeHalfAClientAfterTheBroke
 	expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{SettingClientID: googleTestClientID}, "secrets": map[string]string{SecretClientSecret: oauthClientSecret}}), http.StatusOK)
 }
 
+func TestAnEmptySecretsObjectReplacesNothingAndAnEmptySettingsObjectNeedsTheBroker(t *testing.T) {
+	for name, brokerSet := range map[string]bool{"with the broker": true, "without the broker": false} {
+		t.Run(name, func(t *testing.T) {
+			m := newManagedHTTPWith(t, nil, true)
+			if !brokerSet {
+				m.e.svc.managedBroker = nil
+			}
+			path := wsPath(m.ws, fmt.Sprintf("integrations/%d", m.id))
+			before := m.owner.do(http.MethodGet, path, nil).Body.String()
+			events := m.e.count(`SELECT count(*) FROM audit_events`)
+			expect(t, m.owner.do(http.MethodPatch, path, map[string]any{"secrets": map[string]string{}}), http.StatusOK)
+			if after := m.owner.do(http.MethodGet, path, nil).Body.String(); after != before {
+				t.Fatalf("an empty secrets object changed the integration:\n%s\n%s", before, after)
+			}
+			if got := m.e.count(`SELECT count(*) FROM audit_events`); got != events {
+				t.Fatalf("an empty secrets object recorded %d audit events", got-events)
+			}
+			emptySettings := m.owner.do(http.MethodPatch, path, map[string]any{"settings": map[string]string{}})
+			if brokerSet {
+				expect(t, emptySettings, http.StatusOK)
+			} else {
+				expectCode(t, emptySettings, http.StatusBadRequest, "integration_setting_invalid")
+			}
+		})
+	}
+}
+
 func managedChanges(t *testing.T) map[string]func(m *managedHTTP) {
 	return map[string]func(m *managedHTTP){
 		"the login ended": func(m *managedHTTP) {

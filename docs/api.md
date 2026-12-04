@@ -148,7 +148,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
-| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer) and the account has none. |
+| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
@@ -403,6 +403,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
+| `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
+| `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -5540,7 +5542,11 @@ Google Drive integration while `managed_sign_in` is true): a client ID without a
 sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
 that has no client can still be renamed or switched off after the operator removed the broker; sending
 `settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
-`settings: {}` on such an integration is `integration_setting_invalid`).
+`settings: {}` on such an integration is `integration_setting_invalid`). An empty `secrets: {}` names
+no secret, so it replaces none: it is a `200` no-op, with the broker on or off, and changes nothing and
+records no audit event; an empty `settings: {}` is not a no-op, since `settings` replaces the whole value,
+and on a Google Drive integration with no client it is refused with `integration_setting_invalid` unless
+the broker is set.
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5665,13 +5671,15 @@ something names it (an app's approval): disable it instead.
 
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
-A browser session member may read their own Google Drive connection state for an enabled
-integration allowed in a space they can read. The response is `{"state", "account",
+A browser session member may read their own file connection state (Google Drive or Microsoft Files) for an
+enabled integration allowed in a space they can read. The response is `{"state", "account",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
-broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
-or `""` when there is no connection or Google did not give one (a managed connection saves without it when
-Google's answer is missing or not an address); it is never another member's, and no admin route returns it.
+broker, is configured). `account` is the label of the caller's own connection (the Google account's email, or the Microsoft
+account's mail address or sign-in name), or `""` when there is no connection or the provider did not give one
+(a managed Google connection saves without it when Google's answer is missing or not an address); it is
+never another member's, and no admin route returns it. The web app names the provider in its text:
+"Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
@@ -5700,7 +5708,10 @@ members together) and the start would add one; a start that replaces the member'
 integration is still admitted at that limit, subject to the other checks.
 `403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
 use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
-`502 integration_provider_unreachable` when the broker cannot make the start. Not cached.
+`502 integration_provider_unreachable` when the broker cannot make the start,
+`409 integration_managed_credential` when this server has no credential set for the broker or the broker
+refused it ([the credential](#managed-sign-in-credential)): nothing was started, and a start after the operator
+fixes it works. Not cached.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect/{handoff}/finish`
 
@@ -5712,9 +5723,32 @@ confirmed by another request at that moment, or whose integration (its settings,
 login) changed since the start while the member can still use it; `404 integration_not_found` or
 `409 integration_managed_unavailable` when the member lost access or the integration began to limit accounts to a
 domain; `502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the
-broker cannot be reached or answers badly. A request refused because another confirmation is in progress, or
+broker cannot be reached or answers badly; `409 integration_managed_credential` when this server has no
+credential for the broker or the broker refused it, which leaves the handoff as it was (unless it expired), so
+the member confirms again once the operator has fixed it. A request refused because another confirmation is in progress, or
 because the handoff is not the caller's, changes nothing: the handoff stays for the confirmation that is running.
 Any other outcome except `202` ends the handoff, and a new start makes another. Never carries a token.
+
+### Managed sign-in credential
+
+Only when the operator set a managed sign-in broker (`managed_oauth_url`); otherwise the routes do not exist
+(`404`). One credential for the whole server, `<instance id>.<secret>` as the broker's operator issued it
+([instance credentials](oauth-broker.md#instance-credentials)); it is sent to that broker on every call and kept
+sealed. Write-only: no reply holds it, and every reply is `{"credential": "set"|"not set"}`, not cached.
+
+- `GET /api/workspaces/{workspace}/managed-oauth/credential`: whether it is set. It reads `not set` when the
+  stored value was set for another broker address than the one configured now, or can't be opened.
+- `PUT …/managed-oauth/credential` with `{"credential": "…"}` (at most 1 KiB, no other field, and none twice): sets or replaces it.
+  `400 managed_credential_invalid` when it isn't `<id>.<secret>` (the id 1 to 40 of `a-z0-9-` and not starting with `-`, the secret 32 to
+  128 of `A-Za-z0-9_-`), `400 invalid_json` for any other body; the old value is kept.
+- `DELETE …/managed-oauth/credential`: removes it (the server then makes no broker call).
+
+Operator only (an admin of the workspace the server's setup made, checked again in the same transaction as the
+write): an admin of the URL's workspace who isn't the operator, including the admin of a workspace made later, gets `403 operator_only`, a member of it `403 admin_only`, and someone who isn't a member of it `404 workspace_not_found`; and a browser session
+(`403 token_refused` for an access token, even with a session cookie). Each change that happened records
+`managed_oauth_credential_set` or `managed_oauth_credential_cleared` in the setup workspace's audit log, whatever
+workspace the URL names, with no details; a refused request records nothing. A call to the broker that began before
+a change may finish with the old value; every call that begins after it uses the new one or sends nothing.
 
 ### `GET /oauth/callback`
 
@@ -6738,12 +6772,12 @@ carries a `Bearer` access token (a value with the access token prefix), with or 
 with or without an `X-Taskto-Expected-User` header, is `403 token_refused`, and the token is not used).
 This holds for the server's own handler; a front that accepts access tokens before it is not covered.
 The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
-person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
-renaming say so before the body is read or a password is checked; the other routes check inside their
-write, after the body is read.
+person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming,
+renaming and changing the workspaces say so before the body is read or a password is checked; the
+other routes check inside their write, after the body is read.
 
-**Asking again.** Making a code and confirming a computer are the two steps that decide whose computer
-may reach the person's agent, so each asks for the account's **current password again**, and for a
+**Asking again.** Making a code, confirming a computer and **adding a workspace** to a paired computer
+are the steps that decide whose computer may reach the person's agent and where, so each asks for the account's **current password again**, and for a
 **second-step code** (an authenticator code or a recovery code) when the account has two-factor login,
 in the body as `password` and `code`. The check, the use of the code and the change are one transaction:
 a wrong, missing or already used credential, a password changed or a session ended meanwhile, or any
@@ -6754,7 +6788,8 @@ with `Retry-After`). An empty password is `400 current_password_required`, a wro
 `403 wrong_password`, a wrong or missing code `403 wrong_two_factor_code`, a password changed meanwhile
 `409 password_changed`, and an account with no password (single sign-on only) `403 reauth_unavailable`
 before anything else. Signing out everywhere and changing the password do **not** remove paired
-computers: only removing one does.
+computers: only removing one does. Removing a workspace from a computer, or saving the same set again,
+asks for nothing: it only narrows what the computer reaches.
 
 ### `POST /api/me/nodes/pairing`
 
@@ -6789,14 +6824,29 @@ pending node or a duplicate id is `404`.
 
 ### `PUT /api/me/nodes/{node}/workspaces`
 
-`{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
-present: a missing or `null` `workspaces`, an unknown field, a body over 4 KiB and a body that is not
-an object are `400 invalid_json` and change nothing, while `[]` deliberately clears the set. A
-duplicate id, a workspace the caller is not a member of (an id that is zero or negative included) and
-a pending, removed or foreign node are `404`, and then nothing changed. An account that is disabled or
-being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
-`node_workspaces_changed` in the same transaction; setting the same set again records nothing.
-`204`.
+`{"workspaces": [1, 4], "password": "…", "code": "…"}` replaces the set of workspaces a **confirmed** node
+may serve. The list must be present: a missing or `null` `workspaces`, an unknown field, a body over
+16 KiB and a body that is not an object are `400 invalid_json` and change nothing, while `[]`
+deliberately clears the set.
+
+A request that **adds** a workspace the node does not serve yet asks again as
+[above](#paired-computers): `password`, and `code` when the account has two-factor login. The check,
+the use of the code and the whole change (the removals of the same request too) are one transaction, so
+a refusal of any kind changes nothing and records no audit event. A request that only removes
+workspaces, or sets the same set, needs neither field; if it carries them they are ignored, not
+checked and not counted against the limits, and no second-step code is used. Whether a request adds is
+decided on the node's grants as they are inside the write: if they changed since the request was read
+and it now adds without having asked, it is `400 current_password_required` and nothing is written.
+
+A duplicate id is `404` before any password is checked. A workspace the caller is not a member of (an id
+that is zero or negative included) is `404` too, and then nothing changed (for an addition, after the
+password was checked). A removed or foreign node is `404` before the body is read, and a pending one right after it, before any
+password is checked. A request
+that was read as an addition and is, by the time it is written, not one (another tab granted the
+workspace meanwhile) was still asked for its credentials, and a correct second-step code it carried is
+used. An account that is disabled or being deleted has no session, so it gets `401`
+before it reaches this route. Each workspace that was added or removed records
+`node_workspaces_changed` in the same transaction; setting the same set again records nothing. `204`.
 
 ### `PATCH /api/me/nodes/{node}`
 

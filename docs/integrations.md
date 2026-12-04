@@ -733,7 +733,16 @@ Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`
 Google, without using the workspace's OAuth client. An admin still creates the Google Drive integration and allows it in a space; with the setting on, creating it needs no client ID and secret (leave both empty, and give no domain restriction), and the integration then offers only managed sign-in. An integration with its own client offers only that client in Settings → Connections. Without the setting the two routes below do not
 exist and nothing else changes: members connect only through the workspace's own client. The
 broker's calls go through the integration egress policy (`public` by default) and follow no
-redirect.
+redirect, and carry the server's credential for the broker (below): the broker answers only
+instances whose operator it issued one to.
+
+The credential (`<instance id>.<secret>`, issued by hand by the broker's operator, [see the
+broker](oauth-broker.md#instance-credentials)) is set by this server's operator through
+`PUT …/managed-oauth/credential` ([the API](api.md#managed-sign-in-credential)). It is stored once for the
+server, sealed with the server key and bound to the broker address it was set for, so changing `managed_oauth_url`
+leaves it "not set" and it is never sent to another address. Without a credential, or when the broker refuses it,
+a start or a confirmation is `409 integration_managed_credential` and a renewal of a connection is "unreachable":
+the connection and its sealed tokens stay as they were, and it renews once the credential is fixed.
 
 - `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect` starts a
   handoff for the signed-in member and answers `{"handoff", "url"}`: `url` is Google's consent

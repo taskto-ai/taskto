@@ -73,6 +73,8 @@ func managedFail(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, errOAuthState)
 	case errors.Is(err, oauthbrokerclient.ErrAuthorizationFailed):
 		fail(w, r, errOAuthRefused)
+	case credentialProblem(err):
+		fail(w, r, errManagedCredential)
 	case errors.Is(err, oauthbrokerclient.ErrUnavailable):
 		fail(w, r, errConnectionUnreachable)
 	default:

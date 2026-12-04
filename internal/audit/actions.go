@@ -82,6 +82,9 @@ const (
 	ServerUpdateRequested = "server_update_requested"
 	AppGalleryRefreshed   = "app_gallery_refreshed"
 
+	ManagedBrokerAccessSet     = "managed_oauth_credential_set"
+	ManagedBrokerAccessCleared = "managed_oauth_credential_cleared"
+
 	AppIntegrationRequested = "app_integration_requested"
 	AppIntegrationApproved  = "app_integration_approved"
 	AppIntegrationRejected  = "app_integration_rejected"

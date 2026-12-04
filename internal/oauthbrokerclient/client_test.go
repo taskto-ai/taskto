@@ -13,12 +13,16 @@ import (
 	"taskto.ai/taskto/internal/egress"
 )
 
+var testSecret = strings.Repeat("s", 20) + strings.Repeat("4", 20)
+
+func staticCredential(context.Context) (string, error) { return "client-one." + testSecret, nil }
+
 type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func TestHandoff(t *testing.T) {
 	poll := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
-	c, err := New("https://broker.example", egress.Any)
+	c, err := New("https://broker.example", egress.Any, staticCredential)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +66,11 @@ func TestHandoff(t *testing.T) {
 }
 func TestOriginAndRedirect(t *testing.T) {
 	for _, origin := range []string{"http://broker.example", "https://user@broker.example", "https://broker.example/path", "https://broker.example?x=1", "https://broker.example#x", "https://broker.example#"} {
-		if _, err := New(origin, egress.Any); err == nil {
+		if _, err := New(origin, egress.Any, staticCredential); err == nil {
 			t.Fatal("accepted origin", origin)
 		}
 	}
-	c, _ := New("https://broker.example", egress.Any)
+	c, _ := New("https://broker.example", egress.Any, staticCredential)
 	calls := 0
 	c.http.Transport = transport(func(*http.Request) (*http.Response, error) {
 		calls++
@@ -81,7 +85,7 @@ const refreshCredential = "refresh-" + "credential-value"
 
 func refreshClient(t *testing.T, status *int, body *string, seen *[]byte) *Client {
 	t.Helper()
-	c, err := New("https://broker.example", egress.Any)
+	c, err := New("https://broker.example", egress.Any, staticCredential)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +152,7 @@ func TestRefreshMapsEveryAnswerToAFixedError(t *testing.T) {
 }
 
 func TestRefreshSendsNothingForAnInvalidToken(t *testing.T) {
-	c, _ := New("https://broker.example", egress.Any)
+	c, _ := New("https://broker.example", egress.Any, staticCredential)
 	calls := 0
 	c.http.Transport = transport(func(*http.Request) (*http.Response, error) {
 		calls++
@@ -165,7 +169,7 @@ func TestRefreshSendsNothingForAnInvalidToken(t *testing.T) {
 }
 
 func TestRefreshFailsClosedOnTransportErrorAndRedirect(t *testing.T) {
-	c, _ := New("https://broker.example", egress.Any)
+	c, _ := New("https://broker.example", egress.Any, staticCredential)
 	c.http.Transport = transport(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("dial " + refreshCredential)
 	})
