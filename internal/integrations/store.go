@@ -584,6 +584,11 @@ func (s *Store) update(ctx context.Context, workspace, user, id int64, c change)
 			}
 			changed[changedField(name)] = true
 		}
+		if old.Provider == "meta" {
+			if err := s.checkMetaTokens(ctx, tx, workspace, old, n.Settings, c.secrets); err != nil {
+				return err
+			}
+		}
 		_, secretGiven := c.secrets[SecretClientSecret]
 		if err := checkClientPair(p, secretGiven || old.Secrets[SecretClientSecret] == secretSet, n.Settings); err != nil {
 			return err
@@ -981,6 +986,10 @@ func (s *Store) openCredentials(ctx context.Context, tx *sql.Tx, workspace, id i
 		}
 		plain, openErr := s.key.Open(sealed, rec.sealRef(workspace).ad(name))
 		if name == SecretWebhookSecretPrevious && (openErr != nil || (expires != nil && *expires <= now)) {
+			continue
+		}
+		if openErr != nil && name == secretInstagramAccessToken {
+			creds.unreadable = append(creds.unreadable, name)
 			continue
 		}
 		if openErr != nil {

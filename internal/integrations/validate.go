@@ -116,6 +116,11 @@ func newDraft(req createRequest, managed bool) (draft, error) {
 			}
 		}
 	}
+	if _, ok := p.(meta); ok {
+		if err := checkMetaDraftTokens(settings, req.Secrets); err != nil {
+			return draft{}, err
+		}
+	}
 	if err := checkOAuthEndpoints(p, settings); err != nil {
 		return draft{}, err
 	}

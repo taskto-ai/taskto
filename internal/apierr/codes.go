@@ -411,6 +411,8 @@ const (
 	CodeIntegrationOAuthState          Code = "integration_oauth_state"
 	CodeIntegrationOAuthRefused        Code = "integration_oauth_refused"
 	CodeIntegrationManagedUnavailable  Code = "integration_managed_unavailable"
+	CodeIntegrationManagedCredential   Code = "integration_managed_credential"
+	CodeManagedCredentialInvalid       Code = "managed_credential_invalid"
 	CodeFilesNotConnected              Code = "files_not_connected"
 	CodeFilesItemNotFound              Code = "files_item_not_found"
 	CodeFilesTooLarge                  Code = "files_too_large"
@@ -527,6 +529,7 @@ const (
 	CodePublicationRateLimited      Code = "publication_rate_limited"
 
 	CodePublicationFormInvalid     Code = "publication_form_invalid"
+	CodePublicationFormChanged     Code = "publication_form_changed"
 	CodePublicationFormFull        Code = "publication_form_full"
 	CodePublicationFormLimit       Code = "publication_form_limit"
 	CodePublicationFormNotEligible Code = "publication_form_not_eligible"

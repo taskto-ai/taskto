@@ -257,7 +257,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := integrationStore.BackfillFingerprints(ctx); err != nil {
 		return fmt.Errorf("fingerprinting the integrations' webhook secrets: %w", err)
 	}
-	integrationOpts, err := integrationOptions(cfg)
+	integrationOpts, managedCredential, err := integrationOptions(cfg, sqlDB, key)
 	if err != nil {
 		return err
 	}
@@ -435,29 +435,30 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
 		},
-		Notifications:    notifier,
-		Routines:         routineSvc,
-		Scheduler:        scheduler,
-		Auth:             authOpts,
-		DataDir:          cfg.DataDir,
-		AgentState:       agent.state,
-		Providers:        providerSvc,
-		Search:           index,
-		Conversations:    convs,
-		Live:             liveHub,
-		Tools:            tools,
-		CLIAccounts:      cliAccounts,
-		Browser:          browsers,
-		Dictation:        dictationService(cfg, sqlDB, key, kb),
-		Speech:           speechService(cfg, sqlDB, key, convs),
-		Integrations:     integrationSvc,
-		Gallery:          gallerySvc,
-		BackupDataDir:    cfg.DataDir,
-		UpdateStatusDir:  cfg.UpdateStatusDir,
-		UpdateRequestDir: cfg.UpdateRequestDir,
-		Quota:            quotas,
-		HostMetrics:      hostSampler,
-		Mail:             mailer,
+		Notifications:     notifier,
+		Routines:          routineSvc,
+		Scheduler:         scheduler,
+		Auth:              authOpts,
+		DataDir:           cfg.DataDir,
+		AgentState:        agent.state,
+		Providers:         providerSvc,
+		Search:            index,
+		Conversations:     convs,
+		Live:              liveHub,
+		Tools:             tools,
+		CLIAccounts:       cliAccounts,
+		Browser:           browsers,
+		Dictation:         dictationService(cfg, sqlDB, key, kb),
+		Speech:            speechService(cfg, sqlDB, key, convs),
+		Integrations:      integrationSvc,
+		ManagedCredential: managedCredential,
+		Gallery:           gallerySvc,
+		BackupDataDir:     cfg.DataDir,
+		UpdateStatusDir:   cfg.UpdateStatusDir,
+		UpdateRequestDir:  cfg.UpdateRequestDir,
+		Quota:             quotas,
+		HostMetrics:       hostSampler,
+		Mail:              mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) {
 			whiteboards = svc
 			maintaining.Add(1)

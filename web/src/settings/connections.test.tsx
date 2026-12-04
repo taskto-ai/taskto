@@ -67,6 +67,30 @@ test('shows only the caller status for each available source, with the account o
   expect(within(expired).queryByText(/Google account/)).toBeNull()
 })
 
+test('labels the attached account and the reconnect button of a Microsoft connection as Microsoft, never Google', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [{ id: 2 }] } },
+    'GET /api/workspaces/1/spaces/2/integrations': {
+      body: {
+        integrations: [
+          { id: 7, display_name: 'Work Drive', kind: 'files', provider: 'microsoft_files', status: 'active' },
+          { id: 8, display_name: 'Other Drive', kind: 'files', provider: 'microsoft_files', status: 'active' },
+        ],
+      },
+    },
+    [statusPath]: { body: status({ state: 'connected', account: 'me@example.com' }) },
+    'GET /api/workspaces/1/integrations/8/connection': { body: status({ state: 'reconnect' }) },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const connected = (await screen.findByText('Work Drive')).closest('li')
+  const expired = (await screen.findByText('Other Drive')).closest('li')
+  if (!connected || !expired) throw new Error('missing connection row')
+  expect(await within(connected).findByText('Connected · Microsoft account me@example.com')).toBeTruthy()
+  expect(within(connected).queryByText(/Google/)).toBeNull()
+  expect(await within(expired).findByRole('button', { name: 'Reconnect Microsoft Files' })).toBeTruthy()
+  expect(within(expired).queryByText(/Google/)).toBeNull()
+})
+
 test('shows loading for source and status requests and lets users connect when status fails', async () => {
   let revealSources!: (value: { body: unknown }) => void
   let rejectStatus!: (value: { status: number; body: unknown }) => void
@@ -224,6 +248,36 @@ test('a refused confirm ends the attempt, says why, and a new attempt starts wit
   await waitFor(() =>
     expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h2/finish')).toBe(1),
   )
+})
+
+test('a confirm refused for the server credential keeps the attempt and finishes once the credential is fixed', async () => {
+  let connected = false
+  let answers = 0
+  const calls = fakeFetch({
+    ...spaces,
+    [statusPath]: () => ({
+      body: connected
+        ? status({ state: 'connected', account: 'picked@example.com', managed_available: true })
+        : status({ managed_available: true, custom_available: false }),
+    }),
+    [startPath]: { body: { handoff: 'h1', url: consent } },
+    [finishPath('h1')]: () => {
+      answers += 1
+      if (answers === 1)
+        return { status: 409, body: { error: 'no credential', code: 'integration_managed_credential' } }
+      connected = true
+      return { body: { state: 'connected' } }
+    },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  const row = await rowOf()
+  fireEvent.click(await within(row).findByRole('button', { name: 'Sign in with Google' }))
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText(/no accepted credential for the managed sign-in/)).toBeTruthy()
+  fireEvent.click(await within(row).findByRole('button', { name: 'I have signed in' }))
+  expect(await within(row).findByText('Connected · Google account picked@example.com')).toBeTruthy()
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect/h1/finish')).toBe(2)
+  expect(count(calls, 'POST', '/api/workspaces/1/integrations/7/managed-connect')).toBe(1)
 })
 
 test('a start the broker cannot make says the provider did not answer, without naming payments', async () => {

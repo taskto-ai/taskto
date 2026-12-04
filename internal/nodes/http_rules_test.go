@@ -100,7 +100,7 @@ func TestPutWorkspacesNeedsAnExplicitList(t *testing.T) {
 			t.Errorf("%s: %d", body, w.Code)
 		}
 	}
-	for _, body := range []string{`{"workspaces":[1,1]}`, `{"workspaces":[1,4]}`, `{"workspaces":[2,2]}`, `{"workspaces":[0]}`, `{"workspaces":[-1]}`} {
+	for _, body := range []string{`{"workspaces":[1,1]}`, `{"workspaces":[1,4],"password":"` + testPassword + `"}`, `{"workspaces":[2,2],"password":"` + testPassword + `"}`, `{"workspaces":[0],"password":"` + testPassword + `"}`, `{"workspaces":[-1],"password":"` + testPassword + `"}`} {
 		if w := f.request("PUT", path, body, 1, "192.0.2.1:1"); w.Code != 404 {
 			t.Errorf("%s: %d", body, w.Code)
 		}
@@ -111,7 +111,7 @@ func TestPutWorkspacesNeedsAnExplicitList(t *testing.T) {
 	if w := f.request("PUT", path, `{"workspaces":[3]}`, 2, "192.0.2.1:1"); w.Code != 404 {
 		t.Fatalf("another person: %d", w.Code)
 	}
-	if w := f.request("PUT", path, `{"workspaces":[3,2]}`, 1, "192.0.2.1:1"); w.Code != 204 {
+	if w := f.request("PUT", path, `{"workspaces":[3,2],"password":"`+testPassword+`"}`, 1, "192.0.2.1:1"); w.Code != 204 {
 		t.Fatalf("replace: %d", w.Code)
 	}
 	if w := f.request("PUT", path, `{"workspaces":[]}`, 1, "192.0.2.1:1"); w.Code != 204 {

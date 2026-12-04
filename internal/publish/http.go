@@ -47,7 +47,7 @@ func publicationID(r *http.Request) int64 {
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
-	list, err := s.List(r.Context(), spaceOf(r))
+	list, err := s.List(r.Context(), caller(r), spaceOf(r))
 	reply(w, r, http.StatusOK, list, err)
 }
 
@@ -75,7 +75,7 @@ func (s *Service) handleRevoke(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleListWorkspace(w http.ResponseWriter, r *http.Request) {
 	m, _ := auth.MembershipFrom(r.Context())
-	list, err := s.ListWorkspace(r.Context(), m.WorkspaceID)
+	list, err := s.ListWorkspace(r.Context(), caller(r), m.WorkspaceID)
 	reply(w, r, http.StatusOK, list, err)
 }
 

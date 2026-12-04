@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/mail"
+	"taskto.ai/taskto/internal/managedcred"
 	"taskto.ai/taskto/internal/mcpserver"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
@@ -47,38 +48,39 @@ import (
 )
 
 type Options struct {
-	WebUI            fs.FS
-	Auth             auth.Options
-	AgentState       func() string
-	DataDir          string
-	Knowledge        knowledge.Options
-	Providers        *providers.Service
-	Search           *search.Index
-	Conversations    *conversations.Service
-	Live             *live.Hub
-	Whiteboard       whiteboard.Options
-	WhiteboardsReady func(*whiteboard.Service)
-	Tools            *agenttools.Service
-	CLIAccounts      *cliaccounts.Service
-	Dictation        *dictation.Service
-	Speech           *speech.Service
-	Integrations     *integrations.Service
-	Gallery          *gallery.Service
-	Browser          *agentbrowser.Service
-	Nodes            *nodes.Service
-	Notifications    *notifications.Service
-	Routines         *routines.Service
-	Quota            *quota.Service
-	HostMetrics      *hostmetrics.Sampler
-	Scheduler        *schedule.Service
-	Mail             *mail.Service
-	MailTestCooldown time.Duration
-	AccountsReady    func(*auth.Service)
-	AppsReady        func(*apps.Service)
-	Export           export.Options
-	BackupDataDir    string
-	UpdateStatusDir  string
-	UpdateRequestDir string
+	WebUI             fs.FS
+	Auth              auth.Options
+	AgentState        func() string
+	DataDir           string
+	Knowledge         knowledge.Options
+	Providers         *providers.Service
+	Search            *search.Index
+	Conversations     *conversations.Service
+	Live              *live.Hub
+	Whiteboard        whiteboard.Options
+	WhiteboardsReady  func(*whiteboard.Service)
+	Tools             *agenttools.Service
+	CLIAccounts       *cliaccounts.Service
+	Dictation         *dictation.Service
+	Speech            *speech.Service
+	Integrations      *integrations.Service
+	Gallery           *gallery.Service
+	ManagedCredential *managedcred.Store
+	Browser           *agentbrowser.Service
+	Nodes             *nodes.Service
+	Notifications     *notifications.Service
+	Routines          *routines.Service
+	Quota             *quota.Service
+	HostMetrics       *hostmetrics.Sampler
+	Scheduler         *schedule.Service
+	Mail              *mail.Service
+	MailTestCooldown  time.Duration
+	AccountsReady     func(*auth.Service)
+	AppsReady         func(*apps.Service)
+	Export            export.Options
+	BackupDataDir     string
+	UpdateStatusDir   string
+	UpdateRequestDir  string
 }
 
 func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
@@ -172,6 +174,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	appsService.HomeRoutes(mux, accounts)
 	appsService.TemplateRoutes(mux, accounts)
 	gallery.Routes(mux, accounts, opts.Gallery)
+	if opts.ManagedCredential != nil {
+		managedcred.Routes(mux, accounts, opts.ManagedCredential)
+	}
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)
 	}

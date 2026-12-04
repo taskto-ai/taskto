@@ -1,5 +1,5 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorText, forAccount, ws } from '../api'
+import { ApiError, api, errorText, forAccount, ws } from '../api'
 import type {
   IntegrationConnectionStatus,
   IntegrationConnectStart,
@@ -185,7 +185,7 @@ function Connection({
       void read()
     } catch (e) {
       if (!live()) return forget()
-      setHandoff(null)
+      if (!(e instanceof ApiError && e.code === 'integration_managed_credential')) setHandoff(null)
       setConnectError({ error: e, alive: live })
       void read()
     } finally {
@@ -212,7 +212,7 @@ function Connection({
   const stateText = state ? t(`settings.connections.${state}`) : null
   const detail = stateText ? (
     status?.account ? (
-      `${stateText} · ${t('settings.connections.account', { account: status.account })}`
+      `${stateText} · ${t(microsoft ? 'settings.connections.accountMicrosoft' : 'settings.connections.account', { account: status.account })}`
     ) : (
       stateText
     )
@@ -250,7 +250,9 @@ function Connection({
             <Button onClick={connect} loading={busy}>
               {t(
                 state === 'reconnect'
-                  ? 'settings.connections.reconnectAction'
+                  ? microsoft
+                    ? 'settings.connections.reconnectMicrosoft'
+                    : 'settings.connections.reconnectAction'
                   : microsoft
                     ? 'files.microsoft.connect'
                     : 'files.connect',

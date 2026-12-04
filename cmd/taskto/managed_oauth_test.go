@@ -14,25 +14,28 @@ import (
 )
 
 func TestManagedSignInIsWiredOnlyWhenTheOperatorNamedABroker(t *testing.T) {
-	opts, err := integrationOptions(config.Default())
+	opts, store, err := integrationOptions(config.Default(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.ManagedBroker != nil || opts.ManagedRefresher != nil {
-		t.Fatal("a server with no broker address has a broker or a refresher")
+	if opts.ManagedBroker != nil || opts.ManagedRefresher != nil || store != nil {
+		t.Fatal("a server with no broker address has a broker, a refresher or a credential store")
 	}
 
 	cfg, err := config.Load([]string{"-managed-oauth-url", "https://broker.example.org"}, func(string) string { return "" }, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts, err = integrationOptions(cfg)
+	opts, store, err = integrationOptions(cfg, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	broker, ok := opts.ManagedBroker.(*oauthbrokerclient.Client)
 	if !ok || broker == nil {
 		t.Fatal("the handoff broker is not the client made from the setting")
+	}
+	if store == nil {
+		t.Fatal("a server with a broker address has no credential store")
 	}
 	refresher, ok := opts.ManagedRefresher.(*oauthbrokerclient.Client)
 	if !ok || refresher != broker {
@@ -43,7 +46,7 @@ func TestManagedSignInIsWiredOnlyWhenTheOperatorNamedABroker(t *testing.T) {
 func TestAnUnusableBrokerAddressStopsTheServerFromStarting(t *testing.T) {
 	cfg := config.Default()
 	cfg.ManagedOAuthURL = "http://broker.example.org"
-	if _, err := integrationOptions(cfg); err == nil {
+	if _, _, err := integrationOptions(cfg, nil, nil); err == nil {
 		t.Fatal("an http broker address was accepted")
 	}
 }

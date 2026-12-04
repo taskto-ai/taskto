@@ -528,13 +528,24 @@ and the admin's approval screen says what is sent, how long it may be, to whom a
 `meta` provider that has an access token, the WhatsApp phone number ID and the pinned
 Graph version. Instagram replies to the account a direct message came from, through an
 integration of the `meta` provider that has an access token, the Instagram account ID, the
-pinned Graph version and **no** WhatsApp phone number ID ([Instagram replies](#instagram-replies)).
+pinned Graph version; with a WhatsApp phone number ID as well, an `instagram_access_token` ([Instagram replies](#instagram-replies)).
 Email replies to the address a message arrived from, through a mailbox
 integration (`email_imap`) with complete outgoing settings ([Email replies](#email-replies-outgoing-mail-of-a-mailbox)).
-An integration reports only its own channel: a mailbox never reports WhatsApp and a Meta
-integration never reports email, and a Meta integration with a WhatsApp phone number ID reports WhatsApp only, never
-Instagram: an Instagram record on it is refused with its own code (`integration_instagram_reply_unsupported`)
-before anything leaves the server; the entry fails and the send ledger records a definite failure.
+An integration reports only its own channels: a mailbox never reports WhatsApp and a Meta
+integration never reports email. A Meta integration with a WhatsApp phone number ID reports WhatsApp, and Instagram too when it
+has an Instagram account ID and a readable `instagram_access_token`; WhatsApp is always listed first. Without that token an Instagram record on it is refused with its own code
+(`integration_instagram_reply_unsupported`) before anything leaves the server, the reservation is released, and the same
+entry can be tried again once the token is set.
+
+**Which channels an approval allows.** When an integration reports more than one channel, a reply goes out only on a channel the
+app's contract names. A channel field that is a choice names them in its options (which are part of the approved contract, so
+publishing or rolling back an app whose choice leaves one out is refused with `app_reply_channel_unavailable`). A channel field that
+accepts any text is how releases approved before this existed are written: it keeps its replies on the first reported channel,
+WhatsApp, and a record of another channel is refused with `integration_message_refused`, nothing sent and the reservation
+released. The sender applies this to the credentials it reads for that very send, the ones that choose the host and the
+token, so a channel the integration gains while the reply waits (a token set a moment earlier, or a WhatsApp number added
+to an Instagram-only integration) is not used by a release that accepts any text. To reply on both, an app declares the field as a choice that lists both channels and is approved again; the
+approval screen lists the channels the field names.
 
 **Business-scoped contacts.** A WhatsApp contact whose message carried no phone number is known by the
 business-scoped user ID in the message's `from_user_id`, kept as the record's address `bsuid:<id>`. The reply
@@ -733,7 +744,16 @@ Off by default. When the operator sets `managed_oauth_url` (`-managed-oauth-url`
 Google, without using the workspace's OAuth client. An admin still creates the Google Drive integration and allows it in a space; with the setting on, creating it needs no client ID and secret (leave both empty, and give no domain restriction), and the integration then offers only managed sign-in. An integration with its own client offers only that client in Settings → Connections. Without the setting the two routes below do not
 exist and nothing else changes: members connect only through the workspace's own client. The
 broker's calls go through the integration egress policy (`public` by default) and follow no
-redirect.
+redirect, and carry the server's credential for the broker (below): the broker answers only
+instances whose operator it issued one to.
+
+The credential (`<instance id>.<secret>`, issued by hand by the broker's operator, [see the
+broker](oauth-broker.md#instance-credentials)) is set by this server's operator through
+`PUT …/managed-oauth/credential` ([the API](api.md#managed-sign-in-credential)). It is stored once for the
+server, sealed with the server key and bound to the broker address it was set for, so changing `managed_oauth_url`
+leaves it "not set" and it is never sent to another address. Without a credential, or when the broker refuses it,
+a start or a confirmation is `409 integration_managed_credential` and a renewal of a connection is "unreachable":
+the connection and its sealed tokens stay as they were, and it renews once the credential is fixed.
 
 - `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect` starts a
   handoff for the signed-in member and answers `{"handoff", "url"}`: `url` is Google's consent
@@ -2181,17 +2201,29 @@ to count as sent.
 
 What an integration needs for this, and why it is narrower than for WhatsApp:
 
-- The `access_token` of the integration must be an **Instagram User access token** with
-  `instagram_business_manage_messages`, for a person who may send from the professional account. The WhatsApp
-  System User token is a different token, so an integration that also has a WhatsApp phone number ID cannot reply on
-  Instagram: it replies on WhatsApp only, and an Instagram record on it is refused with
-  `integration_instagram_reply_unsupported` before any request. A WhatsApp number can't be removed from an integration
-  and the Instagram account can't be changed, so create a separate integration (with its own Meta app) for Instagram
-  replies. Adding a WhatsApp phone number ID to an Instagram-only integration requires a new access token in the same
-  request, different from the stored one (`integration_secret_required`), so the Instagram token is not reused as the WhatsApp one.
-- The host `graph.instagram.com` is allowed for an Instagram-only integration only; an integration with a WhatsApp
-  number still reaches `graph.facebook.com` only. A token of the wrong kind (for example a Facebook Page token) is
-  refused by Meta (code 190) and the entry fails with `integration_credentials_refused`.
+- The token used must be an **Instagram User access token** with `instagram_business_manage_messages`, for a person who may
+  send from the professional account. On an Instagram-only integration that is its `access_token`. The WhatsApp System User
+  token is a different token, so an integration that also has a WhatsApp phone number ID keeps its `access_token` for WhatsApp
+  and takes the Instagram token in the optional secret `instagram_access_token` (write-only like the others, sealed with the
+  server key bound to the integration and the name, never audited, shown as "set" or "not set"). It is accepted only when
+  the integration has both an Instagram account ID and a WhatsApp phone number ID, can be given in the request that adds the
+  second account, and can be replaced but not removed. Each token goes in its own field: the two may never be equal, and one
+  request can't put the stored token of one channel in the other's field. Adding a WhatsApp phone number ID to an
+  Instagram-only integration requires a new `access_token` (the WhatsApp one), different from the stored one
+  (`integration_secret_required`); to keep Instagram replies the same request sends the old Instagram token as
+  `instagram_access_token`, because otherwise the integration has none until one is set. If a stored token can't be opened
+  (for example after the server key was lost), a request that replaces only the other one is refused with
+  `integration_secret_unreadable`, so replace both in one request. An unreadable Instagram token affects only Instagram: WhatsApp
+  replies, the channel list of WhatsApp and signed incoming messages keep working, and the integration's check reports the secret.
+  Changing either token is recorded in the audit log as `provider_secret`, as the other secrets are, without any value.
+  Before rolling back to a version that doesn't know `instagram_access_token`, replace it if it can't be opened: such a
+  version refuses an unreadable stored secret for the whole integration, WhatsApp included.
+  The WhatsApp account ID and the Instagram account ID can't be changed once set, so a different one is a new integration.
+- Each send uses only its own channel's host and token: WhatsApp sends the `access_token` to `graph.facebook.com`, Instagram sends
+  its token to `graph.instagram.com`, and the client of each send refuses the other host. An integration that has both accounts
+  owns both hosts; one with a single account owns only that account's. A token of the wrong kind (for example a Facebook Page
+  token) is refused by Meta (code 190) and the entry fails with `integration_credentials_refused`. A queued reply uses the token
+  held when it is sent, so a rotation between queueing and sending is used by it, as for WhatsApp.
 - Facebook Login (a Page access token on `graph.facebook.com`) is not supported.
 
 Meta delivers a reply only after the customer has written to the account, inside the standard messaging window ("for
@@ -2202,8 +2234,8 @@ lists code 10 with subcodes `2534022` and `2018278` as "sent outside of allowed 
 Instagram user" and `200`/`2534041` "The account owner has disabled access to instagram direct messages"; the table does
 not say which of these an Instagram Login call returns, so they are accepted as a refusal only in a `4xx` answer with
 that exact code and subcode, as `integration_message_refused`, and code `190` as `integration_credentials_refused`. Any
-other answer, a `5xx` that carries one of these codes, an unreadable body, a `200` without a usable `message_id` and a
-lost connection leave the outcome unknown (`integration_outcome_unknown`, never sent again), exactly as for WhatsApp.
+other answer, a `5xx` that carries one of these codes, an unreadable body, a `200` without a usable `message_id`, a `200` whose `message_id` contains the token used for the call
+(nothing of it is kept) and a lost connection leave the outcome unknown (`integration_outcome_unknown`, never sent again), exactly as for WhatsApp.
 Live acceptance, including which error a closed window returns, is a separate check with a real account.
 
 #### What the adapter was written against (Instagram)

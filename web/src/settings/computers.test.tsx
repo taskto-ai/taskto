@@ -256,9 +256,12 @@ test('renaming, choosing workspaces and removing send what was chosen, and remov
   expect((within(picker).getByRole('checkbox', { name: 'Home' }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(picker).getByRole('checkbox', { name: 'Home' }))
   fireEvent.click(within(picker).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(picker).getByLabelText('Your password'), { target: { value: 'right-pass' } })
   fireEvent.click(within(picker).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(sent(calls, 'PUT', '/api/me/nodes/7/workspaces')).toEqual([{ workspaces: [2] }])
+  expect(sent(calls, 'PUT', '/api/me/nodes/7/workspaces')).toEqual([
+    { workspaces: [2], password: 'right-pass', code: '' },
+  ])
 
   fireEvent.click(screen.getByRole('button', { name: 'Remove Studio laptop' }))
   expect(sent(calls, 'DELETE', '/api/me/nodes/7')).toHaveLength(0)
@@ -376,4 +379,199 @@ test('a refusal that arrives after the same account signed in again elsewhere sh
   await new Promise((r) => setTimeout(r, 20))
   expect(screen.queryAllByRole('alert')).toEqual([])
   expect(document.activeElement?.classList.contains('settings-form-error')).toBe(false)
+})
+
+const put = '/api/me/nodes/7/workspaces'
+
+async function openWorkspaces() {
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Workspaces Studio laptop' }))
+  return screen.findByRole('dialog')
+}
+
+test('removing a workspace asks for no password and sends none', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: { status: 204 },
+  })
+  const dialog = await openWorkspaces()
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [1] }])
+})
+
+test('adding a workspace shows the password fields, needs the password to save, and hides and empties them when the addition is undone', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } },
+    [`PUT ${put}`]: { status: 204 },
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  const save = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'typed-pass' } })
+  expect(save.disabled).toBe(false)
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+})
+
+test('a refused addition keeps the dialog, empties the secrets and can be tried again, and a double press sends one request', async () => {
+  let ok = false
+  let release: () => void = () => {}
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } },
+    [`PUT ${put}`]: () =>
+      new Promise((done) => {
+        release = () => done(ok ? { status: 204 } : { status: 403, body: { error: 'x', code: 'wrong_password' } })
+      }),
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'wrong-pass' } })
+  const form = within(dialog).getByLabelText('Your password').closest('form') as HTMLFormElement
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  await act(async () => release())
+  await waitFor(() => expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0))
+  expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+  expect(sent(calls, 'PUT', put)).toHaveLength(1)
+  ok = true
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await act(async () => release())
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([
+    { workspaces: [1, 2], password: 'wrong-pass', code: '' },
+    { workspaces: [1, 2], password: 'right-pass', code: '' },
+  ])
+})
+
+test('when the server says the set changed and a password is needed, the fields appear for the next try', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: (call) =>
+      (call.body as { password?: string }).password
+        ? { status: 204 }
+        : { status: 400, body: { error: 'x', code: 'current_password_required' } },
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(within(dialog).getByLabelText('Your password')).toBeTruthy())
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'right-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [1] }, { workspaces: [1], password: 'right-pass', code: '' }])
+})
+
+test('an addition refused after the same account signed in again elsewhere shows no error and a held one is not shown to the next login', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } },
+    [`PUT ${put}`]: () =>
+      new Promise((done) => {
+        release = () => done({ status: 403, body: { error: 'x', code: 'wrong_password' } })
+      }),
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'wrong-pass' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryAllByRole('alert')).toEqual([])
+})
+
+test('secrets typed for an addition that was then undone are not sent with the removal', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: { status: 204 },
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [] }])
+})
+
+test('after the server asks for the password, a selection that no longer adds asks for nothing', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: (call) =>
+      (call.body as { workspaces: number[] }).workspaces.length === 1
+        ? { status: 400, body: { error: 'x', code: 'current_password_required' } }
+        : { status: 204 },
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(within(dialog).getByLabelText('Your password')).toBeTruthy())
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PUT', put)).toEqual([{ workspaces: [1] }, { workspaces: [] }])
+})
+
+test('every change of the selection empties the secrets, even when it still adds', async () => {
+  fakeFetch({ 'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } } })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'typed-pass' } })
+  fireEvent.change(within(dialog).getByLabelText('Second-step code'), { target: { value: '123456' } })
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
+  expect((within(dialog).getByLabelText('Second-step code') as HTMLInputElement).value).toBe('')
+})
+
+test('a password challenge that arrives after the selection changed does not reopen the prompt', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: () =>
+      new Promise((done) => {
+        release = () => done({ status: 400, body: { error: 'x', code: 'current_password_required' } })
+      }),
+  })
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(within(dialog).queryAllByRole('alert')).toEqual([])
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
+  expect(screen.queryByRole('dialog')).not.toBeNull()
+})
+
+test('a challenge received after the same account signed in again elsewhere leaves the password prompt hidden', async () => {
+  let release: () => void = () => {}
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    [`PUT ${put}`]: () =>
+      new Promise((done) => {
+        release = () => done({ status: 400, body: { error: 'x', code: 'current_password_required' } })
+      }),
+  })
+  beginSession(1)
+  rememberLogin(1, 'first-login')
+  const dialog = await openWorkspaces()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  rememberLogin(1, 'second-login', Date.now() + 1000)
+  await act(async () => release())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryAllByRole('alert')).toEqual([])
+  expect(within(dialog).queryByLabelText('Your password')).toBeNull()
 })

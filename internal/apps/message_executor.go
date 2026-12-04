@@ -29,7 +29,7 @@ func (s *Service) executeMessage(ctx context.Context, e effectRow, sender msgsen
 			reservation = existing
 			return nil
 		}
-		req, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, true)
+		req, _, err = s.messageSnapshotOn(ctx, s.access.On(tx), e, pin.Grant, true)
 		if err != nil {
 			return err
 		}

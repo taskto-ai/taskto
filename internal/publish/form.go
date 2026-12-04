@@ -30,6 +30,7 @@ const (
 var (
 	errFormInvalid     = apierr.New(http.StatusBadRequest, apierr.CodePublicationFormInvalid, "the form's answers were not accepted")
 	errFormFull        = apierr.New(http.StatusConflict, apierr.CodePublicationFormFull, "the app can't take more records")
+	errFormChanged     = apierr.New(http.StatusConflict, apierr.CodePublicationFormChanged, "the form changed since it was shown")
 	errFormLimit       = apierr.New(http.StatusTooManyRequests, apierr.CodePublicationFormLimit, "this form has reached its limit for today")
 	errFormNotEligible = apierr.New(http.StatusBadRequest, apierr.CodePublicationFormNotEligible, "this screen can't be published as a form")
 	errFormForbidden   = apierr.New(http.StatusForbidden, apierr.CodeAppForbidden, "your role in this app doesn't allow this", apierr.Params{"capability": "publish"})
@@ -41,8 +42,9 @@ type Forms interface {
 }
 
 type FormSubmission struct {
-	Values  map[string]any `json:"values"`
-	Website string         `json:"website"`
+	Revision int64          `json:"revision"`
+	Values   map[string]any `json:"values"`
+	Website  string         `json:"website"`
 }
 
 func (s *Service) WithForms(forms Forms) *Service {
@@ -90,6 +92,9 @@ func (s *Service) mayPublishForm(ctx context.Context, tx *sql.Tx, actor int64, s
 	if err != nil {
 		return notFoundIfGone(err)
 	}
+	if !acc.View {
+		return ErrNotFound
+	}
 	if !acc.Publish {
 		return errFormForbidden
 	}
@@ -132,7 +137,7 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 		if err != nil {
 			return err
 		}
-		appID, screen, _, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
+		appID, screen, view, err := s.formTargetTx(ctx, tx, s.spaces.On(tx), v)
 		if err != nil {
 			return err
 		}
@@ -145,6 +150,9 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 		}
 		if sub.Website != "" {
 			return nil
+		}
+		if sub.Revision != view.Revision {
+			return errFormChanged
 		}
 		var today int
 		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')`, appID, v.id).Scan(&today); err != nil {

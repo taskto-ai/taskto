@@ -36,11 +36,13 @@ func refreshHandler(t *testing.T, p Provider, now func() time.Time) *Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newHandler(s, p, now)
+	h := newHandler(s, p, now)
+	h.instances = testInstances()
+	return h
 }
 
 func refreshRequest(h http.Handler, remote, contentType, body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, "/refresh", strings.NewReader(body))
+	r := newRequest(http.MethodPost, "/refresh", strings.NewReader(body))
 	r.RemoteAddr = remote
 	if contentType != "" {
 		r.Header.Set("Content-Type", contentType)
@@ -92,7 +94,7 @@ func TestRefreshRefusesMalformedRequests(t *testing.T) {
 		"body over cap":    {"application/json", `{"refresh_token":"x"` + strings.Repeat(" ", refreshBodyLimit) + `}`, "/refresh"},
 		"query in the url": {"application/json", `{"refresh_token":"x"}`, "/refresh?refresh_token=x"},
 	} {
-		r := httptest.NewRequest(http.MethodPost, tc.target, strings.NewReader(tc.body))
+		r := newRequest(http.MethodPost, tc.target, strings.NewReader(tc.body))
 		r.RemoteAddr = "192.0.2.1:1000"
 		if tc.contentType != "" {
 			r.Header.Set("Content-Type", tc.contentType)
@@ -106,7 +108,7 @@ func TestRefreshRefusesMalformedRequests(t *testing.T) {
 	if p.calls != 0 {
 		t.Fatal("provider called for a malformed request")
 	}
-	r := httptest.NewRequest(http.MethodGet, "/refresh", nil)
+	r := newRequest(http.MethodGet, "/refresh", nil)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {

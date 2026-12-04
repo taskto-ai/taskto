@@ -25,11 +25,11 @@ func gatedHandler(t *testing.T, trusted ...string) (*Handler, *fakeProvider) {
 		prefixes = append(prefixes, netip.MustParsePrefix(p))
 	}
 	p := &fakeProvider{}
-	return NewWithOptions(s, p, Options{TrustedProxies: prefixes}), p
+	return NewWithOptions(s, p, Options{Instances: testInstances(), TrustedProxies: prefixes}), p
 }
 
 func fromAddr(h http.Handler, remote, method, path, body string, forwarded ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r := newRequest(method, path, strings.NewReader(body))
 	r.RemoteAddr = remote
 	for _, f := range forwarded {
 		r.Header.Add("X-Forwarded-For", f)
@@ -65,7 +65,7 @@ func TestClientKey(t *testing.T) {
 		{"the trusted IPv6 proxy itself is believed", h, "[2001:db8:aaaa::1]:1", []string{"203.0.113.7"}, "203.0.113.7"},
 		{"an IPv4-mapped peer is matched as IPv4", h, "[::ffff:10.0.0.1]:1", []string{"203.0.113.7"}, "203.0.113.7"},
 	} {
-		r := httptest.NewRequest("POST", "/start", nil)
+		r := newRequest("POST", "/start", nil)
 		r.RemoteAddr = tc.remote
 		for _, f := range tc.forwarded {
 			r.Header.Add("X-Forwarded-For", f)
@@ -162,7 +162,7 @@ func TestTheStartAllowanceNeverFillsTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	h := NewWithOptions(s, &fakeProvider{}, Options{Now: func() time.Time { return now }})
+	h := NewWithOptions(s, &fakeProvider{}, Options{Instances: testInstances(), Now: func() time.Time { return now }})
 	started := 0
 	for window := 0; window <= 10; window++ {
 		for a := 0; a < StartTotalLimit/startAddressLimit; a++ {
@@ -340,7 +340,7 @@ func TestAHandoffLivesItsLifetimeFromTheReservationThatChargedItsStart(t *testin
 			t.Fatal(err)
 		}
 		p := &fakeProvider{}
-		h := NewWithOptions(s, p, Options{Now: clock})
+		h := NewWithOptions(s, p, Options{Instances: testInstances(), Now: clock})
 		h.startGate.total = ratelimit.New(1, refreshWindow, clock)
 		if w := fromAddr(h, "192.0.2.1:1", "POST", "/start", ""); w.Code != 200 {
 			t.Fatalf("%s: start: %d", name, w.Code)
@@ -392,11 +392,11 @@ func TestAGivenBackReservationDoesNotReachANewerWindowOfTheTotal(t *testing.T) {
 		}
 		return base
 	})
-	if _, ok, _ := g.admit("203.0.113.1"); !ok {
+	if _, _, _, ok := g.admit("203.0.113.1"); !ok {
 		t.Fatal("the address's first request was refused")
 	}
 	replaceTotal = true
-	if _, ok, _ := g.admit("203.0.113.1"); ok {
+	if _, _, _, ok := g.admit("203.0.113.1"); ok {
 		t.Fatal("an address over its limit was admitted")
 	}
 	if used := g.total.Used(); used != 1 {

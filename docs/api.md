@@ -148,7 +148,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
-| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer) and the account has none. |
+| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
@@ -403,6 +403,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_oauth_state` | 400 or 429 | The connection attempt is invalid or expired, or too many are pending. |
 | `integration_oauth_refused` | 502 | The provider could not connect this account. |
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
+| `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
+| `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -414,7 +416,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_provider_unknown` | 400 | The provider isn't one the server knows ([integrations.md](integrations.md#providers)). |
 | `integration_secret_required` | 400 | A secret the provider needs (`secret`) isn't given, or the access token of a Meta integration isn't given, or is the one already stored, in the request that adds its first WhatsApp phone number ID. In a check's answer: it isn't set. |
 | `integration_secret_invalid` | 400 | The value given for a secret (`secret`) isn't one the provider's credentials look like. It never quotes the value. |
-| `integration_secret_unreadable` | 200 | In a check's answer (`code`): a sealed secret (`secret`) doesn't open, usually because the server key changed since it was saved: set it again. |
+| `integration_secret_unreadable` | 200, 409 | In a check's answer (`code`, `200`): a sealed secret (`secret`) doesn't open, usually because the server key changed since it was saved: set it again. Also `409` from a `PATCH` of a `meta` integration's tokens ([below](#patch-apiworkspacesworkspaceintegrationsintegration)) when the stored token of the other channel can't be opened and the request doesn't replace it (`params.secret` names it); nothing changes, and sending both tokens repairs it. |
 | `integration_webhook_secret_shared` | 200 | In a check's answer (`code`): another integration, in this workspace or another, has the same webhook secret (`secret` says which of this one's), so deliveries signed with it open neither and are refused. It says nothing of which. Set a different one at the provider and here: a secret found shared stays refused for every integration, the other holder's too, even after one of them has changed it. |
 | `integration_webhook_secret_reused` | 409 | The webhook secret is already used by another integration (of any workspace): each integration needs its own, so a delivery's signature opens one only. It says nothing of which. |
 | `integration_setting_invalid` | 400 | A setting (`setting`) is unknown, missing, or not a value the provider accepts. |
@@ -424,9 +426,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_in_use` | 409 | Something still names the integration (an approval of an app): disable it instead. |
 | `integration_event_gave_up` | none | The last reason kept on a stored provider event whose tries ran out, or that failed in a way that may pass; it is never in a response. |
 | `integration_message_no_app` | none | The reason kept on a stored inbound message that no app was connected to receive, so it ended ignored; it is never in a response. |
-| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
+| `integration_message_refused` | none | The reason kept on a stored inbound message that every app connected to the integration refused, so it ended ignored; it is never in a response. A failed `send_message` entry also ends with it when the reply text is empty or longer than the field allows, the receipt of the record is missing or the record's address or channel no longer equals it, or the provider refused the message for good (a recipient or text it will not take; on Instagram, a `4xx` answer with a closed-window, unknown-user or messages-disabled code and subcode, or a text longer than 1000 bytes), or the app's approval doesn't allow the record's channel on the integration as it is when the reply goes out (an app whose channel field accepts any text replies on WhatsApp only once an integration reports two channels; unsent, and the same entry can be retried). A reply outside WhatsApp's 24-hour service window has its own code, `integration_message_window_closed`. Nothing reached the customer. |
 | `integration_message_app_full` | none | The reason kept on a stored inbound message that could not be added because the app already holds its limit of records or of stored data, so it ended failed; it is never in a response. The workspace's admins are told, with the same notification as a payment that needs an admin. |
-| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that also has a WhatsApp phone number ID, which can't reply on Instagram (an Instagram-only integration can). Nothing was sent. |
+| `integration_instagram_reply_unsupported` | — | A failed `send_message` entry: the record was received on Instagram through an integration that can't reply there: an integration with a WhatsApp phone number ID needs its own `instagram_access_token`, and this one has none that can be opened. Nothing was sent, and the same entry can be tried again once the token is set. |
 | `integration_business_scoped_reply_unsupported` | — | A failed `send_message` entry: the WhatsApp contact is identified by a business-scoped user ID and not a phone number, and WhatsApp answered 4xx with error 131062 (it does not accept that ID for this message). Nothing was sent. |
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
@@ -531,6 +533,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_not_publisher` | 403 | Updating a link is for the person who published it or a workspace admin; any other writer of the space may only withdraw it. |
 | `publication_rate_limited` | 429 | A client address read public links more than 120 times in a minute, or sent more than 10 form submissions in 10 minutes, or a link took more than 120 submissions in a minute (`Retry-After`). |
 | `publication_form_invalid` | 400 / 413 | A form submission set a field the form doesn't have, set no field, or is over 64 KiB (`413`). A value that doesn't fit its field answers with that field's code (`app_field_required` and the others). |
+| `publication_form_changed` | 409 | The app was released again since the form was shown to the visitor; read the form again and send once more. |
 | `publication_form_full` | 409 | The app behind a form can't take more records. |
 | `publication_form_limit` | 429 | A form took 500 submissions in the last 24 hours. |
 | `publication_form_not_eligible` | 400 | The screen named by an `app_form` publication isn't a form that can be published (the app has no live release, is offline, or the screen isn't a valid form). |
@@ -1895,6 +1898,7 @@ carries the token except where it says so.
 Anyone who can read the space. `{"enabled", "available", "publications": [...]}`: the space's live publications
 by id, with no link. `enabled` is `true` when the server has a public address and an admin turned
 public links on. `available` says the server has a public address; workspace links can be made when it is true even if public links are off.
+A form (`kind` `app_form`) is listed only to someone who can view its app: a space writer or reader with no role in a restricted app doesn't see its forms, nor their title, screen or token hint.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/publications`
 
@@ -1911,21 +1915,20 @@ are checked again in the transaction that makes the publication.
 
 An app's form is published with `{"kind": "app_form", "subject": "<app id>:<screen>", "title": "Contact us"}`
 (the title is required, `access` and `password` work as above). It needs write access to the space
-and the app's `publish` capability (`403 app_forbidden` otherwise), and a screen of the app's live release that
+and the app's `publish` capability (`403 app_forbidden` when the caller may view the app but not publish it, `404 publication_not_found` when they can't view it, so an app they can't see answers as an app that isn't there), and a screen of the app's live release that
 `apps.PublicForm` accepts: `400 publication_form_not_eligible` when the app has no live release, is
 offline, or the screen isn't a valid form, `404 publication_not_found` for an app that isn't in the
 space, `400 publication_invalid` for a subject that isn't a plain app id, a colon and a screen name. The same
-checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so it can't be updated (`400
-publication_invalid`); it follows the app's live release. See [Forms](publishing.md#forms).
+checks run in the publishing transaction. There is one live link per form (`409 publication_exists`), and a form link has no snapshot, so `update` answers `404 publication_not_found` as for an id that isn't there; it follows the app's live release. See [Forms](publishing.md#forms).
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
 Write access, and the person who published it or a workspace admin: the same reply as `POST`, with
-the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`.
+the link. Anyone else, and a withdrawn publication, is `404 publication_not_found`. For a form the caller must also hold the app's `publish` capability now, else `404 publication_not_found`.
 
 ### `PATCH /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
+The publisher or a workspace admin with write access sends `{"access":"public"|"team"|"password", "password":"…"}`. The password is required when switching to password mode; omit it to retain the current password, or send a new one to rotate it. Changing away from password mode clears it. Someone who isn't the publisher or an admin is `403 publication_not_publisher`. For a form the caller must also hold the app's `publish` capability now (`404 publication_not_found` otherwise, for the publisher who lost it). Public and password modes require public links to be enabled. The access check and audit event are in the write transaction. Answers `204`.
 
 ### `POST /api/public/p/{token}/unlock`
 
@@ -1946,13 +1949,13 @@ a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-Write access: any writer of the space, not only the publisher. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+Write access: any writer of the space, not only the publisher, and for a form not only someone who can view its app, so that a link can always be shut. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
 It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`
 
 Admins. `{"public_links": "on" | "off", "publications": [...]}`: every live publication of the
-workspace's **shared** spaces, with no link. The links of someone's private space are not listed.
+workspace's **shared** spaces, with no link. The links of someone's private space are not listed. A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
 
 ### `DELETE /api/workspaces/{workspace}/publications/{id}`
 
@@ -1965,8 +1968,8 @@ checked again in the transaction.
 A `team` link requires a current browser session for a workspace member. Logged-out readers, nonmembers and bearer-token callers receive `401 publication_login_required`. The public-links switch does not affect team links.
 
 No CSRF (a read): public links need no session; workspace links check the browser session. `{"kind": "document",
-"title", "content", "updated_at"}`; for an `app_form` link `{"kind": "app_form", "title", "content": "", "updated_at": "", "form": {"components": [...], "fields": [{"name", "type", "required", "max_length", "min", "max", "options", "option_labels"}]}}`:
-the form screen's components and the fields it may set, never a record, another field, a role or the app's name. With `Cache-Control: no-store`, `X-Robots-Tag: noindex,
+"title", "content", "updated_at"}`; for an `app_form` link `{"kind": "app_form", "title", "content": "", "updated_at": "", "form": {"root", "revision", "components": [...], "fields": [{"name", "type", "required", "max_length", "min", "max", "options", "option_labels"}]}}`:
+the form screen's components (`root` is the id of the top one), the release number they come from (`revision`) and the fields it may set, never a record, another field, a role or the app's name. With `Cache-Control: no-store`, `X-Robots-Tag: noindex,
 nofollow` and `Referrer-Policy: no-referrer`, and never sets a cookie. Every case in which the link
 doesn't work (never made, malformed, withdrawn, links off, the space gone, archived or replaced, its
 publisher gone, its document deleted or moved) is the same `404 publication_not_found`. `429
@@ -1978,7 +1981,11 @@ serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ### `POST /api/public/p/{token}/submit`
 
-Submits an `app_form` link's form: `{"values": {"<field>": …}, "website": ""}` (`application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the visitor's password or workspace login and the form's own checks passed (all but the daily count below), and before the daily count and the answers are looked at, so a dead link is still `404` and a locked one `401` and a filled honeypot on a live link is `201` even when the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at 500), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
+Submits an `app_form` link's form: `{"revision": 3, "values": {"<field>": …}, "website": ""}` (`revision` is the one the form was read with: when the app has a newer release the answer is `409 publication_form_changed` and nothing is stored, so an answer is never stored for a form the visitor didn't see; it is checked after the honeypot; `application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the visitor's password or workspace login and the form's own checks passed (all but the daily count below), and before the daily count and the answers are looked at, so a dead link is still `404` and a locked one `401` and a filled honeypot on a live link is `201` even when the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at 500), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `409 publication_form_changed`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/public-forms`
+
+Session only. Anyone who may view the app (someone who can't read the space is `404 space_not_found`; someone in the space who may not view the app, and an app that isn't in the space, is the same `404 not_found`). `{"screens": ["form"], "problems": {"other": "no_input"}}`: the screens of the app's **live** release that `apps.PublicForm` accepts, and for each other screen that doesn't show a record a code from a closed list (`screen_missing`, `shows_record`, `bad_component`, `bad_input`, `component_not_allowed`, `button_count`, `button_action`, `button_context`, `required_field`, `binding`, `unreachable`, `no_input`, `input_outside_writes`, `input_in_button`), which the web app translates. An app with no live release, or an offline one, answers empty lists. Access, the space's generation and the release are read in one snapshot. It says nothing about components, fields, records or roles.
 
 ## Audit log
 
@@ -5450,11 +5457,17 @@ An integration looks like this:
 - **`secrets`**: **write-only**. Each secret the provider declares (`api_key` and
   `webhook_secret` for a payments provider, `client_secret` for an OAuth client) is `"set"` or
   `"not set"`, never the value. A secret is sent in `secrets` on create or `PATCH`, of the shape
-  the provider's own have and at most 258 characters (a Stripe publishable key `pk_…` is
+  the provider's own have and at most 258 characters (1,024 for a `meta` access token; a Stripe publishable key `pk_…` is
   refused as an API key, with `integration_secret_invalid`); a value that doesn't fit is
   refused without quoting it. A secret is replaced by sending a new one and can't be removed; to stop using
   an account, disable the integration or delete it. A replaced webhook secret keeps verifying
-  events for a day (for the provider's own rotation overlap).
+  events for a day (for the provider's own rotation overlap). The `meta` provider has one more, optional
+  secret, `instagram_access_token`, used only for Instagram replies and only on an integration that has both
+  a WhatsApp phone number ID and an Instagram account ID (anywhere else it is refused with
+  `integration_secret_invalid`, as it is when it equals the access token, or when a request would put
+  the stored token of one channel in the other's field). Each token goes in its own field, and the server can't
+  tell by their shape which is which. If a stored counterpart can't be opened and the request doesn't replace it,
+  the update is refused with `integration_secret_unreadable`: send both tokens to replace them.
 - **`webhook_url`**: the address to register at the provider for its events
   ([`POST /hooks/{public_id}`](#post-hookspublic_id)), `null` when the server has no
   `-public-url`: webhooks are then unavailable, and always `null` for a provider with no
@@ -5528,7 +5541,12 @@ Google Drive integration while `managed_sign_in` is true): a client ID without a
 sends neither `settings` nor `secrets` (a rename, `disabled`) leaves the client as it is, so an integration
 that has no client can still be renamed or switched off after the operator removed the broker; sending
 `settings` or `secrets` that would leave it without a client needs the broker (with the broker off,
-`settings: {}` on such an integration is `integration_setting_invalid`).
+`settings: {}` on such an integration is `integration_setting_invalid`). An empty `secrets: {}` names
+no secret, so it replaces none: it is a `200` no-op, with the broker on or off, and changes nothing and
+records no audit event. An empty `settings: {}` replaces the whole value: on a Google Drive integration
+with no client it is refused with `integration_setting_invalid` unless the broker is set. Once a request
+passes that check, a `settings: {}` sent when the stored settings are already empty writes nothing
+(`updated_at` is unchanged and no audit event is recorded).
 `disabled: true` switches the integration off (nothing sends or receives through it, and its
 approvals and events are kept) and `false` back on. `200` with the integration; `400` for an
 invalid field or an attempt to change the name or provider; `404`; `409
@@ -5536,7 +5554,9 @@ integration_mode_change_refused` (`params.count`) when the new key or settings w
 integration to the other mode (test or live) while payment links made in its current mode may still be
 paid: their payments could no longer be checked or recorded. Nothing changes; the admin waits until those
 links are paid or expire (or, for one whose outcome is unknown, confirms that none exists), then sets
-the key. A new key of the same mode can be set at any time.
+the key. A new key of the same mode can be set at any time. A `409 integration_secret_unreadable`
+(`params.secret`) is a `meta` integration whose other token can't be opened while the request replaces only one
+of them: nothing changes, and a request that sends both tokens repairs it.
 
 ### `PUT /api/workspaces/{workspace}/integrations/{integration}/spaces`
 
@@ -5653,13 +5673,16 @@ something names it (an app's approval): disable it instead.
 
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
-A browser session member may read their own Google Drive connection state for an enabled
-integration allowed in a space they can read. The response is `{"state", "account",
+A browser session member may read their own file connection state (Google Drive or Microsoft Files) for an
+enabled integration allowed in a space they can read. The response is `{"state", "account",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
-broker, is configured). `account` is the label of the caller's own connection, the Google account's email,
-or `""` when there is no connection or Google did not give one (a managed connection saves without it when
-Google's answer is missing or not an address); it is never another member's, and no admin route returns it.
+broker, is configured). `account` is the label of the caller's own connection (the Google account's email, or the Microsoft
+account's mail address or sign-in name), or `""` when there is no connection or the provider did not give one.
+Only a managed Google sign-in saves a connection without a label, when Google's answer is missing or not an
+address; a Microsoft Files sign-in and a custom Google one refuse the sign-in when no address comes back, so
+they never have a connection with no label. It is never another member's, and no admin route returns it.
+The web app names the provider in its text: "Google account" or "Microsoft account".
 `managed_available` is true only when a broker is set, the integration is Google Drive with no client ID, no
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
@@ -5688,7 +5711,10 @@ members together) and the start would add one; a start that replaces the member'
 integration is still admitted at that limit, subject to the other checks.
 `403 token_refused` for an access token, `404 integration_not_found` for an integration the member cannot
 use, `409 integration_managed_unavailable` when the integration limits accounts to a domain,
-`502 integration_provider_unreachable` when the broker cannot make the start. Not cached.
+`502 integration_provider_unreachable` when the broker cannot make the start,
+`409 integration_managed_credential` when this server has no credential set for the broker or the broker
+refused it ([the credential](#managed-sign-in-credential)): nothing was started, and a start after the operator
+fixes it works. Not cached.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/managed-connect/{handoff}/finish`
 
@@ -5700,9 +5726,32 @@ confirmed by another request at that moment, or whose integration (its settings,
 login) changed since the start while the member can still use it; `404 integration_not_found` or
 `409 integration_managed_unavailable` when the member lost access or the integration began to limit accounts to a
 domain; `502 integration_oauth_refused` when authorization failed; `502 integration_provider_unreachable` when the
-broker cannot be reached or answers badly. A request refused because another confirmation is in progress, or
+broker cannot be reached or answers badly; `409 integration_managed_credential` when this server has no
+credential for the broker or the broker refused it, which leaves the handoff as it was (unless it expired), so
+the member confirms again once the operator has fixed it. A request refused because another confirmation is in progress, or
 because the handoff is not the caller's, changes nothing: the handoff stays for the confirmation that is running.
 Any other outcome except `202` ends the handoff, and a new start makes another. Never carries a token.
+
+### Managed sign-in credential
+
+Only when the operator set a managed sign-in broker (`managed_oauth_url`); otherwise the routes do not exist
+(`404`). One credential for the whole server, `<instance id>.<secret>` as the broker's operator issued it
+([instance credentials](oauth-broker.md#instance-credentials)); it is sent to that broker on every call and kept
+sealed. Write-only: no reply holds it, and every reply is `{"credential": "set"|"not set"}`, not cached.
+
+- `GET /api/workspaces/{workspace}/managed-oauth/credential`: whether it is set. It reads `not set` when the
+  stored value was set for another broker address than the one configured now, or can't be opened.
+- `PUT …/managed-oauth/credential` with `{"credential": "…"}` (at most 1 KiB, no other field, and none twice): sets or replaces it.
+  `400 managed_credential_invalid` when it isn't `<id>.<secret>` (the id 1 to 40 of `a-z0-9-` and not starting with `-`, the secret 32 to
+  128 of `A-Za-z0-9_-`), `400 invalid_json` for any other body; the old value is kept.
+- `DELETE …/managed-oauth/credential`: removes it (the server then makes no broker call).
+
+Operator only (an admin of the workspace the server's setup made, checked again in the same transaction as the
+write): an admin of the URL's workspace who isn't the operator, including the admin of a workspace made later, gets `403 operator_only`, a member of it `403 admin_only`, and someone who isn't a member of it `404 workspace_not_found`; and a browser session
+(`403 token_refused` for an access token, even with a session cookie). Each change that happened records
+`managed_oauth_credential_set` or `managed_oauth_credential_cleared` in the setup workspace's audit log, whatever
+workspace the URL names, with no details; a refused request records nothing. A call to the broker that began before
+a change may finish with the old value; every call that begins after it uses the new one or sends nothing.
 
 ### `GET /oauth/callback`
 
@@ -6726,12 +6775,12 @@ carries a `Bearer` access token (a value with the access token prefix), with or 
 with or without an `X-Taskto-Expected-User` header, is `403 token_refused`, and the token is not used).
 This holds for the server's own handler; a front that accepts access tokens before it is not covered.
 The routes are CSRF-guarded like every state change, and act on that person's nodes only: another
-person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming and
-renaming say so before the body is read or a password is checked; the other routes check inside their
-write, after the body is read.
+person's node, a removed node and a node that does not exist are all `404 not_found`. Confirming,
+renaming and changing the workspaces say so before the body is read or a password is checked; the
+other routes check inside their write, after the body is read.
 
-**Asking again.** Making a code and confirming a computer are the two steps that decide whose computer
-may reach the person's agent, so each asks for the account's **current password again**, and for a
+**Asking again.** Making a code, confirming a computer and **adding a workspace** to a paired computer
+are the steps that decide whose computer may reach the person's agent and where, so each asks for the account's **current password again**, and for a
 **second-step code** (an authenticator code or a recovery code) when the account has two-factor login,
 in the body as `password` and `code`. The check, the use of the code and the change are one transaction:
 a wrong, missing or already used credential, a password changed or a session ended meanwhile, or any
@@ -6742,7 +6791,8 @@ with `Retry-After`). An empty password is `400 current_password_required`, a wro
 `403 wrong_password`, a wrong or missing code `403 wrong_two_factor_code`, a password changed meanwhile
 `409 password_changed`, and an account with no password (single sign-on only) `403 reauth_unavailable`
 before anything else. Signing out everywhere and changing the password do **not** remove paired
-computers: only removing one does.
+computers: only removing one does. Removing a workspace from a computer, or saving the same set again,
+asks for nothing: it only narrows what the computer reaches.
 
 ### `POST /api/me/nodes/pairing`
 
@@ -6777,14 +6827,29 @@ pending node or a duplicate id is `404`.
 
 ### `PUT /api/me/nodes/{node}/workspaces`
 
-`{"workspaces": [1, 4]}` replaces the set of workspaces a **confirmed** node may serve. The list must be
-present: a missing or `null` `workspaces`, an unknown field, a body over 4 KiB and a body that is not
-an object are `400 invalid_json` and change nothing, while `[]` deliberately clears the set. A
-duplicate id, a workspace the caller is not a member of (an id that is zero or negative included) and
-a pending, removed or foreign node are `404`, and then nothing changed. An account that is disabled or
-being deleted has no session, so it gets `401` before it reaches this route. Each workspace that was added or removed records
-`node_workspaces_changed` in the same transaction; setting the same set again records nothing.
-`204`.
+`{"workspaces": [1, 4], "password": "…", "code": "…"}` replaces the set of workspaces a **confirmed** node
+may serve. The list must be present: a missing or `null` `workspaces`, an unknown field, a body over
+16 KiB and a body that is not an object are `400 invalid_json` and change nothing, while `[]`
+deliberately clears the set.
+
+A request that **adds** a workspace the node does not serve yet asks again as
+[above](#paired-computers): `password`, and `code` when the account has two-factor login. The check,
+the use of the code and the whole change (the removals of the same request too) are one transaction, so
+a refusal of any kind changes nothing and records no audit event. A request that only removes
+workspaces, or sets the same set, needs neither field; if it carries them they are ignored, not
+checked and not counted against the limits, and no second-step code is used. Whether a request adds is
+decided on the node's grants as they are inside the write: if they changed since the request was read
+and it now adds without having asked, it is `400 current_password_required` and nothing is written.
+
+A duplicate id is `404` before any password is checked. A workspace the caller is not a member of (an id
+that is zero or negative included) is `404` too, and then nothing changed (for an addition, after the
+password was checked). A removed or foreign node is `404` before the body is read, and a pending one right after it, before any
+password is checked. A request
+that was read as an addition and is, by the time it is written, not one (another tab granted the
+workspace meanwhile) was still asked for its credentials, and a correct second-step code it carried is
+used. An account that is disabled or being deleted has no session, so it gets `401`
+before it reaches this route. Each workspace that was added or removed records
+`node_workspaces_changed` in the same transaction; setting the same set again records nothing. `204`.
 
 ### `PATCH /api/me/nodes/{node}`
 

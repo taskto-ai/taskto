@@ -73,6 +73,16 @@ func newGraphFake(t *testing.T) *graphFake {
 		case "closed":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":131047}}`))
+		case "echo":
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 1, "message": r.Header.Get("Authorization")}})
+		case "echoid":
+			bearer := r.Header.Get("Authorization")
+			if recipient, ok := body["recipient"].(map[string]any); ok {
+				_ = json.NewEncoder(w).Encode(map[string]any{"recipient_id": recipient["id"], "message_id": bearer})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"messages": []map[string]string{{"id": bearer}}})
 		case "token":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"code":190}}`))
@@ -119,6 +129,8 @@ type replyRig struct {
 	approval apps.IntegrationApproval
 	before   atomic.Pointer[func()]
 	appJSON  string
+
+	extraSecrets map[string]string
 }
 
 type interposedSender struct {
@@ -147,12 +159,17 @@ func (r *replyRig) appsPath(rest string) string {
 
 func newReplyRig(t *testing.T, settings map[string]string) *replyRig {
 	t.Helper()
+	return newReplyRigWithSecrets(t, settings, nil)
+}
+
+func newReplyRigWithSecrets(t *testing.T, settings map[string]string, extra map[string]string) *replyRig {
+	t.Helper()
 	g := newGraphFake(t)
 	policy := egress.MustParse("127.0.0.1")
 	e := newEnvWith(t, Options{PublicURL: hookOrigin, Egress: &policy, ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(g.srv.URL, "http://")), WithoutConnectionReuse()}})
 	accounts := auth.New(e.db, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken})
 	spaces := access.New(e.db, accounts)
-	r := &replyRig{env: e, graph: g, secret: strings.Repeat("0123456789abcdef", 2)}
+	r := &replyRig{env: e, graph: g, secret: strings.Repeat("0123456789abcdef", 2), extraSecrets: extra}
 	r.apps = apps.New(e.db, spaces).WithPlatform(apps.Platform{ProviderKinds: func(p string) []string {
 		if p == "meta" {
 			return []string{"messages"}
@@ -181,7 +198,11 @@ func newReplyRig(t *testing.T, settings map[string]string) *replyRig {
 func (r *replyRig) connect(name string, settings map[string]string, secret string) Integration {
 	r.t.Helper()
 	settings["graph_version"] = MetaGraphVersion
-	in := r.create(r.owner, r.ws, map[string]any{"provider": "meta", "name": name, "settings": settings, "secrets": map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": secret}})
+	secrets := map[string]string{"access_token": strings.Repeat("a", 50), "webhook_secret": secret}
+	for k, v := range r.extraSecrets {
+		secrets[k] = v
+	}
+	in := r.create(r.owner, r.ws, map[string]any{"provider": "meta", "name": name, "settings": settings, "secrets": secrets})
 	if _, err := r.db.Exec(`INSERT INTO integration_spaces (integration_id, space_id) VALUES (?, ?)`, in.ID, r.space); err != nil {
 		r.t.Fatal(err)
 	}
@@ -385,9 +406,10 @@ func TestAnInstagramRecordAndAMalformedBusinessScopedIDAreRefusedWithTheirOwnCod
 		name   string
 		record func() int64
 		code   apierr.Code
+		ledger string
 	}{
-		{"instagram", func() int64 { return r.instagram("ig.in") }, apierr.CodeIntegrationInstagramReply},
-		{"malformed business scoped", func() int64 { return r.whatsApp("wamid.bsuid", "", "abc") }, apierr.CodeIntegrationMessageRefused},
+		{"instagram", func() int64 { return r.instagram("ig.in") }, apierr.CodeIntegrationInstagramReply, ""},
+		{"malformed business scoped", func() int64 { return r.whatsApp("wamid.bsuid", "", "abc") }, apierr.CodeIntegrationMessageRefused, "failed"},
 	} {
 		record := tc.record()
 		expect(t, r.reply(record, "hello"), http.StatusOK)
@@ -398,7 +420,7 @@ func TestAnInstagramRecordAndAMalformedBusinessScopedIDAreRefusedWithTheirOwnCod
 		if n := len(r.graph.requests()); n != 0 {
 			t.Fatalf("%s: %d requests left", tc.name, n)
 		}
-		if r.ledger() != "failed" {
+		if r.ledger() != tc.ledger {
 			t.Fatalf("%s: ledger %q", tc.name, r.ledger())
 		}
 		if _, err := r.db.Exec(`DELETE FROM integration_sends`); err != nil {

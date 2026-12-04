@@ -259,7 +259,9 @@ Once per computer, before any of this, the person installs the gate
    their password and second-step code, choosing the workspaces it may serve (none by default), or rejects
    it. Settings → Computers shows only when the server serves these routes, lists the computers (waiting
    or paired, the workspaces each serves), renames, removes and changes the workspaces, and says in plain
-   words what pairing trusts the server's operator with. Signing out everywhere and changing the password
+   words what pairing trusts the server's operator with. Adding a workspace to a paired computer asks for
+   the password and second-step code again, like confirming it, since it widens what the computer
+   reaches; removing a workspace asks for nothing. Signing out everywhere and changing the password
    do not end paired computers; removing one does, by hand. A pending node that is not
    confirmed in 10 minutes is deleted, and so is a code that expired, used or not. The deleting is
    a sweep on the general scheduler ([architecture.md](architecture.md#scheduled-work)): one
@@ -290,7 +292,7 @@ route under `/api` reads it.
 |---|---|---|
 | `POST /api/me/nodes/pairing` | the person's session | make a code |
 | `GET /api/me/nodes` | the person's session | their nodes (name, OS, version, online, last connection, workspaces, options, the versions of the CLIs found) |
-| `POST /api/me/nodes/{node}/confirm`, `PUT /api/me/nodes/{node}/workspaces`, `PATCH /api/me/nodes/{node}` | the person's session | confirm, choose workspaces (each must be one they are a member of), rename, options |
+| `POST /api/me/nodes/{node}/confirm`, `PUT /api/me/nodes/{node}/workspaces`, `PATCH /api/me/nodes/{node}` | the person's session | confirm, choose workspaces (each must be one they are a member of; adding one asks for the password again), rename, options |
 | `DELETE /api/me/nodes/{node}` | the person's session | reject a pending node or remove one: ends the tunnel |
 | `POST /node/pair`, `POST /node/connect`, `GET /node/tunnel`, `POST /node/mcp`, `POST /node/mcp/approvals/{id}` | the node's credential, sent by the gate | pair; register a tunnel and reserve its connection (the one state change); join the connection that registration reserved (the upgrade, a `GET` that changes nothing the server keeps); the CLIs' tool calls; ask the state of an approval |
 

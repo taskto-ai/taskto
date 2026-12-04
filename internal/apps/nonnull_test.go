@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -101,4 +102,17 @@ func TestPublicFormViewListsAreNeverNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	nonnull.Require(t, view)
+}
+
+func TestPublicFormListIsNeverNil(t *testing.T) {
+	w := newWorld(t)
+	sp, err := w.e.s.access.Check(context.Background(), w.alice.id, w.shared.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := w.e.s.PublicForms(context.Background(), sp, Actor{UserID: w.alice.id}, w.formApp(w.alice, w.shared, false).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, list)
 }

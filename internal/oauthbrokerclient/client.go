@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"taskto.ai/taskto/internal/brokercred"
 	"taskto.ai/taskto/internal/egress"
 )
 
@@ -22,13 +23,18 @@ var (
 	ErrUnavailable         = errors.New("broker unavailable")
 	ErrGrantRefused        = errors.New("broker grant refused")
 	ErrRateLimited         = errors.New("broker rate limited")
+	ErrNoCredential        = errors.New("broker credential not set")
+	ErrCredentialRefused   = errors.New("broker credential refused")
 )
+
+type CredentialSource func(ctx context.Context) (string, error)
 
 const responseLimit = 32 << 10
 
 type Client struct {
-	origin string
-	http   *http.Client
+	origin     string
+	http       *http.Client
+	credential CredentialSource
 }
 type Start struct {
 	AuthorizationURL string `json:"authorization_url"`
@@ -42,12 +48,12 @@ type Tokens struct {
 	Scope        *string   `json:"scope,omitempty"`
 }
 
-func New(origin string, policy egress.Policy) (*Client, error) {
+func New(origin string, policy egress.Policy, credential CredentialSource) (*Client, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || strings.Contains(origin, "#") || u.Opaque != "" {
 		return nil, ErrUnavailable
 	}
-	return &Client{origin: origin, http: policy.Client(15 * time.Second)}, nil
+	return &Client{origin: origin, http: policy.Client(15 * time.Second), credential: credential}, nil
 }
 
 func (c *Client) Origin() string { return c.origin }
@@ -55,7 +61,10 @@ func (c *Client) Origin() string { return c.origin }
 func (c *Client) Start(ctx context.Context) (Start, error) {
 	var out Start
 	status, data, err := c.post(ctx, "/start", nil)
-	if err != nil || status != http.StatusOK || json.Unmarshal(data, &out) != nil || !validPoll(out.Poll) || !validConsent(out.AuthorizationURL) {
+	if err != nil {
+		return Start{}, err
+	}
+	if status != http.StatusOK || json.Unmarshal(data, &out) != nil || !validPoll(out.Poll) || !validConsent(out.AuthorizationURL) {
 		return Start{}, ErrUnavailable
 	}
 	return out, nil
@@ -70,7 +79,7 @@ func (c *Client) Result(ctx context.Context, poll string) (Tokens, error) {
 	}{poll})
 	status, data, err := c.post(ctx, "/result", body)
 	if err != nil {
-		return Tokens{}, ErrUnavailable
+		return Tokens{}, err
 	}
 	switch status {
 	case http.StatusAccepted, http.StatusTooManyRequests:
@@ -110,7 +119,7 @@ func (c *Client) Refresh(ctx context.Context, refreshToken string) (Tokens, erro
 	body := bytes.TrimSuffix(encoded.Bytes(), []byte("\n"))
 	status, data, err := c.post(ctx, "/refresh", body)
 	if err != nil {
-		return Tokens{}, ErrUnavailable
+		return Tokens{}, err
 	}
 	switch status {
 	case http.StatusOK:
@@ -146,11 +155,30 @@ func validToken(token string) bool {
 	return true
 }
 
+func (c *Client) bearer(ctx context.Context) (string, error) {
+	if c.credential == nil {
+		return "", ErrNoCredential
+	}
+	credential, err := c.credential(ctx)
+	if err != nil {
+		return "", ErrNoCredential
+	}
+	if _, _, ok := brokercred.Parse(credential); !ok {
+		return "", ErrNoCredential
+	}
+	return credential, nil
+}
+
 func (c *Client) post(ctx context.Context, path string, body []byte) (int, []byte, error) {
+	credential, err := c.bearer(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.origin+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, ErrUnavailable
 	}
+	req.Header.Set("Authorization", "Bearer "+credential)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -159,6 +187,9 @@ func (c *Client) post(ctx context.Context, path string, body []byte) (int, []byt
 		return 0, nil, ErrUnavailable
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return 0, nil, ErrCredentialRefused
+	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, responseLimit+1))
 	if err != nil || len(data) > responseLimit {
 		return 0, nil, ErrUnavailable

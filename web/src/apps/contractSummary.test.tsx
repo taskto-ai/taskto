@@ -94,8 +94,8 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   )
   expect(limits.textContent).toContain('within 24 hours of the customer’s last message')
   expect(limits.textContent).toContain('Instagram')
-  const instagram = screen.getByText(/Through an Instagram-only Meta integration/)
-  expect(instagram.textContent).toContain('an Instagram account ID and no WhatsApp number')
+  const instagram = screen.getByText(/Through a Meta integration with an Instagram account ID/)
+  expect(instagram.textContent).toContain('a Meta integration with an Instagram account ID')
   expect(instagram.textContent).toContain('plain-text direct message of up to 1,000 bytes')
   expect(instagram.textContent).toContain('to the Instagram account the message came from')
   expect(instagram.textContent).toContain('usually 24 hours after the customer’s last message')
@@ -152,4 +152,39 @@ test('two replies with the same action and text field are two lines, with no dup
   } finally {
     error.mockRestore()
   }
+})
+
+test('a reply contract names the channels its choice field lists, and says what a text field means', () => {
+  const reply = {
+    action: 'reply',
+    action_kind: 'update',
+    to_field: 'sender',
+    channel_field: 'channel',
+    text_field: 'answer',
+    max_length: 500,
+  }
+  const base: IntegrationContract = {
+    ...contract,
+    kind: 'messages',
+    operations: ['receive', 'send'],
+    links: [],
+    handlers: [],
+    messages: [reply],
+  }
+  const { unmount } = render(
+    <ContractSummary
+      contract={{
+        ...base,
+        fields: [{ name: 'channel', type: 'choice', options: ['instagram', 'whatsapp'] }],
+      }}
+    />,
+  )
+  expect(
+    screen.getByText(/In the field “channel”, the channels a reply can go out on are: “instagram” and “whatsapp”/),
+  ).toBeTruthy()
+  expect(screen.queryByText(/accepts any text/)).toBeNull()
+  unmount()
+  render(<ContractSummary contract={{ ...base, fields: [{ name: 'channel', type: 'string', max_length: 20 }] }} />)
+  expect(screen.getByText(/The field “channel” accepts any text.*only on WhatsApp/)).toBeTruthy()
+  expect(screen.queryByText(/the channels a reply can go out on are/)).toBeNull()
 })
