@@ -92,7 +92,7 @@ That is remote command execution on the person's computer, bounded by what the n
 closed list of CLIs, never a command line from the server) and by the node's local switches below,
 and no more. **Pairing a computer means trusting the server's operator with a shell on it**, up to
 those bounds. The consent text in Settings says so in plain words. This is the main reason the
-workspace admins' switch exists (it is an open question for the owner, below), and why a person who
+workspace admins' switch exists (built, [below](#admin-control)), and why a person who
 does not trust their server should not pair.
 
 **What the server is trusting the node with.** The person's own conversations in the workspaces
@@ -899,11 +899,23 @@ open question.
 
 ### Admin control
 
-A workspace gets a setting, `nodes`: `allowed` (the proposed default) or `off`. When off, no node
-serves that workspace's conversations; a node's turn or tool call in it is refused, its running
-turns stop, and the person's Settings show why. The change is audited as a field of
-`workspace_updated` ([audit.md](audit.md)). Whether this switch should exist and what its default is
-belongs to the owner: see the open questions.
+A workspace has a setting, `nodes`: `allowed` (the default, for existing and new workspaces) or `off`,
+changed by an admin with `PATCH /api/workspaces/{workspace}`. It is built, and the default is
+`allowed` (the owner's decision: the operator's `-paired-computers` flag is already the opt-in, and
+nothing is paired until a person chooses to). When it goes `off`, in the one transaction
+that records it (the audit events too), the workspace is dropped from every computer's list of
+workspaces: its turns' rows end through the same trigger as any lost grant, a turn, tool call or
+browser route for it is refused from then on because the grant is gone, and a computer left with no
+workspace has its tunnel closed right after the commit (the five-second read stays as the backstop);
+a computer that still serves another workspace keeps its tunnel and that workspace. Turning the
+setting back on restores nothing: each person chooses the workspace again, with their password.
+While it is `off`, confirming a computer with the workspace and adding it to one are refused with
+`nodes_off`, and the schema refuses such a grant from any writer. The person's Settings show the
+workspace as unavailable, and the admins' switch is on the workspace's settings page when the
+server has computers on. The change is audited as a field of `workspace_updated` and each dropped
+grant as `node_workspaces_changed` ([audit.md](audit.md)). Stopping a running turn's process on the
+computer, and the answers `node_revoked`, `nodes_disabled` and `node_no_workspaces` of the connect
+route that make the gate stop dialling, are not built yet.
 
 ## The browser on a node
 
@@ -1771,6 +1783,9 @@ the gate (slice 2), which does not merge until it meets both and carries the tes
   and start the helper under their uid; the difference is that this one is full root on the person's
   host, not root inside a container, so its scope is the whole of this decision and a change that
   widens it needs the owner again.
+- **The admins' switch defaults to `allowed` (2026-12-04).** A workspace's `nodes` setting is
+  `allowed` unless an admin turns it `off`. The operator's `-paired-computers` flag is already the
+  opt-in for the server, and nothing is paired until a person chooses to.
 
 ## Open questions for the owner
 
@@ -1789,36 +1804,33 @@ until the owner answers.
    the filter lets Chrome or the home connection reach them. *Until answered, both refuse private
    addresses, and only the person at the computer, with a local flag, can lift it.* Should the server
    ever be able to ask for it, or should it stay a local-only decision?
-3. **The admins' switch.** `nodes: off | allowed` per workspace, default `allowed`. Should a workspace
-   be able to forbid its conversations on members' own computers, and what should the default be?
-   Without the switch an admin cannot know the workspace's conversations are held on laptops.
-4. **A node using the person's real browser profile.** The note says no by default: a dedicated
+3. **A node using the person's real browser profile.** The note says no by default: a dedicated
    profile. Should a node ever be allowed to drive their everyday profile (their logins, extensions),
    given the agent then acts as them everywhere they are signed in?
-5. **Reusing the person's everyday CLI logins and config.** The note has a node sign in once more in
+4. **Reusing the person's everyday CLI logins and config.** The note has a node sign in once more in
    its own config directory. Reusing the logged-in `~/.claude` would save a step and would clobber
    their own hooks and settings, and on macOS the login is in the Keychain. Worth it?
-6. **Shared accounts on a node.** Not offered. Opening the key-swapping proxy to nodes (a public
+5. **Shared accounts on a node.** Not offered. Opening the key-swapping proxy to nodes (a public
    route; workspace money on a machine the workspace does not control) is possible. Wanted?
-7. **Local confirmation of permission questions.** Against a hostile server or a stolen web session,
+6. **Local confirmation of permission questions.** Against a hostile server or a stolen web session,
    the owner's "allow" travels through the server, so the server can forge it. The node could
    require the answer for chosen classes of command (anything outside the working folder, anything
    that writes) at the computer too. Worth the friction?
-8. **Machines with a passwordless `sudo`, or without administrator rights.** The rule refuses a node
+7. **Machines with a passwordless `sudo`, or without administrator rights.** The rule refuses a node
    on the first, as it refuses `local` workers on such a server, and many developers' laptops have
    one. The gate's install needs administrator rights, so a computer where the person has none is not
    supported either. Keep both? (The message says `sudo -k` or which rule to remove.)
-9. **`allow_all` on a node.** Refused unless the person runs the node with `--allow-unprompted`.
+8. **`allow_all` on a node.** Refused unless the person runs the node with `--allow-unprompted`.
    Confirm that default, or is the per-conversation owner's choice enough?
-10. **A person away from the computer.** No live view, so no hand-over from a phone. A later
+9. **A person away from the computer.** No live view, so no hand-over from a phone. A later
     screencast through the tunnel could give one, with the live view's session checks. Wanted?
-11. **Windows.** Not designed: the worker's process groups, Unix sockets and `no_new_privs` do not
+10. **Windows.** Not designed: the worker's process groups, Unix sockets and `no_new_privs` do not
     carry over, and the gate's account and service would need their own design. Linux under WSL
     counts as Linux where it has a service manager. Plan a native version?
-12. **The credential's age.** It lives with the gate. Should it expire (say after 90 days unseen) or
+11. **The credential's age.** It lives with the gate. Should it expire (say after 90 days unseen) or
     be rotated through the tunnel?
-13. **The ports of the home connection.** 80 and 443 by default. Wider, or per node?
-14. **Data: a record of what the home connection carried.** The node sees the hostnames and ports of
+12. **The ports of the home connection.** 80 and 443 by default. Wider, or per node?
+13. **Data: a record of what the home connection carried.** The node sees the hostnames and ports of
     every connection it relays, and the plaintext of port 80, for the person's own browsing by their
     agent. Should the node keep any record of it, which fields (time, host and port, bytes; never
     paths, bodies or headers), who may read it (only the person, on the computer, or also in

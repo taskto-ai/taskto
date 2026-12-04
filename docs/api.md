@@ -151,6 +151,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
+| `nodes_off` | 409 | The workspace's admins turned paired computers off, so a computer can't be confirmed with it or given it. |
 | `node_protocol` | 426 | A paired computer's `POST /node/connect` names a protocol number this server does not speak; the computer stops connecting until it is updated. |
 | `node_tunnel_busy` | 409 | The computer already has a live tunnel, or one that is being set up. |
 | `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
@@ -972,6 +973,17 @@ when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request
 (`min`, `max`; a fraction, text or a number out of range alike; `null` leaves it as it is) and changes nothing, whatever else the request holds. The fields may be
 sent together. The change is a `workspace_updated` audit event with `public_form_daily_cap` among
 its `fields` and the number as `cap`.
+
+`{"nodes": "allowed" | "off"}` is the admins' switch for [paired computers](#paired-computers) in this
+workspace (`"allowed"` by default; anything else is `400 bad_request`). Turning it `off`, in the one
+transaction that records it, drops the workspace from every computer that serves it (each is audited as
+`node_workspaces_changed`, `allowed: false`, with the admin as actor), which ends those computers' turns
+there, and, after the commit, ends the tunnel of every computer left with no workspace at all; a computer
+that still serves another workspace keeps its tunnel. Turning it back to `allowed` gives nothing back:
+people choose the workspace again, with their password. While it is `off`, confirming a computer with
+the workspace and adding it to one are `409 nodes_off` for a member of it (`404` for a person who is not
+a member, as before). The setting is kept whether or not the server's operator has computers on. The
+change is a `workspace_updated` event with `nodes` among its `fields` and `allowed` as its value.
 
 ## Passwords
 
@@ -6906,8 +6918,16 @@ minutes is not listed. Never another person's, and never a credential.
 ```json
 { "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
   "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
-  "workspaces": [1, 4] }] }
+  "workspaces": [1, 4], "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
+  "workspaces_off": [2] }
 ```
+
+`online` is true while the computer's tunnel is joined and answered its health check on this server, and
+is false for a pending computer; `last_seen_at` and `last_address` are the time and address of its last
+connection (the server records the time at most once a minute while it is connected), `null` until it
+has connected. `workspaces_off` lists, apart from the computers (so a person with none still gets it),
+the workspaces the caller is a member of where the admins turned computers off; it is read in the same
+transaction as the list.
 
 ### `POST /api/me/nodes/{node}/confirm`
 
@@ -6915,7 +6935,8 @@ minutes is not listed. Never another person's, and never a credential.
 workspaces (none is allowed), each one the caller is a member of, all or nothing, after asking again
 as [above](#paired-computers). The body is a JSON object of at most 16 KiB: anything else,
 `null` included, is `400 invalid_json` and confirms nothing. `204`. A second confirm, an expired
-pending node or a duplicate id is `404`.
+pending node or a duplicate id is `404`. A workspace where the admins turned computers off is
+`409 nodes_off` to a member of it and changes nothing.
 
 ### `PUT /api/me/nodes/{node}/workspaces`
 
@@ -6932,6 +6953,10 @@ workspaces, or sets the same set, needs neither field; if it carries them they a
 checked and not counted against the limits, and no second-step code is used. Whether a request adds is
 decided on the node's grants as they are inside the write: if they changed since the request was read
 and it now adds without having asked, it is `400 current_password_required` and nothing is written.
+
+A workspace where the admins turned computers off is `409 nodes_off` to a member of it, also for a set
+that the request read as only removing or keeping when the switch went off before it was written; nothing
+changes and no second-step code is used.
 
 A duplicate id is `404` before any password is checked. A workspace the caller is not a member of (an id
 that is zero or negative included) is `404` too, and then nothing changed (for an addition, after the

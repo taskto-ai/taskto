@@ -73,6 +73,7 @@ const (
 	CodeReauthUnavailable       Code = "reauth_unavailable"
 	CodeNodeNameInvalid         Code = "node_name_invalid"
 	CodeNodePairingLimit        Code = "node_pairing_limit"
+	CodeNodesOff                Code = "nodes_off"
 	CodeNodeProtocol            Code = "node_protocol"
 	CodeNodeTunnelBusy          Code = "node_tunnel_busy"
 	CodeNodeNotFound            Code = "node_not_found"
