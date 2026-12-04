@@ -9,7 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -260,5 +262,52 @@ func TestChromeIsCheckedAgainWhereItIsUsed(t *testing.T) {
 		if _, err := h.Start(acct(1), ProcSpec{Program: Chromium, Kind: Testing}, nil); err == nil {
 			t.Errorf("%q was started", bin)
 		}
+	}
+}
+
+func childPid(t *testing.T, file string) int {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		b, err := os.ReadFile(file)
+		if pid, perr := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && perr == nil {
+			return pid
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the probe's child never reported")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestVersionProbeTimeoutKillsItsChildren(t *testing.T) {
+	versionTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { versionTimeout = 5 * time.Second })
+	dir := resolved(t, t.TempDir())
+	pidFile := filepath.Join(dir, "child.pid")
+	bin := filepath.Join(dir, "launcher")
+	writeProgram(t, bin, "#!/bin/sh\nsleep 300 &\necho $! > '"+pidFile+"'\nwait\n", 0o755)
+	if _, err := ChromeVersion(bin, "/usr/bin:/bin"); err == nil {
+		t.Fatal("a probe that never answers succeeded")
+	}
+	child := childPid(t, pidFile)
+	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+	if !waitDead(t, child) {
+		t.Fatal("the probe's child outlived its timeout")
+	}
+}
+
+func TestVersionProbeKillsAChildThatHoldsItsOutput(t *testing.T) {
+	dir := resolved(t, t.TempDir())
+	pidFile := filepath.Join(dir, "child.pid")
+	bin := filepath.Join(dir, "launcher")
+	writeProgram(t, bin, "#!/bin/sh\nsleep 300 &\necho $! > '"+pidFile+"'\nexit 0\n", 0o755)
+	if _, err := ChromeVersion(bin, "/usr/bin:/bin"); err == nil {
+		t.Fatal("a probe whose child holds its output succeeded")
+	}
+	child := childPid(t, pidFile)
+	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+	if !waitDead(t, child) {
+		t.Fatal("the probe's child outlived the probe")
 	}
 }

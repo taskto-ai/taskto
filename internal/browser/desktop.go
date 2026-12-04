@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -35,7 +36,11 @@ type DesktopHost struct {
 	State   string
 	Chrome  string
 	Path    string
+	Grace   time.Duration
 	Display func() ([]string, error)
+
+	mu   sync.Mutex
+	held map[Kind]*launch
 }
 
 func (d *DesktopHost) path() string {
@@ -110,18 +115,15 @@ func (d *DesktopHost) prepare(kind Kind) (*os.Root, Paths, error) {
 		return nil, p, err
 	}
 	if kind == Testing {
-		if err = privateDir(br, "testing"); err == nil {
-			if err = br.RemoveAll("testing"); err == nil {
-				err = privateDir(br, "testing/Default")
+		if err = clearProfileLocks(br, "testing"); err == nil {
+			if err = privateDir(br, "testing"); err == nil {
+				if err = br.RemoveAll("testing"); err == nil {
+					err = privateDir(br, "testing/Default")
+				}
 			}
 		}
 	} else {
-		for _, name := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
-			if err = br.Remove("profile/" + name); err != nil && !errors.Is(err, os.ErrNotExist) {
-				break
-			}
-			err = nil
-		}
+		err = clearProfileLocks(br, "profile")
 	}
 	if err == nil {
 		profile := "profile"
@@ -157,7 +159,19 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 			return nil, err
 		}
 	}
-	br, p, err := d.prepare(spec.Kind)
+	l, err := d.claim(spec.Kind)
+	if err != nil {
+		return nil, err
+	}
+	cmd, err := d.launch(l, spec.Kind, display, extra)
+	if err != nil {
+		d.release(spec.Kind)
+	}
+	return cmd, err
+}
+
+func (d *DesktopHost) launch(l *launch, kind Kind, display []string, extra []*os.File) (*exec.Cmd, error) {
+	br, p, err := d.prepare(kind)
 	if err != nil {
 		return nil, err
 	}
@@ -166,33 +180,15 @@ func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File)
 	if err != nil {
 		return nil, err
 	}
-	argv, env := DesktopCommand(p, spec.Kind, chrome, d.path(), display)
-	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...)
-	cmd.Env = env
-	cmd.Dir = p.Home()
-	cmd.ExtraFiles = extra
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	NewGroup(cmd)
-	if err := cmd.Start(); err != nil {
-		return nil, err
+	if strings.Contains(chrome, "=") {
+		return nil, fmt.Errorf("%s has an equals sign in its path", chrome)
 	}
-	return cmd, nil
+	argv, env := DesktopCommand(p, kind, chrome, d.path(), display)
+	return d.run(l, kind, p, argv, env, extra)
 }
 
 func (d *DesktopHost) DialVNC(context.Context, cliowner.Account) (io.ReadWriteCloser, error) {
 	return nil, ErrNoLiveView
-}
-
-func (d *DesktopHost) Clean(cliowner.Account) error {
-	br, _, err := d.openState(Testing)
-	if err != nil {
-		return err
-	}
-	defer br.Close()
-	if err := privateDir(br, "testing"); err != nil {
-		return err
-	}
-	return br.RemoveAll("testing")
 }
 
 func (d *DesktopHost) Purge(cliowner.Account) error { return nil }

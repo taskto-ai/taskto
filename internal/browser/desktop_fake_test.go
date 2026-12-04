@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,8 +20,44 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+func holdLock(path string) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil || lockExclusive(f) != nil {
+		os.Exit(3)
+	}
+	child := exec.Command("/bin/sleep", "300")
+	if child.Start() != nil {
+		os.Exit(4)
+	}
+	fmt.Println(child.Process.Pid)
+	select {}
+}
+
+func spawnHelper(dir string) {
+	b, err := os.ReadFile(filepath.Join(dir, "helper"))
+	if err != nil {
+		return
+	}
+	script := `echo $$ > helper.pid.tmp; mv helper.pid.tmp helper.pid; exec sleep 300`
+	if string(b) == "trap" {
+		script = `trap "" TERM; ` + script
+	}
+	pidFile := filepath.Join(dir, "helper.pid")
+	helper := exec.Command("/bin/sh", "-c", script)
+	helper.Dir = dir
+	if helper.Start() != nil {
+		return
+	}
+	for deadline := time.Now().Add(3 * time.Second); !fileExists(pidFile) && time.Now().Before(deadline); {
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func desktopFakeMain() bool {
 	switch {
+	case os.Getenv("TASKTO_FAKE_HOLD") != "":
+		holdLock(os.Getenv("TASKTO_FAKE_HOLD"))
+		return true
 	case len(os.Args) == 2 && os.Args[1] == "--version":
 		fmt.Println("Chromium 1.2.3.4 fake")
 		return true
@@ -46,6 +83,7 @@ func fakeDesktopChrome() {
 		}
 	}
 	dir := filepath.Dir(profile)
+	spawnHelper(dir)
 	launch, _ := json.Marshal(launchReport{Argv: os.Args[1:], Env: os.Environ(), Fds: open, Pid: os.Getpid()})
 	_ = os.WriteFile(filepath.Join(dir, "launch-"+filepath.Base(profile)+".json"), launch, 0o600)
 	methods, _ := os.OpenFile(filepath.Join(dir, "methods.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)

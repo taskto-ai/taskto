@@ -759,7 +759,9 @@ func TestTestingPreferencesAreWrittenAndMadeDurable(t *testing.T) {
 	h, m := desktopFixture(t)
 	var synced []string
 	syncFile = func(f *os.File) error {
-		synced = append(synced, f.Name())
+		if strings.Contains(f.Name(), "/testing/") {
+			synced = append(synced, f.Name())
+		}
 		return f.Sync()
 	}
 	t.Cleanup(func() { syncFile = func(f *os.File) error { return f.Sync() } })

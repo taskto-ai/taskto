@@ -104,7 +104,11 @@ func ChromeVersion(bin, path string) (string, error) {
 	cmd.Dir = string(filepath.Separator)
 	cmd.Stdout = out
 	cmd.WaitDelay = time.Second
+	NewGroup(cmd)
 	if err := cmd.Run(); err != nil {
+		if cmd.Process != nil && (ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay)) {
+			_ = signalGroup(cmd.Process.Pid, sigKill)
+		}
 		return "", fmt.Errorf("asking for the version: %w", err)
 	}
 	return strings.Map(func(r rune) rune {
