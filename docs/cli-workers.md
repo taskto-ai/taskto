@@ -211,9 +211,11 @@ What the watch does not promise:
   read before the worker took the boundary is refused, even from a CLI that finished a tool
   within the time the write call and that bookkeeping take. The count is made in the
   instruction after each read returns, so a read that has returned but is not yet counted when
-  the boundary is taken counts as after it. That only matters to a CLI that wrote the
-  completion before it read the reply: one that waits for the reply can't have a tool
-  complete inside that gap.
+  the boundary is taken counts as after it. A CLI that waits for the reply can hit this too:
+  if it reads the approval and completes the tool within the time the write call and the count
+  take, the worker has already counted the completion's bytes and refuses it as unapproved.
+  The result is a stopped turn: the check fails safe, and nothing is accepted that was not
+  approved.
 - The loop writes the replies, so a CLI that stops reading its stdin delays detection until
   the stop or the timeout closes it.
 
