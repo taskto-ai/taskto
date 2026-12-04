@@ -535,7 +535,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_form_invalid` | 400 / 413 | A form submission set a field the form doesn't have, set no field, or is over 64 KiB (`413`). A value that doesn't fit its field answers with that field's code (`app_field_required` and the others). |
 | `publication_form_changed` | 409 | The app was released again since the form was shown to the visitor; read the form again and send once more. |
 | `publication_form_full` | 409 | The app behind a form can't take more records. |
-| `publication_form_limit` | 429 | A form took 500 submissions in the last 24 hours. |
+| `publication_form_limit` | 429 | A form took as many submissions in the last 24 hours as the workspace's daily limit allows (500 unless an admin set another). |
+| `public_form_cap_invalid` | 400 | The daily limit of a form is not a whole number from `min` to `max` (1 to 10000). Nothing changed. |
 | `publication_form_not_eligible` | 400 | The screen named by an `app_form` publication isn't a form that can be published (the app has no live release, is offline, or the screen isn't a valid form). |
 | `routine_not_found` | 404 | The routine doesn't exist, isn't yours, or you are no longer a member of its workspace. |
 | `routine_limit` | 409 | You already have 20 routines in this workspace. |
@@ -949,8 +950,13 @@ get when their browser asks for none the web app has; `""` is English. Same tags
 
 `{"public_links": "on"}` (or `"off"`, the default of a workspace) lets members who can write a
 space publish its documents to a link anyone can open, and turns every existing link off at once
-when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request`. Both fields may
-be sent together. The change is a `workspace_updated` audit event.
+when set to `off` ([Publishing](#publishing)); anything else is `400 bad_request`.
+
+`{"public_form_daily_cap": 500}` sets how many submissions one public form link takes in 24 hours
+(a whole number from 1 to 10000, 500 by default); anything else is `400 public_form_cap_invalid`
+(`min`, `max`; a fraction, text or a number out of range alike; `null` leaves it as it is) and changes nothing, whatever else the request holds. The fields may be
+sent together. The change is a `workspace_updated` audit event with `public_form_daily_cap` among
+its `fields` and the number as `cap`.
 
 ## Passwords
 
@@ -1954,7 +1960,7 @@ It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`
 
-Admins. `{"public_links": "on" | "off", "publications": [...]}`: every live publication of the
+Admins. `{"public_links": "on" | "off", "public_form_daily_cap": 500, "publications": [...]}`: every live publication of the
 workspace's **shared** spaces, with no link. The links of someone's private space are not listed. A form whose app the admin can't view (the admin isn't in the space, or has no role in the app) is listed redacted: its `id`, space, `kind`, `access`, publisher and views, with `subject`, `title` and `token_hint` empty, so it can still be withdrawn by id.
 
 ### `DELETE /api/workspaces/{workspace}/publications/{id}`
@@ -1981,7 +1987,7 @@ serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
 
 ### `POST /api/public/p/{token}/submit`
 
-Submits an `app_form` link's form: `{"revision": 3, "values": {"<field>": …}, "website": ""}` (`revision` is the one the form was read with: when the app has a newer release the answer is `409 publication_form_changed` and nothing is stored, so an answer is never stored for a form the visitor didn't see; it is checked after the honeypot; `application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the visitor's password or workspace login and the form's own checks passed (all but the daily count below), and before the daily count and the answers are looked at, so a dead link is still `404` and a locked one `401` and a filled honeypot on a live link is `201` even when the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at 500), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `409 publication_form_changed`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
+Submits an `app_form` link's form: `{"revision": 3, "values": {"<field>": …}, "website": ""}` (`revision` is the one the form was read with: when the app has a newer release the answer is `409 publication_form_changed` and nothing is stored, so an answer is never stored for a form the visitor didn't see; it is checked after the honeypot and before the daily count; `application/json`, at most 64 KiB, any other key is `400 invalid_json`; there is no way to name an app, a screen or a publication). `website` is a hidden input a person never fills in: when it isn't empty the answer is `201` and nothing is stored, but only after the link, the publisher's access, the visitor's password or workspace login and the form's own checks passed. The order is: the link and its audience, the honeypot, the revision, the daily count, then the answers. So a dead link is still `404` and a locked one `401`, and a filled honeypot on a live link is `201` even when the form has changed or the day's limit is reached. One write transaction re-checks the link as a read does and reads the browser session in the same transaction (not withdrawn, the space's generation, not archived, the switch for a public or password link, the password's unlock cookie or a workspace member's session, the publisher enabled and able to read the space) and that the publisher still holds the app's `publish` capability, the app is online and the live release's screen is still a valid form, counts the link's records of the last 24 hours (`429 publication_form_limit` at the workspace's `public_form_daily_cap`, 500 unless an admin set another), and inserts the record as the publication (each answer read as an action's context is: text trimmed, blank answers dropped, so a blank required field is `app_field_required` and no answer at all is `400`), so its history shows no user and `actor_publication`. A visitor gets `201 {}`: no record, no id, and no route reads one. Every refusal of the link is `404 publication_not_found` (`401 publication_password_required` and `401 publication_login_required` challenge a valid password or workspace link before anything is read or written); `400 publication_form_invalid` or the field's own code (`app_field_required`…) for answers the form doesn't accept; `409 publication_form_full`; `409 publication_form_changed`; `413 publication_form_invalid` over 64 KiB; `429 publication_rate_limited` over 10 a client address per 10 minutes or 120 a minute per link (`Retry-After`). A submission is a record, not an audit event, and a refusal writes nothing.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/apps/{app}/public-forms`
 
@@ -3059,6 +3065,12 @@ workspace's home as its target, and a push for it says the same. Notifications a
   is read, and the app's name when that comes out empty; target: the app). One per reminder, record
   and time. It is shown only while you may still read the record and the reminder still applies to
   it; otherwise it is `changed`. A push for it says only that an app has a reminder;
+- `publication_form`: someone submitted one of your [public forms](publishing.md#forms) (`params.title`, the link's
+  title, and `params.app`; target: the app). At most one for each link in each UTC hour, made in the
+  same transaction as the record, and no notification holds an answer. It is shown only to the
+  link's publisher while the link is live, its space is the one it was and they may still view the
+  app; otherwise it is `changed`. A push says only that one of your forms has a submission. It can't
+  be mailed;
 - `integration_event`: for the admins of a workspace only: a payment event of an integration wasn't
   applied to a record (it failed, was a second payment, or left a record the app's rule refused;
   `params.integration` is its name; target: Settings). No notification holds the payment or the

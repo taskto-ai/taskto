@@ -104,8 +104,8 @@ function FormRow({
     <section className="pub-dialog" aria-label={screen}>
       <h3>{screen}</h3>
       <Alert error={action.error} />
-      {live ? (
-        <>
+      <div role="status">
+        {live && (
           <p>
             {t('publish.form.liveLine', {
               title: live.title,
@@ -113,6 +113,10 @@ function FormRow({
               views: t('publish.views', { count: f.number(live.views) }),
             })}
           </p>
+        )}
+      </div>
+      {live ? (
+        <>
           {link.data && <CopyField value={link.data.url} label={t('publish.link')} />}
           <div className="pub-actions">
             <Button variant="danger" disabled={action.busy} onClick={withdraw}>

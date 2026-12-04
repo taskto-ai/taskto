@@ -74,6 +74,7 @@ type Options struct {
 	HostMetrics       *hostmetrics.Sampler
 	Scheduler         *schedule.Service
 	Mail              *mail.Service
+	PublishClock      func() time.Time
 	MailTestCooldown  time.Duration
 	AccountsReady     func(*auth.Service)
 	AppsReady         func(*apps.Service)
@@ -242,7 +243,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("/", web)
 	if kb != nil && opts.Auth.Key != nil {
 		kb.SetRemovalLog(publish.RemovalLog(sqlDB))
-		publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).Routes(mux, accounts, spaces, web)
+		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService)
+		if opts.PublishClock != nil {
+			published.WithClock(opts.PublishClock)
+		}
+		published.Routes(mux, accounts, spaces, web)
 	}
 
 	return accounts.ClientAddr(auth.CSRF(expectAccount(spaces, mux), append(slices.Clone(knowledge.RawBodyRoutes), apps.RawBodyRoutes...)...)), nil

@@ -67,6 +67,17 @@ test('an answer is one POST with the release shown, the typed values and the emp
   expect(((await screen.findByLabelText('Your name')) as HTMLInputElement).value).toBe('')
 })
 
+test('the thank-you appears inside a status region that was already on the page', async () => {
+  fakeFetch({ [`GET ${PATH}`]: form(), [SUBMIT]: { status: 201, body: {} } })
+  render(<PublicPageScreen token="token-one" />)
+  await fill('Ann')
+  const region = screen.getAllByRole('status').find((el) => el.textContent === '') as HTMLElement
+  expect(region).toBeTruthy()
+  await send()
+  const thanks = await screen.findByText('Thank you')
+  expect(region.contains(thanks)).toBe(true)
+})
+
 test('pressing Send again, even after changing the answer, while the first is pending sends one request', async () => {
   let answer: (v: { status: number; body: object }) => void = () => {}
   fakeFetch({

@@ -136,35 +136,39 @@ export function PublicForm({
     [token, form, t],
   )
 
-  if (sent) {
-    return (
-      <EmptyState
-        title={t('publish.form.thanks')}
-        actions={
-          <Button
-            onClick={() => {
-              draft.current = {}
-              setSent(false)
-              setRound((n) => n + 1)
-            }}
-          >
-            {t('publish.form.another')}
-          </Button>
-        }
-      >
-        {t('publish.form.thanksHelp')}
-      </EmptyState>
-    )
-  }
   return (
     <>
-      {changed && <Notice tone="warning">{t('publish.form.changed')}</Notice>}
-      <div inert={pending}>
-        <LazyAppView key={round} surfaceId={SURFACE} label={title} transport={transport} frame="bare" />
+      <div role="status">
+        {sent && (
+          <EmptyState
+            title={t('publish.form.thanks')}
+            actions={
+              <Button
+                onClick={() => {
+                  draft.current = {}
+                  setSent(false)
+                  setRound((n) => n + 1)
+                }}
+              >
+                {t('publish.form.another')}
+              </Button>
+            }
+          >
+            {t('publish.form.thanksHelp')}
+          </EmptyState>
+        )}
       </div>
-      <div className="pub-trap" aria-hidden="true" inert>
-        <Input ref={trap} name="q_contact" tabIndex={-1} autoComplete="off" />
-      </div>
+      {!sent && (
+        <>
+          {changed && <Notice tone="warning">{t('publish.form.changed')}</Notice>}
+          <div inert={pending}>
+            <LazyAppView key={round} surfaceId={SURFACE} label={title} transport={transport} frame="bare" />
+          </div>
+          <div className="pub-trap" aria-hidden="true" inert>
+            <Input ref={trap} name="q_contact" tabIndex={-1} autoComplete="off" />
+          </div>
+        </>
+      )}
     </>
   )
 }

@@ -1,9 +1,12 @@
-import { api, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
+import { type FormEvent, useEffect, useState } from 'react'
+import { api, PUBLIC_FORM_DAILY_CAP, type Publication, publicationsPath, type WorkspacePublications, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { sameSession } from '../session'
+import { sameLogin, sameSession } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Field } from '../ui/Field'
+import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
@@ -30,7 +33,69 @@ export function PublicLinksPanel({ workspace }: { workspace: number }) {
           onChange={(e) => set(e.target.checked)}
         />
       )}
+      {state.data && (
+        <FormCap
+          workspace={workspace}
+          saved={state.data.public_form_daily_cap}
+          reload={state.reload}
+          refreshing={state.loading === true}
+        />
+      )}
     </Section>
+  )
+}
+
+function FormCap({
+  workspace,
+  saved,
+  reload,
+  refreshing,
+}: {
+  workspace: number
+  saved: number
+  reload: () => void
+  refreshing: boolean
+}) {
+  const t = useT()
+  const action = useAction()
+  const [draft, setDraft] = useState(String(saved))
+  useEffect(() => setDraft(String(saved)), [saved])
+  const shut = action.busy || refreshing
+  const value = Number(draft)
+  const valid =
+    draft.trim() !== '' &&
+    Number.isInteger(value) &&
+    value >= PUBLIC_FORM_DAILY_CAP.min &&
+    value <= PUBLIC_FORM_DAILY_CAP.max
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!valid || shut) return
+    const same = sameLogin()
+    await action.run(() => api(ws(workspace), { method: 'PATCH', body: { public_form_daily_cap: value } }))
+    if (same()) reload()
+  }
+  return (
+    <form onSubmit={save} noValidate>
+      <Alert error={action.error} />
+      <Field
+        label={t('settings.general.publicLinks.formCap')}
+        hint={t('settings.general.publicLinks.formCapHint', PUBLIC_FORM_DAILY_CAP)}
+      >
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={PUBLIC_FORM_DAILY_CAP.min}
+          max={PUBLIC_FORM_DAILY_CAP.max}
+          step={1}
+          value={draft}
+          disabled={shut}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      </Field>
+      <Button type="submit" disabled={!valid || shut || value === saved}>
+        {t('settings.general.publicLinks.formCapSave')}
+      </Button>
+    </form>
   )
 }
 

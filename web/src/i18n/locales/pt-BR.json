@@ -1290,6 +1290,7 @@
     "publication_form_invalid": "Suas respostas não foram aceitas. Confira o formulário e tente de novo.",
     "publication_form_full": "Este formulário não pode receber mais respostas agora.",
     "publication_form_limit": "Este formulário atingiu o limite de hoje. Tente de novo amanhã.",
+    "public_form_cap_invalid": "O limite diário é um número inteiro de {min} a {max}.",
     "publication_form_not_eligible": "Esta tela não pode ser publicada como formulário. Um formulário tem só campos e um botão que adiciona um registro.",
     "routine_not_found": "Rotina não encontrada.",
     "routine_limit": "Você já tem 20 rotinas neste workspace. Exclua uma antes.",
@@ -1821,7 +1822,10 @@
       "publicLinks": {
         "title": "Links públicos",
         "help": "Permite que quem pode escrever em um espaço publique um documento em um link que qualquer pessoa lê sem conta. Precisa do endereço público do servidor.",
-        "label": "Permitir links públicos"
+        "label": "Permitir links públicos",
+        "formCap": "Respostas por dia em um formulário",
+        "formCapHint": "Cada link de formulário público deixa de receber respostas depois de tantas em 24 horas, um número inteiro de {min} a {max}.",
+        "formCapSave": "Salvar o limite"
       }
     },
     "twoFactor": {
@@ -2777,6 +2781,7 @@
         "api_key_set": "Chave definida",
         "archived": "Arquivado",
         "base_host": "Servidor",
+        "cap": "Limite diário de um formulário",
         "cascade": "Consequência de outra alteração",
         "channel": "Canal",
         "cli": "CLI",
@@ -2863,6 +2868,7 @@
         "archived": "Arquivado",
         "offline_downloads": "Downloads off-line",
         "locale": "Idioma",
+        "public_form_daily_cap": "O limite diário de um formulário",
         "display_name": "Nome de exibição",
         "base_url": "Endereço",
         "api_key": "Chave",
@@ -4303,6 +4309,7 @@
       "mailbox_login_refused": "A caixa de email {integration} recusou as credenciais. Atualize-as nas configurações de integrações.",
       "routine_finished": "Rotina concluída: {title}",
       "routine_failed": "Rotina falhou: {title}",
+      "publication_form": "Seu formulário {title} recebeu uma nova resposta em {app}",
       "integration_event": "Um pagamento de {integration} não foi aplicado e precisa de um administrador",
       "conversation_shared": "{owner} compartilhou uma conversa com você: {title}",
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
@@ -4320,6 +4327,7 @@
       "mailbox_login_refused": "Uma caixa de email precisa de um administrador",
       "routine_finished": "Uma rotina foi concluída",
       "routine_failed": "Uma rotina falhou",
+      "publication_form": "Um dos seus formulários recebeu uma nova resposta",
       "integration_event": "Um pagamento precisa de um administrador",
       "conversation_shared": "Uma conversa foi compartilhada com você",
       "changed": "Algo mudou",

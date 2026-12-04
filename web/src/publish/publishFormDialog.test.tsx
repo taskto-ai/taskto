@@ -122,6 +122,17 @@ test('a live form shows its link and, after the question, is withdrawn once', as
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
 
+test('the live line of a form is inside a status region, which the dialog had before the publish', async () => {
+  server({ live: [] })
+  open()
+  await screen.findByLabelText('Title shown above the form')
+  const region = screen.getAllByRole('status').find((el) => el.textContent === '') as HTMLElement
+  expect(region).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  const line = await screen.findByText(/^Leads: /)
+  expect(region.contains(line)).toBe(true)
+})
+
 test('a link the person may not read is shown without one and without an error', async () => {
   server(
     { live: [pub()] },

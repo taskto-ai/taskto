@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/notifications"
 )
 
 const (
@@ -24,7 +25,9 @@ const (
 	MaxFormBody    = 64 << 10
 	formClientHits = 10
 	formClientSpan = 10 * time.Minute
-	formDailyCap   = 500
+	rowTime        = "2006-01-02T15:04:05.000Z"
+	hourKey        = "2006010215"
+	noticeMemory   = 48 * time.Hour
 )
 
 var (
@@ -69,7 +72,7 @@ func notFoundIfGone(err error) error {
 
 func (s *Service) formTargetTx(ctx context.Context, tx *sql.Tx, checker *access.Checker, v publicationVisitor) (appID int64, screen string, view apps.PublicFormView, err error) {
 	appID, screen, ok := parseFormSubject(v.subject)
-	if !ok || s.forms == nil {
+	if v.kind != KindAppForm || !ok || s.forms == nil {
 		return 0, "", view, ErrNotFound
 	}
 	acc, err := checker.App(ctx, v.creator, v.space, appID)
@@ -154,14 +157,36 @@ func (s *Service) submit(ctx context.Context, token string, visitor func(context
 		if sub.Revision != view.Revision {
 			return errFormChanged
 		}
-		var today int
-		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')`, appID, v.id).Scan(&today); err != nil {
+		at := s.now().UTC()
+		var today, limit int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*), (SELECT public_form_daily_cap FROM workspaces WHERE id = ?) FROM app_rows WHERE app_id = ? AND created_publication = ? AND created_at >= ?`, v.workspace, appID, v.id, at.Add(-24*time.Hour).Format(rowTime)).Scan(&today, &limit); err != nil {
 			return err
 		}
-		if today >= formDailyCap {
+		if today >= limit {
 			return errFormLimit
 		}
-		return formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values))
+		if err = formRefusal(s.forms.SubmitPublicFormTx(ctx, tx, v.id, v.space, appID, screen, sub.Values)); err != nil {
+			return err
+		}
+		return s.noticeOncePerHour(ctx, tx, v, appID, at)
+	})
+}
+
+func (s *Service) noticeOncePerHour(ctx context.Context, tx *sql.Tx, v publicationVisitor, appID int64, at time.Time) error {
+	hour := at.Format(hourKey)
+	res, err := tx.ExecContext(ctx, `INSERT INTO publication_form_notices (publication_id, hour) VALUES (?, ?) ON CONFLICT DO NOTHING`, v.id, hour)
+	if err != nil {
+		return err
+	}
+	if made, err := res.RowsAffected(); err != nil || made == 0 {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM publication_form_notices WHERE publication_id = ? AND hour < ?`, v.id, at.Add(-noticeMemory).Format(hourKey)); err != nil {
+		return err
+	}
+	return notifications.Add(ctx, tx, notifications.Notice{
+		UserID: v.creator, WorkspaceID: v.workspace, Kind: notifications.KindPublicationForm,
+		Ref: notifications.Ref{Space: v.space, App: appID, Publication: v.id},
 	})
 }
 

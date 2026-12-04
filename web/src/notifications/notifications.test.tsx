@@ -177,6 +177,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       app_schedule_failed: 'A scheduled app action needs your attention',
       routine_finished: 'A routine finished',
       routine_failed: 'A routine failed',
+      publication_form: 'One of your forms has a new submission',
       integration_event: 'A payment needs an admin',
       mailbox_login_refused: 'A mailbox needs an admin',
       conversation_shared: 'A conversation was shared with you',

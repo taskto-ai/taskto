@@ -74,8 +74,9 @@ type PublicationList struct {
 }
 
 type WorkspacePublications struct {
-	PublicLinks  string        `json:"public_links"`
-	Publications []Publication `json:"publications" apitypes:"nonnull"`
+	PublicLinks        string        `json:"public_links"`
+	PublicFormDailyCap int           `json:"public_form_daily_cap"`
+	Publications       []Publication `json:"publications" apitypes:"nonnull"`
 }
 
 type PublicPage struct {
@@ -108,10 +109,11 @@ type Service struct {
 	submitClients      *ratelimit.Limiter
 	submitTokens       *ratelimit.Limiter
 	forms              Forms
+	now                func() time.Time
 }
 
 func New(db *sql.DB, spaces *access.Checker, docs *knowledge.Store, key *serverkey.Key, publicURL string) *Service {
-	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL,
+	return &Service{db: db, spaces: spaces, docs: docs, key: key, publicURL: publicURL, now: time.Now,
 		reads: ratelimit.New(publicReads, time.Minute, time.Now), unlockPublications: ratelimit.New(10, 15*time.Minute, time.Now), unlockClients: ratelimit.New(30, 15*time.Minute, time.Now),
 		submitClients: ratelimit.New(formClientHits, formClientSpan, time.Now), submitTokens: ratelimit.New(publicReads, time.Minute, time.Now)}
 }
@@ -519,5 +521,15 @@ func (s *Service) List(ctx context.Context, actor int64, sp access.Space) (Publi
 
 func (s *Service) ListWorkspace(ctx context.Context, actor, workspace int64) (WorkspacePublications, error) {
 	on, all, err := s.list(ctx, actor, workspace, true, liveRows+sharedLive+` ORDER BY id`)
-	return WorkspacePublications{PublicLinks: on, Publications: all}, err
+	if err != nil {
+		return WorkspacePublications{}, err
+	}
+	out := WorkspacePublications{PublicLinks: on, Publications: all}
+	err = s.db.QueryRowContext(ctx, `SELECT public_form_daily_cap FROM workspaces WHERE id = ?`, workspace).Scan(&out.PublicFormDailyCap)
+	return out, err
+}
+
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }

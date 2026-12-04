@@ -1279,6 +1279,7 @@
     "publication_form_invalid": "Your answers weren't accepted. Check the form and try again.",
     "publication_form_full": "This form can't take more answers right now.",
     "publication_form_limit": "This form has reached its limit for today. Try again tomorrow.",
+    "public_form_cap_invalid": "The daily limit is a whole number from {min} to {max}.",
     "publication_form_not_eligible": "This screen can't be published as a form. A form has only inputs and one button that adds a record.",
     "routine_not_found": "Routine not found.",
     "routine_limit": "You already have 20 routines in this workspace. Delete one first.",
@@ -1810,7 +1811,10 @@
       "publicLinks": {
         "title": "Public links",
         "help": "Lets people who can write a space publish a document to a link that anyone can read without an account. It needs the server’s public address.",
-        "label": "Allow public links"
+        "label": "Allow public links",
+        "formCap": "Submissions a form takes a day",
+        "formCapHint": "Each public form link stops taking submissions after this many in 24 hours, a whole number from {min} to {max}.",
+        "formCapSave": "Save the limit"
       }
     },
     "twoFactor": {
@@ -2756,6 +2760,7 @@
         "api_key_set": "Key set",
         "archived": "Archived",
         "base_host": "Server",
+        "cap": "Daily limit of a form",
         "cascade": "Followed from another change",
         "channel": "Channel",
         "cli": "CLI",
@@ -2842,6 +2847,7 @@
         "archived": "Archived",
         "offline_downloads": "Offline downloads",
         "locale": "Language",
+        "public_form_daily_cap": "The daily limit of a form",
         "display_name": "Display name",
         "base_url": "Address",
         "api_key": "Key",
@@ -4269,6 +4275,7 @@
       "mailbox_login_refused": "The mailbox {integration} refused its credentials. Update them in integrations settings.",
       "routine_finished": "Routine finished: {title}",
       "routine_failed": "Routine failed: {title}",
+      "publication_form": "Your form {title} has a new submission in {app}",
       "integration_event": "A payment from {integration} wasn't applied and needs an admin",
       "conversation_shared": "{owner} shared a conversation with you: {title}",
       "changed": "Something changed. Open it to see what you can still see.",
@@ -4286,6 +4293,7 @@
       "mailbox_login_refused": "A mailbox needs an admin",
       "routine_finished": "A routine finished",
       "routine_failed": "A routine failed",
+      "publication_form": "One of your forms has a new submission",
       "integration_event": "A payment needs an admin",
       "conversation_shared": "A conversation was shared with you",
       "changed": "Something changed",

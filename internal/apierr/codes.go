@@ -533,6 +533,7 @@ const (
 	CodePublicationFormFull        Code = "publication_form_full"
 	CodePublicationFormLimit       Code = "publication_form_limit"
 	CodePublicationFormNotEligible Code = "publication_form_not_eligible"
+	CodePublicFormCapInvalid       Code = "public_form_cap_invalid"
 
 	CodeRoutineNotFound     Code = "routine_not_found"
 	CodeRoutineLimit        Code = "routine_limit"

@@ -1551,5 +1551,6 @@ export type Workspace = {
 
 export type WorkspacePublications = {
   public_links: string
+  public_form_daily_cap: number
   publications: PublishPublication[]
 }
