@@ -182,6 +182,12 @@ func TestAHoldRefusesADatabaseItCannotClear(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		{"a link in place of the shared-memory file", func(t *testing.T, f approvalFixture) {
+			f.plant(2, false)
+			if err := os.Symlink(filepath.Join(t.TempDir(), "elsewhere"), f.database()+"-shm"); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{"a delete that leaves the rows", func(t *testing.T, f approvalFixture) {
 			db := f.plant(2, false)
 			if _, err := db.Exec(`CREATE TRIGGER keep BEFORE DELETE ON permission BEGIN SELECT RAISE(IGNORE); END`); err != nil {
@@ -256,7 +262,7 @@ func TestExecRefusesApprovalsSavedOrADatabaseReplacedAfterTheClear(t *testing.T)
 			if err := os.Rename(f.database(), f.database()+".old"); err != nil {
 				t.Fatal(err)
 			}
-			f.plant(1, false)
+			f.plant(0, false)
 		},
 		"a database taken away": func(t *testing.T, f approvalFixture, db *sql.DB) {
 			if err := os.Remove(f.database()); err != nil {
