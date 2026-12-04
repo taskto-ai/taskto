@@ -174,10 +174,14 @@ func (e *Reservation) Join(conn io.Closer) bool {
 }
 
 func (e *Reservation) Open() bool {
+	return e.whileOpen(func() bool { return true })
+}
+
+func (e *Reservation) whileOpen(f func() bool) bool {
 	r := e.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.entries[e.node] == e && !e.closing
+	return r.entries[e.node] == e && !e.closing && f()
 }
 
 func (e *Reservation) Conn() io.Closer {

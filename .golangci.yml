@@ -39,6 +39,12 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The desktop host starts Chrome through /bin/sh by absolute path, with a fixed script, the
+      # closed argument and environment lists of DesktopCommand and a Chrome path the host checked.
+      - path: '^internal/browser/desktop_procs\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), shell\[0\], shell\[1:\]\.\.\.\)'
       # The node's link to the gate is one socketpair of a process that only the supervisor started,
       # not a listener: a header timer would end an idle link that waits for a pairing or a backoff,
       # and the gate's 90-second no-frame drop is the link's liveness.

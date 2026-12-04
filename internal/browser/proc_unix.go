@@ -3,6 +3,8 @@
 package browser
 
 import (
+	"errors"
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -20,6 +22,22 @@ func NewGroup(cmd *exec.Cmd) {
 	}
 	cmd.SysProcAttr.Setpgid = true
 	dieWithParent(cmd.SysProcAttr)
+}
+
+func NewSession(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setsid = true
+	dieWithParent(cmd.SysProcAttr)
+}
+
+var processGone = func(pid int) bool {
+	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+}
+
+func lockExclusive(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 }
 
 func signalGroup(pgid int, sig signal) error {

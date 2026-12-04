@@ -151,7 +151,7 @@ func (s *Service) modeOf(ctx context.Context, workspace, user int64) (AccountMod
 }
 
 func (s *Service) recordSharedLimits(ctx context.Context, id int64, limits []cliworker.Limit) error {
-	return s.mergeLimits(ctx, "cli_shared_accounts", id, limits)
+	return s.mergeLimits(ctx, "cli_shared_accounts", []any{id}, limits)
 }
 
 func (s *Service) usageRow(ctx context.Context, user int64, a sharedRow) (row, error) {

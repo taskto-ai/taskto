@@ -65,6 +65,7 @@ func (s *Service) Close() error {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
+	s.home.shutdown()
 	err := s.reg.Close()
 	s.work.Wait()
 	return err

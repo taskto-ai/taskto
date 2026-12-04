@@ -42,6 +42,17 @@ func (t *Tracker) Handler(h http.Handler) http.Handler {
 	})
 }
 
+func (t *Tracker) Enter() (context.Context, func(), bool) {
+	if !t.enter() {
+		return nil, nil, false
+	}
+	ctx, cancel := context.WithCancel(t.ctx)
+	return ctx, func() {
+		cancel()
+		t.leave()
+	}, true
+}
+
 func (t *Tracker) enter() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -35,6 +35,9 @@ func runNodeGate(args []string) error {
 	if len(args) == 1 && args[0] == "uninstall" {
 		return nodes.Uninstall()
 	}
+	if len(args) > 0 && args[0] == "doctor" {
+		return runNodeDoctor(args[1:], os.Stdout, nodes.Doctor)
+	}
 	if len(args) > 0 && args[0] == "pair" {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.Pair)
 	}
@@ -96,6 +99,16 @@ func runNodeInstall(args []string, install func(login string) error) error {
 		return errors.New("usage: sudo taskto node install [--user <login>]")
 	}
 	return install(*user)
+}
+
+func runNodeDoctor(args []string, stdout io.Writer, doctor func(server string, out io.Writer) error) error {
+	flags := flag.NewFlagSet("node doctor", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	server := flags.String("server", "", "the server's address")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return errors.New("usage: taskto node doctor [--server <url>]")
+	}
+	return doctor(*server, stdout)
 }
 
 func runNodePair(args []string, stdin io.Reader, stdout io.Writer, hostname func() (string, error), pair func(server, code, name string, out func(string)) error) error {

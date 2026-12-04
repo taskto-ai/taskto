@@ -13,6 +13,8 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 )
 
+var ErrNodeOffline = errors.New("your computer is offline: open it and try again")
+
 var ErrNotReady = errors.New("the CLI worker isn't ready yet: try again in a moment")
 
 func newBoot() string {

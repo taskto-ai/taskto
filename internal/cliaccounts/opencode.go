@@ -181,7 +181,7 @@ func (s *Service) handleOpenCodeCheck(w http.ResponseWriter, r *http.Request, us
 		var known row
 		var found bool
 		if known, found, err = s.load(ctx, user, a); err == nil && found {
-			err = s.setReconnect(ctx, known.id)
+			err = s.setReconnect(ctx, known.pin())
 		}
 	}
 	if err != nil {

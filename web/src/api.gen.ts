@@ -638,6 +638,55 @@ export type BoardsMentionedPerson = {
   name: string
 }
 
+export type BrowserLocation = {
+  kind: string
+  node_id?: number
+  name?: string
+  online: boolean
+  gone?: boolean
+}
+
+export type BrowserState = {
+  available: boolean
+  running: boolean
+  live: boolean
+  routed?: boolean
+  stops_at?: string
+  tabs?: BrowserTab[]
+}
+
+export type BrowserStatus = {
+  enabled: boolean
+  reason?: string
+  reason_code?: string
+  browsers: Record<string, BrowserState> | null
+  location?: BrowserLocation
+}
+
+export type BrowserTab = {
+  id: string
+  title: string
+  url: string
+  agent: boolean
+}
+
+export type CLIAccount = {
+  id: string
+  cli: string
+  slot: number
+  label: string
+  name: string
+  available: boolean
+  state: string
+  auth_method: string
+  limits: CliworkerLimit[]
+  limits_at: string | null
+  login: CliworkerLoginInfo | null
+  node_id: number | null
+  node_name: string
+  node_online: boolean
+}
+
 export type CLIWorkerStatus = {
   mode: string
   reachable: boolean
@@ -706,6 +755,27 @@ export type CliaccountsQueueAccount = {
   model_id?: string
   limited: boolean
   limited_until?: string
+}
+
+export type CliworkerLimit = {
+  window: string
+  used_percent?: number
+  window_minutes?: number
+  resets_at?: string
+  status?: string
+  detail?: string
+}
+
+export type CliworkerLoginInfo = {
+  cli: string
+  slot?: string
+  state: string
+  url?: string
+  url_trusted: boolean
+  code?: string
+  needs_code: boolean
+  message?: string
+  started_at: string
 }
 
 export type Comment = {

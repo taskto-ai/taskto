@@ -52,9 +52,10 @@ const (
 	Xvfb     Program = "xvfb"
 	Chromium Program = "chromium"
 	X11vnc   Program = "x11vnc"
+	Route    Program = "route"
 )
 
-func (p Program) Valid() bool { return p == Xvfb || p == Chromium || p == X11vnc }
+func (p Program) Valid() bool { return p == Xvfb || p == Chromium || p == X11vnc || p == Route }
 
 const (
 	ScreenWidth  = 1280
@@ -62,10 +63,12 @@ const (
 )
 
 type ProcSpec struct {
-	Program   Program `json:"program"`
-	Kind      Kind    `json:"kind"`
-	Display   int     `json:"display,omitempty"`
-	NoSandbox bool    `json:"no_sandbox,omitempty"`
+	Program   Program                `json:"program"`
+	Kind      Kind                   `json:"kind"`
+	Display   int                    `json:"display,omitempty"`
+	NoSandbox bool                   `json:"no_sandbox,omitempty"`
+	ProxyPort int                    `json:"proxy_port,omitempty"`
+	Route     *[RouteSecretSize]byte `json:"-"`
 }
 
 func (s ProcSpec) check() error {
@@ -78,6 +81,12 @@ func (s ProcSpec) check() error {
 		return errors.New("the testing browser is Chromium alone")
 	case s.Display < 0 || s.Display > 65535:
 		return errors.New("invalid display")
+	case s.Program == Route && s.Route == nil:
+		return errors.New("the route needs its secret")
+	case s.Program != Route && s.Route != nil:
+		return errors.New("only the route takes a secret")
+	case s.ProxyPort != 0 && (s.Program != Chromium || s.Kind != Personal || s.ProxyPort < 1 || s.ProxyPort > 65535):
+		return errors.New("invalid proxy port")
 	}
 	return nil
 }
@@ -222,7 +231,12 @@ func Command(p Paths, spec ProcSpec, bin, path string) (argv, env []string, err 
 			argv = append(argv, "--window-position=0,0", fmt.Sprintf("--window-size=%d,%d", ScreenWidth, ScreenHeight))
 			env = append(env, "DISPLAY="+display, "XAUTHORITY="+p.Xauthority())
 		}
+		if spec.ProxyPort > 0 {
+			argv = append(argv, routeFlags(spec.ProxyPort)...)
+		}
 		argv = append(argv, "about:blank")
+	default:
+		return nil, nil, errors.New("this program is not started from a command line")
 	}
 	return argv, env, nil
 }

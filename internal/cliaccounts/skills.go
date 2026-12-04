@@ -31,16 +31,17 @@ func withSkills(block, text string) string {
 	return block + text
 }
 
-func (s *Service) skillsTold(ctx context.Context, conversation, account int64) (string, error) {
+func (s *Service) skillsTold(ctx context.Context, conversation int64, at pin) (string, error) {
 	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT skills_hash FROM cli_sessions WHERE conversation_id = ? AND account_id = ?`,
-		conversation, account).Scan(&hash)
+	err := s.db.QueryRowContext(ctx, `SELECT skills_hash FROM cli_sessions WHERE conversation_id = ? AND account_id = ? AND generation = ?`,
+		conversation, at.account, at.generation).Scan(&hash)
 	return hash, err
 }
 
-func (s *Service) recordSkills(ctx context.Context, conversation, account int64, hash string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE cli_sessions SET skills_hash = ? WHERE conversation_id = ? AND account_id = ?`,
-		hash, conversation, account)
+func (s *Service) recordSkills(ctx context.Context, conversation int64, at pin, hash string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE cli_sessions SET skills_hash = ? WHERE conversation_id = ? AND account_id = ? AND generation = ?
+		AND EXISTS (SELECT 1 FROM cli_accounts WHERE id = ? AND generation = ?)`,
+		hash, conversation, at.account, at.generation, at.account, at.generation)
 	return err
 }
 
