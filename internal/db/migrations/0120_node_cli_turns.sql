@@ -205,7 +205,7 @@ END;
 CREATE TRIGGER node_turns_deadline BEFORE INSERT ON node_turns
 WHEN CASE WHEN NEW.attempt = 1
     THEN NEW.deadline_at - NEW.started_at NOT BETWEEN 60000 AND 7200000
-    ELSE NOT EXISTS (SELECT 1 FROM node_turns p WHERE p.turn_id = NEW.turn_id AND p.attempt = NEW.attempt - 1
+    ELSE NEW.attempt <> 2 OR NOT EXISTS (SELECT 1 FROM node_turns p WHERE p.turn_id = NEW.turn_id AND p.attempt = NEW.attempt - 1
         AND p.end_kind = 'lost' AND p.conversation_id = NEW.conversation_id
         AND p.generation = NEW.generation AND p.deadline_at = NEW.deadline_at)
         OR NEW.deadline_at <= NEW.started_at

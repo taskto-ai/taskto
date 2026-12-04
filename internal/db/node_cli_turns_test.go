@@ -599,6 +599,10 @@ func TestAReplacementAttemptIsAllowedOnceForALostOneWithTheOriginalDeadline(t *t
 	again.nonce = strings.Repeat("s", 20)
 	f2.refuse("never replaced", `INSERT INTO node_turns (execution, turn_id, attempt, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce)
 		VALUES (?, ?, 2, 1, 1, 1, 10, 100, ?, 'claude', 1, ?, ?, ?)`, again.execution, again.turnID, again.gen, again.started, again.deadline, again.nonce)
+	f2.exec(`UPDATE node_turns SET ended_at = ?, end_kind = 'lost' WHERE execution = 'c10-1~r2'`, replacement.started+1)
+	third := replacement
+	third.attempt, third.execution, third.nonce = 3, "c10-1~r3", strings.Repeat("t", 20)
+	f2.mustRefuse("deadline is set once", third)
 	if got := f2.int(`SELECT deadline_at FROM node_turns WHERE execution = 'c10-1~r2'`); got != first.deadline {
 		t.Fatalf("the replacement's deadline is %d, the original's is %d", got, first.deadline)
 	}
