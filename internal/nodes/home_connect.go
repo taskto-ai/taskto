@@ -268,7 +268,12 @@ func (h *homeConnection) relay(w http.ResponseWriter, r *http.Request, conn net.
 		n, err := conn.Read(buf)
 		if n > 0 {
 			_ = rc.SetWriteDeadline(time.Now().Add(h.idle))
-			if _, werr := w.Write(buf[:n]); werr != nil || rc.Flush() != nil {
+			_, werr := w.Write(buf[:n])
+			if werr == nil {
+				werr = rc.Flush()
+			}
+			_ = rc.SetWriteDeadline(time.Time{})
+			if werr != nil {
 				break
 			}
 			h.counters.fromSite.Add(uint64(n))

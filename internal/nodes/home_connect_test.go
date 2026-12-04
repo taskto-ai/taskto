@@ -105,6 +105,8 @@ func (c *fakeHomeClock) advance(d time.Duration) {
 type homeOrigin struct {
 	listener net.Listener
 	accepted chan net.Conn
+	mu       sync.Mutex
+	all      []net.Conn
 }
 
 func startHomeOrigin(t *testing.T) *homeOrigin {
@@ -114,13 +116,23 @@ func startHomeOrigin(t *testing.T) *homeOrigin {
 		t.Fatal(err)
 	}
 	o := &homeOrigin{listener: listener, accepted: make(chan net.Conn, 64)}
-	t.Cleanup(func() { _ = listener.Close() })
+	t.Cleanup(func() {
+		_ = listener.Close()
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		for _, c := range o.all {
+			_ = c.Close()
+		}
+	})
 	go func() {
 		for {
 			c, err := listener.Accept()
 			if err != nil {
 				return
 			}
+			o.mu.Lock()
+			o.all = append(o.all, c)
+			o.mu.Unlock()
 			o.accepted <- c
 		}
 	}()
@@ -833,4 +845,29 @@ func TestADroppedTunnelAfterTheClientFinishedSendingClosesTheSite(t *testing.T) 
 	}
 	_ = link.gate.Close()
 	waitFor(t, "the stream to be counted closed after the tunnel dropped", func() bool { return h.counterSnapshot().Open == 0 })
+}
+
+func TestAQuietDownloadSideDoesNotEndAnActiveUpload(t *testing.T) {
+	origin := startHomeOrigin(t)
+	h := newTestHome(t, homeConnectionSettings{}, origin)
+	h.idle = 400 * time.Millisecond
+	link := startHomeLink(t, h)
+	stream := link.connect(t, origin.target(), nil)
+	conn := origin.next(t)
+	if _, err := conn.Write([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readN(t, stream.body, 1); got != "a" {
+		t.Fatalf("client read %q", got)
+	}
+	for i := range 8 {
+		time.Sleep(150 * time.Millisecond)
+		if _, err := stream.send.Write([]byte("x")); err != nil {
+			t.Fatalf("upload %d: %v", i, err)
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if got := readN(t, conn, 1); got != "x" {
+			t.Fatalf("origin read %q", got)
+		}
+	}
 }
