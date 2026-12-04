@@ -53,6 +53,7 @@
   }
 
   .ui-browser-location,
+  .ui-browser-route,
   .ui-browser-reauth {
     display: grid;
     gap: var(--space-2);

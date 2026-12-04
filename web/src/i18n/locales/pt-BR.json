@@ -1440,7 +1440,7 @@
     "browser_account_closing": "Esta conta está sendo excluída, então os navegadores dela não podem ser iniciados.",
     "browser_on_computer": "O navegador do agente roda no seu computador: olhe a janela daquele computador.",
     "browser_node_gone": "O computador em que o navegador do agente rodava foi removido. Escolha de novo onde ele roda.",
-    "browser_route_unavailable": "Este servidor não consegue enviar o navegador do agente pelo seu computador: nada foi alterado.",
+    "browser_route_unavailable": "Este servidor não consegue enviar o navegador do agente pelo seu computador agora. Se você estava mudando a configuração, nada foi alterado.",
     "browser_route_node_gone": "O computador pelo qual o navegador do agente deve navegar não está mais disponível. Escolha este servidor ou outro computador.",
     "browser_route_node_offline": "O computador pelo qual o navegador do agente navega não está conectado: confira se ele está ligado e online.",
     "browser_node_offline": "Seu computador não está conectado. Verifique se ele está ligado e online e tente de novo.",
@@ -4022,6 +4022,23 @@
       "refresh": "Atualizar",
       "checking": "Verificando onde o navegador roda…",
       "statusUnknown": "O estado do navegador não pode ser mostrado agora."
+    },
+    "route": {
+      "label": "O navegador do agente se conecta a partir de",
+      "server": "O endereço deste servidor",
+      "computer": "{name}, sua conexão de casa",
+      "unknownComputer": "Um computador que não está mais disponível",
+      "hint": "O computador escolhido vê o host e a porta de cada site que o navegador abre, e uma porta que ele permita pode levar texto sem criptografia. Ele recusa endereços da rede local dele, a menos que você os permita nesse computador. O navegador é configurado para usá-lo; ele reinicia quando você muda isto.",
+      "askAgain": "Enviar o navegador por um computador muda de onde vem o tráfego dele, então digite sua senha de novo, e o código da segunda etapa se você usa um.",
+      "confirm": "Usar este computador",
+      "cancel": "Cancelar",
+      "routed": "O navegador está configurado para se conectar por {name}, então os sites devem ver esse endereço de casa em vez do deste servidor.",
+      "offline": "{name} não está conectado, então o navegador não inicia até ele voltar. Ele nunca inicia pelo endereço deste servidor enquanto isto estiver ativo. Escolha o endereço deste servidor para desativar.",
+      "gone": "O computador foi removido, então o navegador não inicia. Escolha o endereço deste servidor ou outro computador.",
+      "unavailable": "Este servidor não consegue enviar o navegador por um computador agora. O operador pode não ter ativado isso, ou o worker do navegador não consegue.",
+      "noComputer": "Nenhum dos seus computadores atende um espaço de trabalho. Pareie um em Configurações, em Computadores, e ele será oferecido aqui.",
+      "cannotNow": "O navegador não consegue iniciar por {name} agora: este servidor não consegue, ou o taskto desse computador é antigo demais para oferecer a conexão de casa. Ele não inicia pelo endereço deste servidor no lugar.",
+      "targetOffline": "Esse computador não está conectado agora. Você pode escolhê-lo, mas o navegador não inicia até ele voltar."
     }
   },
   "home": {

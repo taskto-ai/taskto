@@ -7,6 +7,7 @@ import { Heading } from '../ui/Heading'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { BrowserLocation } from './BrowserLocation'
+import { BrowserRoute } from './BrowserRoute'
 import './Browser.css'
 import { useComputers, whereOf } from './computers'
 import { LiveView } from './LiveView'
@@ -84,6 +85,18 @@ export function BrowserPanel({
         <BrowserLocation
           status={st}
           workspace={workspace}
+          onBusy={setLocating}
+          onRefresh={status.reload}
+          locked={locating}
+          onChanged={() => {
+            onInteractive(false)
+            status.reload()
+          }}
+        />
+      )}
+      {computers && st?.route && (where?.kind === 'server' || st.route.state !== 'direct') && (
+        <BrowserRoute
+          route={st.route}
           onBusy={setLocating}
           onRefresh={status.reload}
           locked={locating}

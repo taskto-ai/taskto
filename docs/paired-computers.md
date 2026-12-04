@@ -1131,7 +1131,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 A person whose sites only work from their home address can send the **server-side** agent browser's
 traffic out through their node. It is for conversations that still run on the server's worker: a
 browser on a node is already at home. It is **off by default**, per person, per person (one
-computer at most), set in Settings with the password again and audited (`browser_route_changed`).
+computer at most), set in the browser panel with the password again and audited (`browser_route_changed`).
 
 - **On the node:** the same forward proxy (`CONNECT` and plain `http://` requests) and the same
   `egress` policy as the Chrome filter: public addresses only, with `--allow-lan` as the node-local
@@ -1202,6 +1202,12 @@ computer at most), set in Settings with the password again and audited (`browser
   does. Settings says so. What the proxy carries is the person's own browsing for their own agent:
   the node process sees hostnames and, for port 80, plaintext, while it relays them, and keeps none
   of it beyond the counters above.
+- **In the web app.** The browser panel of a conversation has the control, beside the choice of where
+  the browser runs: a person's own computers, the password and second-step code again to turn it on,
+  nothing to turn it off, and the state the server reports (`routed`, `offline`, `gone`, and whether
+  it is available at all). The text says what the computer sees and that the browser is set to use the
+  home connection; it never promises more. It is not drawn without `computers` or without `route` in the
+  status ([agent-browser.md](agent-browser.md#in-the-web-app)).
 
 ## How the rules of AGENTS.md hold
 
@@ -1420,7 +1426,7 @@ Each is one pull request. This note is the first.
    the routes without `live`, the per-person choice of where the browser runs, and the web app's
    "running on your computer" state.
 5. **The home connection:** the node's `CONNECT` handler, the per-user authenticated relay in the
-   worker, the setting and its audit event, and the Settings text.
+   worker, the setting and its audit event, and the browser panel's control and text.
 
 Held until the owner answers the open questions that touch them: shared accounts on a node, the
 spaces that keep data off devices, the browser on the local network, the everyday profile and
