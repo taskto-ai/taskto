@@ -28,6 +28,7 @@ const (
 var (
 	ErrRecordDamaged      = errors.New("the record of an earlier browser is damaged: remove it to start a browser")
 	ErrLeftoverUnverified = errors.New("a process of an earlier browser still runs and can't be shown to be this computer's: try again, or stop it")
+	ErrRecordTooLarge     = errors.New("the browser's record would be larger than it may be read back: use a shorter state directory")
 	ErrBrowserInUse       = errors.New("this browser is in use by another process of this computer")
 	ErrLockReplaced       = errors.New("the lock of an earlier browser was replaced while it may still run: stop it, or remove its record")
 	ErrProfileInUse       = errors.New("another process uses the browser's profile: stop it, or remove the Singleton files in the profile")
@@ -437,6 +438,9 @@ func (d *DesktopHost) publish(l *launch, kind Kind, pgid int, gate *os.File) err
 	b, err := json.Marshal(procRecord{PGID: pgid, Start: start, Boot: boot, Profile: d.profileOf(kind), Lock: l.id})
 	if err != nil {
 		return err
+	}
+	if len(b) > maxRecord {
+		return ErrRecordTooLarge
 	}
 	if err := atomicWrite(l.root, recordName(kind), b); err != nil {
 		return err

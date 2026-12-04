@@ -30,7 +30,8 @@ func holdLock(path string) {
 		os.Exit(4)
 	}
 	fmt.Println(child.Process.Pid)
-	select {}
+	_ = child.Wait()
+	os.Exit(5)
 }
 
 func spawnHelper(dir string) {

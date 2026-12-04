@@ -1466,3 +1466,56 @@ func TestElevatedCredentialsRefuseEveryEntryPoint(t *testing.T) {
 		t.Errorf("StopLeftovers with matching ids: %v", err)
 	}
 }
+
+func TestARecordTooLargeToBeReadBackIsNeverPublished(t *testing.T) {
+	h, _ := procHost(t)
+	root, err := h.openBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	h.State = "/" + strings.Repeat("a", maxRecord)
+	gateR, gateW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gateR.Close()
+	defer gateW.Close()
+	if err := h.publish(&launch{root: root}, Personal, os.Getpid(), gateW); !errors.Is(err, ErrRecordTooLarge) {
+		t.Fatalf("an oversized record: %v", err)
+	}
+	if _, err := root.Lstat(recordName(Personal)); err == nil {
+		t.Fatal("a record that can't be read back was written")
+	}
+	_ = gateW.Close()
+	if n, _ := gateR.Read(make([]byte, 1)); n != 0 {
+		t.Fatal("the gate was released for a record that can't be read back")
+	}
+}
+
+func TestATestingLinkToThePersonalProfileDoesNotRemoveItsFiles(t *testing.T) {
+	h, m := procHost(t)
+	root, err := h.openBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.Close()
+	base := DesktopPaths(h.State).Root
+	profile := h.profileOf(Personal)
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cookie := filepath.Join(profile, "SingletonCookie")
+	if err := os.Symlink("/nowhere", cookie); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(profile), filepath.Join(base, "testing")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(context.Background(), acct(1), Testing); err == nil {
+		t.Fatal("a testing profile that is a link was accepted")
+	}
+	if _, err := os.Lstat(cookie); err != nil {
+		t.Fatalf("a file of the personal profile was removed: %v", err)
+	}
+}

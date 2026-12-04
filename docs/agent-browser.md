@@ -163,7 +163,12 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   process); an unreadable state (a permission error) keeps the record and refuses too. Only the
   recorded group number is ever signalled, never a name. When a browser stops, the Manager stops
   the whole group even after the leader has exited, and the record and the lock go only once the
-  group is gone; a group that survives `KILL` keeps its record. The profile's `Singleton*` files are
+  group is gone; a group that survives `KILL` keeps its record, and the lock is released all the
+  same: the kept record, not the lock, makes the next host check the group again and refuse an
+  unverified start. A record larger than the 1 KiB it may be read back at (a very long state
+  path) is never published: the start fails before Chrome is released. The boot id is the boot
+  session (`/proc/sys/kernel/random/boot_id`, `kern.bootsessionuuid`), which a change of the
+  clock does not move. The profile's `Singleton*` files are
   removed only after that sweep, and only when `SingletonLock` names a process of this computer
   that no longer exists (`hostname-pid`, split at the last hyphen); a live process, another
   computer's name, a malformed value or an unknown state keep them and refuse the start
@@ -175,7 +180,8 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   person's own processes can write, and the host never runs as root, so a forged record can at most
   stop another process of the same user; a lock file and its record both removed while the browser
   runs leave nothing to sweep, and the profile's own `SingletonLock` still refuses a second Chrome;
-  a Chrome that someone else starts on this profile, or a
+  the state directory replaced by the person's own processes between the claim and the launch
+  (Chrome opens its profile by path, as on every host); a Chrome that someone else starts on this profile, or a
   process that leaves the session on purpose, is outside what the host can see.
 
 ## Deleting an account

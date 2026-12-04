@@ -29,9 +29,5 @@ func processStart(pid int) (string, error) {
 }
 
 func bootID() (string, error) {
-	tv, err := unix.SysctlTimeval("kern.boottime")
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%d.%06d", tv.Sec, tv.Usec), nil
+	return unix.Sysctl("kern.bootsessionuuid")
 }
