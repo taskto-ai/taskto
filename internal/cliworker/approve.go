@@ -221,6 +221,15 @@ func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
 	if t.spec.Tools.readOnly(t.spec.CLI, h.Tool, h.Input) {
 		return true, ""
 	}
+	if t.work != nil {
+		if tasktoCall(t.spec.CLI, h.Tool, h.Input) {
+			return true, ""
+		}
+		if r, held := t.heldReach(); held && h.Event == hookPreToolUse && readOnlyIn(h.Tool, h.Input, r) {
+			return true, ""
+		}
+		return w.ask(t, h.Tool, describeInput(h.Input))
+	}
 	if h.Event == hookPreToolUse && readOnly(h.Tool, h.Input, w.cfg.Layout.Home(t.acct.home).Conversation(t.spec.Conversation)) {
 		return true, ""
 	}

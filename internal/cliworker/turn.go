@@ -2,6 +2,7 @@ package cliworker
 
 import (
 	"context"
+	"os"
 	"sync"
 )
 
@@ -23,6 +24,63 @@ type Turn struct {
 	sessions map[string]bool
 	unnamed  bool
 	pending  map[string]*pending
+
+	work     *os.File
+	dir      string
+	fallback string
+	pgid     int
+	reported int
+}
+
+type turnOpts struct {
+	work     *os.File
+	dir      string
+	fallback string
+	notice   string
+	bind     func() error
+}
+
+func (t *Turn) setGroup(pgid int) {
+	t.mu.Lock()
+	t.pgid = pgid
+	t.mu.Unlock()
+}
+
+func (t *Turn) group() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.pgid
+}
+
+func (t *Turn) markReported() {
+	t.mu.Lock()
+	t.reported++
+	t.mu.Unlock()
+}
+
+func (t *Turn) closeWork() {
+	if t.work != nil {
+		_ = t.work.Close()
+	}
+}
+
+func (t *Turn) mayRetry(cli CLI) bool {
+	if t.work == nil {
+		return true
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if cli == Codex {
+		return t.reported == 0
+	}
+	return t.fallback != ""
+}
+
+func (t *Turn) freshSession() string {
+	if t.fallback != "" {
+		return t.fallback
+	}
+	return newUUID()
 }
 
 func (t *Turn) startSession(id string) {
@@ -76,9 +134,19 @@ func (t *Turn) emit(e Event) {
 	t.append(e)
 }
 
+func (t *Turn) room() bool {
+	return t.work == nil || len(t.events) < NodeMaxTurnEvents-1
+}
+
 func (t *Turn) append(e Event) {
-	switch e.Type {
-	case EventText, EventThinking, EventTool:
+	if !t.room() {
+		return
+	}
+	if t.work != nil {
+		e.Text = cut(e.Text, maxEventText)
+	}
+	switch {
+	case e.Type == EventText || e.Type == EventThinking || e.Type == EventTool || e.Type == EventNotice && t.work != nil:
 		n := len(e.Text)
 		if e.Tool != nil {
 			n += len(e.Tool.Input) + len(e.Tool.Output)
