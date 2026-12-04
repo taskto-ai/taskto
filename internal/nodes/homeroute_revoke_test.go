@@ -563,8 +563,12 @@ func TestARevokeRefusesTheLiveGrantWhileItWaitsForAnEarlierOneToDrain(t *testing
 		t.Errorf("the live grant's secret was admitted during the revoke: %d", status)
 	}
 	m.leave(stuck)
-	<-revoked
-	<-expired
+	if err := <-revoked; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-expired; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestOverlappingRenewalsNeverReturnADeadSecretOrSkipAnOlderStream(t *testing.T) {
@@ -657,7 +661,9 @@ func TestExpiryReturnsOnlyAfterItsStreamsHaveLeft(t *testing.T) {
 	go func() { e.s.expireHome(stuck.g); expired <- nil }()
 	notWithin(t, expired, "the expiry returned while a stream was still counted")
 	e.s.home.leave(stuck)
-	<-expired
+	if err := <-expired; err != nil {
+		t.Fatal(err)
+	}
 }
 
 type gateConn struct {
@@ -757,7 +763,9 @@ func TestAGrantsEndIsPublishedOnlyAfterAStatusBeingWrittenIsDone(t *testing.T) {
 		t.Fatal("the grant never ended")
 	}
 	e.s.home.leave(st)
-	<-revoked
+	if err := <-revoked; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAStatusThatCouldNotBeWrittenStartsNoRelay(t *testing.T) {
