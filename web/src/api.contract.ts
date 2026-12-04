@@ -68,6 +68,7 @@ export type Contract = [
   Is<Check<Gen.NodeList, Api.NodeList>>,
   Is<Check<Gen.NodePairing, Api.NodePairing>>,
   Is<Check<Gen.BrowserLocation, Api.BrowserLocation>>,
+  Is<Check<Gen.BrowserRouteStatus, Api.BrowserRouteStatus>>,
   Is<Check<Gen.BrowserStatus, Api.BrowserStatus>>,
   Is<Check<Gen.DeskLayoutWrite, Api.DeskLayoutWrite>>,
   Is<Check<Gen.DeskChanged, Api.DeskChanged>>,

@@ -2,8 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/agenttools"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/db"
 
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliaccounts"
@@ -44,10 +51,46 @@ func TestABrowserPurgeWorksWithCLIWorkersOff(t *testing.T) {
 	cli := cliaccounts.New(nil, cliaccounts.Off, nil)
 	t.Cleanup(cli.Close)
 	cfg := config.Config{Browser: true, DataDir: t.TempDir()}
-	_, purge, stop := startBrowsers(cfg, cli)
+	_, purge, stop := startBrowsers(cfg, cli, nil)
 	t.Cleanup(stop)
 	identity := strings.Repeat("cd", 16)
 	if err := purge.Forget(cliowner.With(context.Background(), identity), 7); err != nil {
 		t.Fatalf("purging a user's browser files with the CLI workers off: %v", err)
+	}
+}
+
+func TestASavedRouteKeepsTheBrowserFromStartingDirectWhateverTheOperatorsSwitches(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, name, password_hash) VALUES (1, 'a@example.com', 'A', 'x'), (2, 'b@example.com', 'B', 'x')`,
+		`INSERT INTO nodes(user_id,identity,credential_hash,name,os,version,address,phrase,expires_at,confirmed_at) SELECT id,cli_identity,randomblob(32),'laptop','linux','1','','amber',0,1 FROM users WHERE id=1`,
+		`INSERT INTO browser_routes(user_id,node_id,set_at) VALUES (1,1,1)`,
+	} {
+		if _, err := sqlDB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cli := cliaccounts.New(sqlDB, cliaccounts.Container, nil)
+	t.Cleanup(cli.Close)
+	cfg := config.Config{Browser: true, DataDir: t.TempDir(), CLIWorkerSocket: filepath.Join(t.TempDir(), "none.sock")}
+	svc, _, stop := startBrowsers(cfg, cli, sqlDB)
+	t.Cleanup(stop)
+	open := json.RawMessage(`{"url":"https://example.com"}`)
+	_, err = svc.Call(ctx, 1, 1, 1, "browser_open", open)
+	var refused *agenttools.Refusal
+	if !errors.As(err, &refused) || refused.Code != apierr.CodeBrowserRouteUnavailable {
+		t.Fatalf("a person with a saved route: %v", err)
+	}
+	_, err = svc.Call(ctx, 1, 2, 1, "browser_open", open)
+	if !errors.As(err, &refused) || refused.Code != apierr.CodeCLIWorkerNotReady {
+		t.Fatalf("a person with no route reaches the worker, which is down here: %v", err)
 	}
 }

@@ -397,6 +397,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_account_closing` | 409 | The caller's account is being deleted: its browsers are being stopped and removed, and none starts. |
 | `browser_on_computer` | 409 | The caller's agent browser runs on their own computer: this route (start, stop, the live view, a tool) doesn't act on it, and nothing falls back to the server's browser. |
 | `browser_node_gone` | 409 | The computer the agent browser was set to run on was removed. The choice is kept, and nothing falls back to the server's browser, until the person chooses again. |
+| `browser_route_unavailable` | 503 | The agent browser can't be sent through the person's computer here (local mode, a worker that can't route, or no route to it); nothing was changed, and a person who chose a computer never gets a browser that connects directly. |
+| `browser_route_node_gone` | 409 | The computer the agent browser is set to browse through was removed or no longer qualifies. The choice is kept and the browser doesn't start until the person chooses this server or another computer. |
+| `browser_route_node_offline` | 503 | The computer the agent browser browses through isn't connected, so the browser doesn't start. |
 | `browser_node_offline` | 503 | The computer the agent browser runs on isn't connected, or didn't answer in time. Nothing falls back to the server's browser and nothing is retried; for a tool that changes the page the answer says the action may or may not have happened, unless the call never reached the computer (its tunnel was lost while it waited for a free slot), which says nothing of the kind. |
 | `browser_no_display` | 409 | The personal browser can't open on the computer because nobody is signed in to its desktop (the testing browser still works). |
 | `browser_location_changed` | 409 | The choice of where the browser runs changed while a call was in flight: its result is dropped. If the computer's access to the workspace was removed instead, the call ends with `node_workspace_removed`, and if its tunnel was replaced or closed, with `browser_node_offline`. |
@@ -7090,6 +7093,48 @@ missing key, a fraction, a string, trailing data, or a `password` or `code` with
 - The change is audited as `browser_location_changed` in the same transaction, with the computer it
   concerns (the new one, or the one left) as the `node` target and `on_computer` yes or no.
 - Removing a computer never moves the choice back to the server: it stays, and the status says `gone`.
+
+### `PUT /api/me/browser/route`
+
+`{"node_id": 3, "password": "…", "code": "…"}` sends the person's **server-side personal browser's**
+traffic out through the home connection of their own paired computer, and `{"node_id": null}` goes back
+to the server's address. It exists only when the server has paired computers on and the agent browser
+runs in the CLI worker's container mode. The body is the one of `PUT …/location` (16 KiB, exactly one
+`node_id` key, a positive whole number or `null`, `password` and `code` text or absent and never
+`null`, otherwise `400 invalid_json`), a session is needed
+(an access token is `403 token_refused`) and it is CSRF-guarded. The testing browser is never routed.
+The endpoint is not served yet: `cmd/taskto` does not wire it until the paired-computer routing is hooked
+up to the server, so until then it answers like any unknown route and the text below is the contract it
+is built to.
+
+- Turning it on asks for the current password again, and the second-step code when the account has
+  one (`400 current_password_required`, `403 wrong_password`, `403 wrong_two_factor_code`). The
+  computer must be the caller's own, confirmed, not removed and serving at least one workspace: another
+  person's, a pending or removed one and one that doesn't exist are all `404 node_not_found`, before
+  the password is looked at. Before anything changes the server checks that the worker can route
+  (`503 browser_route_unavailable` otherwise, nothing changed).
+- When it is on, the personal browser is stopped and started again with the route on its next use, and
+  a person who chose a computer never gets a browser that connects from the server's address: a computer
+  that was removed is `409 browser_route_node_gone` and one that is offline is
+  `503 browser_route_node_offline`, on `start`, a tool and the live view's start of a browser, until the
+  person chooses this server or another computer. If the stop after the change fails, the choice is
+  put back as it was (no computer, or the one chosen before) and the answer is
+  `503 browser_route_unavailable`. When the computer chosen before can no longer be chosen (it was
+  removed or left its last workspace), the new choice stands and the answer is the status: the
+  browser that would not stop is replaced at the next start, and the person is never sent direct.
+- Turning it off asks nothing and needs only the database: it works with the worker and the computer
+  down; the grant is revoked and the browser stopped after the change. It is made only while the
+  request's own session is still signed in, checked in the same transaction (`401 not_logged_in`
+  otherwise, nothing changed).
+- The reply is the status, with `route`. Choosing the computer already chosen changes and records
+  nothing and asks nothing.
+- The change is audited as `browser_route_changed` in the same transaction, with the computer it
+  concerns as the `node` target and `routed` yes or no. One person has one routed computer: choosing
+  another replaces it.
+
+`GET /api/me/browser` gains `route` when the route is wired: `{"state": "direct" | "routed" | "offline" | "gone",
+"node_id": 3, "name": "desk", "available": true}`. `available` says the CLI worker can route; no secret,
+grant, address or host is in it, and reading it writes nothing and makes no account on the worker.
 
 ### `POST /api/me/browser/start`
 
