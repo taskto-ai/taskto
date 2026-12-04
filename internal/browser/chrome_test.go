@@ -5,6 +5,7 @@ package browser
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -324,5 +325,44 @@ func TestVersionProbeKillsAChildThatHoldsItsOutputAfterAFailure(t *testing.T) {
 	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
 	if !waitDead(t, child) {
 		t.Fatal("the probe's child outlived a failed probe")
+	}
+}
+
+func TestChromeSearchSaysWhyACandidateWasRefused(t *testing.T) {
+	chromeAppPaths = nil
+	t.Cleanup(func() {
+		chromeAppPaths = []string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"}
+	})
+	base := resolved(t, t.TempDir())
+	t.Chdir(resolved(t, t.TempDir()))
+
+	if _, err := FindChrome("", filepath.Join(base, "missing")); !errors.Is(err, ErrNoChrome) || err.Error() != ErrNoChrome.Error() {
+		t.Errorf("nothing there: %v", err)
+	}
+
+	writable := filepath.Join(base, "writable", "chromium")
+	writeProgram(t, writable, "#!/bin/sh\n", 0o775)
+	_, err := FindChrome("", filepath.Join(base, "writable"))
+	if !errors.Is(err, ErrNoChrome) || !strings.Contains(err.Error(), writable) || !strings.Contains(err.Error(), "can be changed by other users") {
+		t.Errorf("a program others can change: %v", err)
+	}
+
+	if os.Getuid() != 0 {
+		hidden := filepath.Join(base, "hidden")
+		writeProgram(t, filepath.Join(hidden, "chromium"), "#!/bin/sh\n", 0o755)
+		if err := os.Chmod(hidden, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(hidden, 0o755) })
+		_, err := FindChrome("", hidden)
+		if !errors.Is(err, ErrNoChrome) || !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("a folder this user can't read: %v", err)
+		}
+	}
+
+	good := filepath.Join(base, "good", "google-chrome")
+	writeProgram(t, good, "#!/bin/sh\n", 0o755)
+	if got, err := FindChrome("", filepath.Join(base, "writable")+":"+filepath.Join(base, "good")); err != nil || got != good {
+		t.Errorf("a trusted Chrome after a refused one: %q, %v", got, err)
 	}
 }

@@ -962,3 +962,29 @@ func TestFilterReleasesAClientThatStopsReading(t *testing.T) {
 		t.Fatalf("a request after a client stopped reading: %d", p.status)
 	}
 }
+
+func TestASecondCloseWaitsForTheFirstToFinish(t *testing.T) {
+	f := startTestFilter(t, FilterConfig{})
+	f.wg.Add(1)
+	first, second := make(chan struct{}), make(chan struct{})
+	go func() { _ = f.Close(); close(first) }()
+	eventually(t, "the first close to begin", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.closed
+	})
+	go func() { _ = f.Close(); close(second) }()
+	select {
+	case <-second:
+		t.Fatal("a second close returned while the first was still waiting for a handler")
+	case <-time.After(200 * time.Millisecond):
+	}
+	f.wg.Done()
+	for _, done := range []chan struct{}{first, second} {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a close did not return once the handler ended")
+		}
+	}
+}

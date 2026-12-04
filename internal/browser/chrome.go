@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,17 +26,28 @@ func FindChrome(explicit, path string) (string, error) {
 	if explicit != "" {
 		return trustedChrome(explicit)
 	}
+	var refused error
+	try := func(candidate string) (string, bool) {
+		bin, err := trustedChrome(candidate)
+		if err != nil && refused == nil && !errors.Is(err, fs.ErrNotExist) {
+			refused = fmt.Errorf("%s was not used: %w", candidate, err)
+		}
+		return bin, err == nil
+	}
 	for _, name := range chromeNames {
 		for _, dir := range filepath.SplitList(path) {
-			if bin, err := trustedChrome(filepath.Join(dir, name)); err == nil {
+			if bin, ok := try(filepath.Join(dir, name)); ok {
 				return bin, nil
 			}
 		}
 	}
 	for _, app := range chromeAppPaths {
-		if bin, err := trustedChrome(app); err == nil {
+		if bin, ok := try(app); ok {
 			return bin, nil
 		}
+	}
+	if refused != nil {
+		return "", fmt.Errorf("%w (%w)", ErrNoChrome, refused)
 	}
 	return "", ErrNoChrome
 }

@@ -195,7 +195,9 @@ func TestDesktopHostNeverStartsXvfbOrVNC(t *testing.T) {
 	want := []ProcSpec{{Program: Chromium, Kind: Personal}, {Program: Chromium, Kind: Testing}}
 	got := slices.Clone(h.specs)
 	slices.SortFunc(got, func(a, b ProcSpec) int { return strings.Compare(string(a.Kind), string(b.Kind)) })
-	if !slices.Equal(got, want) {
+	if !slices.EqualFunc(got, want, func(a, b ProcSpec) bool {
+		return a.Program == b.Program && a.Kind == b.Kind && len(a.NetFlags) == len(b.NetFlags)
+	}) {
 		t.Fatalf("started %+v, want %+v", got, want)
 	}
 	if h.Bin(Xvfb) != "" || h.Bin(X11vnc) != "" {

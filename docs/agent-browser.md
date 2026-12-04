@@ -148,7 +148,10 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   stops 30 minutes after the last agent action, the testing one after 5. A tab whose page is not
   `http`, `https` or `about:blank` (browser-internal pages, `file:`) is refused by `browser_snapshot`,
   `browser_click`, `browser_type`, `browser_press` and `browser_help`, on every host, and
-  `browser_tabs` lists it by its scheme alone.
+  `browser_tabs` lists it by its scheme alone. The snapshot script reads the page's own scheme again (a tab that moved to such a page after
+  the check is answered as no tab, nothing is read), a click cancelled after the button was pressed
+  releases it, and the search for an installed Chrome says why a candidate was refused (a program
+  others can change, a folder it can't read) instead of only that none was found.
 
   **Process records and leftovers.** Each browser kind has a record in the state directory's
   `browser` folder, `personal.pid` or `testing.pid` (the process group, the leader's start time, the

@@ -127,6 +127,7 @@ func (f *Filter) Close() error {
 	f.mu.Lock()
 	if f.closed {
 		f.mu.Unlock()
+		f.wg.Wait()
 		return nil
 	}
 	f.closed = true
