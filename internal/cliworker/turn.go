@@ -37,6 +37,7 @@ type turnOpts struct {
 	dir      string
 	fallback string
 	notice   string
+	bind     func() error
 }
 
 func (t *Turn) setGroup(pgid int) {
@@ -144,8 +145,8 @@ func (t *Turn) append(e Event) {
 	if t.work != nil {
 		e.Text = cut(e.Text, maxEventText)
 	}
-	switch e.Type {
-	case EventText, EventThinking, EventTool:
+	switch {
+	case e.Type == EventText || e.Type == EventThinking || e.Type == EventTool || e.Type == EventNotice && t.work != nil:
 		n := len(e.Text)
 		if e.Tool != nil {
 			n += len(e.Tool.Input) + len(e.Tool.Output)

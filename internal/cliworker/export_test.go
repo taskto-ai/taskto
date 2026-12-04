@@ -156,6 +156,11 @@ func (t *Turn) WorkClosedForTest() bool {
 	return err != nil
 }
 
+func SetFaultForTest(f func(op, path string) error) func() {
+	faultForTest = f
+	return func() { faultForTest = nil }
+}
+
 func SetStartPauseForTest(f func()) func() {
 	startPauseForTest = f
 	return func() { startPauseForTest = nil }

@@ -316,15 +316,17 @@ func TestNodeRefusalsHaveTheirCodesAndStatuses(t *testing.T) {
 }
 
 func TestNodeLosingOneStateFileRefusesInsteadOfUnpairing(t *testing.T) {
-	for _, lost := range []string{"identity", "pairing-id"} {
-		t.Run(lost, func(t *testing.T) {
+	for _, lost := range [][]string{{"identity"}, {"pairing-id"}, {"pairing-id", "paired"}, {"pairing-id", "identity"}} {
+		t.Run(strings.Join(lost, " and "), func(t *testing.T) {
 			state, work := t.TempDir(), t.TempDir()
 			ns := openState(t, state, work)
 			if err := ns.bind(nodeAcct(1)); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Remove(filepath.Join(state, lost)); err != nil {
-				t.Fatal(err)
+			for _, name := range lost {
+				if err := os.Remove(filepath.Join(state, name)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			again, err := openNodeState(NodeMode{StateDir: state, WorkDir: work})
 			if err == nil {
@@ -332,7 +334,7 @@ func TestNodeLosingOneStateFileRefusesInsteadOfUnpairing(t *testing.T) {
 				err = again.access(nodeAcct(2))
 			}
 			if !errors.Is(err, ErrNodeState) {
-				t.Fatalf("after losing %s: %v", lost, err)
+				t.Fatalf("after losing %v: %v", lost, err)
 			}
 		})
 	}
@@ -413,7 +415,7 @@ func TestNodeTurnNoticesAreCutToWhatTheServerAccepts(t *testing.T) {
 
 func TestNodePermissionEventsStayWithinTheTurnsEventLimit(t *testing.T) {
 	turn := newBoundedTurn()
-	for range NodeMaxTurnEvents - 2 {
+	for range NodeMaxTurnEvents - 1 {
 		turn.emit(Event{Type: EventUsage})
 	}
 	p := &pending{req: PermissionRequest{ID: "p1", Tool: "Bash"}, answer: make(chan bool, 1)}
@@ -425,5 +427,37 @@ func TestNodePermissionEventsStayWithinTheTurnsEventLimit(t *testing.T) {
 	events, done, _ := turn.Events(0)
 	if !done || len(events) > NodeMaxTurnEvents || events[len(events)-1].Type != EventDone {
 		t.Fatalf("%d events, done %v", len(events), done)
+	}
+}
+
+func TestNodeRetryNoticesFitTheWholeTurnTextLimit(t *testing.T) {
+	turn := newBoundedTurn()
+	for range NodeMaxTurnText/maxEventText + 10 {
+		turn.emit(Event{Type: EventNotice, Text: strings.Repeat("r", maxEventText)})
+	}
+	turn.finish(Event{Status: StatusOK, Text: strings.Repeat("d", maxEventText)})
+	events, _, _ := turn.Events(0)
+	total := 0
+	for _, e := range events {
+		total += len(e.Text)
+	}
+	if total > NodeMaxTurnText {
+		t.Fatalf("%d bytes of text in %d events", total, len(events))
+	}
+}
+
+func TestNodeStopNeverSaysOverAfterItsDeadline(t *testing.T) {
+	turn := newBoundedTurn()
+	close(turn.ended)
+	oldWait, oldProbe := nodeStopWait, groupLiveNow
+	nodeStopWait = 20 * time.Millisecond
+	groupLiveNow = func(int) bool { return false }
+	reapPauseForTest = func() { time.Sleep(60 * time.Millisecond) }
+	t.Cleanup(func() { nodeStopWait, groupLiveNow, reapPauseForTest = oldWait, oldProbe, nil })
+	w := &Worker{}
+	for i := range 30 {
+		if w.reaped(turn) {
+			t.Fatalf("attempt %d: a stop that was late said it was over", i)
+		}
 	}
 }

@@ -711,9 +711,10 @@ func TestNodeStopReapsAndRemembersStopsOfUnknownTurns(t *testing.T) {
 		}
 	}
 	waitForCalls()
+	pid := clitest.Calls(t, h.dirsOf(t, 1).Config(cliworker.Claude))[0].PID
 	var asked, wrongGroup atomic.Int32
 	restore := cliworker.SetGroupLiveForTest(func(g int) bool {
-		if g <= 1 || g != turn.GroupForTest() {
+		if g != pid {
 			wrongGroup.Add(1)
 		}
 		return asked.Add(1) < 4
@@ -781,7 +782,8 @@ func TestNodeStopWaitsForTheTurnToEnd(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	defer cliworker.SetNodeStopWaitForTest(3 * time.Second)()
-	defer cliworker.SetGroupLiveForTest(func(g int) bool { return g <= 1 || g != turn.GroupForTest() })()
+	pid := clitest.Calls(t, d.Config(cliworker.Claude))[0].PID
+	defer cliworker.SetGroupLiveForTest(func(g int) bool { return g != pid })()
 	if over, err := h.w.StopNode(nacct(1), "slowexit"); err != nil || !over || !turn.Over() {
 		t.Fatalf("stop = %v, %v, turn over = %v", over, err, turn.Over())
 	}
@@ -911,4 +913,28 @@ func TestNodeStopWaitsForAStartThatIsBeingAdmitted(t *testing.T) {
 	if err != nil || !turn.Over() {
 		t.Fatalf("the turn after the stop: %v", err)
 	}
+}
+
+func TestNodeFailedPairingWriteNeverLaunchesATurn(t *testing.T) {
+	h := newNode(t, nil)
+	d := h.dirs(t, 1, cliworker.Claude, clitest.Scenario{})
+	restore := cliworker.SetFaultForTest(func(op, path string) error {
+		if op == "filesync" && filepath.Base(path) == "paired" {
+			return errors.New("disk")
+		}
+		return nil
+	})
+	s := nspec("a", 1, cliworker.Claude, "x")
+	if _, err := h.w.StartNode(s); err == nil {
+		t.Fatal("a turn started although the pairing could not be written")
+	}
+	restore()
+	time.Sleep(300 * time.Millisecond)
+	if calls := clitest.Calls(t, d.Config(cliworker.Claude)); len(calls) != 0 {
+		t.Fatalf("the CLI ran %d times for a start that was refused", len(calls))
+	}
+	if _, running := h.w.Turn("a"); running {
+		t.Fatal("a refused start left its turn published")
+	}
+	h.run(t, s)
 }

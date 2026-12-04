@@ -12,6 +12,17 @@ var groupLiveNow = groupLive
 
 var startPauseForTest func()
 
+var reapPauseForTest func()
+
+func expired(t *time.Timer) bool {
+	select {
+	case <-t.C:
+		return true
+	default:
+		return false
+	}
+}
+
 var errNoTurn = errors.New("unknown turn")
 
 const downgradeNotice = "this computer asks before it acts, whatever the conversation allows, until its owner turns that off here"
@@ -63,18 +74,12 @@ func (w *Worker) StartNode(spec NodeTurnSpec) (bool, error) {
 	if pause := startPauseForTest; pause != nil {
 		pause()
 	}
-	t, attached, err := w.startWith(ts, opts)
+	opts.bind = func() error { return ns.bind(a) }
+	_, attached, err := w.startWith(ts, opts)
 	if err != nil || attached {
 		closeFile(opts)
 	}
-	if err != nil {
-		return false, err
-	}
-	if err := ns.bind(a); err != nil {
-		t.stop()
-		return false, err
-	}
-	return attached, nil
+	return attached, err
 }
 
 func closeFile(o turnOpts) {
@@ -120,10 +125,13 @@ func (w *Worker) reaped(t *Turn) bool {
 	for {
 		live := make(chan bool, 1)
 		go func() { live <- probe(group) }()
+		if p := reapPauseForTest; p != nil {
+			p()
+		}
 		select {
 		case l := <-live:
 			if !l {
-				return true
+				return !expired(limit)
 			}
 		case <-limit.C:
 			return false

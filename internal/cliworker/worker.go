@@ -332,6 +332,11 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 		}
 		return old, true, nil
 	}
+	if opts.bind != nil {
+		if err := opts.bind(); err != nil {
+			return nil, false, err
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t = &Turn{spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback}
 	if opts.notice != "" {

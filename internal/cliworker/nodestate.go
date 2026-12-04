@@ -135,7 +135,7 @@ func (ns *nodeState) loadPairing() (string, error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if present(ns.identityFile()) || present(ns.pairedFile()) {
+	if present(ns.identityFile()) {
 		return "", ErrNodeState
 	}
 	b := make([]byte, 8)
