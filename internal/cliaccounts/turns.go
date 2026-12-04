@@ -367,6 +367,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	s.mu.Lock()
 	s.pins[id] = at
+	delete(s.pinEnds, id)
 	s.mu.Unlock()
 	t, _, err := s.worker.StartTurn(spec)
 	if err != nil {

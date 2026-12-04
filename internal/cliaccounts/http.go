@@ -30,7 +30,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{account}/check", me(s.withAnyAccount(s.onServer(s.handleCheck), s.handleOpenCodeCheck)))
 	mux.Handle("POST "+base+"/{account}/key", me(s.withOpenCode(s.handleOpenCodeKey)))
 	mux.Handle("PATCH "+base+"/{account}", me(s.withAccount(s.handleUpdate)))
-	mux.Handle("DELETE "+base+"/{account}", me(s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect)))
+	mux.Handle("DELETE "+base+"/{account}", me(s.withPlacedAccount(s.handleDisconnect, s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect))))
 }
 
 func caller(r *http.Request) int64 {
@@ -59,6 +59,29 @@ func (s *Service) withAccount(h accountHandler) http.HandlerFunc {
 			return
 		}
 		h(w, r, caller(r), a)
+	}
+}
+
+func (s *Service) withPlacedAccount(h accountHandler, otherwise http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a, ok := parseHandle(r.PathValue("account"))
+		if !ok {
+			otherwise(w, r)
+			return
+		}
+		if !s.usable(w, r) {
+			return
+		}
+		known, found, err := s.load(r.Context(), caller(r), a)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if found && known.node != 0 {
+			h(w, r, caller(r), a)
+			return
+		}
+		otherwise(w, r)
 	}
 }
 
@@ -230,20 +253,23 @@ func (s *Service) handleCancel(w http.ResponseWriter, r *http.Request, user int6
 }
 
 func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	known, placed, err := s.load(r.Context(), user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	st, err := s.worker.Status(r.Context(), user, a.cli, a.slot)
 	if err != nil {
 		workerError(w, r, a, err)
 		return
 	}
 	unlock := s.lockAccount(watchKey{user, a})
-	if st.LoggedIn {
-		err = s.setConnectedIfKnown(r.Context(), user, a, st.Method)
-	} else {
-		var known row
-		var ok bool
-		if known, ok, err = s.load(r.Context(), user, a); err == nil && ok {
-			err = s.setReconnect(r.Context(), known.pin())
-		}
+	switch {
+	case !placed:
+	case st.LoggedIn:
+		err = s.setConnectedIfKnown(r.Context(), known.pin(), st.Method)
+	default:
+		err = s.setReconnect(r.Context(), known.pin())
 	}
 	unlock()
 	if err != nil {
@@ -303,7 +329,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 			return
 		}
 	}
-	err := s.update(r.Context(), user, a, req, label)
+	moved, err := s.update(r.Context(), user, a, req, label)
 	switch {
 	case errors.Is(err, errNoNode):
 		writeError(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
@@ -315,7 +341,12 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 		serverError(w, r, err)
 		return
 	}
-	acct, err := s.account(r.Context(), user, a)
+	var acct Account
+	if moved {
+		acct, err = s.placedAccount(r.Context(), user, a)
+	} else {
+		acct, err = s.account(r.Context(), user, a)
+	}
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -323,18 +354,27 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 	writeJSON(w, http.StatusOK, acct)
 }
 
-func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string) error {
+func (s *Service) placedAccount(ctx context.Context, user int64, a ref) (Account, error) {
+	out := Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), Available: true, State: Disconnected, Limits: []cliworker.Limit{}}
+	r, ok, err := s.load(ctx, user, a)
+	if err != nil || !ok {
+		return out, err
+	}
+	return s.nodeView(ctx, user, r.fill(out), r.node)
+}
+
+func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string) (bool, error) {
 	unlock := s.lockAccount(watchKey{user, a})
 	defer unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	known, err := scanRow(tx.QueryRowContext(ctx, `SELECT `+rowColumns+` FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ?`,
 		user, string(a.cli), a.number()))
 	if err != nil {
-		return err
+		return false, err
 	}
 	moved := false
 	if req.NodeID.set {
@@ -342,7 +382,7 @@ func (s *Service) update(ctx context.Context, user int64, a ref, req updateReque
 		if req.NodeID.id != nil {
 			target = *req.NodeID.id
 			if err := ownsLiveNode(ctx, tx, user, target); err != nil {
-				return err
+				return false, err
 			}
 		}
 		moved = target != known.node
@@ -353,25 +393,29 @@ func (s *Service) update(ctx context.Context, user int64, a ref, req updateReque
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE cli_accounts SET node_id = ?, state = 'reconnect', auth_method = '', limits = NULL, limits_at = NULL,
 				updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND generation = ?`, node, known.id, known.generation); err != nil {
-				return err
+				return false, err
 			}
 			err := audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.CLIAccountLocationChanged, TargetType: audit.TargetUser, Target: user,
 				Details: audit.Details{"cli": string(a.cli), "slot": a.number(), "node": target != 0}})
 			if err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
 	if req.Label != nil {
 		if _, err := tx.ExecContext(ctx, `UPDATE cli_accounts SET label = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 			WHERE id = ?`, label, known.id); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return false, err
 	}
-	return nil
+	if moved {
+		info, ok, _ := s.worker.LoginInfo(user, a.cli, a.slot)
+		s.forget(watchKey{user, a}, info, ok)
+	}
+	return moved, nil
 }
 
 func ownsLiveNode(ctx context.Context, tx *sql.Tx, user, node int64) error {

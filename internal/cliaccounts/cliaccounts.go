@@ -194,6 +194,7 @@ type Service struct {
 	gate       *conversations.Gate
 	skillsSent map[string]string
 	pins       map[string]pin
+	pinEnds    map[string]time.Time
 	nodes      NodeDirectory
 }
 
@@ -255,7 +256,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}
@@ -486,6 +487,8 @@ type row struct {
 	generation int64
 }
 
+const pinRetention = 30 * time.Minute
+
 type pin struct{ account, generation int64 }
 
 func (r row) pin() pin { return pin{r.id, r.generation} }
@@ -641,11 +644,11 @@ func (s *Service) settle(ctx context.Context, user int64, info cliworker.LoginIn
 	return nil
 }
 
-func (s *Service) setConnectedIfKnown(ctx context.Context, user int64, a ref, method string) error {
+func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, method string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, method, method, user, string(a.cli), a.number())
+		WHERE id = ? AND generation = ? AND node_id IS NULL`, method, method, p.account, p.generation)
 	if err == nil {
 		s.notifyChanged()
 	}

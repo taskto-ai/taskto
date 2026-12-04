@@ -32,6 +32,19 @@ type hookWorker struct {
 	specs    chan cliworker.TurnSpec
 	hold     chan struct{}
 	startErr error
+
+	info        *cliworker.LoginInfo
+	status      *cliworker.AuthStatus
+	onStatus    func()
+	unavailable bool
+	loginErr    error
+}
+
+func (h *hookWorker) availability(cli cliworker.CLI) (bool, error) {
+	if h.unavailable {
+		return false, nil
+	}
+	return h.userWorker.availability(cli)
 }
 
 func (h *hookWorker) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, error) {
@@ -44,6 +57,12 @@ func (h *hookWorker) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Sl
 func (h *hookWorker) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.LoginInfo, bool, error) {
 	if cli == cliworker.Claude {
 		h.calls.Add(1)
+		if h.loginErr != nil {
+			return cliworker.LoginInfo{}, false, h.loginErr
+		}
+		if h.info != nil {
+			return *h.info, true, nil
+		}
 	}
 	return h.userWorker.LoginInfo(user, cli, slot)
 }
@@ -58,6 +77,12 @@ func (h *hookWorker) SubmitLoginCode(user int64, cli cliworker.CLI, slot cliwork
 func (h *hookWorker) Status(ctx context.Context, user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.AuthStatus, error) {
 	if cli == cliworker.Claude {
 		h.calls.Add(1)
+		if h.onStatus != nil {
+			h.onStatus()
+		}
+		if h.status != nil {
+			return *h.status, nil
+		}
 	}
 	return h.userWorker.Status(ctx, user, cli, slot)
 }
@@ -529,7 +554,7 @@ func TestTheServersLoginDoesNotTouchAnAccountOnAComputer(t *testing.T) {
 	if err := e.svc.setConnected(ctx, user, a, "claude.ai"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.setConnectedIfKnown(ctx, user, a, "claude.ai"); err != nil {
+	if err := e.svc.setConnectedIfKnown(ctx, e.rowOf(user, cliworker.Claude, 1).pin(), "claude.ai"); err != nil {
 		t.Fatal(err)
 	}
 	if now := e.rowOf(user, cliworker.Claude, 1); now.state != Reconnect || now.authMethod != "" || now.node != node {
@@ -793,10 +818,114 @@ func TestATurnOnTheServerPinsThePlacementItStartedOn(t *testing.T) {
 	if got := e.svc.turnPin(ctx, e.owner.id, spec); got != first.pin() {
 		t.Fatalf("a turn on the server re-attached after a move away and back took the placement %+v", got)
 	}
+	other := cliworker.TurnSpec{ID: fmt.Sprintf("c%d-t10", conv), User: e.owner.id, CLI: cliworker.Claude, Slot: "", Conversation: conv}
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	if got := e.svc.turnPin(ctx, e.owner.id, other); got != (pin{}) {
+		t.Fatalf("a turn with no recorded pin took the placement of an account on a computer: %+v", got)
+	}
+}
+
+func TestACompletedServerTurnKeepsItsPinWhileTheWorkerRetainsIt(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	first := e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	conv := e.conversation(e.owner)
+	spec := cliworker.TurnSpec{ID: fmt.Sprintf("c%d-t9", conv), User: e.owner.id, CLI: cliworker.Claude, Slot: "", Conversation: conv}
+	e.svc.mu.Lock()
+	e.svc.pins[spec.ID] = first.pin()
+	e.svc.mu.Unlock()
 	e.svc.endTurn(spec.ID)
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
-	if got := e.svc.turnPin(ctx, e.owner.id, spec); got != (pin{}) {
-		t.Fatalf("a turn with no recorded pin took the placement of an account on a computer: %+v", got)
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	if got := e.svc.turnPin(ctx, e.owner.id, spec); got != first.pin() {
+		t.Fatalf("a finished turn re-attached after a move away and back took the placement %+v", got)
+	}
+	e.svc.mu.Lock()
+	e.svc.pinEnds[spec.ID] = time.Now().Add(-2 * pinRetention)
+	e.svc.mu.Unlock()
+	e.svc.endTurn("c0-other")
+	e.svc.mu.Lock()
+	_, kept := e.svc.pins[spec.ID]
+	e.svc.mu.Unlock()
+	if kept {
+		t.Fatal("the pin of a turn the worker no longer retains was kept")
+	}
+}
+
+func TestAStatusReplyOfAnEarlierPlacementDoesNotConnectTheCurrentOne(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	h := e.hooked()
+	h.status = &cliworker.AuthStatus{LoggedIn: true, Method: "old-status"}
+	h.onStatus = func() {
+		h.onStatus = nil
+		expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+		expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	}
+	expect(t, e.owner.do(http.MethodPost, base+"/claude/check", nil), http.StatusOK)
+	if now := e.rowOf(e.owner.id, cliworker.Claude, 1); now.state != Reconnect || now.authMethod != "" {
+		t.Fatalf("a status reply of the earlier placement connected the new one: %+v", now)
+	}
+}
+
+func TestAMoveDoesNotLetALoginOfTheEarlierPlacementSettleLater(t *testing.T) {
+	e := newTurnEnv(t)
+	ctx := context.Background()
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	h := e.hooked()
+	h.info = &cliworker.LoginInfo{CLI: cliworker.Claude, State: cliworker.LoginConnected, StartedAt: time.Now()}
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	rec := e.owner.patch("claude", map[string]any{"node_id": nil})
+	expect(t, rec, http.StatusOK)
+	if got := decode[Account](t, rec); got.State != Reconnect {
+		t.Fatalf("the reply to a move back shows %q: the earlier login settled", got.State)
+	}
+	expect(t, e.owner.do(http.MethodGet, base, nil), http.StatusOK)
+	if now := e.rowOf(e.owner.id, cliworker.Claude, 1); now.state != Reconnect {
+		t.Fatalf("a move back left the account %q: the earlier login settled", now.state)
+	}
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude", nil), http.StatusNoContent)
+	if err := e.svc.settle(ctx, e.owner.id, *h.info, false); err != nil {
+		t.Fatal(err)
+	}
+	if e.hasRow(e.owner.id, cliworker.Claude, 1) {
+		t.Fatal("a login of the earlier placement made the removed account again")
+	}
+}
+
+func TestAMoveBackSucceedsWhenTheServersWorkerCannotBeAsked(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	h := e.hooked()
+	h.loginErr = errors.New("worker gone")
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": nil}), http.StatusOK)
+	if now := e.rowOf(e.owner.id, cliworker.Claude, 1); now.node != 0 {
+		t.Fatalf("the move back was not kept: %+v", now)
+	}
+}
+
+func TestDeletingAnAccountOnAComputerNeedsNoServerCLI(t *testing.T) {
+	e := newTurnEnv(t)
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	node := e.addNode(e.owner.id, e.ws, "Laptop")
+	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
+	h := e.hooked()
+	h.unavailable = true
+	expect(t, e.owner.do(http.MethodDelete, base+"/claude", nil), http.StatusNoContent)
+	if e.hasRow(e.owner.id, cliworker.Claude, 1) {
+		t.Fatal("the account on a computer stayed because the server has no such CLI")
+	}
+	e.addAccount(e.owner.id, cliworker.Claude, 1, "connected")
+	rec := e.owner.do(http.MethodDelete, base+"/claude", nil)
+	expect(t, rec, http.StatusServiceUnavailable)
+	if !e.hasRow(e.owner.id, cliworker.Claude, 1) {
+		t.Fatal("an account on the server was removed without its CLI")
 	}
 }
 
