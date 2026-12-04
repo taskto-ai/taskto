@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -15,12 +16,23 @@ const (
 	frameOpen byte = iota + 1
 	frameData
 	frameClose
+	frameRequest
+	frameReply
 
+	requestSlots     = 4
+	requestBodyLimit = tunnelFrameLimit - 1
 	frameHeaderLen   = 9
 	linkPayloadLimit = tunnelFrameLimit
 	linkWriteLimit   = tunnelIdleLimit
 	linkFrameWithin  = 20 * time.Second
 	linkInboxLimit   = 256 << 10
+)
+
+const (
+	statusOK byte = iota + 1
+	statusUnsupported
+	statusFailed
+	statusBusy
 )
 
 var errLinkFrame = errors.New("the link carried a frame the rules refuse")
@@ -50,7 +62,7 @@ func checkFrameShape(kind byte, id uint32, length int) error {
 		if length != 0 {
 			return errLinkFrame
 		}
-	case frameData:
+	case frameData, frameRequest, frameReply:
 		if length < 1 || length > linkPayloadLimit {
 			return errLinkFrame
 		}
@@ -89,13 +101,33 @@ func (r linkReader) next() (linkFrame, error) {
 }
 
 type linkWriter struct {
-	conn  net.Conn
-	limit time.Duration
-	mu    sync.Mutex
-	err   error
+	conn   net.Conn
+	limit  time.Duration
+	mu     sync.Mutex
+	err    error
+	pinned bool
+
+	refused atomic.Bool
+}
+
+func (w *linkWriter) refuse() { w.refused.Store(true) }
+
+func (w *linkWriter) writePin(buf []byte) error { return w.send(buf, true, nil) }
+
+func (w *linkWriter) admitsRequests() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.pinned {
+		w.refused.Store(true)
+	}
+	return w.pinned
 }
 
 func (w *linkWriter) write(kind byte, id uint32, payload []byte) error {
+	return w.writeStarting(kind, id, payload, nil)
+}
+
+func (w *linkWriter) writeStarting(kind byte, id uint32, payload []byte, started func()) error {
 	if len(payload) > linkPayloadLimit {
 		return errLinkFrame
 	}
@@ -104,14 +136,20 @@ func (w *linkWriter) write(kind byte, id uint32, payload []byte) error {
 	binary.BigEndian.PutUint32(buf[1:5], id)
 	binary.BigEndian.PutUint32(buf[5:9], uint32(int64(len(payload))&math.MaxUint32))
 	copy(buf[frameHeaderLen:], payload)
-	return w.writeRaw(buf)
+	return w.send(buf, false, started)
 }
 
-func (w *linkWriter) writeRaw(buf []byte) error {
+func (w *linkWriter) send(buf []byte, pin bool, started func()) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.err != nil {
 		return w.err
+	}
+	if w.refused.Load() {
+		return net.ErrClosed
+	}
+	if started != nil {
+		started()
 	}
 	err := w.conn.SetWriteDeadline(time.Now().Add(w.limit))
 	if err == nil {
@@ -119,6 +157,9 @@ func (w *linkWriter) writeRaw(buf []byte) error {
 	}
 	if err == nil {
 		err = w.conn.SetWriteDeadline(time.Time{})
+	}
+	if err == nil && pin {
+		w.pinned = true
 	}
 	if err != nil {
 		w.err = err
