@@ -1433,22 +1433,30 @@ stops serving ends the supervisor with an error, so the service manager starts i
 A read-only check of this computer, for the person to run when a paired computer does not
 behave. It changes nothing, takes no secret's content and prints one fixed line per check:
 `ok`, `failed`, `needs-root` or `not-checked`, then the check's name and what it means, and for
-a failed check the one next step (`run sudo taskto node install`, pair it, or look in the service's
-log). A line never holds a path of the person's, an account number, the server's address or
+a failed check the one next step (the install, which on a computer installed before is an
+uninstall, the two commands it prints and an install, and then pairing again; `sudo systemctl
+enable --now taskto-node`; pairing; or a look in the service's log). A line never holds a path of the person's, an account number, the server's address or
 anything read from a file; a check that fails says the same words whatever the cause. It exits
 with an error when any check failed.
 
-It runs as anyone. The checks that need no privilege are: systemd runs; the kernel is Linux 5.11
+It runs as anyone. The checks that need no privilege are: systemd runs (its runtime directory is
+there and the computer's first process is `systemd`, so a container that only sees the host's
+directory fails); the kernel is Linux 5.11
 or later; the protected handoff policy (Yama `ptrace_scope` of 1 or more) is on; the installed
 program is a regular file of root's that nobody else can write, under directories that are root's
 and nobody else can write, and has the running program's bytes; the service file is exactly the
-one this version writes (so a unit that confines the node's home, or starts something else, is
-reported); the `taskto-node` account exists, is not root and is not the account running doctor;
+one this version writes and has no drop-in directory (`taskto-node.service.d`) in any of
+systemd's unit directories (so a unit that confines the node's home, or starts something else,
+is reported; a drop-in that sits under another name, or a unit of the same name earlier on
+systemd's path, is not looked for); the `taskto-node` account exists, is not root and is not the account running doctor;
 and the service is enabled and running. Run with `sudo`, it also checks what only root can look
-at: the recorded accounts are valid and match the accounts now (a gate account or a person
-replaced at the old numbers fails); the gate's state directory is the gate account's and
-private; the gate holds a credential (a computer that is not paired yet fails here, so the exit
-status is not zero until it is); and the supervisor answers on its control socket. Without
+at: the recorded accounts are valid and match the accounts now (the gate's numbers, and the
+person's numbers and home; an account replaced by another with the same numbers and name is not
+told apart); the gate's state directory is the gate account's and
+private; the gate holds a credential, in that directory (a computer that is not paired yet
+fails here, so the exit status is not zero until it is); and the supervisor answers on its
+control socket: doctor connects, sends nothing and says `ok` only when the supervisor accepted
+the connection and closed it, which a stalled supervisor does not do. Without
 `sudo` those four lines say `needs-root` and are never `ok`. The state directory and the
 credential are checked by their owner, mode, link count and size alone: doctor never opens the
 credential, so a damaged one is the gate's to refuse, and no part of it is read.

@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -29,13 +31,15 @@ var (
 
 type doctorHost struct {
 	nodeHost
-	uid        func() int
-	program    func() error
-	unit       func() error
-	records    func() (supervisorMetadata, error)
-	stateDir   func(supervisorMetadata) error
-	credential func(supervisorMetadata) error
-	reach      func(server string) error
+	uid               func() int
+	initIsSystemd     func() bool
+	supervisorReplies func() bool
+	program           func() error
+	unit              func() error
+	records           func() (supervisorMetadata, error)
+	stateDir          func(supervisorMetadata) error
+	credential        func(supervisorMetadata) error
+	reach             func(server string) error
 }
 
 type doctorCheck struct {
@@ -45,7 +49,8 @@ type doctorCheck struct {
 }
 
 const (
-	doctorInstall = "run sudo taskto node install"
+	doctorInstall = "run sudo taskto node install; on a computer installed before, run sudo taskto node uninstall and the two commands it prints first, then pair again"
+	doctorEnable  = "run sudo systemctl enable --now taskto-node"
 	doctorLog     = "see journalctl -u taskto-node"
 )
 
@@ -70,13 +75,13 @@ func (h doctorHost) checks(server string) []doctorCheck {
 		}
 	}
 	return []doctorCheck{
-		{id: "systemd", what: "systemd runs on this computer", fix: "this computer needs systemd", run: yes(h.systemd)},
+		{id: "systemd", what: "systemd runs on this computer", fix: "this computer needs systemd", run: yes(func() bool { return h.systemd() && h.initIsSystemd() })},
 		{id: "kernel", what: "the kernel is Linux 5.11 or later", fix: "this needs Linux 5.11 or later", run: h.kernel},
 		{id: "handoff", what: "the protected handoff policy is on (Yama ptrace_scope of 1 or more)", fix: "set kernel.yama.ptrace_scope to 1 or more", run: h.policy},
 		{id: "program", what: "the installed program is root's, unchangeable by others and this program", fix: doctorInstall, run: h.program},
-		{id: "unit", what: "the service file is the one this version writes", fix: doctorInstall, run: h.unit},
+		{id: "unit", what: "the service file is the one this version writes, with no drop-in", fix: doctorInstall, run: h.unit},
 		{id: "account", what: "the gate account exists, is not root and is not this account", fix: doctorInstall, run: h.gateAccount},
-		{id: "service", what: "the service is enabled and running", fix: doctorInstall + ", or " + doctorLog, run: h.serviceRuns},
+		{id: "service", what: "the service is enabled and running", fix: doctorEnable + ", or " + doctorLog, run: h.serviceRuns},
 		{id: "records", what: "the recorded accounts match the accounts now", fix: doctorInstall, root: true, run: func() (err error) {
 			if recorded, err = h.records(); err == nil {
 				err = h.recordsMatch(recorded)
@@ -86,7 +91,7 @@ func (h doctorHost) checks(server string) []doctorCheck {
 		}},
 		{id: "state", what: "the gate's state directory is the gate account's and private", fix: doctorInstall, hint: "fix the recorded accounts first", root: true, run: afterRecords(h.stateDir)},
 		{id: "credential", what: "the gate holds a credential", fix: "pair this computer with sudo taskto node pair", hint: "fix the recorded accounts first", root: true, run: afterRecords(h.credential)},
-		{id: "supervisor", what: "the supervisor answers on its control socket", fix: "the service is not running: " + doctorLog, root: true, run: yes(h.supervisorRuns)},
+		{id: "supervisor", what: "the supervisor answers on its control socket", fix: "the service is not running: " + doctorLog, root: true, run: yes(h.supervisorReplies)},
 		{id: "server", what: "the server answers through the egress rules", fix: "check the address and this computer's network", hint: "pass --server <url> to check", run: func() error {
 			if server == "" {
 				return errDoctorNotChecked
@@ -125,8 +130,8 @@ func (h doctorHost) gateAccount() error {
 	if err != nil {
 		return err
 	}
-	gate, ok := accounts[installerGateAccount]
-	if !ok || gate.uid == 0 || gate.gid == 0 || int(gate.uid) == h.uid() {
+	gate := accounts[installerGateAccount]
+	if gate.uid == 0 || gate.gid == 0 || int(gate.uid) == h.uid() {
 		return errDoctorAccount
 	}
 	return nil
@@ -161,12 +166,14 @@ func Doctor(server string, out io.Writer) error {
 
 func productionDoctorHost() doctorHost {
 	return doctorHost{
-		nodeHost: productionNodeHost(),
-		uid:      unix.Getuid,
-		program:  checkInstalledProgram,
-		unit:     checkInstalledUnit,
-		records:  func() (supervisorMetadata, error) { return readSupervisorMetadataAt(supervisorMetadataPath) },
-		stateDir: func(m supervisorMetadata) error { return checkGateStateEntry(GateStatePath, m, unix.S_IFDIR, 0700) },
+		nodeHost:          productionNodeHost(),
+		uid:               unix.Getuid,
+		initIsSystemd:     func() bool { return initIsSystemd("/proc/1/comm") },
+		supervisorReplies: func() bool { return supervisorReplies(filepath.Join(pairControlDir, pairControlSocket)) },
+		program:           checkInstalledProgram,
+		unit:              checkInstalledUnit,
+		records:           func() (supervisorMetadata, error) { return readSupervisorMetadataAt(supervisorMetadataPath) },
+		stateDir:          func(m supervisorMetadata) error { return checkGateStateEntry(GateStatePath, m, unix.S_IFDIR, 0700) },
 		credential: func(m supervisorMetadata) error {
 			return checkGateStateEntry(filepath.Join(GateStatePath, gateCredentialName), m, unix.S_IFREG, 0600)
 		},
@@ -179,7 +186,11 @@ func checkGateStateEntry(path string, m supervisorMetadata, kind uint32, mode ui
 }
 
 func checkGateStateEntryWith(path string, m supervisorMetadata, kind uint32, mode uint32, ancestors func(string) error) error {
-	if err := ancestors(path); err != nil {
+	if kind == unix.S_IFREG {
+		if err := checkGateStateEntryWith(filepath.Dir(path), m, unix.S_IFDIR, 0700, ancestors); err != nil {
+			return err
+		}
+	} else if err := ancestors(path); err != nil {
 		return err
 	}
 	var st unix.Stat_t
@@ -269,12 +280,37 @@ func sameContent(a, b io.Reader) error {
 }
 
 func checkInstalledUnit() error {
-	file, err := openRootFile(filepath.Join(nodeUnitDir, nodeUnitName))
+	return checkInstalledUnitAt(filepath.Join(nodeUnitDir, nodeUnitName), checkRootAncestors, unitSearchDirs)
+}
+
+func checkInstalledUnitAt(path string, ancestors func(string) error, searched []string) error {
+	file, err := openRootFileWith(path, ancestors)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	return unitMatches(file)
+	if err := unitMatches(file); err != nil {
+		return err
+	}
+	return noUnitDropIns(searched...)
+}
+
+var unitSearchDirs = []string{
+	"/etc/systemd/system.control", "/run/systemd/system.control", "/run/systemd/transient",
+	"/run/systemd/generator.early", "/etc/systemd/system", "/run/systemd/system",
+	"/run/systemd/generator", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system",
+	"/lib/systemd/system", "/run/systemd/generator.late",
+}
+
+func noUnitDropIns(dirs ...string) error {
+	for _, dir := range dirs {
+		var st unix.Stat_t
+		err := unix.Lstat(filepath.Join(dir, nodeUnitName+".d"), &st)
+		if !errors.Is(err, unix.ENOENT) && !errors.Is(err, unix.ENOTDIR) {
+			return errDoctorUnit
+		}
+	}
+	return nil
 }
 
 func unitMatches(file io.Reader) error {
@@ -319,4 +355,30 @@ func probeServerWith(secure, loopback *http.Client, server string) error {
 		return errDoctorServer
 	}
 	return nil
+}
+
+func initIsSystemd(commPath string) bool {
+	fd, err := unix.Open(commPath, unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = unix.Close(fd) }()
+	var comm [32]byte
+	n, err := unix.Read(fd, comm[:])
+	return err == nil && strings.TrimSpace(string(comm[:n])) == "systemd"
+}
+
+func supervisorReplies(socket string) bool {
+	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).Dial("unix", socket)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	unixConn, ok := conn.(*net.UnixConn)
+	if !ok || unixConn.CloseWrite() != nil || conn.SetReadDeadline(time.Now().Add(2*time.Second)) != nil {
+		return false
+	}
+	var one [1]byte
+	n, err := conn.Read(one[:])
+	return n == 0 && errors.Is(err, io.EOF)
 }

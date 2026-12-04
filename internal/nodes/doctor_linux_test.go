@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,16 +41,17 @@ func newDoctorFake() *doctorFake {
 					installerGateAccount: {uid: 990, gid: 990, home: "/nonexistent"},
 				}, nil
 			},
-			tool:           func(name string, args ...string) error { return call(args[0]) },
-			supervisorRuns: func() bool { return call("supervisor") == nil },
+			tool: func(name string, args ...string) error { return call(args[0]) },
 		},
-		uid:        func() int { return 1000 },
-		program:    func() error { return call("program") },
-		unit:       func() error { return call("unit") },
-		records:    func() (supervisorMetadata, error) { return doctorRecorded, call("records") },
-		stateDir:   func(supervisorMetadata) error { return call("state") },
-		credential: func(supervisorMetadata) error { return call("credential") },
-		reach:      func(string) error { return call("server") },
+		uid:               func() int { return 1000 },
+		initIsSystemd:     func() bool { return call("init") == nil },
+		supervisorReplies: func() bool { return call("supervisor") == nil },
+		program:           func() error { return call("program") },
+		unit:              func() error { return call("unit") },
+		records:           func() (supervisorMetadata, error) { return doctorRecorded, call("records") },
+		stateDir:          func(supervisorMetadata) error { return call("state") },
+		credential:        func(supervisorMetadata) error { return call("credential") },
+		reach:             func(string) error { return call("server") },
 	}
 	return f
 }
@@ -64,7 +66,7 @@ const allOKAsRoot = `ok systemd: systemd runs on this computer
 ok kernel: the kernel is Linux 5.11 or later
 ok handoff: the protected handoff policy is on (Yama ptrace_scope of 1 or more)
 ok program: the installed program is root's, unchangeable by others and this program
-ok unit: the service file is the one this version writes
+ok unit: the service file is the one this version writes, with no drop-in
 ok account: the gate account exists, is not root and is not this account
 ok service: the service is enabled and running
 ok records: the recorded accounts match the accounts now
@@ -102,10 +104,11 @@ func TestDoctorNamesEachFailureWithItsFixAndExitsWithAnError(t *testing.T) {
 		{"systemd", "failed systemd: systemd runs on this computer; this computer needs systemd"},
 		{"kernel", "failed kernel: the kernel is Linux 5.11 or later; this needs Linux 5.11 or later"},
 		{"handoff", "failed handoff: the protected handoff policy is on (Yama ptrace_scope of 1 or more); set kernel.yama.ptrace_scope to 1 or more"},
-		{"program", "failed program: the installed program is root's, unchangeable by others and this program; run sudo taskto node install"},
-		{"unit", "failed unit: the service file is the one this version writes; run sudo taskto node install"},
-		{"records", "failed records: the recorded accounts match the accounts now; run sudo taskto node install"},
-		{"state", "failed state: the gate's state directory is the gate account's and private; run sudo taskto node install"},
+		{"init", "failed systemd: systemd runs on this computer; this computer needs systemd"},
+		{"program", "failed program: the installed program is root's, unchangeable by others and this program; " + doctorInstall},
+		{"unit", "failed unit: the service file is the one this version writes, with no drop-in; " + doctorInstall},
+		{"records", "failed records: the recorded accounts match the accounts now; " + doctorInstall},
+		{"state", "failed state: the gate's state directory is the gate account's and private; " + doctorInstall},
 		{"credential", "failed credential: the gate holds a credential; pair this computer with sudo taskto node pair"},
 		{"supervisor", "failed supervisor: the supervisor answers on its control socket; the service is not running: see journalctl -u taskto-node"},
 		{"server", "failed server: the server answers through the egress rules; check the address and this computer's network"},
@@ -128,7 +131,7 @@ func TestDoctorNamesEachFailureWithItsFixAndExitsWithAnError(t *testing.T) {
 func TestDoctorSaysTheServiceAndTheAccountFailedWhenSystemctlOrThePasswdSay(t *testing.T) {
 	f := newDoctorFake()
 	f.fail["is-enabled"] = errors.New("disabled")
-	if out, err := f.run(""); err == nil || !strings.Contains(out, "failed service: the service is enabled and running; run sudo taskto node install, or see journalctl -u taskto-node\n") {
+	if out, err := f.run(""); err == nil || !strings.Contains(out, "failed service: the service is enabled and running; run sudo systemctl enable --now taskto-node, or see journalctl -u taskto-node\n") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	f = newDoctorFake()
@@ -153,7 +156,9 @@ func TestDoctorRefusesAGateAccountThatIsRootOrThePersonOrMissingOrUnreadable(t *
 		"the person": func() (map[string]installerAccount, error) {
 			return map[string]installerAccount{installerGateAccount: {uid: 1000, gid: 990}}, nil
 		},
-		"unreadable": func() (map[string]installerAccount, error) { return nil, errors.New("no passwd") },
+		"unreadable": func() (map[string]installerAccount, error) {
+			return map[string]installerAccount{installerGateAccount: {uid: 990, gid: 990}}, errors.New("no passwd")
+		},
 	} {
 		f := newDoctorFake()
 		f.host.accounts = accounts
@@ -204,6 +209,25 @@ func TestDoctorChecksTheGateStateOnlyAfterTheRecordedAccountsAreUsable(t *testin
 	}
 }
 
+func TestDoctorDoesNotTrustRecordsThatDoNotMatchThePasswdNow(t *testing.T) {
+	f := newDoctorFake()
+	f.host.accounts = func() (map[string]installerAccount, error) {
+		return map[string]installerAccount{
+			"person":             {uid: 1000, gid: 1000, home: "/home/person"},
+			installerGateAccount: {uid: 991, gid: 990, home: "/nonexistent"},
+		}, nil
+	}
+	out, err := f.run("")
+	if !errors.Is(err, errDoctorFailed) || !strings.Contains(out, "failed records: ") || !strings.Contains(out, "not-checked state: ") || !strings.Contains(out, "not-checked credential: ") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, call := range f.calls {
+		if call == "state" || call == "credential" {
+			t.Fatalf("%s ran on records that do not match", call)
+		}
+	}
+}
+
 func TestDoctorChangesNothingItCannotRead(t *testing.T) {
 	f := newDoctorFake()
 	var tools []string
@@ -238,6 +262,14 @@ func TestTheRecordedAccountsMustMatchThePasswdNow(t *testing.T) {
 		if err := good.recordsMatch(m); !errors.Is(err, errDoctorRecords) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	unrecorded := supervisorMetadata{NodeUID: doctorRecorded.NodeUID, NodeGID: doctorRecorded.NodeGID, NodeHome: doctorRecorded.NodeHome}
+	empty := newDoctorFake().host
+	empty.accounts = func() (map[string]installerAccount, error) {
+		return map[string]installerAccount{"person": {uid: 1000, gid: 1000, home: "/home/person"}}, nil
+	}
+	if err := empty.recordsMatch(unrecorded); !errors.Is(err, errDoctorRecords) {
+		t.Errorf("a missing gate account matched a record of zeros: %v", err)
 	}
 }
 
@@ -449,13 +481,17 @@ func TestTheServerProbeAsksOnlyForHealthzAndAcceptsOnlyAnOK(t *testing.T) {
 		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 			auth.Store(true)
 		}
+		if r.URL.Path != "/healthz" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	})
 	if err := probeServer(url); err != nil || len(paths) != 1 || paths[0] != "GET /healthz" || auth.Load() {
 		t.Fatalf("%v %v", err, paths)
 	}
-	if err := probeServer(url + "/"); err != nil {
-		t.Fatalf("a trailing slash: %v", err)
+	if err := probeServer(url + "/"); err != nil || len(paths) != 2 || paths[1] != "GET /healthz" {
+		t.Fatalf("a trailing slash: %v %v", err, paths)
 	}
 	for _, status := range []int{http.StatusNotFound, http.StatusServiceUnavailable, http.StatusNoContent} {
 		failing := healthServer(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) })
@@ -480,6 +516,21 @@ func TestTheServerProbeUsesTheEgressRulesOfTheGate(t *testing.T) {
 			t.Errorf("%s: %v", server, err)
 		}
 	}
+	var used []string
+	restore := [2]*http.Client{pairHTTPSClient, pairLoopbackClient}
+	t.Cleanup(func() { pairHTTPSClient, pairLoopbackClient = restore[0], restore[1] })
+	pairHTTPSClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		used = append(used, "gate https")
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})}
+	pairLoopbackClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		used = append(used, "gate loopback")
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})}
+	if probeServer("https://taskto.example") != nil || probeServer("http://127.0.0.1:1") != nil || !slices.Equal(used, []string{"gate https", "gate loopback"}) {
+		t.Fatalf("the probe does not use the gate's own clients: %v", used)
+	}
+	pairHTTPSClient, pairLoopbackClient = restore[0], restore[1]
 	reached := false
 	secure := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		reached = true

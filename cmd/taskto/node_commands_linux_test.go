@@ -112,6 +112,12 @@ func TestDoctorsFailureReachesTheExitStatus(t *testing.T) {
 	}
 }
 
+func TestAFailedNodeCommandExitsWithAnErrorStatus(t *testing.T) {
+	if status := subcommand("node", []string{"doctor", "extra"}); status != 1 {
+		t.Fatalf("status %d", status)
+	}
+}
+
 func TestTheNodeCommandRoutesDoctorToItsEntry(t *testing.T) {
 	if err := runNodeGate([]string{"doctor", "extra"}); err == nil || err.Error() != "usage: taskto node doctor [--server <url>]" {
 		t.Fatalf("%v", err)
