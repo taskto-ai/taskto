@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"encoding/binary"
 	"errors"
 	"io/fs"
 	"net"
@@ -17,9 +18,9 @@ type fakeDisplay struct {
 	content map[string][]byte
 }
 
-func cookieEntry(family int, number, name string) []byte {
-	field := func(b string) []byte { return append([]byte{byte(len(b) >> 8), byte(len(b))}, b...) }
-	out := []byte{byte(family >> 8), byte(family)}
+func cookieEntry(family uint16, number, name string) []byte {
+	field := func(b string) []byte { return append(binary.BigEndian.AppendUint16(nil, uint16(len(b)&0xffff)), b...) }
+	out := binary.BigEndian.AppendUint16(nil, family)
 	for _, f := range []string{"host", number, name, "0123456789abcdef"} {
 		out = append(out, field(f)...)
 	}
