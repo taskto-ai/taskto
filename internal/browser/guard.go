@@ -46,6 +46,7 @@ type Guard struct {
 
 	mu       sync.Mutex
 	answered map[string]struct{}
+	order    []string
 	sessions map[string]string
 	err      error
 	failOnce sync.Once
@@ -58,6 +59,12 @@ func NewGuard(f *Filter) *Guard {
 func (g *Guard) Connect(w io.WriteCloser, r io.Reader) *cdp {
 	c := newCDPEvents(w, r, g.handle)
 	g.c.Store(c)
+	go func() {
+		<-c.Done()
+		if err := c.closedErr(); errors.Is(err, errEventBacklog) {
+			_ = g.fail(err)
+		}
+	}()
 	return c
 }
 
@@ -172,14 +179,25 @@ func isCode(err error, code int) bool {
 	return errors.As(err, &ce) && ce.Code == code
 }
 
-func (g *Guard) step(c *cdp, session, method string, params any, workerType bool) error {
+func (g *Guard) step(c *cdp, session, method string, params any, tolerateNoMethod bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), guardStepWait)
 	defer cancel()
 	err := c.Call(ctx, session, method, params, nil)
-	if err == nil || isCode(err, codeNoSession) || (workerType && isCode(err, codeNoMethod)) {
+	if err == nil || isCode(err, codeNoSession) || (tolerateNoMethod && isCode(err, codeNoMethod)) {
 		return nil
 	}
 	return err
+}
+
+func (g *Guard) continued(err error, what string) bool {
+	if err == nil {
+		return true
+	}
+	if !errors.Is(err, errPipeClosed) {
+		_ = g.fail(fmt.Errorf("the browser could not be guarded (%s): %w", what, err))
+		return false
+	}
+	return true
 }
 
 func (g *Guard) attached(ev cdpEvent) {
@@ -202,7 +220,7 @@ func (g *Guard) attached(ev cdpEvent) {
 		steps = append(steps, guardStep{"Runtime.runIfWaitingForDebugger", nil})
 	}
 	for _, s := range steps {
-		if err := g.step(c, p.SessionID, s.method, s.params, worker); err != nil {
+		if err := g.step(c, p.SessionID, s.method, s.params, worker && s.method == "Fetch.enable"); err != nil {
 			_ = g.fail(fmt.Errorf("the browser could not be guarded (%s): %w", s.method, err))
 			return
 		}
@@ -229,19 +247,22 @@ func (g *Guard) challenge(ev cdpEvent) {
 		response = map[string]any{"response": "ProvideCredentials", "username": filterUser, "password": g.secret}
 		g.answers.Add(1)
 	}
-	_ = g.step(g.c.Load(), ev.Session, "Fetch.continueWithAuth", map[string]any{"requestId": p.RequestID, "authChallengeResponse": response}, false)
+	err := g.step(g.c.Load(), ev.Session, "Fetch.continueWithAuth", map[string]any{"requestId": p.RequestID, "authChallengeResponse": response}, false)
+	g.continued(err, "Fetch.continueWithAuth")
 }
 
 func (g *Guard) firstAnswer(key string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.answered) >= guardAnswerKeep {
-		g.answered = map[string]struct{}{}
-	}
 	if _, seen := g.answered[key]; seen {
 		return false
 	}
+	if len(g.order) >= guardAnswerKeep {
+		delete(g.answered, g.order[0])
+		g.order = g.order[1:]
+	}
 	g.answered[key] = struct{}{}
+	g.order = append(g.order, key)
 	return true
 }
 
@@ -253,6 +274,8 @@ func (g *Guard) release(ev cdpEvent) {
 		return
 	}
 	g.paused.Add(1)
-	defer g.released.Add(1)
-	_ = g.step(g.c.Load(), ev.Session, "Fetch.continueRequest", map[string]any{"requestId": p.RequestID}, false)
+	err := g.step(g.c.Load(), ev.Session, "Fetch.continueRequest", map[string]any{"requestId": p.RequestID}, false)
+	if g.continued(err, "Fetch.continueRequest") {
+		g.released.Add(1)
+	}
 }

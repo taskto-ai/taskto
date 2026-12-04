@@ -242,6 +242,54 @@ func TestGuardAnswersEachRequestOnce(t *testing.T) {
 	}
 }
 
+func TestGuardAnswersOnceEvenAfterManyOtherRequests(t *testing.T) {
+	g, _, _, _ := newGuarded(t, nil)
+	if !g.firstAnswer("s1/first") {
+		t.Fatal("the first challenge was refused")
+	}
+	for i := 1; i < guardAnswerKeep; i++ {
+		if !g.firstAnswer(fmt.Sprintf("s1/other-%d", i)) {
+			t.Fatalf("challenge %d was refused", i)
+		}
+	}
+	if g.firstAnswer("s1/first") {
+		t.Fatal("a request that was answered was answered again after the bookkeeping filled")
+	}
+}
+
+func TestGuardClosesWhenAContinuationFails(t *testing.T) {
+	for _, method := range []string{"Fetch.continueRequest", "Fetch.continueWithAuth"} {
+		t.Run(method, func(t *testing.T) {
+			g, fc, f, _ := newGuarded(t, func(c fakeCommand) (any, *cdpError) {
+				if c.Method == method {
+					return nil, &cdpError{Code: -32000, Message: "invalid state"}
+				}
+				return nil, nil
+			})
+			if method == "Fetch.continueRequest" {
+				fc.emit("s1", "Fetch.requestPaused", map[string]any{"requestId": "r1"})
+			} else {
+				challengeEvent(fc, "s1", "r1", "Proxy", "http://"+f.Addr(), "basic")
+			}
+			select {
+			case <-fc.closed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the pipe to the browser stayed open after a continuation failed")
+			}
+			if g.Err() == nil {
+				t.Fatal("no error recorded")
+			}
+			if g.Pending() == 0 && method == "Fetch.continueRequest" {
+				t.Fatal("a request that was not continued counts as released")
+			}
+			if conn, err := net.DialTimeout("tcp", f.Addr(), time.Second); err == nil {
+				_ = conn.Close()
+				t.Fatal("the filter still listens after a continuation failed")
+			}
+		})
+	}
+}
+
 func TestGuardResumesATargetOnlyAfterFetchIsEnabled(t *testing.T) {
 	release := make(chan struct{})
 	_, fc, _, _ := newGuarded(t, func(c fakeCommand) (any, *cdpError) {
@@ -348,6 +396,28 @@ func TestGuardToleratesWorkersWithoutFetch(t *testing.T) {
 	}
 }
 
+func TestGuardToleratesOnlyAMissingFetchOnAWorker(t *testing.T) {
+	for _, method := range []string{"Target.setAutoAttach", "Runtime.runIfWaitingForDebugger"} {
+		t.Run(method, func(t *testing.T) {
+			g, fc, _, _ := newGuarded(t, func(c fakeCommand) (any, *cdpError) {
+				if c.Method == method && c.Session == "w1" {
+					return nil, &cdpError{Code: -32601, Message: "'" + method + "' wasn't found"}
+				}
+				return nil, nil
+			})
+			fc.attach("w1", "W1", "worker", true)
+			select {
+			case <-fc.closed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("a worker that could not be guarded did not close the browser")
+			}
+			if g.Err() == nil {
+				t.Fatal("no error recorded")
+			}
+		})
+	}
+}
+
 func TestGuardContinuesEveryPausedRequest(t *testing.T) {
 	g, fc, _, _ := newGuarded(t, func(c fakeCommand) (any, *cdpError) {
 		if c.Method == "Fetch.continueRequest" {
@@ -402,7 +472,7 @@ func TestGuardToleratesATargetThatIsGone(t *testing.T) {
 func TestEventBacklogClosesTheBrowser(t *testing.T) {
 	block := make(chan struct{})
 	t.Cleanup(func() { close(block) })
-	_, fc, _, c := newGuarded(t, func(cmd fakeCommand) (any, *cdpError) {
+	g, fc, f, c := newGuarded(t, func(cmd fakeCommand) (any, *cdpError) {
 		if cmd.Method == "Fetch.continueRequest" {
 			<-block
 		}
@@ -415,6 +485,16 @@ func TestEventBacklogClosesTheBrowser(t *testing.T) {
 	case <-fc.closed:
 	case <-time.After(5 * time.Second):
 		t.Fatal("a backlog of events did not close the pipe to the browser")
+	}
+	eventually(t, "the filter to close", func() bool {
+		conn, err := net.DialTimeout("tcp", f.Addr(), 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err != nil
+	})
+	if !errors.Is(g.Err(), errEventBacklog) {
+		t.Fatalf("the guard's error: %v", g.Err())
 	}
 	select {
 	case <-c.Done():
@@ -510,6 +590,11 @@ func TestGuardWarmUpFailureFailsTheStart(t *testing.T) {
 	tests := map[string]navigateFunc{
 		"the navigation fails": func(fakeCommand, *fakeChrome, string) (any, *cdpError) {
 			return map[string]any{"errorText": "net::ERR_TUNNEL_CONNECTION_FAILED"}, nil
+		},
+		"the navigation fails after the challenge was answered": func(_ fakeCommand, fc *fakeChrome, origin string) (any, *cdpError) {
+			challengeEvent(fc, "warm", "warm-1", "Proxy", origin, "basic")
+			eventually(t, "the answer", func() bool { return len(fc.commands("Fetch.continueWithAuth")) == 1 })
+			return map[string]any{"errorText": "net::ERR_ABORTED"}, nil
 		},
 		"nobody asks for the credentials": func(fakeCommand, *fakeChrome, string) (any, *cdpError) {
 			return map[string]any{"frameId": "F"}, nil

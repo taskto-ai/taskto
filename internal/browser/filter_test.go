@@ -539,13 +539,65 @@ func TestFilterConnectionLimit(t *testing.T) {
 func TestFilterHeaderCap(t *testing.T) {
 	site := newHTTPTarget(t, nil)
 	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{site.port()}})
-	big := "X-Big: " + strings.Repeat("a", 4*filterMaxHeader) + "\r\n"
-	p := sendToFilter(t, f, getRequest("http://"+site.hostport()+"/", f.credentials(), big))
-	if p.status != http.StatusRequestHeaderFieldsTooLarge {
-		t.Fatalf("status %d", p.status)
+	for name, size := range map[string]int{"far over": 4 * filterMaxHeader, "just over": filterMaxHeader + 1024} {
+		big := "X-Big: " + strings.Repeat("a", size) + "\r\n"
+		p := sendToFilter(t, f, getRequest("http://"+site.hostport()+"/", f.credentials(), big))
+		if p.status != http.StatusRequestHeaderFieldsTooLarge {
+			t.Fatalf("%s: status %d", name, p.status)
+		}
 	}
 	if site.requests() != 0 {
 		t.Fatal("a request with oversized headers was forwarded")
+	}
+	ok := sendToFilter(t, f, getRequest("http://"+site.hostport()+"/", f.credentials(), "X-Big: "+strings.Repeat("a", filterMaxHeader/2)+"\r\n"))
+	if ok.status != http.StatusOK {
+		t.Fatalf("a request under the cap: status %d", ok.status)
+	}
+}
+
+func TestFilterKeepsATunnelThatOnlyReceives(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		for range 10 {
+			if _, err := c.Write([]byte("x")); err != nil {
+				return
+			}
+			time.Sleep(40 * time.Millisecond)
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	f := startTestFilter(t, FilterConfig{AllowLAN: true, ports: []int{port}, idle: 200 * time.Millisecond})
+	p := sendToFilter(t, f, connectRequest(ln.Addr().String(), f.credentials()))
+	_ = p.conn.SetDeadline(time.Now().Add(3 * time.Second))
+	got, err := io.ReadAll(p.br)
+	if err != nil || len(got) != 10 {
+		t.Fatalf("a tunnel with traffic in one direction delivered %d of 10 bytes: %v", len(got), err)
+	}
+}
+
+func TestStripHopByHopRemovesEveryStaticHeader(t *testing.T) {
+	names := []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
+	h := http.Header{"X-Kept": {"yes"}}
+	for _, n := range names {
+		h.Set(n, "v")
+	}
+	stripHopByHop(h)
+	for _, n := range names {
+		if h.Get(n) != "" {
+			t.Errorf("%s survived", n)
+		}
+	}
+	if h.Get("X-Kept") != "yes" {
+		t.Error("an end-to-end header was removed")
 	}
 }
 

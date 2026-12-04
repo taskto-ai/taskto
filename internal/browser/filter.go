@@ -160,7 +160,21 @@ func (f *Filter) untrack(conns ...net.Conn) {
 	f.wg.Done()
 }
 
+func headerBytes(r *http.Request) int {
+	n := len(r.Method) + len(r.RequestURI) + len(r.Proto) + len(r.Host) + 16
+	for name, values := range r.Header {
+		for _, v := range values {
+			n += len(name) + len(v) + 4
+		}
+	}
+	return n
+}
+
 func (f *Filter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if headerBytes(r) > filterMaxHeader {
+		w.WriteHeader(http.StatusRequestHeaderFieldsTooLarge)
+		return
+	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Proxy-Authorization")), f.want) != 1 {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="taskto"`)
 		w.WriteHeader(http.StatusProxyAuthRequired)
@@ -226,20 +240,25 @@ func (f *Filter) tunnel(w http.ResponseWriter, r *http.Request) {
 	if _, err := io.WriteString(client, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 		return
 	}
+	touch := func() {
+		deadline := time.Now().Add(f.idle)
+		_ = client.SetDeadline(deadline)
+		_ = up.SetDeadline(deadline)
+	}
+	touch()
 	var pipes sync.WaitGroup
 	pipes.Add(2)
-	go func() { defer pipes.Done(); f.pipe(up, buffered.Reader, client); end() }()
-	go func() { defer pipes.Done(); f.pipe(client, up, up); end() }()
+	go func() { defer pipes.Done(); pipe(up, buffered.Reader, touch); end() }()
+	go func() { defer pipes.Done(); pipe(client, up, touch); end() }()
 	pipes.Wait()
 }
 
-func (f *Filter) pipe(dst net.Conn, src io.Reader, srcConn net.Conn) {
+func pipe(dst io.Writer, src io.Reader, touch func()) {
 	buf := make([]byte, 32<<10)
 	for {
-		_ = srcConn.SetReadDeadline(time.Now().Add(f.idle))
 		n, err := src.Read(buf)
 		if n > 0 {
-			_ = dst.SetWriteDeadline(time.Now().Add(f.idle))
+			touch()
 			if _, werr := dst.Write(buf[:n]); werr != nil {
 				return
 			}

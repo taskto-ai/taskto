@@ -784,8 +784,9 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   refuses any other, sends the request through a transport that ignores the environment's proxies
   and whose dialer is the egress one, never follows a redirect (the browser does, and each hop comes
   back through the proxy and is checked again), and strips the hop-by-hop headers and the proxy
-  credentials. Only ports 80 and 443; at most 256 connections, a 16 KiB header cap and a 2-minute
-  idle timeout. The policy allows public addresses only, checked on the connected socket's real peer
+  credentials. Only ports 80 and 443; at most 256 connections, a 16 KiB header cap (a request over it
+  is refused with `431`) and a 2-minute idle timeout (a tunnel is idle when nothing moves in either
+  direction). The policy allows public addresses only, checked on the connected socket's real peer
   (`Dialer`'s `control`), so a name that resolves to a private address or a DNS rebinding is refused,
   for a plain request as for a tunnel. A test sends both forms at a private, a loopback and a
   rebinding name, and checks that the target was never connected to.
