@@ -23,7 +23,6 @@ const (
 	NodeMaxSmallBody   = 16 << 10
 	NodeMaxEventsReply = 1 << 20
 	NodeMaxErrorReply  = 64 << 10
-	NodePageBytes      = 768 << 10
 	NodePageEvents     = 256
 	NodeMaxListed      = 64
 	NodeCallTimeout    = 30 * time.Second
