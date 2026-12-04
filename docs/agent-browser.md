@@ -277,9 +277,10 @@ admission:
 - A grant the server refuses because of another person's revocation in the same instant is issued
   again (a bounded number of times) while the person's computer still qualifies, and is "gone" only when
   its row doesn't.
-- The computer's own side (mounting the `CONNECT` handler) and the socket the worker reaches are later
-  slices; until both are on the setting can't work, and a routed browser would fail rather than connect
-  directly.
+- The route works only where two things are on: the server serves the home connection socket (the
+  operator's switches) and the chosen computer has switched the home connection on its own
+  side (it mounts the `CONNECT` handler and reports it). Where either is missing, enabling is refused
+  with `browser_route_unavailable` or a routed browser's connections fail; none connects directly.
 
 ### The relay in the worker
 
@@ -324,6 +325,38 @@ per routed browser start. It is the only process that reads what the page-driven
   find its own uid and session) fails or Chromium's session isn't confirmed, the relay exits
   before it confirms to the manager and the start fails. Valid browsing that the check can't
   attribute to Chromium fails at the relay; nothing falls back to a direct connection.
+
+### In the web app
+
+The control is in the browser panel of a conversation, under the choice of where the browser runs
+(`web/src/browser/BrowserRoute.tsx`), so the two read as one place: "The agent browser runs on" says
+which machine runs Chrome, and "The agent browser connects from" says whose address the server-side
+browser's traffic leaves from. It is drawn only when the person's session reports `computers` and
+`GET /api/me/browser` carries `route` (the server serves the setting), and only while the browser runs on
+this server, or, to turn a saved choice off, whenever a computer is chosen; a browser on a computer
+is already at home. In that case the list holds only "This server's address" and the saved computer, so
+the only change it can make is turning the route off.
+
+- Choosing a computer asks for the password again, and the second-step code when the account has one,
+  and sends `PUT /api/me/browser/route` once with `node_id`, `password` and, only when typed, `code`;
+  what was typed is cleared as it is sent. Choosing "This server's address" sends `{"node_id": null}`
+  and asks nothing. Choosing the computer already chosen sends nothing. The panel then reads the status
+  again and leaves the take-over view, since the server stops the browser when the setting changes.
+- It says what the computer sees (the host and port of every site; a port it allows can carry plain
+  text; its local network is refused unless allowed on that computer), and that the browser is *set
+  to use* it, not that it can't leave another way (see "Fail closed" above).
+- `route.state` is shown as it is: `routed` names the computer, `offline` and `gone` say the browser
+  won't start and never starts from the server's address, and both can be turned off. When `available`
+  is false and no route is saved (`direct`) the choice is closed, with a line that says the server can't
+  do it; with no computer serving a workspace it says to pair one. A routed choice whose `available` is
+  false says the browser can't start through it now (the server can't do it, or the computer's taskto
+  doesn't offer the home connection) and can still be turned off. If the person's computers can't be
+  listed the control says so and offers to try again; a refusal is shown from its code, and an answer
+  with no known code, or none at all, from a plain translated line, never the server's text. A computer that is offline can be
+  chosen, with a warning that the browser starts when it is back.
+- Each answer of the route has a translated text (`errors.<code>`): the password and second-step codes,
+  `node_not_found`, `browser_route_unavailable`, `browser_route_node_gone`, `browser_route_node_offline`
+  and `browser_busy`. A computer's name is shown as text, never as markup.
 
 ## Deleting an account
 
@@ -484,7 +517,8 @@ Chromium is used rather than Google Chrome:
    - cross-user tests and docs.
 5. The web app:
    - the live view with noVNC;
-   - the browser panel in a conversation;
+   - the browser panel in a conversation, with its choice of where the browser runs and the control
+     for routing it through a paired computer;
    - the help card.
 
 ## Open questions

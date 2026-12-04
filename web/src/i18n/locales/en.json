@@ -1429,7 +1429,7 @@
     "browser_account_closing": "This account is being deleted, so its browsers can't be started.",
     "browser_on_computer": "Your agent browser runs on your computer: look at that computer's window.",
     "browser_node_gone": "The computer your agent browser ran on was removed. Choose where it runs again.",
-    "browser_route_unavailable": "This server can't send the agent browser through your computer: nothing was changed.",
+    "browser_route_unavailable": "This server can't send the agent browser through your computer now. If you were changing the setting, nothing was changed.",
     "browser_route_node_gone": "The computer your agent browser is set to browse through is no longer available. Choose this server or another computer.",
     "browser_route_node_offline": "The computer your agent browser browses through isn't connected: check that it is on and online.",
     "browser_node_offline": "Your computer isn't connected. Check that it is on and online, then try again.",
@@ -3995,6 +3995,26 @@
       "refresh": "Refresh",
       "checking": "Checking where the browser runs…",
       "statusUnknown": "The browser's state can't be shown now."
+    },
+    "route": {
+      "label": "The agent browser connects from",
+      "server": "This server's address",
+      "computer": "{name}, your home connection",
+      "unknownComputer": "A computer that is no longer available",
+      "hint": "The computer you choose sees the host and port of every site the browser opens, and a port it allows can carry plain text. It refuses addresses on its local network unless you allow them on that computer. The browser is set to use it; it restarts when you change this.",
+      "askAgain": "Sending the browser through a computer changes where its traffic comes from, so enter your password again, and your second-step code if you use one.",
+      "confirm": "Use this computer",
+      "cancel": "Cancel",
+      "routed": "The browser is set to connect through {name}, so sites should see that home address instead of this server's.",
+      "offline": "{name} isn't connected, so the browser won't start until it is back. It never starts from this server's address while this is set. Choose this server's address to turn it off.",
+      "gone": "The computer was removed, so the browser won't start. Choose this server's address, or another computer.",
+      "unavailable": "This server can't send the browser through a computer now. The operator may not have turned it on, or the browser's worker can't do it.",
+      "noComputer": "None of your computers is serving a workspace. Pair one in Settings, under Computers, and it will be offered here.",
+      "cannotNow": "The browser can't start through {name} now: this server can't do it, or that computer's taskto is too old to offer its home connection. It won't start from this server's address instead.",
+      "targetOffline": "That computer isn't connected now. You can choose it, but the browser won't start until it is back.",
+      "failed": "The change couldn't be made. Check your connection and try again.",
+      "computersFailed": "Your computers couldn't be listed, so none can be offered here.",
+      "retry": "Try again"
     }
   },
   "home": {
