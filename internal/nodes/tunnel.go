@@ -143,16 +143,48 @@ func fetchHealth(ctx context.Context, cc *http.ClientConn, wait time.Duration) e
 	if resp.StatusCode != http.StatusOK || len(body) > tunnelHealthLimit {
 		return errBadHealth
 	}
-	var h nodeHealth
-	d := json.NewDecoder(bytes.NewReader(body))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&h); err != nil {
-		return errBadHealth
-	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) || !h.valid() {
+	if !parseHealth(body) {
 		return errBadHealth
 	}
 	return nil
+}
+
+func parseHealth(body []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(body))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	var h nodeHealth
+	seen := make(map[string]bool, 4)
+	for d.More() {
+		token, err := d.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || seen[key] {
+			return false
+		}
+		seen[key] = true
+		var target any
+		switch key {
+		case "protocol":
+			target = &h.Protocol
+		case "version":
+			target = &h.Version
+		case "os":
+			target = &h.OS
+		case "arch":
+			target = &h.Arch
+		default:
+			return false
+		}
+		if d.Decode(target) != nil {
+			return false
+		}
+	}
+	if token, err := d.Token(); err != nil || token != json.Delim('}') {
+		return false
+	}
+	_, err := d.Token()
+	return errors.Is(err, io.EOF) && h.valid()
 }
 
 func (s *Service) tunnelRoutes(mux *http.ServeMux) {
@@ -192,6 +224,11 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		if err := s.touch(r.Context(), node, user, addr); err != nil {
 			_ = entry.Close()
 			nodeFail(w, err)
+			return
+		}
+		s.at("touched")
+		if !entry.Open() {
+			nodeFail(w, ErrRefused)
 			return
 		}
 		s.work.Add(1)

@@ -140,6 +140,13 @@ func (e *Reservation) Join(conn io.Closer) bool {
 	return true
 }
 
+func (e *Reservation) Open() bool {
+	r := e.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.entries[e.node] == e && !e.closing
+}
+
 func (e *Reservation) Conn() io.Closer {
 	e.registry.mu.Lock()
 	defer e.registry.mu.Unlock()

@@ -176,6 +176,35 @@ func TestTunnelUpgradeRefusalsChangeNothingAndTheSuccessChangesOnlyTheConnection
 	}
 }
 
+func TestTheHandoffOfUpgradesIsBoundedAndARefusedTicketStaysUsable(t *testing.T) {
+	e := newTunnelEnv(t)
+	ticket := e.ticket(e.node.Credential)
+	held := 0
+	for {
+		select {
+		case e.s.upgrades <- struct{}{}:
+			held++
+			continue
+		default:
+		}
+		break
+	}
+	if held != 64 {
+		t.Fatalf("%d upgrades could be handed over at once", held)
+	}
+	if ws, err := e.dial(e.node.Credential, ticket); err == nil {
+		_ = ws.Close()
+		t.Fatal("an upgrade past the bound was admitted")
+	}
+	<-e.s.upgrades
+	ws, err := e.dial(e.node.Credential, ticket)
+	if err != nil {
+		t.Fatalf("the ticket was spent by a refused upgrade: %v", err)
+	}
+	e.serveNode(ws, healthy())
+	eventually(t, "the tunnel to answer", func() bool { return e.s.Client(1, e.node.NodeID) != nil })
+}
+
 func TestOnlyOneUpgradeOfATicketIsClaimedAtATime(t *testing.T) {
 	e := newTunnelEnv(t)
 	ticket := e.ticket(e.node.Credential)
@@ -418,6 +447,21 @@ func TestRemovalFencesEveryEarlierAdmission(t *testing.T) {
 			t.Fatal("a connect admitted before the removal left a reservation or a record")
 		}
 	})
+	t.Run("a connect paused after its write and before its answer", func(t *testing.T) {
+		e := newTunnelEnv(t)
+		p := e.pauseAt("touched")
+		got := make(chan reply, 1)
+		go func() { got <- e.post(e.node.Credential, connectBody) }()
+		p.wait(t)
+		revoke(e)
+		e.resume("touched", p)
+		if r := <-got; r.status != 404 || strings.Contains(r.body, "ticket") {
+			t.Fatalf("%d %s", r.status, r.body)
+		}
+		if !e.gone(e.node.NodeID) {
+			t.Fatal("a connect admitted before the removal left a reservation")
+		}
+	})
 	t.Run("a connect that replaces a dead tunnel and is paused", func(t *testing.T) {
 		e := newTunnelEnv(t)
 		var broken atomic.Bool
@@ -532,10 +576,24 @@ func TestARepliesThatIsNotAHealthAnswerDropsTheTunnel(t *testing.T) {
 	}
 	for name, handler := range map[string]http.HandlerFunc{
 		"oversized": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":1,"version":"`+strings.Repeat("a", 5000)+`"}`)
+			_, _ = io.WriteString(w, goodHealth+strings.Repeat(" ", 5000))
+		},
+		"long field": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"`+strings.Repeat("a", 101)+`","os":"linux","arch":"amd64"}`)
 		},
 		"failing status": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500); _, _ = io.WriteString(w, goodHealth) },
-		"other protocol": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"protocol":2}`) },
+		"other protocol": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":2,"version":"1","os":"linux","arch":"amd64"}`)
+		},
+		"wrong case": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"Protocol":1,"version":"1","os":"linux","arch":"amd64"}`)
+		},
+		"duplicate field": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":2,"protocol":1,"version":"1","os":"linux","arch":"amd64"}`)
+		},
+		"wrong type": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `{"protocol":1,"version":1,"os":"linux","arch":"amd64"}`)
+		},
 		"missing fields": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"protocol":1}`) },
 		"null field": func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, `{"protocol":1,"version":null,"os":"linux","arch":"amd64"}`)
@@ -544,7 +602,7 @@ func TestARepliesThatIsNotAHealthAnswerDropsTheTunnel(t *testing.T) {
 			_, _ = io.WriteString(w, `{"protocol":null,"version":"1","os":"linux","arch":"amd64"}`)
 		},
 		"unknown field": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.WriteString(w, `{"protocol":1,"path":"/home"}`)
+			_, _ = io.WriteString(w, `{"protocol":1,"version":"1","os":"linux","arch":"amd64","path":"/home"}`)
 		},
 		"trailing data": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, goodHealth+`{}`) },
 		"not json":      func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `healthy`) },
@@ -590,17 +648,20 @@ func TestAClosedTransportReleasesItsSlotEvenWhenTheCloseFrameCannotBeWritten(t *
 	_ = r.Close()
 }
 
+func requestsNeverEnd(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithoutCancel(r.Context())))
+	})
+}
+
 func TestAConnectionThatEndsOnItsOwnIsSeenWithoutTheRequestEnding(t *testing.T) {
-	e := newTunnelEnv(t)
+	e := newTunnelEnv(t, envOptions{wrap: requestsNeverEnd})
 	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
 	_ = n.conn.Close()
 	eventually(t, "the registry to be empty", func() bool { return e.gone(e.node.NodeID) })
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
 	if ticket := e.post(e.node.Credential, connectBody); ticket.status != 201 {
 		t.Fatalf("%d %s", ticket.status, ticket.body)
 	}
-	_ = ctx
 }
 
 func (e *tunnelEnv) revoked(entry *Reservation) bool {
@@ -610,7 +671,7 @@ func (e *tunnelEnv) revoked(entry *Reservation) bool {
 }
 
 func TestAWorkerEndingItsOwnTunnelIsNotARevocation(t *testing.T) {
-	e := newTunnelEnv(t)
+	e := newTunnelEnv(t, envOptions{wrap: requestsNeverEnd})
 	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
 	entry := e.s.reg.Current(e.node.NodeID)
 	if entry == nil {
