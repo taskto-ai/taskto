@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -218,24 +219,20 @@ func exactFields(t reflect.Type, into map[string]reflect.Type) {
 	found := map[string][]fieldCandidate{}
 	collectFields(t, 0, map[reflect.Type]bool{}, found)
 	for name, candidates := range found {
-		shallowest := candidates[0].depth
+		var best []fieldCandidate
 		for _, c := range candidates {
-			shallowest = min(shallowest, c.depth)
-		}
-		var at, tagged []fieldCandidate
-		for _, c := range candidates {
-			if c.depth == shallowest {
-				at = append(at, c)
-				if c.tagged {
-					tagged = append(tagged, c)
-				}
+			switch {
+			case len(best) == 0 || c.depth < best[0].depth:
+				best = []fieldCandidate{c}
+			case c.depth == best[0].depth:
+				best = append(best, c)
 			}
 		}
-		switch {
-		case len(at) == 1:
-			into[name] = at[0].typ
-		case len(tagged) == 1:
-			into[name] = tagged[0].typ
+		if len(best) > 1 {
+			best = slices.DeleteFunc(best, func(c fieldCandidate) bool { return !c.tagged })
+		}
+		if len(best) == 1 {
+			into[name] = best[0].typ
 		}
 	}
 }
